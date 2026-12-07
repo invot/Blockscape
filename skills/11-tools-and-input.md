@@ -1,0 +1,184 @@
+# 11 — Tools, Input & Placement Interaction
+
+Owner lane: **I** (Wave 2), but every authoring lane ships a `ToolBase` subclass in Wave 1.
+
+## 1. Where input actually arrives
+
+The world is inside a `SubViewport` (contract §10), so:
+
+| Thing | Use | Do **not** use |
+|---|---|---|
+| Mouse position in the world | `WorldViewport.get_mouse_position()` | `get_viewport().get_mouse_position()` |
+| Camera ray | `camera.project_ray_origin(pos)` / `project_ray_normal(pos)` | manual FOV maths |
+| Ground hit | `TerrainService.raycast_ground(origin, dir)` | physics raycast (terrain may be a mesh-free heightmap) |
+| Pointer events | `_unhandled_input` **inside** the SubViewport tree | `Main._unhandled_input` (never sees them) |
+
+`InteractionController` is a child of `World` inside `WorldViewport`. The `SubViewportContainer`
+forwards events to it; HUD panels above (in a `CanvasLayer`) consume theirs first, so clicking a
+button does not also place a road.
+
+> Spike check (P0.3): confirm that a `Control` with `mouse_filter = STOP` in the HUD actually starves
+> the container, and that `mouse_filter = IGNORE` on `HUDRoot` leaves world clicks intact.
+
+## 2. Camera (`RTSCamera3D`)
+
+| Input | Action |
+|---|---|
+| `WASD` / arrows | pan on the XZ plane, speed scaled by zoom (slow when close) |
+| Mouse at screen edge | edge scroll (toggleable in settings) |
+| `Q` / `E` | rotate yaw 45° steps, smoothed |
+| Middle-drag | orbit (yaw + pitch, pitch clamped 25°…80°) |
+| Wheel | zoom, **clamped 10 m … 350 m elevation** |
+| `F` | frame the selection |
+| Right-drag | pan (alternative to WASD) |
+
+- Motion is critically damped (`lerp` with `1 - exp(-k * dt)`), never raw increments — the mock's
+  smooth feel comes from damping, and raw `position +=` reads as jittery at 60 fps.
+- Clamp the camera's XZ to the district bounds + 40 m so the player can never lose the block.
+- Never let the camera go below the terrain: `y = max(y, TerrainService.get_height_at(x, z) + 3.0)`.
+
+## 3. Pointer pipeline (one per frame, in this order)
+
+```
+1. read pointer + modifiers
+2. if GUI is hovered        -> clear the preview, return
+3. ground_hit = TerrainService.raycast_ground(...)
+4. active_tool.handle_pointer(event, ground_hit)   # tool may consume
+5. else SelectionService.set_hover(pick(ground_hit))   # idle hover
+```
+
+`pick()` order: building instance -> parcel -> road segment -> terrain. All three are analytic
+(registered AABBs / polygons / polyline distance), no physics bodies.
+
+- **Throttle hover picking to 30 Hz.** Hover changes emit `hover_changed`, which repaints an
+  inspector; doing that at 144 Hz is a measurable cost for zero benefit.
+- Click semantics: `LMB` = tool primary, `RMB` = `ToolService.cancel()` then deactivate, `Esc` =
+  cancel the pending stroke, `MMB` = camera orbit.
+
+## 4. `InteractionController` responsibilities
+
+```gdscript
+class_name InteractionController
+extends Node
+
+func _unhandled_input(event: InputEvent) -> void
+func pick(ground_hit: Dictionary) -> Object        # inspectable or null
+func get_marquee_world_polygon(screen_rect: Rect2) -> PackedVector2Array
+```
+
+- Owns the marquee visual (`Control` overlay, drawn in HUD space, not 3D).
+- Owns the drag-state machine: `IDLE -> ARMED -> DRAGGING -> COMMITTED/CANCELLED`. Every tool uses
+  it through `ToolBase`; no tool implements its own mouse capture.
+- Emits `EventBus.toast` for refusals — the *reason* string comes from the tool, not from here.
+
+## 5. Screen rect -> world polygon (perspective trap)
+
+A screen rectangle is **not** a world rectangle under a perspective camera. Convert the four corners
+individually:
+
+```gdscript
+func get_marquee_world_polygon(screen_rect: Rect2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var corners := [screen_rect.position, Vector2(screen_rect.end.x, screen_rect.position.y),
+					screen_rect.end, Vector2(screen_rect.position.x, screen_rect.end.y)]
+	for c in corners:
+		var o := camera.project_ray_origin(c)
+		var d := camera.project_ray_normal(c)
+		if absf(d.y) < 0.0001:
+			continue
+		var t := -o.y / d.y                     # intersect the Y = 0 plane
+		if t < 0.0:
+			continue
+		out.append(Vector2(o.x + d.x * t, o.z + d.z * t))
+	return out            # a quad, in plan coordinates
+```
+
+- Quad, not rect: pass the polygon to `ParcelManager.parcels_intersecting_polygon()` and then
+  exact-test each candidate with `Geometry2D.is_point_in_polygon`.
+- A corner behind the camera produces no hit — fall back to the camera's ground footprint rather
+  than producing a runaway polygon.
+
+## 6. Ghost preview
+
+One shared `GhostPreview` node (a `MeshInstance3D`), reused by every tool — not one per tool.
+
+- Shader: `render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled`;
+  `ALBEDO = tint.rgb; ALPHA = tint.a * (0.55 + 0.45 * fresnel)` where
+  `fresnel = 1 - clamp(dot(NORMAL, VIEW), 0, 1)`.
+- Valid `#3d72c4` @ 0.42, invalid `#d1495b` @ 0.42 — the same two colours the HUD uses for
+  good/bad, so the player reads them without a legend.
+- The ghost renders on top (`depth_draw_never` + `no_depth_test` is too aggressive — it draws
+  through buildings; prefer `depth_draw_never` with depth test **on**).
+- Footprint outline: a second surface with `PRIMITIVE_LINES`, 0.06 m above ground.
+
+## 7. Cost preview
+
+`ToolBase.get_cost_preview()` returns:
+
+```gdscript
+{
+	"items": [
+		{"label": "Base structure", "cents": -1250000},
+		{"label": "Terrain grading", "cents": -84000},
+		{"label": "Demolition", "cents": 0},
+	],
+	"total_cents": -1334000,
+	"affordable": true,
+}
+```
+
+The cursor tooltip renders the rows plus a total; `affordable == false` tints the total red and the
+commit refuses with `insufficient_funds`. The tooltip must show the **same numbers** the command
+will charge — computed by the same function, not a parallel one.
+
+## 8. Key map (frozen)
+
+| Key | Action |
+|---|---|
+| `1` / `2` / `3` | Community / Build / Data |
+| `Tab` | cycle modes |
+| `B` | Build mode + last build tab |
+| `Esc` | cancel stroke -> deactivate tool -> close flyout |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | undo / redo |
+| `Del` | demolish selection (with confirm) |
+| `G` | toggle world grid snap |
+| `R` / `,` / `.` | rotate +45° / -15° / +15° |
+| `Space` | pause / resume |
+| `F` | frame selection |
+| `F12` | screenshot to `user://shots/` (dev builds only) |
+
+`Ctrl+Z` is disabled while a stroke is live (`ToolService.get_active_tool()` has an armed drag) —
+undoing mid-stroke corrupts the command's before/after snapshot.
+
+## 9. Tools this pack builds
+
+| Tool | Lane | `tool_id` |
+|---|---|---|
+| Road | R | `&"road"` |
+| Terrain sculpt | T | `&"terrain_brush"` |
+| Parcel | Z | `&"parcel"` |
+| Building place | B | `&"building_place"` |
+| Eyedropper | I | `&"eyedropper"` |
+| Demolish | I | `&"demolish"` |
+| Paint/material | I (0.4) | `&"paint"` |
+| Select/inspect | I | `&"select"` |
+
+## 10. Tests (`tests/test_interaction.gd`)
+
+1. Drag state machine: `ARMED -> DRAGGING -> COMMITTED` and `ARMED -> CANCELLED` on `Esc`.
+2. `Ctrl+Z` during `DRAGGING` is a no-op.
+3. Marquee: a 200 × 120 screen rect maps to a 4-gon whose points lie on `Y = 0`, and a corner behind
+   the camera is dropped rather than exploding to `1e9`.
+4. `pick()` priority: a building AABB over a parcel over terrain returns the building.
+5. Tooltip numbers equal the command's charge for the same configuration (same function, one assert).
+
+## 11. Verify
+
+```bash
+scripts/check.sh res://systems/interaction/InteractionController.gd
+scripts/test.sh interaction
+```
+
+Windowed: place a road, a parcel and a building; click each and confirm the correct inspector opens;
+press `Esc` mid-drag and confirm nothing is left half-created; press `Ctrl+Z` three times and
+confirm each undo removes exactly one thing.

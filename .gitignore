@@ -1,0 +1,22 @@
+# Godot 4 — generated, never commit
+.godot/
+data_*/
+*.translation
+
+# Export presets ARE committed (P5.3 deliverable: reproducible release build).
+# Only the build output and local signing artifacts are ignored.
+/build/
+*.pck
+*.exe.sig
+
+# Local overrides / secrets
+.env
+*.local
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Screenshots and captures produced by the visual smoke tests
+/shots/
