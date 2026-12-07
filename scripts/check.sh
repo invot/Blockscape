@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Parse-only gate. Cheap, fast, and the first thing any agent runs.
+# Parse gate. Two forms:
+#   scripts/check.sh                            # every .gd in the project
+#   scripts/check.sh res://core/GameClock.gd    # one file (lane form)
 #
-# Verified on 4.8-beta3: `--check-only` prints `SCRIPT ERROR: Parse Error: ...` and exits 1 on bad
-# code, exits 0 and stays silent on good code. It does NOT execute the script, so it cannot catch
-# runtime errors — that is `scripts/test.sh`'s job.
+# The whole-project form runs tests/run_tests.gd -- --parse-only, i.e. one
+# SceneTree process where autoloads exist. Per-file `--check-only -s` does NOT
+# register autoload globals, so checking core/CommandStack.gd alone reports a
+# false "Identifier not found: EventBus".
 #
-# Note: 4.8-beta3 has no `--import` flag (an unknown flag makes the engine try to open the editor and
-# hang). Do not add one.
+# Verified on 4.8-beta3: `--check-only` prints `SCRIPT ERROR: Parse Error: ...`
+# and exits 1 on bad code, exits 0 and stays silent on good code. It does NOT
+# execute the script. 4.8-beta3 has no `--import` flag (an unknown flag makes the
+# engine try to open the editor and hang). Do not add one.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -17,10 +22,10 @@ fi
 
 GODOT="$(bash scripts/godot.sh)" || exit 1
 
-# Clean-checkout bootstrap. Without .godot/global_script_class_cache.cfg, every `class_name`
-# cross-reference fails to resolve and valid code reports:
+# Clean-checkout bootstrap. Without .godot/global_script_class_cache.cfg, every
+# `class_name` cross-reference fails to resolve and valid code reports:
 #   Parse Error: Identifier "Foo" not declared in the current scope.
-# Verified on 4.8-beta3: one headless editor pass writes the cache and the same file then parses.
+# Verified on 4.8-beta3: one headless editor pass writes the cache.
 if [ ! -f .godot/global_script_class_cache.cfg ]; then
   echo "check.sh: bootstrapping the script class cache (first run only)…" >&2
   "$GODOT" --headless --path . --editor --quit >/dev/null 2>&1
@@ -31,19 +36,30 @@ if [ ! -f .godot/global_script_class_cache.cfg ]; then
   echo "         If you see 'Identifier ... not declared', run the editor once by hand." >&2
 fi
 
-TARGET="${1:-res://tests/run_tests.gd}"
-LOCAL_TARGET="${TARGET#res://}"
-if [ ! -f "$LOCAL_TARGET" ]; then
-  echo "check.sh: $TARGET does not exist" >&2
+# Lane form: one script, the fastest check while editing.
+if [ "$#" -ge 1 ]; then
+  TARGET="$1"
+  LOCAL_TARGET="${TARGET#res://}"
+  if [ ! -f "$LOCAL_TARGET" ]; then
+    echo "check.sh: $TARGET does not exist" >&2
+    exit 1
+  fi
+  "$GODOT" --headless --path . --check-only -s "$TARGET"
+  status=$?
+  if [ $status -ne 0 ]; then
+    echo "check.sh: parse errors in $TARGET" >&2
+  else
+    echo "check.sh: OK ($TARGET)"
+  fi
+  exit $status
+fi
+
+# Whole-project form: load every .gd with autoloads live.
+"$GODOT" --headless --path . -s res://tests/run_tests.gd -- --parse-only
+status=$?
+if [ $status -ne 0 ]; then
+  echo "check.sh: parse errors in the project" >&2
   exit 1
 fi
-
-"$GODOT" --headless --path . --check-only -s "$TARGET"
-status=$?
-
-if [ $status -ne 0 ]; then
-  echo "check.sh: parse errors in $TARGET" >&2
-else
-  echo "check.sh: OK ($TARGET)"
-fi
-exit $status
+echo "check.sh: OK (project parse)"
+exit 0

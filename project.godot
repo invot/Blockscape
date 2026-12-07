@@ -1,0 +1,148 @@
+; Blockscape — project settings.
+; Autoload order is the contract's load order (skills/01-architecture-contracts.md §2).
+; Input actions are names only; behaviour arrives in P0.2/P2.1 (skills/11-tools-and-input.md §8).
+
+config_version=5
+
+[application]
+
+config/name="Blockscape"
+config/features=PackedStringArray("4.8", "Forward Plus")
+
+[autoload]
+
+EventBus="*res://core/EventBus.gd"
+GameClock="*res://core/GameClock.gd"
+GameState="*res://core/GameState.gd"
+EconomyManager="*res://core/EconomyManager.gd"
+GridManager="*res://core/GridManager.gd"
+CommandStack="*res://core/CommandStack.gd"
+SelectionService="*res://core/SelectionService.gd"
+ToolService="*res://core/ToolService.gd"
+OverlayService="*res://core/OverlayService.gd"
+ServiceLocator="*res://core/ServiceLocator.gd"
+SaveService="*res://core/SaveService.gd"
+TerrainService="*res://systems/terrain/TerrainService.gd"
+RoadService="*res://systems/roads/RoadService.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/resizable=true
+window/stretch/mode="canvas_items"
+
+[input]
+
+camera_pan_forward={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":87), Object(InputEventKey,"physical_keycode":4194320)]
+}
+camera_pan_back={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":83), Object(InputEventKey,"physical_keycode":4194322)]
+}
+camera_pan_left={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":65), Object(InputEventKey,"physical_keycode":4194319)]
+}
+camera_pan_right={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":68), Object(InputEventKey,"physical_keycode":4194321)]
+}
+camera_yaw_left={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":81)]
+}
+camera_yaw_right={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":69)]
+}
+camera_zoom_in={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"button_index":4)]
+}
+camera_zoom_out={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"button_index":5)]
+}
+camera_orbit={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"button_index":3)]
+}
+camera_pan_drag={
+"deadzone": 0.5,
+"events": [Object(InputEventMouseButton,"button_index":2)]
+}
+camera_frame={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":70)]
+}
+grid_snap_toggle={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":71)]
+}
+undo={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"ctrl_pressed":true,"physical_keycode":90)]
+}
+redo={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"ctrl_pressed":true,"shift_pressed":true,"physical_keycode":90), Object(InputEventKey,"ctrl_pressed":true,"physical_keycode":89)]
+}
+demolish={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194312)]
+}
+rotate_45={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":82)]
+}
+rotate_neg_15={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":44)]
+}
+rotate_pos_15={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":46)]
+}
+pause={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":32)]
+}
+mode_community={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":49)]
+}
+mode_build={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":50)]
+}
+mode_data={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":51)]
+}
+mode_settings={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":52)]
+}
+mode_cycle={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194306)]
+}
+mode_build_last={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":66)]
+}
+screenshot={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":4194343)]
+}
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="forward_plus"

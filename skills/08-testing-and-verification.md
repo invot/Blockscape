@@ -27,7 +27,7 @@ scripts/test.sh <lane>  # 3. your lane's tests pass and you added at least one
 # tests/run_tests.gd  (skeleton — the real one is written in P0.1)
 extends SceneTree
 
-func _init() -> void:
+func _initialize() -> void:
 	var filter := ""
 	var user_args := OS.get_cmdline_user_args()
 	if user_args.size() > 0:
@@ -64,6 +64,9 @@ func _init() -> void:
 
 Notes that matter:
 
+- **Autoloads do not exist in `_init()`.** They are added to `/root` after the GDScript constructor
+  and before `SceneTree.initialize()` calls `_initialize()`. A runner that touches `EventBus` from
+  `_init()` sees null; start in `_initialize()` (verified on 4.8-beta3).
 - `OS.get_cmdline_user_args()` returns the args after `--`, which is how `scripts/test.sh <filter>`
   passes the filter. Do not read `OS.get_cmdline_args()` (that includes engine flags).
 - **Free what you create.** Nodes allocated in a `-s` script and left alive produce
