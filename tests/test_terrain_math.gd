@@ -264,6 +264,33 @@ func test_demolition_surcharge_clips_to_overlap() -> void:
 	check_eq(SitePrepCalculator.demolition_surcharge_cents(parcel, far_blockers), 0, "no overlap, no surcharge")
 
 
+# --- 4b. starting landscape -------------------------------------------------
+
+
+## generate_landscape() replaces the flat baseline with rolling ground. It is not
+## an edit (no undo entry), so the two things that matter are: the same seed gives
+## byte-identical ground, and the result stays inside the configured range above
+## the water line.
+func test_generated_landscape_is_deterministic_and_in_range() -> void:
+	var first := _canvas(LIGHT_RESOLUTION, LIGHT_GRID, true)
+	first.generate_landscape(1234, true)
+	var second := _canvas(LIGHT_RESOLUTION, LIGHT_GRID, true)
+	second.generate_landscape(1234, true)
+	check_eq(first.get_height_bytes(), second.get_height_bytes(), "the same seed generates the same bytes")
+	var other := _canvas(LIGHT_RESOLUTION, LIGHT_GRID, true)
+	other.generate_landscape(9876, true)
+	check_ne(other.get_height_bytes(), first.get_height_bytes(), "a different seed generates different ground")
+
+	var span := first.get_span_height(Rect2(-200.0, -200.0, 400.0, 400.0))
+	check_true(float(span["max"]) > float(span["min"]) + 1.0, "the landscape has relief")
+	check_true(float(span["min"]) > first.get_water_level(), "the landscape stays above the water line")
+	check_true(float(span["max"]) <= first.get_max_height(), "the landscape stays under the height ceiling")
+	check_eq(first.get_revision(), 0, "generating the landscape is not an edit")
+	first.free()
+	second.free()
+	other.free()
+
+
 # --- 5. meshes --------------------------------------------------------------
 
 
@@ -472,6 +499,60 @@ func test_chunk_border_heights_agree() -> void:
 	check_true(checked > 0, "chunk borders were compared")
 	check_eq(failing, 0, "%d border vertices agree with the neighbour and the heightmap" % checked)
 	check_true(spacing > 0.0, "quad spacing is positive")
+	canvas.free()
+
+
+## The district rim: boundary sides drop to one flat base below the deepest dig
+## instead of a 2 m skirt, and the wall UV carries the ground height above so the
+## shader can lay the strata. Only a corner chunk exercises both boundary sides and
+## both interior sides at once.
+func test_district_rim_walls_drop_to_the_base() -> void:
+	var canvas := _canvas(LIGHT_RESOLUTION, LIGHT_GRID, true)
+	canvas.set_height_at(-190.0, -190.0, 9.0)
+	canvas.flush_all()
+	var quads := canvas.get_chunk_quads()
+	var grid := quads + 1
+	var surface_indices := quads * quads * 6
+	var wall_start := grid * grid
+	var step := canvas.get_quad_spacing()
+	var center := Vector2(float(quads) * step * 0.5, float(quads) * step * 0.5)
+	var base_y := canvas.get_min_height() - TerrainMeshBuilder.BASE_BELOW_MIN
+	var chunk := canvas.get_chunk_node(0, 0)
+	var arrays := chunk.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+
+	var bottom := 0
+	var bad_uv := 0
+	for index in range(wall_start, vertices.size()):
+		if is_equal_approx(vertices[index].y, base_y):
+			bottom += 1
+		var is_top := (index - wall_start) % 2 == 0
+		if is_top and absf(uvs[index].y - vertices[index].y) > 0.0001:
+			bad_uv += 1
+		if not is_top and uvs[index].y < vertices[index].y:
+			bad_uv += 1
+
+	var wall_triangles := 0
+	var bad_facing := 0
+	for index in range(surface_indices, indices.size(), 3):
+		var a := vertices[indices[index]]
+		var b := vertices[indices[index + 1]]
+		var c := vertices[indices[index + 2]]
+		var normal := (c - a).cross(b - a)
+		wall_triangles += 1
+		if absf(normal.y) > 0.001:
+			bad_facing += 1
+			continue
+		var midpoint := (a + b + c) / 3.0
+		var outward := Vector3(signf(midpoint.x - center.x), 0.0, signf(midpoint.z - center.y)).normalized()
+		if normal.normalized().dot(outward) <= 0.0:
+			bad_facing += 1
+	check_true(bottom > 0, "the district rim reaches the flat base")
+	check_eq(bad_uv, 0, "wall UV.y carries the ground height above the wall")
+	check_true(wall_triangles > 0, "the corner chunk carries rim and skirt triangles")
+	check_eq(bad_facing, 0, "%d rim and skirt triangles are vertical and face outward" % wall_triangles)
 	canvas.free()
 
 
