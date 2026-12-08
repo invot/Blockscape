@@ -23,7 +23,10 @@ func _initialize() -> void:
 func _run_suite() -> int:
 	var user_args := OS.get_cmdline_user_args()
 	if user_args.size() > 0 and user_args[0] == "--parse-only":
-		return _check_all_scripts_parse()
+		var target := ""
+		if user_args.size() > 1:
+			target = user_args[1]
+		return _check_all_scripts_parse(target)
 
 	var filter := ""
 	if user_args.size() > 0:
@@ -81,16 +84,38 @@ func _run_suite() -> int:
 	return 0 if failures.is_empty() else 1
 
 
-## Whole-project parse gate. Runs here, not in a per-file --check-only loop,
-## because autoload globals only exist inside a live SceneTree.
-func _check_all_scripts_parse() -> int:
+## Parse gate. Runs here, not in a per-file --check-only loop, because autoload
+## globals only exist inside a live SceneTree. An optional target checks one file.
+func _check_all_scripts_parse(target: String = "") -> int:
+	if not target.is_empty():
+		var wanted := target
+		if not wanted.begins_with("res://"):
+			wanted = "res://" + wanted.trim_prefix("./")
+		var single := load(wanted) as GDScript
+		if single == null or not single.can_instantiate():
+			printerr("PARSE FAIL  ", wanted)
+			return 1
+		print("check: 1 script, 0 parse failures")
+		return 0
+
 	var roots: Array[String] = [
 		"res://core", "res://data", "res://systems", "res://ui", "res://tests", "res://scenes"
 	]
+	var missing: Array[String] = []
+	for root in roots:
+		if DirAccess.open(root) == null:
+			missing.append(root)
+	if not missing.is_empty():
+		printerr("PARSE FAIL  missing required root(s): ", ", ".join(missing))
+		return 1
+
 	var scripts: Array[String] = []
 	for root in roots:
 		_collect_scripts(root, scripts)
 	scripts.sort()
+	if scripts.is_empty():
+		printerr("PARSE FAIL  no .gd files discovered")
+		return 1
 
 	var failures := 0
 	for path in scripts:

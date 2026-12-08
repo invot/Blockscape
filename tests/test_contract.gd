@@ -211,7 +211,11 @@ func test_input_keycodes() -> void:
 		if not InputMap.has_action(action):
 			check_true(false, "action %s is missing" % action)
 			continue
-		var event := InputMap.action_get_events(action)[0] as InputEventKey
+		var events := InputMap.action_get_events(action)
+		check_false(events.is_empty(), "%s has an event" % action)
+		if events.is_empty():
+			continue
+		var event := events[0] as InputEventKey
 		check_true(event != null, "%s first event is a key" % action)
 		if event == null:
 			continue
@@ -539,15 +543,20 @@ func test_game_clock_speed_pause_and_calendar() -> void:
 
 	var speed_events: Array = []
 	var on_speed := func(index: int, paused: bool) -> void: speed_events.append([index, paused])
+	var sim_ticks: Array = [0]
+	var on_tick := func(_tick: int) -> void: sim_ticks[0] += 1
 	EventBus.speed_changed.connect(on_speed)
+	EventBus.sim_tick.connect(on_tick)
 	GameClock.set_speed(2)
 	GameClock.advance(10.0)
 	GameClock.toggle_pause()
 	EventBus.speed_changed.disconnect(on_speed)
+	EventBus.sim_tick.disconnect(on_tick)
 
-	check_eq(GameClock.get_tick(), 400, "2x for 10 s = 2 hours")
+	check_eq(GameClock.get_tick(), 200, "20 Hz step rate is fixed at 2x")
+	check_eq(sim_ticks[0], 200, "sim_tick stays at 20 Hz at 2x")
 	check_eq(speed_events, [[2, false], [0, true]], "speed_changed payloads")
-	check_eq(GameClock.get_hour(), 2, "calendar advanced 2 hours")
+	check_eq(GameClock.get_hour(), 2, "each step advances 2 game ticks, so 2 hours")
 
 	GameClock.reset(1)
 	GameClock.advance(240.0)
@@ -654,6 +663,67 @@ func test_service_locator_null_and_lifecycle() -> void:
 
 	service.free()
 	replacement.free()
+
+
+func test_core_stateful_services_have_save_hooks() -> void:
+	EconomyManager.reset(12_345_678)
+	EconomyManager.set_hourly_cashflow(-42)
+	EconomyManager.is_infinite_funds = true
+	var economy_state := EconomyManager.save_state()
+	EconomyManager.reset()
+	check_eq(EconomyManager.get_save_version(), 1, "economy save version")
+	check_eq(EconomyManager.load_state(economy_state), OK, "economy load")
+	check_eq(EconomyManager.get_balance_cents(), 12_345_678, "economy balance restored")
+	check_eq(EconomyManager.get_hourly_cashflow_cents(), -42, "cashflow restored")
+	check_true(EconomyManager.is_infinite_funds, "infinite funds restored")
+	check_eq(EconomyManager.load_state({}), OK, "economy tolerates a missing section")
+
+	GameClock.reset(1)
+	GameClock.advance(20.0)
+	var clock_state := GameClock.save_state()
+	GameClock.reset(3)
+	check_eq(GameClock.get_save_version(), 1, "clock save version")
+	check_eq(GameClock.load_state(clock_state), OK, "clock load")
+	check_eq(GameClock.get_tick(), 400, "sim ticks restored")
+	check_eq(GameClock.get_hour(), 2, "game hours restored")
+	check_eq(GameClock.get_speed_index(), 1, "speed restored")
+	check_eq(GameClock.load_state({}), OK, "clock tolerates a missing section")
+
+	GameClock.reset(1)
+	GameClock.set_speed(2)
+	GameClock.toggle_pause()
+	var paused_state := GameClock.save_state()
+	GameClock.reset(3)
+	GameClock.load_state(paused_state)
+	GameClock.toggle_pause()
+	check_eq(GameClock.get_speed_index(), 2, "resume speed survives save/load")
+	GameClock.reset(0)
+
+	GameState.set_mode(GameState.Mode.DATA)
+	GameState.set_population(1234)
+	GameState.set_scenario(&"harbour")
+	var state := GameState.save_state()
+	GameState.set_mode(GameState.Mode.COMMUNITY)
+	GameState.set_population(0)
+	GameState.set_scenario(&"sandbox")
+	check_eq(GameState.get_save_version(), 1, "state save version")
+	check_eq(GameState.load_state(state), OK, "state load")
+	check_eq(GameState.mode, GameState.Mode.DATA, "mode restored")
+	check_eq(GameState.population, 1234, "population restored")
+	check_eq(String(GameState.scenario_id), "harbour", "scenario restored")
+	check_eq(GameState.load_state({}), OK, "state tolerates a missing section")
+	GameState.set_mode(GameState.Mode.COMMUNITY)
+
+	# The §5b hooks are what SaveService validates, so real autoloads must register.
+	SaveService.register_provider(&"t_clock", GameClock)
+	SaveService.register_provider(&"t_economy", EconomyManager)
+	SaveService.register_provider(&"t_state", GameState)
+	check_true(SaveService.has_provider(&"t_clock"), "GameClock registers as a save provider")
+	check_true(SaveService.has_provider(&"t_economy"), "EconomyManager registers as a save provider")
+	check_true(SaveService.has_provider(&"t_state"), "GameState registers as a save provider")
+	SaveService.unregister_provider(&"t_clock")
+	SaveService.unregister_provider(&"t_economy")
+	SaveService.unregister_provider(&"t_state")
 
 
 func test_save_service_registry() -> void:

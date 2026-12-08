@@ -123,10 +123,17 @@ func test_empty_undo_redo_are_noops() -> void:
 
 func test_depth_limit_drops_oldest() -> void:
 	_reset()
+	var commands: Array = []
 	for i in MAX_DEPTH + 5:
-		CommandStack.commit(FakeCommand.new(&"cmd_%d" % i, i))
+		var command := FakeCommand.new(&"cmd_%d" % i, i)
+		commands.append(command)
+		CommandStack.commit(command)
 	check_eq(CommandStack.get_undo_count(), MAX_DEPTH, "depth capped at max_depth")
-	check_true(CommandStack.can_undo(), "still undoable")
+	for i in MAX_DEPTH:
+		CommandStack.undo()
+	check_eq((commands[4] as FakeCommand).undo_count, 0, "the oldest five were dropped")
+	check_eq((commands[5] as FakeCommand).undo_count, 1, "the sixth is the new oldest")
+	check_eq((commands[104] as FakeCommand).undo_count, 1, "the newest was undone")
 
 
 func test_merge_collapses_a_stroke() -> void:

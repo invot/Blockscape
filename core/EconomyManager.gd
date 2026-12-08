@@ -83,6 +83,28 @@ func reset(balance: int = STARTING_BALANCE_CENTS) -> void:
 	set_balance_cents(balance, "reset")
 
 
+# --- save contract §5b ------------------------------------------------------
+
+func get_save_version() -> int:
+	return 1
+
+
+func save_state() -> Dictionary:
+	return {
+		"balance_cents": balance_cents,
+		"hourly_cashflow_cents": hourly_cashflow_cents,
+		"is_infinite_funds": is_infinite_funds,
+	}
+
+
+func load_state(state: Dictionary) -> Error:
+	balance_cents = int(state.get("balance_cents", STARTING_BALANCE_CENTS))
+	hourly_cashflow_cents = int(state.get("hourly_cashflow_cents", 0))
+	is_infinite_funds = bool(state.get("is_infinite_funds", false))
+	EventBus.funds_changed.emit(balance_cents, 0)
+	return OK
+
+
 ## The single money formatter. Whole units are grouped with commas; a non-zero
 ## cent part is shown with two digits. Spaced glyph, per docs/04 C11.
 ##   format_cents(1316652200) -> "§ 13,166,522"

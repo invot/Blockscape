@@ -3,10 +3,10 @@
 #   scripts/check.sh                            # every .gd in the project
 #   scripts/check.sh res://core/GameClock.gd    # one file (lane form)
 #
-# The whole-project form runs tests/run_tests.gd -- --parse-only, i.e. one
-# SceneTree process where autoloads exist. Per-file `--check-only -s` does NOT
-# register autoload globals, so checking core/CommandStack.gd alone reports a
-# false "Identifier not found: EventBus".
+# Both forms run tests/run_tests.gd, i.e. one SceneTree process where autoload
+# globals exist. Per-file `--check-only -s` does NOT register autoload globals,
+# so checking core/CommandStack.gd alone reports a false "Identifier not found:
+# EventBus". The runner loads the target (or every .gd) and reports parse errors.
 #
 # Verified on 4.8-beta3: `--check-only` prints `SCRIPT ERROR: Parse Error: ...`
 # and exits 1 on bad code, exits 0 and stays silent on good code. It does NOT
@@ -36,7 +36,7 @@ if [ ! -f .godot/global_script_class_cache.cfg ]; then
   echo "         If you see 'Identifier ... not declared', run the editor once by hand." >&2
 fi
 
-# Lane form: one script, the fastest check while editing.
+# Lane form: one script, still inside the autoload-aware runner.
 if [ "$#" -ge 1 ]; then
   TARGET="$1"
   LOCAL_TARGET="${TARGET#res://}"
@@ -44,7 +44,7 @@ if [ "$#" -ge 1 ]; then
     echo "check.sh: $TARGET does not exist" >&2
     exit 1
   fi
-  "$GODOT" --headless --path . --check-only -s "$TARGET"
+  "$GODOT" --headless --path . -s res://tests/run_tests.gd -- --parse-only "$TARGET"
   status=$?
   if [ $status -ne 0 ]; then
     echo "check.sh: parse errors in $TARGET" >&2

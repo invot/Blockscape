@@ -53,7 +53,8 @@ var rng_state: PackedInt64Array
 ## 3. Time and schedules
 
 `GameClock` ticks 20 Hz. Tier A updates on a **2 Hz accumulator** (every 10 ticks), Tier B on every
-tick with interpolation.
+tick with interpolation. Those rates are real-time at every speed: a 2x step advances 2 × 18 game
+seconds, so schedules accelerate while the 10-tick cadence stays 2 Hz.
 
 `data/ScheduleTable.gd` (content, not code):
 

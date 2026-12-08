@@ -62,6 +62,10 @@ later as "the number is stale until I move the camera".
 Nothing in `ui/` runs in `_process`. HUD widgets update on signals or on a 10 Hz timer; a widget that
 redraws every frame is a bug in review.
 
+The rates are **real-time**. A speed multiplier changes how much game time each 20 Hz step advances
+(18 s × speed), never the step rate, so Tier A's 2 Hz / every-10-ticks cadence stays 2 Hz at 3x and
+the performance budgets do not move with the speed setting.
+
 ### Sim tick ordering (fixed, do not reorder)
 
 ```

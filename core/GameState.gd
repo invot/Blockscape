@@ -48,3 +48,31 @@ func set_district_name(value: String) -> void:
 
 func set_scenario(id: StringName) -> void:
 	scenario_id = id
+
+
+# --- save contract §5b ------------------------------------------------------
+
+func get_save_version() -> int:
+	return 1
+
+
+func save_state() -> Dictionary:
+	return {
+		"mode": mode,
+		"play_state": play_state,
+		"scenario_id": String(scenario_id),
+		"district_name": district_name,
+		"founded_year": founded_year,
+		"population": population,
+	}
+
+
+func load_state(state: Dictionary) -> Error:
+	mode = clampi(int(state.get("mode", Mode.COMMUNITY)), Mode.COMMUNITY, Mode.SETTINGS)
+	play_state = clampi(int(state.get("play_state", PlayState.PLAYING)), PlayState.PLAYING, PlayState.MODAL)
+	scenario_id = StringName(str(state.get("scenario_id", "sandbox")))
+	district_name = str(state.get("district_name", "Blockscape"))
+	founded_year = int(state.get("founded_year", 2026))
+	population = maxi(0, int(state.get("population", 0)))
+	EventBus.ui_mode_changed.emit(get_mode_name())
+	return OK
