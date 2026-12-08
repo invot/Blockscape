@@ -13,10 +13,19 @@ extends Control
 
 var _frames := 0
 var _benchmark := false
+var _freeze_passes := false
+var _ui_scale := 1.0
+
+
+func _enter_tree() -> void:
+	_ui_scale = _scale_from_args()
+	if not is_equal_approx(_ui_scale, 1.0):
+		get_window().content_scale_factor = _ui_scale
 
 
 func _ready() -> void:
 	_benchmark = OS.get_cmdline_user_args().has("--benchmark")
+	_freeze_passes = OS.get_cmdline_user_args().has("--freeze-passes")
 	theme = ThemeBuilder.build()
 	_build_world()
 	var resolution := _resolution()
@@ -35,20 +44,32 @@ func _ready() -> void:
 	_column.add_child(chips)
 	chips.select(&"frost")
 	if _benchmark:
-		print("glass_preview: world=%dx%d" % [resolution.x, resolution.y])
+		print("glass_preview: world=%dx%d ui=%.2f" % [resolution.x, resolution.y, _ui_scale])
 
 
 func _process(_delta: float) -> void:
 	_frames += 1
+	if _freeze_passes and _frames == 3:
+		for child in _chain.get_children():
+			if child is SubViewport:
+				(child as SubViewport).render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_chain.set_process(false)
 	if not _benchmark:
 		return
 	# Spike: force a blur every frame so movie timing is the worst case, not the idle case.
 	_chain.mark_dirty()
 	if _frames == 20:
 		print(
-			"glass_preview: frame 20, world=%dx%d, schedule=%d us"
-			% [_world.size.x, _world.size.y, _chain.get_last_schedule_usec()]
+			"glass_preview: frame 20, world=%dx%d ui=%.2f, schedule=%d us"
+			% [_world.size.x, _world.size.y, _ui_scale, _chain.get_last_schedule_usec()]
 		)
+
+
+func _scale_from_args() -> float:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--ui-scale="):
+			return clampf(arg.trim_prefix("--ui-scale=").to_float(), 0.5, 4.0)
+	return 1.0
 
 
 func _resolution() -> Vector2i:

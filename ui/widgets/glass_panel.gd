@@ -61,6 +61,7 @@ func _apply_size() -> void:
 	_material.set_shader_parameter("corner_radius", float(Tokens.R_LG))
 
 
+
 ## Bind a blurred full-screen texture; null switches the shader to the flat fallback.
 func set_blur_texture(texture: Texture2D) -> void:
 	_blur_texture = texture

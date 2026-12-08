@@ -56,13 +56,6 @@ func _add_chip(option: Dictionary) -> void:
 
 	var label_text := str(option.get("label", id))
 	var icon_name := StringName(option.get("icon", &""))
-	var font := get_theme_default_font()
-	var text_width := float(label_text.length()) * 6.5
-	if font != null:
-		text_width = font.get_string_size(
-			label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, Tokens.FS_CAPTION
-		).x
-	button.custom_minimum_size.x = 34.0 + text_width + (20.0 if icon_name != &"" else 0.0)
 	if icon_name != &"":
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -94,8 +87,27 @@ func _add_chip(option: Dictionary) -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(label)
 		_labels[id] = label
+		button.theme_changed.connect(_fit_chip.bind(button, label, icon))
+		_fit_chip(button, label, icon)
 	else:
 		button.text = label_text
+
+
+## Re-measure with the resolved theme font; the setup-time estimate can be off by a few px.
+func _fit_chip(button: Button, label: Label, icon: TextureRect) -> void:
+	var font := label.get_theme_font("font")
+	var font_size := label.get_theme_font_size("font_size")
+	var text_width := 0.0
+	if font != null:
+		text_width = font.get_string_size(
+			label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
+		).x
+	var pad := 26.0  # the icon row is inset 13 px on both sides
+	var style := button.get_theme_stylebox("normal")
+	if style != null:
+		pad = maxf(pad, style.get_margin(SIDE_LEFT) + style.get_margin(SIDE_RIGHT))
+	var icon_width := icon.custom_minimum_size.x + 6.0 if icon != null else 0.0
+	button.custom_minimum_size.x = ceilf(pad + text_width + icon_width)
 
 
 func _on_toggled(is_pressed: bool, id: StringName) -> void:

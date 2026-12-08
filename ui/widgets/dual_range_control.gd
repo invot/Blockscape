@@ -10,8 +10,29 @@ const TRACK_HEIGHT := 6.0
 @export var min_value := 0.0
 @export var max_value := 1.0
 @export var step := 0.05
-@export var lo := 0.0
-@export var hi := 1.0
+
+var _lo := 0.0
+var _hi := 1.0
+var lo: float:
+	get:
+		return _lo
+	set(value):
+		var next := clampf(value, min_value, _hi)
+		if is_equal_approx(next, _lo):
+			return
+		_lo = next
+		queue_redraw()
+		changed.emit(_lo, _hi)
+var hi: float:
+	get:
+		return _hi
+	set(value):
+		var next := clampf(value, _lo, max_value)
+		if is_equal_approx(next, _hi):
+			return
+		_hi = next
+		queue_redraw()
+		changed.emit(_lo, _hi)
 
 var _dragging := -1
 
@@ -19,12 +40,8 @@ var _dragging := -1
 func _ready() -> void:
 	custom_minimum_size = Vector2(180, 24)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	lo = clampf(lo, min_value, max_value)
-	hi = clampf(hi, min_value, max_value)
-	if lo > hi:
-		var swap := lo
-		lo = hi
-		hi = swap
+	_lo = clampf(_lo, min_value, max_value)
+	_hi = clampf(_hi, _lo, max_value)
 	queue_redraw()
 
 
@@ -35,10 +52,10 @@ func set_range(new_lo: float, new_hi: float) -> void:
 	var next_hi := maxf(a, b)
 	if is_equal_approx(next_lo, lo) and is_equal_approx(next_hi, hi):
 		return
-	lo = next_lo
-	hi = next_hi
+	_lo = next_lo
+	_hi = next_hi
 	queue_redraw()
-	changed.emit(lo, hi)
+	changed.emit(_lo, _hi)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -67,10 +84,10 @@ func _drag_to(x: float) -> void:
 		next_hi = maxf(value, lo)
 	if is_equal_approx(next_lo, lo) and is_equal_approx(next_hi, hi):
 		return
-	lo = next_lo
-	hi = next_hi
+	_lo = next_lo
+	_hi = next_hi
 	queue_redraw()
-	changed.emit(lo, hi)
+	changed.emit(_lo, _hi)
 
 
 func _nearest_handle(x: float) -> int:

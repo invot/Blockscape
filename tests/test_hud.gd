@@ -186,7 +186,7 @@ func test_glass_fallback_and_shadow() -> void:
 	if material != null:
 		check_eq(float(material.get_shader_parameter("blur_amount")), 0.0, "fallback switch is 0")
 		check_eq(material.get_shader_parameter("rect_size"), Vector2(320, 180), "rect size pushed")
-		check_eq(float(material.get_shader_parameter("sheen_height")), 3.0, "sheen height pushed")
+		check_eq(float(material.get_shader_parameter("sheen_height")), 2.0, "sheen height is the mock's 2 px")
 		check_almost(float(material.get_shader_parameter("sheen_inset")), 0.06, 0.0001, "sheen inset pushed")
 
 	var box := panel.get_theme_stylebox("panel") as StyleBoxFlat
@@ -370,6 +370,41 @@ func test_chip_group_single_and_multi() -> void:
 	group.free()
 
 
+func test_widgets_resolve_the_built_theme() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var host := Control.new()
+	host.theme = ThemeBuilder.build()
+	root.add_child(host)
+
+	var card := SettingCard.new()
+	card.setup("Birds", "Ambient bird song", CheckButton.new())
+	host.add_child(card)
+	var card_style := card.get_theme_stylebox("panel") as StyleBoxFlat
+	check_true(card_style != null and card_style.bg_color.a > 0.5, "card resolves CardPanel")
+
+	var field := SearchField.new()
+	host.add_child(field)
+	var edit := field.get_line_edit()
+	var edit_style: StyleBoxFlat = null
+	if edit != null:
+		edit_style = edit.get_theme_stylebox("normal") as StyleBoxFlat
+	check_true(edit_style != null and edit_style.bg_color.a > 0.0, "search resolves the themed LineEdit")
+
+	var group := ChipGroup.new()
+	host.add_child(group)
+	group.setup([{"id": &"alpha", "label": "Alpha", "icon": &"ti-home"}], false)
+	var chip := group.get_child(0) as Button
+	check_true(chip != null, "chip built under the theme")
+	if chip != null:
+		var pill := chip.get_theme_stylebox("normal") as StyleBoxFlat
+		check_true(pill != null, "chip resolves PillButton")
+		check_eq(chip.theme_type_variation, &"PillButton", "chip variation applied")
+	host.free()
+
+
 func test_scroll_row_contract() -> void:
 	var root := get_tree_root()
 	check_true(root != null, "live tree")
@@ -423,10 +458,18 @@ func test_dual_range_never_crosses() -> void:
 	check_true(changes.size() >= 2, "range changes emitted")
 	range.set_range(5.0, 5.0)
 	range.size = Vector2(180, 24)
+	check_eq(range._nearest_handle(0.0), 0, "left of a collapsed knob picks lo")
+	check_eq(range._nearest_handle(179.0), 1, "right of a collapsed knob picks hi")
 	range._dragging = 1
 	range._drag_to(179.0)
 	check_almost(range.lo, 5.0, 0.0001, "collapsed range keeps its low handle")
 	check_true(range.hi > 5.0, "collapsed range can expand right")
+	range.lo = 9.0
+	check_almost(range.lo, 9.0, 0.0001, "direct low setter")
+	range.hi = 1.0
+	check_almost(range.hi, 9.0, 0.0001, "direct high setter cannot cross lo")
+	range.lo = 12.0
+	check_almost(range.lo, 9.0, 0.0001, "direct low setter cannot cross hi")
 	check_eq(range.get_child_count(), 0, "draws with no children")
 	range.free()
 
