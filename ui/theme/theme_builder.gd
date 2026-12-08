@@ -99,6 +99,27 @@ static func build() -> Theme:
 	theme.set_color("font_hover_color", "PillButton", Tokens.TEXT_900)
 	theme.set_color("font_pressed_color", "PillButton", Tokens.PEARL_0)
 
+	# The one filled action style: modal primaries and other single obvious actions.
+	var primary := _box(Tokens.INK_900, Tokens.R_PILL)
+	var primary_hover := _box(Tokens.INK_800, Tokens.R_PILL)
+	var primary_pressed := _box(Tokens.INK_700, Tokens.R_PILL)
+	var primary_focus := _box(Tokens.INK_900, Tokens.R_PILL, Tokens.BLUE_500, 2)
+	for primary_style in [primary, primary_hover, primary_pressed, primary_focus]:
+		primary_style.content_margin_left = Tokens.TAB_PILL_PAD_H
+		primary_style.content_margin_right = Tokens.TAB_PILL_PAD_H
+		primary_style.content_margin_top = Tokens.TAB_PILL_PAD_V
+		primary_style.content_margin_bottom = Tokens.TAB_PILL_PAD_V
+	theme.set_type_variation("PrimaryButton", "Button")
+	theme.set_stylebox("normal", "PrimaryButton", primary)
+	theme.set_stylebox("hover", "PrimaryButton", primary_hover)
+	theme.set_stylebox("pressed", "PrimaryButton", primary_pressed)
+	theme.set_stylebox("focus", "PrimaryButton", primary_focus)
+	theme.set_font("font", "PrimaryButton", display_semibold)
+	theme.set_font_size("font_size", "PrimaryButton", Tokens.FS_CAPTION)
+	theme.set_color("font_color", "PrimaryButton", Tokens.PEARL_0)
+	theme.set_color("font_hover_color", "PrimaryButton", Tokens.PEARL_0)
+	theme.set_color("font_pressed_color", "PrimaryButton", Tokens.PEARL_0)
+
 	var mode_normal := _box(Color(1, 1, 1, 0), Tokens.R_MD)
 	var mode_hover := _box(_alpha(Tokens.PEARL_0, 0.55), Tokens.R_MD, Tokens.LINE, 1)
 	var mode_active := _box(

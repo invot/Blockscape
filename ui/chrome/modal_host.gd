@@ -68,7 +68,7 @@ func open(
 		button.text = String(action.get("label", "OK"))
 		button.focus_mode = Control.FOCUS_NONE
 		if bool(action.get("primary", false)):
-			button.theme_type_variation = &"PillButton"
+			button.theme_type_variation = &"PrimaryButton"
 		button.pressed.connect(_on_action_pressed.bind(StringName(str(action.get("id", "ok")))))
 		_actions.add_child(button)
 

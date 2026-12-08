@@ -127,13 +127,14 @@ func test_mode_switching_opens_and_closes_the_drawer() -> void:
 	var flyout := hud.get_flyout()
 	var switcher := hud.get_mode_switcher()
 	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "starts in community mode")
-	check_true(flyout.visible, "the drawer starts open on the active mode")
+	check_true(flyout.is_open(), "the drawer starts open on the active mode")
+	check_true(flyout.visible, "and it is on screen")
 	check_eq(flyout.get_title_text(), "Community", "community header")
 	check_eq(flyout.get_active_tab_id(), &"district", "community tab")
 
 	switcher.activate(GameState.Mode.BUILD)
 	check_eq(GameState.mode, GameState.Mode.BUILD, "build mode set")
-	check_true(flyout.visible, "switching mode opens the drawer")
+	check_true(flyout.is_open(), "switching mode opens the drawer")
 	check_eq(flyout.get_title_text(), "Build", "build header")
 	check_eq(flyout.get_active_tab_id(), &"tools", "build tab")
 	check_true(switcher.get_button(GameState.Mode.BUILD).active, "build button is active")
@@ -145,12 +146,16 @@ func test_mode_switching_opens_and_closes_the_drawer() -> void:
 	)
 
 	switcher.activate(GameState.Mode.BUILD)
-	check_false(flyout.visible, "clicking the active mode closes the drawer")
+	check_false(flyout.is_open(), "clicking the active mode closes the drawer")
 	check_eq(GameState.mode, GameState.Mode.BUILD, "closing the drawer keeps the mode")
 	check_true(switcher.get_button(GameState.Mode.BUILD).active, "active button survives the close")
+	check_true(flyout.visible, "the drawer stays up for its fade-out")
+	flyout.finish_transition()
+	check_false(flyout.visible, "the drawer is gone after the close transition")
 
 	switcher.activate(GameState.Mode.DATA)
-	check_true(flyout.visible, "data mode reopens the drawer")
+	check_true(flyout.is_open(), "data mode reopens the drawer")
+	check_true(flyout.visible, "the reopened drawer is on screen")
 	check_eq(flyout.get_title_text(), "Data", "data header")
 	check_true(switcher.get_button(GameState.Mode.DATA).active, "data button is active")
 
@@ -183,6 +188,16 @@ func test_chip_opens_and_closes_the_overview_modal() -> void:
 
 	var actions := modal.get_action_buttons()
 	check_eq(actions.size(), 1, "one close action")
+	check_eq(
+		(actions[0] as Button).theme_type_variation,
+		&"PrimaryButton",
+		"the primary action uses the ink variation"
+	)
+	var primary_style := (actions[0] as Button).get_theme_stylebox("normal") as StyleBoxFlat
+	check_true(
+		primary_style != null and primary_style.bg_color == Tokens.INK_900,
+		"the primary action is ink-filled, per the mock"
+	)
 	(actions[0] as Button).pressed.emit()
 	check_false(modal.is_open(), "the action closes the modal")
 	check_eq(GameState.play_state, GameState.PlayState.PLAYING, "play state restored")
@@ -404,6 +419,19 @@ func test_grid_controls_wire_to_grid_manager() -> void:
 		blocker.gui_input.emit(click)
 		check_false(popover.is_open(), "clicking outside the popover dismisses it")
 		check_false(blocker.visible, "the click-catcher goes away with the popover")
+
+		bar.get_increment_button().pressed.emit()
+		check_true(popover.is_open(), "the popover reopens")
+		check_lt(
+			float(blocker.get_index()),
+			float(popover.get_index()),
+			"the click-catcher draws below the popover, so options stay clickable"
+		)
+		check_false(blocker.is_ancestor_of(popover), "the popover is not inside the click-catcher")
+
+		hud.get_mode_switcher().activate(GameState.Mode.DATA)
+		check_false(popover.is_open(), "switching mode dismisses the popover")
+		check_false(blocker.visible, "and its click-catcher")
 	GridManager.reset()
 	_free_hud()
 
@@ -510,6 +538,33 @@ func test_gaps_between_panels_let_the_pointer_through() -> void:
 			"%s leaves the gap at %s open" % [control.name, gap]
 		)
 	check_false(hud.get_modal_host().is_open(), "no modal is blocking the world")
+	_free_hud()
+
+
+func test_drawer_uses_the_mock_transition() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	hud.layout_for_size(Vector2(1280, 720))
+	var flyout := hud.get_flyout()
+	flyout.finish_transition()
+	var target := flyout.get_target_position()
+
+	flyout.open_with(&"build")
+	check_true(flyout.visible, "open draws on the first frame")
+	check_almost(flyout.modulate.a, 0.0, 0.001, "open starts transparent")
+	check_almost(flyout.position.y, target.y + 10.0, 0.001, "open starts 10 px low, per skill 07")
+	flyout.finish_transition()
+	check_almost(flyout.modulate.a, 1.0, 0.001, "open settles opaque")
+	check_almost(flyout.position.y, target.y, 0.001, "open settles on the layout slot")
+
+	flyout.close()
+	check_false(flyout.is_open(), "close flips the logical state at once")
+	check_true(flyout.visible, "close keeps the panel for the fade")
+	flyout.finish_transition()
+	check_false(flyout.visible, "close hides after the transition")
+	check_almost(flyout.modulate.a, 1.0, 0.001, "alpha resets for the next open")
 	_free_hud()
 
 

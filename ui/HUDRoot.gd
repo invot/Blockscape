@@ -117,10 +117,10 @@ func layout_for_size(viewport: Vector2) -> void:
 
 	_flyout.size = Vector2(bar_width, FlyoutDrawer.HEIGHT)
 	var drawer_size := _flyout.size
-	_flyout.position = Vector2(
+	_flyout.set_target_position(Vector2(
 		_bottom_bar.position.x,
 		_bottom_bar.position.y - Tokens.FLYOUT_MARGIN_BOTTOM - drawer_size.y
-	)
+	))
 
 	_chip.size = _chip.get_combined_minimum_size()
 	_chip.position = Vector2(Tokens.CHIP_LEFT, Tokens.CHIP_TOP)
@@ -199,7 +199,7 @@ func _on_increment_selected(value: float) -> void:
 
 func _on_mode_requested(mode: int) -> void:
 	if GameState.mode == mode:
-		if _flyout.visible:
+		if _flyout.is_open():
 			_flyout.close()
 		else:
 			_flyout.open_with(GameState.get_mode_name())

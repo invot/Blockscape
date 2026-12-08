@@ -5,7 +5,6 @@ extends Control
 ## Time is advanced through advance_time() so the cap and expiry are testable headless.
 
 const MAX_TOASTS := 3
-const COLUMN_WIDTH := 520
 
 var _column: VBoxContainer = null
 var _cards: Array[ToastCard] = []

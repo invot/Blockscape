@@ -30,7 +30,7 @@ var _time: Label = null
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 16)
+	add_theme_constant_override("separation", Tokens.STATUS_GAP)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_build()
@@ -127,17 +127,24 @@ func _build() -> void:
 		_meters.append(meter)
 
 	var divider := ColorRect.new()
-	divider.color = Tokens.LINE_STRONG
+	divider.color = Tokens.LINE
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	divider.custom_minimum_size = Vector2(1, 56)
+	divider.custom_minimum_size = Vector2(Tokens.STATUS_BORDER, 56)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(divider)
+
+	# 1 px rule, 14 px padding-left, 20 px gap: the mock's status module.
+	var status_margin := MarginContainer.new()
+	status_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_margin.add_theme_constant_override("margin_left", Tokens.STATUS_PADDING_LEFT)
+	status_margin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add_child(status_margin)
 
 	var status := VBoxContainer.new()
 	status.add_theme_constant_override("separation", 1)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	add_child(status)
+	status_margin.add_child(status)
 
 	var caption := Label.new()
 	caption.text = "TREASURY"

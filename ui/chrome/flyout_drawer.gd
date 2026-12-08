@@ -7,13 +7,18 @@ extends GlassPanel
 signal config_requested(id: StringName, title: String)
 
 const HEIGHT := 250
-const SEARCH_WIDTH := 260
+const RISE_OFFSET := Vector2(0, 10)
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 
 var _tabs: Array = []
 var _active_index := 0
 var _query := ""
 var _rows: Array[Dictionary] = []
+var _open := false
+var _rising := false
+var _has_layout := false
+var _target_position := Vector2.ZERO
+var _tween: Tween = null
 
 var _title: Label = null
 var _header_icon: TextureRect = null
@@ -106,10 +111,86 @@ func open_with(mode: StringName) -> void:
 	_header_icon.texture = Icons.get_icon(mode_icon(mode))
 	set_tabs(default_tabs_for_mode(mode))
 	visible = true
+	_open = true
+	if _has_layout:
+		_animate_in()
+	else:
+		# The first open happens before HUDRoot has a viewport rect; sliding from
+		# a wrong target for one frame would be worse than appearing in place.
+		modulate.a = 1.0
 
 
+## 160 ms fade + 10 px rise (skill 07 §1). The logical state flips at once so
+## mode switching and tests do not wait for an animation frame.
 func close() -> void:
-	visible = false
+	if not _open:
+		return
+	_open = false
+	if not is_inside_tree():
+		visible = false
+		return
+	_rising = true
+	_kill_tween()
+	_tween = create_tween().set_parallel(true)
+	_tween.tween_property(self, "modulate:a", 0.0, Tokens.TRANSITION_FLYOUT)
+	_tween.tween_property(self, "position", _target_position + RISE_OFFSET, Tokens.TRANSITION_FLYOUT)
+	_tween.finished.connect(_on_transition_finished)
+
+
+func is_open() -> bool:
+	return _open
+
+
+## HUDRoot owns the slot; the drawer owns the rise around it.
+func set_target_position(value: Vector2) -> void:
+	_has_layout = true
+	_target_position = value
+	if not _rising:
+		position = value
+
+
+func get_target_position() -> Vector2:
+	return _target_position
+
+
+## Jump to the end of the open/close animation (tests, scene restore).
+func finish_transition() -> void:
+	_kill_tween()
+	_rising = false
+	position = _target_position
+	modulate.a = 1.0
+	if not _open:
+		visible = false
+
+
+func _animate_in() -> void:
+	_kill_tween()
+	_rising = true
+	position = _target_position + RISE_OFFSET
+	modulate.a = 0.0
+	if not is_inside_tree():
+		finish_transition()
+		return
+	_tween = create_tween().set_parallel(true)
+	_tween.tween_property(self, "modulate:a", 1.0, Tokens.TRANSITION_FLYOUT)
+	_tween.tween_property(self, "position", _target_position, Tokens.TRANSITION_FLYOUT).set_trans(
+		Tween.TRANS_CUBIC
+	).set_ease(Tween.EASE_OUT)
+	_tween.finished.connect(_on_transition_finished)
+
+
+func _on_transition_finished() -> void:
+	_rising = false
+	position = _target_position
+	modulate.a = 1.0
+	if not _open:
+		visible = false
+
+
+func _kill_tween() -> void:
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+	_tween = null
 
 
 func clear_search() -> void:
@@ -326,7 +407,7 @@ func _build() -> void:
 
 	_search = SearchField.new()
 	head_row.add_child(_search)
-	_search.custom_minimum_size = Vector2(SEARCH_WIDTH, Tokens.SEARCH_HEIGHT)
+	_search.custom_minimum_size = Vector2(Tokens.SEARCH_MAX_WIDTH, Tokens.SEARCH_HEIGHT)
 	_search.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_search.changed.connect(_on_search_changed)
 
