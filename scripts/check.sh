@@ -22,19 +22,10 @@ fi
 
 GODOT="$(bash scripts/godot.sh)" || exit 1
 
-# Clean-checkout bootstrap. Without .godot/global_script_class_cache.cfg, every
-# `class_name` cross-reference fails to resolve and valid code reports:
-#   Parse Error: Identifier "Foo" not declared in the current scope.
-# Verified on 4.8-beta3: one headless editor pass writes the cache.
-if [ ! -f .godot/global_script_class_cache.cfg ]; then
-  echo "check.sh: bootstrapping the script class cache (first run only)…" >&2
-  "$GODOT" --headless --path . --editor --quit >/dev/null 2>&1
-fi
+# Class-cache bootstrap, shared with test.sh.
+. scripts/class_cache.sh
+refresh_class_cache "check.sh"
 
-if [ ! -f .godot/global_script_class_cache.cfg ]; then
-  echo "WARNING: the script class cache is still missing (read-only tree, or the editor pass failed)." >&2
-  echo "         If you see 'Identifier ... not declared', run the editor once by hand." >&2
-fi
 
 # Lane form: one script, still inside the autoload-aware runner.
 if [ "$#" -ge 1 ]; then

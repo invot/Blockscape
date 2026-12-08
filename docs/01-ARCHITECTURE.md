@@ -120,7 +120,8 @@ work without a dependency-ordered queue.
 _ready:  EventBus -> GameClock -> GameState -> EconomyManager -> GridManager
          -> CommandStack -> SelectionService -> ToolService -> OverlayService
          -> ServiceLocator -> SaveService -> TerrainService -> RoadService
-Main:    build World, camera, HUD; register services; then load the scenario (if any)
+Main:    build World, camera, HUD; register scene-owned services (lane roots self-register);
+         then load the scenario (if any)
 _exit:   services unregister from ServiceLocator; workers joined; timers stopped
 ```
 

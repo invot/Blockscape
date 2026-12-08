@@ -1,0 +1,115 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scenes/Main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scenes/WorldRefs.gd" id="2_refs"]
+[ext_resource type="Script" path="res://systems/interaction/RTSCamera3D.gd" id="3_camera"]
+
+[sub_resource type="Environment" id="Environment_main"]
+background_mode = 1
+background_color = Color(0.58, 0.67, 0.76, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.72, 0.78, 0.84, 1)
+ambient_light_energy = 0.7
+ssao_enabled = true
+ssao_radius = 1.5
+ssao_intensity = 1.2
+ssil_enabled = true
+ssil_intensity = 0.6
+glow_enabled = true
+glow_intensity = 0.25
+glow_bloom = 0.05
+sdfgi_enabled = false
+
+[sub_resource type="StandardMaterial3D" id="Material_ground"]
+albedo_color = Color(0.47, 0.49, 0.51, 1)
+metallic = 0.0
+roughness = 0.95
+
+[sub_resource type="PlaneMesh" id="Mesh_ground"]
+size = Vector2(400, 400)
+
+[node name="Root" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="ViewportHost" type="SubViewportContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+stretch = true
+
+[node name="WorldViewport" type="SubViewport" parent="ViewportHost"]
+unique_name_in_owner = true
+own_world_3d = true
+render_target_update_mode = 4
+size = Vector2i(1600, 900)
+
+[node name="World" type="Node3D" parent="ViewportHost/WorldViewport"]
+unique_name_in_owner = true
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="ViewportHost/WorldViewport/World"]
+unique_name_in_owner = true
+environment = SubResource("Environment_main")
+
+[node name="Sun" type="DirectionalLight3D" parent="ViewportHost/WorldViewport/World"]
+unique_name_in_owner = true
+rotation_degrees = Vector3(-55, -35, 0)
+light_color = Color(1, 0.97, 0.92, 1)
+light_energy = 1.15
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 500.0
+
+[node name="Ground" type="MeshInstance3D" parent="ViewportHost/WorldViewport/World"]
+unique_name_in_owner = true
+mesh = SubResource("Mesh_ground")
+surface_material_override/0 = SubResource("Material_ground")
+cast_shadow = 0
+
+[node name="Boundary" type="MeshInstance3D" parent="ViewportHost/WorldViewport/World"]
+unique_name_in_owner = true
+cast_shadow = 0
+
+[node name="TerrainCanvas" type="Node3D" parent="ViewportHost/WorldViewport/World"]
+unique_name_in_owner = true
+
+[node name="LayerRoots" type="Node3D" parent="ViewportHost/WorldViewport/World"]
+unique_name_in_owner = true
+
+[node name="RoadRoot" type="Node3D" parent="ViewportHost/WorldViewport/World/LayerRoots"]
+
+[node name="ParcelRoot" type="Node3D" parent="ViewportHost/WorldViewport/World/LayerRoots"]
+
+[node name="BuildingRoot" type="Node3D" parent="ViewportHost/WorldViewport/World/LayerRoots"]
+
+[node name="PropRoot" type="Node3D" parent="ViewportHost/WorldViewport/World/LayerRoots"]
+
+[node name="AgentRoot" type="Node3D" parent="ViewportHost/WorldViewport/World/LayerRoots"]
+
+[node name="RTSCamera3D" type="Camera3D" parent="ViewportHost/WorldViewport/World"]
+unique_name_in_owner = true
+current = true
+fov = 65.0
+near = 0.1
+far = 2000.0
+script = ExtResource("3_camera")
+
+[node name="BlurChain" type="Node" parent="."]
+unique_name_in_owner = true
+
+[node name="HUD" type="CanvasLayer" parent="."]
+unique_name_in_owner = true
+layer = 10
+
+[node name="WorldRefs" type="Node" parent="."]
+script = ExtResource("2_refs")

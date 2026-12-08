@@ -143,8 +143,17 @@ Report every signature you had to add that is not in the contract, as a CONTRACT
 
 ## P0.2 — World scene, RTS camera, scene test
 
-**Lane** C/I · **Depends on** P0.1 · **Writes** `scenes/Main.tscn`, `systems/interaction/RTSCamera3D.gd`,
-`tests/test_architecture.gd`, `tests/test_scene.gd`
+**Lane** C/I · **Depends on** P0.1 · **Writes** `scenes/Main.tscn`, `scenes/Main.gd`,
+`scenes/WorldRefs.gd`, `systems/interaction/RTSCamera3D.gd`, `tests/test_architecture.gd`,
+`tests/test_scene.gd` (`project.godot`: `run/main_scene` only)
+
+*Integration fixes while running P0.2 (not lane files; preserve on a re-run): `scripts/class_cache.sh`
+is shared by `scripts/check.sh` and `scripts/test.sh` and refreshes the script-class cache when a `.gd`
+is newer, so a new `class_name` does not fail the gate with a phantom "Identifier not declared";
+`tests/run_tests.gd` waits one frame before the suite because nodes added during `_initialize()` are
+not inside the tree; `tests/test_contract.gd` now expects `Main.tscn` as the main scene; docs/01 §6
+says lane roots self-register. CR-006 records `WorldRefs` and the camera control surface; CR-007
+records that the XZ clamp applies to the pan target, not the derived eye.*
 
 ```text
 Build the world shell so every later lane has somewhere to put geometry.
@@ -203,7 +212,9 @@ transcribed from the attached mock and must not be re-invented.
 4. ui/theme/shaders/glass_panel.gdshader — the shader from skill 07 §4 verbatim as a starting point,
    plus ui/widgets/glass_panel.gd: a PanelContainer whose StyleBoxFlat carries ONLY the drop shadow,
    with one ColorRect child running the shader. rect_size pushed on NOTIFICATION_RESIZED.
-   Implement the BlurChain (two 1/4-res SubViewports, separable 9-tap) fed from WorldViewport.
+   Implement the BlurChain in ui/theme/blur_chain.tscn (two 1/4-res SubViewports, separable 9-tap).
+   Main.gd already instantiates that path under BlurChain and calls setup(viewport) with
+   WorldViewport, so expose `func setup(viewport: SubViewport) -> void` on the scene root.
    MANDATORY: when blur_tex is null or the chain is unavailable, output the flat pearl gradient —
    the HUD must be correct, just unblurred. Prove it with a test.
 5. ui/widgets/ — PipMeter (8 segments, _draw, no child nodes), ToolTile, SettingCard, ChipGroup,

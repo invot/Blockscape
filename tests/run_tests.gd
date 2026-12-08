@@ -16,18 +16,24 @@ const TEST_PREFIX := "test_"
 
 
 func _initialize() -> void:
+	var user_args := OS.get_cmdline_user_args()
+	if user_args.size() > 0 and user_args[0] == "--parse-only":
+		var target := ""
+		if user_args.size() > 1:
+			target = user_args[1]
+		quit(_check_all_scripts_parse(target))
+		return
+
+	# Scene tests need a live tree. Nodes added during _initialize() are parented but
+	# not yet inside the tree (verified on 4.8-beta3): _enter_tree/_ready are deferred
+	# and Node3D.look_at() refuses. One frame makes add_child() behave normally.
+	await process_frame
 	var exit_code: Variant = _run_suite()
 	quit(exit_code if exit_code is int else 1)
 
 
 func _run_suite() -> int:
 	var user_args := OS.get_cmdline_user_args()
-	if user_args.size() > 0 and user_args[0] == "--parse-only":
-		var target := ""
-		if user_args.size() > 1:
-			target = user_args[1]
-		return _check_all_scripts_parse(target)
-
 	var filter := ""
 	if user_args.size() > 0:
 		filter = user_args[0]

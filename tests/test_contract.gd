@@ -198,7 +198,11 @@ func test_project_settings() -> void:
 	check_eq(ProjectSettings.get_setting("display/window/stretch/mode"), "canvas_items", "stretch mode")
 	check_eq(ProjectSettings.get_setting("physics/common/physics_ticks_per_second"), 60, "physics 60 Hz")
 	check_eq(ProjectSettings.get_setting("rendering/renderer/rendering_method"), "forward_plus", "forward_plus renderer")
-	check_eq(ProjectSettings.get_setting("application/run/main_scene", ""), "", "no main scene until P0.2")
+	check_eq(
+		ProjectSettings.get_setting("application/run/main_scene", ""),
+		"res://scenes/Main.tscn",
+		"P0.2 world scene is the main scene"
+	)
 
 
 func test_input_map_actions_exist() -> void:

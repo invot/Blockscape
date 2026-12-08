@@ -108,6 +108,43 @@ Rules for the integrator:
 - **Blocks:** nothing
 - **Blast radius:** lane C (P2.2) only.
 
+### CR-006 — World shell needs a stable accessor, optional-root seam and camera control surface
+- **Requested by:** lane C/I (P0.2)
+- **Status:** open
+- **Why:** contract §10 names the scene tree but not how a lane reaches it. Walking
+  `Main/ViewportHost/WorldViewport/...` from five lanes would break on every rename. The camera also
+  has no headless control surface, and the scene test cannot drive real mouse input.
+- **Proposed signature:** `scenes/WorldRefs.gd` (`class_name WorldRefs`, `static var current`,
+  `world_viewport`, `world`, `camera`, `layer_roots`, `terrain_canvas`, `blur_chain`,
+  `get_layer_root(key: StringName) -> Node3D`); `Main.install_lane_root(path: String) -> bool`;
+  on `RTSCamera3D`: `set_view`, `snap_to_target`,
+  `frame`, `frame_position`, `step_yaw`, `zoom_by`, `get_focus`, `get_yaw_degrees`,
+  `get_pitch_degrees`, `get_elevation`, `clamp_focus`, `clamp_elevation`, `clamp_height`.
+  `clamp_focus` is the controlled XZ clamp; the derived eye position is height-clamped only.
+- **Fallback used meanwhile:** implemented in P0.2 and covered by `tests/test_scene.gd`.
+- **Blocks:** nothing
+- **Blast radius:** none (additive). Wave 1 lane roots read `WorldRefs.current`.
+- **Startup note:** P0.2 has no late-bound services, so Main intentionally has no ServiceLocator
+  call; Wave 1 lane roots self-register in `_ready()`. The prompt's "register services" step lands
+  with the first real service.
+
+### CR-007 — Camera XZ clamp applies to the pan target, not the derived eye
+- **Requested by:** lane C/I (P0.2)
+- **Status:** open
+- **Why:** skills/11 §2 says "clamp the camera's XZ to the district bounds + 40 m". Enforcing that on
+  the derived eye at 25° pitch / 350 m elevation would have to collapse a ~750 m offset into 240 m,
+  forcing a near-top-down view whenever the player pans to the district edge and breaking the
+  specified pitch range. The player-facing intent — never lose the block — is met by clamping the
+  pan target (focus).
+- **Proposed signature:** no signature change; clarify the skill/contract to say the pan target is
+  clamped to ±240 m and the derived eye is only height-clamped to terrain + 3 m. It may sit outside
+  the district at shallow pitch while still looking at a point inside it.
+- **Fallback used meanwhile:** `RTSCamera3D.clamp_focus()` + `clamp_height()`; `tests/test_scene.gd`
+  asserts the focus bounds, the 10..350 m elevation band, the 25..80° pitch band and terrain
+  clearance. The shallow max-zoom case is asserted explicitly.
+- **Blocks:** nothing
+- **Blast radius:** camera only.
+
 ---
 
 ## Resolved
