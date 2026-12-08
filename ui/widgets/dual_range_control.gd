@@ -74,7 +74,12 @@ func _drag_to(x: float) -> void:
 
 
 func _nearest_handle(x: float) -> int:
-	return 0 if absf(x - _x_for(lo)) <= absf(x - _x_for(hi)) else 1
+	var x_lo := _x_for(lo)
+	var x_hi := _x_for(hi)
+	# Collapsed range: right of the shared knob expands hi, left expands lo.
+	if absf(x_lo - x_hi) < 0.5:
+		return 0 if x < x_lo else 1
+	return 0 if absf(x - x_lo) <= absf(x - x_hi) else 1
 
 
 func _x_for(value: float) -> float:

@@ -82,7 +82,8 @@ static func build() -> Theme:
 	var pill := _box(Tokens.PEARL_100, Tokens.R_PILL, Tokens.LINE, 1)
 	var pill_hover := _box(Tokens.PEARL_0, Tokens.R_PILL, Tokens.LINE, 1)
 	var pill_pressed := _box(Tokens.INK_900, Tokens.R_PILL, Tokens.LINE, 1)
-	for pill_style in [pill, pill_hover, pill_pressed]:
+	var pill_focus := _box(Color(1, 1, 1, 0), Tokens.R_PILL, Tokens.BLUE_500, 2)
+	for pill_style in [pill, pill_hover, pill_pressed, pill_focus]:
 		pill_style.content_margin_left = Tokens.TAB_PILL_PAD_H
 		pill_style.content_margin_right = Tokens.TAB_PILL_PAD_H
 		pill_style.content_margin_top = Tokens.TAB_PILL_PAD_V
@@ -91,6 +92,7 @@ static func build() -> Theme:
 	theme.set_stylebox("normal", "PillButton", pill)
 	theme.set_stylebox("hover", "PillButton", pill_hover)
 	theme.set_stylebox("pressed", "PillButton", pill_pressed)
+	theme.set_stylebox("focus", "PillButton", pill_focus)
 	theme.set_font("font", "PillButton", display)
 	theme.set_font_size("font_size", "PillButton", Tokens.FS_CAPTION)
 	theme.set_color("font_color", "PillButton", Tokens.TEXT_900)

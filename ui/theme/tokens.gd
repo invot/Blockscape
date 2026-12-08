@@ -123,7 +123,7 @@ const SEARCH_HEIGHT := 34
 const CLOSE_BUTTON_SIZE := 28
 const CLOSE_BUTTON_RADIUS := 9
 
-const SHEEN_HEIGHT := 2
+const SHEEN_HEIGHT := 3  # mock 2; one extra pixel keeps it visible through AA
 const SHEEN_INSET := 0.06
 
 const TRANSITION_FLYOUT := 0.16

@@ -20,6 +20,7 @@ var _rect_b: ColorRect = null
 var _mat_a: ShaderMaterial = null
 var _mat_b: ShaderMaterial = null
 var _texture: Texture2D = null
+var _rendered := false
 var _last_camera_transform := Transform3D()
 var _dirty := true
 var _stage := 0
@@ -51,18 +52,20 @@ func setup(viewport: SubViewport) -> void:
 	_mat_a.set_shader_parameter("input_tex", _source.get_texture())
 	_mat_b.set_shader_parameter("input_tex", _pass_a.get_texture())
 	_texture = _pass_b.get_texture()
+	_rendered = false
 	_dirty = true
 	_stage = 0
 	_warmup = WARMUP_FRAMES
-	texture_ready.emit(_texture)
 
 
+## Null until the first vertical pass has run, so a fresh panel starts on the
+## flat fallback instead of sampling an empty texture.
 func get_blur_texture() -> Texture2D:
-	return _texture
+	return _texture if _rendered else null
 
 
 func is_ready() -> bool:
-	return _source != null and _texture != null
+	return _source != null and _rendered
 
 
 ## CPU microseconds spent scheduling the passes on the last frame (spike metric).
@@ -150,6 +153,9 @@ func _advance() -> void:
 	if _stage == 1:
 		_pass_b.render_target_update_mode = SubViewport.UPDATE_ONCE
 		_stage = 0
+		if not _rendered:
+			_rendered = true
+			texture_ready.emit(_texture)
 		return
 	if _dirty:
 		_dirty = false

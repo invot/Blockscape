@@ -19,9 +19,14 @@ extends Control
 		_update_min_size()
 		queue_redraw()
 
+var _filled_style := StyleBoxFlat.new()
+var _empty_style := StyleBoxFlat.new()
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for style in [_filled_style, _empty_style]:
+		style.set_corner_radius_all(Tokens.PIP_RADIUS)
 	_update_min_size()
 
 
@@ -33,15 +38,14 @@ func filled_pips() -> int:
 
 func _draw() -> void:
 	var filled := filled_pips()
+	_filled_style.bg_color = color
+	_empty_style.bg_color = Tokens.PEARL_200
 	for i in segments:
 		var rect := Rect2(
 			Vector2(float(i) * float(Tokens.PIP_SIZE + Tokens.PIP_GAP), 0.0),
 			Vector2(Tokens.PIP_SIZE, Tokens.PIP_SIZE)
 		)
-		var box := StyleBoxFlat.new()
-		box.bg_color = color if i < filled else Tokens.PEARL_200
-		box.set_corner_radius_all(Tokens.PIP_RADIUS)
-		draw_style_box(box, rect)
+		draw_style_box(_filled_style if i < filled else _empty_style, rect)
 
 
 func _update_min_size() -> void:

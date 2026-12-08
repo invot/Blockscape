@@ -48,16 +48,8 @@ func get_text() -> String:
 
 
 func _build() -> void:
-	var normal := _pill(Tokens.PEARL_0, Tokens.LINE, 1)
-	var focus := _pill(Tokens.PEARL_0, Tokens.BLUE_500, 2)
-
 	_edit = LineEdit.new()
 	_edit.placeholder_text = "Search"
-	_edit.add_theme_stylebox_override("normal", normal)
-	_edit.add_theme_stylebox_override("focus", focus)
-	_edit.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-	_edit.add_theme_color_override("font_color", Tokens.TEXT_900)
-	_edit.add_theme_color_override("font_placeholder_color", Tokens.TEXT_400)
 	_edit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_edit.text_changed.connect(_on_text_changed)
 	add_child(_edit)
@@ -69,19 +61,6 @@ func _build() -> void:
 	_icon.position = Vector2(13, 9)
 	_icon.size = Vector2(16, 16)
 	add_child(_icon)
-
-
-func _pill(bg: Color, border: Color, border_width: int) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = bg
-	box.set_corner_radius_all(Tokens.R_PILL)
-	box.border_color = border
-	box.set_border_width_all(border_width)
-	box.content_margin_left = 34
-	box.content_margin_right = 14
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
-	return box
 
 
 func _on_text_changed(text: String) -> void:

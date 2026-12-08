@@ -48,11 +48,8 @@ func _add_chip(option: Dictionary) -> void:
 	button.toggle_mode = true
 	button.button_pressed = _selected.has(id)
 	button.custom_minimum_size.y = 30
+	button.theme_type_variation = &"PillButton"
 	button.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-	button.add_theme_stylebox_override("normal", _pill(Tokens.PEARL_100))
-	button.add_theme_stylebox_override("hover", _pill(Tokens.PEARL_0))
-	button.add_theme_stylebox_override("pressed", _pill(Tokens.INK_900))
-	button.add_theme_stylebox_override("focus", _focus_pill())
 	button.toggled.connect(_on_toggled.bind(id))
 	add_child(button)
 	_buttons[id] = button
@@ -99,8 +96,6 @@ func _add_chip(option: Dictionary) -> void:
 		_labels[id] = label
 	else:
 		button.text = label_text
-		button.add_theme_color_override("font_color", Tokens.TEXT_900)
-		button.add_theme_color_override("font_pressed_color", Tokens.PEARL_0)
 
 
 func _on_toggled(is_pressed: bool, id: StringName) -> void:
@@ -129,9 +124,6 @@ func _on_toggled(is_pressed: bool, id: StringName) -> void:
 func _apply_tint() -> void:
 	for id in _buttons:
 		var active := _selected.has(id)
-		var button := _buttons[id] as Button
-		if button.text != "":
-			button.add_theme_color_override("font_color", Tokens.TEXT_900 if not active else Tokens.PEARL_0)
 		var label := _labels.get(id) as Label
 		if label != null:
 			label.add_theme_color_override("font_color", Tokens.PEARL_0 if active else Tokens.TEXT_900)
@@ -139,22 +131,3 @@ func _apply_tint() -> void:
 		if material != null:
 			material.set_shader_parameter("tint", Tokens.PEARL_0 if active else Tokens.TEXT_900)
 
-
-func _pill(bg: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = bg
-	box.set_corner_radius_all(Tokens.R_PILL)
-	box.border_color = Tokens.LINE
-	box.set_border_width_all(1)
-	box.content_margin_left = Tokens.TAB_PILL_PAD_H
-	box.content_margin_right = Tokens.TAB_PILL_PAD_H
-	box.content_margin_top = Tokens.TAB_PILL_PAD_V
-	box.content_margin_bottom = Tokens.TAB_PILL_PAD_V
-	return box
-
-
-func _focus_pill() -> StyleBoxFlat:
-	var box := _pill(Color(1, 1, 1, 0))
-	box.border_color = Tokens.BLUE_500
-	box.set_border_width_all(2)
-	return box

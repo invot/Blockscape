@@ -18,7 +18,7 @@ func _ready() -> void:
 	_build_fill()
 	_apply_size()
 	var refs := WorldRefs.current
-	if refs != null and is_instance_valid(refs) and is_instance_valid(refs.blur_chain):
+	if refs != null and is_instance_valid(refs):
 		attach_blur_chain(refs.blur_chain)
 
 
@@ -47,6 +47,8 @@ func _build_fill() -> void:
 	_material.shader = GLASS_SHADER
 	_material.set_shader_parameter("corner_radius", float(Tokens.R_LG))
 	_material.set_shader_parameter("blur_amount", 0.0)
+	_material.set_shader_parameter("sheen_height", float(Tokens.SHEEN_HEIGHT))
+	_material.set_shader_parameter("sheen_inset", Tokens.SHEEN_INSET)
 	_fill.material = _material
 	add_child(_fill)
 	move_child(_fill, 0)
@@ -73,7 +75,7 @@ func set_blur_texture(texture: Texture2D) -> void:
 func attach_blur_chain(chain: Node) -> void:
 	if _chain != null and _chain.has_signal("texture_ready") and _chain.is_connected("texture_ready", _on_texture_ready):
 		_chain.disconnect("texture_ready", _on_texture_ready)
-	_chain = chain
+	_chain = _resolve_chain(chain)
 	if _chain == null:
 		set_blur_texture(null)
 		return
@@ -99,3 +101,25 @@ func get_glass_material() -> ShaderMaterial:
 
 func _on_texture_ready(texture: Texture2D) -> void:
 	set_blur_texture(texture)
+
+
+## WorldRefs exposes the wrapper Main.tscn owns, not the BlurChain instance Main
+## instantiates below it. Accept either, so the live HUD really gets its texture.
+func _resolve_chain(candidate: Node) -> Node:
+	if _has_chain_api(candidate):
+		return candidate
+	if candidate == null or not is_instance_valid(candidate):
+		return null
+	for child in candidate.get_children():
+		if _has_chain_api(child):
+			return child
+	return null
+
+
+func _has_chain_api(candidate: Node) -> bool:
+	return (
+		candidate != null
+		and is_instance_valid(candidate)
+		and candidate.has_signal("texture_ready")
+		and candidate.has_method("get_blur_texture")
+	)

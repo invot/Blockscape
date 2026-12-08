@@ -108,5 +108,8 @@ func _layout() -> void:
 	var icon_size := float(Tokens.TOOL_TILE_ICON)
 	_icon_rect.position = Vector2((size.x - icon_size) * 0.5, 12.0)
 	_icon_rect.size = Vector2(icon_size, icon_size)
-	_label.position = Vector2(4.0, 12.0 + icon_size + 4.0)
-	_label.size = Vector2(size.x - 8.0, size.y - (12.0 + icon_size + 4.0) - 6.0)
+	_label.position = Vector2(4.0, 12.0 + icon_size + float(Tokens.TOOL_TILE_GAP))
+	_label.size = Vector2(
+		size.x - 8.0,
+		size.y - (12.0 + icon_size + float(Tokens.TOOL_TILE_GAP)) - 6.0
+	)

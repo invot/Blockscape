@@ -1,8 +1,9 @@
 class_name ScrollRow
 extends ScrollContainer
-## Horizontal row of cards/tiles; scrollbar chrome hidden, wheel scrolls sideways.
+## Horizontal row with item snap, no scrollbar chrome. Wheel steps one item.
 
 var _row: HBoxContainer = null
+var _snap_index := 0
 
 
 func _ready() -> void:
@@ -22,6 +23,24 @@ func setup(items: Array[Control]) -> void:
 		child.free()
 	for item in items:
 		_row.add_child(item)
+	_snap_index = 0
+	scroll_horizontal = 0
+
+
+## Move one item and snap to its left edge.
+func step(direction: int) -> void:
+	if _row == null or _row.get_child_count() == 0:
+		return
+	_snap_index = clampi(_snap_index + direction, 0, _row.get_child_count() - 1)
+	scroll_horizontal = _offset_for(_snap_index)
+
+
+func get_snap_index() -> int:
+	return _snap_index
+
+
+func get_snap_offset(index: int) -> int:
+	return _offset_for(index)
 
 
 func get_row() -> HBoxContainer:
@@ -36,14 +55,25 @@ func _build_row() -> void:
 	add_child(_row)
 
 
+func _offset_for(index: int) -> int:
+	if _row == null:
+		return 0
+	var offset := 0.0
+	var separation := float(_row.get_theme_constant("separation"))
+	for i in mini(index, _row.get_child_count()):
+		var child := _row.get_child(i) as Control
+		offset += child.get_combined_minimum_size().x + separation
+	return int(offset)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if not mouse.pressed:
 			return
 		if mouse.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			scroll_horizontal += 40
+			step(1)
 			accept_event()
 		elif mouse.button_index == MOUSE_BUTTON_WHEEL_UP:
-			scroll_horizontal -= 40
+			step(-1)
 			accept_event()

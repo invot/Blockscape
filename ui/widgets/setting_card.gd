@@ -41,20 +41,7 @@ func _ensure_built() -> void:
 		return
 	_built = true
 	custom_minimum_size.x = Tokens.SETTING_CARD_WIDTH
-
-	var box := StyleBoxFlat.new()
-	box.bg_color = Tokens.PEARL_0
-	box.set_corner_radius_all(Tokens.R_SM)
-	box.border_color = Tokens.LINE
-	box.set_border_width_all(1)
-	box.shadow_color = Tokens.SHADOW_FLOAT_B
-	box.shadow_size = 14
-	box.shadow_offset = Vector2(0, 4)
-	box.content_margin_left = Tokens.SETTING_CARD_PAD_H
-	box.content_margin_right = Tokens.SETTING_CARD_PAD_H
-	box.content_margin_top = Tokens.SETTING_CARD_PAD_V
-	box.content_margin_bottom = Tokens.SETTING_CARD_PAD_V
-	add_theme_stylebox_override("panel", box)
+	theme_type_variation = &"CardPanel"
 
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 6)

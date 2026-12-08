@@ -12,9 +12,11 @@ extends Control
 @onready var _column: VBoxContainer = %Column
 
 var _frames := 0
+var _benchmark := false
 
 
 func _ready() -> void:
+	_benchmark = OS.get_cmdline_user_args().has("--benchmark")
 	theme = ThemeBuilder.build()
 	_build_world()
 	var resolution := _resolution()
@@ -32,11 +34,14 @@ func _ready() -> void:
 	chips.setup(options, false)
 	_column.add_child(chips)
 	chips.select(&"frost")
-	print("glass_preview: world=%dx%d" % [resolution.x, resolution.y])
+	if _benchmark:
+		print("glass_preview: world=%dx%d" % [resolution.x, resolution.y])
 
 
 func _process(_delta: float) -> void:
 	_frames += 1
+	if not _benchmark:
+		return
 	# Spike: force a blur every frame so movie timing is the worst case, not the idle case.
 	_chain.mark_dirty()
 	if _frames == 20:

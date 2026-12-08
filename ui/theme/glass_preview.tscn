@@ -65,14 +65,12 @@ theme_override_constants/separation = 8
 
 [node name="Kicker" type="Label" parent="Glass/Content/Column"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.357, 0.447, 0.565, 1)
-theme_override_font_sizes/font_size = 10
+theme_type_variation = &"TrackedLabel"
 text = "PEARL GLASS / P0.3"
 
 [node name="Title" type="Label" parent="Glass/Content/Column"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.059, 0.161, 0.278, 1)
-theme_override_font_sizes/font_size = 16
+theme_type_variation = &"DisplayLabel"
 text = "Frosted over the greybox"
 
 [node name="Body" type="Label" parent="Glass/Content/Column"]
@@ -99,8 +97,8 @@ color = Color(0.239, 0.447, 0.769, 1)
 
 [node name="PipLabel" type="Label" parent="Glass/Content/Column/Row"]
 layout_mode = 2
+theme_type_variation = &"NumericLabel"
 theme_override_colors/font_color = Color(0.357, 0.447, 0.565, 1)
-theme_override_font_sizes/font_size = 10
 text = "82% occupancy"
 
 [node name="Spacer" type="Control" parent="Glass/Content/Column/Row"]
@@ -116,6 +114,5 @@ script = ExtResource("5_tool")
 
 [node name="Footer" type="Label" parent="Glass/Content/Column"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.557, 0.627, 0.722, 1)
-theme_override_font_sizes/font_size = 10
+theme_type_variation = &"TrackedLabel"
 text = "Fredoka 600 display · Inter 500 numerals · 22px radius · 24px shadow"

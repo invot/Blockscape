@@ -11,14 +11,20 @@ func test_money_formatting() -> void:
 	check_eq(HudFormat.format_money(123_400), "§ 1,234", "thousands")
 	check_eq(HudFormat.format_money(1_000_000_00), "§ 1,000,000", "three groups")
 	check_eq(HudFormat.format_money(-123_400), "-§ 1,234", "negative money")
-	check_eq(HudFormat.format_money(99), "§ 0", "cents truncate")
+	check_eq(HudFormat.format_money(5), "§ 0.05", "sub-dollar keeps its cents")
+	check_eq(HudFormat.format_money(99), "§ 0.99", "cents are not silently hidden")
+	check_eq(
+		HudFormat.format_money(1_316_652_200),
+		EconomyManager.format_cents(1_316_652_200),
+		"delegates to the one core formatter (CR-001)"
+	)
 
 
 func test_delta_formatting() -> void:
 	check_eq(HudFormat.format_delta(-28_150_000), "−281,500/mo", "negative delta uses U+2212")
 	check_eq(HudFormat.format_delta(2_815_000), "+28,150/mo", "positive delta")
 	check_eq(HudFormat.format_delta(0), "0/mo", "zero delta has no sign")
-	check_eq(HudFormat.format_delta(-123), "−1/mo", "cents truncate")
+	check_eq(HudFormat.format_delta(-123), "−1.23/mo", "sub-dollar delta keeps cents")
 	check_eq(String.chr(0x2212), "−", "the minus is the real U+2212 character")
 
 
@@ -56,7 +62,12 @@ func test_theme_builder() -> void:
 	check_true(theme.is_type_variation("NumericLabel", "Label"), "numeric variation")
 	check_true(theme.is_type_variation("NumericStrong", "Label"), "strong numeric variation")
 	check_true(theme.is_type_variation("TrackedLabel", "Label"), "tracked variation")
-	check_true(theme.get_font("font", "NumericLabel") is FontVariation, "numerals use Inter")
+	var numeric_font := theme.get_font("font", "NumericLabel") as FontVariation
+	var numeric_base := numeric_font.base_font as FontFile if numeric_font != null else null
+	check_true(
+		numeric_base != null and numeric_base.resource_path.ends_with("Inter-Variable.ttf"),
+		"numerals use Inter"
+	)
 
 	var panel := theme.get_stylebox("panel", "PanelContainer") as StyleBoxFlat
 	check_true(panel != null, "PanelContainer stylebox")
@@ -68,6 +79,8 @@ func test_theme_builder() -> void:
 	check_true(theme.has_stylebox("focus", "LineEdit"), "LineEdit focus style")
 	check_true(theme.has_stylebox("panel", "CardPanel"), "card style variation")
 	check_true(theme.has_stylebox("normal", "PillButton"), "pill style variation")
+	check_true(theme.has_stylebox("focus", "PillButton"), "pill focus style")
+	check_true(theme.is_type_variation("PillButton", "Button"), "pill is a Button variation")
 	check_eq(theme.get_font_size("font_size", "Button"), Tokens.FS_LABEL, "Button label size")
 
 	var fallback := ThemeBuilder._font("res://assets/fonts/does-not-exist.ttf", 500)
@@ -173,6 +186,8 @@ func test_glass_fallback_and_shadow() -> void:
 	if material != null:
 		check_eq(float(material.get_shader_parameter("blur_amount")), 0.0, "fallback switch is 0")
 		check_eq(material.get_shader_parameter("rect_size"), Vector2(320, 180), "rect size pushed")
+		check_eq(float(material.get_shader_parameter("sheen_height")), 3.0, "sheen height pushed")
+		check_almost(float(material.get_shader_parameter("sheen_inset")), 0.06, 0.0001, "sheen inset pushed")
 
 	var box := panel.get_theme_stylebox("panel") as StyleBoxFlat
 	check_true(box != null, "shadow stylebox")
@@ -192,6 +207,32 @@ func test_glass_fallback_and_shadow() -> void:
 	panel.set_blur_texture(null)
 	check_false(panel.is_blur_active(), "null returns to fallback")
 	panel.free()
+
+
+func test_glass_panel_gets_the_live_blur_texture() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	check_true(packed != null, "Main scene loads")
+	if packed == null:
+		return
+	var main := packed.instantiate() as Control
+	root.add_child(main)
+	var wrapper := main.get_node_or_null("%BlurChain")
+	check_true(wrapper != null, "Main has the BlurChain slot")
+	var chain: BlurChain = null
+	if wrapper != null and wrapper.get_child_count() > 0:
+		chain = wrapper.get_child(0) as BlurChain
+	check_true(chain != null, "Main installs the real BlurChain under the slot")
+	var panel := GlassPanel.new()
+	main.get_node("%HUD").add_child(panel)
+	if chain != null:
+		chain._advance()
+		chain._advance()
+	check_true(panel.is_blur_active(), "live panel receives the blur texture")
+	main.free()
 
 
 func test_blur_chain_quarter_resolution() -> void:
@@ -215,9 +256,18 @@ func test_blur_chain_quarter_resolution() -> void:
 		source.free()
 		return
 	root.add_child(chain)
+	var ready_textures: Array = []
+	var on_ready := func(texture: Texture2D) -> void: ready_textures.append(texture)
+	chain.texture_ready.connect(on_ready)
 	chain.setup(source)
-	check_true(chain.is_ready(), "chain reports ready")
+	check_false(chain.is_ready(), "not ready before the first vertical pass")
+	check_eq(chain.get_blur_texture(), null, "no texture before the first pass")
+	check_eq(ready_textures.size(), 0, "no early texture_ready")
+	chain._advance()
+	chain._advance()
+	check_true(chain.is_ready(), "chain reports ready after the pass")
 	check_true(chain.get_blur_texture() != null, "blur texture exposed")
+	check_eq(ready_textures.size(), 1, "texture_ready fires once")
 	check_eq(chain.get_child_count(), 2, "two separable passes")
 	for child in chain.get_children():
 		check_true(child is SubViewport, "pass is a SubViewport")
@@ -272,6 +322,7 @@ func test_setting_card_contract() -> void:
 	check_eq(card.get_description_text(), "Ambient bird song", "card description")
 	check_eq(card.get_control(), control, "card control")
 	check_eq(card.custom_minimum_size.x, 230, "card width")
+	check_eq(card.theme_type_variation, &"CardPanel", "card uses the theme variation")
 	check_true(control.get_parent() != null, "control is mounted")
 	card.free()
 
@@ -293,6 +344,15 @@ func test_chip_group_single_and_multi() -> void:
 	group.selection_changed.connect(on_changed)
 	group.setup(options, true)
 	check_eq(group.get_children().size(), 3, "three chips")
+	check_eq((group.get_child(0) as Button).theme_type_variation, &"PillButton", "chips use the pill variation")
+	var icon_button := group.get_child(1) as Button
+	if icon_button != null and icon_button.get_child_count() > 0:
+		var icon_row := icon_button.get_child(0) as HBoxContainer
+		if icon_row != null:
+			check_true(
+				icon_row.get_combined_minimum_size().x + 26.0 <= icon_button.custom_minimum_size.x,
+				"icon chip row fits inside its pill"
+			)
 	group.select(&"all")
 	group.select(&"zones")
 	check_eq(group.get_selected(), [&"all", &"zones"], "multi keeps both")
@@ -323,10 +383,18 @@ func test_scroll_row_contract() -> void:
 		item.custom_minimum_size = Vector2(100, 100)
 		items.append(item)
 	row.setup(items)
+	row.size = Vector2(200, 110)
 	check_eq(row.get_row().get_child_count(), 3, "three items")
 	check_eq(row.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_DISABLED, "horizontal only")
 	var bar := row.get_h_scroll_bar()
 	check_true(bar == null or not bar.visible, "scrollbar chrome hidden")
+	check_eq(row.get_snap_index(), 0, "snap starts at the first item")
+	row.step(1)
+	check_eq(row.get_snap_index(), 1, "wheel snaps to the next item")
+	check_eq(row.get_snap_offset(1), 110, "snap offset includes the item and gap")
+	row.step(-1)
+	check_eq(row.get_snap_index(), 0, "snap goes back")
+	check_eq(row.get_snap_offset(0), 0, "snap returns to the start")
 	row.free()
 
 
@@ -353,6 +421,12 @@ func test_dual_range_never_crosses() -> void:
 	check_almost(range.lo, 0.0, 0.0001, "low clamps")
 	check_almost(range.hi, 10.0, 0.0001, "high clamps")
 	check_true(changes.size() >= 2, "range changes emitted")
+	range.set_range(5.0, 5.0)
+	range.size = Vector2(180, 24)
+	range._dragging = 1
+	range._drag_to(179.0)
+	check_almost(range.lo, 5.0, 0.0001, "collapsed range keeps its low handle")
+	check_true(range.hi > 5.0, "collapsed range can expand right")
 	check_eq(range.get_child_count(), 0, "draws with no children")
 	range.free()
 
