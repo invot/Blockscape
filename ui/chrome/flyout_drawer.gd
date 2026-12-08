@@ -15,10 +15,12 @@ var _active_index := 0
 var _query := ""
 var _rows: Array[Dictionary] = []
 var _open := false
-var _rising := false
 var _has_layout := false
 var _target_position := Vector2.ZERO
-var _tween: Tween = null
+var _transitioning := false
+var _transition_t := 0.0
+var _transition_from := Vector2.ZERO
+var _alpha_from := 1.0
 
 var _title: Label = null
 var _header_icon: TextureRect = null
@@ -111,17 +113,20 @@ func open_with(mode: StringName) -> void:
 	_header_icon.texture = Icons.get_icon(mode_icon(mode))
 	set_tabs(default_tabs_for_mode(mode))
 	visible = true
+	var was_open := _open
 	_open = true
-	if _has_layout:
+	if _has_layout and not was_open:
 		_animate_in()
-	else:
-		# The first open happens before HUDRoot has a viewport rect; sliding from
-		# a wrong target for one frame would be worse than appearing in place.
+	elif not _transitioning:
+		# First open (no layout yet) and content swaps while already open: no
+		# slide, because the drawer has no correct slot to rise from.
 		modulate.a = 1.0
 
 
 ## 160 ms fade + 10 px rise (skill 07 §1). The logical state flips at once so
-## mode switching and tests do not wait for an animation frame.
+## mode switching and tests do not wait on an animation frame. Stepped by
+## _process rather than a Tween so a resize mid-rise retargets every frame and
+## tests can advance it without waiting on wall-clock time.
 func close() -> void:
 	if not _open:
 		return
@@ -129,12 +134,7 @@ func close() -> void:
 	if not is_inside_tree():
 		visible = false
 		return
-	_rising = true
-	_kill_tween()
-	_tween = create_tween().set_parallel(true)
-	_tween.tween_property(self, "modulate:a", 0.0, Tokens.TRANSITION_FLYOUT)
-	_tween.tween_property(self, "position", _target_position + RISE_OFFSET, Tokens.TRANSITION_FLYOUT)
-	_tween.finished.connect(_on_transition_finished)
+	_start_transition()
 
 
 func is_open() -> bool:
@@ -145,7 +145,7 @@ func is_open() -> bool:
 func set_target_position(value: Vector2) -> void:
 	_has_layout = true
 	_target_position = value
-	if not _rising:
+	if not _transitioning:
 		position = value
 
 
@@ -153,44 +153,58 @@ func get_target_position() -> Vector2:
 	return _target_position
 
 
-## Jump to the end of the open/close animation (tests, scene restore).
+## Step the open/close animation without waiting on frames (tests).
+func advance_transition(delta: float) -> void:
+	if _transitioning:
+		_advance(delta)
+
+
+## Jump to the end of the open/close animation (scene restore).
 func finish_transition() -> void:
-	_kill_tween()
-	_rising = false
+	_transitioning = false
+	_transition_t = 1.0
 	position = _target_position
 	modulate.a = 1.0
-	if not _open:
-		visible = false
+	visible = _open
+
+
+func _process(delta: float) -> void:
+	if _transitioning:
+		_advance(delta)
 
 
 func _animate_in() -> void:
-	_kill_tween()
-	_rising = true
-	position = _target_position + RISE_OFFSET
-	modulate.a = 0.0
-	if not is_inside_tree():
-		finish_transition()
-		return
-	_tween = create_tween().set_parallel(true)
-	_tween.tween_property(self, "modulate:a", 1.0, Tokens.TRANSITION_FLYOUT)
-	_tween.tween_property(self, "position", _target_position, Tokens.TRANSITION_FLYOUT).set_trans(
-		Tween.TRANS_CUBIC
-	).set_ease(Tween.EASE_OUT)
-	_tween.finished.connect(_on_transition_finished)
+	visible = true
+	if not _transitioning:
+		# Start from the mock's pose; a reopen mid-close reverses from where it is.
+		position = _target_position + RISE_OFFSET
+		modulate.a = 0.0
+	_start_transition()
+
+
+func _start_transition() -> void:
+	_transitioning = true
+	_transition_t = 0.0
+	_transition_from = position
+	_alpha_from = modulate.a
+
+
+func _advance(delta: float) -> void:
+	var duration := maxf(Tokens.TRANSITION_FLYOUT, 0.001)
+	_transition_t = minf(1.0, _transition_t + delta / duration)
+	var eased := 1.0 - pow(1.0 - _transition_t, 3.0)
+	var slot := _target_position if _open else _target_position + RISE_OFFSET
+	position = _transition_from.lerp(slot, eased)
+	modulate.a = lerpf(_alpha_from, 1.0 if _open else 0.0, eased)
+	if _transition_t >= 1.0:
+		_transitioning = false
+		_on_transition_finished()
 
 
 func _on_transition_finished() -> void:
-	_rising = false
 	position = _target_position
 	modulate.a = 1.0
-	if not _open:
-		visible = false
-
-
-func _kill_tween() -> void:
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
-	_tween = null
+	visible = _open
 
 
 func clear_search() -> void:

@@ -8,7 +8,7 @@ extends Control
 ## increment popover is open a click-catcher covers the world; one click anywhere
 ## dismisses it, which is what a popover has to do.
 
-const BAR_HEIGHT := 100
+const BAR_HEIGHT := BottomBar.HEIGHT
 const TOAST_TOP := 24
 const TOAST_MAX_WIDTH := 560
 const EDGE := 24
@@ -52,6 +52,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		var viewport := get_viewport()
 		if viewport != null:
 			viewport.set_input_as_handled()
+		return
+	# Ctrl+Z / Ctrl+Shift+Z. The buttons share this path; a focused text field
+	# keeps the events for its own undo so typing never rewinds the district.
+	if _modal != null and _modal.is_open():
+		return
+	if event.is_action_pressed(&"undo"):
+		if not _text_field_has_focus() and CommandStack.can_undo():
+			CommandStack.undo()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"redo"):
+		if not _text_field_has_focus() and CommandStack.can_redo():
+			CommandStack.redo()
+			get_viewport().set_input_as_handled()
 
 
 # --- accessors --------------------------------------------------------------
@@ -207,6 +220,13 @@ func _on_mode_requested(mode: int) -> void:
 		get_mode_switcher().set_active(GameState.mode)
 		return
 	GameState.set_mode(mode)
+
+
+func _text_field_has_focus() -> bool:
+	if not is_inside_tree():
+		return false
+	var focus := get_viewport().gui_get_focus_owner()
+	return focus is LineEdit or focus is TextEdit
 
 
 func _on_ui_mode_changed(mode_name: StringName) -> void:

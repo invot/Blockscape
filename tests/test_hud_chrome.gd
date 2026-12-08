@@ -325,6 +325,16 @@ func test_toasts_cap_at_three_and_expire() -> void:
 	check_eq(stack.get_cards()[0].get_tone_color(), Tokens.BLUE_500, "info tone")
 	stack._process(4.1)
 	check_eq(stack.get_toast_count(), 0, "_process expires a toast in real time")
+
+	stack.push_toast(0, "placement")
+	hud.layout_for_size(Vector2(1280, 720))
+	check_almost(
+		stack.position.x + stack.size.x * 0.5,
+		640.0,
+		1.0,
+		"toasts are centred at the top"
+	)
+	check_almost(stack.position.y, float(HUDRoot.TOAST_TOP), 0.01, "toasts sit at TOAST_TOP")
 	_free_hud()
 
 
@@ -485,6 +495,15 @@ func test_vitals_follow_money_clock_and_speed() -> void:
 	check_eq(vitals.get_meters()[0].filled_pips(), 8, "set_vitals fills the first meter")
 	check_eq(vitals.get_meters()[1].filled_pips(), 0, "set_vitals empties the second meter")
 	check_almost(vitals.get_meters()[2].value, 0.5, 0.0001, "set_vitals keeps fractions")
+
+	check_eq(
+		mini_map.get_view().custom_minimum_size,
+		Vector2(Tokens.MINIMAP_SIZE, Tokens.MINIMAP_SIZE),
+		"the minimap reserves 76 x 76"
+	)
+	var speed_before := GameClock.get_speed_index()
+	mini_map.get_speed_button().pressed.emit()
+	check_ne(GameClock.get_speed_index(), speed_before, "the speed button cycles GameClock")
 	_free_hud()
 
 
@@ -541,6 +560,58 @@ func test_gaps_between_panels_let_the_pointer_through() -> void:
 	_free_hud()
 
 
+class UndoProbe extends EditorCommand:
+	var value := 0
+
+	func _init() -> void:
+		super(&"probe", 0)
+
+	func execute() -> bool:
+		value += 1
+		return true
+
+	func undo() -> bool:
+		value -= 1
+		return true
+
+
+func test_ctrl_z_reaches_the_command_stack() -> void:
+	_reset_core()
+	CommandStack.clear()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var undo_event := InputEventAction.new()
+	undo_event.action = &"undo"
+	undo_event.pressed = true
+	hud._unhandled_input(undo_event)
+	check_false(CommandStack.can_undo(), "Ctrl+Z on an empty stack is a visible no-op")
+
+	var probe := UndoProbe.new()
+	check_true(CommandStack.commit(probe), "probe committed")
+	check_eq(probe.value, 1, "probe ran once")
+	hud._unhandled_input(undo_event)
+	check_eq(probe.value, 0, "Ctrl+Z undoes the committed command")
+	check_false(CommandStack.can_undo(), "the stack is empty again")
+	check_true(CommandStack.can_redo(), "undo feeds the redo stack")
+
+	var redo_event := InputEventAction.new()
+	redo_event.action = &"redo"
+	redo_event.pressed = true
+	hud._unhandled_input(redo_event)
+	check_eq(probe.value, 1, "Ctrl+Shift+Z redoes it")
+
+	var field := LineEdit.new()
+	hud.add_child(field)
+	field.grab_focus()
+	hud._unhandled_input(undo_event)
+	check_eq(probe.value, 1, "Ctrl+Z while typing stays with the field")
+	field.release_focus()
+	field.queue_free()
+	CommandStack.clear()
+	_free_hud()
+
+
 func test_drawer_uses_the_mock_transition() -> void:
 	_reset_core()
 	var hud := _make_hud()
@@ -548,22 +619,32 @@ func test_drawer_uses_the_mock_transition() -> void:
 		return
 	hud.layout_for_size(Vector2(1280, 720))
 	var flyout := hud.get_flyout()
+	flyout.close()
 	flyout.finish_transition()
+	check_false(flyout.visible, "closed before the open test")
 	var target := flyout.get_target_position()
 
 	flyout.open_with(&"build")
 	check_true(flyout.visible, "open draws on the first frame")
 	check_almost(flyout.modulate.a, 0.0, 0.001, "open starts transparent")
 	check_almost(flyout.position.y, target.y + 10.0, 0.001, "open starts 10 px low, per skill 07")
-	flyout.finish_transition()
-	check_almost(flyout.modulate.a, 1.0, 0.001, "open settles opaque")
+	flyout.advance_transition(Tokens.TRANSITION_FLYOUT * 0.5)
+	check_true(
+		flyout.modulate.a > 0.01 and flyout.modulate.a < 0.99,
+		"half the transition is partway faded"
+	)
+	flyout.advance_transition(Tokens.TRANSITION_FLYOUT)
+	check_almost(flyout.modulate.a, 1.0, 0.001, "open settles opaque without a jump-to-end")
 	check_almost(flyout.position.y, target.y, 0.001, "open settles on the layout slot")
+	check_true(flyout.visible, "open stays visible")
 
 	flyout.close()
 	check_false(flyout.is_open(), "close flips the logical state at once")
 	check_true(flyout.visible, "close keeps the panel for the fade")
-	flyout.finish_transition()
-	check_false(flyout.visible, "close hides after the transition")
+	flyout.advance_transition(Tokens.TRANSITION_FLYOUT * 0.5)
+	check_true(flyout.modulate.a > 0.01 and flyout.modulate.a < 0.99, "close fades out")
+	flyout.advance_transition(Tokens.TRANSITION_FLYOUT)
+	check_false(flyout.visible, "the transition itself hides the drawer")
 	check_almost(flyout.modulate.a, 1.0, 0.001, "alpha resets for the next open")
 	_free_hud()
 
