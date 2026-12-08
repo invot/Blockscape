@@ -39,6 +39,8 @@ func deactivate() -> void:
 func cancel() -> void:
 	if _active != null and is_instance_valid(_active):
 		_active.cancel()
+		# Esc drops a draft/cost preview; the generic options bar must redraw.
+		EventBus.tool_options_changed.emit()
 
 
 func get_active_tool() -> ToolBase:

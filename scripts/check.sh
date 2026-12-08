@@ -4,14 +4,14 @@
 #   scripts/check.sh res://core/GameClock.gd    # one file (lane form)
 #
 # Both forms run tests/run_tests.gd, i.e. one SceneTree process where autoload
-# globals exist. Per-file `--check-only -s` does NOT register autoload globals,
-# so checking core/CommandStack.gd alone reports a false "Identifier not found:
-# EventBus". The runner loads the target (or every .gd) and reports parse errors.
+# globals exist. Per-file `--check-only -s` does NOT register them, so checking
+# core/CommandStack.gd alone reports a false "Identifier not found: EventBus".
+# The runner loads the target (or every .gd) and reports parse errors. Keeping
+# one parser avoids a second discovery implementation; if the runner's CLI
+# changes, this gate must change with it.
 #
-# Verified on 4.8-beta3: `--check-only` prints `SCRIPT ERROR: Parse Error: ...`
-# and exits 1 on bad code, exits 0 and stays silent on good code. It does NOT
-# execute the script. 4.8-beta3 has no `--import` flag (an unknown flag makes the
-# engine try to open the editor and hang). Do not add one.
+# 4.8-beta3 has no `--import` flag (an unknown flag makes the engine try to open
+# the editor and hang). Do not add one.
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 

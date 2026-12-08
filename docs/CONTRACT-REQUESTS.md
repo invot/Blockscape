@@ -74,8 +74,9 @@ Rules for the integrator:
   `set_hourly_cashflow/reset`; `GameClock.get_tick/get_total_hours/get_hour/get_minute/get_day/`
   `get_month/get_year/get_day_index/get_speed_index/is_paused/set_speed/toggle_pause/cycle_speed/`
   `advance/reset`; `GameState.set_mode/cycle_mode/get_mode_name/set_population/set_district_name/`
-  `set_scenario`; `SelectionService.get_hovered/get_selected/has_selection/clear_hover/`
-  `clear_selection`; `Ids.reset`; `OverlayService.has_provider/get_provider/get_group`;
+  `set_scenario`; `SelectionService.set_hover/set_selection/get_hovered/get_selected/`
+  `has_selection/clear_hover/clear_selection`; `Ids.reset/observe`;
+  `OverlayService.has_provider/get_provider/get_group`;
   `SaveService.has_provider/get_provider/get_provider_ids`; `Geom2D.upward_indices`;
   `ServiceLocator.unregister(key, service = null)` (the optional second argument guards against a
   stale `_exit_tree()` removing a newer service; one-argument calls stay valid).

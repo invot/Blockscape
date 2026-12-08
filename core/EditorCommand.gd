@@ -36,7 +36,8 @@ func can_merge_with(_other: EditorCommand) -> bool:
 	return false
 
 
-## Absorb the other command's state and cost. Only called when can_merge_with() is true.
+## Absorb the other command's state AND cost_cents: the merged command is the only
+## undo entry and must refund the whole stroke. Only called when can_merge_with() is true.
 func merge_with(_other: EditorCommand) -> void:
 	pass
 

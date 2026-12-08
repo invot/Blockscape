@@ -151,6 +151,9 @@ Rules that make undo actually work:
    `can_merge_with()` / `merge_with()` collapse successive ticks of the same stroke.
 6. **`max_depth = 100`**, oldest dropped first, `stack_changed` emitted on every mutation.
 7. **`to_dict()` exists on every command** from Wave 2 on (save/load + replay).
+8. **`merge_with()` absorbs the other command's `cost_cents`.** The merged command is the only
+   undo entry, so its `cost_cents` becomes the sum and its `undo()` refunds that sum. The stack
+   never edits cost. Merge geometry without merging cost and undo refunds the first tick only.
 
 ## 5. Facades
 

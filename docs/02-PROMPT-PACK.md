@@ -81,6 +81,10 @@ Rules:
 (stub only), `systems/roads/RoadService.gd` (stub only), `tests/run_tests.gd`, `tests/TestCase.gd`,
 `tests/test_command_stack.gd`, `tests/test_economy.gd`, `tests/test_contract.gd`
 
+*Integration fixes made while running P0.1 (not lane files; preserve on a re-run): `scripts/check.sh`
+parses the whole project through the autoload-aware runner, `skills/08` starts the harness in
+`_initialize()`, and `docs/01 §3` / `skills/06 §3` state that speed scales game time per fixed step.*
+
 ```text
 Build the spine of Blockscape exactly as specified in skills/01-architecture-contracts.md.
 This prompt defines the API five other agents will code against in Wave 1; a signature you change
@@ -98,8 +102,9 @@ Deliver:
    delta, is_infinite_funds, can_afford/deduct/credit, emits funds_changed/transaction_posted/
    insufficient_funds. Infinite funds still post the transaction but do not move the balance.
 4. core/GameClock.gd — fixed 20 Hz sim accumulator in _process (no Timer nodes), speed 0/1/2/3
-   multipliers, 1x = one in-game hour per 10 real seconds, day/month/year (30-day months, 12
-   months, start 1 Jan Year 1), emits sim_tick(tick) and hour_changed(...) once per game hour.
+   multipliers that scale game time per step (18 s × speed; the step rate stays 20 Hz, docs/01 §3),
+   1x = one in-game hour per 10 real seconds, day/month/year (30-day months, 12 months, start
+   1 Jan Year 1), emits sim_tick(tick) and hour_changed(...) once per game hour.
 5. core/GridManager.gd, core/GameState.gd, core/EventBus.gd (signals only, zero state,
    including action_requested), core/SelectionService.gd, core/ToolService.gd,
    core/OverlayService.gd (COMPLETE, not a stub: provider registry, exclusive groups, heatmap
@@ -520,7 +525,9 @@ Implement save/load per contract §5b (persistence hooks) using .res Resources, 
    (TerrainCanvas, RoadNetwork, ParcelManager, BuildingRegistry, GameState, EconomyManager,
    GameClock), ResourceSaver.save to user://saves/<slot>.res; load_from reverses it and calls each
    provider's load_state. Emits save_completed(ok). Refuse to load a newer save_version than the
-   build supports; migrate older versions through a chain of small functions.
+   build supports; migrate older versions through a chain of small functions. After restoring
+   terrain, roads, parcels and buildings, call `Ids.observe(id)` for every loaded entity; otherwise
+   the next new parcel reuses a loaded id.
 3. Providers that do not exist yet must be skipped, not faked: use ServiceLocator presence checks
    and record which sections were absent in the save (so a later wave can tell "no data" from
    "feature existed and was empty").

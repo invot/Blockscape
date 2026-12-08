@@ -17,8 +17,8 @@ func register_provider(id: StringName, node: Node) -> void:
 	if id == &"":
 		push_error("SaveService.register_provider(): empty id.")
 		return
-	if node == null:
-		push_error("SaveService.register_provider('%s'): null node." % id)
+	if node == null or not is_instance_valid(node):
+		push_error("SaveService.register_provider('%s'): null or freed node." % id)
 		return
 	if not node.has_method("get_save_version") or not node.has_method("save_state") or not node.has_method("load_state"):
 		push_error("SaveService.register_provider('%s'): missing get_save_version()/save_state()/load_state()." % id)

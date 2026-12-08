@@ -36,6 +36,33 @@ class FakeCommand extends EditorCommand:
 			value += fake.value
 
 
+## Charges a signed cost in execute() and refunds it in undo(), so a merged stroke
+## proves the money contract, not just the geometry merge.
+class CostlyCommand extends FakeCommand:
+	func _init(p_name: StringName = &"stroke", cost: int = 0) -> void:
+		super(p_name, 0)
+		cost_cents = cost
+
+	func execute() -> bool:
+		if fail_execute:
+			return false
+		execute_count += 1
+		if cost_cents != 0:
+			EconomyManager.deduct(-cost_cents, String(command_name))
+		return true
+
+	func undo() -> bool:
+		undo_count += 1
+		if cost_cents != 0:
+			EconomyManager.credit(-cost_cents, String(command_name))
+		return true
+
+	func merge_with(other: EditorCommand) -> void:
+		var other_costly := other as CostlyCommand
+		if other_costly != null:
+			cost_cents += other_costly.cost_cents
+
+
 func _reset() -> void:
 	CommandStack.clear()
 	CommandStack.max_depth = MAX_DEPTH
@@ -148,6 +175,24 @@ func test_merge_collapses_a_stroke() -> void:
 	CommandStack.undo()
 	check_eq(first.undo_count, 1, "undo targets the merged command")
 	check_eq(CommandStack.get_redo_count(), 1, "merged command moved to redo")
+
+
+func test_merged_stroke_refunds_the_full_cost_once() -> void:
+	_reset()
+	EconomyManager.reset()
+	var start := EconomyManager.get_balance_cents()
+
+	var first := CostlyCommand.new(&"stroke", -100_000)
+	var second := CostlyCommand.new(&"stroke", -150_000)
+	CommandStack.commit(first)
+	CommandStack.commit(second)
+
+	check_eq(CommandStack.get_undo_count(), 1, "two ticks merge into one entry")
+	check_eq(first.cost_cents, -250_000, "merge_with absorbed the cost")
+	check_eq(EconomyManager.get_balance_cents(), start - 250_000, "both ticks were charged")
+	CommandStack.undo()
+	check_eq(EconomyManager.get_balance_cents(), start, "one undo refunds the full stroke")
+	check_eq(first.undo_count, 1, "only the merged command undoes")
 
 
 func test_commit_is_reentrant_safe() -> void:

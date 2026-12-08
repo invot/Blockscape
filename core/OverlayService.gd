@@ -16,8 +16,8 @@ func register_provider(id: StringName, provider: Object) -> void:
 	if id == &"":
 		push_error("OverlayService.register_provider(): empty id.")
 		return
-	if provider == null:
-		push_error("OverlayService.register_provider('%s'): null provider." % id)
+	if provider == null or not is_instance_valid(provider):
+		push_error("OverlayService.register_provider('%s'): null or freed provider." % id)
 		return
 	_providers[id] = provider
 	# Replacing a live provider must not break group exclusivity.

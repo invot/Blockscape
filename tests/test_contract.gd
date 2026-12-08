@@ -183,6 +183,8 @@ func test_autoload_nodes_are_live() -> void:
 		check_true(tree_root.get_node_or_null(NodePath(name)) != null, "%s is in /root" % name)
 
 
+# --- EventBus ---
+
 func test_eventbus_signal_surface() -> void:
 	for signal_name in EVENTBUS_SIGNALS:
 		check_true(EventBus.has_signal(signal_name), "signal %s exists" % signal_name)
@@ -265,6 +267,8 @@ func test_road_stub_answers_documented_defaults() -> void:
 	check_eq(RoadService.get_revision(), 0, "revision zero")
 
 
+# --- Shared ids & geometry ---
+
 func test_ids_are_base36_and_per_prefix() -> void:
 	Ids.reset()
 	check_eq(String(Ids.next(&"parcel")), "parcel_1", "first parcel id")
@@ -274,6 +278,13 @@ func test_ids_are_base36_and_per_prefix() -> void:
 		Ids.next(&"parcel")
 	check_eq(String(Ids.next(&"parcel")), "parcel_z", "35 -> z in base36")
 	check_eq(String(Ids.next(&"parcel")), "parcel_10", "36 -> 10 in base36")
+
+	Ids.reset()
+	Ids.observe(&"parcel_1f")
+	check_eq(String(Ids.next(&"parcel")), "parcel_1g", "observe bumps past a loaded id")
+	Ids.reset()
+	Ids.observe(&"not-an-id")
+	check_eq(String(Ids.next(&"parcel")), "parcel_1", "malformed ids are ignored")
 	Ids.reset()
 
 
@@ -383,6 +394,8 @@ func test_geom2d_helpers() -> void:
 	check_almost(Geom2D.interior_angle_deg(Vector3.ZERO, Vector3(1, 0, 0), thirty), 30.0, 0.001, "sliver is 30")
 
 
+# --- Services ---
+
 func test_overlay_service_registry_and_groups() -> void:
 	OverlayService.unregister_provider(&"t_info_a")
 	OverlayService.unregister_provider(&"t_info_b")
@@ -453,8 +466,11 @@ func test_tool_service_lifecycle() -> void:
 	var events: Array = []
 	var on_activated := func(id: StringName) -> void: events.append(["on", id])
 	var on_deactivated := func(id: StringName) -> void: events.append(["off", id])
+	var option_events: Array = [0]
+	var on_options := func() -> void: option_events[0] += 1
 	EventBus.tool_activated.connect(on_activated)
 	EventBus.tool_deactivated.connect(on_deactivated)
+	EventBus.tool_options_changed.connect(on_options)
 
 	var first := FakeTool.new(&"first")
 	var second := FakeTool.new(&"second")
@@ -472,8 +488,10 @@ func test_tool_service_lifecycle() -> void:
 	check_eq(second.last_option, &"radius", "set_option forwarded")
 	check_eq(second.last_value, 4.0, "option value forwarded")
 
+	var options_before_cancel: int = option_events[0]
 	ToolService.cancel()
 	check_eq(second.cancelled, 1, "cancel reaches the tool")
+	check_eq(option_events[0], options_before_cancel + 1, "cancel refreshes the option bar")
 	check_eq(ToolService.get_active_tool(), second, "cancel keeps the tool active")
 
 	ToolService.deactivate()
@@ -482,6 +500,7 @@ func test_tool_service_lifecycle() -> void:
 
 	EventBus.tool_activated.disconnect(on_activated)
 	EventBus.tool_deactivated.disconnect(on_deactivated)
+	EventBus.tool_options_changed.disconnect(on_options)
 	check_eq(events, [["on", &"first"], ["off", &"first"], ["on", &"second"], ["off", &"second"]], "lifecycle signals")
 
 	first.free()
@@ -509,6 +528,8 @@ func test_selection_validates_inspectables() -> void:
 	EventBus.selection_changed.disconnect(on_selection)
 	check_eq(selections.size(), 2, "selection_changed on change only")
 
+
+# --- Clock, grid, state ---
 
 func test_game_clock_advances_on_hour_boundaries() -> void:
 	GameClock.reset(1)
@@ -594,6 +615,27 @@ func _advance_game_hours(hours: int) -> void:
 		var chunk := mini(remaining, 50)
 		GameClock.advance(float(chunk) * 10.0)
 		remaining -= chunk
+
+
+func test_game_clock_at_three_times_speed() -> void:
+	GameClock.reset(3)
+	var ticks: Array = [0]
+	var hours: Array = []
+	var on_tick := func(_tick: int) -> void: ticks[0] += 1
+	var on_hour := func(hour: int, day: int, month: int, year: int) -> void: hours.append([hour, day, month, year])
+	EventBus.sim_tick.connect(on_tick)
+	EventBus.hour_changed.connect(on_hour)
+
+	GameClock.advance(10.0)
+
+	EventBus.sim_tick.disconnect(on_tick)
+	EventBus.hour_changed.disconnect(on_hour)
+	check_eq(ticks[0], 200, "20 Hz step rate stays fixed at 3x")
+	check_eq(GameClock.get_hour(), 3, "3 game hours in 10 s")
+	check_eq(hours.size(), 3, "three hour boundaries crossed")
+	check_eq(hours, [[1, 1, 1, 1], [2, 1, 1, 1], [3, 1, 1, 1]], "hour payloads in order")
+	check_eq(GameClock.get_minute(), 0, "lands exactly on the hour")
+	GameClock.reset(0)
 
 
 func test_grid_manager_snapping() -> void:
