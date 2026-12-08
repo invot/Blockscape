@@ -1,0 +1,121 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://ui/theme/glass_preview.gd" id="1_preview"]
+[ext_resource type="PackedScene" path="res://ui/theme/blur_chain.tscn" id="2_blur"]
+[ext_resource type="Script" path="res://ui/widgets/glass_panel.gd" id="3_glass"]
+[ext_resource type="Script" path="res://ui/widgets/pip_meter.gd" id="4_pip"]
+[ext_resource type="Script" path="res://ui/widgets/tool_tile.gd" id="5_tool"]
+
+[node name="GlassPreview" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_preview")
+
+[node name="WorldDisplay" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 0
+
+[node name="WorldViewport" type="SubViewport" parent="."]
+unique_name_in_owner = true
+size = Vector2i(1600, 900)
+render_target_update_mode = 4
+
+[node name="BlurChain" parent="." instance=ExtResource("2_blur")]
+unique_name_in_owner = true
+
+[node name="Glass" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -320.0
+offset_top = -150.0
+offset_right = 320.0
+offset_bottom = 150.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_glass")
+
+[node name="Content" type="MarginContainer" parent="Glass"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 22
+
+[node name="Column" type="VBoxContainer" parent="Glass/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Kicker" type="Label" parent="Glass/Content/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.357, 0.447, 0.565, 1)
+theme_override_font_sizes/font_size = 10
+text = "PEARL GLASS / P0.3"
+
+[node name="Title" type="Label" parent="Glass/Content/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.059, 0.161, 0.278, 1)
+theme_override_font_sizes/font_size = 16
+text = "Frosted over the greybox"
+
+[node name="Body" type="Label" parent="Glass/Content/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.357, 0.447, 0.565, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 2
+text = "A 1/4-resolution separable blur feeds the panel. Without a texture the shader falls back to the flat pearl gradient."
+
+[node name="Rule" type="HSeparator" parent="Glass/Content/Column"]
+layout_mode = 2
+
+[node name="Row" type="HBoxContainer" parent="Glass/Content/Column"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Pips" type="Control" parent="Glass/Content/Column/Row"]
+custom_minimum_size = Vector2(85, 8)
+layout_mode = 2
+script = ExtResource("4_pip")
+value = 0.82
+color = Color(0.239, 0.447, 0.769, 1)
+
+[node name="PipLabel" type="Label" parent="Glass/Content/Column/Row"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.357, 0.447, 0.565, 1)
+theme_override_font_sizes/font_size = 10
+text = "82% occupancy"
+
+[node name="Spacer" type="Control" parent="Glass/Content/Column/Row"]
+custom_minimum_size = Vector2(16, 1)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Tool" type="Control" parent="Glass/Content/Column/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 82)
+layout_mode = 2
+script = ExtResource("5_tool")
+
+[node name="Footer" type="Label" parent="Glass/Content/Column"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.557, 0.627, 0.722, 1)
+theme_override_font_sizes/font_size = 10
+text = "Fredoka 600 display · Inter 500 numerals · 22px radius · 24px shadow"

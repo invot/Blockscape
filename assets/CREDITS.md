@@ -7,8 +7,9 @@ ripped assets. When a pack contains mixed licences, credit the pack and name the
 
 | Asset / pack | Path | Source | Licence | Date | Modified |
 |---|---|---|---|---|---|
-| _example: Fredoka (variable)_ | `assets/fonts/Fredoka-Variable.ttf` | fonts.google.com/specimen/Fredoka | SIL OFL 1.1 | — | none |
-| _example: Tabler Icons_ | `assets/icons/tabler/` | tabler.io/icons | MIT | — | paths extracted from the design mock |
+| Fredoka (variable) | `assets/fonts/Fredoka-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/fredoka | OFL-1.1 | 2026-12-08 | none |
+| Inter (variable) | `assets/fonts/Inter-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/inter | OFL-1.1 | 2026-12-08 | none |
+| Tabler Icons | `assets/icons/tabler/` | https://github.com/tabler/tabler-icons | MIT | 2026-12-08 | 68 `ti-*` paths extracted from the design mock |
 
 Columns:
 
@@ -32,5 +33,3 @@ The plan does not require any of these before Wave 5 (`docs/00-STRATEGY.md` §10
 | Kenney City Kit (Suburban/Commercial/Roads) | `assets/models/kenney/` | CC0 |
 | Poly Haven textures + HDRIs | `assets/textures/`, `assets/hdri/` | CC0 |
 | ambientCG PBR material sets | `assets/materials/` | CC0 |
-| Tabler Icons (68 icons, already specified) | `assets/icons/tabler/` | MIT |
-| Fredoka + Inter variable fonts | `assets/fonts/` | SIL OFL 1.1 |

@@ -1,0 +1,130 @@
+class_name Tokens
+extends RefCounted
+## Pearl-glass design tokens, transcribed from skills/07-hud-pearl-glass.md §1.
+## CSS px == Godot Control units at 100% UI scale. Godot font sizes are integers, so
+## the mock's half-pixel sizes are rounded to the nearest whole pixel (noted below).
+
+# --- ink / text -------------------------------------------------------------
+const INK_900 := Color("0a2240")
+const INK_800 := Color("0f2c4d")
+const INK_700 := Color("1c4270")
+const TEXT_900 := Color("0f2947")
+const TEXT_500 := Color("5b7290")
+const TEXT_400 := Color("8ea0b8")
+
+# --- pearl / accents --------------------------------------------------------
+const PEARL_0 := Color("ffffff")
+const PEARL_50 := Color("f8fafd")
+const PEARL_100 := Color("eef3f9")
+const PEARL_200 := Color("dfe8f2")
+const PEARL_300 := Color("c7d5e5")
+const BLUE_600 := Color("2c5ea8")
+const BLUE_500 := Color("3d72c4")
+const BLUE_100 := Color("dbe6f7")
+const GOLD_500 := Color("c79a3d")
+const GOLD_100 := Color("f3e6c6")
+const GREEN_500 := Color("2f9e63")
+const RED_500 := Color("d1495b")
+const VIOLET_500 := Color("9457c9")
+
+const LINE := Color(10 / 255.0, 34 / 255.0, 64 / 255.0, 0.10)
+const LINE_STRONG := Color(10 / 255.0, 34 / 255.0, 64 / 255.0, 0.20)
+
+# --- radii ------------------------------------------------------------------
+const R_LG := 22
+const R_MD := 14
+const R_SM := 10
+const R_BAR := 26
+const R_PILL := 999
+
+# --- shadows ----------------------------------------------------------------
+const SHADOW_FLOAT_A := Color(10 / 255.0, 30 / 255.0, 60 / 255.0, 0.25)  # 0 24px 55px
+const SHADOW_FLOAT_B := Color(10 / 255.0, 30 / 255.0, 60 / 255.0, 0.14)  # 0 4px 14px
+
+# --- type (mock size in the comment) ---------------------------------------
+const FS_MICRO := 10     # 9.5
+const FS_TINY := 11      # 10.5
+const FS_CAPTION := 12   # 11.5
+const FS_BODY := 13      # 12.5
+const FS_LABEL := 14     # 13.5
+const FS_TITLE := 15
+const FS_HEAD := 16
+
+# --- geometry ---------------------------------------------------------------
+const BAR_MAX_WIDTH := 1320
+const BAR_MARGIN := 20
+const BAR_PADDING_H := 18
+const BAR_PADDING_V := 12
+const BAR_GAP := 16
+
+const CHIP_TOP := 22
+const CHIP_LEFT := 24
+const CHIP_PADDING_H := 16
+const CHIP_PADDING_V := 10
+const CHIP_DOT := 9
+
+const MINIMAP_SIZE := 76
+const MINIMAP_RADIUS := 14
+const MINIMAP_RING := 3
+const VIEW_BUTTON_SIZE := 25
+
+const MODE_HEIGHT := 76
+const MODE_PADDING_H := 16
+const MODE_RADIUS := 16
+const MODE_ICON := 19
+
+const STATUS_BORDER := 1
+const STATUS_PADDING_LEFT := 14
+const STATUS_GAP := 20
+
+const PIP_SIZE := 8
+const PIP_GAP := 3
+const PIP_RADIUS := 2
+const PIP_LABEL_WIDTH := 50
+
+const FLYOUT_MARGIN_BOTTOM := 12
+const FLYOUT_RADIUS := 24
+const FLYOUT_HEAD_PAD_H := 20
+const FLYOUT_HEAD_PAD_TOP := 14
+const FLYOUT_HEAD_PAD_BOTTOM := 8
+const TAB_ROW_PAD_TOP := 2
+const TAB_ROW_PAD_BOTTOM := 10
+const TAB_GAP := 6
+const TAB_PILL_PAD_H := 13
+const TAB_PILL_PAD_V := 7
+const CONTENT_ROW_PAD_H := 20
+const CONTENT_ROW_PAD_BOTTOM := 20
+const CONTENT_GAP := 10
+
+const TOOL_TILE_W := 92
+const TOOL_TILE_H := 82
+const TOOL_TILE_RADIUS := 10
+const TOOL_TILE_ICON := 20
+const TOOL_TILE_GAP := 7
+
+const SETTING_CARD_WIDTH := 230
+const SETTING_CARD_PAD_H := 14
+const SETTING_CARD_PAD_V := 12
+
+const MODAL_WIDTH := 480
+const MODAL_RADIUS := 22
+const MODAL_HEAD_PAD_H := 20
+const MODAL_HEAD_PAD_TOP := 18
+const MODAL_HEAD_PAD_BOTTOM := 10
+const MODAL_BODY_PAD_H := 20
+const MODAL_BODY_PAD_TOP := 6
+const MODAL_BODY_PAD_BOTTOM := 8
+const MODAL_ACTIONS_PAD_H := 20
+const MODAL_ACTIONS_PAD_TOP := 14
+const MODAL_ACTIONS_PAD_BOTTOM := 20
+
+const SEARCH_MAX_WIDTH := 340
+const SEARCH_HEIGHT := 34
+const CLOSE_BUTTON_SIZE := 28
+const CLOSE_BUTTON_RADIUS := 9
+
+const SHEEN_HEIGHT := 2
+const SHEEN_INSET := 0.06
+
+const TRANSITION_FLYOUT := 0.16
+const TRANSITION_BUTTON := 0.15

@@ -195,7 +195,10 @@ Acceptance:
 ## P0.3 — Theme, tokens, glass shader, widgets, icons
 
 **Lane** H · **Depends on** P0.2 · **Writes** `ui/theme/**`, `ui/widgets/**`, `ui/icons.gd`,
-`assets/icons/tabler/**`, `assets/fonts/**`, `tests/test_hud.gd`
+`ui/format.gd`, `assets/icons/tabler/**`, `assets/fonts/**`, `tests/test_hud.gd`
+
+`ui/format.gd` is the single money formatter required by skill 07 §6; the shader fixture
+`ui/theme/glass_preview.tscn` is a dev scene, not the P0.4 HUD root.
 
 ```text
 Build the pearl-glass design system. skills/07-hud-pearl-glass.md is the spec; the tokens in §1 are

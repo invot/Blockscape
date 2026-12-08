@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/theme/blur_chain.gd" id="1_blur"]
+
+[node name="BlurChain" type="Node"]
+script = ExtResource("1_blur")
