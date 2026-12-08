@@ -29,6 +29,8 @@ func _ready() -> void:
 
 	_icon_rect = TextureRect.new()
 	_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The 48 px SVG import must not force a 48 px icon inside a 20 px slot.
+	_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon_material = ShaderMaterial.new()
 	_icon_material.shader = ICON_TINT

@@ -1,0 +1,86 @@
+class_name ConfigRow
+extends Button
+## A flyout row that opens the one shared ConfigSheet modal (skill 07 §6).
+## P0.4 ships the row and a stub sheet; P1.5 renders the full schema.
+
+const WIDTH := 230
+const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
+
+var row_id: StringName = &""
+var title_text := ""
+
+var _title: Label = null
+var _description: Label = null
+var _icon: TextureRect = null
+
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(WIDTH, 56)
+	focus_mode = Control.FOCUS_NONE
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	text = ""
+	_build()
+
+
+func setup(p_id: StringName, title: String, description: String, icon_name: StringName = &"ti-pencil") -> void:
+	row_id = p_id
+	title_text = title
+	_build()
+	_title.text = title
+	_description.text = description
+	_icon.texture = Icons.get_icon(icon_name)
+	tooltip_text = title
+
+
+func get_title_text() -> String:
+	return title_text
+
+
+func _build() -> void:
+	if _title != null:
+		return
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	add_child(margin)
+
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	margin.add_child(row)
+
+	_icon = TextureRect.new()
+	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_icon.custom_minimum_size = Vector2(16, 16)
+	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var material := ShaderMaterial.new()
+	material.shader = ICON_TINT
+	material.set_shader_parameter("tint", Tokens.BLUE_600)
+	_icon.material = material
+	row.add_child(_icon)
+
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 1)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(column)
+
+	_title = Label.new()
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title.add_theme_font_size_override("font_size", Tokens.FS_BODY)
+	_title.add_theme_color_override("font_color", Tokens.TEXT_900)
+	column.add_child(_title)
+
+	_description = Label.new()
+	_description.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_description.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
+	_description.add_theme_color_override("font_color", Tokens.TEXT_500)
+	_description.clip_text = true
+	column.add_child(_description)

@@ -1,0 +1,608 @@
+extends "res://tests/TestCase.gd"
+## P0.4 HUD chrome (lane H). This file exists so the chrome cannot pass on
+## P0.3's tests/test_hud.gd alone: layout at both acceptance sizes, mode/flyout
+## coupling, the chip modal, undo/redo enablement, toast cap and expiry, the
+## data-driven drawer, and glass with no blur texture.
+
+const PANEL_NAMES := [
+	"DistrictStatusChip",
+	"UtilityBar",
+	"ToastStack",
+	"FlyoutDrawer",
+	"GridIncrementPopover",
+	"BottomBar",
+	"ModalHost",
+]
+
+var _hud: HUDRoot = null
+
+
+class CounterCommand:
+	extends EditorCommand
+	var value := 0
+
+	func _init() -> void:
+		super(&"counter")
+
+	func execute() -> bool:
+		value += 1
+		return true
+
+	func undo() -> bool:
+		value -= 1
+		return true
+
+
+func test_scene_exposes_its_unique_panels() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	check_true(hud != null, "HUDRoot.tscn instantiates")
+	if hud == null:
+		return
+	check_eq(hud.mouse_filter, Control.MOUSE_FILTER_IGNORE, "HUD root lets the pointer through")
+	for panel_name in PANEL_NAMES:
+		check_true(hud.get_node_or_null("%" + panel_name) != null, "%s is scene-unique" % panel_name)
+	check_true(hud.get_chip() is DistrictStatusChip, "chip type")
+	check_true(hud.get_utility_bar() is UtilityBar, "utility bar type")
+	check_true(hud.get_flyout() is FlyoutDrawer, "drawer type")
+	check_true(hud.get_bottom_bar() is BottomBar, "bottom bar type")
+	check_true(hud.get_toast_stack() is ToastStack, "toast stack type")
+	check_true(hud.get_modal_host() is ModalHost, "modal host type")
+	check_true(hud.get_increment_popover() is GridIncrementPopover, "popover type")
+	for panel in [
+		hud.get_chip(),
+		hud.get_utility_bar(),
+		hud.get_flyout(),
+		hud.get_bottom_bar(),
+		hud.get_increment_popover(),
+	]:
+		var control := panel as Control
+		check_eq(control.mouse_filter, Control.MOUSE_FILTER_STOP, "%s stops its own background" % control.name)
+	check_eq(hud.get_modal_host().mouse_filter, Control.MOUSE_FILTER_IGNORE, "closed modal is pass-through")
+	check_eq(hud.get_toast_stack().mouse_filter, Control.MOUSE_FILTER_IGNORE, "toasts never block a drag")
+	check_eq(_count_flyouts(hud), 1, "one drawer, never two")
+	_free_hud()
+
+
+func test_layout_at_the_two_acceptance_sizes() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	for viewport in [Vector2(1280, 720), Vector2(2560, 1440)]:
+		hud.layout_for_size(viewport)
+		var bar := hud.get_bottom_bar()
+		var expected_width := minf(float(Tokens.BAR_MAX_WIDTH), viewport.x - 2.0 * Tokens.BAR_MARGIN)
+		check_almost(bar.size.x, expected_width, 0.01, "bar width at %s" % viewport)
+		check_almost(
+			bar.position.y + bar.size.y,
+			viewport.y - Tokens.BAR_MARGIN,
+			0.01,
+			"bar is 20 px off the bottom at %s" % viewport
+		)
+		check_almost(
+			bar.position.x + bar.size.x * 0.5,
+			viewport.x * 0.5,
+			0.51,
+			"bar is centred at %s" % viewport
+		)
+		check_almost(bar.size.y, 100.0, 0.01, "bar is 100 px tall at %s" % viewport)
+
+		var flyout := hud.get_flyout()
+		check_almost(flyout.size.x, expected_width, 0.01, "drawer matches the bar width")
+		check_almost(
+			flyout.position.y + flyout.size.y,
+			bar.position.y - Tokens.FLYOUT_MARGIN_BOTTOM,
+			0.01,
+			"drawer floats 12 px above the bar"
+		)
+		check_almost(flyout.size.y, float(HUDRoot.FLYOUT_HEIGHT), 0.01, "drawer is 250 px tall")
+
+		var chip := hud.get_chip()
+		check_eq(chip.position, Vector2(Tokens.CHIP_LEFT, Tokens.CHIP_TOP), "chip at 22/24")
+		var chip_rect := Rect2(chip.position, chip.size)
+		check_false(chip_rect.intersects(Rect2(flyout.position, flyout.size)), "chip never overlaps the drawer")
+		check_true(chip.size.y > 0.0, "chip has a real height")
+
+		var utility := hud.get_utility_bar()
+		check_almost(utility.position.y, float(Tokens.CHIP_TOP), 0.01, "utility bar top matches the chip")
+		check_almost(
+			utility.position.x + utility.size.x,
+			viewport.x - float(HUDRoot.EDGE),
+			0.01,
+			"utility bar right edge"
+		)
+		check_false(
+			Rect2(utility.position, utility.size).intersects(chip_rect),
+			"top-right bar clears the chip at %s" % viewport
+		)
+	_free_hud()
+
+
+func test_mode_switching_opens_and_closes_the_drawer() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var flyout := hud.get_flyout()
+	var switcher := hud.get_mode_switcher()
+	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "starts in community mode")
+	check_true(flyout.visible, "the drawer starts open on the active mode")
+	check_eq(flyout.get_title_text(), "Community", "community header")
+	check_eq(flyout.get_active_tab_id(), &"district", "community tab")
+
+	switcher.activate(GameState.Mode.BUILD)
+	check_eq(GameState.mode, GameState.Mode.BUILD, "build mode set")
+	check_true(flyout.visible, "switching mode opens the drawer")
+	check_eq(flyout.get_title_text(), "Build", "build header")
+	check_eq(flyout.get_active_tab_id(), &"tools", "build tab")
+	check_true(switcher.get_button(GameState.Mode.BUILD).active, "build button is active")
+	check_false(switcher.get_button(GameState.Mode.COMMUNITY).active, "community button stood down")
+	check_eq(
+		switcher.get_button(GameState.Mode.BUILD).theme_type_variation,
+		&"ModeButton",
+		"mode buttons use the ink ModeButton variation"
+	)
+
+	switcher.activate(GameState.Mode.BUILD)
+	check_false(flyout.visible, "clicking the active mode closes the drawer")
+	check_eq(GameState.mode, GameState.Mode.BUILD, "closing the drawer keeps the mode")
+	check_true(switcher.get_button(GameState.Mode.BUILD).active, "active button survives the close")
+
+	switcher.activate(GameState.Mode.DATA)
+	check_true(flyout.visible, "data mode reopens the drawer")
+	check_eq(flyout.get_title_text(), "Data", "data header")
+	check_true(switcher.get_button(GameState.Mode.DATA).active, "data button is active")
+
+	switcher.activate(GameState.Mode.SETTINGS)
+	check_eq(flyout.get_title_text(), "Settings", "settings header")
+	var cards := _collect_of_type(flyout, "SettingCard")
+	check_true(cards.size() >= 2, "settings tab renders setting cards")
+	check_eq(_count_flyouts(hud), 1, "still exactly one drawer after four switches")
+	_free_hud()
+
+
+func test_chip_opens_and_closes_the_overview_modal() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var modal := hud.get_modal_host()
+	check_false(modal.is_open(), "no modal at start")
+	check_eq(GameState.play_state, GameState.PlayState.PLAYING, "camera owns play state")
+
+	hud.get_chip().activate()
+	check_true(modal.is_open(), "chip opens the overview")
+	check_eq(modal.get_modal_id(), &"district_overview", "overview id")
+	check_eq(modal.get_title_text(), "District overview", "overview title")
+	check_eq(GameState.play_state, GameState.PlayState.MODAL, "a modal owns play state")
+	check_eq(modal.get_body_lines().size(), 4, "stub body has four rows")
+	check_true(modal.get_body_lines()[0].contains(GameState.district_name), "body names the district")
+	check_true(modal.get_panel().visible, "modal panel is visible")
+	check_true(modal.get_panel().is_blur_active() == false, "modal falls back without a chain")
+
+	var actions := modal.get_action_buttons()
+	check_eq(actions.size(), 1, "one close action")
+	(actions[0] as Button).pressed.emit()
+	check_false(modal.is_open(), "the action closes the modal")
+	check_eq(GameState.play_state, GameState.PlayState.PLAYING, "play state restored")
+
+	GameState.play_state = GameState.PlayState.PAUSED
+	hud.get_chip().activate()
+	check_eq(GameState.play_state, GameState.PlayState.MODAL, "paused becomes modal")
+	modal.close()
+	check_eq(GameState.play_state, GameState.PlayState.PAUSED, "paused is restored, not forced to playing")
+	GameState.play_state = GameState.PlayState.PLAYING
+
+	hud.get_chip().activate()
+	check_false(modal.open(&"second", "Second", [], []), "one modal at a time")
+	modal.close()
+	check_true(modal.open(&"second", "Second", [], []), "a second modal can open after the first")
+	check_eq(_collect_of_type(hud, "ModalHost").size(), 1, "there is exactly one modal host")
+	modal.close()
+	_free_hud()
+
+
+func test_config_row_opens_the_shared_sheet() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	hud.get_flyout().open_with(&"build")
+	var rows := _collect_of_type(hud.get_flyout(), "ConfigRow")
+	check_eq(rows.size(), 1, "build tab has one config row")
+	if rows.is_empty():
+		_free_hud()
+		return
+	var row := rows[0] as ConfigRow
+	check_eq(row.get_title_text(), "Road profile", "row title")
+	row.pressed.emit()
+	var modal := hud.get_modal_host()
+	check_true(modal.is_open(), "config row opens the shared sheet")
+	check_eq(modal.get_modal_id(), &"config_sheet", "one sheet for every feature")
+	check_eq(modal.get_title_text(), "Road profile", "sheet keeps the row title")
+	check_eq(GameState.play_state, GameState.PlayState.MODAL, "the sheet owns play state")
+	(modal.get_action_buttons()[0] as Button).pressed.emit()
+	check_false(modal.is_open(), "done closes the sheet")
+	_free_hud()
+
+
+func test_undo_redo_buttons_follow_the_stack() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var bar := hud.get_utility_bar()
+	check_true(bar.get_undo_button().disabled, "undo starts disabled on an empty stack")
+	check_true(bar.get_redo_button().disabled, "redo starts disabled")
+
+	var command := CounterCommand.new()
+	check_true(CommandStack.commit(command), "command commits")
+	check_false(bar.get_undo_button().disabled, "stack_changed enables undo")
+	check_true(bar.get_redo_button().disabled, "redo stays disabled")
+
+	bar.get_undo_button().pressed.emit()
+	check_eq(CommandStack.get_undo_count(), 0, "undo pops the command")
+	check_eq(command.value, 0, "command was undone")
+	check_true(bar.get_undo_button().disabled, "undo disables again")
+	check_false(bar.get_redo_button().disabled, "redo enables")
+
+	bar.get_redo_button().pressed.emit()
+	check_eq(CommandStack.get_undo_count(), 1, "redo pushes the command back")
+	check_eq(command.value, 1, "command re-executed")
+	check_false(bar.get_undo_button().disabled, "undo enables after a redo")
+
+	CommandStack.clear()
+	check_true(bar.get_undo_button().disabled, "clear disables undo")
+	check_true(bar.get_redo_button().disabled, "clear disables redo")
+	_free_hud()
+
+
+func test_toasts_cap_at_three_and_expire() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var stack := hud.get_toast_stack()
+	check_eq(stack.get_toast_count(), 0, "no toasts at start")
+
+	EventBus.toast.emit(0, "one")
+	EventBus.toast.emit(1, "two")
+	EventBus.toast.emit(2, "three")
+	check_eq(stack.get_toast_count(), 3, "three fit")
+	EventBus.toast.emit(3, "four")
+	check_eq(stack.get_toast_count(), 3, "the stack caps at three")
+	check_eq(stack.get_messages(), ["two", "three", "four"], "the oldest toast is dropped")
+	check_true(stack.size.y > 0.0, "the stack grows with its column")
+
+	var cards := stack.get_cards()
+	check_eq(cards[0].get_tone_color(), Tokens.GREEN_500, "success tone")
+	check_eq(cards[1].get_tone_color(), Tokens.GOLD_500, "warning tone")
+	check_eq(cards[2].get_tone_color(), Tokens.RED_500, "error tone")
+	check_eq(cards[0].get_tone_icon(), &"ti-check", "success icon")
+	check_eq(cards[2].get_tone_icon(), &"ti-x", "error icon")
+
+	stack.advance_time(3.9)
+	check_eq(stack.get_toast_count(), 3, "nothing expires before four seconds")
+	stack.advance_time(0.2)
+	check_eq(stack.get_toast_count(), 0, "every toast expires at four seconds")
+	check_almost(stack.size.y, 0.0, 0.01, "the stack collapses when empty")
+
+	stack.push_toast(0, "info")
+	check_eq(stack.get_cards()[0].get_tone_color(), Tokens.BLUE_500, "info tone")
+	_free_hud()
+
+
+func test_flyout_search_filters_and_shows_the_empty_state() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var flyout := hud.get_flyout()
+	flyout.open_with(&"build")
+	check_eq(flyout.get_row_count(), 6, "build tools tab has six rows")
+	check_eq(flyout.get_visible_row_count(), 6, "all rows visible")
+
+	var field := flyout.get_search_field()
+	check_true(field != null, "drawer has a search field")
+	if field == null:
+		_free_hud()
+		return
+	var edit := field.get_line_edit()
+	edit.text = "zones"
+	edit.text_changed.emit("zones")
+	field.flush()
+	check_eq(flyout.get_visible_row_count(), 1, "search keeps only the matching tile")
+	check_false(flyout.is_empty_state_visible(), "no empty state while something matches")
+
+	edit.text = "zzz"
+	edit.text_changed.emit("zzz")
+	field.flush()
+	check_eq(flyout.get_visible_row_count(), 0, "nothing matches zzz")
+	check_true(flyout.is_empty_state_visible(), "empty state is shown")
+	check_eq(flyout.get_empty_text(), "No tools match “zzz”", "mock empty-state copy")
+
+	flyout.clear_search()
+	check_eq(flyout.get_visible_row_count(), 6, "clearing the search restores every row")
+	check_false(flyout.is_empty_state_visible(), "empty state hides again")
+
+	flyout.set_tabs([{"id": &"blank", "label": "Blank", "rows": []}])
+	check_true(flyout.is_empty_state_visible(), "a tab with no rows shows an empty state")
+	check_eq(flyout.get_empty_text(), "Nothing here yet", "empty tab copy")
+	_free_hud()
+
+
+func test_grid_controls_wire_to_grid_manager() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var bar := hud.get_utility_bar()
+	var grid_button := bar.get_grid_button()
+	check_true(grid_button.button_pressed, "grid toggle mirrors GridManager")
+	check_eq(bar.get_increment_button().text, "1 m", "increment label starts at 1 m")
+	check_eq(bar.get_overlay_buttons().size(), 6, "six overlay placeholders")
+	for overlay in bar.get_overlay_buttons():
+		check_true(overlay.disabled, "overlay %s is a disabled placeholder" % overlay.name)
+
+	grid_button.button_pressed = false
+	check_false(GridManager.grid_enabled, "the toggle disables snapping")
+	check_false(grid_button.button_pressed, "the button stays in sync")
+	grid_button.button_pressed = true
+	check_true(GridManager.grid_enabled, "the toggle re-enables snapping")
+
+	bar.get_increment_button().pressed.emit()
+	var popover := hud.get_increment_popover()
+	check_true(popover.is_open(), "the increment button opens the popover")
+	check_eq(popover.get_buttons().size(), 5, "five legal increments")
+	popover.select(0.5)
+	check_eq(GridManager.snap_increment, 0.5, "0.5 m applied through GridManager")
+	check_false(popover.is_open(), "the popover closes on choose")
+	check_eq(bar.get_increment_button().text, "0.5 m", "the label follows GridManager")
+
+	check_eq(GridIncrementPopover.increment_label(0.25), "0.25 m", "quarter metre label")
+	check_eq(GridIncrementPopover.increment_label(2.0), "2 m", "whole metre label")
+	check_eq(GridIncrementPopover.increment_label(5.0), "5 m", "five metre label")
+
+	bar.get_increment_button().pressed.emit()
+	bar.get_increment_button().pressed.emit()
+	check_false(popover.is_open(), "the trigger toggles the popover closed")
+	GridManager.reset()
+	_free_hud()
+
+
+func test_vitals_follow_money_clock_and_speed() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var vitals := hud.get_vitals()
+	check_eq(vitals.get_meters().size(), 5, "five pip meters")
+	check_eq(
+		vitals.get_treasury_text(),
+		HudFormat.format_money(EconomyManager.get_balance_cents()),
+		"treasury reads EconomyManager"
+	)
+
+	EconomyManager.set_balance_cents(1_316_652_200)
+	check_eq(vitals.get_treasury_text(), "§ 13,166,522", "funds_changed updates the treasury")
+
+	EconomyManager.set_hourly_cashflow(2_815_000)
+	EventBus.funds_changed.emit(EconomyManager.get_balance_cents(), 0)
+	check_eq(vitals.get_delta_text(), "+28,150/mo", "the delta uses the one formatter")
+	EconomyManager.set_hourly_cashflow(-100_000)
+	EventBus.funds_changed.emit(EconomyManager.get_balance_cents(), 0)
+	check_eq(vitals.get_delta_text(), "−1,000/mo", "negative delta keeps U+2212")
+
+	check_eq(vitals.get_date_text(), "Jan 1, Year 1", "date from GameClock")
+	check_eq(vitals.get_time_text(), "Day 1 · 00:00", "time from GameClock")
+	EventBus.hour_changed.emit(13, 4, 3, 2)
+	check_eq(vitals.get_date_text(), "Mar 4, Year 2", "hour_changed updates the date")
+	check_eq(vitals.get_time_text(), "Day 64 · 13:00", "hour_changed updates the time")
+
+	var mini_map := hud.get_mini_map()
+	check_eq(mini_map.get_view_buttons().size(), 4, "2 x 2 view controls")
+	check_eq(mini_map.get_speed_button().text, "1×", "speed label starts at 1x")
+	GameClock.set_speed(2)
+	check_eq(mini_map.get_speed_button().text, "2×", "speed_changed updates the label")
+	GameClock.set_speed(0)
+	check_eq(mini_map.get_speed_button().text, "0×", "paused reads 0x")
+	check_eq(mini_map.get_play_button().tooltip_text, "Play", "paused shows the play glyph")
+	GameClock.set_speed(1)
+	check_eq(mini_map.get_play_button().tooltip_text, "Pause", "playing shows pause")
+	check_true(mini_map.get_play_button().get_icon_rect().texture != null, "play button has an icon")
+	_free_hud()
+
+
+func test_every_glass_panel_draws_without_a_blur_texture() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	hud.get_toast_stack().push_toast(1, "glass")
+	var panels := _collect_of_type(hud, "GlassPanel")
+	check_true(panels.size() >= 6, "every chrome surface is glass (chip, bars, drawer, modal, toast)")
+	for panel in panels:
+		var glass := panel as GlassPanel
+		check_false(glass.is_blur_active(), "%s falls back without a chain" % glass.name)
+		var material := glass.get_glass_material()
+		check_true(material != null, "%s has a shader material" % glass.name)
+		if material != null:
+			check_eq(
+				float(material.get_shader_parameter("blur_amount")),
+				0.0,
+				"%s draws the flat pearl fallback" % glass.name
+			)
+		check_true(glass.get_fill_rect() != null, "%s keeps its fill rect" % glass.name)
+
+	var chip := hud.get_chip()
+	var radius := float(chip.get_glass_material().get_shader_parameter("corner_radius"))
+	check_almost(radius, chip.size.y * 0.5, 0.51, "pill radius clamps to half the chip height")
+	_free_hud()
+
+
+func test_gaps_between_panels_let_the_pointer_through() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	hud.layout_for_size(Vector2(1280, 720))
+	check_eq(hud.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the root never blocks the camera")
+
+	var gap := Vector2(640, 200)
+	for panel in [
+		hud.get_chip(),
+		hud.get_utility_bar(),
+		hud.get_flyout(),
+		hud.get_bottom_bar(),
+		hud.get_toast_stack(),
+		hud.get_increment_popover(),
+	]:
+		var control := panel as Control
+		check_false(
+			control.visible and Rect2(control.position, control.size).has_point(gap),
+			"%s leaves the gap at %s open" % [control.name, gap]
+		)
+	check_false(hud.get_modal_host().is_open(), "no modal is blocking the world")
+	_free_hud()
+
+
+func test_icon_slots_never_draw_the_raw_48_px_svg() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var tile := ToolTile.new()
+	root.add_child(tile)
+	tile.setup(&"park", "Park", &"ti-trees")
+	var tile_icon := tile.get_child(0) as TextureRect
+	check_true(tile_icon != null, "tile icon exists")
+	if tile_icon != null:
+		check_eq(tile_icon.size, Vector2(20, 20), "tile glyph fits its 20 px slot")
+
+	var button := IconButton.new()
+	root.add_child(button)
+	button.setup(&"ti-zoom-in", "Zoom in", 16.0)
+	check_eq(button.get_icon_rect().size, Vector2(16, 16), "icon button glyph fits its slot")
+
+	var field := SearchField.new()
+	root.add_child(field)
+	var field_icon := field.get_child(1) as TextureRect
+	check_true(field_icon != null, "search icon exists")
+	if field_icon != null:
+		check_eq(field_icon.size, Vector2(16, 16), "search glyph fits its 16 px slot")
+	tile.free()
+	button.free()
+	field.free()
+
+
+func test_main_installs_the_hud_root() -> void:
+	_reset_core()
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var packed := load("res://scenes/Main.tscn") as PackedScene
+	check_true(packed != null, "Main loads")
+	if packed == null:
+		return
+	var main := packed.instantiate() as Control
+	root.add_child(main)
+	var hud_layer := main.get_node_or_null("%HUD") as CanvasLayer
+	check_true(hud_layer != null, "Main keeps the HUD CanvasLayer")
+	var hud: HUDRoot = null
+	if hud_layer != null:
+		hud = hud_layer.get_node_or_null("HUDRoot") as HUDRoot
+	check_true(hud != null, "Main installs ui/HUDRoot.tscn")
+	if hud != null:
+		check_true(hud.get_flyout().visible, "installed HUD opens the active-mode drawer")
+		check_eq(_count_flyouts(main), 1, "Main carries exactly one drawer")
+	main.free()
+
+
+func test_ui_layer_has_no_system_imports() -> void:
+	var scripts: Array[String] = []
+	_collect_scripts("res://ui", scripts)
+	check_true(scripts.size() >= 20, "the ui scan finds the chrome")
+	for path in scripts:
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file == null:
+			continue
+		var text := file.get_as_text()
+		file.close()
+		check_false(text.contains("res://systems/"), "%s imports a system" % path)
+		check_false(text.contains("res://data/"), "%s imports a data resource" % path)
+
+
+# --- helpers ----------------------------------------------------------------
+
+func _reset_core() -> void:
+	_free_hud()
+	CommandStack.clear()
+	GameState.play_state = GameState.PlayState.PLAYING
+	GameState.set_mode(GameState.Mode.COMMUNITY)
+	GameState.set_population(0)
+	GameClock.reset(1)
+	GridManager.reset()
+	EconomyManager.reset()
+
+
+func _make_hud() -> HUDRoot:
+	var root := get_tree_root()
+	if root == null:
+		return null
+	var packed := load("res://ui/HUDRoot.tscn") as PackedScene
+	check_true(packed != null, "HUDRoot.tscn loads")
+	if packed == null:
+		return null
+	var hud := packed.instantiate() as HUDRoot
+	check_true(hud != null, "HUDRoot.tscn has the HUDRoot script")
+	if hud == null:
+		return null
+	root.add_child(hud)
+	hud.layout_for_size(Vector2(1280, 720))
+	_hud = hud
+	return hud
+
+
+func _free_hud() -> void:
+	if _hud != null and is_instance_valid(_hud):
+		_hud.free()
+	_hud = null
+
+
+func _count_flyouts(root: Node) -> int:
+	return _collect_of_type(root, "FlyoutDrawer").size()
+
+
+func _collect_of_type(root: Node, type_name: String) -> Array:
+	var found: Array = []
+	for child in root.get_children():
+		if _matches_type(child, type_name):
+			found.append(child)
+		found.append_array(_collect_of_type(child, type_name))
+	return found
+
+
+## is_class() is enough for native types but not guaranteed for script classes, so
+## walk the script chain by global name as well.
+func _matches_type(node: Node, type_name: String) -> bool:
+	if node.is_class(type_name):
+		return true
+	var script := node.get_script() as Script
+	while script != null:
+		if String(script.get_global_name()) == type_name:
+			return true
+		script = script.get_base_script()
+	return false
+
+
+func _collect_scripts(directory_path: String, out: Array[String]) -> void:
+	var directory := DirAccess.open(directory_path)
+	if directory == null:
+		return
+	for file_name in directory.get_files():
+		if file_name.ends_with(".gd"):
+			out.append(directory_path.path_join(file_name))
+	for subdirectory in directory.get_directories():
+		_collect_scripts(directory_path.path_join(subdirectory), out)

@@ -11,6 +11,7 @@ var _fill: ColorRect = null
 var _material: ShaderMaterial = null
 var _blur_texture: Texture2D = null
 var _chain: Node = null
+var _corner_radius := Tokens.R_LG
 
 
 func _ready() -> void:
@@ -30,7 +31,7 @@ func _notification(what: int) -> void:
 func _build_panel() -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(1, 1, 1, 0)
-	box.set_corner_radius_all(Tokens.R_LG)
+	box.set_corner_radius_all(_corner_radius)
 	box.shadow_color = Tokens.SHADOW_FLOAT_A
 	box.shadow_size = SHADOW_SIZE
 	box.shadow_offset = Vector2(0, 8)
@@ -45,7 +46,7 @@ func _build_fill() -> void:
 	_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_material = ShaderMaterial.new()
 	_material.shader = GLASS_SHADER
-	_material.set_shader_parameter("corner_radius", float(Tokens.R_LG))
+	_material.set_shader_parameter("corner_radius", float(_corner_radius))
 	_material.set_shader_parameter("blur_amount", 0.0)
 	_material.set_shader_parameter("sheen_height", float(Tokens.SHEEN_HEIGHT))
 	_material.set_shader_parameter("sheen_inset", Tokens.SHEEN_INSET)
@@ -59,7 +60,23 @@ func _apply_size() -> void:
 	if _material == null:
 		return
 	_material.set_shader_parameter("rect_size", size)
-	_material.set_shader_parameter("corner_radius", float(Tokens.R_LG))
+	_material.set_shader_parameter("corner_radius", _effective_radius())
+
+
+## A pill radius is 999 in the tokens; the shader needs a real radius, so clamp
+## to half the short side the way StyleBoxFlat clamps its own corners.
+func _effective_radius() -> float:
+	return minf(float(_corner_radius), minf(size.x, size.y) * 0.5)
+
+
+## Shape this panel independently of the default R_LG (pills, cards, toasts).
+func set_corner_radius(radius: int) -> void:
+	_corner_radius = radius
+	var box := get_theme_stylebox("panel") as StyleBoxFlat
+	if box != null:
+		box.set_corner_radius_all(radius)
+	if _material != null:
+		_material.set_shader_parameter("corner_radius", _effective_radius())
 
 
 

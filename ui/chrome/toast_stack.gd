@@ -1,0 +1,91 @@
+class_name ToastStack
+extends Control
+## Top-centre toast column: 3 max, 4 s lifetime, severity tones from EventBus.toast.
+## Time is advanced through advance_time() so the cap and expiry are testable headless.
+
+const MAX_TOASTS := 3
+const COLUMN_WIDTH := 520
+
+var _column: VBoxContainer = null
+var _cards: Array[ToastCard] = []
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build()
+	EventBus.toast.connect(push_toast)
+
+
+func _process(delta: float) -> void:
+	advance_time(delta)
+
+
+func push_toast(severity: int, message: String) -> void:
+	if _column == null:
+		return
+	var card := ToastCard.new()
+	card.setup(severity, message)
+	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_column.add_child(card)
+	_cards.append(card)
+	while _cards.size() > MAX_TOASTS:
+		var oldest: ToastCard = _cards.pop_front()
+		oldest.free()
+	fit()
+
+
+func advance_time(delta: float) -> void:
+	for i in range(_cards.size() - 1, -1, -1):
+		if _cards[i].advance_time(delta):
+			_cards[i].free()
+			_cards.remove_at(i)
+	fit()
+
+
+func clear() -> void:
+	for card in _cards:
+		card.free()
+	_cards.clear()
+	fit()
+
+
+func get_toast_count() -> int:
+	return _cards.size()
+
+
+func get_messages() -> Array[String]:
+	var messages: Array[String] = []
+	for card in _cards:
+		messages.append(card.get_message())
+	return messages
+
+
+func get_cards() -> Array[ToastCard]:
+	return _cards
+
+
+func get_column() -> VBoxContainer:
+	return _column
+
+
+func _build() -> void:
+	if _column != null:
+		return
+	_column = VBoxContainer.new()
+	_column.name = "Column"
+	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_column.add_theme_constant_override("separation", 8)
+	add_child(_column)
+	fit()
+
+
+## The stack is not a container, so it grows itself when the column changes.
+## The column is deliberately unanchored: setting an anchored Control's size
+## would be undone by the anchor layout on the next parent resize.
+func fit() -> void:
+	if _column == null:
+		return
+	var height := _column.get_combined_minimum_size().y
+	_column.position = Vector2.ZERO
+	_column.size = Vector2(size.x, height)
+	size.y = height

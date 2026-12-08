@@ -99,6 +99,28 @@ static func build() -> Theme:
 	theme.set_color("font_hover_color", "PillButton", Tokens.TEXT_900)
 	theme.set_color("font_pressed_color", "PillButton", Tokens.PEARL_0)
 
+	var mode_normal := _box(Color(1, 1, 1, 0), Tokens.R_MD)
+	var mode_hover := _box(_alpha(Tokens.PEARL_0, 0.55), Tokens.R_MD, Tokens.LINE, 1)
+	var mode_active := _box(
+		Tokens.INK_900, Tokens.R_MD, Color(1, 1, 1, 0), 0, Tokens.SHADOW_FLOAT_B, 14, Vector2(0, 4)
+	)
+	var mode_focus := _box(Color(1, 1, 1, 0), Tokens.R_MD, Tokens.BLUE_500, 2)
+	for mode_style in [mode_normal, mode_hover, mode_active, mode_focus]:
+		mode_style.content_margin_left = 0
+		mode_style.content_margin_right = 0
+		mode_style.content_margin_top = 0
+		mode_style.content_margin_bottom = 0
+	theme.set_type_variation("ModeButton", "Button")
+	theme.set_stylebox("normal", "ModeButton", mode_normal)
+	theme.set_stylebox("hover", "ModeButton", mode_hover)
+	theme.set_stylebox("pressed", "ModeButton", mode_active)
+	theme.set_stylebox("focus", "ModeButton", mode_focus)
+	theme.set_font("font", "ModeButton", display_semibold)
+	theme.set_font_size("font_size", "ModeButton", Tokens.FS_LABEL)
+	theme.set_color("font_color", "ModeButton", Tokens.TEXT_900)
+	theme.set_color("font_hover_color", "ModeButton", Tokens.INK_900)
+	theme.set_color("font_pressed_color", "ModeButton", Tokens.PEARL_0)
+
 	var input := _box(Tokens.PEARL_0, Tokens.R_PILL, Tokens.LINE, 1)
 	input.content_margin_left = 34
 	input.content_margin_right = 14

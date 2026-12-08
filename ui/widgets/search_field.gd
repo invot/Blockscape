@@ -57,6 +57,7 @@ func _build() -> void:
 	_icon = TextureRect.new()
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon.texture = Icons.get_icon(&"ti-search")
+	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.position = Vector2(13, 9)
 	_icon.size = Vector2(16, 16)
