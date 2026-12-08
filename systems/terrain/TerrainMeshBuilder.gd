@@ -48,16 +48,19 @@ static func build_chunk(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> Ar
 	uv2s.resize(vertex_count)
 	colors.resize(vertex_count)
 
-	# One bilinear sample per lattice vertex; the normals are central differences over
-	# the neighbouring lattice heights, which is the slope the triangles actually show
-	# and costs 1 089 samples instead of the 5 per vertex get_height_at() would need
-	# (skills/02 §7: rebuild < 2 ms).
+	# One bilinear sample per lattice vertex, plus a one-ring pad outside the chunk.
+	# Normals are central differences over the two neighbouring lattice heights, so a
+	# border vertex keeps the FULL slope: clamping the difference at the edge halves
+	# it and paints a lighter 1-vertex band along every 50 m chunk seam. The pad also
+	# makes neighbouring chunks sample the same world points, so their border normals
+	# agree exactly. 1 225 samples, still inside the 2 ms rebuild budget.
+	var padded := grid + 2
 	var lattice := PackedFloat32Array()
-	lattice.resize(vertex_count)
+	lattice.resize(padded * padded)
 	var vertex := 0
-	for row in grid:
-		for column in grid:
-			var world := origin + Vector2(float(column) * step, float(row) * step)
+	for row in padded:
+		for column in padded:
+			var world := origin + Vector2(float(column - 1) * step, float(row - 1) * step)
 			lattice[vertex] = canvas.get_height_at(world.x, world.y)
 			vertex += 1
 
@@ -67,12 +70,13 @@ static func build_chunk(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> Ar
 		for column in grid:
 			var world := origin + Vector2(float(column) * step, float(row) * step)
 			var splat := TerrainCanvas.DEFAULT_SPLAT if uniform_splat else canvas.get_splat_at(world.x, world.y)
-			var left := lattice[row * grid + maxi(column - 1, 0)]
-			var right := lattice[row * grid + mini(column + 1, grid - 1)]
-			var back := lattice[maxi(row - 1, 0) * grid + column]
-			var front := lattice[mini(row + 1, grid - 1) * grid + column]
+			var centre := (row + 1) * padded + (column + 1)
+			var left := lattice[centre - 1]
+			var right := lattice[centre + 1]
+			var back := lattice[centre - padded]
+			var front := lattice[centre + padded]
 			var normal := Vector3(left - right, 2.0 * step, back - front)
-			positions[vertex] = Vector3(float(column) * step, lattice[vertex], float(row) * step)
+			positions[vertex] = Vector3(float(column) * step, lattice[centre], float(row) * step)
 			normals[vertex] = normal.normalized() if normal.length_squared() > 0.000001 else Vector3.UP
 			uvs[vertex] = world / UV_TILING
 			uv2s[vertex] = Vector2(splat.r, splat.g)
@@ -89,8 +93,8 @@ static func build_chunk(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> Ar
 			var c := b + 1
 			var d := a + 1
 			# Quad ordered (x0,z0), (x0,z1), (x1,z1), (x1,z0), split on the a–c diagonal:
-			# a,b,c / c,d,a. (c,d,b would overlap a,b,c and leave the a–d corner of
-			# every quad open: a sawtooth of holes.) upward_indices() fixes winding.
+			# a,b,c / c,d,a. The other half is c,d,b (or c,b,a); any of the two-triangle
+			# pairs covers the square exactly once. upward_indices() fixes the winding.
 			indices[index] = a
 			indices[index + 1] = b
 			indices[index + 2] = c

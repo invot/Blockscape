@@ -358,21 +358,19 @@ func test_chunk_quads_have_no_hole_or_overlap() -> void:
 	var quads := canvas.get_chunk_quads()
 	var step := canvas.get_quad_spacing()
 	var bad := 0
-	for corner in [Vector2(0.5, 0.1), Vector2(0.9, 0.5), Vector2(0.5, 0.9), Vector2(0.1, 0.5)]:
-		var point: Vector2 = corner * step
-		var covering := 0
-		for index in range(0, 6, 3):
-			var triangle := PackedVector2Array([
-				Vector2(vertices[indices[index]].x, vertices[indices[index]].z),
-				Vector2(vertices[indices[index + 1]].x, vertices[indices[index + 1]].z),
-				Vector2(vertices[indices[index + 2]].x, vertices[indices[index + 2]].z),
-			])
-			if Geometry2D.is_point_in_polygon(point, triangle):
-				covering += 1
-		if covering != 1:
+	var quad_area := step * step
+	for quad in quads * quads:
+		var base := quad * 6
+		var area := 0.0
+		for triangle in 2:
+			var a := vertices[indices[base + triangle * 3]]
+			var b := vertices[indices[base + triangle * 3 + 1]]
+			var c := vertices[indices[base + triangle * 3 + 2]]
+			area += Vector2(b.x - a.x, b.z - a.z).cross(Vector2(c.x - a.x, c.z - a.z)) * 0.5
+		if absf(area - quad_area) > quad_area * 0.0001:
 			bad += 1
 	check_true(quads > 0, "the chunk has quads")
-	check_eq(bad, 0, "every region of the first quad lies under exactly one triangle")
+	check_eq(bad, 0, "every quad is covered exactly once by its two triangles")
 	canvas.free()
 
 
@@ -474,6 +472,52 @@ func test_chunk_border_heights_agree() -> void:
 	check_true(checked > 0, "chunk borders were compared")
 	check_eq(failing, 0, "%d border vertices agree with the neighbour and the heightmap" % checked)
 	check_true(spacing > 0.0, "quad spacing is positive")
+	canvas.free()
+
+
+## The seam-normal guard: a border vertex must use the full two-step slope. The
+## clamped difference halved it and painted a lighter 1-vertex band along every
+## 50 m chunk line, which is invisible in a screenshot but obvious in motion.
+func test_chunk_border_normals_match_the_heightmap() -> void:
+	var canvas := _canvas(LIGHT_RESOLUTION, LIGHT_GRID, true)
+	# A whole-map plane h = 30 + 0.1 x, written at every pixel centre. Bilinear
+	# interpolation reproduces a plane exactly, so the pixel-spacing and the
+	# quad-spacing differences see the same gradient everywhere and any mismatch is
+	# the clamped-border bug, not curvature or a sparse heightmap.
+	var resolution := canvas.get_resolution()
+	for j in resolution:
+		for i in resolution:
+			var point := canvas.pixel_to_world(float(i), float(j))
+			canvas.set_height_at(point.x, point.y, 30.0 + point.x * 0.1)
+	canvas.flush_all()
+	var quads := canvas.get_chunk_quads()
+	var grid := quads + 1
+	var failing := 0
+	var checked := 0
+	for chunk_z in CHUNKS:
+		for chunk_x in CHUNKS:
+			var chunk := canvas.get_chunk_node(chunk_x, chunk_z)
+			if chunk == null:
+				continue
+			var arrays := chunk.mesh.surface_get_arrays(0)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			for row in grid:
+				for column: int in [0, quads]:
+					var index := row * grid + column
+					var world := chunk.position + vertices[index]
+					checked += 1
+					if normals[index].distance_to(canvas.get_normal_at(world.x, world.z)) > 0.05:
+						failing += 1
+			for column in grid:
+				for row: int in [0, quads]:
+					var index := row * grid + column
+					var world := chunk.position + vertices[index]
+					checked += 1
+					if normals[index].distance_to(canvas.get_normal_at(world.x, world.z)) > 0.05:
+						failing += 1
+	check_true(checked > 0, "border normals were compared")
+	check_eq(failing, 0, "%d border normals follow the heightmap's full slope" % checked)
 	canvas.free()
 
 

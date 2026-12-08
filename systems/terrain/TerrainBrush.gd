@@ -116,9 +116,10 @@ func tick(canvas: TerrainCanvas, tick_seconds: float) -> Dictionary:
 	var fill := 0.0
 	var changed := 0
 	# Hot loop (skills/02 §7: < 3 ms at r40): step the world coordinates instead of
-	# a pixel_to_world() call per pixel, and index the falloff table by the squared
-	# distance so the loop pays no sqrt and no static call. The weight is identical
-	# to weight_at(distance): int(sqrt(ratio_sq) * 63) is the same LUT slot.
+	# a pixel_to_world() call per pixel, and index a squared-ratio falloff table so
+	# the loop pays no sqrt and no static call. The slot can land one 1/63 step below
+	# weight_at(sqrt(ratio_sq)) because the truncation happens before the sqrt: a
+	# 1.6 % weight difference, inside the 64-entry table's own resolution.
 	var world_origin := canvas.pixel_to_world(float(pixel_rect.position.x), float(pixel_rect.position.y))
 	var inv_radius_sq := 1.0 / (radius * radius)
 	var falloff := falloff_lut_squared()
