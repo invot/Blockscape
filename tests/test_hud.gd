@@ -42,6 +42,8 @@ func test_tokens_match_the_mock() -> void:
 	check_eq(Tokens.TOOL_TILE_H, 82, "tile height")
 	check_eq(Tokens.SETTING_CARD_WIDTH, 230, "setting card width")
 	check_eq(Tokens.SEARCH_HEIGHT, 34, "search height")
+	check_eq(Tokens.SHEEN_HEIGHT, 2, "sheen height matches the mock")
+	check_almost(Tokens.SHEEN_ALPHA, 0.7, 0.0001, "sheen alpha matches the mock")
 	check_eq(Tokens.FS_MICRO, 10, "9.5 rounds to 10")
 	check_eq(Tokens.FS_HEAD, 16, "headline size")
 
@@ -188,6 +190,7 @@ func test_glass_fallback_and_shadow() -> void:
 		check_eq(material.get_shader_parameter("rect_size"), Vector2(320, 180), "rect size pushed")
 		check_eq(float(material.get_shader_parameter("sheen_height")), 2.0, "sheen height is the mock's 2 px")
 		check_almost(float(material.get_shader_parameter("sheen_inset")), 0.06, 0.0001, "sheen inset pushed")
+		check_almost(float(material.get_shader_parameter("sheen_strength")), 0.7, 0.0001, "sheen alpha 0.7 pushed")
 
 	var box := panel.get_theme_stylebox("panel") as StyleBoxFlat
 	check_true(box != null, "shadow stylebox")
@@ -350,7 +353,7 @@ func test_chip_group_single_and_multi() -> void:
 		var icon_row := icon_button.get_child(0) as HBoxContainer
 		if icon_row != null:
 			check_true(
-				icon_row.get_combined_minimum_size().x + 26.0 <= icon_button.custom_minimum_size.x,
+				icon_row.get_combined_minimum_size().x + ChipGroup.ROW_INSET * 2.0 <= icon_button.custom_minimum_size.x,
 				"icon chip row fits inside its pill"
 			)
 	group.select(&"all")
@@ -460,10 +463,21 @@ func test_dual_range_never_crosses() -> void:
 	range.size = Vector2(180, 24)
 	check_eq(range._nearest_handle(0.0), 0, "left of a collapsed knob picks lo")
 	check_eq(range._nearest_handle(179.0), 1, "right of a collapsed knob picks hi")
-	range._dragging = 1
-	range._drag_to(179.0)
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(90.0, 12.0)
+	range._gui_input(press)
+	var motion := InputEventMouseMotion.new()
+	motion.position = Vector2(179.0, 12.0)
+	range._gui_input(motion)
+	check_true(range.hi > 5.0, "pointer drag expands a collapsed range")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = Vector2(179.0, 12.0)
+	range._gui_input(release)
 	check_almost(range.lo, 5.0, 0.0001, "collapsed range keeps its low handle")
-	check_true(range.hi > 5.0, "collapsed range can expand right")
 	range.lo = 9.0
 	check_almost(range.lo, 9.0, 0.0001, "direct low setter")
 	range.hi = 1.0

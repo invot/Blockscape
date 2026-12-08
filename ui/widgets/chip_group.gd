@@ -6,6 +6,9 @@ extends HBoxContainer
 signal selection_changed(selected: Array[StringName])
 
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
+const ICON_SIZE := 14.0
+const ICON_GAP := 6.0
+const ROW_INSET := 13.0
 
 var multi: bool = false
 
@@ -59,18 +62,18 @@ func _add_chip(option: Dictionary) -> void:
 	if icon_name != &"":
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 6)
+		row.add_theme_constant_override("separation", ICON_GAP)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		row.offset_left = 13
-		row.offset_right = -13
+		row.offset_left = ROW_INSET
+		row.offset_right = -ROW_INSET
 		button.add_child(row)
 
 		var icon := TextureRect.new()
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon.texture = Icons.get_icon(icon_name)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.custom_minimum_size = Vector2(14, 14)
+		icon.custom_minimum_size = Vector2(ICON_SIZE, ICON_SIZE)
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		var material := ShaderMaterial.new()
 		material.shader = ICON_TINT
@@ -102,11 +105,11 @@ func _fit_chip(button: Button, label: Label, icon: TextureRect) -> void:
 		text_width = font.get_string_size(
 			label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size
 		).x
-	var pad := 26.0  # the icon row is inset 13 px on both sides
+	var pad := ROW_INSET * 2.0
 	var style := button.get_theme_stylebox("normal")
 	if style != null:
 		pad = maxf(pad, style.get_margin(SIDE_LEFT) + style.get_margin(SIDE_RIGHT))
-	var icon_width := icon.custom_minimum_size.x + 6.0 if icon != null else 0.0
+	var icon_width := icon.custom_minimum_size.x + ICON_GAP if icon != null else 0.0
 	button.custom_minimum_size.x = ceilf(pad + text_width + icon_width)
 
 

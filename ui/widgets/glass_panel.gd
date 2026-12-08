@@ -49,6 +49,7 @@ func _build_fill() -> void:
 	_material.set_shader_parameter("blur_amount", 0.0)
 	_material.set_shader_parameter("sheen_height", float(Tokens.SHEEN_HEIGHT))
 	_material.set_shader_parameter("sheen_inset", Tokens.SHEEN_INSET)
+	_material.set_shader_parameter("sheen_strength", Tokens.SHEEN_ALPHA)
 	_fill.material = _material
 	add_child(_fill)
 	move_child(_fill, 0)

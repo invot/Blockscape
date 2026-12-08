@@ -8,7 +8,7 @@ uniform vec4 pearl_top    : source_color = vec4(1.000, 1.000, 1.000, 0.94);
 uniform vec4 pearl_bottom : source_color = vec4(0.925, 0.949, 0.976, 0.90);
 uniform float blur_mix = 0.85;
 uniform float blur_amount : hint_range(0.0, 1.0) = 1.0;   // 0 = flat fallback
-uniform float sheen_strength = 0.95;
+uniform float sheen_strength = 0.7;
 uniform float sheen_height = 2.0;
 uniform float sheen_inset = 0.06;
 uniform vec4 tint : source_color = vec4(1.0);
@@ -42,9 +42,9 @@ void fragment() {
 	float band = 1.0 - smoothstep(sheen_height - 1.0, sheen_height, px.y);
 	float edge = smoothstep(sheen_inset, sheen_inset + 0.02, UV.x)
 		* (1.0 - smoothstep(1.0 - sheen_inset - 0.02, 1.0 - sheen_inset, UV.x));
-	vec3 sheen_pink = vec3(1.0, 0.55, 0.82);
-	vec3 sheen_blue = vec3(0.45, 0.72, 1.0);
-	vec3 sheen_violet = vec3(0.65, 0.5, 1.0);
+	vec3 sheen_pink = vec3(0.95, 0.30, 0.62);
+	vec3 sheen_blue = vec3(0.22, 0.52, 0.98);
+	vec3 sheen_violet = vec3(0.48, 0.28, 0.95);
 	vec3 sheen = UV.x < 0.33
 		? mix(sheen_pink, sheen_blue, UV.x / 0.33)
 		: (UV.x < 0.66

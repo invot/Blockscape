@@ -15,12 +15,17 @@ var _icon: Texture2D = null
 var _icon_rect: TextureRect = null
 var _icon_material: ShaderMaterial = null
 var _label: Label = null
+var _box: StyleBoxFlat = null
 var _hovered := false
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(Tokens.TOOL_TILE_W, Tokens.TOOL_TILE_H)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_box = StyleBoxFlat.new()
+	_box.set_corner_radius_all(Tokens.TOOL_TILE_RADIUS)
+	_box.border_color = Tokens.LINE
+	_box.set_border_width_all(1)
 
 	_icon_rect = TextureRect.new()
 	_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -71,12 +76,10 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	var box := StyleBoxFlat.new()
-	box.bg_color = _background()
-	box.set_corner_radius_all(Tokens.TOOL_TILE_RADIUS)
-	box.border_color = Tokens.LINE
-	box.set_border_width_all(1)
-	draw_style_box(box, Rect2(Vector2.ZERO, size))
+	if _box == null:
+		return
+	_box.bg_color = _background()
+	draw_style_box(_box, Rect2(Vector2.ZERO, size))
 
 
 func _background() -> Color:

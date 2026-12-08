@@ -32,7 +32,12 @@ func step(direction: int) -> void:
 	if _row == null or _row.get_child_count() == 0:
 		return
 	_snap_index = clampi(_snap_index + direction, 0, _row.get_child_count() - 1)
-	scroll_horizontal = _offset_for(_snap_index)
+	_apply_snap.call_deferred()
+
+
+func _apply_snap() -> void:
+	if _row != null:
+		scroll_horizontal = _offset_for(_snap_index)
 
 
 func get_snap_index() -> int:

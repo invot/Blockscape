@@ -1,3 +1,4 @@
+class_name GlassPreview
 extends Control
 ## P0.3 dev fixture. Run windowed:
 ##   godot --path . res://ui/theme/glass_preview.tscn
@@ -43,6 +44,7 @@ func _ready() -> void:
 	chips.setup(options, false)
 	_column.add_child(chips)
 	chips.select(&"frost")
+	chips.selection_changed.connect(_on_chips_selected)
 	if _benchmark:
 		print("glass_preview: world=%dx%d ui=%.2f" % [resolution.x, resolution.y, _ui_scale])
 
@@ -63,6 +65,17 @@ func _process(_delta: float) -> void:
 			"glass_preview: frame 20, world=%dx%d ui=%.2f, schedule=%d us"
 			% [_world.size.x, _world.size.y, _ui_scale, _chain.get_last_schedule_usec()]
 		)
+
+
+func _on_chips_selected(selected: Array[StringName]) -> void:
+	if selected.is_empty():
+		return
+	if selected[0] == &"flat":
+		_chain.set_process(false)
+		_glass.attach_blur_chain(null)
+	else:
+		_chain.set_process(true)
+		_glass.attach_blur_chain(_chain)
 
 
 func _scale_from_args() -> float:
