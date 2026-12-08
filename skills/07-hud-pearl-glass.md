@@ -50,7 +50,7 @@ Metre→pixel does not exist here: **CSS px == Godot Control units at 100 % UI s
 
 | Element | Spec |
 |---|---|
-| Bottom bar | `min(1320, vw-40)` wide, margin `0 20 20`, padding `12 18`, gap `16`, radius `26` |
+| Bottom bar | **docked**: full width, flush with the bottom edge, square corners; padding `12 18`, gap `16` (the mock's floating `min(1320, vw-40)` / radius `26` is superseded — §3) |
 | Mini-map | `76 × 76`, radius `14`, inset ring `3` white 0.6 |
 | View buttons | `25 × 25`, radius `8`, 2 × 2 cluster, play button filled `INK_900` |
 | Mode button | height `76`, padding `0 16`, radius `16`, font `13.5`/500, icon `19`; active: `INK_900` bg, white text, shadow `0 10 22 rgba(10,34,64,.28)`; sub-caption `9.5` uppercase, tracking `1.4` |
@@ -87,14 +87,20 @@ Metre→pixel does not exist here: **CSS px == Godot Control units at 100 % UI s
 
 ## 3. Layout tree
 
+**Docked layout (user decision, 2026-12-08; supersedes the mock's floating cards).** Persistent
+chrome is attached to the screen edges and corners to give the world the space the margins used to
+take. A panel squares every corner that touches a screen edge and rounds only the corner facing the
+world, with `Tokens.DOCK_RADIUS` (22) via `GlassPanel.set_corner_radii(tl, tr, br, bl)`. Transient
+surfaces (toasts, modal, inspector card, cursor toolbar) still float.
+
 ```
 HUDRoot (Control, full rect, mouse_filter = IGNORE)
-├─ DistrictStatusChip        top-left, 22/24
-├─ UtilityBar                top-right, 22/24 (overlays, grid snap, undo/redo)
+├─ DistrictStatusChip        docked top-left corner at (0, 0); bottom-right corner round
+├─ UtilityBar                docked top-right corner; bottom-left corner round (overlays, grid snap, undo/redo)
 ├─ ToastStack                top-centre, 24 from top
-├─ FlyoutDrawer              bottom-centre, above the bar
+├─ FlyoutDrawer              full width, directly on top of the bar (no gap), square corners
 ├─ ToolOptionsBar            above the flyout when a tool is active
-├─ BottomBar                 bottom-centre
+├─ BottomBar                 docked full width to the bottom edge, square corners
 │  ├─ MiniMapModule          minimap + 2×2 view controls + play/speed
 │  ├─ ModeSwitcherModule     Community | Build | Data | Settings
 │  └─ VitalsModule           5 pip meters + treasury + date/time
@@ -110,6 +116,10 @@ Modes: the mock has Community / Build / Settings; the design doc adds an overlay
 **four** in the mock's button style, with `Data` between Build and Settings.
 
 ## 4. Glass, done for real
+
+> The shipped shader (`ui/theme/shaders/glass_panel.gdshader`) replaces `corner_radius` with
+> `uniform vec4 corner_radii` (top-left, top-right, bottom-right, bottom-left) so docked panels can
+> square their edge corners (§3). Set it through `GlassPanel.set_corner_radii()`, never directly.
 
 Godot's `Control` has no `backdrop-filter`. The world already lives in a `SubViewport`
 (contract §10), so:
@@ -244,8 +254,8 @@ scripts/test.sh hud
 ```
 
 Windowed, at 1280 × 720, 1920 × 1080 and 2560 × 1440:
-- bar stays `min(1320, vw-40)` wide and 20 px off the bottom;
-- chip and utility bar never overlap the flyout;
+- bar spans the full width, flush with the bottom edge; the drawer sits directly on it;
+- chip and utility bar sit flush in their corners and never overlap the flyout;
 - glass reads as frosted (not flat white) and the sheen is visible on the top edge;
 - clicking between panels still orbits the camera;
 - the fallback path (rename `blur_tex` to a bad path) still renders a usable HUD.

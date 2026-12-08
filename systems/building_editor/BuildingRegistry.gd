@@ -1,0 +1,329 @@
+class_name BuildingRegistry
+extends Node
+## Placed buildings, keyed by StringName. A 20 m uniform grid indexes each
+## instance's world AABB, so overlap and pick queries touch a handful of cells
+## instead of every building. Registered as ServiceLocator &"buildings" and as a
+## save provider; both are released in _exit_tree (contract §5b, §9).
+##
+## One ArrayMesh per blueprint signature is shared by every copy of that shell.
+
+const SERVICE_KEY := &"buildings"
+const SAVE_VERSION := 1
+const CELL_SIZE := 20.0
+const MAX_CACHED_MESHES := 64
+const MAX_CELLS_PER_QUERY := 4096
+
+var _instances: Dictionary = {} ## StringName -> BuildingInstance
+var _order: Array[StringName] = []
+var _aabbs: Dictionary = {} ## StringName -> Rect2
+var _grid: Dictionary = {} ## Vector2i -> Array[StringName]
+var _nodes: Dictionary = {} ## StringName -> MeshInstance3D
+var _mesh_cache: Dictionary = {} ## int -> ArrayMesh
+var _display: Node3D = null
+var _revision := 0
+
+
+## Register the service and point it at the lane's display root. Call once from
+## BuildingRoot; tests call it with a null parent.
+func setup(display_parent: Node3D = null) -> void:
+	_display = display_parent
+	ServiceLocator.register(SERVICE_KEY, self)
+	SaveService.register_provider(SERVICE_KEY, self)
+	if _display != null and is_instance_valid(_display):
+		for id in _order:
+			if not _nodes.has(id):
+				var node := _create_display(_instances[id])
+				if node != null:
+					_nodes[id] = node
+
+
+## Unregister without leaving it to _exit_tree (used by tests and teardown).
+func shutdown() -> void:
+	ServiceLocator.unregister(SERVICE_KEY, self)
+	SaveService.unregister_provider(SERVICE_KEY)
+
+
+func _exit_tree() -> void:
+	shutdown()
+
+
+func add(instance: BuildingInstance) -> bool:
+	if instance == null or not instance.is_valid():
+		return false
+	var id := instance.id
+	if String(id).is_empty():
+		id = Ids.next(&"bld")
+		instance.id = id
+	if _instances.has(id):
+		return false
+	_insert(instance, true)
+	return true
+
+
+## Put an instance back without announcing a placement. An undo of a replacement
+## must not look like a new building to metrics, audio or save listeners.
+func restore(instance: BuildingInstance) -> bool:
+	if instance == null or not instance.is_valid():
+		return false
+	if _instances.has(instance.id):
+		return false
+	_insert(instance, false)
+	return true
+
+
+## Remove and return the instance so an undo can put the same object back.
+func remove(id: StringName) -> BuildingInstance:
+	if not _instances.has(id):
+		return null
+	var instance: BuildingInstance = _instances[id]
+	_instances.erase(id)
+	_order.erase(id)
+	_remove_from_index(id)
+	var node: Node = _nodes.get(id)
+	if node != null and is_instance_valid(node):
+		node.free()
+	_nodes.erase(id)
+	_revision += 1
+	EventBus.building_removed.emit(id)
+	return instance
+
+
+func has(id: StringName) -> bool:
+	return _instances.has(id)
+
+
+func get_instance(id: StringName) -> BuildingInstance:
+	return _instances.get(id)
+
+
+func get_all() -> Array[BuildingInstance]:
+	var out: Array[BuildingInstance] = []
+	for id in _order:
+		var instance: BuildingInstance = _instances.get(id)
+		if instance != null:
+			out.append(instance)
+	return out
+
+
+func get_count() -> int:
+	return _order.size()
+
+
+## Unique blueprint ids, for the Build flyout's Buildings tab.
+func get_types() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for instance in get_all():
+		if not out.has(instance.blueprint_id):
+			out.append(instance.blueprint_id)
+	return out
+
+
+func query_aabb(rect: Rect2) -> Array[BuildingInstance]:
+	var out: Array[BuildingInstance] = []
+	var seen: Dictionary = {}
+	for cell in _cells_for_rect(rect):
+		for id in _grid.get(cell, []):
+			if seen.has(id):
+				continue
+			seen[id] = true
+			var instance: BuildingInstance = _instances.get(id)
+			var bounds: Rect2 = _aabbs.get(id, Rect2())
+			if instance != null and bounds.intersects(rect):
+				out.append(instance)
+	out.sort_custom(func(a: BuildingInstance, b: BuildingInstance) -> bool:
+		return String(a.id) < String(b.id)
+	)
+	return out
+
+
+func query_at(point: Vector2) -> BuildingInstance:
+	var cell := _cell_of(point)
+	for id in _grid.get(cell, []):
+		var instance: BuildingInstance = _instances.get(id)
+		if instance != null and Geom2D.point_in_polygon(point, instance.get_footprint_world()):
+			return instance
+	return null
+
+
+## Instances whose world footprint overlaps `polygon`. `ignore_id` lets a
+## relocation check ignore the building being moved.
+func overlaps_polygon(polygon: PackedVector2Array, ignore_id: StringName = &"") -> Array[BuildingInstance]:
+	var out: Array[BuildingInstance] = []
+	if polygon.size() < 3:
+		return out
+	var bounds := _bounds_of(polygon)
+	for instance in query_aabb(bounds):
+		if instance.id == ignore_id:
+			continue
+		if _polygons_overlap(polygon, instance.get_footprint_world()):
+			out.append(instance)
+	return out
+
+
+func get_mesh_for(blueprint: BuildingBlueprint) -> ArrayMesh:
+	if blueprint == null:
+		return null
+	var signature := blueprint.get_signature()
+	if _mesh_cache.has(signature):
+		return _mesh_cache[signature]
+	if _mesh_cache.size() >= MAX_CACHED_MESHES:
+		_mesh_cache.clear()
+	var mesh := BuildingShellBuilder.build_mesh(blueprint)
+	_mesh_cache[signature] = mesh
+	return mesh
+
+
+# --- save contract §5b ------------------------------------------------------
+
+func get_save_version() -> int:
+	return SAVE_VERSION
+
+
+func save_state() -> Dictionary:
+	var list: Array[Dictionary] = []
+	for id in _order:
+		var instance: BuildingInstance = _instances.get(id)
+		if instance != null:
+			list.append(instance.to_dict())
+	return {
+		"save_version": SAVE_VERSION,
+		"revision": _revision,
+		"instances": list,
+	}
+
+
+func load_state(state: Dictionary) -> Error:
+	_clear_silent()
+	var raw_list: Variant = state.get("instances", [])
+	if not (raw_list is Array):
+		push_warning("BuildingRegistry.load_state(): 'instances' is not an array; nothing loaded.")
+		return OK
+	var skipped := 0
+	for raw in raw_list:
+		if not (raw is Dictionary):
+			skipped += 1
+			continue
+		var instance := BuildingInstance.from_dict(raw as Dictionary)
+		if instance == null or _instances.has(instance.id):
+			skipped += 1
+			continue
+		_insert(instance, false)
+	if skipped > 0:
+		push_warning("BuildingRegistry.load_state(): skipped %d malformed entr(ies)." % skipped)
+	return OK
+
+
+# --- internals --------------------------------------------------------------
+
+
+func _insert(instance: BuildingInstance, announce: bool) -> void:
+	var id := instance.id
+	_instances[id] = instance
+	_order.append(id)
+	var bounds := instance.get_aabb()
+	_aabbs[id] = bounds
+	_index_insert(id, bounds)
+	var node := _create_display(instance)
+	if node != null:
+		_nodes[id] = node
+	Ids.observe(id)
+	_revision += 1
+	if announce:
+		EventBus.building_placed.emit(id)
+
+
+func _clear_silent() -> void:
+	for id in _nodes.keys():
+		var node: Node = _nodes[id]
+		if node != null and is_instance_valid(node):
+			node.free()
+	_nodes.clear()
+	_instances.clear()
+	_order.clear()
+	_aabbs.clear()
+	_grid.clear()
+	_revision += 1
+
+
+func _create_display(instance: BuildingInstance) -> MeshInstance3D:
+	if _display == null or not is_instance_valid(_display):
+		return null
+	if instance.blueprint == null:
+		return null
+	var mesh := get_mesh_for(instance.blueprint)
+	if mesh == null:
+		return null
+	var node := MeshInstance3D.new()
+	node.name = String(instance.id)
+	node.mesh = mesh
+	node.transform = instance.transform
+	_display.add_child(node)
+	return node
+
+
+func _index_insert(id: StringName, bounds: Rect2) -> void:
+	for cell in _cells_for_rect(bounds):
+		var list: Array = _grid.get(cell, [])
+		if not list.has(id):
+			list.append(id)
+			_grid[cell] = list
+
+
+func _remove_from_index(id: StringName) -> void:
+	var bounds: Rect2 = _aabbs.get(id, Rect2())
+	for cell in _cells_for_rect(bounds):
+		var list: Array = _grid.get(cell, [])
+		list.erase(id)
+		if list.is_empty():
+			_grid.erase(cell)
+		else:
+			_grid[cell] = list
+	_aabbs.erase(id)
+
+
+func _cells_for_rect(rect: Rect2) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var first := _cell_of(rect.position)
+	var last := _cell_of(rect.end)
+	# A malformed footprint must not spin this into millions of cells.
+	last.x = mini(last.x, first.x + 63)
+	last.y = mini(last.y, first.y + 63)
+	var budget := MAX_CELLS_PER_QUERY
+	for x in range(first.x, last.x + 1):
+		for y in range(first.y, last.y + 1):
+			out.append(Vector2i(x, y))
+			budget -= 1
+			if budget <= 0:
+				return out
+	return out
+
+
+func _cell_of(point: Vector2) -> Vector2i:
+	return Vector2i(floori(point.x / CELL_SIZE), floori(point.y / CELL_SIZE))
+
+
+func _polygons_overlap(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	if a.size() < 3 or b.size() < 3:
+		return false
+	if not Geometry2D.intersect_polygons(a, b).is_empty():
+		return true
+	for point in a:
+		if Geom2D.point_in_polygon(point, b):
+			return true
+	for point in b:
+		if Geom2D.point_in_polygon(point, a):
+			return true
+	return false
+
+
+static func _bounds_of(polygon: PackedVector2Array) -> Rect2:
+	if polygon.is_empty():
+		return Rect2()
+	var min_point := polygon[0]
+	var max_point := polygon[0]
+	for point in polygon:
+		min_point.x = minf(min_point.x, point.x)
+		min_point.y = minf(min_point.y, point.y)
+		max_point.x = maxf(max_point.x, point.x)
+		max_point.y = maxf(max_point.y, point.y)
+	return Rect2(min_point, max_point - min_point)

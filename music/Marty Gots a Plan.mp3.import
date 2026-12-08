@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://3xobimpg558g"
+path="res://.godot/imported/Marty Gots a Plan.mp3-d470327d1e4618633497faf993a4575c.mp3str"
+
+[deps]
+
+source_file="res://music/Marty Gots a Plan.mp3"
+dest_files=["res://.godot/imported/Marty Gots a Plan.mp3-d470327d1e4618633497faf993a4575c.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -330,9 +330,10 @@ func test_geom2d_triangulation_faces_up() -> void:
 		var pa := Vector3(a.x, 0.0, a.y)
 		var pb := Vector3(b.x, 0.0, b.y)
 		var pc := Vector3(c.x, 0.0, c.y)
-		if (pb - pa).cross(pc - pa).y <= 0.0:
+		if not Geom2D.faces_up(pa, pb, pc):
 			all_up = false
-	check_true(all_up, "every triangle faces +Y")
+	check_true(all_up, "every triangle faces up (Godot front face)")
+	check_true(_engine_normals_face_up(_lift(l_shape), indices), "engine normals of the L face +Y")
 
 	var cw_square := PackedVector2Array([Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
 	var cw_indices := Geom2D.triangulate(cw_square)
@@ -345,21 +346,48 @@ func test_geom2d_triangulation_faces_up() -> void:
 		var pa := Vector3(a.x, 0.0, a.y)
 		var pb := Vector3(b.x, 0.0, b.y)
 		var pc := Vector3(c.x, 0.0, c.y)
-		if (pb - pa).cross(pc - pa).y <= 0.0:
+		if not Geom2D.faces_up(pa, pb, pc):
 			cw_up = false
 	check_true(cw_up, "CW input returns indices into the input and faces up")
+	check_true(_engine_normals_face_up(_lift(cw_square), cw_indices), "engine normals of the CW square face +Y")
 
 	var bow_tie := PackedVector2Array([Vector2(0, 0), Vector2(1, 1), Vector2(1, 0), Vector2(0, 1)])
 	check_true(Geom2D.triangulate(bow_tie).is_empty(), "invalid polygon triangulates to empty")
 
 
+func test_geom2d_faces_up_matches_engine() -> void:
+	# Anchor the sign to Godot itself, not to our own helper: PlaneMesh is drawn from
+	# above, and SurfaceTool.generate_normals() follows the renderer's front face.
+	var plane_arrays := PlaneMesh.new().get_mesh_arrays()
+	var pv: PackedVector3Array = plane_arrays[Mesh.ARRAY_VERTEX]
+	var pi: PackedInt32Array = plane_arrays[Mesh.ARRAY_INDEX]
+	check_true(Geom2D.faces_up(pv[pi[0]], pv[pi[1]], pv[pi[2]]), "PlaneMesh's first triangle faces up")
+	check_true(Geom2D.face_normal_y(pv[pi[0]], pv[pi[1]], pv[pi[2]]) > 0.0, "face_normal_y > 0 for PlaneMesh")
+
+	var a := Vector3(0, 0, 0)
+	var b := Vector3(1, 0, 0)
+	var c := Vector3(0, 0, 1)
+	check_true(Geom2D.faces_up(a, b, c), "CCW plan triangle lifted to XZ faces up")
+	check_false(Geom2D.faces_up(a, c, b), "reversed triangle faces down")
+	check_true((b - a).cross(c - a).y < 0.0, "up-facing triangle has a NEGATIVE right-hand cross.y")
+	check_true(_engine_normals_face_up(PackedVector3Array([a, b, c]), PackedInt32Array([0, 1, 2])),
+		"SurfaceTool agrees that a, b, c faces up")
+	check_false(_engine_normals_face_up(PackedVector3Array([a, b, c]), PackedInt32Array([0, 2, 1])),
+		"SurfaceTool agrees that a, c, b faces down")
+
+
 func test_geom2d_upward_indices() -> void:
-	# CCW in plan space -> faces down when lifted, so it must be flipped.
+	# Plan-CW order lifted to 3D faces down in Godot, so it must be flipped.
 	var vertices := PackedVector3Array([Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)])
-	var downward := PackedInt32Array([0, 1, 2])
+	var downward := PackedInt32Array([0, 2, 1])
+	check_false(Geom2D.faces_up(vertices[0], vertices[2], vertices[1]), "fixture faces down")
 	var fixed := Geom2D.upward_indices(vertices, downward)
-	var normal := (vertices[fixed[1]] - vertices[fixed[0]]).cross(vertices[fixed[2]] - vertices[fixed[0]])
-	check_true(normal.y > 0.0, "upward_indices flips a downward triangle")
+	check_true(Geom2D.faces_up(vertices[fixed[0]], vertices[fixed[1]], vertices[fixed[2]]),
+		"upward_indices flips a downward triangle")
+	check_true(_engine_normals_face_up(vertices, fixed), "engine normals face +Y after upward_indices")
+
+	var already_up := PackedInt32Array([0, 1, 2])
+	check_eq(Geom2D.upward_indices(vertices, already_up), already_up, "an up-facing triangle is untouched")
 
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_INDEX + 1)
@@ -367,8 +395,32 @@ func test_geom2d_upward_indices() -> void:
 	arrays[Mesh.ARRAY_INDEX] = downward
 	Geom2D.ensure_upward(arrays, downward)
 	var corrected: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var corrected_normal := (vertices[corrected[1]] - vertices[corrected[0]]).cross(vertices[corrected[2]] - vertices[corrected[0]])
-	check_true(corrected_normal.y > 0.0, "ensure_upward writes corrected indices back")
+	check_true(Geom2D.faces_up(vertices[corrected[0]], vertices[corrected[1]], vertices[corrected[2]]),
+		"ensure_upward writes corrected indices back")
+
+
+func _lift(poly: PackedVector2Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for p in poly:
+		out.append(Vector3(p.x, 0.0, p.y))
+	return out
+
+
+## True when SurfaceTool's generated normals (the renderer's front-face convention)
+## all point up for these triangles.
+func _engine_normals_face_up(vertices: PackedVector3Array, indices: PackedInt32Array) -> bool:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index in indices:
+		st.add_vertex(vertices[index])
+	st.generate_normals()
+	var normals: PackedVector3Array = st.commit_to_arrays()[Mesh.ARRAY_NORMAL]
+	if normals.is_empty():
+		return false
+	for n in normals:
+		if n.y <= 0.5:
+			return false
+	return true
 
 
 func test_geom2d_helpers() -> void:

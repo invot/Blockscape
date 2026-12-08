@@ -1,0 +1,139 @@
+class_name MiniMapModule
+extends HBoxContainer
+## 76 x 76 minimap, the mock's 2 x 2 view controls, and the play / speed pair wired
+## to GameClock. Camera calls are duck-typed through WorldRefs so ui/ never imports
+## systems/.
+
+const CLUSTER_BUTTON := Tokens.VIEW_BUTTON_SIZE
+
+var _view: MiniMapView = null
+var _view_buttons: Array[IconButton] = []
+var _play_button: IconButton = null
+var _speed_button: Button = null
+
+
+func _ready() -> void:
+	add_theme_constant_override("separation", 8)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_build()
+	EventBus.speed_changed.connect(_on_speed_changed)
+	_sync_speed()
+
+
+func get_view() -> MiniMapView:
+	return _view
+
+
+func get_play_button() -> IconButton:
+	return _play_button
+
+
+func get_speed_button() -> Button:
+	return _speed_button
+
+
+func get_view_buttons() -> Array[IconButton]:
+	return _view_buttons
+
+
+func _build() -> void:
+	if _view != null:
+		return
+	_view = MiniMapView.new()
+	_view.name = "MiniMapView"
+	_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add_child(_view)
+
+	var cluster := GridContainer.new()
+	cluster.columns = 2
+	cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cluster.add_theme_constant_override("h_separation", 4)
+	cluster.add_theme_constant_override("v_separation", 4)
+	cluster.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add_child(cluster)
+	_add_view_button(cluster, &"ti-zoom-in", "Zoom in", func() -> void: _camera_call(&"zoom_by", 0.88))
+	_add_view_button(cluster, &"ti-zoom-out", "Zoom out", func() -> void: _camera_call(&"zoom_by", 1.14))
+	_add_view_button(cluster, &"ti-rotate", "Rotate 45°", func() -> void: _camera_call(&"step_yaw", 1))
+	_add_view_button(cluster, &"ti-target-arrow", "Frame district", func() -> void: _camera_call(&"frame", null))
+
+	var controls := VBoxContainer.new()
+	controls.add_theme_constant_override("separation", 4)
+	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add_child(controls)
+
+	_play_button = IconButton.new()
+	controls.add_child(_play_button)
+	_play_button.custom_minimum_size = Vector2(CLUSTER_BUTTON, CLUSTER_BUTTON)
+	_play_button.setup(&"ti-square", "Pause", 13.0)
+	# The mock fills the play button ink with a white glyph (skill 07 §1), unlike
+	# the pearl view buttons around it.
+	for state in ["normal", "hover", "pressed"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Tokens.INK_900
+		box.set_corner_radius_all(8)
+		_play_button.add_theme_stylebox_override(state, box)
+	_play_button.set_tint(Tokens.PEARL_0)
+	_play_button.pressed.connect(_on_play_pressed)
+
+	_speed_button = Button.new()
+	_speed_button.focus_mode = Control.FOCUS_NONE
+	_speed_button.tooltip_text = "Cycle speed"
+	_speed_button.text = "1×"
+	_speed_button.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
+	controls.add_child(_speed_button)
+	_speed_button.custom_minimum_size = Vector2(34, CLUSTER_BUTTON)
+	_speed_button.pressed.connect(_on_speed_pressed)
+
+
+func _add_view_button(
+	parent: GridContainer, icon_name: StringName, tooltip: String, action: Callable
+) -> void:
+	var button := IconButton.new()
+	parent.add_child(button)
+	button.custom_minimum_size = Vector2(CLUSTER_BUTTON, CLUSTER_BUTTON)
+	button.setup(icon_name, tooltip, 13.0)
+	button.pressed.connect(action)
+	_view_buttons.append(button)
+
+
+func _on_play_pressed() -> void:
+	GameClock.toggle_pause()
+
+
+func _on_speed_pressed() -> void:
+	GameClock.cycle_speed()
+
+
+func _on_speed_changed(_speed_index: int, _paused: bool) -> void:
+	_sync_speed()
+
+
+func _sync_speed() -> void:
+	if _play_button == null or _speed_button == null:
+		return
+	var index := GameClock.get_speed_index()
+	var paused := index == 0
+	_speed_button.text = "%d×" % index
+	_speed_button.add_theme_color_override(
+		"font_color", Tokens.TEXT_400 if paused else Tokens.TEXT_900
+	)
+	_play_button.set_icon_name(&"ti-player-play-filled" if paused else &"ti-square")
+	_play_button.tooltip_text = "Play" if paused else "Pause"
+	_play_button.refresh_tint()
+
+
+## Null-safe: the HUD can be instantiated without Main (tests, tools).
+func _camera() -> Camera3D:
+	var refs := WorldRefs.current
+	if refs == null or not is_instance_valid(refs):
+		return null
+	return refs.camera
+
+
+func _camera_call(method: StringName, argument: Variant) -> void:
+	var camera := _camera()
+	if camera == null or not camera.has_method(method):
+		return
+	camera.call(method, argument)

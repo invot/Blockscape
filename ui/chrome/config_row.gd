@@ -1,17 +1,19 @@
 class_name ConfigRow
 extends Button
-## A flyout row that opens the one shared ConfigSheet modal (skill 07 §6).
-## P0.4 ships the row and a stub sheet; P1.5 renders the full schema.
+## A flyout row that opens the one shared ConfigSheet (P1.5 item 5, skill 07 §6).
+## The row carries the schema as data; it never knows which feature it configures.
 
 const WIDTH := 230
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 
 var row_id: StringName = &""
 var title_text := ""
+var schema: Dictionary = {}
 
 var _title: Label = null
 var _description: Label = null
 var _icon: TextureRect = null
+var _description_text := ""
 
 
 func _ready() -> void:
@@ -22,9 +24,17 @@ func _ready() -> void:
 	_build()
 
 
-func setup(p_id: StringName, title: String, description: String, icon_name: StringName = &"ti-pencil") -> void:
+func setup(
+	p_id: StringName,
+	title: String,
+	description: String,
+	icon_name: StringName = &"ti-pencil",
+	p_schema: Dictionary = {}
+) -> void:
 	row_id = p_id
 	title_text = title
+	_description_text = description
+	schema = p_schema.duplicate(true)
 	_build()
 	_title.text = title
 	_description.text = description
@@ -34,6 +44,14 @@ func setup(p_id: StringName, title: String, description: String, icon_name: Stri
 
 func get_title_text() -> String:
 	return title_text
+
+
+func get_description_text() -> String:
+	return _description_text
+
+
+func get_schema() -> Dictionary:
+	return schema
 
 
 func _build() -> void:

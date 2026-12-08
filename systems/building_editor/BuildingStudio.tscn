@@ -1,0 +1,142 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://systems/building_editor/BuildingStudio.gd" id="1_studio"]
+[ext_resource type="Script" path="res://systems/building_editor/StudioCamera.gd" id="2_camera"]
+
+[sub_resource type="Environment" id="Environment_studio"]
+background_mode = 1
+background_color = Color(0.11, 0.13, 0.16, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.68, 0.74, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+
+[node name="BuildingStudio" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+script = ExtResource("1_studio")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.09, 0.1, 0.12, 1)
+
+[node name="ViewportHost" type="SubViewportContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+
+[node name="StudioViewport" type="SubViewport" parent="ViewportHost"]
+own_world_3d = true
+handle_input_locally = false
+render_target_update_mode = 4
+size = Vector2i(1280, 720)
+
+[node name="StudioWorld" type="Node3D" parent="ViewportHost/StudioViewport"]
+
+[node name="StudioEnvironment" type="WorldEnvironment" parent="ViewportHost/StudioViewport/StudioWorld"]
+environment = SubResource("Environment_studio")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="ViewportHost/StudioViewport/StudioWorld"]
+rotation_degrees = Vector3(-55, -35, 0)
+light_color = Color(1, 0.97, 0.92, 1)
+light_energy = 1.35
+shadow_enabled = true
+
+[node name="FillLight" type="OmniLight3D" parent="ViewportHost/StudioViewport/StudioWorld"]
+position = Vector3(9, 7, 9)
+light_color = Color(0.72, 0.8, 0.95, 1)
+light_energy = 1.1
+omni_range = 40.0
+
+[node name="RimLight" type="DirectionalLight3D" parent="ViewportHost/StudioViewport/StudioWorld"]
+rotation_degrees = Vector3(-25, 145, 0)
+light_color = Color(0.75, 0.85, 1, 1)
+light_energy = 0.7
+
+[node name="Grid" type="MeshInstance3D" parent="ViewportHost/StudioViewport/StudioWorld"]
+unique_name_in_owner = true
+cast_shadow = 0
+
+[node name="ModelRoot" type="Node3D" parent="ViewportHost/StudioViewport/StudioWorld"]
+unique_name_in_owner = true
+
+[node name="StudioCamera" type="Camera3D" parent="ViewportHost/StudioViewport/StudioWorld"]
+unique_name_in_owner = true
+current = true
+fov = 50.0
+near = 0.1
+far = 500.0
+script = ExtResource("2_camera")
+
+[node name="Title" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 32.0
+offset_top = 22.0
+offset_right = 620.0
+offset_bottom = 56.0
+theme_override_colors/font_color = Color(0.9, 0.94, 1, 1)
+theme_override_font_sizes/font_size = 20
+text = "BUILDING STUDIO"
+
+[node name="Hint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 32.0
+offset_top = -44.0
+offset_right = 960.0
+offset_bottom = -18.0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.62, 0.69, 0.78, 1)
+theme_override_font_sizes/font_size = 12
+text = "Drag to orbit · Wheel to zoom · Esc closes"
+
+[node name="Panel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 1.0
+offset_left = -384.0
+offset_right = -20.0
+offset_top = 20.0
+offset_bottom = -20.0
+grow_horizontal = 0
+grow_vertical = 2
+
+[node name="PanelScroll" type="ScrollContainer" parent="Panel"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="PanelBox" type="VBoxContainer" parent="Panel/PanelScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 7
+
+[node name="DiscardDialog" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "Discard changes?"
+dialog_text = "Close the studio and discard your unsaved edits?"
+ok_button_text = "Discard"
+cancel_button_text = "Keep editing"

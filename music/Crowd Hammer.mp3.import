@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://bw4h2r4151rlx"
+path="res://.godot/imported/Crowd Hammer.mp3-683e2abb259fcc15fa3594b1f95b3b91.mp3str"
+
+[deps]
+
+source_file="res://music/Crowd Hammer.mp3"
+dest_files=["res://.godot/imported/Crowd Hammer.mp3-683e2abb259fcc15fa3594b1f95b3b91.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

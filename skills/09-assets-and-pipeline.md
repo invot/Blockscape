@@ -8,7 +8,7 @@ the tree).
 ```
 assets/
 ├─ fonts/            Fredoka-Variable.ttf, Inter-Variable.ttf          (SIL OFL)
-├─ icons/tabler/     <name>.svg  (68 icons extracted from the mock)      (MIT)
+├─ icons/tabler/     ti-<name>.svg  (68 official Tabler icons)         (MIT)
 ├─ materials/        *.tres PBR material sets                          (CC0)
 ├─ textures/         albedo/, normal/, roughness/, ao/                 (CC0)
 ├─ models/
@@ -52,22 +52,22 @@ ship — the ledger is a build gate, not paperwork.
 - Set `MeshInstance3D.visibility_range_begin/end` per prop (verified property) instead of relying on
   automatic LOD.
 
-## 4. Icons from the mock (do this mechanically, do not redraw)
+## 4. Icons: official Tabler only (do not draw, do not transcribe)
 
-`suburbia-game.html` contains a JS `ICONS` object with 68 `ti-*` entries, each a set of SVG path
-data on a `0 0 24 24` grid. Extract them with a script, one file per key:
+Every HUD icon is an official [Tabler Icons](https://tabler.io/icons) SVG, fetched by
+`scripts/fetch_tabler_icons.sh` from the pinned npm package `@tabler/icons` (currently 3.56.0). The
+mock's `ICONS` object names which icons the HUD uses; its path data is **not** a source, and three of
+its keys (`aliasing`, `party-hat`, `swing`) are not Tabler icons at all — they map to `grid-dots`,
+`confetti` and `horse-toy`.
 
-```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
-     stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <path d="..."/>
-</svg>
-```
-
-- `currentColor` does not exist in Godot's importer — write `#000000` and tint with `modulate`.
-- Import size 48 × 48 so the 24 px draws stay sharp at 150 % UI scale.
-- Names map 1:1 to the mock's `ti-*` keys; `ui/icons.gd` exposes
-  `static func get_icon(name: StringName) -> Texture2D` with a `circle-dot` fallback.
+- Need a new icon? Find it on tabler.io, add its name to `ICONS` in the script, re-run it. Never
+  hand-write an SVG; `tests/test_hud.gd` rejects any icon without Tabler's `icon-tabler-<name>` class
+  and any `&"ti-*"` reference in `ui/` that is not in the set.
+- The script's only edits: `currentColor` → `#000000` (Godot's importer has no `currentColor`; tint
+  with `icon_tint.gdshader`) and `width/height` 24 → 48 so 24 px draws stay sharp at 150 % UI scale.
+- `-filled` names come from Tabler's `icons/filled/` set.
+- `ui/icons.gd` exposes `static func get_icon(name: StringName) -> Texture2D` with a `circle-dot`
+  fallback.
 
 ## 5. Fonts
 

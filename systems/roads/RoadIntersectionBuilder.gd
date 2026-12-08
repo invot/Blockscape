@@ -1,0 +1,574 @@
+class_name RoadIntersectionBuilder
+extends RefCounted
+## Junction pavement, per skills/03-roads-geometry.md §4: one 2D rectangle per
+## incident segment end, a disc at the node so the middle is never a hole, a union,
+## then a grow/shrink pair as cheap fillets. Triangulation failure falls back to the
+## disc and never fails a scene load.
+##
+## The sidewalk ring is a mitered stroke of the pavement outline, clipped against every arm's
+## carriageway (see _curb_ring). Both the curb distance and the apron reach are the *asphalt*
+## width, not half the cross-section: taking half the cross-section put every curb two metres
+## out, which is what laid sidewalk across arm mouths and left the notches in the probes.
+
+const SLAB_SINK_M := 0.005
+const MAX_ELEVATION_MISMATCH_M := 0.5
+const GRADE_SPAN_M := 4.0
+const FILLET_RADIUS_M := 6.0
+## Longest apron reach: past this an acute fork would pave half the map between its arms.
+const MAX_APRON_REACH_M := 26.0
+const DISC_SEGMENTS := 32
+const STRAIGHT_ANGLE_DEG := 170.0
+const SKIRT_DROP_M := 0.25
+const TILE_M := 8.0
+## Longest miter at a pavement corner, in sidewalk widths: past this the join bevels instead of
+## spiking into the gap at an acute fork.
+const MITER_LIMIT := 1.5
+
+const SURFACE_ASPHALT := "asphalt"
+const SURFACE_SIDEWALK := "sidewalk"
+
+
+## True when the segment ends would not butt cleanly: a real junction, a corner, a
+## dead end, a profile change, or a bend worth filling.
+static func needs_slab(node: RoadNode, incident: Array) -> bool:
+	if node == null:
+		return false
+	var all_paths := not incident.is_empty()
+	for raw in incident:
+		var segment: RoadSegment = raw
+		if segment == null or segment.profile == null or not segment.profile.is_path():
+			all_paths = false
+			break
+	if all_paths:
+		# Pedestrian and bike ribbons carry their own paved surface; an asphalt slab under them
+		# is wrong at any junction shape, not just at a dead end.
+		return false
+	if incident.size() == 1:
+		return true
+	if incident.size() != 2:
+		return incident.size() >= 1
+	var first: RoadSegment = incident[0]
+	var second: RoadSegment = incident[1]
+	if first == null or second == null or first.profile == null or second.profile == null:
+		return true
+	if first.start_node_id == first.end_node_id or second.start_node_id == second.end_node_id:
+		return true
+	if absf(first.profile.get_total_width() - second.profile.get_total_width()) > 0.01:
+		return true
+	var angle := Geom2D.interior_angle_deg(
+		node.position, _other_position(first, node.id), _other_position(second, node.id)
+	)
+	return angle < STRAIGHT_ANGLE_DEG
+
+
+## {"ok", "reason", "pavement": PackedVector2Array, "sidewalk_width", "max_width"}
+static func plan(node: RoadNode, incident: Array) -> Dictionary:
+	var fail := {"ok": false, "reason": "", "pavement": PackedVector2Array(), "sidewalk_width": 0.0, "max_width": 0.0}
+	if node == null:
+		fail["reason"] = "No junction node."
+		return fail
+
+	var max_width := 0.0
+	var max_curb := 0.0
+	var sidewalk := 0.0
+	for raw in incident:
+		var segment: RoadSegment = raw
+		if segment == null or segment.profile == null:
+			continue
+		max_width = maxf(max_width, segment.profile.get_total_width())
+		max_curb = maxf(max_curb, curb_half(segment.profile))
+		sidewalk = maxf(sidewalk, segment.profile.get_sidewalk_width())
+		var length := segment.get_length()
+		if length <= 0.001:
+			continue
+		var span := minf(length, GRADE_SPAN_M)
+		var sample_y := 0.0
+		if segment.start_node_id == node.id:
+			sample_y = segment.sample_point(span).y
+		else:
+			sample_y = segment.sample_point(length - span).y
+		var mismatch := absf(sample_y - node.position.y)
+		if mismatch > MAX_ELEVATION_MISMATCH_M:
+			fail["reason"] = "Junction refused: %.2f m incident elevation mismatch (> %.2f m)." % [
+				mismatch, MAX_ELEVATION_MISMATCH_M
+			]
+			fail["max_width"] = max_width
+			fail["sidewalk_width"] = sidewalk
+			return fail
+	if max_width < RoadProfile.MIN_TOTAL_WIDTH:
+		fail["reason"] = "Junction has no road width."
+		return fail
+
+	var center := node.get_position_2d()
+	# Reach every arm's apron out to where its curb meets its neighbour's, so the pavement has the
+	# real corner between two roads rather than a disc notch. A disc-only apron leaves that corner
+	# inside the disc, and a sidewalk band wrapped round it becomes the chevron at every mouth.
+	var reach := apron_reach(node, incident)
+	var parts: Array[PackedVector2Array] = []
+	for raw in incident:
+		var segment: RoadSegment = raw
+		if segment == null or segment.profile == null:
+			continue
+		parts.append(end_rect(segment, node.id, center, curb_half(segment.profile), reach, 0.5))
+	parts.append(disc_polygon(center, max_curb, DISC_SEGMENTS))
+	var union := union_of(parts)
+	if union.size() < 3:
+		fail["reason"] = "Junction union produced no pavement."
+		fail["max_width"] = max_width
+		fail["sidewalk_width"] = sidewalk
+		return fail
+
+	# Only enough grow/shrink to round residual spikes: a full FILLET_RADIUS_M closes the notch
+	# where two arm ends meet, leaving a peninsula of asphalt sticking out into the gap between
+	# their sidewalks (the ears the windowed probe showed at every mouth). The curb returns in
+	# _curb_ring do the visible corner rounding instead.
+	var fillet := minf(0.75, max_width * 0.25)
+	var smoothed := _close(union, fillet)
+	if smoothed.size() >= 3 and Geom2D.is_simple(smoothed):
+		union = smoothed
+	return {
+		"ok": true,
+		"reason": "",
+		"pavement": Geom2D.to_ccw(union),
+		"sidewalk_width": sidewalk,
+		"max_width": max_width,
+	}
+
+
+## {"ok", "reason", "mesh": ArrayMesh, "pavement": PackedVector2Array, "fallback"}
+static func build(node: RoadNode, incident: Array) -> Dictionary:
+	var planned := plan(node, incident)
+	if not bool(planned["ok"]):
+		return {"ok": false, "reason": planned["reason"], "mesh": null, "fallback": false}
+	var built := mesh_from(planned["pavement"], node.position.y)
+	var ring := _curb_ring(
+		planned["pavement"], node, incident, float(planned["sidewalk_width"]), node.position.y
+	)
+	var mesh: ArrayMesh = built["mesh"]
+	_add_surface(mesh, ring, SURFACE_SIDEWALK)
+	built["ok"] = true
+	built["reason"] = ""
+	built["pavement"] = planned["pavement"]
+	return built
+
+
+## Unit direction from `node` into `segment`: the way its own sidewalk runs.
+static func _segment_ray(segment: RoadSegment, node: RoadNode) -> Vector2:
+	if segment == null or node == null or segment.get_length() <= 0.001:
+		return Vector2.ZERO
+	var at_start := segment.start_node_id == node.id
+	var distance := 1.0 if at_start else maxf(segment.get_length() - 1.0, 0.0)
+	var tangent := segment.sample_tangent(distance)
+	var ray := Vector2(tangent.x, tangent.z)
+	if not at_start:
+		ray = -ray
+	if ray.length_squared() <= 0.000001:
+		return Vector2.ZERO
+	return ray.normalized()
+
+
+## How far the apron of a junction runs past its node along every arm: the corner between two
+## arms is at curb/sin(gap/2), so an apron must reach at least that far to pave the joint.
+static func apron_reach(node: RoadNode, incident: Array) -> float:
+	var rays := _carriageways(node, incident)
+	var reach := FILLET_RADIUS_M
+	for i in rays.size():
+		var here: Dictionary = rays[i]
+		var next: Dictionary = rays[(i + 1) % rays.size()]
+		var first: Vector2 = here["along"]
+		var second: Vector2 = next["along"]
+		var gap := wrapf(atan2(second.y, second.x) - atan2(first.y, first.x), 0.0, TAU)
+		if gap <= 0.05 or gap >= PI:
+			continue
+		var corner := maxf(float(here["half_width"]), float(next["half_width"])) / sin(gap * 0.5)
+		reach = maxf(reach, corner + 1.0)
+	return minf(reach, MAX_APRON_REACH_M)
+
+
+## Triangulate a pavement polygon; if that fails, pave the bounding disc instead.
+## Returns {"mesh", "fallback"} — never an error, one bad junction must not stop a load.
+static func mesh_from(pavement: PackedVector2Array, y: float) -> Dictionary:
+	var mesh := ArrayMesh.new()
+	var fallback := false
+	if pavement.size() < 3:
+		return {"mesh": mesh, "fallback": true}
+	var slab := pavement
+	var indices := Geom2D.triangulate(slab)
+	if indices.is_empty():
+		fallback = true
+		var center := _centroid(slab)
+		var radius := 1.0
+		for point in slab:
+			radius = maxf(radius, point.distance_to(center))
+		slab = disc_polygon(center, radius, DISC_SEGMENTS)
+		indices = Geom2D.triangulate(slab)
+	if indices.is_empty():
+		return {"mesh": mesh, "fallback": fallback}
+
+	var slab_y := y - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M
+	var asphalt := MeshSurface.new()
+	for point in slab:
+		asphalt.vertices.append(Vector3(point.x, slab_y, point.y))
+		asphalt.normals.append(Vector3.UP)
+		asphalt.uvs.append(_uv(point))
+		asphalt.uv2s.append(point)
+	asphalt.indices = indices
+	_add_surface(mesh, asphalt, SURFACE_ASPHALT)
+	return {"mesh": mesh, "fallback": fallback}
+
+
+## A rectangle covering one segment end, extended `back` past the node and `reach`
+## into the segment. `t` points away from the node along the segment.
+static func end_rect(
+	segment: RoadSegment, node_id: StringName, node_xz: Vector2, half_width: float, reach: float, back: float
+) -> PackedVector2Array:
+	if segment == null or segment.control_points.size() < 2:
+		return PackedVector2Array()
+	var direction: Vector3
+	if segment.start_node_id == node_id:
+		direction = segment.sample_tangent(0.0)
+	else:
+		direction = -segment.sample_tangent(segment.get_length())
+	var tangent := Vector2(direction.x, direction.z)
+	if tangent.length_squared() <= 0.000001:
+		tangent = Vector2.RIGHT
+	tangent = tangent.normalized()
+	var right := Vector2(-tangent.y, tangent.x)
+	var near := node_xz - tangent * back
+	var far := node_xz + tangent * reach
+	return PackedVector2Array([
+		near - right * half_width,
+		far - right * half_width,
+		far + right * half_width,
+		near + right * half_width,
+	])
+
+
+static func disc_polygon(center: Vector2, radius: float, segments: int = DISC_SEGMENTS) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var count := maxi(8, segments)
+	for i in count:
+		var angle := TAU * float(i) / float(count)
+		out.append(center + Vector2(cos(angle), sin(angle)) * radius)
+	return out
+
+
+## Union of plan polygons, keeping the largest piece at each merge (merge_polygons
+## returns holes as separate entries). Returns {} when nothing usable remains.
+static func union_of(parts: Array) -> PackedVector2Array:
+	var merged := PackedVector2Array()
+	for raw in parts:
+		var part: PackedVector2Array = raw
+		if part.size() < 3:
+			continue
+		var candidate := Geom2D.to_ccw(part)
+		if merged.is_empty():
+			merged = candidate
+			continue
+		var results := Geometry2D.merge_polygons(Geom2D.to_ccw(merged), candidate)
+		var best := _largest(results)
+		if best.size() >= 3:
+			merged = best
+	if merged.size() < 3:
+		return PackedVector2Array()
+	return merged
+
+
+# --- internals -------------------------------------------------------------
+
+static func _other_position(segment: RoadSegment, node_id: StringName) -> Vector3:
+	if segment.get_other_node_id(node_id) == segment.start_node_id:
+		return segment.get_start_position()
+	return segment.get_end_position()
+
+
+static func _close(polygon: PackedVector2Array, amount: float) -> PackedVector2Array:
+	if amount <= 0.001 or polygon.size() < 3:
+		return polygon
+	var grown := _largest(Geometry2D.offset_polygon(polygon, amount))
+	if grown.size() < 3:
+		return polygon
+	var shrunk := _largest(Geometry2D.offset_polygon(grown, -amount))
+	return shrunk if shrunk.size() >= 3 else polygon
+
+
+static func _largest(polygons: Array) -> PackedVector2Array:
+	var best := PackedVector2Array()
+	var best_area := 0.0
+	for raw in polygons:
+		var polygon: PackedVector2Array = raw
+		var area := absf(Geom2D.signed_area(polygon))
+		if area > best_area:
+			best_area = area
+			best = polygon
+	return best
+
+
+static func _centroid(polygon: PackedVector2Array) -> Vector2:
+	var sum := Vector2.ZERO
+	if polygon.is_empty():
+		return sum
+	for point in polygon:
+		sum += point
+	return sum / float(polygon.size())
+
+
+## Half the asphalt strip: the curb line. The sidewalks sit outside it, so junction pavement,
+## corridors and clips all take their distance from here, not from half the cross-section.
+static func curb_half(profile: RoadProfile) -> float:
+	if profile == null:
+		return 0.0
+	var span := profile.get_asphalt_span()
+	if span.size() < 2:
+		return profile.get_total_width() * 0.5
+	return maxf(absf(span[0]), absf(span[1]))
+
+
+## One incident arm's carriageway as clip tests: the half-plane behind the node plus the two
+## sides of the road. Any ring geometry can be trimmed against these so it never lies on a road.
+static func _carriageways(node: RoadNode, incident: Array) -> Array:
+	var out: Array = []
+	var origin := node.get_position_2d()
+	for raw in incident:
+		var segment: RoadSegment = raw
+		if segment == null or segment.profile == null or segment.get_length() <= 0.001:
+			continue
+		var at_start := segment.start_node_id == node.id
+		var distance := 1.0 if at_start else maxf(segment.get_length() - 1.0, 0.0)
+		var tangent := segment.sample_tangent(distance)
+		var along := Vector2(tangent.x, tangent.z)
+		if along.length_squared() <= 0.000001:
+			continue
+		along = along.normalized()
+		if not at_start:
+			along = -along
+		out.append({
+			"origin": origin,
+			"along": along,
+			"lateral": Vector2(-along.y, along.x),
+			"half_width": curb_half(segment.profile),
+		})
+	return out
+
+
+## Sidewalk ring: the pavement outline stroked outward by the sidewalk width, mitered at every
+## corner (capped so an acute fork cannot spike), then clipped to the outside of each arm's
+## carriageway. Because the curb lines come from the arms, the band ends flush where a road's
+## curb runs and can never lay sidewalk across a mouth; the miter keeps the join with the arm's
+## own sidewalk closed instead of leaving the notch a disc-shaped apron used to.
+static func _curb_ring(
+	pavement: PackedVector2Array, node: RoadNode, incident: Array, width: float, node_y: float
+) -> MeshSurface:
+	var surface := MeshSurface.new()
+	if pavement.size() < 3 or width <= 0.001:
+		return surface
+	var arms := _carriageways(node, incident)
+	var top_y := node_y + RoadProfile.CURB_RISE - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M
+	var low_y := node_y - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M - SKIRT_DROP_M
+	var curb_y := top_y - RoadProfile.CURB_RISE
+	var ring := _outline_ring(pavement, width, arms)
+	var count := ring.size()
+	var sign := 1.0 if Geom2D.signed_area(pavement) > 0.0 else -1.0
+	for i in count:
+		var here: Dictionary = ring[i]
+		if not bool(here["kept"]):
+			continue
+		var inner_a: Vector2 = here["inner"]
+		var outer_a: PackedVector2Array = here["outer"]
+		if outer_a.is_empty():
+			continue
+		var there: Dictionary = ring[(i + 1) % count]
+		if not bool(there["kept"]):
+			continue
+		var outer_b: PackedVector2Array = there["outer"]
+		if outer_b.is_empty():
+			continue
+		var inner_b: Vector2 = there["inner"]
+		var start := outer_a[outer_a.size() - 1]
+		var finish := outer_b[0]
+		var edge := (inner_b - inner_a).normalized()
+		var outward := Vector2(edge.y, -edge.x) * sign
+		_emit(surface, _flat([inner_a, start, finish, inner_b], top_y), Vector3.UP, arms, pavement)
+		_emit(surface, _wall([inner_a, inner_b], curb_y, top_y), -_v3(outward), arms)
+		_emit(surface, _wall([start, finish], low_y, top_y), _v3(outward), arms)
+	return surface
+
+
+## One cross-section per pavement vertex: the vertex itself as the inner edge, and its mitered
+## offset as the outer edge. Vertices that already lie on a carriageway are marked so the stroke
+## breaks there - the arm's own sidewalk carries the curb through that stretch.
+static func _outline_ring(polygon: PackedVector2Array, width: float, arms: Array) -> Array:
+	var out: Array = []
+	var count := polygon.size()
+	var sign := 1.0 if Geom2D.signed_area(polygon) > 0.0 else -1.0
+	for i in count:
+		var vertex := polygon[i]
+		var previous := polygon[(i - 1 + count) % count]
+		var next := polygon[(i + 1) % count]
+		var in_dir := vertex - previous
+		var out_dir := next - vertex
+		if in_dir.length_squared() <= 0.000001 or out_dir.length_squared() <= 0.000001:
+			out.append({"inner": vertex, "outer": PackedVector2Array(), "kept": false})
+			continue
+		in_dir = in_dir.normalized()
+		out_dir = out_dir.normalized()
+		var n_prev := Vector2(in_dir.y, -in_dir.x) * sign
+		var n_next := Vector2(out_dir.y, -out_dir.x) * sign
+		var kept := not _inside_carriageway(vertex, arms, 0.0)
+		if kept and not _inside_carriageway(next, arms, 0.0):
+			# The stroke stops here: square-cut the band across its own curb instead of bisecting
+			# with the edge that runs onto the carriageway, which is the 45° tab that pokes into
+			# every mouth. The arm's own sidewalk carries on from this line.
+			out.append({
+				"inner": vertex,
+				"outer": PackedVector2Array([vertex + n_prev * width]),
+				"kept": true,
+			})
+			continue
+		var bisector := n_prev + n_next
+		var fallback := bisector.normalized() if bisector.length_squared() > 0.000001 else n_prev
+		var miter := vertex + fallback * width
+		var denom := in_dir.cross(out_dir)
+		if absf(denom) > 0.0001:
+			var along := (n_next - n_prev).cross(out_dir) / denom * width
+			var candidate := vertex + n_prev * width + in_dir * along
+			if candidate.distance_to(vertex) <= width * MITER_LIMIT:
+				miter = candidate
+		out.append({
+			"inner": vertex,
+			"outer": PackedVector2Array([miter]),
+			"kept": kept,
+		})
+	return out
+
+
+## True when a point lies on an incident arm's carriageway, past its node.
+static func _inside_carriageway(point: Vector2, arms: Array, margin: float) -> bool:
+	for arm in arms:
+		var offset := point - (arm["origin"] as Vector2)
+		var along: Vector2 = arm["along"]
+		var lateral: Vector2 = arm["lateral"]
+		if along.dot(offset) < 0.0:
+			continue
+		if absf(lateral.dot(offset)) < float(arm["half_width"]) + margin:
+			return true
+	return false
+
+
+## Clip one polygon to the outside of every arm's carriageway and add it to the surface. A flat
+## piece is also dropped where it falls back inside the pavement: the ring's inner edge is the
+## pavement outline, so the only geometry that can end up there is the miter at a mouth corner,
+## and that spike is the wedge that pokes into the asphalt.
+static func _emit(
+	surface: MeshSurface,
+	polygon: PackedVector3Array,
+	normal: Vector3,
+	arms: Array,
+	pavement: PackedVector2Array = PackedVector2Array()
+) -> void:
+	var pieces: Array = [polygon]
+	for arm in arms:
+		var next: Array = []
+		for piece in pieces:
+			next.append_array(_outside_carriageway(piece, arm))
+		pieces = next
+		if pieces.is_empty():
+			return
+	var flat_only := pavement.size() >= 3 and normal.is_equal_approx(Vector3.UP)
+	for piece in pieces:
+		for i in range(1, piece.size() - 1):
+			if flat_only and _centroid_on_pavement(piece[0], piece[i], piece[i + 1], pavement):
+				continue
+			_triangle(surface, piece[0], piece[i], piece[i + 1], normal)
+
+
+static func _centroid_on_pavement(a: Vector3, b: Vector3, c: Vector3, pavement: PackedVector2Array) -> bool:
+	var centre := Vector2((a.x + b.x + c.x) / 3.0, (a.z + b.z + c.z) / 3.0)
+	return Geometry2D.is_point_in_polygon(centre, pavement)
+
+
+## The part of `polygon` outside one arm's carriageway: behind the node, or beside the road.
+## The three pieces are disjoint, so nothing is emitted twice.
+static func _outside_carriageway(polygon: PackedVector3Array, arm: Dictionary) -> Array:
+	var origin: Vector2 = arm["origin"]
+	var along: Vector2 = arm["along"]
+	var lateral: Vector2 = arm["lateral"]
+	var half: float = arm["half_width"]
+	var out: Array = []
+	var behind := _clip(polygon, -along, -along.dot(origin))
+	if behind.size() >= 3:
+		out.append(behind)
+	var ahead := _clip(polygon, along, along.dot(origin))
+	if ahead.size() < 3:
+		return out
+	var right := _clip(ahead, lateral, lateral.dot(origin) + half)
+	if right.size() >= 3:
+		out.append(right)
+	var left := _clip(ahead, -lateral, -lateral.dot(origin) + half)
+	if left.size() >= 3:
+		out.append(left)
+	return out
+
+
+## Sutherland-Hodgman against one half-plane on XZ: keeps `normal . point >= minimum` and
+## interpolates Y on the crossing edge. UVs are taken from XZ after clipping, so none are carried.
+static func _clip(polygon: PackedVector3Array, normal: Vector2, minimum: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var count := polygon.size()
+	if count < 3:
+		return out
+	for i in count:
+		var a := polygon[i]
+		var b := polygon[(i + 1) % count]
+		var da := normal.x * a.x + normal.y * a.z - minimum
+		var db := normal.x * b.x + normal.y * b.z - minimum
+		if da >= 0.0:
+			out.append(a)
+		if (da >= 0.0) != (db >= 0.0):
+			out.append(a.lerp(b, da / (da - db)))
+	return out
+
+
+static func _flat(points: Array, y: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for point in points:
+		var flat: Vector2 = point
+		out.append(Vector3(flat.x, y, flat.y))
+	return out
+
+
+## A vertical quad from the boundary edge `points[0] -> points[1]`, in order so the fan works in 3D
+## even though its XZ footprint is a line.
+static func _wall(points: Array, low_y: float, top_y: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var first: Vector2 = points[0]
+	var second: Vector2 = points[1]
+	out.append(Vector3(first.x, low_y, first.y))
+	out.append(Vector3(second.x, low_y, second.y))
+	out.append(Vector3(second.x, top_y, second.y))
+	out.append(Vector3(first.x, top_y, first.y))
+	return out
+
+
+static func _triangle(surface: MeshSurface, a: Vector3, b: Vector3, c: Vector3, normal: Vector3) -> void:
+	if (b - a).cross(c - a).length_squared() <= 0.000000001:
+		return
+	var pa := Vector2(a.x, a.z)
+	var pb := Vector2(b.x, b.z)
+	var pc := Vector2(c.x, c.z)
+	surface.add_triangle(a, b, c, normal, _uv(pa), _uv(pb), _uv(pc), pa, pb, pc)
+
+
+static func _v3(flat: Vector2) -> Vector3:
+	return Vector3(flat.x, 0.0, flat.y)
+
+
+static func _uv(point: Vector2) -> Vector2:
+	return Vector2(point.x / TILE_M, point.y / TILE_M)
+
+
+static func _add_surface(mesh: ArrayMesh, surface: MeshSurface, surface_name: String) -> void:
+	if surface.is_empty():
+		return
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface.to_arrays())
+	mesh.surface_set_name(mesh.get_surface_count() - 1, surface_name)

@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://c3muyf2202geo"
+path="res://.godot/imported/Hiding Your Reality.mp3-61c412735aba40c667b150f2518b75fe.mp3str"
+
+[deps]
+
+source_file="res://music/Hiding Your Reality.mp3"
+dest_files=["res://.godot/imported/Hiding Your Reality.mp3-61c412735aba40c667b150f2518b75fe.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

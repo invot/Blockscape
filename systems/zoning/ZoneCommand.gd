@@ -1,0 +1,198 @@
+class_name ZoneCommand
+extends EditorCommand
+## Create or delete zoned lots. The whole parcel is snapshotted so undo restores the
+## exact polygon, zone, density and id — building and inspection references survive
+## (skills/04 §6). Cost is applied inside execute() and reversed inside undo(); the
+## stack never touches EconomyManager.
+##
+## Fees are per square metre with a per-zone multiplier; PARK is free. Erase refunds
+## the same schedule, so create -> erase is net zero and an undone erase re-charges
+## exactly what it refunded.
+
+const FEE_CENTS_PER_M2 := 1500 ## §15 / m² before the zone multiplier
+const ZONE_FEE_RATE := [1.0, 1.4, 0.8, 1.6, 0.0] ## Residential, Commercial, Civic, Industrial, Park
+
+enum Kind { CREATE, DELETE }
+
+var kind: Kind = Kind.CREATE
+var manager: ParcelManager = null
+var _entries: Array[Dictionary] = [] ## [{"parcel": ZoneParcel snapshot, "index": int}]
+
+
+static func zone_rate(zone_value: int) -> float:
+	return float(ZONE_FEE_RATE[clampi(zone_value, 0, ZONE_FEE_RATE.size() - 1)])
+
+
+## The one fee function: the tool's preview and the command's charge both call it.
+static func quote_fee_cents(zone_value: int, area_m2: float) -> int:
+	var rate := zone_rate(zone_value)
+	if rate <= 0.0 or area_m2 <= 0.0:
+		return 0
+	return roundi(FEE_CENTS_PER_M2 * rate * area_m2)
+
+
+## One new lot. `index` is where the registry should hold it (-1 = append).
+## Snapping happens on the snapshot too, so a direct caller cannot slip an unsnapped
+## polygon past the registry and the quoted fee always matches the stored area.
+static func create(p_target: ParcelManager, parcel: ZoneParcel, index: int = -1) -> ZoneCommand:
+	var command := ZoneCommand.new(&"zone_create", 0)
+	command.kind = Kind.CREATE
+	command.manager = p_target
+	if parcel != null:
+		var snapshot := parcel.duplicate_parcel()
+		if not snapshot.assign_polygon(snapshot.get_polygon(), GridManager.grid_snap_increment):
+			return command
+		var start_index := index
+		if start_index < 0:
+			start_index = p_target.get_count() if p_target != null else 0
+		command._entries.append({"parcel": snapshot, "index": start_index})
+		command.cost_cents = -quote_fee_cents(int(snapshot.zone), snapshot.get_area())
+	return command
+
+
+## One gesture that removes whole parcels, however many it hit. Ascending index
+## order on restore keeps the registry order stable.
+static func erase(p_target: ParcelManager, parcels: Array[ZoneParcel]) -> ZoneCommand:
+	var command := ZoneCommand.new(&"zone_delete", 0)
+	command.kind = Kind.DELETE
+	command.manager = p_target
+	var refund := 0
+	for parcel in parcels:
+		if parcel == null:
+			continue
+		var index := p_target.get_parcel_index(parcel.id) if p_target != null else -1
+		command._entries.append({"parcel": parcel.duplicate_parcel(), "index": index})
+		refund += quote_fee_cents(int(parcel.zone), parcel.get_area())
+	command._entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("index", 0)) < int(b.get("index", 0))
+	)
+	command.cost_cents = refund
+	return command
+
+
+func execute() -> bool:
+	if manager == null or not is_instance_valid(manager):
+		return false
+	if _entries.is_empty():
+		return false
+	if kind == Kind.CREATE:
+		return _execute_create()
+	return _execute_delete()
+
+
+func undo() -> bool:
+	if manager == null or not is_instance_valid(manager):
+		return false
+	if kind == Kind.CREATE:
+		var parcel := _entry_parcel(0)
+		if parcel == null or not manager.remove_parcel(parcel.id):
+			return false
+		return _apply_cost(-cost_cents)
+	return _undo_delete()
+
+
+func get_description() -> String:
+	if kind == Kind.CREATE:
+		var parcel := _entry_parcel(0)
+		if parcel == null:
+			return "Zone lot"
+		return "Zone %s lot (%.0f m²)" % [ZoneParcel.zone_name(int(parcel.zone)), parcel.get_area()]
+	var area := 0.0
+	for entry in _entries:
+		var parcel := entry.get("parcel") as ZoneParcel
+		if parcel != null:
+			area += parcel.get_area()
+	return "Erase %d lot(s) (%.0f m²)" % [_entries.size(), area]
+
+
+func to_dict() -> Dictionary:
+	var rows: Array = []
+	for entry in _entries:
+		var parcel := entry.get("parcel") as ZoneParcel
+		if parcel == null:
+			continue
+		var flat: Array = []
+		for point in parcel.get_polygon():
+			flat.append([point.x, point.y])
+		rows.append({
+			"id": String(parcel.id),
+			"polygon": flat,
+			"zone": int(parcel.zone),
+			"density": parcel.density,
+			"index": int(entry.get("index", -1)),
+		})
+	return {
+		"kind": "zone_create" if kind == Kind.CREATE else "zone_delete",
+		"cost_cents": cost_cents,
+		"parcels": rows,
+	}
+
+
+func _execute_create() -> bool:
+	var snapshot := _entry_parcel(0)
+	if snapshot == null:
+		return false
+	if manager.get_parcel(snapshot.id) != null:
+		EventBus.toast.emit(1, "That lot already exists.")
+		return false
+	var copy := snapshot.duplicate_parcel()
+	if not manager.insert_parcel_at(int(_entries[0].get("index", -1)), copy):
+		EventBus.toast.emit(2, "Cannot place this lot.")
+		return false
+	if not _apply_cost(cost_cents):
+		manager.remove_parcel(copy.id)
+		EventBus.toast.emit(1, "Not enough funds for this lot.")
+		return false
+	return true
+
+
+func _execute_delete() -> bool:
+	# Refuse the whole gesture when any lot is already gone: a partial delete would
+	# refund more than undo re-charges.
+	for entry in _entries:
+		var snapshot := entry.get("parcel") as ZoneParcel
+		if snapshot == null or manager.get_parcel(snapshot.id) == null:
+			return false
+	for entry in _entries:
+		var parcel := entry.get("parcel") as ZoneParcel
+		manager.remove_parcel(parcel.id)
+	return _apply_cost(cost_cents)
+
+
+func _undo_delete() -> bool:
+	# If any id came back some other way, restoring the rest would double-charge.
+	for entry in _entries:
+		var existing := entry.get("parcel") as ZoneParcel
+		if existing != null and manager.get_parcel(existing.id) != null:
+			return false
+	var restored: Array[StringName] = []
+	for entry in _entries:
+		var snapshot := entry.get("parcel") as ZoneParcel
+		if snapshot == null:
+			continue
+		var copy := snapshot.duplicate_parcel()
+		if not manager.insert_parcel_at(int(entry.get("index", -1)), copy):
+			for id in restored:
+				manager.remove_parcel(id)
+			return false
+		restored.append(copy.id)
+	return _apply_cost(-cost_cents)
+
+
+func _entry_parcel(index: int) -> ZoneParcel:
+	if index < 0 or index >= _entries.size():
+		return null
+	return _entries[index].get("parcel") as ZoneParcel
+
+
+## Negative = spend, positive = refund. The sign convention is EditorCommand's.
+func _apply_cost(cents: int) -> bool:
+	if cents < 0:
+		return EconomyManager.deduct(-cents, _reason())
+	if cents > 0:
+		return EconomyManager.credit(cents, _reason())
+	return true
+
+
+func _reason() -> String:
+	return "Zone lot" if kind == Kind.CREATE else "Erase lots"

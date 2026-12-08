@@ -4,11 +4,26 @@ extends RefCounted
 ## Plan coordinates are Vector2(x, z); +Y is up. One winding authority:
 ## signed_area() > 0 means CCW in plan space. Contract §2; skills/04 §2.
 ##
-## Mapping a plan triangle (x, z) to 3D (x, 0, z) flips the normal: a CCW plan
-## triangle faces -Y. triangulate() therefore returns indices whose 3D triangles
-## face +Y, which is what every generated ground surface needs.
+## "Faces up" uses Godot's front-face rule, not the right-hand rule: Godot draws a
+## triangle's front when its vertices run CLOCKWISE as seen by the viewer, so its face
+## normal is Plane(a, b, c).normal == (c - a).cross(b - a), the NEGATED right-hand
+## cross. A triangle visible from above therefore has (b - a).cross(c - a).y < 0.
+## Verified on 4.8-beta3: PlaneMesh (drawn from above) has right-hand cross.y = -4 and
+## SurfaceTool.generate_normals() gives +Y. Use faces_up(); never hand-roll the test.
+## A CCW plan triangle (x, z) lifted to (x, 0, z) already faces up by this rule.
 
 const EPSILON := 0.000001
+
+
+## Godot face-normal Y of triangle a, b, c: > 0 means its front face is seen from
+## above (+Y). Equals Plane(a, b, c).normal.y before normalisation.
+static func face_normal_y(a: Vector3, b: Vector3, c: Vector3) -> float:
+	return (c - a).cross(b - a).y
+
+
+## True when Godot renders the triangle's front face to a camera above it.
+static func faces_up(a: Vector3, b: Vector3, c: Vector3) -> bool:
+	return face_normal_y(a, b, c) > 0.0
 
 
 ## Shoelace area. Positive = CCW in (x, z). Matches Geometry2D.is_polygon_clockwise()
@@ -57,7 +72,8 @@ static func is_simple(poly: PackedVector2Array) -> bool:
 
 ## Triangulate a simple polygon. Indices always refer to `poly`, whether the input is
 ## CCW or CW (a CW input is reversed internally and the indices are mapped back).
-## Every returned triangle faces +Y when lifted to (x, 0, z). Empty means invalid.
+## Every returned triangle faces up (faces_up()) when lifted to (x, 0, z), so it is
+## visible from above with default back-face culling. Empty means invalid.
 static func triangulate(poly: PackedVector2Array) -> PackedInt32Array:
 	if not is_simple(poly):
 		return PackedInt32Array()
@@ -71,8 +87,8 @@ static func triangulate(poly: PackedVector2Array) -> PackedInt32Array:
 		var a := ccw[indices[i]]
 		var b := ccw[indices[i + 1]]
 		var c := ccw[indices[i + 2]]
-		# 2D cross > 0 maps to a -Y 3D normal (see the header comment).
-		if (b - a).cross(c - a) > 0.0:
+		# Plan cross < 0 is a CW plan triangle, which faces down in Godot (header).
+		if (b - a).cross(c - a) < 0.0:
 			var swap := indices[i + 1]
 			indices[i + 1] = indices[i + 2]
 			indices[i + 2] = swap
@@ -85,7 +101,7 @@ static func triangulate(poly: PackedVector2Array) -> PackedInt32Array:
 	return indices
 
 
-## Ensure a generated surface faces up. mesh_arrays is a surface's arrays
+## Ensure a generated surface faces up (faces_up()). mesh_arrays is a surface's arrays
 ## (Mesh.ARRAY_VERTEX at [0]); the corrected indices are written back to
 ## mesh_arrays[Mesh.ARRAY_INDEX] because PackedInt32Array is passed by value.
 ## For callers without a mesh-array container, use upward_indices().
@@ -106,8 +122,8 @@ static func ensure_upward(mesh_arrays: Array, indices: PackedInt32Array) -> void
 	mesh_arrays[Mesh.ARRAY_INDEX] = corrected
 
 
-## Return a copy of indices whose triangles face +Y, flipping all triplets once when
-## the majority face down. Out-of-range indices are returned unchanged.
+## Return a copy of indices whose triangles face up (faces_up()), flipping all
+## triplets once when the majority face down. Out-of-range indices are returned unchanged.
 static func upward_indices(vertices: PackedVector3Array, indices: PackedInt32Array) -> PackedInt32Array:
 	var out := indices.duplicate()
 	if vertices.is_empty() or out.size() < 3:
@@ -121,7 +137,7 @@ static func upward_indices(vertices: PackedVector3Array, indices: PackedInt32Arr
 		var a := vertices[out[i]]
 		var b := vertices[out[i + 1]]
 		var c := vertices[out[i + 2]]
-		var y := (b - a).cross(c - a).y
+		var y := face_normal_y(a, b, c)
 		if y > 0.0:
 			positive += 1
 		elif y < 0.0:

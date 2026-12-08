@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://kp70kji1ekpn"
+path="res://.godot/imported/Fearless First.mp3-d65849674313767893c0cf101491ee03.mp3str"
+
+[deps]
+
+source_file="res://music/Fearless First.mp3"
+dest_files=["res://.godot/imported/Fearless First.mp3-d65849674313767893c0cf101491ee03.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

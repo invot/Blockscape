@@ -1,0 +1,1234 @@
+extends "res://tests/TestCase.gd"
+## P1.2 roads: the resource maths, the graph, the mesh builders, the junction recipe,
+## the tool, the commands and the facade. skills/03 §9 is the checklist.
+##
+## No test touches a real scene: RoadRoot gets its own scene test, everything else
+## drives RoadNetwork / RoadTool directly so a headless run covers the logic.
+
+var _toasts: Array = []
+var _library: RoadProfileLibrary = null
+
+
+# --- harness ----------------------------------------------------------------
+
+func _begin() -> void:
+	CommandStack.clear()
+	EconomyManager.reset()
+	Ids.reset()
+	GridManager.reset()
+	GridManager.angle_snap_deg = 45.0
+	_toasts.clear()
+	if not EventBus.toast.is_connected(_record_toast):
+		EventBus.toast.connect(_record_toast)
+	RoadService.set_network(null)
+	_library = RoadProfileLibrary.new(false)
+
+
+func _record_toast(severity: int, message: String) -> void:
+	_toasts.append([severity, message])
+
+
+func _toast_contains(text: String) -> bool:
+	for entry in _toasts:
+		if String(entry[1]).contains(text):
+			return true
+	return false
+
+
+func _network() -> RoadNetwork:
+	var net := RoadNetwork.new()
+	get_tree_root().add_child(net)
+	return net
+
+
+func _dispose(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	if RoadService.get_network() == node:
+		RoadService.set_network(null)
+	var parent := node.get_parent()
+	if parent != null:
+		parent.remove_child(node)
+	node.free()
+
+
+func _profile(profile_id: String = "street") -> RoadProfile:
+	return _library.get_profile(StringName(profile_id))
+
+
+func _line(net: RoadNetwork, from: Vector3, to: Vector3, profile: RoadProfile) -> RoadSegment:
+	var start := net.add_node(from)
+	var end := net.add_node(to)
+	return net.add_segment(start.id, end.id, profile)
+
+
+func _make_tool(net: RoadNetwork) -> RoadTool:
+	var tool := RoadTool.new()
+	get_tree_root().add_child(tool)
+	tool.setup(net, null, _library)
+	return tool
+
+
+## Godot 4 has no is_polygon_simple(); a polyline is simple when no two edges that do not share
+## an endpoint cross.
+func _polyline_is_simple(points: PackedVector2Array) -> bool:
+	for i in points.size() - 1:
+		for j in range(i + 2, points.size() - 1):
+			if Geometry2D.segment_intersects_segment(points[i], points[i + 1], points[j], points[j + 1]) != null:
+				return false
+	return true
+
+
+func _hit(x: float, z: float) -> Dictionary:
+	return {"hit": true, "position": Vector3(x, 0.0, z), "normal": Vector3.UP}
+
+
+func _button(pressed: bool) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	return event
+
+
+func _press(tool: RoadTool, x: float, z: float) -> bool:
+	return tool.handle_pointer(_button(true), _hit(x, z))
+
+
+func _move(tool: RoadTool, x: float, z: float) -> bool:
+	return tool.handle_pointer(InputEventMouseMotion.new(), _hit(x, z))
+
+
+func _move_shift(tool: RoadTool, x: float, z: float) -> bool:
+	var event := InputEventMouseMotion.new()
+	event.shift_pressed = true
+	return tool.handle_pointer(event, _hit(x, z))
+
+
+func _first_triangle_normal(arrays: Array) -> Vector3:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if vertices.size() < 3 or indices.size() < 3:
+		return Vector3.ZERO
+	return (
+		(vertices[indices[1]] - vertices[indices[0]])
+		.cross(vertices[indices[2]] - vertices[indices[0]])
+	)
+
+
+# --- spline maths -----------------------------------------------------------
+
+func test_sample_baked_arc_length_is_uniform() -> void:
+	_begin()
+	var net := _network()
+	var quarter := PackedVector3Array()
+	for i in 19:
+		var angle := deg_to_rad(5.0 * float(i))
+		quarter.append(Vector3(10.0 * sin(angle), 0.0, 10.0 * (1.0 - cos(angle))))
+	var start := net.add_node(quarter[0])
+	var finish := net.add_node(quarter[quarter.size() - 1])
+	var segment := net.add_segment(start.id, finish.id, _profile(), quarter)
+
+	check_almost(segment.get_length(), 15.708, 0.05, "quarter circle radius 10 is 15.71 m")
+
+	var mean := segment.get_length() / 100.0
+	var smallest := INF
+	var largest := 0.0
+	var previous := segment.sample_point(0.0)
+	for i in range(1, 101):
+		var point := segment.sample_point(segment.get_length() * float(i) / 100.0)
+		var chord := previous.distance_to(point)
+		smallest = minf(smallest, chord)
+		largest = maxf(largest, chord)
+		previous = point
+	check_lt(absf(smallest - mean) / mean, 0.02, "shortest chord within 2 % of the mean")
+	check_lt(absf(largest - mean) / mean, 0.02, "longest chord within 2 % of the mean")
+	_dispose(net)
+
+
+func test_tangent_points_forward_not_backwards() -> void:
+	_begin()
+	var net := _network()
+	var east := _line(net, Vector3(0, 0, 0), Vector3(10, 0, 0), _profile())
+	var north := _line(net, Vector3(0, 0, 0), Vector3(0, 0, 10), _profile())
+
+	var east_tangent := east.sample_tangent(5.0)
+	check_almost(east_tangent.x, 1.0, 0.001, "+X segment tangent is +X")
+	check_almost(east_tangent.z, 0.0, 0.001, "…and has no z component")
+	check_almost(east_tangent.dot(Vector3.UP), 0.0, 0.001, "flat tangent is perpendicular to up")
+
+	var basis_z := east.sample_transform(5.0).basis.z
+	check_almost(basis_z.x, -1.0, 0.001, "sample_baked_with_rotation basis.z points backwards")
+
+	var north_tangent := north.sample_tangent(5.0)
+	check_almost(north_tangent.z, 1.0, 0.001, "+Z segment tangent is +Z")
+	_dispose(net)
+
+
+func test_segment_geometry_helpers() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(20, 0, 0), _profile())
+	check_almost(segment.get_length(), 20.0, 0.001, "straight length")
+	check_eq(segment.get_plan_polyline(1.0).size(), 21, "20 m at 1 m -> 21 plan samples")
+	check_almost(segment.get_aabb().size.x, 20.0 + 15.6, 0.01, "AABB grown by the full width")
+	check_eq(segment.get_other_node_id(segment.start_node_id), segment.end_node_id, "other node")
+	check_true(segment.has_node(segment.end_node_id), "has_node")
+	check_almost(segment.sample_point(0.0).x, 0.0, 0.001, "start sample")
+	check_almost(segment.sample_point(20.0).x, 20.0, 0.001, "end sample")
+	check_almost(segment.sample_point(999.0).x, 20.0, 0.001, "sampling clamps to the end")
+	_dispose(net)
+
+
+# --- cross-sections ---------------------------------------------------------
+
+func test_width_sums_for_six_profiles() -> void:
+	_begin()
+	var ids := ["street", "avenue", "boulevard", "lane", "walkway", "bike"]
+	var expected := {}
+	for profile_id in ids:
+		var profile := _profile(profile_id)
+		check_true(profile != null, "%s exists" % profile_id)
+		if profile == null:
+			continue
+		var total := profile.get_total_width()
+		expected[profile_id] = total
+		check_almost(
+			total,
+			profile.sidewalk_l + RoadProfile.parking_span(profile.parking_l)
+			+ float(profile.lane_back) * profile.lane_width + profile.get_median_width()
+			+ float(profile.lane_fwd) * profile.lane_width
+			+ RoadProfile.parking_span(profile.parking_r) + profile.sidewalk_r,
+			0.0001,
+			"%s width equals the sum of its parts" % profile_id
+		)
+		var bands := profile.get_bands()
+		check_true(bands.size() >= 1, "%s has bands" % profile_id)
+		check_almost(float(bands[0]["a"]), -total * 0.5, 0.0001, "%s starts at -w/2" % profile_id)
+		check_almost(float(bands[bands.size() - 1]["b"]), total * 0.5, 0.0001, "%s ends at +w/2" % profile_id)
+		for k in range(1, bands.size()):
+			check_almost(float(bands[k]["a"]), float(bands[k - 1]["b"]), 0.0001, "%s bands are contiguous" % profile_id)
+	check_almost(float(expected["street"]), 15.6, 0.001, "street is 15.6 m")
+	check_almost(float(expected["walkway"]), 3.2, 0.001, "walkway is 3.2 m")
+	check_true(_profile("walkway").is_path(), "walkway is a path profile")
+	check_true(_profile("bike").is_path(), "bike is a path profile")
+	check_false(_profile("street").is_path(), "street is not a path")
+
+
+func test_profile_cost_is_integer_cents_and_reprices() -> void:
+	_begin()
+	var street := _profile("street")
+	check_eq(typeof(street.cost_per_meter_cents), TYPE_INT, "cost per metre is an int")
+	# 11.6 m asphalt x 220 + 4.0 m sidewalk x 380 = 4072 cents per metre.
+	check_eq(street.cost_per_meter_cents, 4072, "street costs 4072 cents per metre")
+	check_eq(street.get_cost_cents(50.0), 203_600, "50 m is 203,600 cents")
+	check_eq(typeof(street.get_cost_cents(12.5)), TYPE_INT, "the quote is an int too")
+
+	var avenue := _profile("avenue")
+	check_true(avenue.cost_per_meter_cents > street.cost_per_meter_cents, "avenue costs more than street")
+
+	var draft := street.copy()
+	var before := draft.cost_per_meter_cents
+	draft.lane_fwd = 3
+	draft.sanitise()
+	draft.recompute_cost()
+	check_true(draft.cost_per_meter_cents > before, "a wider draft re-prices upward")
+
+
+func test_markings_and_dividers() -> void:
+	_begin()
+	var street := _profile("street")
+	check_eq(street.get_marking_bands().size(), 4, "edge lines plus the centre pair")
+	check_eq(street.get_divider_offsets().size(), 0, "one lane each way has no divider")
+
+	var avenue := _profile("avenue")
+	check_eq(avenue.get_divider_offsets().size(), 2, "two lanes each way -> two dividers")
+	check_eq(avenue.get_marking_bands().size(), 3, "edge lines plus the painted median fill")
+
+	check_eq(_profile("boulevard").get_divider_offsets().size(), 4, "three lanes each way -> four dividers")
+	check_eq(_profile("walkway").get_marking_bands().size(), 0, "a path has no markings")
+	check_eq(_profile("walkway").get_divider_offsets().size(), 0, "a path has no dividers")
+
+
+# --- meshes -----------------------------------------------------------------
+
+func test_every_surface_faces_up_in_the_renderer() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(40, 0, 0), _profile())
+	var mesh := RoadMeshBuilder.build(segment)
+	check_eq(mesh.get_surface_count(), 3, "a street has asphalt, sidewalk and markings")
+	for index in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(index)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var name := mesh.surface_get_name(index)
+		# Geom2D.faces_up() is the project's single winding test (CR-009): Godot draws the
+		# clockwise side, so a surface the player looks down on stores the opposite right-hand
+		# normal. Winding it the intuitive way made every road invisible while the junction slabs
+		# (whose indices come from Geometry2D) still drew - caught by the windowed probe.
+		var faces_up := indices.size() >= 3 and Geom2D.faces_up(
+			vertices[indices[0]], vertices[indices[1]], vertices[indices[2]]
+		)
+		check_true(faces_up, "%s is wound the way Godot draws front faces" % name)
+		var shading: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		check_true(shading.size() > 0 and shading[0].y > 0.5, "%s shades upward" % name)
+	check_true(RoadMeshBuilder.surface_index(mesh, RoadMeshBuilder.SURFACE_ASPHALT) >= 0, "asphalt surface is named")
+	check_true(RoadMeshBuilder.surface_index(mesh, RoadMeshBuilder.SURFACE_SIDEWALK) >= 0, "sidewalk surface is named")
+	check_true(RoadMeshBuilder.surface_index(mesh, RoadMeshBuilder.SURFACE_MARKINGS) >= 0, "markings surface is named")
+
+	var asphalt: Array = mesh.surface_get_arrays(RoadMeshBuilder.surface_index(mesh, RoadMeshBuilder.SURFACE_ASPHALT))
+	var uv2: PackedVector2Array = asphalt[Mesh.ARRAY_TEX_UV2]
+	check_true(uv2.size() > 0, "asphalt carries UV2 for the marking shader")
+	check_lt(absf(uv2[0].x), 1.0, "UV2.x is normalised across the width")
+	check_lt(absf(uv2[0].y), 1.0, "UV2.y is the arc length in metres")
+	_dispose(net)
+
+
+func test_path_profile_is_one_ribbon_surface() -> void:
+	_begin()
+	var net := _network()
+	var path := _profile("walkway")
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(30, 0, 0), path)
+	var mesh := RoadMeshBuilder.build(segment)
+	check_eq(mesh.get_surface_count(), 1, "a walkway has exactly one surface")
+	check_eq(mesh.surface_get_name(0), RoadMeshBuilder.SURFACE_SIDEWALK, "and it is the ribbon")
+	var arrays: Array = mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	check_true(vertices.size() > 0, "the ribbon has geometry")
+	if vertices.size() > 0:
+		# Curb height above the road surface, and the road itself sits SURFACE_LIFT_M above the
+		# terrain so the two never z-fight.
+		check_almost(
+			vertices[0].y,
+			RoadProfile.CURB_RISE + RoadMeshBuilder.SURFACE_LIFT_M,
+			0.001,
+			"the ribbon sits at curb height"
+		)
+	_dispose(net)
+
+
+func test_curb_risers_have_horizontal_normals() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(20, 0, 0), _profile())
+	var mesh := RoadMeshBuilder.build(segment)
+	var index := RoadMeshBuilder.surface_index(mesh, RoadMeshBuilder.SURFACE_SIDEWALK)
+	var arrays: Array = mesh.surface_get_arrays(index)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var horizontal := 0
+	for normal in normals:
+		if absf(normal.y) < 0.001 and normal.length() > 0.5:
+			horizontal += 1
+	check_true(horizontal > 0, "curb risers carry explicit horizontal normals")
+	var upward := 0
+	for normal in normals:
+		if normal.y > 0.99:
+			upward += 1
+	check_true(upward > 0, "the sidewalk top stays up-facing")
+	_dispose(net)
+
+
+func test_rebuild_is_idempotent() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(30, 0, 0), _profile("avenue"))
+	var first := RoadMeshBuilder.build(segment)
+	var second := RoadMeshBuilder.build(segment)
+	check_eq(first.get_surface_count(), second.get_surface_count(), "same surface count")
+	for index in first.get_surface_count():
+		var a: Array = first.surface_get_arrays(index)
+		var b: Array = second.surface_get_arrays(index)
+		check_eq((a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), (b[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(), "same vertex count on surface %d" % index)
+	check_eq(first.get_aabb(), second.get_aabb(), "same AABB")
+	_dispose(net)
+
+
+# --- junctions --------------------------------------------------------------
+
+func test_trimmed_segment_stops_at_the_apron() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(40, 0, 0), _profile())
+	var mesh := RoadMeshBuilder.build(segment, 8.0, 6.0)
+	check_eq(mesh.get_surface_count(), 3, "a trimmed street keeps all three surfaces")
+	var min_x := INF
+	var max_x := -INF
+	for index in mesh.get_surface_count():
+		var vertices: PackedVector3Array = mesh.surface_get_arrays(index)[Mesh.ARRAY_VERTEX]
+		for v in vertices:
+			min_x = minf(min_x, v.x)
+			max_x = maxf(max_x, v.x)
+	check_almost(min_x, 8.0, 0.01, "nothing is drawn inside the start apron")
+	check_almost(max_x, 34.0, 0.01, "nothing is drawn inside the end apron")
+	var asphalt: Array = mesh.surface_get_arrays(RoadMeshBuilder.surface_index(mesh, RoadMeshBuilder.SURFACE_ASPHALT))
+	var uv2: PackedVector2Array = asphalt[Mesh.ARRAY_TEX_UV2]
+	var min_v := INF
+	for uv in uv2:
+		min_v = minf(min_v, uv.y)
+	check_almost(min_v, segment.uv_origin_m + 8.0, 0.01, "UV2.y keeps the true arc distance after a trim")
+	var swallowed := RoadMeshBuilder.build(segment, 25.0, 20.0)
+	check_eq(swallowed.get_surface_count(), 0, "two aprons that cover the segment leave nothing to extrude")
+	_dispose(net)
+
+
+func test_paths_are_never_trimmed_and_streets_overlap_the_slab() -> void:
+	_begin()
+	var net := _network()
+	var street := _line(net, Vector3(0, 0, 0), Vector3(40, 0, 0), _profile())
+	var path := _line(net, Vector3(0, 0, 20), Vector3(40, 0, 20), _profile("walkway"))
+	var aprons := {street.start_node_id: 9.0, path.start_node_id: 9.0}
+	check_almost(RoadRoot.trim_at(street, street.start_node_id, aprons), 9.0 - RoadRoot.APRON_OVERLAP_M, 0.0001,
+		"a street stops just inside the apron")
+	check_almost(RoadRoot.trim_at(street, street.end_node_id, aprons), 0.0, 0.0001, "no slab, no trim")
+	check_almost(RoadRoot.trim_at(path, path.start_node_id, aprons), 0.0, 0.0001, "a path keeps its own ribbon")
+	_dispose(net)
+
+
+func test_crosswalks_only_at_junctions_of_three_or_more_roads() -> void:
+	_begin()
+	var net := _network()
+	var street := _line(net, Vector3(0, 0, 0), Vector3(60, 0, 0), _profile())
+	var origin := street.uv_origin_m
+	var bands := RoadRoot.crosswalk_bands(street, 8.0, 7.0, 3, 2)
+	check_almost(bands[0], origin + 8.0 + RoadRoot.CROSSWALK_GAP_M, 0.0001, "start band begins at the apron edge")
+	check_almost(bands[1] - bands[0], RoadRoot.CROSSWALK_DEPTH_M, 0.0001, "and is one crossing deep")
+	check_eq(bands[2], -1.0, "a two-road corner gets no crossing")
+	check_eq(bands[3], -1.0, "a two-road corner gets no crossing (to)")
+	var both := RoadRoot.crosswalk_bands(street, 8.0, 7.0, 4, 3)
+	check_almost(both[3], origin + 60.0 - 7.0 - RoadRoot.CROSSWALK_GAP_M, 0.0001, "end band ends at the far apron edge")
+	check_true(both[2] < both[3], "end band is ordered from < to")
+	var untrimmed := RoadRoot.crosswalk_bands(street, 0.0, 0.0, 3, 3)
+	check_eq(untrimmed[0], -1.0, "no apron, no crossing")
+	var short := RoadRoot.crosswalk_bands(street, 28.0, 28.0, 3, 3)
+	check_eq(short[0], -1.0, "a stub between two aprons is too short for crossings")
+	var path := _line(net, Vector3(0, 0, 20), Vector3(60, 0, 20), _profile("walkway"))
+	check_eq(RoadRoot.crosswalk_bands(path, 8.0, 8.0, 3, 3)[0], -1.0, "paths never get crossings")
+	_dispose(net)
+
+
+func test_baked_road_textures_and_crosswalk_uniforms() -> void:
+	_begin()
+	for file_name in [
+		"asphalt_albedo.png", "asphalt_normal.png", "sidewalk_albedo.png",
+		"sidewalk_normal.png", "path_brick_albedo.png", "path_brick_normal.png",
+	]:
+		var path := RoadRoot.TEXTURE_DIR.path_join(file_name)
+		check_true(FileAccess.file_exists(path), "%s is baked" % path)
+	for shader_path in [RoadRoot.SHADER_PATH, RoadRoot.MARKINGS_SHADER_PATH]:
+		var text := FileAccess.get_file_as_string(shader_path)
+		for uniform in ["cross_start_from_m", "cross_start_to_m", "cross_end_from_m", "cross_end_to_m"]:
+			check_true(text.contains("instance uniform float %s" % uniform), "%s declares %s" % [shader_path, uniform])
+
+
+func test_three_way_and_five_way_junctions() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	for arms in [3, 5]:
+		var centre := net.add_node(Vector3.ZERO)
+		var incident: Array[RoadSegment] = []
+		for i in arms:
+			var angle := TAU * float(i) / float(arms)
+			var other := net.add_node(Vector3(cos(angle), 0.0, sin(angle)) * 40.0)
+			incident.append(net.add_segment(centre.id, other.id, street))
+		check_true(RoadIntersectionBuilder.needs_slab(centre, incident), "%d-way needs a slab" % arms)
+		var planned := RoadIntersectionBuilder.plan(centre, incident)
+		check_true(bool(planned["ok"]), "%d-way union builds" % arms)
+		if not bool(planned["ok"]):
+			continue
+		var pavement: PackedVector2Array = planned["pavement"]
+		var area := absf(Geom2D.signed_area(pavement))
+		var width := street.get_total_width()
+		# A paved apron, not a token ring: the corner fillets eat most of a full annulus, so the
+		# bound is half the road's squared width (a 3-way comes out around 217 m²).
+		check_true(area >= width * width * 0.5, "%d-way pavement area (%.0f) >= w²/2 (%.0f)" % [arms, area, width * width * 0.5])
+		check_false(Geom2D.triangulate(pavement).is_empty(), "%d-way pavement triangulates" % arms)
+		var built := RoadIntersectionBuilder.build(centre, incident)
+		check_true(bool(built["ok"]), "%d-way mesh builds" % arms)
+		var mesh: ArrayMesh = built.get("mesh")
+		var surfaces := mesh.get_surface_count()
+		# The aprons reach the curb corner, so the joint is fully paved, and every mouth still
+		# leaves ground outside the arm curbs: the junction owes it a sidewalk ring. Both
+		# surfaces, in that order, named for the material that reads them.
+		check_eq(surfaces, 2, "%d-way builds pavement and a ring (surfaces=%d)" % [arms, surfaces])
+		check_eq(mesh.surface_get_name(0), RoadIntersectionBuilder.SURFACE_ASPHALT, "%d-way slab first" % arms)
+		check_eq(mesh.surface_get_name(1), RoadIntersectionBuilder.SURFACE_SIDEWALK, "%d-way ring second" % arms)
+		# This is the invariant the broken build violated: it took half the cross-section as the
+		# curb, so the ring sat on the carriageway centreline.
+		var clearance := _min_lateral_clearance(
+			mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array,
+			_arm_directions(incident, centre),
+			centre.get_position_2d()
+		)
+		check_true(
+			clearance >= RoadIntersectionBuilder.curb_half(street) - 0.06,
+			"%d-way ring keeps off every carriageway (%.2f m of %.2f)" % [arms, clearance, RoadIntersectionBuilder.curb_half(street)]
+		)
+		var half := street.get_total_width() * 0.5
+		var reach := 0.0
+		for point in pavement:
+			reach = maxf(reach, point.length())
+		# A 3-way at 120° has its corner at half/sin60°, a 5-way at 72° at half/sin36°: the apron
+		# must reach it, or the corner is a disc notch instead of a paved point.
+		var corner := RoadIntersectionBuilder.curb_half(street) / sin(PI / float(arms))
+		check_true(reach >= corner - 0.5, "%d-way apron reaches the curb corner (%.1f >= %.1f)" % [arms, reach, corner])
+		net.clear()
+
+	_dispose(net)
+
+
+## The ring is measured from the node, not from world zero, and a 120° 3-way is symmetric,
+## so the same fixture has to read the same wherever it sits. A world-space measurement, a
+## clipped corner or a misplaced wedge all show up here.
+func test_junction_ring_is_translation_invariant_and_symmetric() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var far := _radial_junction(net, Vector3(120, 0, -40), street)
+	var near := _radial_junction(net, Vector3.ZERO, street)
+	var far_mesh: ArrayMesh = far["mesh"]
+	var near_mesh: ArrayMesh = near["mesh"]
+	check_true(far_mesh != null and near_mesh != null, "both 3-way junctions build")
+	if far_mesh != null and near_mesh != null:
+		check_eq(far_mesh.get_surface_count(), 2, "the off-origin junction keeps its ring")
+		if far_mesh.get_surface_count() > 1:
+			var far_node: RoadNode = far["node"]
+			var near_node: RoadNode = near["node"]
+			var far_clearance := _min_lateral_clearance(
+				far_mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array,
+				_arm_directions(far["incident"], far_node),
+				far_node.get_position_2d()
+			)
+			var near_clearance := _min_lateral_clearance(
+				near_mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array,
+				_arm_directions(near["incident"], near_node),
+				near_node.get_position_2d()
+			)
+			check_true(
+				far_clearance >= RoadIntersectionBuilder.curb_half(street) - 0.06,
+				"the off-origin ring keeps off every carriageway (%.2f m)" % far_clearance
+			)
+			check_almost(
+				far_clearance, near_clearance, 0.001, "moving the junction does not move the clearance"
+			)
+			var sectors := _ring_sector_areas(near_mesh, near_node)
+			var mean := (sectors[0] + sectors[1] + sectors[2]) / 3.0
+			var spread := 0.0
+			for area in sectors:
+				spread = maxf(spread, absf(area - mean))
+			check_true(
+				mean > 0.1 and spread <= mean * 0.02,
+				"the 3-way ring is symmetric (sectors %.2f / %.2f / %.2f m²)" % [sectors[0], sectors[1], sectors[2]]
+			)
+	_dispose(net)
+
+
+## A symmetric junction built at `origin`: {"node", "incident", "mesh"}.
+func _radial_junction(net: RoadNetwork, origin: Vector3, profile: RoadProfile, arms: int = 3, arm_length: float = 40.0) -> Dictionary:
+	var node := net.add_node(origin)
+	var incident: Array[RoadSegment] = []
+	for i in arms:
+		var angle := TAU * float(i) / float(arms)
+		var far := net.add_node(origin + Vector3(cos(angle), 0.0, sin(angle)) * arm_length)
+		incident.append(net.add_segment(node.id, far.id, profile))
+	return {"node": node, "incident": incident, "mesh": RoadIntersectionBuilder.build(node, incident).get("mesh")}
+
+
+## Top-band area of the ring in each `TAU / arms` sector about the node. A symmetric junction
+## puts the same sidewalk area in every corner, so a clipped or misplaced wedge shows up as
+## an uneven split. Vertical wall triangles project to zero plan area and drop out; the vertex
+## count differs per corner, so this counts area rather than vertices.
+func _ring_sector_areas(mesh: ArrayMesh, node: RoadNode, arms: int = 3) -> Array[float]:
+	var areas: Array[float] = []
+	for i in arms:
+		areas.append(0.0)
+	if mesh == null or mesh.get_surface_count() < 2:
+		return areas
+	var origin := node.get_position_2d()
+	var vertices := mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var indices := mesh.surface_get_arrays(1)[Mesh.ARRAY_INDEX] as PackedInt32Array
+	for i in range(0, indices.size() - 2, 3):
+		var a := Vector2(vertices[indices[i]].x, vertices[indices[i]].z) - origin
+		var b := Vector2(vertices[indices[i + 1]].x, vertices[indices[i + 1]].z) - origin
+		var c := Vector2(vertices[indices[i + 2]].x, vertices[indices[i + 2]].z) - origin
+		var centroid := (a + b + c) / 3.0
+		var angle := wrapf(atan2(centroid.y, centroid.x), 0.0, TAU)
+		var sector := clampi(int(angle / (TAU / float(arms))), 0, arms - 1)
+		areas[sector] += absf((b - a).cross(c - a)) * 0.5
+	return areas
+
+
+func test_junction_needs_slab_rules() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var west := net.add_node(Vector3(-40, 0, 0))
+	var centre := net.add_node(Vector3.ZERO)
+	var east := net.add_node(Vector3(40, 0, 0))
+	var first := net.add_segment(west.id, centre.id, street)
+	var second := net.add_segment(centre.id, east.id, street)
+	var straight: Array[RoadSegment] = [first, second]
+	check_false(RoadIntersectionBuilder.needs_slab(centre, straight), "a straight continuation butts cleanly")
+
+	var turn := net.add_node(Vector3(0, 0, 40))
+	var third := net.add_segment(centre.id, turn.id, street)
+	var corner: Array[RoadSegment] = [first, third]
+	check_true(RoadIntersectionBuilder.needs_slab(centre, corner), "a 90° corner needs a slab")
+
+	var dead_end: Array[RoadSegment] = [first]
+	check_true(RoadIntersectionBuilder.needs_slab(west, dead_end), "a dead end gets a cap")
+
+	var walkway := net.add_segment(west.id, net.add_node(Vector3(-80, 0, 0)).id, _profile("walkway"))
+	var ribbon_end: Array[RoadSegment] = [walkway]
+	check_false(
+		RoadIntersectionBuilder.needs_slab(west, ribbon_end),
+		"a walkway dead end keeps its own cap (an asphalt disc would poke past the ribbon)"
+	)
+	var trail_corner := net.add_node(Vector3(0, 0, 0))
+	var bend := net.add_node(Vector3(20, 0, 0))
+	var trail := net.add_node(Vector3(0, 0, 20))
+	var first_trail := net.add_segment(trail_corner.id, bend.id, _profile("walkway"))
+	var second_trail := net.add_segment(trail_corner.id, trail.id, _profile("walkway"))
+	var ribbons: Array[RoadSegment] = [first_trail, second_trail]
+	check_false(
+		RoadIntersectionBuilder.needs_slab(trail_corner, ribbons),
+		"two paths meeting at a corner need no asphalt slab under the ribbons"
+	)
+	_dispose(net)
+
+
+func test_junction_refuses_steep_incident_elevation() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var centre := net.add_node(Vector3.ZERO)
+	var high := net.add_node(Vector3(0, 1.0, 4.0))
+	var flat := net.add_node(Vector3(40, 0, 0))
+	var steep := net.add_segment(centre.id, high.id, street)
+	var level := net.add_segment(centre.id, flat.id, street)
+	var incident: Array[RoadSegment] = [steep, level]
+	var planned := RoadIntersectionBuilder.plan(centre, incident)
+	check_false(bool(planned["ok"]), "a 1 m rise inside 4 m refuses the junction")
+	check_true(String(planned["reason"]).contains("elevation"), "the reason names elevation")
+	_dispose(net)
+
+
+func test_disc_fallback_on_untriangulable_pavement() -> void:
+	_begin()
+	var bow_tie := PackedVector2Array([
+		Vector2(0, 0), Vector2(10, 10), Vector2(10, 0), Vector2(0, 10)
+	])
+	var built := RoadIntersectionBuilder.mesh_from(bow_tie, 0.0)
+	check_true(bool(built["fallback"]), "a self-intersecting pavement falls back to the disc")
+	var mesh: ArrayMesh = built["mesh"]
+	check_true(mesh.get_surface_count() >= 1, "the fallback still builds geometry")
+
+
+func test_junction_ring_keeps_sidewalk_off_the_carriageway() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var centre := net.add_node(Vector3.ZERO)
+	var west := net.add_node(Vector3(-40, 0, 0))
+	var fork := net.add_node(Vector3(40, 0, -40))
+	var arm := net.add_segment(centre.id, west.id, street)
+	var other := net.add_segment(centre.id, fork.id, street)
+	var half := RoadIntersectionBuilder.curb_half(street)
+	# The junction used half the *cross-section* as its carriageway, which put the curb two metres
+	# out and left every clip and apron straddling the sidewalks. The curb is the asphalt edge.
+	check_true(
+		absf(half - (street.get_total_width() - 2.0 * street.get_sidewalk_width()) * 0.5) < 0.01,
+		"the junction curb sits at the asphalt edge (%.2f m)" % half
+	)
+	var incident: Array[RoadSegment] = [arm, other]
+	var built := RoadIntersectionBuilder.build(centre, incident)
+	check_true(bool(built["ok"]), "the fork junction builds")
+	var slab: ArrayMesh = built["mesh"]
+	var surfaces := slab.get_surface_count()
+	# A 90° corner leaves ground outside both carriageways, so it needs its own curb band:
+	# without it the outer corner has no sidewalk and the arm sidewalks end in a gap.
+	check_eq(surfaces, 2, "the fork junction has pavement and a ring (surfaces=%d)" % surfaces)
+	if surfaces > 1:
+		check_eq(slab.surface_get_name(1), RoadIntersectionBuilder.SURFACE_SIDEWALK, "the ring is the sidewalk surface")
+		var clearance := _min_lateral_clearance(
+			slab.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array,
+			_arm_directions(incident, centre),
+			centre.get_position_2d()
+		)
+		check_true(
+			clearance >= half - 0.06,
+			"the junction ring keeps off both carriageways (%.2f m clear of %.2f)" % [clearance, half]
+		)
+	_dispose(net)
+
+
+## Unit vectors from the junction node down each incident arm, in `incident` order.
+func _arm_directions(incident: Array, node: RoadNode) -> Array[Vector2]:
+	var node_2d := node.get_position_2d()
+	var out: Array[Vector2] = []
+	for segment in incident:
+		var far: Vector3 = segment.get_start_position() if segment.start_node_id != node.id else segment.get_end_position()
+		out.append((Vector2(far.x, far.z) - node_2d).normalized())
+	return out
+
+
+## Closest a plan point comes to a carriageway centreline it projects onto, measured from
+## the junction node the way `_inside_carriageway` clips. Arm directions are unit vectors
+## and `cross` is the exact perpendicular distance at any length, where a clamped
+## closest-point segment stops at its far end.
+func _min_lateral_clearance(points: PackedVector3Array, directions: Array[Vector2], origin: Vector2) -> float:
+	var clearance := INF
+	for vertex in points:
+		var point := Vector2(vertex.x, vertex.z) - origin
+		for direction in directions:
+			if direction.dot(point) < 0.0:
+				continue
+			clearance = minf(clearance, absf(direction.cross(point)))
+	return clearance
+
+
+func test_dead_end_cap_wraps_half_a_turn() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var end := net.add_node(Vector3.ZERO)
+	var far := net.add_node(Vector3(40, 0, 0))
+	var only := net.add_segment(end.id, far.id, street)
+	var incident: Array[RoadSegment] = [only]
+	var built := RoadIntersectionBuilder.build(end, incident)
+	check_true(bool(built["ok"]), "a dead end builds")
+	var mesh: ArrayMesh = built["mesh"]
+	check_eq(mesh.get_surface_count(), 2, "a dead end has its cap")
+	var sidewalk := mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	# The arm runs along +x, so the cap has to sweep 90°..270° behind the node and stop on both
+	# curb lines instead of wrapping back toward the road.
+	var least := INF
+	var most := -INF
+	for vertex in sidewalk:
+		if vertex.x > 0.0:
+			continue
+		var angle := rad_to_deg(atan2(vertex.z, vertex.x))
+		if angle < 0.0:
+			angle += 360.0
+		least = minf(least, angle)
+		most = maxf(most, angle)
+	check_true(least <= 95.0, "the cap reaches the curb line behind the node (%.0f°)" % least)
+	check_true(most >= 265.0, "the cap reaches the far curb line (%.0f°)" % most)
+	check_true(least >= 85.0 and most <= 275.0, "the cap stops on the curb lines (%.0f°..%.0f°)" % [least, most])
+	_dispose(net)
+
+
+# --- graph ------------------------------------------------------------------
+
+func test_node_snapping_and_cell_index() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(0, 0, 40), _profile())
+
+	check_true(net.find_node_within(Vector2(1.0, 1.0), 3.0) != null, "a node within 3 m snaps")
+	check_true(net.find_node_within(Vector2(0.0, 4.0), 3.0) == null, "4 m away does not snap")
+
+	var edges := net.query_edges_in_rect(Rect2(-20, -1, 40, 2))
+	check_true(edges.size() >= 2, "both curbs are published in the rect")
+	var right_curb_found := false
+	var left_curb_found := false
+	for raw in edges:
+		var edge: Dictionary = raw
+		check_true(edge.has("half_width"), "edges publish half_width for the lot tools")
+		check_true(edge.has("sidewalk_width"), "edges publish sidewalk_width for the lot tools")
+		check_almost(float(edge["half_width"]), 7.8, 0.001, "half width is 7.8 m")
+		var a: Vector2 = edge["a"]
+		if int(edge["side"]) == 1:
+			right_curb_found = true
+			check_almost(a.x, -7.8, 0.001, "side +1 is the right-hand curb")
+		else:
+			left_curb_found = true
+			check_almost(a.x, 7.8, 0.001, "side -1 is the left-hand curb")
+	check_true(right_curb_found and left_curb_found, "both sides are emitted exactly once per edge")
+	check_true(net.query_edges_in_rect(Rect2(100, 100, 10, 10)).is_empty(), "empty rect is empty")
+
+	var nearest := net.nearest_segment(Vector2(20, 20))
+	check_true(nearest.has("segment_id"), "nearest_segment finds the road")
+	if nearest.has("segment_id"):
+		check_almost(float(nearest["distance"]), 20.0, 0.2, "distance is measured to the centreline")
+		check_almost((nearest["point"] as Vector2).x, 0.0, 0.2, "nearest point is on the centreline")
+	check_true(net.nearest_segment(Vector2(500, 500)).is_empty(), "nothing far away")
+	check_eq(segment.id, nearest.get("segment_id"), "the right segment id comes back")
+	_dispose(net)
+
+
+func test_revision_bumps_and_segments_prune() -> void:
+	_begin()
+	var net := _network()
+	var start := net.add_node(Vector3.ZERO)
+	var revision := net.get_revision()
+	var end := net.add_node(Vector3(10, 0, 0))
+	var segment := net.add_segment(start.id, end.id, _profile())
+	check_true(net.get_revision() > revision, "adding a segment bumps the revision")
+	check_eq(net.get_node_count(), 2, "two nodes")
+
+	check_true(net.remove_segment(segment.id), "remove_segment succeeds")
+	check_eq(net.get_segment_count(), 0, "segment removed")
+	check_eq(net.get_node_count(), 0, "isolated nodes are pruned")
+	check_false(net.remove_segment(segment.id), "removing twice is refused")
+	_dispose(net)
+
+
+func test_split_conserves_length_and_guards_the_ends() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(60, 0, 0), _profile())
+	var original := segment.get_length()
+
+	var result := net.split_segment(segment.id, Vector2(30, 0))
+	check_true(bool(result["ok"]), "splitting mid-span succeeds")
+	check_eq(net.get_node_count(), 3, "split inserts one node")
+	check_eq(net.get_segment_count(), 2, "split leaves two segments")
+	if bool(result["ok"]):
+		var first := net.get_segment(result["segment_a"])
+		var second := net.get_segment(result["segment_b"])
+		check_true(first != null and second != null, "both halves exist")
+		if first != null and second != null:
+			check_almost(first.get_length() + second.get_length(), original, 0.01, "lengths sum to the original")
+			check_almost(first.get_length(), 30.0, 0.01, "split point is 30 m along")
+		check_eq(first.start_node_id, segment.start_node_id, "the first half keeps the original start id")
+		check_eq(second.end_node_id, segment.end_node_id, "the second half keeps the original end id")
+
+	var too_close := net.split_segment(net.get_segments()[0].id, Vector2(1, 0))
+	check_false(bool(too_close["ok"]), "a split within 2 m of a node is refused")
+	check_true(String(too_close["reason"]).contains("junction"), "the reason names the junction guard")
+	_dispose(net)
+
+
+func test_removing_a_node_removes_its_segments() -> void:
+	_begin()
+	var net := _network()
+	var centre := net.add_node(Vector3.ZERO)
+	var east := net.add_node(Vector3(30, 0, 0))
+	var west := net.add_node(Vector3(-30, 0, 0))
+	net.add_segment(centre.id, east.id, _profile())
+	net.add_segment(centre.id, west.id, _profile())
+	check_true(net.remove_node(centre.id), "removing a node succeeds")
+	check_eq(net.get_segment_count(), 0, "its segments are gone")
+	check_eq(net.get_node_count(), 2, "the other nodes stay")
+	_dispose(net)
+
+
+# --- acute-angle matrix -----------------------------------------------------
+
+func test_acute_angle_matrix() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var origin := net.add_node(Vector3.ZERO)
+	var east := net.add_node(Vector3(40, 0, 0))
+	net.add_segment(origin.id, east.id, street)
+
+	var cases := [
+		[180.0, true],
+		[150.0, true],
+		[90.0, true],
+		[45.0, true],
+		[30.0, false],
+		[0.0, false],
+	]
+	for entry in cases:
+		var angle := float(entry[0])
+		var accept := bool(entry[1])
+		var direction := Vector3(cos(deg_to_rad(angle)), 0.0, sin(deg_to_rad(angle)))
+		var plan := net.plan_placement(origin.id, origin.position, origin.position + direction * 30.0, street)
+		check_eq(bool(plan["ok"]), accept, "%.0f° is %s" % [angle, "accepted" if accept else "refused"])
+		if not accept:
+			check_true(String(plan["reason"]).contains("acute"), "%.0f° refusal names the angle" % angle)
+	_dispose(net)
+
+
+# --- commands ---------------------------------------------------------------
+
+func test_road_command_charges_and_refunds_exactly() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var before := EconomyManager.get_balance_cents()
+	var plan := net.plan_placement(&"", Vector3.ZERO, Vector3(50, 0, 0), street)
+	check_true(bool(plan["ok"]), "a 50 m straight run plans")
+	check_eq(int(plan["charge_cents"]), 203_600, "the plan quotes 50 m of street")
+
+	var command := RoadCommand.new(net, plan)
+	check_true(CommandStack.commit(command), "the command commits")
+	check_eq(EconomyManager.get_balance_cents(), before - 203_600, "execute charged the plan")
+	check_eq(net.get_segment_count(), 1, "one segment built")
+	check_eq(net.get_node_count(), 2, "two nodes created")
+	var built_id := String(net.get_segments()[0].id)
+
+	check_true(CommandStack.undo(), "undo succeeds")
+	check_eq(net.get_segment_count(), 0, "undo removes the segment")
+	check_eq(net.get_node_count(), 0, "undo removes its nodes")
+	check_eq(EconomyManager.get_balance_cents(), before, "undo refunds exactly")
+
+	check_true(CommandStack.redo(), "redo succeeds")
+	check_eq(net.get_segment_count(), 1, "redo re-creates the segment")
+	check_eq(String(net.get_segments()[0].id), built_id, "redo reuses the same segment id")
+	check_eq(EconomyManager.get_balance_cents(), before - 203_600, "redo charges again")
+	_dispose(net)
+
+
+func test_road_command_refuses_without_funds() -> void:
+	_begin()
+	var net := _network()
+	EconomyManager.set_balance_cents(1_000)
+	var plan := net.plan_placement(&"", Vector3.ZERO, Vector3(50, 0, 0), _profile())
+	var command := RoadCommand.new(net, plan)
+	check_false(CommandStack.commit(command), "an unaffordable road is refused")
+	check_eq(net.get_segment_count(), 0, "nothing is built")
+	check_eq(EconomyManager.get_balance_cents(), 1_000, "nothing is charged")
+	_dispose(net)
+
+
+func test_placement_across_a_road_makes_a_four_way_junction() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	_line(net, Vector3(0, 0, -40), Vector3(0, 0, 40), street)
+	var before := EconomyManager.get_balance_cents()
+	var plan := net.plan_placement(&"", Vector3(-50, 0, 0), Vector3(50, 0, 0), street)
+	check_true(bool(plan["ok"]), "crossing a road plans")
+	check_eq(int(plan["charge_cents"]), 407_200, "the whole 100 m is charged")
+	var command := RoadCommand.new(net, plan)
+	check_true(CommandStack.commit(command), "the crossing commits as one command")
+	check_eq(net.get_segment_count(), 4, "the host splits in two and the new road is two spans")
+	check_eq(net.get_node_count(), 5, "two new ends plus the crossing")
+
+	var junction := net.find_node_within(Vector2(0, 0), 1.0)
+	check_true(junction != null, "a junction node exists at the crossing")
+	if junction != null:
+		check_eq(junction.incident_count(), 4, "two host halves and two new halves meet there")
+
+	check_true(CommandStack.undo(), "undo of a crossing succeeds")
+	check_eq(net.get_segment_count(), 1, "undo restores the single original road")
+	check_eq(net.get_node_count(), 2, "and its two nodes")
+	check_eq(EconomyManager.get_balance_cents(), before, "and the treasury")
+	_dispose(net)
+
+
+func test_placement_starting_mid_span_splits_the_host_road() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	_line(net, Vector3(0, 0, -40), Vector3(0, 0, 40), street)
+	var plan := net.plan_placement(&"", Vector3(0, 0, 0), Vector3(50, 0, 0), street)
+	check_true(bool(plan["ok"]), "starting on a road plans")
+	check_true(CommandStack.commit(RoadCommand.new(net, plan)), "the T junction commits")
+	check_eq(net.get_segment_count(), 3, "host split in two plus the new road")
+	var middle := net.find_node_within(Vector2(0, 0), 1.0)
+	check_true(middle != null, "the split node is at the start point")
+	if middle != null:
+		check_eq(middle.incident_count(), 3, "start node is a T junction")
+	_dispose(net)
+
+
+func test_a_shallow_branch_onto_a_mid_span_is_refused() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	_line(net, Vector3(0, 0, -40), Vector3(0, 0, 40), street)
+	# 20° off the host's own direction, starting on its centreline - the case the 45° rule exists
+	# for. The host passes through the split in both directions, so either half can be too acute.
+	var shallow := Vector3(sin(deg_to_rad(20.0)), 0.0, cos(deg_to_rad(20.0))) * 30.0
+	var refused := net.plan_placement(&"", Vector3.ZERO, shallow, street)
+	check_false(bool(refused["ok"]), "a 20° branch on a mid-span is refused")
+	check_true(String(refused["reason"]).contains("acute"), "and says the angle is acute")
+	check_eq(net.get_segment_count(), 1, "a refused plan splits nothing")
+	var square := net.plan_placement(&"", Vector3.ZERO, Vector3(30, 0, 0), street)
+	check_true(bool(square["ok"]), "the same click at 90° still plans")
+	check_eq(net.get_segment_count(), 1, "and planning still mutates nothing")
+	_dispose(net)
+
+
+func test_curve_bulge_is_clamped_so_the_road_cannot_fold() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var plan := net.plan_placement(&"", Vector3.ZERO, Vector3(40, 0, 0), street, true, 500.0)
+	check_true(bool(plan["ok"]), "an absurd bulge still plans")
+	var draft: PackedVector3Array = plan["draft"]
+	var flat := PackedVector2Array()
+	var widest := 0.0
+	for point in draft:
+		flat.append(Vector2(point.x, point.z))
+		widest = maxf(widest, absf(point.z))
+	check_true(_polyline_is_simple(flat), "the clamped curve is simple, not folded")
+	check_true(widest <= 40.0 * 0.75 * 0.6 + 0.5, "the bend stays inside the clamp")
+	_dispose(net)
+
+
+func test_saving_a_custom_profile_twice_overwrites_one_file() -> void:
+	_begin()
+	var net := _network()
+	var tool := _make_tool(net)
+	tool.set_option(&"save_profile", 1)
+	var first_id := tool.draft.profile_id
+	check_eq(String(tool.draft.display_name), "Street (custom)", "the saved profile is marked custom")
+	check_eq(_library.user_profile_count(), 1, "one user profile on disk")
+	tool.set_option(&"save_profile", 1)
+	check_eq(String(tool.draft.display_name), "Street (custom)", "a second save does not stack suffixes")
+	check_eq(tool.draft.profile_id, first_id, "and overwrites the same file instead of copying")
+	check_eq(_library.user_profile_count(), 1, "still exactly one user profile")
+	if not String(first_id).is_empty():
+		DirAccess.remove_absolute("%s/%s.tres" % [RoadProfileLibrary.USER_DIR, first_id])
+	_dispose(tool)
+	_dispose(net)
+
+
+func test_split_command_restores_the_original_segment() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(60, 0, 0), _profile())
+	var original_id := String(segment.id)
+	check_true(CommandStack.commit(SplitSegmentCommand.new(net, segment.id, Vector2(30, 0))), "split command commits")
+	check_eq(net.get_segment_count(), 2, "two segments after the split")
+	check_true(CommandStack.undo(), "split command undoes")
+	check_eq(net.get_segment_count(), 1, "one segment is back")
+	check_eq(String(net.get_segments()[0].id), original_id, "with its original id")
+	check_almost(net.get_segments()[0].get_length(), 60.0, 0.01, "and its original length")
+	check_eq(net.get_node_count(), 2, "and only its two nodes")
+
+	var refused := SplitSegmentCommand.new(net, net.get_segments()[0].id, Vector2(1, 0))
+	check_false(CommandStack.commit(refused), "a split at the very end is refused")
+	check_true(_toast_contains("junction"), "the refusal reaches the player as a toast")
+	_dispose(net)
+
+
+# --- tool -------------------------------------------------------------------
+
+func test_tool_options_match_the_skill_table() -> void:
+	_begin()
+	var net := _network()
+	var tool := _make_tool(net)
+	var ids: Array = []
+	for option in tool.get_option_specs():
+		ids.append(option.id)
+	check_eq(ids, [
+		&"mode", &"snap", &"angle_step", &"elevation_step", &"profile",
+		&"lane_fwd", &"lane_back", &"lane_width", &"sidewalk_l", &"sidewalk_r",
+		&"parking_l", &"parking_r", &"median_type", &"median_width", &"save_profile",
+	], "the option table matches skills/03 §7 exactly")
+
+	var specs: Array[ToolOption] = tool.get_option_specs()
+	var by_id: Dictionary = {}
+	for option in specs:
+		by_id[option.id] = option
+	check_eq(by_id[&"mode"].kind, ToolOption.Kind.SELECT, "mode is a select")
+	check_eq(by_id[&"lane_fwd"].kind, ToolOption.Kind.STEPPER, "lane count is a stepper")
+	check_eq(by_id[&"lane_width"].kind, ToolOption.Kind.SLIDER, "lane width is a slider")
+	check_eq(by_id[&"save_profile"].kind, ToolOption.Kind.BUTTON, "save-as-profile is a button")
+	check_eq(by_id[&"lane_width"].unit, "m", "lane width is in metres")
+
+	tool.set_option(&"mode", "Curve")
+	check_eq(tool.mode, 1, "a label selects a mode")
+	tool.set_option(&"mode", 0)
+	check_eq(tool.mode, 0, "an index selects a mode")
+	tool.set_option(&"lane_fwd", 3)
+	check_eq(tool.draft.lane_fwd, 3, "lane count edits the draft")
+	tool.set_option(&"lane_fwd", 99)
+	check_eq(tool.draft.lane_fwd, 3, "lane count clamps")
+	tool.set_option(&"lane_width", 9.0)
+	check_almost(tool.draft.lane_width, 4.0, 0.001, "lane width clamps to 4 m")
+	tool.set_option(&"median_type", "Planted")
+	check_eq(int(tool.draft.median_type), int(RoadProfile.Median.PLANTED), "the median type selects")
+	check_true(tool.draft.get_median_width() >= 2.5, "a planted median gets a real width")
+	tool.set_option(&"profile", 4)
+	check_true(tool.draft.is_path(), "selecting Pedestrian Path swaps in a path draft")
+	check_almost(tool.draft.get_total_width(), 3.2, 0.001, "and its width")
+	tool.set_option(&"lane_fwd", 2)
+	check_eq(tool.draft.lane_fwd, 0, "lane counts are inert on a path profile")
+	_dispose(tool)
+	_dispose(net)
+
+
+func test_tool_cost_preview_equals_the_command_charge() -> void:
+	_begin()
+	var net := _network()
+	var tool := _make_tool(net)
+	var before := EconomyManager.get_balance_cents()
+
+	check_true(_press(tool, 0.0, 0.0), "the first click arms the tool")
+	check_true(tool.is_armed(), "the tool reports itself armed")
+	_move(tool, 50.0, 0.0)
+	var preview := tool.get_cost_preview()
+	check_true(bool(preview["valid"]), "the 50 m draft is valid")
+	check_eq(int(preview["total_cents"]), -203_600, "the preview quotes the plan")
+	check_eq((preview["items"] as Array).size(), 2, "one price row plus the width row")
+	check_true(bool(preview["affordable"]), "the road is affordable")
+
+	check_true(_press(tool, 50.0, 0.0), "the second click commits")
+	check_eq(net.get_segment_count(), 1, "one segment placed")
+	check_eq(
+		EconomyManager.get_balance_cents(), before + int(preview["total_cents"]),
+		"the charge equals the preview"
+	)
+	check_false(tool.is_armed(), "the tool disarms after placing")
+	_dispose(tool)
+	_dispose(net)
+
+
+func test_tool_refuses_a_sliver_with_a_visible_reason() -> void:
+	_begin()
+	var net := _network()
+	_line(net, Vector3(0, 0, 0), Vector3(40, 0, 0), _profile())
+	var tool := _make_tool(net)
+	tool.set_option(&"angle_step", 2)
+	check_true(_press(tool, 0.0, 0.0), "arming on the existing node")
+	tool.handle_pointer(InputEventMouseMotion.new(), _hit(25.98, 15.0))
+	check_false(_press(tool, 25.98, 15.0), "the 30° sliver is refused")
+	check_eq(net.get_segment_count(), 1, "nothing was built")
+	check_true(_toast_contains("acute"), "the reason is visible as a toast")
+	check_true(tool.is_armed(), "the tool stays armed so the angle can be fixed")
+	check_eq(CommandStack.get_undo_count(), 0, "a refusal pushes no command")
+	tool.cancel()
+	check_false(tool.is_armed(), "Esc cancels the draft")
+	_dispose(tool)
+	_dispose(net)
+
+
+func test_tool_angle_step_snaps_the_direction() -> void:
+	_begin()
+	var net := _network()
+	var tool := _make_tool(net)
+	tool.set_option(&"snap", false)
+	tool.set_option(&"angle_step", 0)
+	_press(tool, 0.0, 0.0)
+	_move(tool, 40.0, 10.0)
+	_press(tool, 40.0, 10.0)
+	check_eq(net.get_segment_count(), 1, "a 14° drag still places a road")
+	if net.get_segment_count() == 1:
+		var end := net.get_segments()[0].get_end_position()
+		check_almost(end.z, 0.0, 0.001, "45° snapping flattens the 14° drag onto +X")
+	_dispose(tool)
+	_dispose(net)
+
+
+func test_tool_curve_mode_bends_the_cubic() -> void:
+	_begin()
+	var net := _network()
+	var tool := _make_tool(net)
+	tool.set_option(&"mode", "Curve")
+	tool.set_option(&"snap", false)
+	check_true(_press(tool, 0.0, 0.0), "curve mode arms")
+	_move(tool, 60.0, 0.0)
+	_move_shift(tool, 30.0, 20.0)
+	check_true(_press(tool, 60.0, 0.0), "curve mode commits")
+	check_eq(net.get_segment_count(), 1, "one curve placed")
+	if net.get_segment_count() == 1:
+		var segment := net.get_segments()[0]
+		check_true(segment.is_curve, "the segment is flagged as a curve")
+		var middle := segment.sample_point(segment.get_length() * 0.5)
+		check_true(middle.z > 10.0, "the midpoint bulges to the drag side (%.1f m)" % middle.z)
+		check_almost(middle.z, 15.0, 2.0, "0.75 x the 20 m bulge")
+	_dispose(tool)
+	_dispose(net)
+
+
+# --- facade -----------------------------------------------------------------
+
+func test_service_delegates_and_degrades_without_a_network() -> void:
+	_begin()
+	RoadService.set_network(null)
+	check_false(RoadService.is_ready(), "no network -> not ready")
+	check_true(RoadService.get_segments().is_empty(), "no segments")
+	check_true(RoadService.get_nodes().is_empty(), "no nodes")
+	check_eq(RoadService.get_segment(&"missing"), null, "no segment by id")
+	check_true(RoadService.query_edges_in_rect(Rect2(-200, -200, 400, 400)).is_empty(), "no edges")
+	check_eq(RoadService.nearest_segment(Vector2.ZERO), {}, "no nearest segment")
+	check_eq(RoadService.get_revision(), 0, "revision 0")
+	check_eq(RoadService.save_state(), {}, "nothing to save")
+
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(40, 0, 0), _profile())
+	RoadService.set_network(net)
+	check_true(RoadService.is_ready(), "attached network is ready")
+	check_eq(RoadService.get_segments().size(), 1, "segments delegated")
+	check_eq(RoadService.get_nodes().size(), 2, "nodes delegated")
+	check_eq(RoadService.get_segment(segment.id), segment, "segment by id delegated")
+	check_eq(RoadService.get_revision(), net.get_revision(), "revision delegated")
+	check_false(RoadService.query_edges_in_rect(Rect2(-5, -10, 10, 20)).is_empty(), "edges delegated")
+	check_true(RoadService.nearest_segment(Vector2(10, 10)).has("segment_id"), "nearest delegated")
+
+	RoadService.set_network(null)
+	check_false(RoadService.is_ready(), "detaching degrades again")
+	_dispose(net)
+
+
+func test_save_state_round_trip() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile("avenue")
+	var first := _line(net, Vector3(0, 0, 0), Vector3(40, 0, 0), street)
+	var state := net.save_state()
+	var first_id := String(first.id)
+
+	var loaded := _network()
+	check_eq(loaded.load_state(state), OK, "load_state accepts its own save")
+	check_eq(loaded.get_segment_count(), 1, "one segment loaded")
+	check_eq(loaded.get_node_count(), 2, "two nodes loaded")
+	if loaded.get_segment_count() == 1:
+		var restored := loaded.get_segment(StringName(first_id))
+		check_true(restored != null, "the segment id survives")
+		if restored != null:
+			check_almost(restored.get_length(), 40.0, 0.01, "the length survives")
+			check_eq(String(restored.profile.profile_id), "avenue", "the profile survives")
+	check_eq(loaded.load_state({}), OK, "a missing section is tolerated")
+	check_eq(loaded.get_segment_count(), 0, "missing means empty, not broken")
+
+	_dispose(loaded)
+	_dispose(net)
+
+
+func test_shader_draws_markings_from_uv2() -> void:
+	_begin()
+	var path := "res://systems/roads/road_surface.gdshader"
+	check_true(FileAccess.file_exists(path), "the road shader exists")
+	var text := FileAccess.get_file_as_string(path)
+	check_true(text.contains("UV2"), "the shader reads UV2")
+	check_true(text.contains("divider_m"), "lane dividers come from a uniform array")
+	check_true(text.contains("void fragment()"), "it is a spatial shader")
+	check_true(text.contains("shader_type spatial"), "declared as spatial")
+
+
+func test_scene_root_wires_network_and_tool() -> void:
+	_begin()
+	var packed := load("res://systems/roads/RoadRoot.tscn") as PackedScene
+	check_true(packed != null, "RoadRoot.tscn loads")
+	if packed == null:
+		return
+	var root := packed.instantiate()
+	get_tree_root().add_child(root)
+	check_true(root.get_node_or_null("%RoadNetwork") is RoadNetwork, "network child present")
+	check_true(root.get_node_or_null("%RoadTool") is RoadTool, "tool child present")
+	check_true(root.get_node_or_null("%RoadPreview") is RoadPreview, "preview child present")
+	check_true(RoadService.is_ready(), "the root attaches the facade")
+	var network := RoadService.get_network()
+	check_true(network != null, "the facade sees the network")
+	if network != null:
+		check_eq(network.get_segment_count(), 0, "a fresh root has no roads")
+
+	var parent := root.get_parent()
+	if parent != null:
+		parent.remove_child(root)
+	root.free()
+	check_false(RoadService.is_ready(), "freeing the root detaches the facade")
+
+
+func test_profile_library_saves_a_user_profile() -> void:
+	_begin()
+	var library := RoadProfileLibrary.new(false)
+	var draft := _profile("walkway").copy()
+	draft.display_name = "Test Path"
+	draft.profile_id = &"test_p12"
+	check_eq(library.save_user_profile(draft), OK, "the profile saves to user://profiles")
+	var path := "%s/test_p12.tres" % RoadProfileLibrary.USER_DIR
+	check_true(FileAccess.file_exists(path), "the .tres exists on disk")
+	var reloaded := RoadProfileLibrary.new(true)
+	check_true(reloaded.get_profile(&"test_p12") != null, "a fresh library loads it back")
+	check_almost(reloaded.get_profile(&"test_p12").get_total_width(), 3.2, 0.001, "with its width")
+	DirAccess.remove_absolute(path)

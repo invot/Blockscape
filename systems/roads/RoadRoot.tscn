@@ -1,0 +1,24 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://systems/roads/RoadRoot.gd" id="1_root"]
+[ext_resource type="Script" path="res://systems/roads/RoadNetwork.gd" id="2_network"]
+[ext_resource type="Script" path="res://systems/roads/RoadPreview.gd" id="3_preview"]
+[ext_resource type="Script" path="res://systems/roads/RoadTool.gd" id="4_tool"]
+
+[node name="RoadRoot" type="Node3D"]
+script = ExtResource("1_root")
+
+[node name="RoadNetwork" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_network")
+
+[node name="RoadMeshes" type="Node3D" parent="."]
+unique_name_in_owner = true
+
+[node name="RoadPreview" type="Node3D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3_preview")
+
+[node name="RoadTool" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("4_tool")

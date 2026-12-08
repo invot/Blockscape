@@ -1,0 +1,384 @@
+class_name RoadTool
+extends ToolBase
+## Road authoring per skills/03 §7: Straight / Curve, node + grid snapping, 45/90/free
+## angle steps, the cross-section draft (P1.2 §5b) and profile save (§5b), plus the
+## lane-less WALKWAY / BIKE profiles (§5c).
+##
+## Gesture. Straight: click, move, click. Curve: click, move to the far end, then hold
+## SHIFT and move sideways to bend the cubic, then click to place. Shift-drag is the
+## "drag normal" of skills/03 §7 without inventing a ToolOption the table forbids.
+##
+## The tool never mutates the graph and never charges. It asks the network for a plan
+## (plan_placement) and gives that same plan to RoadCommand, so the cost preview and
+## the charge are literally one function with two consumers.
+
+const MODE_OPTIONS := ["Straight", "Curve"]
+const ANGLE_OPTIONS := ["45", "90", "Free"]
+const ANGLE_VALUES := [45.0, 90.0, 0.0]
+const PARKING_OPTIONS := ["None", "Parallel", "Angled"]
+const MEDIAN_OPTIONS := ["None", "Painted", "Raised", "Planted"]
+const ELEVATION_MIN := -2.0
+const ELEVATION_MAX := 2.0
+
+var network: RoadNetwork = null
+var preview: RoadPreview = null
+var library: RoadProfileLibrary = null
+
+var mode: int = 0
+var snap_enabled: bool = true
+var angle_step: int = 0
+## Bridge groundwork (0.4); stored and shown, deliberately inert in 0.1.
+var elevation_step: float = 0.0
+var draft: RoadProfile = null
+
+var _armed := false
+var _start_node_id: StringName = &""
+var _start := Vector3.ZERO
+var _end := Vector3.ZERO
+var _end_node_id: StringName = &""
+var _bulge := 0.0
+var _plan: Dictionary = {}
+var _reason := ""
+
+
+func _init() -> void:
+	tool_id = &"road"
+	display_name = "Roads"
+	icon_name = &"ti-road"
+	draft = RoadProfileLibrary.builtin_profiles()[0]
+
+
+func setup(p_network: RoadNetwork, p_preview: RoadPreview, p_library: RoadProfileLibrary = null) -> void:
+	network = p_network
+	preview = p_preview
+	if p_library != null:
+		library = p_library
+	if library == null:
+		library = RoadProfileLibrary.new()
+	if draft == null:
+		draft = library.get_at(0)
+	if draft == null:
+		draft = RoadProfileLibrary.builtin_profiles()[0]
+
+
+# --- ToolBase ---------------------------------------------------------------
+
+func activate() -> void:
+	_refresh()
+
+
+func deactivate() -> void:
+	cancel()
+
+
+func get_option_specs() -> Array[ToolOption]:
+	var specs: Array[ToolOption] = []
+	var lane_min := 0.0 if draft != null and draft.is_path() else 1.0
+	specs.append(_option(&"mode", "Mode", ToolOption.Kind.SELECT, mode, 0.0, 0.0, 0.0, PackedStringArray(MODE_OPTIONS), ""))
+	specs.append(_option(&"snap", "Snap", ToolOption.Kind.TOGGLE, snap_enabled, 0.0, 1.0, 0.0, PackedStringArray(), ""))
+	specs.append(_option(&"angle_step", "Angle", ToolOption.Kind.SELECT, angle_step, 0.0, 0.0, 0.0, PackedStringArray(ANGLE_OPTIONS), "°"))
+	specs.append(_option(&"elevation_step", "Elevation", ToolOption.Kind.STEPPER, elevation_step, ELEVATION_MIN, ELEVATION_MAX, 0.5, PackedStringArray(), "m"))
+	specs.append(_option(&"profile", "Profile", ToolOption.Kind.SELECT, _profile_index(), 0.0, 0.0, 0.0, _profile_labels(), ""))
+	specs.append(_option(&"lane_fwd", "Lanes fwd", ToolOption.Kind.STEPPER, draft.lane_fwd, lane_min, 3.0, 1.0, PackedStringArray(), ""))
+	specs.append(_option(&"lane_back", "Lanes back", ToolOption.Kind.STEPPER, draft.lane_back, lane_min, 3.0, 1.0, PackedStringArray(), ""))
+	specs.append(_option(&"lane_width", "Lane width", ToolOption.Kind.SLIDER, draft.lane_width, RoadProfile.LANE_WIDTH_MIN, RoadProfile.LANE_WIDTH_MAX, 0.05, PackedStringArray(), "m"))
+	specs.append(_option(&"sidewalk_l", "Sidewalk L", ToolOption.Kind.SLIDER, draft.sidewalk_l, RoadProfile.SIDEWALK_MIN, RoadProfile.SIDEWALK_MAX, 0.1, PackedStringArray(), "m"))
+	specs.append(_option(&"sidewalk_r", "Sidewalk R", ToolOption.Kind.SLIDER, draft.sidewalk_r, RoadProfile.SIDEWALK_MIN, RoadProfile.SIDEWALK_MAX, 0.1, PackedStringArray(), "m"))
+	specs.append(_option(&"parking_l", "Parking L", ToolOption.Kind.SELECT, int(draft.parking_l), 0.0, 0.0, 0.0, PackedStringArray(PARKING_OPTIONS), ""))
+	specs.append(_option(&"parking_r", "Parking R", ToolOption.Kind.SELECT, int(draft.parking_r), 0.0, 0.0, 0.0, PackedStringArray(PARKING_OPTIONS), ""))
+	specs.append(_option(&"median_type", "Median", ToolOption.Kind.SELECT, int(draft.median_type), 0.0, 0.0, 0.0, PackedStringArray(MEDIAN_OPTIONS), ""))
+	specs.append(_option(&"median_width", "Median width", ToolOption.Kind.SLIDER, draft.median_width, 0.0, RoadProfile.MEDIAN_WIDTH_MAX, 0.1, PackedStringArray(), "m"))
+	specs.append(_option(&"save_profile", "Save as profile", ToolOption.Kind.BUTTON, false, 0.0, 0.0, 0.0, PackedStringArray(), ""))
+	return specs
+
+
+func set_option(id: StringName, value: Variant) -> void:
+	if draft == null:
+		return
+	match id:
+		&"mode":
+			mode = clampi(_index_of(value, MODE_OPTIONS, mode), 0, 1)
+		&"snap":
+			snap_enabled = bool(value)
+		&"angle_step":
+			angle_step = clampi(_index_of(value, ANGLE_OPTIONS, angle_step), 0, 2)
+		&"elevation_step":
+			elevation_step = clampf(float(value), ELEVATION_MIN, ELEVATION_MAX)
+		&"profile":
+			_select_profile(_index_of(value, _profile_labels(), _profile_index()))
+		&"lane_fwd":
+			draft.lane_fwd = clampi(int(value), 1, RoadProfile.LANE_COUNT_MAX)
+		&"lane_back":
+			draft.lane_back = clampi(int(value), 1, RoadProfile.LANE_COUNT_MAX)
+		&"lane_width":
+			draft.lane_width = clampf(float(value), RoadProfile.LANE_WIDTH_MIN, RoadProfile.LANE_WIDTH_MAX)
+		&"sidewalk_l":
+			draft.sidewalk_l = clampf(float(value), RoadProfile.SIDEWALK_MIN, RoadProfile.SIDEWALK_MAX)
+		&"sidewalk_r":
+			draft.sidewalk_r = clampf(float(value), RoadProfile.SIDEWALK_MIN, RoadProfile.SIDEWALK_MAX)
+		&"parking_l":
+			draft.parking_l = clampi(_index_of(value, PARKING_OPTIONS, int(draft.parking_l)), 0, 2)
+		&"parking_r":
+			draft.parking_r = clampi(_index_of(value, PARKING_OPTIONS, int(draft.parking_r)), 0, 2)
+		&"median_type":
+			draft.median_type = clampi(_index_of(value, MEDIAN_OPTIONS, int(draft.median_type)), 0, 3)
+		&"median_width":
+			# CR-011: `ToolOption` has no `enabled` flag, so the options bar cannot grey this slider
+			# out; the value is clamped here instead.
+			draft.median_width = clampf(float(value), 0.0, RoadProfile.MEDIAN_WIDTH_MAX)
+		&"save_profile":
+			_save_profile()
+			return
+	_after_profile_edit()
+
+
+func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
+	if event is InputEventMouseMotion:
+		return _on_motion(event as InputEventMouseMotion, ground_hit)
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_RIGHT:
+			if button.pressed and _armed:
+				cancel()
+				return true
+			return false
+		if button.button_index != MOUSE_BUTTON_LEFT or not button.pressed:
+			return false
+		if _armed:
+			return _commit()
+		return _arm(ground_hit)
+	return false
+
+
+## Same numbers the command will charge: plan_placement() is the one function.
+func get_cost_preview() -> Dictionary:
+	var valid := bool(_plan.get("ok", false))
+	var length := float(_plan.get("length_m", 0.0)) if valid else 0.0
+	var charge := int(_plan.get("charge_cents", 0)) if valid else 0
+	return {
+		"items": [
+			{"label": "%s — %.1f m" % [draft.display_name, length], "cents": -charge},
+			{"label": "Width %.1f m" % draft.get_total_width(), "cents": 0},
+		],
+		"total_cents": -charge,
+		"affordable": EconomyManager.can_afford(charge),
+		"valid": valid,
+		"reason": _reason,
+	}
+
+
+func commit() -> bool:
+	return _commit()
+
+
+func cancel() -> void:
+	_armed = false
+	_plan = {}
+	_reason = ""
+	if preview != null:
+		preview.clear()
+
+
+func is_armed() -> bool:
+	return _armed
+
+
+## Cursor tooltip source for P2.1's toolbar; the toast is the visible refusal today.
+# --- gesture ----------------------------------------------------------------
+
+func _arm(ground_hit: Dictionary) -> bool:
+	if network == null:
+		EventBus.toast.emit(2, "Road network is not ready.")
+		return false
+	var resolved := _resolve_point(ground_hit, Vector3.ZERO, false)
+	_start = resolved["position"]
+	_start_node_id = resolved["node_id"]
+	_end = _start
+	_end_node_id = _start_node_id
+	_bulge = 0.0
+	_armed = true
+	_refresh()
+	return true
+
+
+func _on_motion(motion: InputEventMouseMotion, ground_hit: Dictionary) -> bool:
+	if not _armed:
+		return false
+	var resolved := _resolve_point(ground_hit, _end, true)
+	if mode == 1 and motion.shift_pressed:
+		var point: Vector3 = resolved["position"]
+		var chord := Vector2(_end.x - _start.x, _end.z - _start.z)
+		if chord.length() > 0.5:
+			var normal := Vector2(-chord.y, chord.x).normalized()
+			var cursor := Vector2(point.x - _start.x, point.z - _start.z)
+			_bulge = (cursor - chord * 0.5).dot(normal)
+	else:
+		_end = resolved["position"]
+		_end_node_id = resolved["node_id"]
+	_refresh()
+	return true
+
+
+func _commit() -> bool:
+	_refresh()
+	if not bool(_plan.get("ok", false)):
+		EventBus.toast.emit(1, _reason if not _reason.is_empty() else "Click a start point first.")
+		return false
+	var command := RoadCommand.new(network, _plan)
+	if not CommandStack.commit(command):
+		return false
+	_armed = false
+	_plan = {}
+	_reason = ""
+	if preview != null:
+		preview.clear()
+	EventBus.tool_options_changed.emit()
+	return true
+
+
+func _refresh() -> void:
+	if network == null:
+		_plan = {}
+		_reason = "Road network is not ready."
+		return
+	if not _armed:
+		_plan = {}
+		_reason = ""
+		if preview != null:
+			preview.clear()
+		return
+	_plan = network.plan_placement(_start_node_id, _start, _end, draft, mode == 1, _bulge, _end_node_id)
+	if bool(_plan.get("ok", false)):
+		_reason = ""
+	else:
+		_reason = String(_plan.get("reason", "Road placement refused."))
+	if preview != null:
+		var points := PackedVector3Array()
+		if _plan.has("draft"):
+			points = _plan["draft"]
+		if points.size() < 2:
+			points = PackedVector3Array([_start, _end])
+		preview.show_draft(points, draft, _reason.is_empty())
+
+
+func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool) -> Dictionary:
+	if not bool(ground_hit.get("hit", false)):
+		return {"position": reference, "node_id": &""}
+	var position: Variant = ground_hit.get("position")
+	if not (position is Vector3):
+		return {"position": reference, "node_id": &""}
+	var hit: Vector3 = position
+	var xz := GridManager.clamp_to_bounds(Vector2(hit.x, hit.z))
+	if snap_enabled and network != null:
+		var node := network.find_node_within(xz, RoadNetwork.SNAP_RADIUS_M)
+		if node != null:
+			return {"position": node.position, "node_id": node.id}
+	if snap_enabled:
+		xz = GridManager.snap_position(xz)
+	var point := Vector3(xz.x, TerrainService.get_height_at(xz.x, xz.y), xz.y)
+	if use_angle and mode == 0:
+		point = _apply_angle_step(reference, point)
+	return {"position": point, "node_id": &""}
+
+
+func _apply_angle_step(from: Vector3, to: Vector3) -> Vector3:
+	var index := clampi(angle_step, 0, ANGLE_VALUES.size() - 1)
+	var step: float = ANGLE_VALUES[index]
+	if step <= 0.0:
+		return to
+	var delta := Vector2(to.x - from.x, to.z - from.z)
+	if delta.length() < 0.01:
+		return to
+	var snapped := roundf(atan2(delta.y, delta.x) / deg_to_rad(step)) * deg_to_rad(step)
+	var xz := Vector2(from.x, from.z) + Vector2(cos(snapped), sin(snapped)) * delta.length()
+	xz = GridManager.clamp_to_bounds(xz)
+	return Vector3(xz.x, TerrainService.get_height_at(xz.x, xz.y), xz.y)
+
+
+# --- cross-section authoring ------------------------------------------------
+
+func _after_profile_edit() -> void:
+	draft.sanitise()
+	draft.recompute_cost()
+	if _armed:
+		_refresh()
+
+
+func _select_profile(index: int) -> void:
+	if library == null:
+		return
+	var profile := library.get_at(index)
+	if profile == null:
+		return
+	draft = profile.copy()
+	draft.sanitise()
+	draft.recompute_cost()
+
+
+func _save_profile() -> void:
+	if library == null:
+		EventBus.toast.emit(2, "No profile library.")
+		return
+	var copy := draft.copy()
+	# One custom profile per draft, re-saved on every click: strip our own suffix so the name does
+	# not compound, and keep the id so the library overwrites its file instead of piling up copies
+	# (a built-in id still gets a free derived id inside save_user_profile()/`_unique_id`).
+	var base := String(copy.display_name)
+	while base.ends_with(" (custom)"):
+		base = base.trim_suffix(" (custom)")
+	copy.display_name = "%s (custom)" % base
+	var error := library.save_user_profile(copy)
+	if error != OK:
+		EventBus.toast.emit(2, "Could not save the profile (error %d)." % error)
+		return
+	# save_user_profile() writes the id and name it landed on back onto the resource, so the
+	# draft becomes exactly the saved profile rather than "whatever was appended last".
+	draft = copy
+	EventBus.toast.emit(0, "Profile saved to %s." % RoadProfileLibrary.USER_DIR)
+
+
+# --- helpers ----------------------------------------------------------------
+
+func _profile_labels() -> PackedStringArray:
+	if library == null:
+		return PackedStringArray()
+	return library.get_labels()
+
+
+func _profile_index() -> int:
+	if library == null or draft == null:
+		return 0
+	var index := library.index_of_id(draft.profile_id)
+	return index if index >= 0 else 0
+
+
+func _option(
+	id: StringName,
+	label: String,
+	kind: ToolOption.Kind,
+	value: Variant,
+	min_value: float,
+	max_value: float,
+	step: float,
+	options: PackedStringArray,
+	unit: String
+) -> ToolOption:
+	var option := ToolOption.new()
+	option.id = id
+	option.label = label
+	option.kind = kind
+	option.value = value
+	option.min_value = min_value
+	option.max_value = max_value
+	option.step = step
+	option.options = options
+	option.unit = unit
+	option.live_preview = true
+	return option
+
+
+func _index_of(value: Variant, labels: Variant, fallback: int) -> int:
+	if value is int or value is float:
+		return int(value)
+	var index: int = labels.find(String(value))
+	return index if index >= 0 else fallback

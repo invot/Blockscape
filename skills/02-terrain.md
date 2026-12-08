@@ -42,8 +42,13 @@ func flush_dirty() -> void                               # called at most every 
   seams cannot crack; `SurfaceTool.begin(Mesh.PRIMITIVE_TRIANGLES)`; per vertex set
   `POSITION`, `NORMAL` (from `get_normal_at`), `UV` = plan position / 8.0 (world-space tiling),
   `UV2` = splat weights packed from the splat map. `generate_tangents()` after normals.
-- **Winding**: append quad indices as `0,1,2, 2,3,1`. Then verify one triangle per chunk:
-  `(b-a).cross(c-a).y > 0`; if not, swap `1` and `2` everywhere. Encode this check as an assert in
+- **Winding**: with the quad's corners in ring order (x0,z0), (x0,z1), (x1,z1), (x1,z0), append
+  `0,1,2, 2,3,0` (both triangles share the 0–2 diagonal; `2,3,1` would overlap the first triangle
+  and leave a hole in every quad). Then verify one triangle per chunk with
+  `Geom2D.faces_up(a, b, c)`; if false, swap `1` and `2` everywhere. Godot draws the front face when
+  the vertices run **clockwise as seen by the viewer**, so "visible from above" means
+  `Plane(a, b, c).normal.y > 0`, i.e. the right-hand `(b-a).cross(c-a).y` is **negative**. Never
+  hand-roll the cross product; the sign is the trap. Encode this check as an assert in
   `flush_dirty()` — a flipped chunk is invisible from above and brutal to debug later.
 - **Chunk culling**: `visibility_range_begin/end` per chunk by distance, and `cast_shadow` only for
   chunks within 120 m.
@@ -161,7 +166,7 @@ void fragment() {
 4. Stroke replay is byte-identical (determinism).
 5. `TerrainCommand` undo restores the heightmap byte-for-byte.
 6. Grading volume: flat = 0, known box cut = analytic ± 2 %.
-7. Chunk winding: every chunk's first triangle has `+Y` normal.
+7. Chunk winding: every chunk's first triangle passes `Geom2D.faces_up()` (Godot front face toward +Y).
 8. `get_height_at` at a chunk border agrees with the neighbouring chunk's mesh vertex (no seam cracks).
 
 ## 9. Verify

@@ -1,6 +1,6 @@
 class_name UtilityBar
 extends GlassPanel
-## Top-right pill: overlay placeholders, the world-grid snap toggle and the grid
+## Docked into the top-right corner: overlay placeholders, the world-grid snap toggle and the grid
 ## increment popover trigger, then undo/redo. The HUD never mutates state directly:
 ## grid goes through GridManager, history through CommandStack.
 
@@ -25,7 +25,7 @@ var _redo_button: IconButton = null
 
 func _ready() -> void:
 	super._ready()
-	set_corner_radius(Tokens.R_PILL)
+	set_corner_radii(0, 0, 0, Tokens.DOCK_RADIUS)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
 	EventBus.stack_changed.connect(_on_stack_changed)
@@ -84,7 +84,7 @@ func _build() -> void:
 	_grid_button = IconButton.new()
 	row.add_child(_grid_button)
 	_grid_button.custom_minimum_size = Vector2(BUTTON, BUTTON)
-	_grid_button.setup(&"ti-aliasing", "World grid snap", 16.0)
+	_grid_button.setup(&"ti-grid-dots", "World grid snap", 16.0)
 	_grid_button.toggle_mode = true
 	_grid_button.toggled.connect(_on_grid_toggled)
 
@@ -141,11 +141,19 @@ func _on_increment_pressed() -> void:
 
 
 func _on_undo_pressed() -> void:
-	CommandStack.undo()
+	if not _stroke_armed():
+		CommandStack.undo()
 
 
 func _on_redo_pressed() -> void:
-	CommandStack.redo()
+	if not _stroke_armed():
+		CommandStack.redo()
+
+
+## skills/11 §8: no undo/redo while the active tool has a live drag stroke.
+func _stroke_armed() -> bool:
+	var tool := ToolService.get_active_tool()
+	return tool != null and tool.is_armed()
 
 
 func _on_stack_changed(can_undo: bool, can_redo: bool) -> void:

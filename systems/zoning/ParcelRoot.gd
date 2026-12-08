@@ -1,0 +1,208 @@
+class_name ParcelRoot
+extends Node3D
+## Lane Z root. Main installs this scene when the file exists (contract §10); the
+## prompt's ParcelRoot.tscn is where the registry, the overlay and the tool meet.
+##
+## Pointer + selection (skills/11 §3). Until an interaction service is registered
+## under &"interaction", this root runs the pipeline for its own tool: mode gate,
+## active-tool check, ground raycast, ToolBase.handle_pointer. Hover and selection
+## always go through SelectionService, so the HUD inspector and the overlay agree and
+## P2.1 only has to replace the input half.
+##
+## Reaching the tool: the Build sheet's Lots tile asks for `tool:parcel` on
+## EventBus.action_requested, and `L` is the keyboard shortcut. Both land in
+## _arm_lot_tool, and P2.1's toolbar replaces the tile when it arrives.
+
+const FALLBACK_MAX_DISTANCE := 4000.0
+const TOOL_KEY := KEY_L
+## The Build sheet's Lots entry; CR-015. The HUD composes the same id from
+## FlyoutContent.TOOL_ACTION_PREFIX plus ParcelTool's `tool_id` (`parcel`). It is a
+## plain string, so neither lane imports the other (the HUD may not preload a systems
+## script, this file may not import ui/).
+const TOOL_ACTION := &"tool:parcel"
+
+@export var enable_fallback_input := true
+## Tests inject a picker so the bridge can be driven without a camera; production
+## leaves it empty and the camera raycast below runs.
+var ground_picker: Callable = Callable()
+
+@onready var parcels: ParcelManager = %ParcelManager
+@onready var overlay: ZoneOverlayMesh = %ZoneOverlay
+@onready var lot_tool: ParcelTool = %ParcelTool
+
+
+func _ready() -> void:
+	overlay.manager = parcels
+	lot_tool.manager = parcels
+	overlay.request_rebuild()
+	lot_tool.preview_changed.connect(_on_preview_changed)
+	lot_tool.hovered_changed.connect(_on_hovered_changed)
+	lot_tool.selection_requested.connect(_on_selection_requested)
+	EventBus.selection_changed.connect(_on_selection_changed)
+	EventBus.parcel_removed.connect(_on_parcel_removed)
+	EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
+	EventBus.action_requested.connect(_on_action_requested)
+	_sync_from_selection()
+
+
+func _exit_tree() -> void:
+	if ToolService.get_active_tool() == lot_tool:
+		ToolService.deactivate()
+	_forget(lot_tool.preview_changed, _on_preview_changed)
+	_forget(lot_tool.hovered_changed, _on_hovered_changed)
+	_forget(lot_tool.selection_requested, _on_selection_requested)
+	_forget(EventBus.selection_changed, _on_selection_changed)
+	_forget(EventBus.parcel_removed, _on_parcel_removed)
+	_forget(EventBus.ui_mode_changed, _on_ui_mode_changed)
+	_forget(EventBus.action_requested, _on_action_requested)
+
+
+func _forget(source: Signal, target: Callable) -> void:
+	if source.is_connected(target):
+		source.disconnect(target)
+
+
+# --- selection and hover ----------------------------------------------------
+
+func _on_preview_changed(polygon: PackedVector2Array, valid: bool) -> void:
+	overlay.set_preview(polygon, valid)
+
+
+func _on_hovered_changed(parcel_id: StringName) -> void:
+	overlay.set_hovered(parcel_id)
+	var parcel: ZoneParcel = parcels.get_parcel(parcel_id) if parcel_id != &"" else null
+	if SelectionService.get_hovered() != parcel:
+		SelectionService.set_hover(parcel)
+
+
+func _on_selection_requested(parcel_id: StringName) -> void:
+	if parcel_id == &"":
+		SelectionService.clear_selection()
+		return
+	var parcel := parcels.get_parcel(parcel_id)
+	if parcel != null:
+		SelectionService.set_selection(parcel)
+
+
+## Any selection, from any source (this tool, the HUD, P2.1's controller), drives the
+## overlay's outline; a non-lot selection clears it.
+func _on_selection_changed(target: Object) -> void:
+	overlay.set_selected(_parcel_id_of(target))
+
+
+## A removed lot must not stay in the inspector. Match the stored id directly: the
+## registry has already forgotten the lot by the time this signal arrives.
+func _on_parcel_removed(parcel_id: StringName) -> void:
+	if _is_parcel(SelectionService.get_selected(), parcel_id):
+		SelectionService.clear_selection()
+	if _is_parcel(SelectionService.get_hovered(), parcel_id):
+		SelectionService.clear_hover()
+
+
+func _is_parcel(target: Object, parcel_id: StringName) -> bool:
+	return target is ZoneParcel and (target as ZoneParcel).id == parcel_id
+
+
+func _sync_from_selection() -> void:
+	overlay.set_selected(_parcel_id_of(SelectionService.get_selected()))
+
+
+## Lots are authored in Build mode only; leaving it must drop the tool, or its draft
+## and hover outline stay on screen with nothing able to clear them.
+func _on_ui_mode_changed(_mode: StringName) -> void:
+	if GameState.mode != GameState.Mode.BUILD and ToolService.get_active_tool() == lot_tool:
+		ToolService.deactivate()
+
+
+## The id when `target` is a lot this registry owns, else empty.
+func _parcel_id_of(target: Object) -> StringName:
+	if target is ZoneParcel:
+		var parcel := target as ZoneParcel
+		if parcels.get_parcel(parcel.id) != null:
+			return parcel.id
+	return &""
+
+
+# --- fallback input (P2.1's InteractionController replaces it) ----------------
+
+## Known gap while P2.1 is missing: motion stops arriving while the pointer is over a
+## HUD panel, so the last hover outline lingers until the next world motion; the
+## interaction controller is the one that clears the preview when the GUI is hovered.
+func _unhandled_input(event: InputEvent) -> void:
+	if not enable_fallback_input:
+		return
+	if ServiceLocator.get_service(&"interaction") != null:
+		return
+	if GameState.mode != GameState.Mode.BUILD:
+		return
+	if _select_lot_tool(event):
+		return
+	if ToolService.get_active_tool() != lot_tool:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if lot_tool.is_armed():
+			ToolService.cancel()
+			_consume()
+		return
+
+	var position := Vector2.ZERO
+	if event is InputEventMouseButton:
+		position = (event as InputEventMouseButton).position
+	elif event is InputEventMouseMotion:
+		position = (event as InputEventMouseMotion).position
+	else:
+		return
+	if lot_tool.handle_pointer(event, _ground_hit(position)):
+		_consume()
+
+
+## `L` is the keyboard shortcut for the tool the Build sheet also offers.
+func _select_lot_tool(event: InputEvent) -> bool:
+	if not (event is InputEventKey):
+		return false
+	var key := event as InputEventKey
+	if not key.pressed or key.echo:
+		return false
+	if key.keycode != TOOL_KEY and key.physical_keycode != TOOL_KEY:
+		return false
+	var tree := get_tree()
+	var focus: Control = tree.root.gui_get_focus_owner() if tree != null else null
+	if focus is LineEdit or focus is TextEdit:
+		return false
+	_arm_lot_tool()
+	_consume()
+	return true
+
+
+## Arm the Lots tool where lots may be authored. The key and the Build sheet share
+## this, so both paths answer the Build-mode gate the same way.
+func _arm_lot_tool() -> void:
+	if GameState.mode != GameState.Mode.BUILD:
+		return
+	if ToolService.get_active_tool() != lot_tool:
+		ToolService.activate_tool(lot_tool)
+
+
+func _on_action_requested(action_id: StringName, _target: Object) -> void:
+	if action_id == TOOL_ACTION:
+		_arm_lot_tool()
+
+
+func _ground_hit(screen_position: Vector2) -> Dictionary:
+	if ground_picker.is_valid():
+		return ground_picker.call(screen_position)
+	var viewport := get_viewport()
+	var camera := viewport.get_camera_3d() if viewport != null else null
+	if camera == null:
+		return {"hit": false, "position": Vector3.ZERO, "normal": Vector3.UP}
+	return TerrainService.raycast_ground(
+		camera.project_ray_origin(screen_position),
+		camera.project_ray_normal(screen_position),
+		FALLBACK_MAX_DISTANCE
+	)
+
+
+func _consume() -> void:
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()

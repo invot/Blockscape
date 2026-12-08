@@ -33,7 +33,7 @@ func test_tokens_match_the_mock() -> void:
 	check_eq(Tokens.PEARL_100.to_html(false), "eef3f9", "pearl 100")
 	check_eq(Tokens.TEXT_500.to_html(false), "5b7290", "text 500")
 	check_eq(Tokens.R_LG, 22, "large radius")
-	check_eq(Tokens.R_BAR, 26, "bar radius")
+	check_eq(Tokens.DOCK_RADIUS, 22, "docked inward-corner radius")
 	check_eq(Tokens.R_PILL, 999, "pill radius")
 	check_almost(Tokens.SHADOW_FLOAT_A.a, 0.25, 0.0001, "float shadow alpha")
 	check_almost(Tokens.SHADOW_FLOAT_B.a, 0.14, 0.0001, "small shadow alpha")
@@ -113,6 +113,41 @@ func test_icons_load_and_fallback() -> void:
 		FileAccess.file_exists("res://assets/icons/tabler/LICENSE"),
 		"Tabler MIT license kept with the icons"
 	)
+
+
+## Icons come from the official Tabler package via scripts/fetch_tabler_icons.sh,
+## never drawn by hand. Tabler stamps every SVG with its own icon-tabler class.
+func test_icons_are_official_tabler() -> void:
+	var folder := DirAccess.open(Icons.ICON_DIR)
+	if folder == null:
+		check_true(false, "icon directory opens")
+		return
+	for file_name in folder.get_files():
+		if not file_name.ends_with(".svg"):
+			continue
+		var text := FileAccess.get_file_as_string(Icons.ICON_DIR + file_name)
+		var tabler_name := file_name.trim_prefix("ti-").trim_suffix(".svg").trim_suffix("-filled")
+		check_true(
+			text.contains("icon-tabler-%s\"" % tabler_name),
+			"%s is the official Tabler icon" % file_name
+		)
+		check_false(text.contains("currentColor"), "%s has currentColor rewritten for Godot" % file_name)
+	# Every icon the HUD asks for must exist; a fallback circle in shipped chrome is a bug.
+	for path in ["res://ui/chrome", "res://ui/widgets"]:
+		var dir := DirAccess.open(path)
+		if dir == null:
+			continue
+		for script_name in dir.get_files():
+			if not script_name.ends_with(".gd"):
+				continue
+			var source := FileAccess.get_file_as_string(path + "/" + script_name)
+			var regex := RegEx.create_from_string("&\"(ti-[a-z0-9-]+)\"")
+			for match in regex.search_all(source):
+				var key := match.get_string(1)
+				check_true(
+					FileAccess.file_exists(Icons.ICON_DIR + key + ".svg"),
+					"%s uses %s, which is in the Tabler set" % [script_name, key]
+				)
 
 
 func test_pip_meter_draws_without_children() -> void:
@@ -209,6 +244,28 @@ func test_glass_fallback_and_shadow() -> void:
 		check_eq(float(material.get_shader_parameter("blur_amount")), 1.0, "blur switch is 1")
 	panel.set_blur_texture(null)
 	check_false(panel.is_blur_active(), "null returns to fallback")
+	panel.free()
+
+
+func test_glass_per_corner_radii() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var panel := GlassPanel.new()
+	root.add_child(panel)
+	panel.size = Vector2(300, 40)
+	panel.set_corner_radii(0, 0, 22, 0)
+	check_eq(panel.get_corner_radii(), Vector4i(0, 0, 22, 0), "radii stored")
+	var box := panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if box != null:
+		check_eq(box.corner_radius_top_left, 0, "shadow box top-left square")
+		check_eq(box.corner_radius_bottom_right, 22, "shadow box bottom-right round")
+	var radii: Vector4 = panel.get_glass_material().get_shader_parameter("corner_radii")
+	check_eq(radii, Vector4(0, 0, 20, 0), "shader radii clamp to half the 40 px height")
+	panel.set_corner_radius(999)
+	radii = panel.get_glass_material().get_shader_parameter("corner_radii")
+	check_eq(radii, Vector4(20, 20, 20, 20), "uniform pill clamps every corner")
 	panel.free()
 
 

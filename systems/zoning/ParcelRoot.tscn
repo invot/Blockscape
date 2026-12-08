@@ -1,0 +1,21 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://systems/zoning/ParcelRoot.gd" id="1_root"]
+[ext_resource type="Script" path="res://systems/zoning/ParcelManager.gd" id="2_manager"]
+[ext_resource type="Script" path="res://systems/zoning/ZoneOverlayMesh.gd" id="3_overlay"]
+[ext_resource type="Script" path="res://systems/zoning/ParcelTool.gd" id="4_tool"]
+
+[node name="ParcelRoot" type="Node3D"]
+script = ExtResource("1_root")
+
+[node name="ParcelManager" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_manager")
+
+[node name="ZoneOverlay" type="MeshInstance3D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3_overlay")
+
+[node name="ParcelTool" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("4_tool")

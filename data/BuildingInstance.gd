@@ -1,0 +1,150 @@
+class_name BuildingInstance
+extends Resource
+## One placed copy of a blueprint: id, transform, variation seed.
+## Duck-typed inspectable per contract §7, so a selection card can show it without
+## importing lane B's scripts. Blueprint identity stays a StringName, never a pointer
+## in save_state (contract §5b).
+
+const KIND := &"building"
+
+@export var id: StringName = &""
+@export var blueprint: BuildingBlueprint = null
+@export var blueprint_id: StringName = &""
+@export var transform := Transform3D.IDENTITY
+## Deterministic per-copy variation (awning placement, tint jitter, ...).
+@export var variation_seed := 0
+
+
+## Blueprint-space footprint moved so its centroid is the origin: the instance
+## transform then means "the centre of the building at this point".
+func get_local_footprint() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if blueprint == null:
+		return out
+	var polygon := blueprint.compute_footprint_polygon()
+	var centroid := blueprint.footprint_centroid()
+	for point in polygon:
+		out.append(point - centroid)
+	return out
+
+
+func get_footprint_world() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for point in get_local_footprint():
+		var rotated := transform.basis * Vector3(point.x, 0.0, point.y)
+		out.append(Vector2(transform.origin.x + rotated.x, transform.origin.z + rotated.z))
+	return out
+
+
+func get_aabb() -> Rect2:
+	var polygon := get_footprint_world()
+	if polygon.is_empty():
+		return Rect2(transform.origin.x, transform.origin.z, 0.0, 0.0)
+	var min_point := polygon[0]
+	var max_point := polygon[0]
+	for point in polygon:
+		min_point.x = minf(min_point.x, point.x)
+		min_point.y = minf(min_point.y, point.y)
+		max_point.x = maxf(max_point.x, point.x)
+		max_point.y = maxf(max_point.y, point.y)
+	return Rect2(min_point, max_point - min_point)
+
+
+func get_base_y() -> float:
+	return transform.origin.y
+
+
+func is_valid() -> bool:
+	return blueprint != null and not String(id).is_empty() and blueprint.validate()
+
+
+# --- Inspectable contract §7 ------------------------------------------------
+
+func get_inspect_kind() -> StringName:
+	return KIND
+
+
+func get_inspect_title() -> String:
+	if blueprint == null:
+		return "Building"
+	return blueprint.name
+
+
+func get_inspect_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if blueprint == null:
+		return rows
+	rows.append({"label": "Storeys", "value": str(blueprint.storeys()), "tone": 0})
+	var footprint := blueprint.footprint_area()
+	rows.append({
+		"label": "Footprint",
+		"value": "%.1f m² × %.1f m" % [footprint, blueprint.total_height()],
+		"tone": 0,
+	})
+	rows.append({"label": "Roof", "value": blueprint.roof_type_label(), "tone": 0})
+	rows.append({
+		"label": "Shell cost",
+		"value": EconomyManager.format_cents(blueprint.calculate_base_cost()),
+		"tone": 1,
+	})
+	return rows
+
+
+func get_inspect_actions() -> Array[Dictionary]:
+	return [
+		{"id": &"edit_shell", "label": "Edit Shell in Builder"},
+		{"id": &"relocate", "label": "Relocate"},
+	]
+
+
+# --- Save / JSON primitives -------------------------------------------------
+
+func to_dict() -> Dictionary:
+	var basis := transform.basis
+	var origin := transform.origin
+	return {
+		"id": String(id),
+		"blueprint_id": String(blueprint_id),
+		"blueprint": blueprint.to_dict() if blueprint != null else {},
+		"transform": [
+			basis.x.x, basis.x.y, basis.x.z,
+			basis.y.x, basis.y.y, basis.y.z,
+			basis.z.x, basis.z.y, basis.z.z,
+			origin.x, origin.y, origin.z,
+		],
+		"variation_seed": variation_seed,
+	}
+
+
+## Strict; null on any malformed field. Embedded blueprints are validated by
+## BuildingBlueprint.from_dict, so a corrupt save entry cannot half-load.
+static func from_dict(data: Dictionary) -> BuildingInstance:
+	var instance := BuildingInstance.new()
+	instance.id = StringName(str(data.get("id", "")))
+	if String(instance.id).is_empty():
+		return null
+
+	var blueprint_data: Variant = data.get("blueprint", null)
+	if not (blueprint_data is Dictionary):
+		return null
+	instance.blueprint = BuildingBlueprint.from_dict(blueprint_data as Dictionary)
+	if instance.blueprint == null:
+		return null
+	instance.blueprint_id = instance.blueprint.id
+
+	var values: Variant = data.get("transform", [])
+	if not (values is Array) or (values as Array).size() != 12:
+		return null
+	var numbers: Array[float] = []
+	for value in values:
+		if not (value is float or value is int) or not is_finite(float(value)):
+			return null
+		numbers.append(float(value))
+	var basis := Basis(
+		Vector3(numbers[0], numbers[1], numbers[2]),
+		Vector3(numbers[3], numbers[4], numbers[5]),
+		Vector3(numbers[6], numbers[7], numbers[8])
+	)
+	instance.transform = Transform3D(basis, Vector3(numbers[9], numbers[10], numbers[11]))
+	instance.variation_seed = int(data.get("variation_seed", 0))
+	return instance

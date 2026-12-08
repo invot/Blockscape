@@ -1,7 +1,7 @@
 class_name BottomBar
 extends GlassPanel
-## The floating bottom bar (skill 07 §1): min(1320, vw-40) wide, 20 px off the
-## bottom, 12/18 padding, 16 gap, radius 26. Height is the 76 px module plus padding.
+## The bottom bar, docked full-width to the bottom edge (skill 07 §3): square
+## corners, 12/18 padding, 16 gap. Height is the 76 px module plus padding.
 
 const HEIGHT := 100
 const PADDING_H := Tokens.BAR_PADDING_H
@@ -14,7 +14,7 @@ var _vitals: VitalsModule = null
 
 func _ready() -> void:
 	super._ready()
-	set_corner_radius(Tokens.R_BAR)
+	set_corner_radius(0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size.y = HEIGHT
 	_build()

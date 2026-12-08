@@ -39,6 +39,7 @@ static func signed_area(poly: PackedVector2Array) -> float      # >0 = CCW in (x
 static func to_ccw(poly: PackedVector2Array) -> PackedVector2Array
 static func is_simple(poly: PackedVector2Array) -> bool         # no self-intersection
 static func triangulate(poly: PackedVector2Array) -> PackedInt32Array   # CCW input, may be empty
+static func faces_up(a: Vector3, b: Vector3, c: Vector3) -> bool        # Godot front face toward +Y
 static func ensure_upward(mesh_arrays: Array, indices: PackedInt32Array) -> void
 ```
 
@@ -48,8 +49,13 @@ static func ensure_upward(mesh_arrays: Array, indices: PackedInt32Array) -> void
   in plan space `(x, z)` rather than screen space `(x, y)`. One definition wins: `Geom2D.signed_area()`.
 - `triangulate()` returns `PackedInt32Array()` on failure. **Empty means invalid** — validate first
   with `is_simple()` and a minimum area check, then treat empty as a refused placement.
-- `ensure_upward()` checks `(b-a).cross(c-a).y > 0` per triangle; if the majority are negative it
-  reverses the index triplets once. Cheap insurance for every generated surface.
+- **"Up" is Godot's front face, not the right-hand normal.** Godot draws a triangle's front when its
+  vertices run clockwise as seen by the viewer, so its face normal is `Plane(a, b, c).normal`
+  `== (c-a).cross(b-a)`. A triangle visible from above has `(b-a).cross(c-a).y < 0` — verified on
+  4.8-beta3 against `PlaneMesh` and `SurfaceTool.generate_normals()`. A CCW plan polygon lifted to
+  `(x, 0, z)` already faces up. Test with `Geom2D.faces_up()`; never re-derive the sign.
+- `ensure_upward()` checks `faces_up()` per triangle; if the majority face down it reverses the
+  index triplets once. Cheap insurance for every generated surface.
 
 ## 3. Creation modes (`ParcelTool`)
 

@@ -1,0 +1,421 @@
+class_name RoadRoot
+extends Node3D
+## Lane R root. Main installs this scene when the file exists (contract §10); the
+## prompt's RoadRoot.tscn is where the graph, the meshes, the preview and the tool
+## meet. Mirrors ParcelRoot: register in _ready(), unregister in _exit_tree().
+##
+## Meshes are rebuilt on EventBus.road_network_changed only, never per frame. One
+## MeshInstance3D per segment and per junction keeps the cross-section material (and
+## therefore the shader's divider uniforms) per profile.
+
+const SHADER_PATH := "res://systems/roads/road_surface.gdshader"
+const MARKINGS_SHADER_PATH := "res://systems/roads/road_markings.gdshader"
+## Baked by scripts/bake_road_textures.gd from local-ComfyUI grain (assets/CREDITS.md).
+const TEXTURE_DIR := "res://assets/generated/roads"
+## Metres per texture repeat; must match the tile sizes in scripts/bake_road_textures.gd.
+const ASPHALT_TILE_M := 4.0
+const SIDEWALK_TILE_M := 3.0
+const BRICK_TILE_M := 1.6
+## Zebra crossing at every arm of a junction with three or more roads: the band runs from the
+## apron edge this deep, in metres of arc. Solid lines are cut across all of it; the asphalt
+## shader leaves its own `zebra_gap_m` of bare road before the first stripe.
+const CROSSWALK_GAP_M := 0.0
+const CROSSWALK_DEPTH_M := 3.6
+## Segments stop this far short of the apron edge, overlapping the slab: an exact butt joint
+## left a hairline of terrain showing between them in the windowed probe.
+const APRON_OVERLAP_M := 0.1
+## A trimmed segment shorter than this gets no crosswalk: the two would touch.
+const CROSSWALK_MIN_REMAINING_M := 2.0 * (CROSSWALK_GAP_M + CROSSWALK_DEPTH_M) + 2.0
+const DEMO_FLAG := "--demo-roads"
+const FALLBACK_MAX_DISTANCE := 2000.0
+
+@onready var network: RoadNetwork = %RoadNetwork
+@onready var meshes: Node3D = %RoadMeshes
+@onready var preview: RoadPreview = %RoadPreview
+@onready var road_tool: RoadTool = %RoadTool
+
+var library: RoadProfileLibrary = null
+
+var _shader: Shader = null
+var _asphalt_cache: Dictionary = {}
+var _sidewalk_material: StandardMaterial3D = null
+var _markings_material: Material = null
+var _junction_material: Material = null
+var _walkway_material: StandardMaterial3D = null
+var _bike_material: StandardMaterial3D = null
+var _textures: Dictionary = {}
+var _rebuilding := false
+
+
+func _ready() -> void:
+	library = RoadProfileLibrary.new()
+	road_tool.setup(network, preview, library)
+	RoadService.set_network(network)
+	if not EventBus.road_network_changed.is_connected(_on_network_changed):
+		EventBus.road_network_changed.connect(_on_network_changed)
+	_rebuild()
+	_maybe_build_demo()
+	# Nothing opens a tool bar until P2.1's interaction lane lands. A demo run makes the road tool
+	# live so the windowed acceptance can be performed; a normal run leaves TerrainRoot's brush as
+	# the default and waits for the toolbar (same fallback shape as TerrainRoot._ready).
+	if OS.get_cmdline_user_args().has(DEMO_FLAG) and ServiceLocator.get_service(&"interaction") == null:
+		ToolService.activate_tool(road_tool)
+
+
+func _exit_tree() -> void:
+	if EventBus.road_network_changed.is_connected(_on_network_changed):
+		EventBus.road_network_changed.disconnect(_on_network_changed)
+	if ToolService.get_active_tool() == road_tool:
+		ToolService.deactivate()
+	if RoadService.get_network() == network:
+		RoadService.set_network(null)
+
+
+## Fallback input, replaced by P2.1's interaction lane. It only acts when this lane's tool is the
+## active one and no interaction service owns the pointer.
+func _unhandled_input(event: InputEvent) -> void:
+	if ServiceLocator.get_service(&"interaction") != null:
+		return
+	if GameState.mode != GameState.Mode.BUILD:
+		return
+	if ToolService.get_active_tool() != road_tool:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if road_tool.is_armed():
+			ToolService.cancel()
+			_viewport_consume()
+		return
+	var position := Vector2.ZERO
+	if event is InputEventMouseButton:
+		position = (event as InputEventMouseButton).position
+	elif event is InputEventMouseMotion:
+		position = (event as InputEventMouseMotion).position
+	else:
+		return
+	if road_tool.handle_pointer(event, _ground_hit(position)):
+		_viewport_consume()
+
+
+func _ground_hit(screen_position: Vector2) -> Dictionary:
+	var viewport := get_viewport()
+	var camera := viewport.get_camera_3d() if viewport != null else null
+	if camera == null:
+		return {"hit": false, "position": Vector3.ZERO, "normal": Vector3.UP}
+	return TerrainService.raycast_ground(
+		camera.project_ray_origin(screen_position),
+		camera.project_ray_normal(screen_position),
+		FALLBACK_MAX_DISTANCE
+	)
+
+
+func _viewport_consume() -> void:
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()
+
+
+func _on_network_changed() -> void:
+	if _rebuilding:
+		return
+	_rebuild()
+
+
+func _rebuild() -> void:
+	_rebuilding = true
+	for child in meshes.get_children():
+		child.free()
+	# Junctions first: a segment is cut back to where each built apron ends.
+	var aprons: Dictionary = {}
+	for node in network.get_nodes():
+		var reach := _build_junction(node)
+		if reach > 0.0:
+			aprons[node.id] = reach
+	for segment in network.get_segments():
+		_build_segment(segment, aprons)
+	_rebuilding = false
+
+
+## How far a segment is cut back at its `node_id` end: the apron reach of a built junction
+## slab there, or 0. Paths are never cut: they carry their own ribbon and the slab has no
+## width for them (see RoadIntersectionBuilder.curb_half).
+static func trim_at(segment: RoadSegment, node_id: StringName, aprons: Dictionary) -> float:
+	if segment == null or segment.profile == null or segment.profile.is_path():
+		return 0.0
+	return maxf(float(aprons.get(node_id, 0.0)) - APRON_OVERLAP_M, 0.0)
+
+
+func _build_segment(segment: RoadSegment, aprons: Dictionary = {}) -> void:
+	var trim_start := trim_at(segment, segment.start_node_id, aprons)
+	var trim_end := trim_at(segment, segment.end_node_id, aprons)
+	var mesh := RoadMeshBuilder.build(segment, trim_start, trim_end)
+	if mesh.get_surface_count() == 0:
+		return
+	var instance := MeshInstance3D.new()
+	instance.name = String(segment.id)
+	instance.mesh = mesh
+	for index in mesh.get_surface_count():
+		instance.set_surface_override_material(index, _material_for(mesh.surface_get_name(index), segment.profile))
+	meshes.add_child(instance)
+	var bands := crosswalk_bands(segment, trim_start, trim_end, _street_arms(segment.start_node_id), _street_arms(segment.end_node_id))
+	instance.set_instance_shader_parameter(&"cross_start_from_m", bands[0])
+	instance.set_instance_shader_parameter(&"cross_start_to_m", bands[1])
+	instance.set_instance_shader_parameter(&"cross_end_from_m", bands[2])
+	instance.set_instance_shader_parameter(&"cross_end_to_m", bands[3])
+
+
+## [start_from, start_to, end_from, end_to] in UV2.y metres (uv_origin_m + arc), -1 = none.
+## A crossing is painted only at an end that was trimmed for a junction of three or more roads.
+static func crosswalk_bands(
+	segment: RoadSegment, trim_start: float, trim_end: float, arms_at_start: int, arms_at_end: int
+) -> PackedFloat32Array:
+	var out := PackedFloat32Array([-1.0, -1.0, -1.0, -1.0])
+	if segment == null or segment.profile == null or segment.profile.is_path():
+		return out
+	var length := segment.get_length()
+	if length - trim_start - trim_end < CROSSWALK_MIN_REMAINING_M:
+		return out
+	var origin := segment.uv_origin_m
+	if trim_start > 0.0 and arms_at_start >= 3:
+		out[0] = origin + trim_start + CROSSWALK_GAP_M
+		out[1] = out[0] + CROSSWALK_DEPTH_M
+	if trim_end > 0.0 and arms_at_end >= 3:
+		out[3] = origin + length - trim_end - CROSSWALK_GAP_M
+		out[2] = out[3] - CROSSWALK_DEPTH_M
+	return out
+
+
+func _street_arms(node_id: StringName) -> int:
+	var node := network.get_road_node(node_id)
+	if node == null:
+		return 0
+	var count := 0
+	for raw_id in node.segment_ids:
+		var segment := network.get_segment(raw_id)
+		if segment != null and segment.profile != null and not segment.profile.is_path():
+			count += 1
+	return count
+
+
+## Builds the slab when the node needs one; returns its apron reach (0 when none was built).
+func _build_junction(node: RoadNode) -> float:
+	var incident: Array[RoadSegment] = []
+	for raw_id in node.segment_ids:
+		var segment := network.get_segment(raw_id)
+		if segment != null:
+			incident.append(segment)
+	if incident.is_empty():
+		return 0.0
+	if not RoadIntersectionBuilder.needs_slab(node, incident):
+		return 0.0
+	var result := RoadIntersectionBuilder.build(node, incident)
+	if not bool(result.get("ok", false)):
+		push_warning("RoadRoot: %s — %s" % [String(node.id), String(result.get("reason", ""))])
+		return 0.0
+	var mesh: ArrayMesh = result.get("mesh")
+	if mesh == null or mesh.get_surface_count() == 0:
+		return 0.0
+	var instance := MeshInstance3D.new()
+	instance.name = "junction_%s" % String(node.id)
+	instance.mesh = mesh
+	for index in mesh.get_surface_count():
+		if mesh.surface_get_name(index) == RoadIntersectionBuilder.SURFACE_SIDEWALK:
+			instance.set_surface_override_material(index, _ensure_sidewalk())
+		else:
+			instance.set_surface_override_material(index, _ensure_junction())
+	meshes.add_child(instance)
+	if bool(result.get("fallback", false)):
+		# A disc fallback does not reach along the arms: keep the segments whole.
+		return 0.0
+	return RoadIntersectionBuilder.apron_reach(node, incident)
+
+
+func _material_for(surface_name: String, profile: RoadProfile) -> Material:
+	if surface_name == RoadMeshBuilder.SURFACE_SIDEWALK:
+		if profile != null and profile.kind == RoadProfile.Kind.WALKWAY:
+			return _ensure_walkway()
+		if profile != null and profile.kind == RoadProfile.Kind.BIKE:
+			return _ensure_bike()
+		return _ensure_sidewalk()
+	if surface_name == RoadMeshBuilder.SURFACE_MARKINGS:
+		return _ensure_markings()
+	return _asphalt_material(profile)
+
+
+func _asphalt_material(profile: RoadProfile) -> Material:
+	if _shader == null:
+		if ResourceLoader.exists(SHADER_PATH):
+			_shader = load(SHADER_PATH) as Shader
+		if _shader == null:
+			return _ensure_junction()
+	var key := profile.signature()
+	if _asphalt_cache.has(key):
+		return _asphalt_cache[key]
+	var material := _new_asphalt_shader()
+	material.set_shader_parameter("road_width", profile.get_total_width())
+	var dividers := profile.get_divider_offsets()
+	var packed := PackedFloat32Array()
+	packed.resize(8)
+	packed.fill(-1.0)
+	for i in mini(dividers.size(), 8):
+		packed[i] = dividers[i]
+	material.set_shader_parameter("divider_m", packed)
+	material.set_shader_parameter("divider_count", mini(dividers.size(), 8))
+	_asphalt_cache[key] = material
+	return material
+
+
+func _new_asphalt_shader() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = _shader
+	material.set_shader_parameter("asphalt_tile_m", ASPHALT_TILE_M)
+	var albedo := _texture("asphalt_albedo.png")
+	var normal := _texture("asphalt_normal.png")
+	if albedo != null:
+		material.set_shader_parameter("asphalt_albedo", albedo)
+	else:
+		# No baked texture: the shader samples white, so tint back to the flat greybox tone.
+		material.set_shader_parameter("asphalt_color", Color(0.105, 0.110, 0.118))
+	if normal != null:
+		material.set_shader_parameter("asphalt_normal", normal)
+	else:
+		material.set_shader_parameter("normal_depth", 0.0)
+	return material
+
+
+func _texture(file_name: String) -> Texture2D:
+	if _textures.has(file_name):
+		return _textures[file_name]
+	var path := TEXTURE_DIR.path_join(file_name)
+	var texture: Texture2D = null
+	if ResourceLoader.exists(path):
+		texture = load(path) as Texture2D
+	_textures[file_name] = texture
+	return texture
+
+
+## World-triplanar so slabs, bricks and curbs line up across segments and junction rings.
+func _paved(albedo_file: String, normal_file: String, tile_m: float, fallback: Color, tint: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.roughness = 0.95
+	var albedo := _texture(albedo_file)
+	if albedo == null:
+		material.albedo_color = fallback
+		return material
+	material.albedo_texture = albedo
+	material.albedo_color = tint
+	material.uv1_triplanar = true
+	material.uv1_world_triplanar = true
+	material.uv1_scale = Vector3.ONE / tile_m
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var normal := _texture(normal_file)
+	if normal != null:
+		material.normal_enabled = true
+		material.normal_texture = normal
+		material.normal_scale = 0.8
+	return material
+
+
+func _ensure_sidewalk() -> StandardMaterial3D:
+	if _sidewalk_material == null:
+		_sidewalk_material = _paved(
+			"sidewalk_albedo.png", "sidewalk_normal.png", SIDEWALK_TILE_M,
+			Color(0.62, 0.60, 0.57), Color(0.92, 0.91, 0.89)
+		)
+	return _sidewalk_material
+
+
+func _ensure_walkway() -> StandardMaterial3D:
+	if _walkway_material == null:
+		_walkway_material = _paved(
+			"path_brick_albedo.png", "path_brick_normal.png", BRICK_TILE_M,
+			Color(0.55, 0.36, 0.30), Color(0.80, 0.76, 0.75)
+		)
+	return _walkway_material
+
+
+## Bike paths are red asphalt: the asphalt grain under a brick-red tint.
+func _ensure_bike() -> StandardMaterial3D:
+	if _bike_material == null:
+		_bike_material = _paved(
+			"asphalt_albedo.png", "asphalt_normal.png", ASPHALT_TILE_M,
+			Color(0.50, 0.22, 0.19), Color(1.0, 0.50, 0.44)
+		)
+	return _bike_material
+
+
+## Shader so the solid lines can stop at a crosswalk; flat paint if the shader is missing.
+func _ensure_markings() -> Material:
+	if _markings_material == null:
+		var shader: Shader = null
+		if ResourceLoader.exists(MARKINGS_SHADER_PATH):
+			shader = load(MARKINGS_SHADER_PATH) as Shader
+		if shader != null:
+			var material := ShaderMaterial.new()
+			material.shader = shader
+			_markings_material = material
+		else:
+			var flat := StandardMaterial3D.new()
+			flat.albedo_color = Color(0.86, 0.86, 0.82)
+			flat.roughness = 0.6
+			_markings_material = flat
+	return _markings_material
+
+
+## Junction slabs use the segment shader with no dividers, so the asphalt is texel-identical
+## where an arm meets its apron. Without the shader they fall back to the flat greybox tone.
+func _ensure_junction() -> Material:
+	if _junction_material == null:
+		if _shader == null and ResourceLoader.exists(SHADER_PATH):
+			_shader = load(SHADER_PATH) as Shader
+		if _shader != null:
+			_junction_material = _new_asphalt_shader()
+		else:
+			var flat := StandardMaterial3D.new()
+			flat.albedo_color = Color(0.105, 0.110, 0.118)
+			flat.roughness = 0.93
+			_junction_material = flat
+	return _junction_material
+
+
+## Windowed smoke layout: a 90° corner and a 135° fork plus a path ribbon, because
+## the interaction controller (P2.1) does not exist yet. Only with --demo-roads.
+func _maybe_build_demo() -> void:
+	if not OS.get_cmdline_user_args().has(DEMO_FLAG):
+		return
+	var street: RoadProfile = null
+	if library != null:
+		street = library.get_profile(&"street")
+	if street == null:
+		return
+	var west := network.add_node(Vector3(-60, 0, 0))
+	var corner := network.add_node(Vector3(0, 0, 0))
+	var north := network.add_node(Vector3(0, 0, 60))
+	var fork := network.add_node(Vector3(45, 0, -45))
+	network.add_segment(west.id, corner.id, street)
+	network.add_segment(corner.id, north.id, street)
+	network.add_segment(corner.id, fork.id, street)
+	var path := library.get_profile(&"walkway")
+	if path != null:
+		# Parallel to the west arm, clear of its sidewalk: the demo must not draw one road through
+		# another without a junction.
+		var path_start := network.add_node(Vector3(-55, 0, 14))
+		var path_end := network.add_node(Vector3(-15, 0, 14))
+		network.add_segment(path_start.id, path_end.id, path)
+	_report_sliver_refusal(street)
+	print("[roads demo] %d segments, %d nodes, %d meshes" % [
+		network.get_segment_count(), network.get_node_count(), meshes.get_child_count()
+	])
+
+
+## The 30° case from the prompt pack, printed so the windowed log carries proof: this is the
+## same `plan_placement()` the tool calls, and it must refuse a 30° join at the corner.
+func _report_sliver_refusal(profile: RoadProfile) -> void:
+	var angle := deg_to_rad(60.0)  # 30° off the northbound arm, i.e. a sliver
+	var end := Vector3(cos(angle) * 30.0, 0.0, sin(angle) * 30.0)
+	# Snap like the tool does: the planner takes node ids, it does not hover-test positions.
+	var snapped := network.find_node_within(Vector2.ZERO, RoadNetwork.SNAP_RADIUS_M)
+	var start_id: StringName = snapped.id if snapped != null else &""
+	var plan := network.plan_placement(start_id, Vector3.ZERO, end, profile)
+	print("[roads demo] 30 deg sliver: ok=%s reason=%s" % [plan.get("ok"), plan.get("reason")])
+
+

@@ -71,8 +71,9 @@ For each sample `i`:
 
 Rules:
 
-- **Winding**: build `0,1,2, 2,3,1`, then assert `(b-a).cross(c-a).y > 0` on the first quad of each
-  surface; flip if not. Do this once per mesh, not per vertex.
+- **Winding**: build `0,1,2, 2,3,1`, then assert `Geom2D.faces_up(a, b, c)` on the first quad of each
+  top surface; flip if not. Godot's front face is clockwise as seen by the viewer, so the right-hand
+  `(b-a).cross(c-a).y` is **negative** for a face visible from above (skill 04 §2). Do this once per mesh, not per vertex.
 - **UVs**: `u = (o - min_o) / total_width`, `v = accumulated_length / tile_length` (tile 8 m).
   Continuous `v` across segment joins is what stops the tiling seam in the mock's road texture.
 - **Normals**: flat up on lanes, ±90° on curb faces. Generate with `SurfaceTool.generate_normals()`
@@ -202,7 +203,7 @@ crosswalks, signals and stop signs are 0.2 (docs/04 C18).
    `tangent ≈ (0,0,1)`. This single assertion prevents every mirrored mesh in the lane.
 3. Tangent orthogonality: `tangent.dot(UP) ≈ 0` on flat segments.
 4. Cross-section total width equals the sum of its parts for 6 profile permutations.
-5. Winding: the first quad's normal is `+Y` for every generated mesh.
+5. Winding: the first quad of every generated top surface passes `Geom2D.faces_up()`.
 6. The full acute-angle matrix in §5.
 7. Junction union on a 3-way 90° meet produces 1 polygon with area ≥ `w²`; on a 5-way meet it does
    not return an empty triangulation.

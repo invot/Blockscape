@@ -11,7 +11,9 @@ var _fill: ColorRect = null
 var _material: ShaderMaterial = null
 var _blur_texture: Texture2D = null
 var _chain: Node = null
-var _corner_radius := Tokens.R_LG
+## Per-corner radii: x = top-left, y = top-right, z = bottom-right, w = bottom-left.
+## A panel docked to a screen edge squares the corners that touch the edge.
+var _corner_radii := Vector4i(Tokens.R_LG, Tokens.R_LG, Tokens.R_LG, Tokens.R_LG)
 
 
 func _ready() -> void:
@@ -31,7 +33,7 @@ func _notification(what: int) -> void:
 func _build_panel() -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(1, 1, 1, 0)
-	box.set_corner_radius_all(_corner_radius)
+	_apply_box_radii(box)
 	box.shadow_color = Tokens.SHADOW_FLOAT_A
 	box.shadow_size = SHADOW_SIZE
 	box.shadow_offset = Vector2(0, 8)
@@ -46,7 +48,7 @@ func _build_fill() -> void:
 	_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_material = ShaderMaterial.new()
 	_material.shader = GLASS_SHADER
-	_material.set_shader_parameter("corner_radius", float(_corner_radius))
+	_material.set_shader_parameter("corner_radii", _effective_radii())
 	_material.set_shader_parameter("blur_amount", 0.0)
 	_material.set_shader_parameter("sheen_height", float(Tokens.SHEEN_HEIGHT))
 	_material.set_shader_parameter("sheen_inset", Tokens.SHEEN_INSET)
@@ -60,23 +62,46 @@ func _apply_size() -> void:
 	if _material == null:
 		return
 	_material.set_shader_parameter("rect_size", size)
-	_material.set_shader_parameter("corner_radius", _effective_radius())
+	_material.set_shader_parameter("corner_radii", _effective_radii())
 
 
-## A pill radius is 999 in the tokens; the shader needs a real radius, so clamp
-## to half the short side the way StyleBoxFlat clamps its own corners.
-func _effective_radius() -> float:
-	return minf(float(_corner_radius), minf(size.x, size.y) * 0.5)
+## A pill radius is 999 in the tokens; the shader needs real radii, so clamp each
+## corner to half the short side the way StyleBoxFlat clamps its own corners.
+func _effective_radii() -> Vector4:
+	var limit := minf(size.x, size.y) * 0.5
+	return Vector4(
+		minf(float(_corner_radii.x), limit),
+		minf(float(_corner_radii.y), limit),
+		minf(float(_corner_radii.z), limit),
+		minf(float(_corner_radii.w), limit)
+	)
+
+
+func _apply_box_radii(box: StyleBoxFlat) -> void:
+	box.corner_radius_top_left = _corner_radii.x
+	box.corner_radius_top_right = _corner_radii.y
+	box.corner_radius_bottom_right = _corner_radii.z
+	box.corner_radius_bottom_left = _corner_radii.w
 
 
 ## Shape this panel independently of the default R_LG (pills, cards, toasts).
 func set_corner_radius(radius: int) -> void:
-	_corner_radius = radius
+	set_corner_radii(radius, radius, radius, radius)
+
+
+## Round only some corners. A panel docked into a screen corner squares the two or
+## three corners that touch the edges and keeps the inward one round.
+func set_corner_radii(top_left: int, top_right: int, bottom_right: int, bottom_left: int) -> void:
+	_corner_radii = Vector4i(top_left, top_right, bottom_right, bottom_left)
 	var box := get_theme_stylebox("panel") as StyleBoxFlat
 	if box != null:
-		box.set_corner_radius_all(radius)
+		_apply_box_radii(box)
 	if _material != null:
-		_material.set_shader_parameter("corner_radius", _effective_radius())
+		_material.set_shader_parameter("corner_radii", _effective_radii())
+
+
+func get_corner_radii() -> Vector4i:
+	return _corner_radii
 
 
 

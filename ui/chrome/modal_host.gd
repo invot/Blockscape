@@ -1,10 +1,16 @@
 class_name ModalHost
 extends Control
-## One modal at a time. Opening a modal sets GameState.play_state = MODAL (the
-## camera and tools stand down) and records the previous state; closing restores it.
-## Shade click and Escape both close. P0.4 ships stub content only.
+## One modal at a time (skill 07 §3, P1.5 item 5). Opening sets
+## GameState.play_state = MODAL (camera and tools stand down) and records the previous
+## state; closing restores it. Shade click and Escape both close.
+##
+## Two content shapes share the slot:
+##   open()        a title, text lines and action buttons (district overview)
+##   open_config() the one ConfigSheet, rendered from a schema
+## No feature owns a modal of its own.
 
 signal action_selected(action_id: StringName)
+signal config_applied(config_id: StringName, values: Dictionary)
 
 const WIDTH := Tokens.MODAL_WIDTH
 
@@ -16,6 +22,8 @@ var _actions: HBoxContainer = null
 var _modal_id: StringName = &""
 var _open := false
 var _previous_play_state := GameState.PlayState.PLAYING
+var _config_sheet: ConfigSheet = null
+var _config_id: StringName = &""
 
 
 func _ready() -> void:
@@ -37,13 +45,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Returns false when a modal is already open: there is exactly one host and one slot.
-func open(
-	modal_id: StringName, title: String, body: Array, actions: Array
-) -> bool:
+func open(modal_id: StringName, title: String, body: Array, actions: Array) -> bool:
 	if _open:
 		return false
+	_build()
 	_open = true
 	_modal_id = modal_id
+	_config_sheet = null
+	_config_id = &""
 	_previous_play_state = GameState.play_state
 	if _previous_play_state == GameState.PlayState.MODAL:
 		_previous_play_state = GameState.PlayState.PLAYING
@@ -75,6 +84,26 @@ func open(
 	_shade.visible = true
 	_panel.visible = true
 	_center()
+	return true
+
+
+## The one config modal (P1.5 item 5). Every tool, inspector action and policy card
+## routes here with a schema; a second modal cannot open behind it.
+func open_config(
+	config_id: StringName, title: String, schema: Dictionary, actions: Array = []
+) -> bool:
+	var resolved_actions := actions
+	if resolved_actions.is_empty():
+		resolved_actions = [{"id": &"done", "label": "Done", "primary": true}]
+	if not open(&"config_sheet", title, [], resolved_actions):
+		return false
+	_config_id = config_id
+	_config_sheet = ConfigSheet.new()
+	_config_sheet.name = "ConfigSheet"
+	_config_sheet.setup(schema)
+	_body.add_child(_config_sheet)
+	_center()
+	_center.call_deferred()
 	return true
 
 
@@ -116,6 +145,23 @@ func get_action_buttons() -> Array:
 
 func get_panel() -> GlassPanel:
 	return _panel
+
+
+func get_config_sheet() -> ConfigSheet:
+	if _config_sheet != null and not is_instance_valid(_config_sheet):
+		_config_sheet = null
+	return _config_sheet
+
+
+func get_config_id() -> StringName:
+	return _config_id
+
+
+func get_config_values() -> Dictionary:
+	var sheet := get_config_sheet()
+	if sheet == null:
+		return {}
+	return sheet.get_values()
 
 
 func _build() -> void:
@@ -201,11 +247,15 @@ func _center() -> void:
 	if _panel == null or size.x <= 0.0:
 		return
 	var width := minf(float(WIDTH), size.x - 40.0)
-	_panel.size = Vector2(width, _panel.get_combined_minimum_size().y)
+	var height := minf(_panel.get_combined_minimum_size().y, maxf(size.y - 40.0, 1.0))
+	_panel.size = Vector2(width, maxf(height, 1.0))
 	_panel.position = ((size - _panel.size) * 0.5).floor()
 
 
 func _on_action_pressed(action_id: StringName) -> void:
+	var sheet := get_config_sheet()
+	if sheet != null:
+		config_applied.emit(_config_id, sheet.get_values())
 	action_selected.emit(action_id)
 
 

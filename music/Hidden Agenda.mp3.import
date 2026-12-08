@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://plqsk4aybn43"
+path="res://.godot/imported/Hidden Agenda.mp3-46af756bf688de6b2901eb7a797e1162.mp3str"
+
+[deps]
+
+source_file="res://music/Hidden Agenda.mp3"
+dest_files=["res://.godot/imported/Hidden Agenda.mp3-46af756bf688de6b2901eb7a797e1162.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

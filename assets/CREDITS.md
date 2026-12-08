@@ -9,7 +9,8 @@ ripped assets. When a pack contains mixed licences, credit the pack and name the
 |---|---|---|---|---|---|
 | Fredoka (variable) | `assets/fonts/Fredoka-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/fredoka | OFL-1.1 | 2026-12-08 | none |
 | Inter (variable) | `assets/fonts/Inter-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/inter | OFL-1.1 | 2026-12-08 | none |
-| Tabler Icons | `assets/icons/tabler/` | https://github.com/tabler/tabler-icons | MIT | 2026-12-08 | 68 `ti-*` paths extracted from the design mock |
+| Tabler Icons 3.56.0 | `assets/icons/tabler/` | https://tabler.io/icons (npm `@tabler/icons@3.56.0`, fetched by `scripts/fetch_tabler_icons.sh`) | MIT | 2026-12-08 | 68 official SVGs; `currentColor` → `#000000` and 24 → 48 px import size, paths untouched |
+| Road surface textures (asphalt, sidewalk slabs, brick path) | `assets/generated/roads/` | Generated locally (ComfyUI, `flux-2-klein-base-4b`); prompts and seeds in `assets/generated/roads/source/PROMPTS.md` | CC0-1.0 (project-generated) | 2026-12-08 | flattened, made tileable, slab joints / brick layout / normal maps drawn by `scripts/bake_road_textures.gd` |
 
 Columns:
 
@@ -19,6 +20,18 @@ Columns:
 - **Licence** — `CC0-1.0`, `MIT`, `OFL-1.1`.
 - **Date** — when it entered the project.
 - **Modified** — anything done to it (re-export, atlas, retopo). `none` is a valid value.
+
+---
+
+## Music (`res://music/`, outside `assets/`)
+
+| Asset / pack | Path | Source | Licence | Date | Modified |
+|---|---|---|---|---|---|
+| Kevin MacLeod — 28 tracks (Americana … Wholesome) | `music/` | https://incompetech.com/music/royalty-free/ | CC-BY-4.0 | 2026-12-08 | none; sorted into Calm/Steady/Upbeat in `ui/settings/music_library.gd` |
+
+**CC BY 4.0 is not on the allowed list above.** It is permissive but requires attribution, so the
+credit line in `MusicLibrary.ATTRIBUTION` is shown at the foot of every Settings > music tab and
+must also appear in the shipped credits screen (P5.3). Keep it if the music stays.
 
 ---
 

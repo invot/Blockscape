@@ -1,0 +1,110 @@
+class_name BuildingRoot
+extends Node3D
+## Lane B's optional root, installed by Main when the scene exists. It owns the
+## registry (ServiceLocator &"buildings" + save provider), the display root, and
+## the studio's lazy handoff into PlaceBuildingTool.
+##
+## The studio is created on first open, so the default scene has no second
+## Camera3D and no extra viewport until a player asks for the builder.
+
+const STUDIO_SCENE := "res://systems/building_editor/BuildingStudio.tscn"
+const STUDIO_LAYER := 30
+
+var registry: BuildingRegistry = null
+var place_tool: PlaceBuildingTool = null
+
+var _display: Node3D = null
+var _studio_layer: CanvasLayer = null
+var _studio: Control = null
+
+
+func _ready() -> void:
+	_display = _resolve_display()
+	registry = BuildingRegistry.new()
+	registry.name = "BuildingRegistry"
+	add_child(registry)
+	registry.setup(_display)
+	# The Build sheet's Studio tile and the inspector's "Edit Shell in Builder"
+	# action share edit_shell; a null target opens a new shell.
+	EventBus.action_requested.connect(_on_action_requested)
+
+
+func _exit_tree() -> void:
+	if EventBus.action_requested.is_connected(_on_action_requested):
+		EventBus.action_requested.disconnect(_on_action_requested)
+
+
+func _on_action_requested(action_id: StringName, target: Object) -> void:
+	if action_id != &"edit_shell":
+		return
+	var instance := target as BuildingInstance
+	open_studio(instance.blueprint if instance != null else null)
+
+
+## Open (or re-show) the isolated builder viewport. Safe to call before any
+## building exists; the studio edits its own copy of the shell.
+func open_studio(blueprint: BuildingBlueprint = null) -> Control:
+	if _studio != null and is_instance_valid(_studio):
+		_studio.call("open", blueprint)
+		return _studio
+	if not ResourceLoader.exists(STUDIO_SCENE):
+		push_warning("BuildingRoot: %s is missing; the studio cannot open." % STUDIO_SCENE)
+		return null
+	var packed := load(STUDIO_SCENE) as PackedScene
+	if packed == null:
+		push_warning("BuildingRoot: %s is not a PackedScene." % STUDIO_SCENE)
+		return null
+	_studio = packed.instantiate() as Control
+	if _studio == null:
+		push_warning("BuildingRoot: studio scene did not instantiate a Control.")
+		return null
+	if _studio.has_signal("place_requested"):
+		_studio.connect("place_requested", Callable(self, "_on_place_requested"))
+
+	var host := _studio_host()
+	_studio_layer = CanvasLayer.new()
+	_studio_layer.name = "BuildingStudioLayer"
+	_studio_layer.layer = STUDIO_LAYER
+	host.add_child(_studio_layer)
+	_studio_layer.add_child(_studio)
+	_studio.call("open", blueprint)
+	return _studio
+
+
+func make_place_tool(blueprint: BuildingBlueprint = null) -> PlaceBuildingTool:
+	if place_tool != null and is_instance_valid(place_tool):
+		place_tool.free()
+	place_tool = PlaceBuildingTool.new(blueprint, registry, _display if _display != null else self)
+	place_tool.name = "PlaceBuildingTool"
+	add_child(place_tool)
+	return place_tool
+
+
+func activate_place_tool(blueprint: BuildingBlueprint = null) -> bool:
+	var tool := make_place_tool(blueprint)
+	return ToolService.activate_tool(tool)
+
+
+func _on_place_requested(blueprint: BuildingBlueprint) -> void:
+	activate_place_tool(blueprint)
+
+
+func _resolve_display() -> Node3D:
+	var refs := WorldRefs.current
+	if refs != null:
+		var root := refs.get_layer_root(&"BuildingRoot")
+		if root != null:
+			return root
+	return self
+
+
+## The studio must live in the main viewport, above the world SubViewport and the
+## district HUD, never inside the 3D world.
+func _studio_host() -> Node:
+	var tree := get_tree()
+	if tree == null:
+		return self
+	var main := tree.current_scene
+	if main == null:
+		main = tree.root
+	return main

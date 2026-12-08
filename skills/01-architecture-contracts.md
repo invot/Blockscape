@@ -408,13 +408,16 @@ When a lane needs a change to a frozen signature:
 2. append an entry to `docs/CONTRACT-REQUESTS.md`:
 
 ```markdown
-### CR-007 — RoadService needs `get_segment_count()`
+### CR-000 — RoadService needs `get_segment_count()`
 - Requested by: lane R (P1.2)
 - Why: minimap wants a cheap count without materialising the array each frame
 - Proposed signature: `func get_segment_count() -> int`
 - Fallback used meanwhile: `get_segments().size()` cached on `road_network_changed`
 - Blocks: nothing
 ```
+
+`CR-000` is the format example, not a request: take the next free id from
+`docs/CONTRACT-REQUESTS.md`, and never reuse one.
 
 The integrator resolves all open CRs at the end of the wave, in one serial commit, then bumps the
 contract version at the top of this file.

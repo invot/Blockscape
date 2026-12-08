@@ -1,0 +1,581 @@
+class_name ParcelTool
+extends ToolBase
+## Lot authoring: Marquee / Polygon / Frontage / Erase (skills/04 §3).
+##
+## One completed shape = one command. The tool never charges money itself: the
+## command does, inside execute(), so undo refunds exactly (contract §4).
+## Frontage queries RoadService through the facade and degrades to a single toast
+## when there is no road lane yet — the Wave 1 zero-road case.
+
+signal preview_changed(polygon: PackedVector2Array, valid: bool)
+signal hovered_changed(parcel_id: StringName)
+## A click that never dragged: the lot under it, or an empty id for bare ground (which
+## asks the caller to clear). ParcelRoot turns it into the real selection
+## (SelectionService), so the tool never talks to selection itself.
+signal selection_requested(parcel_id: StringName)
+
+enum Mode { MARQUEE, POLYGON, FRONTAGE, ERASE }
+
+const MODE_OPTIONS := ["Marquee", "Polygon", "Frontage", "Erase"]
+## One authority each: the lot floor and the vertex tolerance live in their owners.
+const MIN_LOT_AREA := ZoneGeom.MIN_LOT_AREA
+const MIN_VERTEX_SPACING := ZoneParcel.MIN_VERTEX_SPACING
+const REUSE_VERTEX_DISTANCE := 0.4
+## Pointer travel at or below this many screen pixels is a click, not a drag.
+const CLICK_DRAG_PIXELS := 4.0
+const ROAD_QUERY_RADIUS := 80.0
+## The edge query filters by the curb segment's own bounds, so a lot sitting in the
+## middle of the asphalt is further from the curb than its own half-size. Reach
+## across the widest street (the default profile is ~15.8 m, i.e. ~8 m a side).
+const ROAD_QUERY_MARGIN := 30.0
+const MIN_RECT_SIDE := 0.5
+
+var manager: ParcelManager = null
+## Injected by tests; defaults to the RoadService autoload.
+var road_service: Object = null
+
+var mode: Mode = Mode.MARQUEE
+var zone: int = ZoneParcel.Zone.RESIDENTIAL
+var density: int = 0
+var depth: float = 20.0
+var setback: float = 3.0
+var max_width: float = 40.0
+
+var _dragging: bool = false
+var _anchor: Vector2 = Vector2.ZERO
+var _press_screen: Vector2 = Vector2.ZERO
+var _cursor: Vector2 = Vector2.ZERO
+var _has_cursor: bool = false
+var _vertices: PackedVector2Array = PackedVector2Array()
+var _frontage: PackedVector2Array = PackedVector2Array()
+var _hovered_id: StringName = &""
+
+
+func _init() -> void:
+	tool_id = &"parcel"
+	display_name = "Lots"
+	icon_name = &"ti-square"
+
+
+# --- ToolBase ---------------------------------------------------------------
+
+func get_option_specs() -> Array[ToolOption]:
+	var specs: Array[ToolOption] = []
+	specs.append(_option(&"mode", "Mode", ToolOption.Kind.SELECT, int(mode), 0.0, 0.0, 0.0, PackedStringArray(MODE_OPTIONS), ""))
+	specs.append(_option(&"zone", "Zone", ToolOption.Kind.SELECT, zone, 0.0, 0.0, 0.0, PackedStringArray(ZoneParcel.ZONE_NAMES), ""))
+	specs.append(_option(&"density", "Density", ToolOption.Kind.STEPPER, density, 0.0, 2.0, 1.0, PackedStringArray(), ""))
+	specs.append(_option(&"depth", "Depth", ToolOption.Kind.SLIDER, depth, 5.0, 60.0, 1.0, PackedStringArray(), "m"))
+	specs.append(_option(&"setback", "Setback", ToolOption.Kind.SLIDER, setback, 0.0, 12.0, 0.5, PackedStringArray(), "m"))
+	specs.append(_option(&"max_width", "Max width", ToolOption.Kind.SLIDER, max_width, 5.0, 120.0, 1.0, PackedStringArray(), "m"))
+	return specs
+
+
+func set_option(id: StringName, value: Variant) -> void:
+	match id:
+		&"mode":
+			var next := _option_index(value, MODE_OPTIONS, int(mode))
+			if next != int(mode):
+				_clear_draft()
+				mode = next as Mode
+				_emit_preview()
+		&"zone":
+			zone = clampi(_option_index(value, ZoneParcel.ZONE_NAMES, zone), 0, ZoneParcel.Zone.size() - 1)
+		&"density":
+			density = clampi(int(value), 0, 2)
+		&"depth":
+			depth = clampf(float(value), 5.0, 60.0)
+		&"setback":
+			setback = clampf(float(value), 0.0, 12.0)
+		&"max_width":
+			max_width = clampf(float(value), 5.0, 120.0)
+	if mode == Mode.FRONTAGE:
+		_refresh_draft()
+
+
+func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
+	if event is InputEventMouseMotion:
+		_read_hit(ground_hit)
+		if _dragging or mode == Mode.POLYGON or mode == Mode.FRONTAGE:
+			_refresh_draft()
+			return _dragging or not _vertices.is_empty()
+		_emit_hover()
+		return false
+
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index != MOUSE_BUTTON_LEFT:
+			return false
+		if button.pressed:
+			return _on_press(button, ground_hit)
+		return _on_release(ground_hit, button.position)
+
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo:
+			if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
+				return commit()
+			if key.keycode == KEY_BACKSPACE:
+				return remove_last_vertex()
+		return false
+
+	return false
+
+
+## Same numbers the command will charge: one fee function, two consumers.
+func get_cost_preview() -> Dictionary:
+	var shape := get_preview_polygon()
+	if mode == Mode.ERASE:
+		var affected := _parcels_in(shape)
+		var refund := 0
+		var erase_area := 0.0
+		for parcel in affected:
+			erase_area += parcel.get_area()
+			refund += ZoneCommand.quote_fee_cents(int(parcel.zone), parcel.get_area())
+		return {
+			"items": [
+				{"label": "Erase %d lot(s) · %.0f m²" % [affected.size(), erase_area], "cents": refund},
+			],
+			"total_cents": refund,
+			"affordable": true,
+		}
+	var area := ZoneGeom.area(shape)
+	var fee := ZoneCommand.quote_fee_cents(zone, area)
+	return {
+		"items": [
+			{"label": "Zone %s · %.0f m²" % [ZoneParcel.zone_name(zone), area], "cents": -fee},
+		],
+		"total_cents": -fee,
+		"affordable": EconomyManager.can_afford(fee),
+	}
+
+
+func commit() -> bool:
+	match mode:
+		Mode.MARQUEE, Mode.ERASE:
+			var raw := _rect_from(_anchor, _cursor)
+			if raw.is_empty():
+				return false
+			var ok := _erase_in_polygon(raw) if mode == Mode.ERASE else _create_lot(raw)
+			_clear_draft()
+			return ok
+		Mode.POLYGON:
+			if _vertices.size() < 3:
+				EventBus.toast.emit(1, "A lot needs at least three corners.")
+				return false
+			var created := _create_lot(_vertices)
+			if created:
+				_clear_draft()
+			return created
+		Mode.FRONTAGE:
+			if not _has_cursor:
+				return false
+			return _create_frontage(_cursor)
+	return false
+
+
+func cancel() -> void:
+	_clear_draft()
+
+
+## ToolService calls this when another tool takes over. A draft and its outline must
+## not survive the switch, and the hover must not linger on the next tool's canvas.
+func deactivate() -> void:
+	_clear_draft()
+	_has_cursor = false
+	_emit_hover()
+
+
+## True while a stroke or a polygon draft is live: Ctrl+Z is ignored (skills/11 §8).
+## A frontage hover is only a preview, not a stroke.
+func is_armed() -> bool:
+	return _dragging or not _vertices.is_empty()
+
+
+# --- preview ----------------------------------------------------------------
+
+func get_preview_polygon() -> PackedVector2Array:
+	match mode:
+		Mode.MARQUEE, Mode.ERASE:
+			if not _dragging:
+				return PackedVector2Array()
+			return _rect_from(_anchor, _cursor)
+		Mode.POLYGON:
+			if _vertices.size() < 2:
+				return _vertices.duplicate()
+			var outline := _vertices.duplicate()
+			if _has_cursor and outline[outline.size() - 1].distance_to(_cursor) > MIN_VERTEX_SPACING:
+				outline.append(_cursor)
+			return outline
+		Mode.FRONTAGE:
+			return _frontage.duplicate()
+	return PackedVector2Array()
+
+
+func is_preview_valid() -> bool:
+	var shape := get_preview_polygon()
+	if mode == Mode.ERASE:
+		if shape.size() < 3:
+			return false
+		return not _parcels_in(shape).is_empty()
+	if shape.size() < 3:
+		return false
+	if not ZoneGeom.is_valid_lot(shape, MIN_LOT_AREA):
+		return false
+	if not GridManager.is_in_bounds(ZoneGeom.centroid(shape)):
+		return false
+	# The tint must tell the truth: a marquee that only covers existing lots or
+	# asphalt has no free piece and is invalid before release, not after.
+	var piece: PackedVector2Array = _free_lot(shape).get("piece", PackedVector2Array())
+	return ZoneGeom.is_valid_lot(piece, MIN_LOT_AREA)
+
+
+func remove_last_vertex() -> bool:
+	if mode != Mode.POLYGON or _vertices.is_empty():
+		return false
+	_vertices.remove_at(_vertices.size() - 1)
+	_emit_preview()
+	return true
+
+
+# --- pointer internals ------------------------------------------------------
+
+func _on_press(event: InputEventMouseButton, ground_hit: Dictionary) -> bool:
+	if not _read_hit(ground_hit):
+		return false
+
+	match mode:
+		Mode.MARQUEE, Mode.ERASE:
+			_dragging = true
+			_anchor = _cursor
+			_press_screen = event.position
+			_emit_preview()
+			return true
+		Mode.POLYGON:
+			if event.double_click and _vertices.size() >= 3:
+				return commit()
+			if not _vertices.is_empty() and _vertices[0].distance_to(_cursor) <= REUSE_VERTEX_DISTANCE:
+				if _vertices.size() >= 3:
+					return commit()
+				return true
+			if not _vertices.is_empty() and _vertices[_vertices.size() - 1].distance_to(_cursor) <= MIN_VERTEX_SPACING:
+				return true
+			_vertices.append(_cursor)
+			_emit_preview()
+			return true
+		Mode.FRONTAGE:
+			return _create_frontage(_cursor)
+	return false
+
+
+func _on_release(ground_hit: Dictionary, screen_position: Vector2) -> bool:
+	if not _dragging:
+		return false
+	# The release carries the stroke's final ground point; without this a pointer-up
+	# that lands before the next motion closes the marquee at a stale corner.
+	_read_hit(ground_hit)
+	# A click, not a drag: the pointer slipped a few pixels, or the marquee could never
+	# become a lot (empty, or under the 20 m² floor). The pixel test keeps a click a
+	# click at any zoom and at the 5 m grid, where a one-pixel slip across a cell line
+	# snaps into a 25 m² rectangle; the floor test keeps a tiny drag on a lot a select.
+	# Marquee only, and erase never selects: a click there must not change meaning.
+	if mode == Mode.MARQUEE:
+		var marquee := _rect_from(_anchor, _cursor)
+		var slipped := _press_screen.distance_to(screen_position) <= CLICK_DRAG_PIXELS
+		if slipped or marquee.is_empty() or ZoneGeom.area(marquee) < MIN_LOT_AREA:
+			var parcel := _parcel_at(_anchor)
+			if parcel != null:
+				_clear_draft()
+				selection_requested.emit(parcel.id)
+				return true
+			if slipped or marquee.is_empty():
+				# A click on bare ground asks for nothing, so a lot picked earlier is
+				# dismissible. A tiny *drag* still falls through: it is an authoring
+				# attempt and commit() explains why it was refused.
+				_clear_draft()
+				selection_requested.emit(&"")
+				return true
+	return commit()
+
+
+func _read_hit(ground_hit: Dictionary) -> bool:
+	if ground_hit.is_empty() or not bool(ground_hit.get("hit", false)):
+		return false
+	var position: Variant = ground_hit.get("position")
+	if not (position is Vector3):
+		return false
+	var point: Vector3 = position
+	var plan := Vector2(point.x, point.z)
+	_cursor = GridManager.clamp_to_bounds(GridManager.snap_position(plan))
+	_has_cursor = true
+	return true
+
+
+func _refresh_draft() -> void:
+	if mode == Mode.FRONTAGE and _has_cursor:
+		_frontage = _build_frontage(_cursor)
+	elif mode != Mode.FRONTAGE:
+		_frontage = PackedVector2Array()
+	_emit_preview()
+	_emit_hover()
+
+
+func _emit_preview() -> void:
+	preview_changed.emit(get_preview_polygon(), is_preview_valid())
+
+
+func _emit_hover() -> void:
+	var next: StringName = &""
+	if _has_cursor:
+		var registry := _manager()
+		if registry != null:
+			var parcel := registry.parcel_at(_cursor)
+			if parcel != null:
+				next = parcel.id
+	if next == _hovered_id:
+		return
+	_hovered_id = next
+	hovered_changed.emit(_hovered_id)
+
+
+func _clear_draft() -> void:
+	_dragging = false
+	_anchor = Vector2.ZERO
+	_vertices = PackedVector2Array()
+	_frontage = PackedVector2Array()
+	_emit_preview()
+
+
+# --- commands ---------------------------------------------------------------
+
+## The clip chain the live tint and the commit share, so they cannot disagree.
+## Returns {"clipped": bool, "piece": PackedVector2Array}.
+func _free_lot(raw: PackedVector2Array) -> Dictionary:
+	var cleaned := ZoneGeom.sanitize(raw, GridManager.grid_snap_increment)
+	var clipped := ZoneGeom.clip_to_rect(cleaned, GridManager.get_bounds())
+	if clipped.is_empty():
+		return {"clipped": false, "piece": PackedVector2Array()}
+	var pieces: Array[PackedVector2Array] = [clipped]
+	pieces = ZoneGeom.subtract(pieces, _nearby_polygons(clipped))
+	pieces = ZoneGeom.subtract(pieces, _road_bands(clipped))
+	return {"clipped": true, "piece": ZoneGeom.largest(pieces)}
+
+
+func _create_lot(raw: PackedVector2Array) -> bool:
+	var registry := _manager()
+	if registry == null:
+		EventBus.toast.emit(2, "Parcel registry is not ready.")
+		return false
+
+	var free := _free_lot(raw)
+	var best: PackedVector2Array = free.get("piece", PackedVector2Array())
+	if best.size() < 3:
+		if bool(free.get("clipped", false)):
+			EventBus.toast.emit(1, "No free land there.")
+		else:
+			EventBus.toast.emit(1, "Lot too small.")
+		return false
+	if not ZoneGeom.is_valid_lot(best, MIN_LOT_AREA):
+		EventBus.toast.emit(1, "Lot too small.")
+		return false
+
+	var parcel := ZoneParcel.new()
+	parcel.id = Ids.next(&"parcel")
+	parcel.zone = zone as ZoneParcel.Zone
+	parcel.density = density
+	if not parcel.assign_polygon(best, GridManager.grid_snap_increment):
+		EventBus.toast.emit(1, "Lot too small.")
+		return false
+	return CommandStack.commit(ZoneCommand.create(registry, parcel))
+
+
+func _erase_in_polygon(shape: PackedVector2Array) -> bool:
+	var registry := _manager()
+	if registry == null:
+		return false
+	var affected := _parcels_in(shape)
+	if affected.is_empty():
+		EventBus.toast.emit(0, "No lots there.")
+		return false
+	return CommandStack.commit(ZoneCommand.erase(registry, affected))
+
+
+func _create_frontage(cursor: Vector2) -> bool:
+	var shape := _build_frontage(cursor)
+	if shape.is_empty():
+		# Nothing to front: drop the old outline instead of showing a lot that is
+		# no longer under the cursor.
+		_frontage = PackedVector2Array()
+		_emit_preview()
+		EventBus.toast.emit(0, "No road edge here.")
+		return false
+	var created := _create_lot(shape)
+	if created:
+		_clear_draft()
+	return created
+
+
+func _build_frontage(cursor: Vector2) -> PackedVector2Array:
+	var service := _road_service()
+	if service == null or not service.has_method("query_edges_in_rect"):
+		return PackedVector2Array()
+	var radius := Vector2(ROAD_QUERY_RADIUS, ROAD_QUERY_RADIUS)
+	var edges: Array = service.call("query_edges_in_rect", Rect2(cursor - radius, radius * 2.0))
+	if edges.is_empty():
+		return PackedVector2Array()
+
+	var best: Dictionary = {}
+	var best_distance := INF
+	for raw in edges:
+		if not (raw is Dictionary):
+			continue
+		var edge: Dictionary = raw
+		var a: Variant = edge.get("a")
+		var b: Variant = edge.get("b")
+		if not (a is Vector2) or not (b is Vector2):
+			continue
+		var point_a: Vector2 = a
+		var point_b: Vector2 = b
+		if point_a.distance_to(point_b) < 0.05:
+			continue
+		var closest := Geometry2D.get_closest_point_to_segment(cursor, point_a, point_b)
+		var distance := cursor.distance_to(closest)
+		if distance < best_distance:
+			best_distance = distance
+			best = edge
+	if best.is_empty() or best_distance > ROAD_QUERY_RADIUS:
+		return PackedVector2Array()
+
+	var edge_a: Vector2 = best.get("a")
+	var edge_b: Vector2 = best.get("b")
+	return ZoneGeom.build_frontage(edge_a, edge_b, depth, _frontage_setback(best), max_width, cursor)
+
+
+## The setback is the road's own sidewalk width when the edge publishes one (CR-010),
+## otherwise the tool's slider: replacement, not addition, so it is never counted twice.
+func _frontage_setback(edge: Dictionary) -> float:
+	var published: Variant = edge.get("sidewalk_width")
+	if published != null:
+		return maxf(float(published), 0.0)
+	# Same fallback chain as _edge_half_width: an edge that carries only the frozen
+	# keys may still own a segment resource that knows its sidewalk width (CR-010).
+	var from_segment := _segment_width(edge, &"get_sidewalk_width")
+	return from_segment if from_segment >= 0.0 else setback
+
+
+# --- world queries ----------------------------------------------------------
+
+func _manager() -> ParcelManager:
+	if manager != null and is_instance_valid(manager):
+		return manager
+	return ServiceLocator.get_service(&"parcels") as ParcelManager
+
+
+func _road_service() -> Object:
+	if road_service != null and is_instance_valid(road_service):
+		return road_service
+	return RoadService
+
+
+func _parcel_at(point: Vector2) -> ZoneParcel:
+	var registry := _manager()
+	if registry == null:
+		return null
+	return registry.parcel_at(point)
+
+
+func _parcels_in(shape: PackedVector2Array) -> Array[ZoneParcel]:
+	var registry := _manager()
+	if registry == null or shape.size() < 3:
+		return []
+	return registry.parcels_intersecting_polygon(shape)
+
+
+func _nearby_polygons(shape: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for parcel in _parcels_in(shape):
+		out.append(parcel.get_polygon())
+	return out
+
+
+## Asphalt must not become a lot. Every edge carries its curb->centreline half-width
+## and the curb's side (CR-010, accepted and published), so the band is cut from the
+## curb line; an edge without a width cuts nothing.
+func _road_bands(shape: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var service := _road_service()
+	if service == null or not service.has_method("query_edges_in_rect"):
+		return out
+	var rect := ZoneGeom.bounds(shape).grow(ROAD_QUERY_MARGIN)
+	var edges: Array = service.call("query_edges_in_rect", rect)
+	for raw in edges:
+		if not (raw is Dictionary):
+			continue
+		var edge: Dictionary = raw
+		var a: Variant = edge.get("a")
+		var b: Variant = edge.get("b")
+		if not (a is Vector2) or not (b is Vector2):
+			continue
+		var width := _edge_half_width(edge)
+		if width <= 0.0:
+			continue
+		var band := ZoneGeom.road_band(a, b, width, int(edge.get("side", 1)))
+		if band.size() >= 3 and ZoneGeom.overlaps(band, shape):
+			out.append(band)
+	return out
+
+
+func _edge_half_width(edge: Dictionary) -> float:
+	var published: Variant = edge.get("half_width")
+	if published != null:
+		return maxf(float(published), 0.0)
+	return maxf(_segment_width(edge, &"get_total_width"), 0.0) * 0.5
+
+
+## A metric the edge's segment resource reports, or -1 when nothing can answer.
+## Both road reads share this one lookup chain so they cannot drift apart.
+func _segment_width(edge: Dictionary, method: StringName) -> float:
+	var service := _road_service()
+	if service == null or not service.has_method("get_segment"):
+		return -1.0
+	var segment_id: Variant = edge.get("segment_id")
+	if segment_id == null:
+		return -1.0
+	var segment: Variant = service.call("get_segment", StringName(segment_id))
+	if segment == null or not (segment is Object):
+		return -1.0
+	var object: Object = segment
+	if not object.has_method(method):
+		return -1.0
+	return maxf(float(object.call(method)), 0.0)
+
+
+# --- helpers ----------------------------------------------------------------
+
+func _rect_from(a: Vector2, b: Vector2) -> PackedVector2Array:
+	var min_point := Vector2(minf(a.x, b.x), minf(a.y, b.y))
+	var max_point := Vector2(maxf(a.x, b.x), maxf(a.y, b.y))
+	if max_point.x - min_point.x < MIN_RECT_SIDE or max_point.y - min_point.y < MIN_RECT_SIDE:
+		return PackedVector2Array()
+	return ZoneGeom.rect_polygon(Rect2(min_point, max_point - min_point))
+
+
+func _option(id: StringName, label: String, kind: ToolOption.Kind, value: Variant, min_value: float, max_value: float, step: float, options: PackedStringArray, unit: String) -> ToolOption:
+	var option := ToolOption.new()
+	option.id = id
+	option.label = label
+	option.kind = kind
+	option.value = value
+	option.min_value = min_value
+	option.max_value = max_value
+	option.step = step
+	option.options = options
+	option.unit = unit
+	option.live_preview = true
+	return option
+
+
+func _option_index(value: Variant, labels: Array, fallback: int) -> int:
+	if value is int or value is float:
+		return int(value)
+	var index := labels.find(String(value))
+	return index if index >= 0 else fallback

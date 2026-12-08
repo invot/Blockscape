@@ -1,0 +1,213 @@
+class_name RoadMeshBuilder
+extends RefCounted
+## Extrudes one RoadSegment into an ArrayMesh with up to three named surfaces:
+## "asphalt" (UV2 for the lane-marking shader), "sidewalk" (tops, curb risers and
+## outer skirts) and "markings" (solid paint). skills/03-roads-geometry.md §3.
+##
+## Every quad is wound against an explicit intended normal (MeshSurface), so the
+## first triangle of every surface faces the way it should by construction, not by a
+## global flip that happens to work for one profile.
+
+const SAMPLE_STEP_M := 0.5
+const TILE_M := 8.0
+const SKIRT_DROP_M := 0.25
+## Roads sit 6 cm above the terrain: the heightmap surface is drawn at exactly the ground
+## height, so asphalt at y = 0 z-fights with it. Main's own boundary fence uses 5 cm for the
+## same reason.
+const SURFACE_LIFT_M := 0.06
+## Shortest stretch left between two junction aprons that is still worth extruding.
+const MIN_TRIMMED_LENGTH_M := 0.25
+
+const SURFACE_ASPHALT := "asphalt"
+const SURFACE_SIDEWALK := "sidewalk"
+const SURFACE_MARKINGS := "markings"
+
+
+## `trim_start` / `trim_end` cut the extrusion back from either end, in metres of arc: a
+## junction slab paves that stretch and its curb ring carries the sidewalk, so the segment's
+## own sidewalks and paint must stop where the apron begins. UV2.y stays the true arc distance
+## (uv_origin_m + d), so a trimmed segment's texture and dashes do not shift.
+static func build(segment: RoadSegment, trim_start: float = 0.0, trim_end: float = 0.0) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	if segment == null or segment.profile == null:
+		return mesh
+	var profile := segment.profile
+	var total := profile.get_total_width()
+	if total < RoadProfile.MIN_TOTAL_WIDTH:
+		return mesh
+	var full_length := segment.get_length()
+	if full_length <= 0.01:
+		return mesh
+	var start := maxf(trim_start, 0.0)
+	var length := full_length - start - maxf(trim_end, 0.0)
+	if length <= MIN_TRIMMED_LENGTH_M:
+		# Both aprons cover the whole segment; the junction slabs pave it.
+		return mesh
+	var bands := profile.get_bands()
+	if bands.is_empty():
+		return mesh
+
+	var count := maxi(2, int(ceil(length / SAMPLE_STEP_M)) + 1)
+	var positions := PackedVector3Array()
+	var rights := PackedVector3Array()
+	for i in count:
+		var distance := start + length * float(i) / float(count - 1)
+		positions.append(segment.sample_point(distance))
+		var tangent := segment.sample_tangent(distance)
+		var right := tangent.cross(Vector3.UP)
+		if right.length_squared() <= 0.000001:
+			right = Vector3.RIGHT
+		rights.append(right.normalized())
+
+	var surfaces: Array[MeshSurface] = [MeshSurface.new(), MeshSurface.new(), MeshSurface.new()]
+	for raw_band in bands:
+		var band: Dictionary = raw_band
+		var surface_id := int(band["surface"])
+		if surface_id < 0 or surface_id >= surfaces.size():
+			continue
+		_add_strip(
+			surfaces[surface_id], segment, positions, rights,
+			float(band["a"]), float(band["b"]), float(band["lift"]), total, count, start, length
+		)
+	for raw_band in profile.get_marking_bands():
+		var marking: Dictionary = raw_band
+		_add_strip(
+			surfaces[RoadProfile.Surface.MARKINGS], segment, positions, rights,
+			float(marking["a"]), float(marking["b"]), float(marking["lift"]), total, count, start, length
+		)
+	_add_risers(surfaces, bands, positions, rights, count, start, length, total)
+
+	_add_surface(mesh, surfaces[RoadProfile.Surface.ASPHALT], SURFACE_ASPHALT)
+	_add_surface(mesh, surfaces[RoadProfile.Surface.SIDEWALK], SURFACE_SIDEWALK)
+	_add_surface(mesh, surfaces[RoadProfile.Surface.MARKINGS], SURFACE_MARKINGS)
+	return mesh
+
+
+static func surface_index(mesh: ArrayMesh, surface_name: String) -> int:
+	if mesh == null:
+		return -1
+	for index in mesh.get_surface_count():
+		if mesh.surface_get_name(index) == surface_name:
+			return index
+	return -1
+
+
+static func _add_strip(
+	surface: MeshSurface,
+	segment: RoadSegment,
+	positions: PackedVector3Array,
+	rights: PackedVector3Array,
+	a: float,
+	b: float,
+	lift: float,
+	total: float,
+	count: int,
+	start: float,
+	length: float
+) -> void:
+	if b - a <= 0.001:
+		return
+	var ua := (a + total * 0.5) / total
+	var ub := (b + total * 0.5) / total
+	for i in count - 1:
+		var d0 := start + length * float(i) / float(count - 1)
+		var d1 := start + length * float(i + 1) / float(count - 1)
+		var v0 := (segment.uv_origin_m + d0) / TILE_M
+		var v1 := (segment.uv_origin_m + d1) / TILE_M
+		var w0 := segment.uv_origin_m + d0
+		var w1 := segment.uv_origin_m + d1
+		var p0 := _offset(positions[i], rights[i], a, lift)
+		var p1 := _offset(positions[i], rights[i], b, lift)
+		var p2 := _offset(positions[i + 1], rights[i + 1], b, lift)
+		var p3 := _offset(positions[i + 1], rights[i + 1], a, lift)
+		surface.add_quad(
+			[p0, p1, p2, p3],
+			Vector3.UP,
+			[Vector2(ua, v0), Vector2(ub, v0), Vector2(ub, v1), Vector2(ua, v1)],
+			[Vector2(ua, w0), Vector2(ub, w0), Vector2(ub, w1), Vector2(ua, w1)]
+		)
+
+
+## Vertical faces where two adjacent bands sit at different heights (curbs and
+## median kerbs), plus the outer skirt that hides the gap to the terrain.
+static func _add_risers(
+	surfaces: Array[MeshSurface],
+	bands: Array[Dictionary],
+	positions: PackedVector3Array,
+	rights: PackedVector3Array,
+	count: int,
+	start: float,
+	length: float,
+	total: float
+) -> void:
+	for k in bands.size() - 1:
+		var lower: Dictionary = bands[k]
+		var upper: Dictionary = bands[k + 1]
+		var lift_a := float(lower["lift"])
+		var lift_b := float(upper["lift"])
+		if absf(lift_a - lift_b) <= 0.0001:
+			continue
+		var offset := float(lower["b"])
+		var low := minf(lift_a, lift_b)
+		var high := maxf(lift_a, lift_b)
+		var sign := 1.0 if lift_b < lift_a else -1.0
+		var target := surfaces[RoadProfile.Surface.SIDEWALK]
+		if int(lower["surface"]) != int(RoadProfile.Surface.SIDEWALK) and int(upper["surface"]) != int(RoadProfile.Surface.SIDEWALK):
+			target = surfaces[RoadProfile.Surface.ASPHALT]
+		_add_vertical(target, positions, rights, offset, low, high, sign, count, start, length, total)
+
+	var first: Dictionary = bands[0]
+	var last: Dictionary = bands[bands.size() - 1]
+	_add_vertical(
+		surfaces[int(first["surface"])], positions, rights,
+		float(first["a"]), -SKIRT_DROP_M, float(first["lift"]), -1.0, count, start, length, total
+	)
+	_add_vertical(
+		surfaces[int(last["surface"])], positions, rights,
+		float(last["b"]), -SKIRT_DROP_M, float(last["lift"]), 1.0, count, start, length, total
+	)
+
+
+static func _add_vertical(
+	surface: MeshSurface,
+	positions: PackedVector3Array,
+	rights: PackedVector3Array,
+	offset: float,
+	low: float,
+	high: float,
+	normal_sign: float,
+	count: int,
+	start: float,
+	length: float,
+	total: float
+) -> void:
+	if absf(high - low) <= 0.0001:
+		return
+	var u := (offset + total * 0.5) / total
+	for i in count - 1:
+		var d0 := start + length * float(i) / float(count - 1)
+		var d1 := start + length * float(i + 1) / float(count - 1)
+		var v0 := (d0) / TILE_M
+		var v1 := (d1) / TILE_M
+		var p0 := _offset(positions[i], rights[i], offset, low)
+		var p1 := _offset(positions[i], rights[i], offset, high)
+		var p2 := _offset(positions[i + 1], rights[i + 1], offset, high)
+		var p3 := _offset(positions[i + 1], rights[i + 1], offset, low)
+		var normal := ((rights[i] + rights[i + 1]) * 0.5).normalized() * normal_sign
+		surface.add_quad(
+			[p0, p1, p2, p3],
+			normal,
+			[Vector2(u, v0), Vector2(u, v0), Vector2(u, v1), Vector2(u, v1)],
+			[Vector2(u, d0), Vector2(u, d0), Vector2(u, d1), Vector2(u, d1)]
+		)
+
+
+static func _offset(position: Vector3, right: Vector3, lateral: float, lift: float) -> Vector3:
+	return position + right * lateral + Vector3.UP * (lift + SURFACE_LIFT_M)
+
+
+static func _add_surface(mesh: ArrayMesh, surface: MeshSurface, surface_name: String) -> void:
+	if surface.is_empty():
+		return
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface.to_arrays())
+	mesh.surface_set_name(mesh.get_surface_count() - 1, surface_name)

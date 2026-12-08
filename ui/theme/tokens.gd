@@ -34,7 +34,6 @@ const LINE_STRONG := Color(10 / 255.0, 34 / 255.0, 64 / 255.0, 0.20)
 const R_LG := 22
 const R_MD := 14
 const R_SM := 10
-const R_BAR := 26
 const R_PILL := 999
 
 # --- shadows ----------------------------------------------------------------
@@ -51,14 +50,22 @@ const FS_TITLE := 15
 const FS_HEAD := 16
 
 # --- geometry ---------------------------------------------------------------
+## Docked HUD (user decision, supersedes the mock's floating panels): the chrome is
+## flush with the screen edges. Corners that touch an edge are square; the one
+## corner that faces the world is rounded by DOCK_RADIUS.
+const DOCK_RADIUS := 22
+## Floating-layout tokens, kept only so in-flight Wave 1 HUD edits still compile.
+## Remove once HUDRoot.layout_for_size() uses the docked layout.
 const BAR_MAX_WIDTH := 1320
 const BAR_MARGIN := 20
+const CHIP_TOP := 22
+const CHIP_LEFT := 24
+const FLYOUT_MARGIN_BOTTOM := 12
+const R_BAR := 26
 const BAR_PADDING_H := 18
 const BAR_PADDING_V := 12
 const BAR_GAP := 16
 
-const CHIP_TOP := 22
-const CHIP_LEFT := 24
 const CHIP_PADDING_H := 16
 const CHIP_PADDING_V := 10
 const CHIP_DOT := 9
@@ -82,8 +89,8 @@ const PIP_GAP := 3
 const PIP_RADIUS := 2
 const PIP_LABEL_WIDTH := 50
 
-const FLYOUT_MARGIN_BOTTOM := 12
-const FLYOUT_RADIUS := 24
+## Docked drawer: square corners (HUDRoot also squares them on every layout).
+const FLYOUT_RADIUS := 0
 const FLYOUT_HEAD_PAD_H := 20
 const FLYOUT_HEAD_PAD_TOP := 14
 const FLYOUT_HEAD_PAD_BOTTOM := 8

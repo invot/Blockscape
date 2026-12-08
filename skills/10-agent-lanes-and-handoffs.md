@@ -142,7 +142,7 @@ call. Escalating without a failing local attempt is a routing violation, not ini
 | two agents edited `project.godot` | both needed an autoload | autoloads are frozen in Wave 0; use `ServiceLocator` |
 | merge conflict in `ui/` | a system lane "just added a button" | the system exposes a `ToolOption`; H renders it |
 | undo undoes twice | command applied the cost in the tool *and* in `execute()` | cost lives only in `execute()` |
-| geometry invisible from above | winding flipped | `Geom2D.ensure_upward()` + first-triangle assert |
+| geometry invisible from above | winding flipped (usually a hand-rolled `cross(...).y > 0`, which is backwards in Godot) | `Geom2D.ensure_upward()` + `Geom2D.faces_up()` first-triangle assert |
 | frame time spikes every 10 ticks | Tier A work on the main thread | worker thread + accumulator (skill 06) |
 | entities drift after reload | ids rebuilt from positions | `core/ids.gd`, stable ids, tested round-trip |
 

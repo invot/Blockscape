@@ -206,8 +206,8 @@ transcribed from the attached mock and must not be re-invented.
    StyleBoxFlat for panel/card/tile/pill/button, focus and hover variants, disabled variants.
    Fredoka for display, Inter for numerals. If a font file is missing, log once and use
    ThemeDB.fallback_font — never crash, never block.
-3. assets/icons/tabler/ — extract the 68 ti-* icons from suburbia-game.html's ICONS object into
-   individual 24x24 SVG files (skill 09 §4: stroke #000000, stroke-width 2, round caps). Also
+3. assets/icons/tabler/ — the 68 icons the mock names, as OFFICIAL Tabler SVGs fetched by
+   scripts/fetch_tabler_icons.sh (skill 09 §4); never transcribe the mock's path data. Also
    ui/icons.gd with get_icon(name) -> Texture2D and a circle-dot fallback.
 4. ui/theme/shaders/glass_panel.gdshader — the shader from skill 07 §4 verbatim as a starting point,
    plus ui/widgets/glass_panel.gd: a PanelContainer whose StyleBoxFlat carries ONLY the drop shadow,

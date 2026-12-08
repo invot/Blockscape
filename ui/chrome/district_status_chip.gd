@@ -1,6 +1,6 @@
 class_name DistrictStatusChip
 extends GlassPanel
-## Top-left pill: status dot, district name, population, founded year.
+## Docked into the top-left corner: status dot, district name, population, founded year.
 ## Clicking it is the only way to open the District Overview modal.
 
 signal overview_requested()
@@ -13,7 +13,7 @@ var _founded: Label = null
 
 func _ready() -> void:
 	super._ready()
-	set_corner_radius(Tokens.R_PILL)
+	set_corner_radii(0, 0, Tokens.DOCK_RADIUS, 0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tooltip_text = "District overview"

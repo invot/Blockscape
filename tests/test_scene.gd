@@ -135,7 +135,8 @@ func test_camera_clamps() -> void:
 	check_eq(camera.clamp_focus(Vector3(-1000, 4, 1000)), Vector3(-240, 4, 240), "focus clamps at -X/+Z")
 	check_eq(camera.clamp_elevation(0.0), 10.0, "zoom floor is 10 m")
 	check_eq(camera.clamp_elevation(999.0), 350.0, "zoom ceiling is 350 m")
-	check_eq(camera.clamp_height(Vector3(0, 1, 0)), Vector3(0, 3, 0), "camera stays 3 m above flat terrain")
+	var ground := TerrainService.get_height_at(0.0, 0.0)
+	check_almost(camera.clamp_height(Vector3(0, ground - 2.0, 0)).y, ground + 3.0, 0.001, "camera stays 3 m above the terrain")
 
 	camera.set_view(Vector3.ZERO, 0.0, 120.0, 100.0)
 	check_eq(camera.get_pitch_degrees(), 80.0, "pitch clamps at 80 degrees")

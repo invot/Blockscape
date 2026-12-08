@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dd76wwqrrnv7"
+path="res://.godot/imported/The Complex.mp3-dadd8fc9b5525b0b1ec836f72ab164a5.mp3str"
+
+[deps]
+
+source_file="res://music/The Complex.mp3"
+dest_files=["res://.godot/imported/The Complex.mp3-dadd8fc9b5525b0b1ec836f72ab164a5.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

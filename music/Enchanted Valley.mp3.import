@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://0igg5j6olgw5"
+path="res://.godot/imported/Enchanted Valley.mp3-a7bb216382ed5b7827b8837f80272ba6.mp3str"
+
+[deps]
+
+source_file="res://music/Enchanted Valley.mp3"
+dest_files=["res://.godot/imported/Enchanted Valley.mp3-a7bb216382ed5b7827b8837f80272ba6.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

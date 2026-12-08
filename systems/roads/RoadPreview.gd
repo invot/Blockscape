@@ -1,0 +1,116 @@
+class_name RoadPreview
+extends Node3D
+## The live draft: a dashed centreline plus the cross-section outline, blue when the
+## plan is legal and red when it is not (ghost colours from skills/11 §3). One
+## ImmediateMesh is reused; nothing is allocated per frame except the line vertices.
+
+const VALID_COLOR := Color(0.239, 0.447, 0.769, 1.0)
+const INVALID_COLOR := Color(0.820, 0.286, 0.357, 1.0)
+const LINE_LIFT_M := 0.07
+const DASH_ON_M := 0.9
+const DASH_PERIOD_M := 1.8
+
+var _immediate: ImmediateMesh = null
+var _instance: MeshInstance3D = null
+var _material: StandardMaterial3D = null
+
+
+func _ready() -> void:
+	_ensure()
+
+
+func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -> void:
+	_ensure()
+	if _immediate == null:
+		return
+	_immediate.clear_surfaces()
+	if points.size() < 2 or profile == null:
+		return
+	var width := profile.get_total_width()
+	var color := VALID_COLOR if valid else INVALID_COLOR
+	var half := width * 0.5
+	_immediate.surface_begin(Mesh.PRIMITIVE_LINES, _material)
+	for side in [-1.0, 1.0]:
+		var previous := Vector3.ZERO
+		var has_previous := false
+		for i in points.size():
+			var right := _right_at(points, i)
+			var point: Vector3 = points[i] + right * half * side
+			point.y += LINE_LIFT_M
+			if has_previous:
+				_immediate.surface_set_color(color)
+				_immediate.surface_add_vertex(previous)
+				_immediate.surface_set_color(color)
+				_immediate.surface_add_vertex(point)
+			previous = point
+			has_previous = true
+	_add_dashes(points, color)
+	_immediate.surface_end()
+
+
+func clear() -> void:
+	if _immediate == null:
+		return
+	_immediate.clear_surfaces()
+
+
+func _add_dashes(points: PackedVector3Array, color: Color) -> void:
+	var travelled := 0.0
+	for i in points.size() - 1:
+		var from := points[i]
+		var to := points[i + 1]
+		from.y += LINE_LIFT_M
+		to.y += LINE_LIFT_M
+		var span := from.distance_to(to)
+		if span <= 0.0001:
+			continue
+		var start := travelled
+		travelled += span
+		var cursor := start
+		while cursor < travelled:
+			var phase := fmod(cursor, DASH_PERIOD_M)
+			if phase < DASH_ON_M:
+				var t0 := clampf((cursor - start) / span, 0.0, 1.0)
+				var t1 := clampf((minf(cursor + (DASH_ON_M - phase), travelled) - start) / span, 0.0, 1.0)
+				if t1 > t0:
+					_immediate.surface_set_color(color)
+					_immediate.surface_add_vertex(from.lerp(to, t0))
+					_immediate.surface_set_color(color)
+					_immediate.surface_add_vertex(from.lerp(to, t1))
+			if phase < DASH_ON_M:
+				cursor += DASH_ON_M - phase
+			else:
+				cursor += DASH_PERIOD_M - phase
+
+
+func _right_at(points: PackedVector3Array, index: int) -> Vector3:
+	var tangent := Vector3.FORWARD
+	if index > 0:
+		tangent = points[index] - points[index - 1]
+	elif points.size() > 1:
+		tangent = points[1] - points[0]
+	tangent.y = 0.0
+	if tangent.length_squared() <= 0.000001:
+		return Vector3.RIGHT
+	tangent = tangent.normalized()
+	var right := tangent.cross(Vector3.UP)
+	if right.length_squared() <= 0.000001:
+		return Vector3.RIGHT
+	return right.normalized()
+
+
+func _ensure() -> void:
+	if _immediate != null:
+		return
+	_material = StandardMaterial3D.new()
+	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_material.vertex_color_use_as_albedo = true
+	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_material.no_depth_test = false
+	_immediate = ImmediateMesh.new()
+	_instance = MeshInstance3D.new()
+	_instance.name = "PreviewMesh"
+	_instance.mesh = _immediate
+	_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_instance)

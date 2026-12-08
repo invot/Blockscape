@@ -7,6 +7,13 @@ extends Control
 ## so a drag between panels still reaches the camera (skill 07 §3). While the grid
 ## increment popover is open a click-catcher covers the world; one click anywhere
 ## dismisses it, which is what a popover has to do.
+##
+## P1.5 adds three bindings and no new panels:
+##   - FlyoutContent refreshes the drawer when a world signal says the rows changed.
+##   - InspectorCard follows SelectionService and is clamped to the viewport.
+##   - Every config intent (tool tile, config row, inspector action) opens the one
+##     ConfigSheet through ModalHost; Settings actions go to SaveService and show a
+##     "not yet" toast while P2.2's implementation returns ERR_UNAVAILABLE.
 
 const BAR_HEIGHT := BottomBar.HEIGHT
 const TOAST_TOP := 24
@@ -23,6 +30,9 @@ const POPOVER_GAP := 8
 @onready var _modal: ModalHost = %ModalHost
 
 var _popover_blocker: Control = null
+var _inspector: InspectorCard = null
+var _inspector_anchor := Vector2.INF
+var _music: MusicPlayer = null
 
 
 func _enter_tree() -> void:
@@ -37,10 +47,20 @@ func _ready() -> void:
 	_utility_bar.increment_requested.connect(_on_increment_requested)
 	get_mode_switcher().mode_requested.connect(_on_mode_requested)
 	_flyout.config_requested.connect(_on_config_requested)
+	_flyout.action_requested.connect(_on_flyout_action)
+	_flyout.setting_changed.connect(_on_flyout_setting)
 	_increment_popover.increment_selected.connect(_on_increment_selected)
 	_modal.action_selected.connect(_on_modal_action)
 	EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
+	EventBus.selection_changed.connect(_on_selection_changed)
+	EventBus.road_network_changed.connect(_on_world_changed)
+	EventBus.parcel_changed.connect(_on_world_changed_id)
+	EventBus.parcel_removed.connect(_on_world_changed_id)
+	EventBus.building_placed.connect(_on_world_changed_id)
+	EventBus.building_removed.connect(_on_world_changed_id)
 	_build_popover_blocker()
+	_build_inspector()
+	_build_music()
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(GameState.get_mode_name())
 	_relayout.call_deferred()
@@ -57,12 +77,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	# keeps the events for its own undo so typing never rewinds the district.
 	if _modal != null and _modal.is_open():
 		return
-	if event.is_action_pressed(&"undo"):
-		if not _text_field_has_focus() and CommandStack.can_undo():
+	# exact_match=true: Godot's loose action match lets Ctrl+Shift+Z satisfy "undo"
+	# as well, which would make redo undo instead. The stroke guard is skill 11 §8:
+	# undoing mid-stroke corrupts the command's before/after snapshot.
+	if event.is_action_pressed(&"undo", false, true):
+		if not _text_field_has_focus() and not is_stroke_armed() and CommandStack.can_undo():
 			CommandStack.undo()
 			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"redo"):
-		if not _text_field_has_focus() and CommandStack.can_redo():
+	elif event.is_action_pressed(&"redo", false, true):
+		if not _text_field_has_focus() and not is_stroke_armed() and CommandStack.can_redo():
 			CommandStack.redo()
 			get_viewport().set_input_as_handled()
 
@@ -97,6 +120,14 @@ func get_modal_host() -> ModalHost:
 	return _modal
 
 
+func get_inspector() -> InspectorCard:
+	return _inspector
+
+
+func get_music_player() -> MusicPlayer:
+	return _music
+
+
 func get_mode_switcher() -> ModeSwitcherModule:
 	return _bottom_bar.get_mode_switcher()
 
@@ -113,6 +144,12 @@ func get_popover_blocker() -> Control:
 	return _popover_blocker
 
 
+## True while the active tool holds a live drag stroke (skills/11 §8).
+func is_stroke_armed() -> bool:
+	var tool := ToolService.get_active_tool()
+	return tool != null and tool.is_armed()
+
+
 # --- layout -----------------------------------------------------------------
 
 ## The whole HUD layout for a viewport size. Public and explicit so the two
@@ -121,32 +158,25 @@ func layout_for_size(viewport: Vector2) -> void:
 	if viewport.x <= 0.0 or viewport.y <= 0.0:
 		return
 
-	var bar_width := minf(Tokens.BAR_MAX_WIDTH, maxf(viewport.x - Tokens.BAR_MARGIN * 2.0, 0.0))
-	_bottom_bar.size = Vector2(bar_width, BAR_HEIGHT)
-	var bar_size := _bottom_bar.size
-	_bottom_bar.position = Vector2(
-		roundf((viewport.x - bar_size.x) * 0.5), viewport.y - Tokens.BAR_MARGIN - bar_size.y
-	)
+	# Docked chrome (user decision): flush with the screen edges, corners square
+	# against an edge and rounded only where the panel faces the world.
+	_bottom_bar.size = Vector2(viewport.x, BAR_HEIGHT)
+	_bottom_bar.position = Vector2(0.0, viewport.y - BAR_HEIGHT)
 
-	_flyout.size = Vector2(bar_width, FlyoutDrawer.HEIGHT)
-	var drawer_size := _flyout.size
-	_flyout.set_target_position(Vector2(
-		_bottom_bar.position.x,
-		_bottom_bar.position.y - Tokens.FLYOUT_MARGIN_BOTTOM - drawer_size.y
-	))
+	_flyout.size = Vector2(viewport.x, FlyoutDrawer.HEIGHT)
+	_flyout.set_target_position(Vector2(0.0, _bottom_bar.position.y - FlyoutDrawer.HEIGHT))
 
 	_chip.size = _chip.get_combined_minimum_size()
-	_chip.position = Vector2(Tokens.CHIP_LEFT, Tokens.CHIP_TOP)
+	_chip.position = Vector2.ZERO
 
 	var utility_size := _utility_bar.get_combined_minimum_size()
 	_utility_bar.size = utility_size
-	_utility_bar.position = Vector2(viewport.x - EDGE - utility_size.x, Tokens.CHIP_TOP)
+	_utility_bar.position = Vector2(viewport.x - utility_size.x, 0.0)
 
 	var popover_size := _increment_popover.get_combined_minimum_size()
 	_increment_popover.size = popover_size
 	_increment_popover.position = Vector2(
-		_utility_bar.position.x + utility_size.x - popover_size.x,
-		_utility_bar.position.y + utility_size.y + POPOVER_GAP
+		viewport.x - popover_size.x, utility_size.y + POPOVER_GAP
 	)
 
 	_toast_stack.size = Vector2(
@@ -162,10 +192,105 @@ func layout_for_size(viewport: Vector2) -> void:
 	if _popover_blocker != null:
 		_popover_blocker.position = Vector2.ZERO
 		_popover_blocker.size = viewport
+	if _inspector != null and _inspector.visible:
+		_inspector.layout_near(viewport, _inspector_anchor)
 
 
 func _relayout() -> void:
 	layout_for_size(size)
+
+
+# --- inspector --------------------------------------------------------------
+
+## The card is not in HUDRoot.tscn: it is created here so P0.4's scene shape and
+## its unique-name panel list stay untouched.
+func _build_inspector() -> void:
+	_inspector = InspectorCard.new()
+	_inspector.name = "InspectorCard"
+	_inspector.visible = false
+	add_child(_inspector)
+	_inspector.config_requested.connect(_on_inspector_config_requested)
+	# Below the modal shade so an open sheet always draws on top of the card.
+	move_child(_inspector, _modal.get_index())
+
+
+func _on_selection_changed(target: Object) -> void:
+	if _inspector == null:
+		return
+	if target == null or not is_instance_valid(target):
+		_inspector.hide_card()
+		_inspector_anchor = Vector2.INF
+		return
+	if not _inspector.show_target(target):
+		_inspector_anchor = Vector2.INF
+		return
+	_inspector_anchor = _screen_anchor_for(target)
+	_inspector.layout_near(size, _inspector_anchor)
+
+
+## Project an inspectable's optional world anchor into HUD space. The world lives in
+## a SubViewport with its own resolution, so the camera point is rescaled to the
+## root viewport before it is used as a 2D position.
+func _screen_anchor_for(target: Object) -> Vector2:
+	var refs := WorldRefs.current
+	if refs == null or not is_instance_valid(refs) or refs.camera == null:
+		return Vector2.INF
+	var world := InspectorCard.world_anchor_for(target)
+	if world == Vector3.INF:
+		return Vector2.INF
+	var projected := refs.camera.unproject_position(world)
+	if refs.world_viewport == null:
+		return projected
+	var world_size := Vector2(refs.world_viewport.size)
+	if world_size.x <= 0.0 or world_size.y <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
+		return projected
+	return Vector2(projected.x * size.x / world_size.x, projected.y * size.y / world_size.y)
+
+
+# --- music ------------------------------------------------------------------
+
+## Background music lives with the HUD because the HUD is where it is chosen
+## (Settings > Calm/Steady/Upbeat music). Headless runs (tests, CI) build the
+## player but never start a song, so the suite never decodes an mp3.
+func _build_music() -> void:
+	_music = MusicPlayer.new()
+	_music.name = "MusicPlayer"
+	add_child(_music)
+	_music.playback_changed.connect(_on_music_changed)
+	if DisplayServer.get_name() != "headless":
+		_music.restore()
+
+
+## Deferred: a Play button's own pressed signal triggers this, and rebuilding the
+## rows frees that button.
+func _on_music_changed() -> void:
+	if GameState.get_mode_name() == &"settings":
+		_refresh_flyout.call_deferred()
+
+
+## Returns true when the id was a music action.
+func _handle_music_action(action_id: StringName) -> bool:
+	if _music == null:
+		return false
+	var id := String(action_id)
+	if id.begins_with(FlyoutContent.MUSIC_SET_PREFIX):
+		_music.play_set(StringName(id.trim_prefix(FlyoutContent.MUSIC_SET_PREFIX)))
+		return true
+	if id.begins_with(FlyoutContent.MUSIC_TRACK_PREFIX):
+		_music.play_track(id.trim_prefix(FlyoutContent.MUSIC_TRACK_PREFIX))
+		return true
+	if action_id == FlyoutContent.MUSIC_SKIP:
+		_music.skip()
+		return true
+	if action_id == FlyoutContent.MUSIC_STOP:
+		_music.stop()
+		return true
+	return false
+
+
+func _on_flyout_setting(id: StringName, value: Variant) -> void:
+	if id == &"music_volume" and _music != null:
+		_music.set_volume(float(value))
 
 
 # --- popover ----------------------------------------------------------------
@@ -250,18 +375,90 @@ func _on_overview_requested() -> void:
 	)
 
 
-func _on_config_requested(_id: StringName, title: String) -> void:
+## Every config intent funnels here and lands in the same sheet (P1.5 item 5).
+func _on_config_requested(id: StringName, title: String, schema: Dictionary) -> void:
 	_close_popover()
-	_modal.open(
-		&"config_sheet",
-		title,
-		[
-			"A shared ConfigSheet renders chip selectors, sliders and a dual range.",
-			"The full schema control set arrives with the 0.1 HUD binding.",
-		],
-		[{"id": &"close", "label": "Done", "primary": true}]
-	)
+	var resolved: Dictionary = schema
+	if resolved.is_empty():
+		resolved = ConfigSchemas.for_id(id, title, WorldRead.road_profile_catalog())
+	_modal.open_config(id, title, resolved)
+
+
+## Only an action that carries a schema opens the shared sheet (InspectorCard
+## decides); every action still reaches EventBus.action_requested for its system.
+func _on_inspector_config_requested(action_id: StringName, title: String, schema: Dictionary) -> void:
+	_close_popover()
+	_modal.open_config(action_id, title, schema)
+
+
+## Settings > Game. P2.2 replaces the ERR_UNAVAILABLE branch with a real save; until
+## then the button must answer, and it must not crash or pretend it saved.
+func _on_flyout_action(action_id: StringName) -> void:
+	_close_popover()
+	if _handle_music_action(action_id):
+		return
+	# A tool entry (Build > Lots): the owning lane arms its tool off the bus, and the
+	# sheet gets out of the way so the pointer has the world again. The HUD knows the
+	# prefix, never the tool.
+	if String(action_id).begins_with(FlyoutContent.TOOL_ACTION_PREFIX):
+		EventBus.action_requested.emit(action_id, null)
+		_flyout.close()
+		return
+	# A launch row (Build > Studio) names the lane action after `launch:`. The HUD
+	# strips the prefix and closes the sheet; it knows no domain action itself.
+	var action_text := String(action_id)
+	if action_text.begins_with(FlyoutContent.LAUNCH_ACTION_PREFIX):
+		EventBus.action_requested.emit(
+			StringName(action_text.trim_prefix(FlyoutContent.LAUNCH_ACTION_PREFIX)), null
+		)
+		_flyout.close()
+		return
+	match action_id:
+		&"save":
+			var error := SaveService.save_to()
+			if error == ERR_UNAVAILABLE:
+				EventBus.toast.emit(0, "Saving is not available yet")
+			elif error == OK:
+				EventBus.toast.emit(0, "Game saved")
+			else:
+				EventBus.toast.emit(2, "Save failed (%d)" % error)
+		&"load":
+			var error := SaveService.load_from()
+			if error == ERR_UNAVAILABLE:
+				EventBus.toast.emit(0, "Loading is not available yet")
+			elif error == OK:
+				EventBus.toast.emit(0, "Game loaded")
+			else:
+				EventBus.toast.emit(2, "Load failed (%d)" % error)
+		&"quit_menu", &"quit_desktop":
+			# A real quit would end the test runner and the editor session alike;
+			# P2.2/P5.x owns the scene transition. Until then: an honest toast.
+			EventBus.toast.emit(0, "Quitting is not available yet")
 
 
 func _on_modal_action(_action_id: StringName) -> void:
 	_modal.close()
+
+
+# --- live content -----------------------------------------------------------
+
+func _on_world_changed() -> void:
+	_refresh_flyout()
+
+
+func _on_world_changed_id(_id: StringName) -> void:
+	_refresh_flyout()
+
+
+func _refresh_flyout() -> void:
+	if _flyout == null or not _flyout.is_open():
+		return
+	# A world signal must not yank the player back to the first tab, or clear the
+	# search they are filtering with, mid-task.
+	var tab_id := _flyout.get_active_tab_id()
+	var query := _flyout.get_search_text()
+	_flyout.open_with(GameState.get_mode_name())
+	if tab_id != &"":
+		_flyout.select_tab(tab_id)
+	if not query.is_empty():
+		_flyout.set_search_query(query)

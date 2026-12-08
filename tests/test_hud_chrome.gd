@@ -65,6 +65,7 @@ func test_scene_exposes_its_unique_panels() -> void:
 
 
 func test_layout_at_the_two_acceptance_sizes() -> void:
+	# Docked layout: persistent chrome is flush with the screen edges and corners.
 	_reset_core()
 	var hud := _make_hud()
 	if hud == null:
@@ -72,50 +73,41 @@ func test_layout_at_the_two_acceptance_sizes() -> void:
 	for viewport in [Vector2(1280, 720), Vector2(2560, 1440)]:
 		hud.layout_for_size(viewport)
 		var bar := hud.get_bottom_bar()
-		var expected_width := minf(float(Tokens.BAR_MAX_WIDTH), viewport.x - 2.0 * Tokens.BAR_MARGIN)
-		check_almost(bar.size.x, expected_width, 0.01, "bar width at %s" % viewport)
-		check_almost(
-			bar.position.y + bar.size.y,
-			viewport.y - Tokens.BAR_MARGIN,
-			0.01,
-			"bar is 20 px off the bottom at %s" % viewport
-		)
-		check_almost(
-			bar.position.x + bar.size.x * 0.5,
-			viewport.x * 0.5,
-			0.51,
-			"bar is centred at %s" % viewport
-		)
+		check_eq(bar.position, Vector2(0.0, viewport.y - bar.size.y), "bar docked to the bottom at %s" % viewport)
+		check_almost(bar.size.x, viewport.x, 0.01, "bar spans the full width at %s" % viewport)
 		check_almost(bar.size.y, 100.0, 0.01, "bar is 100 px tall at %s" % viewport)
+		check_eq(bar.get_corner_radii(), Vector4i.ZERO, "bar corners are square against the edges")
 
 		var flyout := hud.get_flyout()
-		check_almost(flyout.size.x, expected_width, 0.01, "drawer matches the bar width")
-		check_almost(
-			flyout.position.y + flyout.size.y,
-			bar.position.y - Tokens.FLYOUT_MARGIN_BOTTOM,
-			0.01,
-			"drawer floats 12 px above the bar"
-		)
+		var target := flyout.get_target_position()
+		check_almost(flyout.size.x, viewport.x, 0.01, "drawer spans the full width")
+		check_almost(target.x, 0.0, 0.01, "drawer touches the left edge")
+		check_almost(target.y + flyout.size.y, bar.position.y, 0.01, "drawer sits directly on the bar")
 		check_almost(flyout.size.y, float(FlyoutDrawer.HEIGHT), 0.01, "drawer is 250 px tall")
+		check_eq(flyout.get_corner_radii(), Vector4i.ZERO, "drawer corners are square")
 
 		var chip := hud.get_chip()
-		check_eq(chip.position, Vector2(Tokens.CHIP_LEFT, Tokens.CHIP_TOP), "chip at 22/24")
+		check_eq(chip.position, Vector2.ZERO, "chip docked into the top-left corner")
+		check_eq(chip.get_corner_radii(), Vector4i(0, 0, Tokens.DOCK_RADIUS, 0), "only the chip's inward corner is round")
 		var chip_rect := Rect2(chip.position, chip.size)
-		check_false(chip_rect.intersects(Rect2(flyout.position, flyout.size)), "chip never overlaps the drawer")
+		check_false(chip_rect.intersects(Rect2(target, flyout.size)), "chip never overlaps the drawer")
 		check_true(chip.size.y > 0.0, "chip has a real height")
 
 		var utility := hud.get_utility_bar()
-		check_almost(utility.position.y, float(Tokens.CHIP_TOP), 0.01, "utility bar top matches the chip")
-		check_almost(
-			utility.position.x + utility.size.x,
-			viewport.x - float(HUDRoot.EDGE),
-			0.01,
-			"utility bar right edge"
+		check_almost(utility.position.y, 0.0, 0.01, "utility bar docked to the top edge")
+		check_almost(utility.position.x + utility.size.x, viewport.x, 0.01, "utility bar docked to the right edge")
+		check_eq(
+			utility.get_corner_radii(), Vector4i(0, 0, 0, Tokens.DOCK_RADIUS),
+			"only the utility bar's inward corner is round"
 		)
 		check_false(
 			Rect2(utility.position, utility.size).intersects(chip_rect),
 			"top-right bar clears the chip at %s" % viewport
 		)
+
+		var popover := hud.get_increment_popover()
+		check_almost(popover.position.x + popover.size.x, viewport.x, 0.01, "popover hangs against the right edge")
+		check_true(popover.position.y >= utility.position.y + utility.size.y, "popover hangs below the utility bar")
 	_free_hud()
 
 
@@ -345,8 +337,8 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 		return
 	var flyout := hud.get_flyout()
 	flyout.open_with(&"build")
-	check_eq(flyout.get_row_count(), 6, "build tools tab has six rows")
-	check_eq(flyout.get_visible_row_count(), 6, "all rows visible")
+	check_eq(flyout.get_row_count(), 9, "build tools tab has nine rows")
+	check_eq(flyout.get_visible_row_count(), 9, "all rows visible")
 
 	var field := flyout.get_search_field()
 	check_true(field != null, "drawer has a search field")
@@ -354,8 +346,8 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 		_free_hud()
 		return
 	var edit := field.get_line_edit()
-	edit.text = "zones"
-	edit.text_changed.emit("zones")
+	edit.text = "detailing"
+	edit.text_changed.emit("detailing")
 	field.flush()
 	check_eq(flyout.get_visible_row_count(), 1, "search keeps only the matching tile")
 	check_false(flyout.is_empty_state_visible(), "no empty state while something matches")
@@ -368,7 +360,7 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 	check_eq(flyout.get_empty_text(), "No tools match “zzz”", "mock empty-state copy")
 
 	flyout.clear_search()
-	check_eq(flyout.get_visible_row_count(), 6, "clearing the search restores every row")
+	check_eq(flyout.get_visible_row_count(), 9, "clearing the search restores every row")
 	check_false(flyout.is_empty_state_visible(), "empty state hides again")
 
 	flyout.set_tabs([{"id": &"blank", "label": "Blank", "rows": []}])
@@ -473,7 +465,7 @@ func test_vitals_follow_money_clock_and_speed() -> void:
 	check_eq(vitals.get_time_text(), "Day 1 · 00:00", "time from GameClock")
 	EventBus.hour_changed.emit(13, 4, 3, 2)
 	check_eq(vitals.get_date_text(), "Mar 4, Year 2", "hour_changed updates the date")
-	check_eq(vitals.get_time_text(), "Day 64 · 13:00", "hour_changed updates the time")
+	check_eq(vitals.get_time_text(), "Day 424 · 13:00", "hour_changed updates the absolute day")
 
 	var mini_map := hud.get_mini_map()
 	check_eq(mini_map.get_view_buttons().size(), 4, "2 x 2 view controls")
@@ -492,6 +484,7 @@ func test_vitals_follow_money_clock_and_speed() -> void:
 		check_eq(play_style.bg_color, Tokens.INK_900, "play button is filled ink, per the mock")
 
 	vitals.set_vitals([1.0, 0.0, 0.5, 0.0, 1.0])
+	vitals.advance_meters(0.5)
 	check_eq(vitals.get_meters()[0].filled_pips(), 8, "set_vitals fills the first meter")
 	check_eq(vitals.get_meters()[1].filled_pips(), 0, "set_vitals empties the second meter")
 	check_almost(vitals.get_meters()[2].value, 0.5, 0.0001, "set_vitals keeps fractions")
@@ -529,8 +522,12 @@ func test_every_glass_panel_draws_without_a_blur_texture() -> void:
 		check_true(glass.get_fill_rect() != null, "%s keeps its fill rect" % glass.name)
 
 	var chip := hud.get_chip()
-	var radius := float(chip.get_glass_material().get_shader_parameter("corner_radius"))
-	check_almost(radius, chip.size.y * 0.5, 0.51, "pill radius clamps to half the chip height")
+	var radii: Vector4 = chip.get_glass_material().get_shader_parameter("corner_radii")
+	check_almost(radii.x, 0.0, 0.001, "docked chip's top-left corner is square in the shader")
+	check_almost(
+		radii.z, minf(float(Tokens.DOCK_RADIUS), chip.size.y * 0.5), 0.51,
+		"inward radius reaches the shader, clamped to half the chip height"
+	)
 	_free_hud()
 
 
@@ -608,6 +605,82 @@ func test_ctrl_z_reaches_the_command_stack() -> void:
 	check_eq(probe.value, 1, "Ctrl+Z while typing stays with the field")
 	field.release_focus()
 	field.queue_free()
+	CommandStack.clear()
+	_free_hud()
+
+
+class ArmedTool extends ToolBase:
+	var armed := true
+
+	func is_armed() -> bool:
+		return armed
+
+
+func _key(ctrl: bool, shift: bool, keycode: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = keycode
+	event.ctrl_pressed = ctrl
+	event.shift_pressed = shift
+	event.pressed = true
+	return event
+
+
+func test_real_shortcut_keys_undo_and_redo() -> void:
+	# Real key events, not InputEventAction: Godot's loose action match lets
+	# Ctrl+Shift+Z satisfy "undo" too, which is exactly what this guards.
+	_reset_core()
+	CommandStack.clear()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var probe := UndoProbe.new()
+	check_true(CommandStack.commit(probe), "probe committed")
+
+	hud._unhandled_input(_key(true, false, KEY_Z))
+	check_eq(probe.value, 0, "Ctrl+Z undoes")
+	hud._unhandled_input(_key(true, true, KEY_Z))
+	check_eq(probe.value, 1, "Ctrl+Shift+Z redoes, not undoes")
+	check_true(CommandStack.can_undo(), "redo put the command back on the undo stack")
+	check_false(CommandStack.can_redo(), "redo stack is empty after the redo")
+	hud._unhandled_input(_key(true, false, KEY_Z))
+	hud._unhandled_input(_key(true, false, KEY_Y))
+	check_eq(probe.value, 1, "Ctrl+Y redoes")
+	hud._unhandled_input(_key(false, false, KEY_Z))
+	check_eq(probe.value, 1, "plain Z does nothing")
+	CommandStack.clear()
+	_free_hud()
+
+
+func test_undo_redo_ignored_while_a_stroke_is_armed() -> void:
+	_reset_core()
+	CommandStack.clear()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var probe := UndoProbe.new()
+	check_true(CommandStack.commit(probe), "probe committed")
+	var tool := ArmedTool.new()
+	tool.tool_id = &"armed_probe"
+	check_true(ToolService.activate_tool(tool), "armed tool active")
+	check_true(hud.is_stroke_armed(), "HUD sees the armed stroke")
+
+	hud._unhandled_input(_key(true, false, KEY_Z))
+	check_eq(probe.value, 1, "Ctrl+Z mid-stroke is a no-op")
+	var bar := hud.get_utility_bar()
+	bar.get_undo_button().pressed.emit()
+	check_eq(probe.value, 1, "the undo button mid-stroke is a no-op")
+
+	tool.armed = false
+	hud._unhandled_input(_key(true, false, KEY_Z))
+	check_eq(probe.value, 0, "Ctrl+Z works once the stroke ends")
+	tool.armed = true
+	hud._unhandled_input(_key(true, true, KEY_Z))
+	check_eq(probe.value, 0, "Ctrl+Shift+Z mid-stroke is a no-op")
+	bar.get_redo_button().pressed.emit()
+	check_eq(probe.value, 0, "the redo button mid-stroke is a no-op")
+
+	ToolService.deactivate()
+	tool.free()
 	CommandStack.clear()
 	_free_hud()
 

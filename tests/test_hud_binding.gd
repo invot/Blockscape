@@ -1,0 +1,1301 @@
+extends "res://tests/TestCase.gd"
+## P1.5 — HUD binding (lane H).
+##
+## What this file guards, in the prompt pack's order:
+##   1. the flyout is data (FlyoutContent) per mode, with no system preload and the
+##      ADR-018 community shape;
+##   2. vitals read EconomyManager/GameClock and the five meters animate, never snap;
+##   3. the minimap draws parcels, road centrelines, contours and the frustum from a
+##      null-safe snapshot, refreshes at 12 Hz and pans the camera on drag;
+##   4. the inspector is generic (three tones, two actions) and clamps to the screen;
+##   5. every config intent lands in the one ConfigSheet with all four control kinds.
+
+const VIEWPORT := Vector2(1280, 720)
+const HUD_SCENE := "res://ui/HUDRoot.tscn"
+
+var _hud: HUDRoot = null
+var _seen_actions: Array[StringName] = []
+var _camera_moves: Array[Vector2] = []
+
+
+# --- fakes ------------------------------------------------------------------
+
+class FakeParcel:
+	extends RefCounted
+	var zone: StringName
+	var polygon: PackedVector2Array
+
+	func _init(zone_id: StringName, outline: PackedVector2Array) -> void:
+		zone = zone_id
+		polygon = outline
+
+
+class FakeProfile:
+	extends RefCounted
+	var profile_id := &"avenue"
+	var display_name := "Avenue"
+
+
+class FakeRoadSegment:
+	extends RefCounted
+	var profile: Variant = null
+	var control_points := PackedVector3Array()
+
+
+class FakeParcelService:
+	extends RefCounted
+	var parcels: Array = []
+
+	func get_parcels() -> Array:
+		return parcels
+
+
+class FakeRegistry:
+	extends RefCounted
+	var types: Array[StringName] = []
+
+	func get_types() -> Array[StringName]:
+		return types
+
+	func get_instance_count() -> int:
+		return 3
+
+
+class FakeCentroidInspectable:
+	extends RefCounted
+
+	func get_inspect_rows() -> Array:
+		return []
+
+	func get_centroid() -> Vector2:
+		return Vector2(12, -8)
+
+
+class FakeInspectNode:
+	extends Node3D
+
+	func get_inspect_rows() -> Array:
+		return [{"label": "Node", "value": "here"}]
+
+
+class FakePlacedInspectable:
+	extends RefCounted
+	var transform := Transform3D(Basis.IDENTITY, Vector3(3, 4, 5))
+
+	func get_inspect_rows() -> Array:
+		return []
+
+
+class FakeInspectable:
+	extends RefCounted
+	var schema: Dictionary = {}
+
+	func get_inspect_title() -> String:
+		return "Corner shop"
+
+	func get_inspect_kind() -> StringName:
+		return &"building"
+
+	func get_inspect_rows() -> Array:
+		return [
+			{"label": "Value", "value": "§ 12,000", "tone": 1},
+			{"label": "Zoning", "value": "Commercial", "tone": 2},
+			{"label": "Overcrowded", "value": "Yes", "tone": 3},
+		]
+
+	func get_inspect_actions() -> Array:
+		var actions: Array = [
+			{"id": &"upgrade", "label": "Upgrade"},
+			{"id": &"demolish", "label": "Demolish"},
+		]
+		if not schema.is_empty():
+			(actions[0] as Dictionary)["schema"] = schema
+		return actions
+
+
+class FakeCamera:
+	extends Camera3D
+	var focus := Vector3.ZERO
+	var yaw := 30.0
+	var pitch := -45.0
+	var elevation := 50.0
+
+	func set_view(value: Vector3, _new_yaw: float, _new_pitch: float, _new_elevation: float) -> void:
+		focus = value
+
+	func get_focus() -> Vector3:
+		return focus
+
+	func get_yaw_degrees() -> float:
+		return yaw
+
+	func get_pitch_degrees() -> float:
+		return pitch
+
+	func get_elevation() -> float:
+		return elevation
+
+
+# --- 1. flyout content is data ---------------------------------------------
+
+func test_build_flyout_lists_the_build_tools_from_data() -> void:
+	var context := {
+		"road_profiles": [{"id": &"local", "segments": 3}, {"id": &"arterial", "segments": 1}],
+		"road_segment_count": 4,
+		"building_count": 7,
+		"building_types": [&"house_small", &"shop"],
+		"parcel_count": 0,
+		"zones": [],
+		"population": 12,
+	}
+	var tabs := FlyoutContent.tabs_for(&"build", context)
+	check_eq(tabs.size(), 2, "build has Tools and Roads tabs")
+	if tabs.is_empty():
+		return
+	var tools: Array = tabs[0]["rows"] as Array
+	check_eq(tools.size(), 9, "six tiles, two stats and the road-profile row")
+	var ids: Array[StringName] = []
+	for row in tools:
+		if row is Dictionary and (row as Dictionary).has("id"):
+			ids.append(StringName(str((row as Dictionary)["id"])))
+	for wanted in [&"roads", &"buildings", &"studio", &"lots_tool", &"lots", &"detailing"]:
+		check_true(ids.has(wanted), "build tools include %s" % wanted)
+	var studio_tile: Dictionary = {}
+	for row in tools:
+		if row is Dictionary and StringName(str((row as Dictionary).get("id", ""))) == &"studio":
+			studio_tile = row
+	check_eq(
+		StringName(str(studio_tile.get("action", ""))),
+		FlyoutContent.launch_action_id(&"edit_shell"),
+		"the Studio tile launches the builder"
+	)
+	var lots_tool: Dictionary = {}
+	for row in tools:
+		if row is Dictionary and StringName(str((row as Dictionary).get("id", ""))) == &"lots_tool":
+			lots_tool = row
+	check_eq(StringName(str(lots_tool.get("action", ""))), &"tool:parcel", "the Lots tile arms the tool")
+	check_false(lots_tool.has("schema"), "and opens no sheet of its own")
+	check_eq(FlyoutContent.tool_action_id(&"parcel"), &"tool:parcel", "the id is derivable from the tool's own id")
+	check_eq((tabs[1]["rows"] as Array).size(), 3, "two profiles plus the shared config row")
+	var roads_row: Dictionary = tools[1] as Dictionary
+	check_eq(StringName(str(roads_row.get("id", ""))), &"buildings", "second tile is Buildings")
+	check_eq(
+		(roads_row.get("schema", {}) as Dictionary).get("fields", []).size(),
+		3,
+		"the Buildings tile carries its schema"
+	)
+	var building_kinds: Array = ((roads_row["schema"] as Dictionary)["fields"] as Array)[0]["options"]
+	check_eq(building_kinds.size(), 2, "the Buildings chips come from the registry's type ids")
+	check_eq(StringName(str((building_kinds[0] as Dictionary)["id"])), &"house_small", "first registry type")
+	check_eq(StringName(str((building_kinds[1] as Dictionary)["id"])), &"shop", "second registry type")
+
+	# The pure builder must work with no autoload data at all: an empty context is
+	# every value a missing Wave-1 service produces.
+	var empty := FlyoutContent.tabs_for(&"build", {})
+	check_eq((empty[0]["rows"] as Array).size(), 9, "an empty context still builds nine rows")
+	check_eq((empty[1]["rows"] as Array).size(), 2, "no profiles means a note plus the config row")
+	check_eq(
+		StringName(str(((empty[1]["rows"] as Array)[0] as Dictionary).get("kind", ""))),
+		&"note",
+		"the empty roads tab explains itself"
+	)
+
+	var source := FileAccess.get_file_as_string("res://ui/flyout/flyout_content.gd")
+	check_false(source.contains("preload("), "flyout content preloads nothing")
+	check_false(source.contains("res://systems/"), "flyout content imports no system")
+
+	var defaults := FlyoutContent.tabs_for(&"build", {})
+	var default_kinds: Array = (((defaults[0]["rows"] as Array)[1] as Dictionary)["schema"] as Dictionary)["fields"][0]["options"]
+	check_eq(default_kinds.size(), 4, "an empty registry falls back to the four stock types")
+
+
+func test_the_build_sheet_lots_tile_asks_for_the_tool() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var flyout := hud.get_flyout()
+	flyout.open_with(&"build")
+	var tile := _find_of_type(flyout, "ToolTile", &"lots_tool")
+	check_true(tile != null, "the Build sheet has a Lots tile")
+	if tile == null:
+		_free_hud()
+		return
+	_seen_actions.clear()
+	EventBus.action_requested.connect(_record_action)
+	var lots_tile := tile as ToolTile
+	check_eq(lots_tile.tooltip_text, "Draw, select and erase parcels", "the tile explains itself on hover")
+	lots_tile.pressed.emit(lots_tile.id)
+	var expected: Array[StringName] = [&"tool:parcel"]
+	check_eq(_seen_actions, expected, "pressing it asks the owning lane for the Lots tool")
+	check_false(flyout.is_open(), "and the sheet closes so the pointer has the world")
+	EventBus.action_requested.disconnect(_record_action)
+	_free_hud()
+
+
+func test_the_build_sheet_studio_tile_requests_the_builder() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var flyout := hud.get_flyout()
+	flyout.open_with(&"build")
+	var tile := _find_of_type(flyout, "ToolTile", &"studio") as ToolTile
+	check_true(tile != null, "the Build sheet has a Studio tile")
+	if tile == null:
+		_free_hud()
+		return
+	_seen_actions.clear()
+	EventBus.action_requested.connect(_record_action)
+	check_eq(tile.tooltip_text, "Open the building studio", "the tile explains itself on hover")
+	tile.pressed.emit(tile.id)
+	var expected: Array[StringName] = [&"edit_shell"]
+	check_eq(_seen_actions, expected, "pressing it asks for the building studio")
+	check_false(flyout.is_open(), "and the sheet closes so the studio is visible")
+	EventBus.action_requested.disconnect(_record_action)
+	_free_hud()
+
+
+func test_community_flyout_is_parcel_derived_and_adr_018() -> void:
+	var zones: Array = [
+		{"id": &"commercial", "count": 2, "area_m2": 1432.0},
+		{"id": &"residential", "count": 5, "area_m2": 9876.0},
+	]
+	var context := {
+		"zones": zones,
+		"parcel_count": 7,
+		"population": 84,
+		"road_profiles": [],
+		"road_segment_count": 0,
+		"building_count": 0,
+	}
+	var tabs := FlyoutContent.tabs_for(&"community", context)
+	check_eq(tabs.size(), 2, "community has District and Zones")
+	var district: Array = tabs[0]["rows"] as Array
+	check_eq(district.size(), 6, "two stats, Terraform and three policy cards")
+	var text := JSON.stringify(district + (tabs[1]["rows"] as Array))
+	for forbidden in ["Subdivision", "Shopping", "Amenit"]:
+		check_false(text.contains(forbidden), "ADR-018 keeps %s out of community" % forbidden)
+	var titles: Array[String] = []
+	for row in district:
+		titles.append(String((row as Dictionary).get("title", (row as Dictionary).get("label", ""))))
+	for wanted in ["Terraform", "Finances", "Local laws", "HOA rules"]:
+		check_true(titles.has(wanted), "community offers %s" % wanted)
+
+	var grouped: Array = tabs[1]["rows"] as Array
+	check_eq(grouped.size(), 2, "one row per parcel zone")
+	check_true(
+		String((grouped[0] as Dictionary).get("value", "")).contains("1,432"),
+		"zone areas use the one grouping rule"
+	)
+
+	var empty := FlyoutContent.tabs_for(&"community", {"zones": []})
+	check_eq((empty[1]["rows"] as Array).size(), 1, "no parcels means one note row")
+	check_eq(
+		StringName(str(((empty[1]["rows"] as Array)[0] as Dictionary).get("kind", ""))),
+		&"note",
+		"the empty zones tab explains itself"
+	)
+
+
+func test_data_flyout_waits_for_wave_3() -> void:
+	var disabled := FlyoutContent.tabs_for(&"data", {
+		"overlays": [
+			{"id": &"noise", "label": "Noise", "icon": &"ti-wave-sine", "available": false, "active": false},
+		]
+	})
+	var rows: Array = disabled[0]["rows"]
+	check_eq(rows.size(), 2, "one toggle plus the Wave-3 note")
+	check_false(bool((rows[0] as Dictionary).get("enabled", true)), "an unregistered overlay is disabled")
+	check_eq(StringName(str((rows[1] as Dictionary).get("kind", ""))), &"note", "Wave-3 note")
+
+	var enabled := FlyoutContent.tabs_for(&"data", {
+		"overlays": [
+			{"id": &"noise", "label": "Noise", "icon": &"ti-wave-sine", "available": true, "active": false},
+		]
+	})
+	check_true(bool(((enabled[0]["rows"] as Array)[0] as Dictionary).get("enabled", false)), "a provider enables its toggle")
+	check_eq((enabled[0]["rows"] as Array).size(), 1, "no note once a provider exists")
+
+
+func test_settings_flyout_has_the_game_cards_and_game_actions() -> void:
+	var tabs := FlyoutContent.tabs_for(&"settings", {})
+	check_eq(tabs.size(), 4, "settings is Game plus three music tabs")
+	var rows: Array = tabs[0]["rows"] as Array
+	check_eq(rows.size(), 5, "Graphics, Sound, Music volume, Difficulty, Game")
+	check_eq(String((rows[0] as Dictionary).get("title", "")), "Graphics", "first card")
+	check_eq(String((rows[2] as Dictionary).get("title", "")), "Music volume", "volume card")
+	var actions: Array = (rows[4] as Dictionary).get("actions", []) as Array
+	check_eq(actions.size(), 4, "Save, Load, Quit to menu, Quit to desktop")
+	var ids: Array[StringName] = []
+	for action in actions:
+		ids.append(StringName(str((action as Dictionary).get("id", ""))))
+	for wanted in [&"save", &"load", &"quit_menu", &"quit_desktop"]:
+		check_true(ids.has(wanted), "Game card offers %s" % wanted)
+
+
+func test_world_read_groups_zones_and_reads_geometry() -> void:
+	var square := PackedVector2Array([
+		Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10)
+	])
+	var big := PackedVector2Array([
+		Vector2(0, 0), Vector2(20, 0), Vector2(20, 10), Vector2(0, 10)
+	])
+	var parcels: Array = [
+		FakeParcel.new(&"residential", square),
+		FakeParcel.new(&"residential", big),
+		FakeParcel.new(&"commercial", square),
+	]
+	var groups := WorldRead.zone_groupings(parcels)
+	check_eq(groups.size(), 2, "two zones")
+	check_eq(StringName(str(groups[0].get("id", ""))), &"commercial", "groups sort by zone id")
+	check_eq(int(groups[0].get("count", 0)), 1, "one commercial parcel")
+	check_almost(float(groups[1].get("area_m2", 0.0)), 300.0, 0.01, "residential area sums")
+	check_eq(int(groups[1].get("count", 0)), 2, "two residential parcels")
+	check_eq(WorldRead.to_point(Vector3(4, 9, -3)), Vector2(4, -3), "XZ projection drops Y")
+	check_eq(
+		WorldRead.segment_polyline({"a": Vector2(-5, 0), "b": Vector2(5, 0)}),
+		PackedVector2Array([Vector2(-5, 0), Vector2(5, 0)]),
+		"a chord is a two-point centreline"
+	)
+
+
+func test_real_parcels_bind_zones_and_registry_types() -> void:
+	ServiceLocator.unregister(&"parcels")
+	ServiceLocator.unregister(&"buildings")
+	var commercial := ZoneParcel.new()
+	commercial.id = &"lot_c"
+	commercial.zone = ZoneParcel.Zone.COMMERCIAL
+	commercial.assign_polygon(PackedVector2Array([
+		Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10)
+	]))
+	var park := ZoneParcel.new()
+	park.id = &"lot_p"
+	park.zone = ZoneParcel.Zone.PARK
+	park.assign_polygon(PackedVector2Array([
+		Vector2(20, 0), Vector2(40, 0), Vector2(40, 10), Vector2(20, 10)
+	]))
+	var service := FakeParcelService.new()
+	service.parcels = [commercial, park]
+	ServiceLocator.register(&"parcels", service)
+	var registry := FakeRegistry.new()
+	registry.types = [&"house_small", &"shop"]
+	ServiceLocator.register(&"buildings", registry)
+
+	check_eq(WorldRead.parcel_zone(commercial), &"commercial", "the int enum maps to its zone id")
+	check_eq(WorldRead.parcel_zone(park), &"park", "park parcels keep park")
+	check_eq(WorldRead.zone_id_for_index(ZoneParcel.Zone.INDUSTRIAL), &"industrial", "enum order matches")
+	check_eq(WorldRead.zone_id_for_index(99), &"unzoned", "an out-of-range enum is unzoned")
+	check_eq(WorldRead.building_types(), registry.types, "registry type ids reach the HUD")
+
+	var context := FlyoutContent.current_context()
+	var zone_rows: Array = FlyoutContent.tabs_for(&"community", context)[1]["rows"] as Array
+	check_eq(zone_rows.size(), 2, "two real zone groupings")
+	var labels: Array[String] = []
+	for row in zone_rows:
+		labels.append(String((row as Dictionary).get("label", "")))
+	check_true(labels.has("Commercial"), "commercial is named, not numbered")
+	check_true(labels.has("Park"), "park is named")
+	for label in labels:
+		check_false(label.is_valid_int(), "no enum index leaks into the UI: %s" % label)
+
+	var build_rows: Array = FlyoutContent.tabs_for(&"build", context)[0]["rows"] as Array
+	var kinds: Array = ((build_rows[1] as Dictionary)["schema"] as Dictionary)["fields"][0]["options"]
+	check_eq(kinds.size(), 2, "the Buildings tile follows the registry")
+
+	var snapshot := MiniMapSnapshot.gather(Rect2(-200, -200, 400, 400))
+	check_eq(snapshot.get_parcel_count(), 2, "both real parcels reach the minimap")
+	if snapshot.get_parcel_count() == 2:
+		var commercial_color: Color = snapshot.parcels[0]["color"]
+		check_eq(StringName(str(snapshot.parcels[0]["zone"])), &"commercial", "snapshot keeps the zone")
+		check_almost(commercial_color.a, 0.7, 0.001, "minimap parcels stay translucent")
+		check_eq(
+			commercial_color.to_html(false),
+			WorldRead.zone_color(&"commercial").to_html(false),
+			"the minimap uses the zone colour"
+		)
+		check_ne(commercial_color, snapshot.parcels[1]["color"], "two zones are two colours")
+
+	var root := get_tree_root()
+	if root != null:
+		var view := MiniMapView.new()
+		root.add_child(view)
+		view.size = Vector2(76, 76)
+		view.refresh_world()
+		check_eq(view.get_snapshot().get_parcel_count(), 2, "the view reads the registered service")
+		check_eq(view.build_render_model(Vector2(76, 76)).parcels.size(), 2, "both parcels draw")
+		view.free()
+
+	ServiceLocator.unregister(&"parcels", service)
+	ServiceLocator.unregister(&"buildings", registry)
+
+
+func test_inspector_anchor_shapes() -> void:
+	var centroid := FakeCentroidInspectable.new()
+	check_eq(InspectorCard.world_anchor_for(centroid), Vector3(12, 0, -8), "a centroid becomes a world point")
+	var placed := FakePlacedInspectable.new()
+	check_eq(InspectorCard.world_anchor_for(placed), Vector3(3, 4, 5), "a transform origin anchors a building")
+	var parcel := ZoneParcel.new()
+	parcel.assign_polygon(PackedVector2Array([
+		Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10)
+	]))
+	check_eq(InspectorCard.world_anchor_for(parcel), Vector3(5, 0, 5), "a parcel anchors at its centroid")
+	check_eq(InspectorCard.world_anchor_for(RefCounted.new()), Vector3.INF, "no shape means no anchor")
+
+
+func test_hud_format_groups_counts() -> void:
+	check_eq(HudFormat.format_grouped(0), "0", "zero")
+	check_eq(HudFormat.format_grouped(999), "999", "below a thousand")
+	check_eq(HudFormat.format_grouped(1000), "1,000", "one thousand")
+	check_eq(HudFormat.format_grouped(1234), "1,234", "grouped")
+	check_eq(HudFormat.format_grouped(1_234_567), "1,234,567", "two groups")
+	check_eq(HudFormat.format_grouped(-1234), "-1,234", "negative keeps its sign")
+
+
+# --- 2. minimap -------------------------------------------------------------
+
+func test_road_segments_bind_profiles_and_centrelines() -> void:
+	var segment := FakeRoadSegment.new()
+	var avenue := FakeProfile.new()
+	segment.profile = avenue
+	segment.control_points = PackedVector3Array([
+		Vector3(-20, 0, 0), Vector3(0, 0, 10), Vector3(20, 0, 0)
+	])
+	check_eq(
+		WorldRead.segment_polyline(segment),
+		PackedVector2Array([Vector2(-20, 0), Vector2(0, 10), Vector2(20, 0)]),
+		"control_points become a plan centreline"
+	)
+	var grouped := WorldRead.group_road_profiles([segment, segment])
+	check_eq(grouped.size(), 1, "both segments share one profile")
+	check_eq(StringName(str(grouped[0]["id"])), &"avenue", "RoadProfile.profile_id is the group id")
+	check_eq(String(grouped[0]["label"]), "Avenue", "RoadProfile.display_name is the label")
+	check_eq(int(grouped[0]["segments"]), 2, "segment count")
+
+	var snapshot := MiniMapSnapshot.build(
+		Rect2(-200, -200, 400, 400), [], [segment, segment], PackedVector2Array()
+	)
+	check_eq(snapshot.get_road_count(), 4, "two three-point segments make four chords")
+	var model := MiniMapRenderModel.build(
+		snapshot, Rect2(-200, -200, 400, 400), Vector2(76, 76), PackedVector2Array()
+	)
+	check_eq(model.road_line_count(), 4, "the centreline layer draws")
+
+	var catalog: Array = [
+		{"id": &"street", "label": "Street"},
+		{"id": &"avenue", "label": "Avenue"},
+	]
+	var tabs := FlyoutContent.tabs_for(&"build", {
+		"road_profiles": grouped,
+		"road_profile_catalog": catalog,
+		"road_segment_count": 2,
+	})
+	var road_rows: Array = tabs[1]["rows"] as Array
+	check_eq(road_rows.size(), 2, "one profile tile plus the shared config row")
+	check_eq(String((road_rows[0] as Dictionary).get("label", "")), "Avenue", "the Roads tab shows the real name")
+	var schema: Dictionary = (road_rows[0] as Dictionary)["schema"] as Dictionary
+	var profile_field: Dictionary = (schema["fields"] as Array)[0]
+	var options: Array = profile_field["options"] as Array
+	check_eq(options.size(), catalog.size(), "the whole library catalogue is offered")
+	var option_ids: Array[StringName] = []
+	for option in options:
+		option_ids.append(StringName(str((option as Dictionary)["id"])))
+	check_true(option_ids.has(&"avenue"), "the used profile is one of them")
+	check_true(option_ids.has(&"street"), "an unused profile can still be chosen")
+	var selected: Array[StringName] = [&"avenue"]
+	check_eq(profile_field["value"], selected, "the clicked profile is pre-selected")
+
+	# With no library at all the sheet still opens, just without profile chips.
+	var bare := ConfigSchemas.road_profile()
+	check_eq((bare["fields"] as Array).size(), 2, "no catalogue offers no profile chips")
+	check_eq(
+		StringName(str(((bare["fields"] as Array)[0] as Dictionary)["id"])),
+		&"lane_width",
+		"the rest of the sheet stays"
+	)
+	check_eq((ConfigSchemas.for_id(&"road_profile")["fields"] as Array).size(), 2, "the id fallback stays chip-less")
+	check_eq(
+		(ConfigSchemas.for_id(&"road_profile", "Road profile", catalog)["fields"] as Array).size(),
+		3,
+		"the id fallback offers chips when its caller has the catalogue"
+	)
+
+	# A used profile whose library entry is gone is still selectable.
+	var gone := ConfigSchemas.road_profile(&"removed", catalog)
+	var gone_field: Dictionary = (gone["fields"] as Array)[0]
+	check_eq(
+		StringName(str(((gone_field["options"] as Array)[0] as Dictionary)["id"])),
+		&"removed",
+		"a profile missing from the catalogue is prepended"
+	)
+	var gone_selected: Array[StringName] = [&"removed"]
+	check_eq(gone_field["value"], gone_selected, "and stays selected")
+
+	var stock := ConfigSchemas.road_profile(&"", catalog)
+	var stock_field: Dictionary = (stock["fields"] as Array)[0]
+	check_eq(
+		StringName(str(((stock_field["options"] as Array)[0] as Dictionary)["id"])),
+		&"street",
+		"the first library profile is the default"
+	)
+	var stock_selected: Array[StringName] = [&"street"]
+	check_eq(stock_field["value"], stock_selected, "street is the default profile")
+
+	# The catalogue is the only source: a custom-only library offers exactly that
+	# chip, so no stock id list can hide behind the schema.
+	var custom := ConfigSchemas.road_profile(&"", [{"id": &"festival", "label": "Festival Avenue"}])
+	var custom_options: Array = ((custom["fields"] as Array)[0] as Dictionary)["options"] as Array
+	check_eq(custom_options.size(), 1, "no stock ids are appended to the catalogue")
+	check_eq(StringName(str((custom_options[0] as Dictionary)["id"])), &"festival", "the custom id survives")
+	check_eq(
+		String((custom_options[0] as Dictionary)["label"]), "Festival Avenue", "the library's name is the chip"
+	)
+
+
+func test_road_profile_catalog_comes_from_the_live_library() -> void:
+	# A custom profile flows through the pure reader untouched: the catalogue is the
+	# library's own list, not a filtered stock set.
+	var custom := FakeProfile.new()
+	custom.profile_id = &"festival"
+	custom.display_name = "Festival Avenue"
+	var catalog := WorldRead.profile_catalog_from([custom, FakeProfile.new()])
+	check_eq(catalog.size(), 2, "both profiles are catalogued")
+	check_eq(StringName(str(catalog[0]["id"])), &"festival", "library order is kept")
+	check_eq(String(catalog[0]["label"]), "Festival Avenue", "the profile's display_name is the label")
+	check_eq(String(catalog[1]["label"]), "Avenue", "a built-in keeps its own name")
+	check_eq(WorldRead.profile_catalog_from({}).size(), 0, "a dictionary is no catalogue")
+	check_eq(WorldRead.profile_catalog_from(null).size(), 0, "no library means no entries")
+	check_eq(
+		WorldRead.profile_catalog_from([FakeProfile.new(), FakeProfile.new()]).size(),
+		1,
+		"a duplicated profile id is catalogued once"
+	)
+	var no_id := FakeProfile.new()
+	no_id.profile_id = &""
+	check_eq(WorldRead.profile_catalog_from([no_id]).size(), 0, "an entry without a profile id is skipped")
+
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+
+	# The real lane root owns the real library: the HUD finds it from the facade's
+	# network, and the labels are the library's, not a copy kept in ui/.
+	var packed := load("res://systems/roads/RoadRoot.tscn") as PackedScene
+	check_true(packed != null, "the road lane root loads")
+	if packed == null:
+		return
+	var road_root := packed.instantiate()
+	root.add_child(road_root)
+	var library := WorldRead.road_profile_library()
+	check_true(library != null, "the library is reachable from the network")
+	var listed: Variant = WorldRead.read_member(library, ["get_profiles"])
+	check_true(listed is Array, "the library lists its profiles")
+	# user://profiles/ legitimately adds profiles on a developer's machine, so the
+	# expected size comes from the library, never from a literal: this test must not
+	# depend on who has saved what.
+	var expected: int = (listed as Array).size() if listed is Array else 0
+	check_true(expected >= 6, "the six built-in profiles are loaded")
+	var live := WorldRead.road_profile_catalog()
+	check_eq(live.size(), expected, "every library profile reaches the HUD")
+	var labels := {}
+	for entry in live:
+		labels[StringName(str(entry["id"]))] = String(entry["label"])
+	var builtin_names := {
+		&"street": "Street",
+		&"avenue": "Avenue",
+		&"boulevard": "Boulevard",
+		&"lane": "Rural Lane",
+		&"walkway": "Pedestrian Path",
+		&"bike": "Bike Path",
+	}
+	for id in builtin_names:
+		check_eq(String(labels.get(id, "")), String(builtin_names[id]), "%s carries its library name" % id)
+
+	var context := FlyoutContent.current_context()
+	check_eq(
+		(context["road_profile_catalog"] as Array).size(), expected, "the live context carries the catalogue"
+	)
+	var built: Array = FlyoutContent.tabs_for(&"build", context)
+	var roads_tile: Dictionary = (built[0]["rows"] as Array)[0]
+	var schema: Dictionary = roads_tile["schema"] as Dictionary
+	var options: Array = (schema["fields"] as Array)[0]["options"]
+	check_eq(options.size(), expected, "the Roads sheet offers the whole library")
+	var option_labels: Array[String] = []
+	for option in options:
+		option_labels.append(String((option as Dictionary)["label"]))
+	check_true(option_labels.has("Rural Lane"), "a chip carries the library's name")
+	check_true(option_labels.has("Boulevard"), "and an unused profile is still offered")
+
+	# The last hop: the live catalogue mounts as real chips in the one sheet.
+	var sheet := ConfigSheet.new()
+	root.add_child(sheet)
+	sheet.setup(schema)
+	check_eq(sheet.get_kind(&"profile"), &"chips", "the catalogue mounts as chips")
+	var first: Array[StringName] = [StringName(str((options[0] as Dictionary)["id"]))]
+	check_eq(sheet.get_values()[&"profile"], first, "the first library profile is selected")
+	sheet.free()
+
+	# A schema-less intent still gets the live catalogue through the HUD's fallback.
+	_reset_core()
+	var hud := _make_hud()
+	if hud != null:
+		hud.get_flyout().config_requested.emit(&"road_profile", "Road profile", {})
+		var modal := hud.get_modal_host()
+		check_true(modal.is_open(), "a schema-less road-profile intent opens the sheet")
+		var live_sheet := modal.get_config_sheet()
+		check_true(live_sheet != null, "the sheet is mounted")
+		if live_sheet != null:
+			check_eq(live_sheet.get_field_count(), 3, "the fallback still offers every library profile")
+		modal.close()
+		_free_hud()
+
+	road_root.free()
+	check_true(WorldRead.road_profile_library() == null, "freeing the lane root drops the library")
+
+
+func test_minimap_snapshot_and_render_model() -> void:
+	var parcel := FakeParcel.new(&"residential", PackedVector2Array([
+		Vector2(-200, -200), Vector2(200, -200), Vector2(200, 200), Vector2(-200, 200)
+	]))
+	var snapshot := MiniMapSnapshot.build(
+		Rect2(-200, -200, 400, 400),
+		[parcel],
+		[{"a": Vector2(-200, 0), "b": Vector2(200, 0)}],
+		PackedVector2Array([Vector2(-100, -100), Vector2(0, -100)])
+	)
+	check_eq(snapshot.get_parcel_count(), 1, "one parcel")
+	check_eq(snapshot.get_road_count(), 1, "one road chord")
+	check_eq(snapshot.get_contour_segment_count(), 1, "one contour segment")
+	check_almost(float((snapshot.parcels[0]["color"] as Color).a), 0.7, 0.001, "parcels are translucent")
+	check_false(snapshot.is_empty(), "the snapshot is not empty")
+
+	var model := MiniMapRenderModel.build(
+		snapshot,
+		Rect2(-200, -200, 400, 400),
+		Vector2(76, 76),
+		PackedVector2Array([
+			Vector2(-100, -100), Vector2(100, -100), Vector2(100, 100), Vector2(-100, 100)
+		])
+	)
+	check_eq(model.parcels.size(), 1, "one mapped parcel")
+	check_eq(model.road_line_count(), 1, "one mapped road")
+	check_eq(model.contour_line_count(), 1, "one mapped contour")
+	check_true(model.has_camera, "a four-point quad is a camera")
+	check_eq(model.frustum.size(), 1, "the frustum clips to the minimap")
+	check_true(model.grid.size() > 0, "the grid always draws")
+	check_eq(MiniMapRenderModel.map_point(snapshot.bounds, Rect2(6, 6, 64, 64), Vector2(-200, -200)), Vector2(6, 6), "top-left")
+	check_eq(MiniMapRenderModel.map_point(snapshot.bounds, Rect2(6, 6, 64, 64), Vector2(200, 200)), Vector2(70, 70), "bottom-right")
+	check_eq(
+		MiniMapRenderModel.map_point(snapshot.bounds, Rect2(6, 6, 64, 64), Vector2(300, -300)),
+		Vector2(70, 6),
+		"out-of-bounds geometry clamps inside the map"
+	)
+
+	var empty := MiniMapRenderModel.build(
+		MiniMapSnapshot.new(), Rect2(-200, -200, 400, 400), Vector2(76, 76), PackedVector2Array()
+	)
+	check_true(empty.parcels.is_empty() and empty.roads.is_empty(), "an empty snapshot maps nothing")
+	check_false(empty.has_camera, "three or fewer frustum points draw no quad")
+
+
+func test_minimap_contours_from_a_ramp_grid() -> void:
+	var bounds := Rect2(0, 0, 20, 20)
+	var ramp := PackedFloat32Array([0.0, 5.0, 10.0, 5.0, 10.0, 15.0, 10.0, 15.0, 20.0])
+	var segments := MiniMapSnapshot.contours_from_grid(ramp, 3, 3, bounds, 10.0, 5.0)
+	check_true(segments.size() > 0, "a ramp produces contours")
+	check_eq(segments.size() % 2, 0, "contours are segment pairs")
+	for point in segments:
+		check_true(bounds.grow(0.01).has_point(point), "every contour point stays on the map")
+
+	var flat := PackedFloat32Array([3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0])
+	check_eq(
+		MiniMapSnapshot.contours_from_grid(flat, 3, 3, bounds, 10.0, 5.0).size(),
+		0,
+		"a flat district has no contours"
+	)
+	check_eq(MiniMapSnapshot.contours_from_grid(ramp, 1, 1, bounds, 10.0, 5.0).size(), 0, "a 1x1 grid is guarded")
+
+
+func test_minimap_without_services_draws_only_the_grid() -> void:
+	ServiceLocator.unregister(&"parcels")
+	ServiceLocator.unregister(&"buildings")
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	WorldRefs.current = null
+	var view := MiniMapView.new()
+	root.add_child(view)
+	view.size = Vector2(76, 76)
+	view.refresh_world()
+
+	var snapshot := view.get_snapshot()
+	check_eq(snapshot.get_parcel_count(), 0, "no parcels service means no parcels")
+	check_eq(snapshot.get_road_count(), 0, "the RoadService stub has no segments")
+	check_true(view.get_frustum().is_empty(), "no camera means no frustum")
+
+	var model := view.build_render_model(Vector2(76, 76))
+	check_true(model.grid.size() > 0, "the empty grid still draws")
+	check_true(model.parcels.is_empty(), "nothing pretends to be a parcel")
+
+	var before := view.get_refresh_count()
+	view.advance(0.04)
+	check_eq(view.get_refresh_count(), before, "less than a 12 Hz period does not refresh")
+	view.advance(0.05)
+	check_eq(view.get_refresh_count(), before + 1, "two partial periods make one 12 Hz refresh")
+	for i in 12:
+		view.advance(1.0 / 12.0 + 0.0001)
+	check_eq(view.get_refresh_count(), before + 13, "the view refreshes twelve times a second")
+	view.free()
+
+
+func test_minimap_drag_pans_the_camera() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var camera := FakeCamera.new()
+	var refs := WorldRefs.new()
+	refs.camera = camera
+	WorldRefs.current = refs
+
+	var view := MiniMapView.new()
+	root.add_child(view)
+	view.size = Vector2(76, 76)
+	view.refresh_world()
+	_camera_moves.clear()
+	view.camera_moved.connect(_record_camera_move)
+
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(70, 70)
+	view._gui_input(press)
+	check_almost(camera.focus.x, 200.0, 0.5, "dragging bottom-right focuses the district corner")
+	check_almost(camera.focus.z, 200.0, 0.5, "XZ order is preserved")
+	check_eq(camera.focus.y, 0.0, "the focus stays on the world plane")
+	check_eq(_camera_moves.size(), 1, "the view reports the move")
+
+	var drag := InputEventMouseMotion.new()
+	drag.position = Vector2(6, 6)
+	view._gui_input(drag)
+	check_almost(camera.focus.x, -200.0, 0.5, "dragging top-left pans the other way")
+	check_almost(camera.focus.z, -200.0, 0.5, "both axes pan")
+	check_eq(_camera_moves.size(), 2, "a drag emits per motion")
+
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = Vector2(6, 6)
+	view._gui_input(release)
+	drag.position = Vector2(38, 38)
+	view._gui_input(drag)
+	check_eq(_camera_moves.size(), 2, "a released drag is ignored")
+	check_eq(view.world_point_at(Vector2(38, 38)).round(), Vector2.ZERO, "the centre maps to the world origin")
+
+	# A release outside the 76 px control never reaches _gui_input; _input must end
+	# the drag or the next bare motion would pan the camera.
+	view._gui_input(press)
+	check_eq(_camera_moves.size(), 3, "pressing again starts a drag")
+	view._input(release)
+	drag.position = Vector2(20, 20)
+	view._gui_input(drag)
+	check_eq(_camera_moves.size(), 3, "a release outside the control latches the drag off")
+
+	WorldRefs.current = null
+	view.free()
+	refs.free()
+	camera.free()
+
+
+# --- 3. vitals --------------------------------------------------------------
+
+func test_vitals_meters_animate_over_220_ms() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var vitals := VitalsModule.new()
+	root.add_child(vitals)
+	var meters := vitals.get_meters()
+	check_eq(meters.size(), 5, "five meters")
+	check_almost(meters[0].value, 0.82, 0.0001, "the stub starts at its known value")
+	check_false(vitals.is_animating(), "nothing animates before set_vitals")
+
+	vitals.set_vitals([0.0, 1.0, 1.0, 1.0, 1.0])
+	check_almost(meters[0].value, 0.82, 0.0001, "set_vitals never snaps on the call")
+	check_true(vitals.is_animating(), "set_vitals starts the 220 ms animation")
+	vitals.advance_meters(0.11)
+	check_lt(meters[0].value, 0.82, "half-way is below the start")
+	check_true(meters[0].value > 0.0, "half-way is above the target")
+	check_almost(vitals.get_targets()[0], 0.0, 0.0001, "the target is remembered")
+	vitals.advance_meters(0.2)
+	check_almost(meters[0].value, 0.0, 0.0001, "220 ms lands exactly on the target")
+	check_false(vitals.is_animating(), "the animation ends")
+
+	vitals.advance(0.34)
+	check_true(vitals.get_refresh_count() >= 3, "the status block polls at 10 Hz")
+	check_eq(VitalsModule.day_number(1, 1, 1), 1, "the district starts on day 1")
+	check_eq(VitalsModule.day_number(4, 3, 2), 424, "day numbers are absolute across years")
+	vitals.free()
+
+
+func test_minimap_frustum_and_hud_anchor_project_a_live_camera() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var sub := SubViewport.new()
+	sub.size = Vector2i(1280, 720)
+	root.add_child(sub)
+	var camera := Camera3D.new()
+	sub.add_child(camera)
+	camera.position = Vector3(0, 100, 0)
+	camera.rotation_degrees = Vector3(-90, 0, 0)
+	var refs := WorldRefs.new()
+	refs.camera = camera
+	refs.world_viewport = sub
+	WorldRefs.current = refs
+
+	var view := MiniMapView.new()
+	root.add_child(view)
+	view.size = Vector2(76, 76)
+	view.refresh_world()
+	var quad := view.get_frustum()
+	check_eq(quad.size(), 4, "a downward camera projects four corners onto Y = 0")
+	if quad.size() == 4:
+		var center := Vector2.ZERO
+		for point in quad:
+			check_true(is_finite(point.x) and is_finite(point.y), "every frustum point is finite")
+			center += point
+		center *= 0.25
+		check_almost(center.x, 0.0, 1.0, "the quad centres under the camera")
+		check_almost(center.y, 0.0, 1.0, "on the world plane")
+
+	camera.rotation_degrees = Vector3(90, 0, 0)
+	view.refresh_world()
+	check_true(view.get_frustum().is_empty(), "a camera looking away drops the whole quad")
+	camera.rotation_degrees = Vector3(-90, 0, 0)
+	view.free()
+
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		WorldRefs.current = null
+		refs.free()
+		sub.free()
+		return
+	# The world viewport must match the HUD's actual size for the 1:1 projection;
+	# the headless window is not the 1280 x 720 acceptance layout.
+	sub.size = Vector2i(int(hud.size.x), int(hud.size.y))
+	var node := FakeInspectNode.new()
+	root.add_child(node)
+	node.global_position = Vector3.ZERO
+	SelectionService.set_selection(node)
+	var card := hud.get_inspector()
+	check_true(card != null and card.is_showing(), "a Node3D inspectable shows the card")
+	if card != null:
+		check_almost(
+			card.position.x,
+			hud.size.x * 0.5 + InspectorCard.ANCHOR_OFFSET.x,
+			3.0,
+			"the card lands right of the projected centre"
+		)
+		check_almost(
+			card.position.y,
+			hud.size.y * 0.5 + InspectorCard.ANCHOR_OFFSET.y,
+			3.0,
+			"and below it"
+		)
+	SelectionService.clear_selection()
+	node.free()
+	_free_hud()
+	WorldRefs.current = null
+	refs.free()
+	sub.free()
+
+
+# --- 4. inspector -----------------------------------------------------------
+
+func test_inspector_tones_actions_and_screen_clamping() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var card := InspectorCard.new()
+	root.add_child(card)
+	var target := FakeInspectable.new()
+	_seen_actions.clear()
+	EventBus.action_requested.connect(_record_action)
+	check_true(card.show_target(target), "an object with get_inspect_rows is inspectable")
+	check_eq(card.get_title_text(), "Corner shop", "title comes from the target")
+	check_eq(card.get_badge_text(), "BUILDING", "kind badge is derived")
+	check_eq(card.get_row_count(), 3, "three rows")
+	check_eq(card.get_row_tone_color(0), Tokens.GREEN_500, "tone 1 is good")
+	check_eq(card.get_row_tone_color(1), Tokens.GOLD_500, "tone 2 is warning")
+	check_eq(card.get_row_tone_color(2), Tokens.RED_500, "tone 3 is bad")
+	var actions := card.get_action_buttons()
+	check_eq(actions.size(), 2, "two actions")
+	actions[0].pressed.emit()
+	var expected_actions: Array[StringName] = [&"upgrade"]
+	check_eq(_seen_actions, expected_actions, "an action leaves through EventBus")
+
+	card.layout_near(VIEWPORT, Vector2(120, 90))
+	check_almost(card.position.x, 120.0 + InspectorCard.ANCHOR_OFFSET.x, 0.01, "anchored right of the selection")
+	check_almost(card.position.y, 90.0 + InspectorCard.ANCHOR_OFFSET.y, 0.01, "anchored below the selection")
+
+	card.layout_near(VIEWPORT, Vector2(5000, 5000))
+	check_true(card.position.x + card.size.x <= VIEWPORT.x - InspectorCard.SCREEN_MARGIN + 0.01, "clamped on the right")
+	check_true(card.position.y + card.size.y <= VIEWPORT.y - InspectorCard.SCREEN_MARGIN + 0.01, "clamped at the bottom")
+	check_true(card.position.x >= InspectorCard.SCREEN_MARGIN, "never off the left edge")
+	check_true(card.position.y >= InspectorCard.SCREEN_MARGIN, "never off the top edge")
+
+	card.layout_near(VIEWPORT, Vector2(-5000, -5000))
+	check_almost(card.position.x, InspectorCard.SCREEN_MARGIN, 0.01, "negative anchors clamp to the margin")
+	check_almost(card.position.y, InspectorCard.SCREEN_MARGIN, 0.01, "negative anchors clamp on Y")
+
+	card.hide_card()
+	check_false(card.is_showing(), "hiding clears the target")
+	EventBus.action_requested.disconnect(_record_action)
+	card.free()
+
+
+func test_inspector_sheets_only_open_for_schema_actions() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var target := FakeInspectable.new()
+	target.schema = ConfigSchemas.buildings()
+	SelectionService.set_selection(target)
+	var card := hud.get_inspector()
+	check_true(card != null and card.get_action_buttons().size() == 2, "two actions")
+	if card == null or card.get_action_buttons().size() != 2:
+		_free_hud()
+		return
+	var modal := hud.get_modal_host()
+	_seen_actions.clear()
+	EventBus.action_requested.connect(_record_action)
+
+	card.get_action_buttons()[1].pressed.emit()
+	var after_plain: Array[StringName] = [&"demolish"]
+	check_eq(_seen_actions, after_plain, "a plain action still reaches EventBus")
+	check_false(modal.is_open(), "a plain action never opens the config sheet")
+
+	card.get_action_buttons()[0].pressed.emit()
+	var after_both: Array[StringName] = [&"demolish", &"upgrade"]
+	check_eq(_seen_actions, after_both, "the schema action also reaches EventBus")
+	check_true(modal.is_open(), "only the schema action opens the sheet")
+	check_eq(modal.get_modal_id(), &"config_sheet", "the one sheet hosts it")
+	check_eq(modal.get_config_id(), &"upgrade", "the sheet keeps the action id")
+	check_eq(modal.get_title_text(), "Corner shop", "and the target title")
+	modal.close()
+
+	EventBus.action_requested.disconnect(_record_action)
+	SelectionService.clear_selection()
+	_free_hud()
+
+
+func test_inspector_follows_the_hud_selection() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var target := FakeInspectable.new()
+	SelectionService.set_selection(target)
+	var card := hud.get_inspector()
+	check_true(card != null, "the HUD owns one inspector")
+	if card == null:
+		_free_hud()
+		return
+	check_true(card.is_showing(), "selecting an inspectable shows the card")
+	check_true(card.get_target() == target, "the card follows SelectionService")
+	check_true(card.position.x >= InspectorCard.SCREEN_MARGIN, "the card is on screen")
+	check_true(card.position.x + card.size.x <= VIEWPORT.x, "and fully inside it")
+	SelectionService.clear_selection()
+	check_false(card.is_showing(), "clearing the selection hides the card")
+	_free_hud()
+
+
+# --- 5. one config sheet ----------------------------------------------------
+
+func test_config_sheet_renders_all_four_control_kinds() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var sheet := ConfigSheet.new()
+	root.add_child(sheet)
+	sheet.setup(ConfigSchemas.generic("Probe"))
+	check_eq(sheet.get_field_count(), 4, "four fields")
+	check_eq(sheet.get_kind(&"mode"), &"chips", "single chips")
+	check_eq(sheet.get_kind(&"tags"), &"chips", "multi chips")
+	check_eq(sheet.get_kind(&"amount"), &"slider", "slider")
+	check_eq(sheet.get_kind(&"band"), &"range", "dual range")
+	check_true(sheet.get_control(&"mode") is ChipGroup, "single chips are one ChipGroup")
+	check_true(sheet.get_control(&"amount") is HSlider, "slider is an HSlider")
+	check_true(sheet.get_control(&"band") is DualRangeControl, "range is a DualRangeControl")
+
+	var values := sheet.get_values()
+	var single_default: Array[StringName] = [&"standard"]
+	var multi_default: Array[StringName] = []
+	check_eq(values[&"mode"], single_default, "single default")
+	check_eq(values[&"tags"], multi_default, "multi starts empty")
+	check_almost(float(values[&"amount"]), 5.0, 0.001, "slider default")
+	check_eq(values[&"band"], Vector2(3, 7), "range default is a Vector2(lo, hi)")
+
+	(sheet.get_control(&"mode") as ChipGroup).select(&"custom")
+	var single_custom: Array[StringName] = [&"custom"]
+	check_eq(sheet.get_values()[&"mode"], single_custom, "single chips replace")
+	(sheet.get_control(&"tags") as ChipGroup).select(&"quiet")
+	var multi_quiet: Array[StringName] = [&"quiet"]
+	check_eq(sheet.get_values()[&"tags"], multi_quiet, "multi chips append")
+	(sheet.get_control(&"amount") as HSlider).value = 8.0
+	check_almost(float(sheet.get_values()[&"amount"]), 8.0, 0.001, "the slider reports its value")
+	(sheet.get_control(&"band") as DualRangeControl).set_range(9.0, 7.0)
+	check_eq(sheet.get_values()[&"band"], Vector2(7, 9), "a reversed range is ordered")
+	check_eq(sheet.get_value_text(&"band"), "7 – 9", "the range readout follows the handles")
+	sheet.free()
+
+	var control := DualRangeControl.new()
+	root.add_child(control)
+	control.min_value = 0.0
+	control.max_value = 10.0
+	control.step = 0.5
+	control.set_range(9.0, 7.0)
+	check_eq(Vector2(control.lo, control.hi), Vector2(7, 9), "lo never starts above hi")
+	control.lo = 100.0
+	check_eq(control.lo, control.hi, "lo clamps to hi")
+	control.hi = -5.0
+	check_eq(control.hi, control.lo, "hi clamps to lo")
+	control.set_range(-3.0, 50.0)
+	check_eq(Vector2(control.lo, control.hi), Vector2(0, 10), "out-of-bounds ranges clamp to min/max")
+	control.free()
+
+
+func test_every_config_entry_point_uses_the_one_sheet() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var modal := hud.get_modal_host()
+	check_eq(_collect_of_type(hud, "ModalHost").size(), 1, "one modal host")
+
+	# A tool tile opens it.
+	hud.get_flyout().open_with(&"build")
+	var roads := _find_of_type(hud.get_flyout(), "ToolTile", "roads")
+	check_true(roads != null, "the Roads tile exists")
+	if roads != null:
+		(roads as ToolTile).activate()
+		check_eq(modal.get_modal_id(), &"config_sheet", "a tool tile opens the shared sheet")
+		var sheet := modal.get_config_sheet()
+		check_true(sheet != null, "the sheet is mounted")
+		if sheet != null:
+			check_true(sheet.get_field_count() >= 2, "the road schema renders")
+			check_eq(sheet.get_kind(&"parking"), &"range", "the sheet keeps its range control")
+		modal.close()
+
+	# A policy card opens it.
+	hud.get_flyout().open_with(&"community")
+	var finances: ConfigRow = null
+	for row in _collect_of_type(hud.get_flyout(), "ConfigRow"):
+		if (row as ConfigRow).row_id == &"finances":
+			finances = row as ConfigRow
+	check_true(finances != null, "the Finances card exists")
+	if finances != null:
+		finances.pressed.emit()
+		check_eq(modal.get_modal_id(), &"config_sheet", "a policy card opens the same sheet")
+		check_eq(modal.get_title_text(), "Finances", "the card keeps its title")
+		modal.close()
+
+	# A schema-bearing inspector action opens it.
+	var target := FakeInspectable.new()
+	target.schema = ConfigSchemas.buildings()
+	SelectionService.set_selection(target)
+	var card := hud.get_inspector()
+	check_true(card != null and card.get_action_buttons().size() == 2, "the inspectable shows two actions")
+	if card != null and not card.get_action_buttons().is_empty():
+		card.get_action_buttons()[0].pressed.emit()
+		check_eq(modal.get_modal_id(), &"config_sheet", "an inspector action opens the same sheet")
+		check_eq(modal.get_title_text(), "Corner shop", "the sheet keeps the target title")
+		modal.close()
+	SelectionService.clear_selection()
+	_free_hud()
+
+
+func test_config_done_reports_its_values() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	hud.get_flyout().open_with(&"build")
+	var roads := _find_of_type(hud.get_flyout(), "ToolTile", &"roads")
+	check_true(roads != null, "the Roads tile exists")
+	if roads == null:
+		_free_hud()
+		return
+	(roads as ToolTile).activate()
+	var modal := hud.get_modal_host()
+	var sheet := modal.get_config_sheet()
+	check_true(sheet != null, "the sheet is open")
+	if sheet == null:
+		_free_hud()
+		return
+	var applied: Array = []
+	var handler := func(config_id: StringName, values: Dictionary) -> void:
+		applied.append({"id": config_id, "values": values})
+	modal.config_applied.connect(handler)
+	(sheet.get_control(&"lane_width") as HSlider).value = 3.5
+	(modal.get_action_buttons()[0] as Button).pressed.emit()
+	check_eq(applied.size(), 1, "Done reports the sheet values once")
+	if applied.size() == 1:
+		var report: Dictionary = applied[0]
+		check_eq(StringName(str(report["id"])), &"roads", "the report keeps the intent id")
+		check_almost(float((report["values"] as Dictionary)[&"lane_width"]), 3.5, 0.001, "the edited value travels")
+	modal.config_applied.disconnect(handler)
+	check_false(modal.is_open(), "Done closes the sheet")
+	_free_hud()
+
+
+func test_settings_save_load_quit_answer_with_a_toast() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var flyout := hud.get_flyout()
+	flyout.open_with(&"settings")
+	var save := flyout.get_action_button(&"save")
+	var load_button := flyout.get_action_button(&"load")
+	var quit_menu := flyout.get_action_button(&"quit_menu")
+	check_true(save != null and load_button != null and quit_menu != null, "all three buttons render")
+	if save == null or load_button == null or quit_menu == null:
+		_free_hud()
+		return
+	save.pressed.emit()
+	check_eq(hud.get_toast_stack().get_messages(), ["Saving is not available yet"], "Save reports ERR_UNAVAILABLE")
+	load_button.pressed.emit()
+	quit_menu.pressed.emit()
+	check_eq(
+		hud.get_toast_stack().get_messages(),
+		["Saving is not available yet", "Loading is not available yet", "Quitting is not available yet"],
+		"Load and Quit answer too, and never kill the process"
+	)
+	_free_hud()
+
+
+func test_flyout_refreshes_when_the_world_changes() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	GameState.set_mode(GameState.Mode.BUILD)
+	var flyout := hud.get_flyout()
+	check_eq(flyout.get_title_text(), "Build", "build drawer")
+	check_true(flyout.select_tab(&"roads"), "the Roads tab exists")
+	flyout.set_search_query("profile")
+	var before := flyout.get_row_count()
+	var visible_before := flyout.get_visible_row_count()
+	check_true(visible_before >= 1, "the search matches the profile row")
+	EventBus.road_network_changed.emit()
+	check_true(flyout.is_open(), "a world change keeps the drawer open")
+	check_eq(flyout.get_row_count(), before, "rebuilding from the same data is stable")
+	check_eq(flyout.get_active_tab_id(), &"roads", "the active tab is preserved")
+	check_eq(flyout.get_search_text(), "profile", "the search query is preserved")
+	check_eq(flyout.get_visible_row_count(), visible_before, "the filtered rows stay filtered")
+	_free_hud()
+
+
+# --- architecture -----------------------------------------------------------
+
+func test_ui_layer_imports_no_system_or_data() -> void:
+	var scripts: Array[String] = []
+	_collect_scripts("res://ui", scripts)
+	check_true(scripts.size() >= 30, "the ui scan finds the new P1.5 modules")
+	for path in scripts:
+		var text := FileAccess.get_file_as_string(path)
+		check_false(text.contains("res://systems/"), "%s imports a system" % path)
+		check_false(text.contains("res://data/"), "%s imports a data resource" % path)
+
+
+# --- helpers ----------------------------------------------------------------
+
+func _record_action(action_id: StringName, _target: Object) -> void:
+	_seen_actions.append(action_id)
+
+
+func _record_camera_move(world_point: Vector2) -> void:
+	_camera_moves.append(world_point)
+
+
+func _reset_core() -> void:
+	_free_hud()
+	SelectionService.clear_selection()
+	SelectionService.clear_hover()
+	CommandStack.clear()
+	GameState.play_state = GameState.PlayState.PLAYING
+	GameState.set_mode(GameState.Mode.COMMUNITY)
+	GameState.set_population(0)
+	GameClock.reset(1)
+	GridManager.reset()
+	EconomyManager.reset()
+
+
+func _make_hud() -> HUDRoot:
+	var root := get_tree_root()
+	if root == null:
+		return null
+	var packed := load(HUD_SCENE) as PackedScene
+	check_true(packed != null, "HUDRoot.tscn loads")
+	if packed == null:
+		return null
+	var hud := packed.instantiate() as HUDRoot
+	root.add_child(hud)
+	hud.layout_for_size(VIEWPORT)
+	_hud = hud
+	return hud
+
+
+func _free_hud() -> void:
+	if _hud != null and is_instance_valid(_hud):
+		_hud.free()
+	_hud = null
+
+
+func _collect_of_type(root: Node, type_name: String) -> Array:
+	var found: Array = []
+	for child in root.get_children():
+		if _matches_type(child, type_name):
+			found.append(child)
+		found.append_array(_collect_of_type(child, type_name))
+	return found
+
+
+func _find_of_type(root: Node, type_name: String, id: StringName) -> Node:
+	for node in _collect_of_type(root, type_name):
+		var tile := node as ToolTile
+		if tile != null and tile.id == id:
+			return tile
+	return null
+
+
+func _matches_type(node: Node, type_name: String) -> bool:
+	if node.is_class(type_name):
+		return true
+	var script := node.get_script() as Script
+	while script != null:
+		if String(script.get_global_name()) == type_name:
+			return true
+		script = script.get_base_script()
+	return false
+
+
+func _collect_scripts(directory_path: String, out: Array[String]) -> void:
+	var directory := DirAccess.open(directory_path)
+	if directory == null:
+		return
+	for file_name in directory.get_files():
+		if file_name.ends_with(".gd"):
+			out.append(directory_path.path_join(file_name))
+	for folder in directory.get_directories():
+		_collect_scripts(directory_path.path_join(folder), out)

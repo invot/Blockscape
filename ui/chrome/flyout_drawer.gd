@@ -1,14 +1,32 @@
 class_name FlyoutDrawer
 extends GlassPanel
-## The single data-driven drawer (skill 07 §6): a tab is a list of ToolTile,
-## SettingCard or ConfigRow entries described by data. Adding a tool is a data edit,
-## never a drawer edit. No system imports live here.
+## The single data-driven drawer (skill 07 §6). A tab is a list of rows described by
+## data; the drawer knows five row kinds and no tools:
+##   tile   ToolTile, optional schema opens the shared sheet, optional action reaches
+##          the owning system through HUDRoot and EventBus.action_requested
+##   card   SettingCard with one control or a column of action buttons
+##   config ConfigRow that opens the shared sheet
+##   stat   a SettingCard used as a label/value line (zone counts, areas, totals)
+##   note   one quiet paragraph (empty states, "arrives with 0.2")
+##   list   one compact column: optional caption, a strip of small pills
+##          ("controls") and/or dense text rows ("items"), each an action id
+##
+## Content comes from FlyoutContent, which reads systems through WorldRead. Adding a
+## tool is a data edit in ui/flyout/, never an edit here.
 
-signal config_requested(id: StringName, title: String)
+signal config_requested(id: StringName, title: String, schema: Dictionary)
+signal action_requested(id: StringName)
+## A card control whose row carries an "id" changed: bool (check), int (options
+## index) or float (slider). Rows without an id stay display-only; "current" seeds
+## the control without emitting.
+signal setting_changed(id: StringName, value: Variant)
 
 const HEIGHT := 250
 const RISE_OFFSET := Vector2(0, 10)
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
+const LIST_WIDTH := 184
+const LIST_ROW_HEIGHT := 24
+const LIST_GAP := 3
 
 var _tabs: Array = []
 var _active_index := 0
@@ -59,6 +77,17 @@ func get_active_tab_id() -> StringName:
 	return StringName(str((_tabs[_active_index] as Dictionary).get("id", "")))
 
 
+## Select a tab by id after a content refresh. False when the tab no longer
+## exists, so the caller can leave the first tab active instead of guessing.
+func select_tab(tab_id: StringName) -> bool:
+	for i in _tabs.size():
+		var tab: Dictionary = _tabs[i]
+		if StringName(str(tab.get("id", ""))) == tab_id:
+			_on_tab_pressed(i)
+			return true
+	return false
+
+
 func get_title_text() -> String:
 	return _title.text if _title != null else ""
 
@@ -73,6 +102,16 @@ func get_visible_row_count() -> int:
 
 func get_row_count() -> int:
 	return _rows.size()
+
+
+func get_row_ids() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for entry in _rows:
+		var row: Dictionary = entry.get("row", {})
+		var id := str(row.get("id", ""))
+		if not id.is_empty():
+			out.append(StringName(id))
+	return out
 
 
 func is_empty_state_visible() -> bool:
@@ -111,7 +150,7 @@ func open_with(mode: StringName) -> void:
 		return
 	_title.text = mode_label(mode)
 	_header_icon.texture = Icons.get_icon(mode_icon(mode))
-	set_tabs(default_tabs_for_mode(mode))
+	set_tabs(FlyoutContent.tabs_for_mode(mode))
 	visible = true
 	var was_open := _open
 	_open = true
@@ -208,10 +247,55 @@ func _on_transition_finished() -> void:
 
 
 func clear_search() -> void:
-	_query = ""
+	set_search_query("")
+
+
+func get_search_text() -> String:
+	return _query
+
+
+## Restore a query after a content refresh, so a world signal does not wipe what
+## the player is filtering for. Also used by clear_search().
+func set_search_query(text: String) -> void:
+	_query = text.strip_edges().to_lower()
 	if _search != null and _search.get_line_edit() != null:
-		_search.get_line_edit().text = ""
+		_search.get_line_edit().text = text
 	_apply_filter()
+
+
+## Find a rendered action button by its action id (Settings > Game, tests).
+func get_action_button(action_id: StringName) -> Button:
+	var found := _find_action_button(self, action_id)
+	return found
+
+
+## The control a card row with this "id" built, or null.
+func get_setting_control(setting_id: StringName) -> Control:
+	return _find_setting_control(self, setting_id)
+
+
+func _find_setting_control(node: Node, setting_id: StringName) -> Control:
+	for child in node.get_children():
+		var control := child as Control
+		if control != null and control.has_meta(&"setting_id"):
+			if StringName(str(control.get_meta(&"setting_id"))) == setting_id:
+				return control
+		var nested := _find_setting_control(child, setting_id)
+		if nested != null:
+			return nested
+	return null
+
+
+func _find_action_button(node: Node, action_id: StringName) -> Button:
+	for child in node.get_children():
+		var button := child as Button
+		if button != null and button.has_meta(&"action_id"):
+			if StringName(str(button.get_meta(&"action_id"))) == action_id:
+				return button
+		var nested := _find_action_button(child, action_id)
+		if nested != null:
+			return nested
+	return null
 
 
 static func mode_label(mode: StringName) -> String:
@@ -234,143 +318,6 @@ static func mode_icon(mode: StringName) -> StringName:
 		&"settings":
 			return &"ti-settings"
 	return &"ti-users"
-
-
-## Placeholder content for P0.4. Every mode is data; no system is imported.
-static func default_tabs_for_mode(mode: StringName) -> Array:
-	match mode:
-		&"build":
-			return [
-				{
-					"id": &"tools",
-					"label": "Tools",
-					"rows": [
-						{"kind": &"tile", "id": &"roads", "label": "Roads", "icon": &"ti-road"},
-						{"kind": &"tile", "id": &"zones", "label": "Zones", "icon": &"ti-map-pin"},
-						{
-							"kind": &"tile",
-							"id": &"buildings",
-							"label": "Buildings",
-							"icon": &"ti-building-community",
-						},
-						{"kind": &"tile", "id": &"props", "label": "Props", "icon": &"ti-plant-2"},
-						{"kind": &"tile", "id": &"lots", "label": "Lot tools", "icon": &"ti-crop"},
-						{
-							"kind": &"config",
-							"id": &"road_profile",
-							"title": "Road profile",
-							"description": "Lanes, parking and median",
-							"icon": &"ti-arrows-horizontal",
-						},
-					],
-				},
-				{
-					"id": &"layers",
-					"label": "Layers",
-					"rows": [
-						{"kind": &"tile", "id": &"grid", "label": "Grid", "icon": &"ti-aliasing"},
-						{
-							"kind": &"tile",
-							"id": &"snapping",
-							"label": "Snapping",
-							"icon": &"ti-target-arrow",
-						},
-					],
-				},
-			]
-		&"data":
-			return [
-				{
-					"id": &"overlays",
-					"label": "Overlays",
-					"rows": [
-						{
-							"kind": &"tile",
-							"id": &"noise",
-							"label": "Noise",
-							"icon": &"ti-wave-sine",
-							"enabled": false,
-						},
-						{
-							"kind": &"tile",
-							"id": &"traffic",
-							"label": "Traffic",
-							"icon": &"ti-road",
-							"enabled": false,
-						},
-						{
-							"kind": &"tile",
-							"id": &"safety",
-							"label": "Safety",
-							"icon": &"ti-shield-check",
-							"enabled": false,
-						},
-						{
-							"kind": &"tile",
-							"id": &"education",
-							"label": "Education",
-							"icon": &"ti-school",
-							"enabled": false,
-						},
-						{
-							"kind": &"tile",
-							"id": &"land_value",
-							"label": "Land value",
-							"icon": &"ti-cash",
-							"enabled": false,
-						},
-					],
-				},
-			]
-		&"settings":
-			return [
-				{
-					"id": &"game",
-					"label": "Game",
-					"rows": [
-						{
-							"kind": &"card",
-							"title": "Graphics",
-							"description": "Quality preset",
-							"control": "options",
-							"options": ["Low", "Balanced", "High"],
-						},
-						{
-							"kind": &"card",
-							"title": "Sound",
-							"description": "Ambient audio",
-							"control": "check",
-						},
-						{
-							"kind": &"config",
-							"id": &"controls",
-							"title": "Controls",
-							"description": "Bindings and camera speed",
-							"icon": &"ti-settings",
-						},
-					],
-				},
-			]
-	return [
-		{
-			"id": &"district",
-			"label": "District",
-			"rows": [
-				{"kind": &"tile", "id": &"housing", "label": "Housing", "icon": &"ti-home"},
-				{"kind": &"tile", "id": &"parks", "label": "Parks", "icon": &"ti-trees"},
-				{"kind": &"tile", "id": &"citizens", "label": "Citizens", "icon": &"ti-users"},
-				{"kind": &"tile", "id": &"terrain", "label": "Terraform", "icon": &"ti-mountain"},
-				{"kind": &"tile", "id": &"policies", "label": "Policies", "icon": &"ti-gavel"},
-				{
-					"kind": &"config",
-					"id": &"local_laws",
-					"title": "Local laws",
-					"description": "Noise, setbacks and permits",
-					"icon": &"ti-gavel",
-				},
-			],
-		},
-	]
 
 
 func _build() -> void:
@@ -495,11 +442,17 @@ func _rebuild_rows(tab: Dictionary) -> void:
 	_rows.clear()
 	var items: Array[Control] = []
 	for row in tab.get("rows", []):
-		var control := _build_row(row)
+		if not (row is Dictionary):
+			continue
+		var control := _build_row(row as Dictionary)
 		if control == null:
 			continue
 		items.append(control)
-		_rows.append({"control": control, "text": _row_search_text(row)})
+		_rows.append({
+			"control": control,
+			"text": _row_search_text(row as Dictionary),
+			"row": row,
+		})
 	_tiles.setup(items)
 
 
@@ -513,6 +466,7 @@ func _build_row(row: Dictionary) -> Control:
 				String(row.get("label", "")),
 				StringName(str(row.get("icon", "ti-square")))
 			)
+			tile.tooltip_text = String(row.get("description", ""))
 			if not bool(row.get("enabled", true)):
 				tile.modulate = Color(1, 1, 1, 0.45)
 				tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -520,7 +474,10 @@ func _build_row(row: Dictionary) -> Control:
 			return tile
 		&"card":
 			var card := SettingCard.new()
-			card.setup(String(row.get("title", "")), String(row.get("description", "")), _build_control(row))
+			var control := _build_card_control(row)
+			card.setup(
+				String(row.get("title", "")), String(row.get("description", "")), control
+			)
 			return card
 		&"config":
 			var config := ConfigRow.new()
@@ -528,19 +485,155 @@ func _build_row(row: Dictionary) -> Control:
 				StringName(str(row.get("id", ""))),
 				String(row.get("title", "")),
 				String(row.get("description", "")),
-				StringName(str(row.get("icon", "ti-pencil")))
+				StringName(str(row.get("icon", "ti-pencil"))),
+				row.get("schema", {})
 			)
 			config.pressed.connect(_on_config_pressed.bind(config))
 			return config
+		&"stat":
+			var stat := SettingCard.new()
+			stat.setup(String(row.get("label", "")), String(row.get("value", "")), null)
+			return stat
+		&"list":
+			return _build_list(row)
+		&"note":
+			var note := Label.new()
+			note.text = String(row.get("text", ""))
+			note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			note.custom_minimum_size = Vector2(260, 0)
+			note.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+			note.add_theme_color_override("font_color", Tokens.TEXT_500)
+			return note
 	return null
 
 
+## A dense column: a caption, a strip of small pills, then text rows. The active
+## row is the one ink pill in the column; the rest stay flat so a long list reads
+## as a list, not a wall of buttons.
+func _build_list(row: Dictionary) -> Control:
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.custom_minimum_size.x = LIST_WIDTH
+	column.add_theme_constant_override("separation", LIST_GAP)
+	var caption := String(row.get("title", ""))
+	if not caption.is_empty():
+		var label := Label.new()
+		label.text = caption
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.clip_text = true
+		label.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
+		label.add_theme_color_override("font_color", Tokens.TEXT_500)
+		column.add_child(label)
+	var controls: Array = row.get("controls", [])
+	if not controls.is_empty():
+		var strip := HBoxContainer.new()
+		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strip.add_theme_constant_override("separation", 4)
+		for entry in controls:
+			if entry is Dictionary:
+				var pill := _list_button(entry as Dictionary, false)
+				if pill != null:
+					strip.add_child(pill)
+		column.add_child(strip)
+	for entry in row.get("items", []):
+		if entry is Dictionary:
+			var button := _list_button(entry as Dictionary, true)
+			if button != null:
+				column.add_child(button)
+	return column
+
+
+func _list_button(entry: Dictionary, wide: bool) -> Button:
+	var action_id := StringName(str(entry.get("id", "")))
+	if action_id == &"":
+		return null
+	var active := bool(entry.get("active", false))
+	var button := Button.new()
+	button.text = String(entry.get("label", String(action_id).capitalize()))
+	button.focus_mode = Control.FOCUS_NONE
+	button.theme_type_variation = &"PillButton"
+	button.toggle_mode = true
+	button.set_pressed_no_signal(active)
+	button.flat = wide and not active
+	button.clip_text = wide
+	button.custom_minimum_size = Vector2(0, LIST_ROW_HEIGHT - 4 if not wide else LIST_ROW_HEIGHT)
+	button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+	if wide:
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.custom_minimum_size.x = LIST_WIDTH
+		var detail_text := String(entry.get("detail", ""))
+		if not detail_text.is_empty():
+			var detail := Label.new()
+			detail.text = detail_text
+			detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			detail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			detail.set_anchors_preset(Control.PRESET_FULL_RECT)
+			detail.offset_right = -Tokens.TAB_PILL_PAD_H
+			detail.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
+			detail.add_theme_color_override(
+				"font_color", Tokens.PEARL_0 if active else Tokens.TEXT_500
+			)
+			button.add_child(detail)
+	button.set_meta(&"action_id", action_id)
+	# Toggle mode only paints the active row; the data decides what stays pressed.
+	button.toggled.connect(func(_on: bool) -> void: button.set_pressed_no_signal(active))
+	button.pressed.connect(_on_action_pressed.bind(action_id))
+	return button
+
+
+func _build_card_control(row: Dictionary) -> Control:
+	var actions: Array = row.get("actions", [])
+	if not actions.is_empty():
+		return _build_actions(actions)
+	return _build_control(row)
+
+
+## A card may carry one control (check/options/slider) or a small grid of action
+## buttons. Settings > Game uses the latter for Save/Load/Quit.
+func _build_actions(actions: Array) -> Control:
+	var grid := GridContainer.new()
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.columns = mini(maxi(actions.size(), 1), 2)
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	for action in actions:
+		if not (action is Dictionary):
+			continue
+		var entry: Dictionary = action
+		var action_id := StringName(str(entry.get("id", "")))
+		if action_id == &"":
+			continue
+		var button := Button.new()
+		button.text = String(entry.get("label", String(action_id).capitalize()))
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(100, 28)
+		button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+		if bool(entry.get("primary", false)):
+			button.theme_type_variation = &"PrimaryButton"
+		else:
+			button.theme_type_variation = &"PillButton"
+		button.set_meta(&"action_id", action_id)
+		button.pressed.connect(_on_action_pressed.bind(action_id))
+		grid.add_child(button)
+	return grid
+
+
 func _build_control(row: Dictionary) -> Control:
+	var id := StringName(str(row.get("id", "")))
+	var has_value := row.has("current")
 	match String(row.get("control", "check")):
 		"options":
 			var option := OptionButton.new()
 			for item in row.get("options", []):
 				option.add_item(String(item))
+			if has_value:
+				option.select(int(row["current"]))
+			if id != &"":
+				option.set_meta(&"setting_id", id)
+				option.item_selected.connect(_on_setting_changed.bind(id))
 			return option
 		"slider":
 			var slider := HSlider.new()
@@ -548,15 +641,34 @@ func _build_control(row: Dictionary) -> Control:
 			slider.max_value = float(row.get("max", 1.0))
 			slider.step = float(row.get("step", 0.05))
 			slider.custom_minimum_size.x = 120
+			slider.focus_mode = Control.FOCUS_NONE
+			if has_value:
+				slider.set_value_no_signal(float(row["current"]))
+			if id != &"":
+				slider.set_meta(&"setting_id", id)
+				slider.value_changed.connect(_on_setting_changed.bind(id))
 			return slider
-	return CheckButton.new()
+	var check := CheckButton.new()
+	if has_value:
+		check.set_pressed_no_signal(bool(row["current"]))
+	if id != &"":
+		check.set_meta(&"setting_id", id)
+		check.toggled.connect(_on_setting_changed.bind(id))
+	return check
 
 
 func _row_search_text(row: Dictionary) -> String:
-	return "%s %s %s" % [
+	var item_text := ""
+	for entry in row.get("items", []):
+		if entry is Dictionary:
+			item_text += " " + String((entry as Dictionary).get("label", ""))
+	return "%s %s %s %s %s%s" % [
 		String(row.get("label", "")),
 		String(row.get("title", "")),
 		String(row.get("description", "")),
+		String(row.get("text", "")),
+		String(row.get("value", "")),
+		item_text,
 	]
 
 
@@ -589,7 +701,26 @@ func _on_tile_pressed(id: StringName) -> void:
 		var tile := entry["control"] as ToolTile
 		if tile != null:
 			tile.set_selected(tile.id == id)
+	for entry in _rows:
+		var row: Dictionary = entry.get("row", {})
+		if StringName(str(row.get("id", ""))) != id:
+			continue
+		var schema: Dictionary = row.get("schema", {})
+		if not schema.is_empty():
+			config_requested.emit(id, String(row.get("label", "")), schema)
+			return
+		var action := StringName(str(row.get("action", "")))
+		if action != &"":
+			action_requested.emit(action)
 
 
 func _on_config_pressed(row: ConfigRow) -> void:
-	config_requested.emit(row.row_id, row.title_text)
+	config_requested.emit(row.row_id, row.title_text, row.get_schema())
+
+
+func _on_action_pressed(action_id: StringName) -> void:
+	action_requested.emit(action_id)
+
+
+func _on_setting_changed(value: Variant, id: StringName) -> void:
+	setting_changed.emit(id, value)
