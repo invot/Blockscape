@@ -40,6 +40,9 @@ var _checks := 0
 var _failures: Array[String] = []
 var _main: Main = null
 var _studio: BuildingStudio = null
+var _source: BuildingBlueprint = null
+var _saved: BuildingBlueprint = null
+var _document: BuildingBlueprint = null
 
 
 func _ready() -> void:
@@ -91,26 +94,26 @@ func _run() -> void:
 	# --- studio -> save -----------------------------------------------------
 	var hud := main.get_node_or_null("%HUD") as CanvasLayer
 	var speed_before := GameClock.get_speed_index()
-	var source := StockBlueprints.default_blueprint()
-	source.id = ACCEPTANCE_ID
-	source.name = ACCEPTANCE_NAME
-	_studio = lane.open_studio(source) as BuildingStudio
+	_source = StockBlueprints.default_blueprint()
+	_source.id = ACCEPTANCE_ID
+	_source.name = ACCEPTANCE_NAME
+	_studio = lane.open_studio(_source) as BuildingStudio
 	var studio := _studio
 	_check(studio != null and studio.is_open(), "the studio opens")
 	if studio == null:
 		_finish()
 		return
-	var document := studio.get_blueprint()
-	_check(document != null and document != source, "the studio edits its own duplicate")
-	_check(document != null and document.floors.size() == 2, "the shell has two storeys")
-	_check(document != null and document.roof_type == BuildingBlueprint.RoofType.GABLE, "the shell has a gable roof")
+	_document = studio.get_blueprint()
+	_check(_document != null and _document != _source, "the studio edits its own duplicate")
+	_check(_document != null and _document.floors.size() == 2, "the shell has two storeys")
+	_check(_document != null and _document.roof_type == BuildingBlueprint.RoofType.GABLE, "the shell has a gable roof")
 	_check(
-		document != null and studio.get_cost_text() == EconomyManager.format_cents(document.calculate_base_cost()),
+		_document != null and studio.get_cost_text() == EconomyManager.format_cents(_document.calculate_base_cost()),
 		"the studio counter shows the live price"
 	)
 	_check(GameClock.get_speed_index() == 0, "the clock pauses while the studio is open")
 	_check(hud != null and not hud.visible, "the district HUD is hidden in the studio")
-	if document == null:
+	if _document == null:
 		_finish()
 		return
 	await _capture("acceptance_studio.png")
@@ -123,12 +126,12 @@ func _run() -> void:
 		save_button != null and FileAccess.file_exists(BlueprintLibrary.USER_DIR.path_join(LIBRARY_FILE)),
 		"Save to Library writes the .tres"
 	)
-	var saved := BlueprintLibrary.load_blueprint(ACCEPTANCE_ID)
-	_check(saved != null, "the saved shell loads from the library")
-	_check(saved != null and saved.floors.size() == 2, "the saved shell keeps both storeys")
-	_check(saved != null and saved.roof_type == BuildingBlueprint.RoofType.GABLE, "the saved shell keeps the gable roof")
+	_saved = BlueprintLibrary.load_blueprint(ACCEPTANCE_ID)
+	_check(_saved != null, "the saved shell loads from the library")
+	_check(_saved != null and _saved.floors.size() == 2, "the saved shell keeps both storeys")
+	_check(_saved != null and _saved.roof_type == BuildingBlueprint.RoofType.GABLE, "the saved shell keeps the gable roof")
 	_check(
-		saved != null and saved.calculate_base_cost() == document.calculate_base_cost(),
+		_saved != null and _saved.calculate_base_cost() == _document.calculate_base_cost(),
 		"the saved shell prices the same"
 	)
 	_check(studio.is_open(), "the library save keeps the studio open")
@@ -226,9 +229,6 @@ func _run() -> void:
 	)
 	await _capture("acceptance_undo.png")
 
-	source = null
-	saved = null
-	document = null
 	_finish()
 
 
@@ -374,6 +374,9 @@ func _finish() -> void:
 		_studio.close()
 	ToolService.deactivate()
 	BlueprintLibrary.delete_user(ACCEPTANCE_ID)
+	_source = null
+	_saved = null
+	_document = null
 	if is_instance_valid(_main):
 		if get_tree().current_scene == _main:
 			get_tree().current_scene = null
