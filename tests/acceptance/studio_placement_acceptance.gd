@@ -9,7 +9,7 @@ extends Node
 ## Main scene. scripts/test.sh only scans tests/test_*.gd at the tests root, and
 ## this file lives in tests/acceptance/. scripts/check.sh still parse-checks it.
 ##
-## The run makes 37 checks, writes three screenshots under shots/, and cleans up
+## The run makes 43 checks, writes three screenshots under shots/, and cleans up
 ## its user://blueprints/acceptance_studio.tres copy before it quits.
 
 const MAIN_SCENE := "res://scenes/Main.tscn"
@@ -32,6 +32,9 @@ const SLOPE_X := 0.035
 const SLOPE_Y := 0.012
 const CURVE := 0.001
 const START_BALANCE := 100_000_000
+const PAD_UNLEVEL_MIN := 0.02
+const PAD_LEVEL_TOLERANCE := 0.01
+const RESTORE_TOLERANCE := 0.0001
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -160,16 +163,26 @@ func _run() -> void:
 			and absf(heights[0] - heights[2]) > 0.01,
 		"the three sites sit on a slope"
 	)
-
 	# --- three placements ---------------------------------------------------
 	EconomyManager.set_balance_cents(START_BALANCE)
 	var balance_before := EconomyManager.get_balance_cents()
 	var quotes: Array[Dictionary] = []
+	var heightmap_before_third := PackedFloat32Array()
 	for index in SITES.size():
-		var quote := _place(tool, SITES[index])
+		if index == 2:
+			# The first two pads are leveled; this is the exact heightmap that
+			# the third command must leave unchanged after its undo.
+			heightmap_before_third = _canvas_heightmap(canvas)
+		var quote := _press(tool, SITES[index])
 		quotes.append(quote)
 		var cost: Dictionary = quote.get("cost", {})
+		_check(
+			_pad_span(quote) > PAD_UNLEVEL_MIN,
+			"placement %d starts on an unlevel pad" % (index + 1)
+		)
+		_release(tool, SITES[index])
 		_check(bool(quote.get("valid", false)), "placement %d is valid" % (index + 1))
+		_check(_pad_is_level(quote), "placement %d levels its pad" % (index + 1))
 		_check(int(cost.get("grading_cents", 0)) > 0, "placement %d quotes earthworks" % (index + 1))
 
 	var grades: Array[int] = []
@@ -206,32 +219,103 @@ func _run() -> void:
 	)
 	var balance_undone := EconomyManager.get_balance_cents()
 	_check(balance_undone == balance_after + third_total, "undo refunds the third charge exactly")
-	var third_after := TerrainService.get_height_at(SITES[2].x, SITES[2].y)
-	_check(absf(third_after - heights[2]) <= 0.0001, "undo restores the third pad's terrain")
+	var heightmap_after_undo := _canvas_heightmap(canvas)
+	_check(
+		_heightmaps_match(heightmap_before_third, heightmap_after_undo, RESTORE_TOLERANCE),
+		"undo restores the full heightmap"
+	)
 	await _capture("acceptance_undo.png")
 
 	_finish()
 
 
-func _place(tool: PlaceBuildingTool, site: Vector2) -> Dictionary:
+func _pointer_hit(site: Vector2) -> Dictionary:
 	var height := TerrainService.get_height_at(site.x, site.y)
-	var hit := {
+	return {
 		"hit": true,
 		"position": Vector3(site.x, height, site.y),
 		"normal": Vector3.UP,
 	}
+
+
+## Refresh the ghost and return the quote; commit stays a separate release so the
+## test can sample the pad before grading touches it.
+func _press(tool: PlaceBuildingTool, site: Vector2) -> Dictionary:
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
 	press.position = Vector2(800.0, 450.0)
-	tool.handle_pointer(press, hit)
-	var placement: Dictionary = (tool.placement as Dictionary).duplicate(true)
+	tool.handle_pointer(press, _pointer_hit(site))
+	return (tool.placement as Dictionary).duplicate(true)
+
+
+func _release(tool: PlaceBuildingTool, site: Vector2) -> void:
 	var release := InputEventMouseButton.new()
 	release.button_index = MOUSE_BUTTON_LEFT
 	release.pressed = false
-	release.position = press.position
-	tool.handle_pointer(release, hit)
-	return placement
+	release.position = Vector2(800.0, 450.0)
+	tool.handle_pointer(release, _pointer_hit(site))
+
+
+## 5 x 5 heights inset inside the world footprint. The command levels the billed
+## lattice to target_y; these points must start sloped and end at that height.
+func _pad_heights(quote: Dictionary) -> PackedFloat32Array:
+	var heights := PackedFloat32Array()
+	var footprint: PackedVector2Array = quote.get("footprint", PackedVector2Array())
+	if footprint.size() < 3:
+		return heights
+	var bounds := SitePrepCalculator.bounds_of(footprint)
+	if bounds.size.x <= 0.2 or bounds.size.y <= 0.2:
+		return heights
+	var inset := minf(bounds.size.x, bounds.size.y) * 0.1
+	for row in 5:
+		for column in 5:
+			var point := Vector2(
+				lerpf(bounds.position.x + inset, bounds.end.x - inset, float(column) / 4.0),
+				lerpf(bounds.position.y + inset, bounds.end.y - inset, float(row) / 4.0)
+			)
+			if Geometry2D.is_point_in_polygon(point, footprint):
+				heights.append(TerrainService.get_height_at(point.x, point.y))
+	return heights
+
+
+func _pad_span(quote: Dictionary) -> float:
+	var heights := _pad_heights(quote)
+	if heights.size() < 9:
+		return 0.0
+	var minimum := INF
+	var maximum := -INF
+	for height in heights:
+		minimum = minf(minimum, height)
+		maximum = maxf(maximum, height)
+	return maximum - minimum
+
+
+func _pad_is_level(quote: Dictionary) -> bool:
+	var heights := _pad_heights(quote)
+	if heights.size() < 9:
+		return false
+	var target := float(quote.get("target_y", 0.0))
+	for height in heights:
+		if absf(height - target) > PAD_LEVEL_TOLERANCE:
+			return false
+	return true
+
+
+## The exact stored heightmap, not an interpolation sample. apply_grading() and
+## undo_grading() edit a pixel rect, so the full canvas is the honest oracle.
+func _canvas_heightmap(canvas: TerrainCanvas) -> PackedFloat32Array:
+	var resolution := canvas.get_resolution()
+	return canvas.get_height_region(Rect2i(0, 0, resolution, resolution))
+
+
+func _heightmaps_match(before: PackedFloat32Array, after: PackedFloat32Array, tolerance: float) -> bool:
+	if before.size() != after.size() or before.is_empty():
+		return false
+	for index in before.size():
+		if absf(before[index] - after[index]) > tolerance:
+			return false
+	return true
 
 
 func _sculpt_slope(canvas: TerrainCanvas) -> void:

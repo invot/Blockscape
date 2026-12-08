@@ -5,7 +5,7 @@
 #
 #   bash tests/acceptance/studio_placement_acceptance.sh
 #
-# Exit 0 means all 37 checks passed; the driver writes three screenshots to shots/.
+# Exit 0 means all 43 checks passed; the driver writes three screenshots to shots/.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 
