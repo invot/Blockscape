@@ -145,6 +145,21 @@ Rules for the integrator:
 - **Blocks:** nothing
 - **Blast radius:** camera only.
 
+### CR-008 — `GameState` has no vitals fields for the P0.4 pip meters
+- **Requested by:** lane H (P0.4)
+- **Status:** open
+- **Why:** P0.4 item 4 binds five `PipMeter`s to "GameState stub values", but `core/GameState.gd`
+  owns no vitals (happiness, safety, education, environment, water). `core/` belongs to the
+  integrator and the HUD must not invent state there.
+- **Proposed signature:** `GameState.vitals: Dictionary` (id -> float 0..1),
+  `set_vital(id: StringName, value: float) -> void`, `get_vital(id: StringName) -> float`, plus a
+  `vitals_changed` signal on EventBus. Keys: `happiness`, `safety`, `education`, `environment`,
+  `water`.
+- **Fallback used meanwhile:** `ui/chrome/vitals_module.gd` owns the five stub values and exposes
+  `set_vitals(values: Array)`; treasury and date/time are real (`EconomyManager` / `GameClock`).
+- **Blocks:** nothing; P4.3's parcel rollups will replace the stubs.
+- **Blast radius:** lane H (VitalsModule read path) when accepted; no other lane today.
+
 ---
 
 ## Resolved

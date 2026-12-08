@@ -13,7 +13,7 @@ const OVERLAYS := [
 	{"id": &"safety", "label": "Safety", "icon": &"ti-shield-check"},
 	{"id": &"education", "label": "Education", "icon": &"ti-school"},
 	{"id": &"land_value", "label": "Land value", "icon": &"ti-cash"},
-	{"id": &"utilities", "label": "Utilities", "icon": &"ti-bulb"},
+	{"id": &"grids", "label": "Grids", "icon": &"ti-square"},
 ]
 
 var _overlays: Array[IconButton] = []

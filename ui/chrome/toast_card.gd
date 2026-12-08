@@ -1,11 +1,12 @@
 class_name ToastCard
 extends GlassPanel
-## One toast pill. Severity tones follow EventBus.toast: 0 info, 1 success,
-## 2 warning, 3 error. Expiry is advanced by ToastStack so it is testable.
+## One toast pill. Severity tones follow the frozen contract (skills/01 §3):
+## 0 info, 1 warn, 2 error. A higher value is clamped to error rather than
+## inventing a fourth tone. Expiry is advanced by ToastStack so it is testable.
 
 const LIFETIME := 4.0
-const TONE_COLORS := [Tokens.BLUE_500, Tokens.GREEN_500, Tokens.GOLD_500, Tokens.RED_500]
-const TONE_ICONS := [&"ti-info-circle", &"ti-check", &"ti-info-circle", &"ti-x"]
+const TONE_COLORS := [Tokens.BLUE_500, Tokens.GOLD_500, Tokens.RED_500]
+const TONE_ICONS := [&"ti-info-circle", &"ti-info-circle", &"ti-x"]
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 
 var severity := 0
@@ -25,7 +26,7 @@ func _ready() -> void:
 
 
 func setup(p_severity: int, message: String) -> void:
-	severity = clampi(p_severity, 0, TONE_COLORS.size() - 1)
+	severity = clampi(p_severity, 0, 2)
 	_message = message
 	_build()
 	_apply()

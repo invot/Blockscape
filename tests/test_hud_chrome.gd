@@ -96,7 +96,7 @@ func test_layout_at_the_two_acceptance_sizes() -> void:
 			0.01,
 			"drawer floats 12 px above the bar"
 		)
-		check_almost(flyout.size.y, float(HUDRoot.FLYOUT_HEIGHT), 0.01, "drawer is 250 px tall")
+		check_almost(flyout.size.y, float(FlyoutDrawer.HEIGHT), 0.01, "drawer is 250 px tall")
 
 		var chip := hud.get_chip()
 		check_eq(chip.position, Vector2(Tokens.CHIP_LEFT, Tokens.CHIP_TOP), "chip at 22/24")
@@ -196,7 +196,25 @@ func test_chip_opens_and_closes_the_overview_modal() -> void:
 
 	hud.get_chip().activate()
 	check_false(modal.open(&"second", "Second", [], []), "one modal at a time")
-	modal.close()
+	var shade := modal.get_node_or_null("Shade") as ColorRect
+	check_true(shade != null and shade.visible, "the shade is up behind the panel")
+	if shade != null:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = Vector2(8, 8)
+		shade.gui_input.emit(click)
+	check_false(modal.is_open(), "clicking the shade closes the modal")
+	check_eq(GameState.play_state, GameState.PlayState.PLAYING, "shade close restores play state")
+
+	hud.get_chip().activate()
+	var escape := InputEventAction.new()
+	escape.action = &"ui_cancel"
+	escape.pressed = true
+	modal._unhandled_input(escape)
+	check_false(modal.is_open(), "Escape closes the modal")
+	check_eq(GameState.play_state, GameState.PlayState.PLAYING, "Escape restores play state")
+
 	check_true(modal.open(&"second", "Second", [], []), "a second modal can open after the first")
 	check_eq(_collect_of_type(hud, "ModalHost").size(), 1, "there is exactly one modal host")
 	modal.close()
@@ -270,17 +288,17 @@ func test_toasts_cap_at_three_and_expire() -> void:
 	EventBus.toast.emit(1, "two")
 	EventBus.toast.emit(2, "three")
 	check_eq(stack.get_toast_count(), 3, "three fit")
-	EventBus.toast.emit(3, "four")
+	EventBus.toast.emit(2, "four")
 	check_eq(stack.get_toast_count(), 3, "the stack caps at three")
 	check_eq(stack.get_messages(), ["two", "three", "four"], "the oldest toast is dropped")
 	check_true(stack.size.y > 0.0, "the stack grows with its column")
 
 	var cards := stack.get_cards()
-	check_eq(cards[0].get_tone_color(), Tokens.GREEN_500, "success tone")
-	check_eq(cards[1].get_tone_color(), Tokens.GOLD_500, "warning tone")
-	check_eq(cards[2].get_tone_color(), Tokens.RED_500, "error tone")
-	check_eq(cards[0].get_tone_icon(), &"ti-check", "success icon")
-	check_eq(cards[2].get_tone_icon(), &"ti-x", "error icon")
+	check_eq(cards[0].get_tone_color(), Tokens.GOLD_500, "severity 1 is the warn tone")
+	check_eq(cards[1].get_tone_color(), Tokens.RED_500, "severity 2 is the error tone")
+	check_eq(cards[2].get_tone_color(), Tokens.RED_500, "a higher severity clamps to error")
+	check_eq(cards[0].get_tone_icon(), &"ti-info-circle", "warn icon")
+	check_eq(cards[1].get_tone_icon(), &"ti-x", "error icon")
 
 	stack.advance_time(3.9)
 	check_eq(stack.get_toast_count(), 3, "nothing expires before four seconds")
@@ -290,6 +308,8 @@ func test_toasts_cap_at_three_and_expire() -> void:
 
 	stack.push_toast(0, "info")
 	check_eq(stack.get_cards()[0].get_tone_color(), Tokens.BLUE_500, "info tone")
+	stack._process(4.1)
+	check_eq(stack.get_toast_count(), 0, "_process expires a toast in real time")
 	_free_hud()
 
 
@@ -344,6 +364,10 @@ func test_grid_controls_wire_to_grid_manager() -> void:
 	check_eq(bar.get_overlay_buttons().size(), 6, "six overlay placeholders")
 	for overlay in bar.get_overlay_buttons():
 		check_true(overlay.disabled, "overlay %s is a disabled placeholder" % overlay.name)
+	check_true(
+		bar.get_overlay_buttons()[5].tooltip_text.begins_with("Grids"),
+		"the sixth overlay is Grids, per P2.3"
+	)
 
 	grid_button.button_pressed = false
 	check_false(GridManager.grid_enabled, "the toggle disables snapping")
@@ -367,6 +391,19 @@ func test_grid_controls_wire_to_grid_manager() -> void:
 	bar.get_increment_button().pressed.emit()
 	bar.get_increment_button().pressed.emit()
 	check_false(popover.is_open(), "the trigger toggles the popover closed")
+
+	bar.get_increment_button().pressed.emit()
+	var blocker := hud.get_popover_blocker()
+	check_true(blocker != null, "the popover has a click-catcher")
+	if blocker != null:
+		check_true(blocker.visible, "the click-catcher covers the world while open")
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = Vector2(640, 200)
+		blocker.gui_input.emit(click)
+		check_false(popover.is_open(), "clicking outside the popover dismisses it")
+		check_false(blocker.visible, "the click-catcher goes away with the popover")
 	GridManager.reset()
 	_free_hud()
 
@@ -389,10 +426,10 @@ func test_vitals_follow_money_clock_and_speed() -> void:
 
 	EconomyManager.set_hourly_cashflow(2_815_000)
 	EventBus.funds_changed.emit(EconomyManager.get_balance_cents(), 0)
-	check_eq(vitals.get_delta_text(), "+28,150/mo", "the delta uses the one formatter")
+	check_eq(vitals.get_delta_text(), "+20,268,000/mo", "hourly cashflow projects over a 30-day month")
 	EconomyManager.set_hourly_cashflow(-100_000)
 	EventBus.funds_changed.emit(EconomyManager.get_balance_cents(), 0)
-	check_eq(vitals.get_delta_text(), "−1,000/mo", "negative delta keeps U+2212")
+	check_eq(vitals.get_delta_text(), "−720,000/mo", "negative delta keeps U+2212")
 
 	check_eq(vitals.get_date_text(), "Jan 1, Year 1", "date from GameClock")
 	check_eq(vitals.get_time_text(), "Day 1 · 00:00", "time from GameClock")
@@ -411,6 +448,15 @@ func test_vitals_follow_money_clock_and_speed() -> void:
 	GameClock.set_speed(1)
 	check_eq(mini_map.get_play_button().tooltip_text, "Pause", "playing shows pause")
 	check_true(mini_map.get_play_button().get_icon_rect().texture != null, "play button has an icon")
+	var play_style := mini_map.get_play_button().get_theme_stylebox("normal") as StyleBoxFlat
+	check_true(play_style != null, "play button has a fill style")
+	if play_style != null:
+		check_eq(play_style.bg_color, Tokens.INK_900, "play button is filled ink, per the mock")
+
+	vitals.set_vitals([1.0, 0.0, 0.5, 0.0, 1.0])
+	check_eq(vitals.get_meters()[0].filled_pips(), 8, "set_vitals fills the first meter")
+	check_eq(vitals.get_meters()[1].filled_pips(), 0, "set_vitals empties the second meter")
+	check_almost(vitals.get_meters()[2].value, 0.5, 0.0001, "set_vitals keeps fractions")
 	_free_hud()
 
 

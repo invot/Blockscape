@@ -1,6 +1,7 @@
 class_name ToastStack
 extends Control
-## Top-centre toast column: 3 max, 4 s lifetime, severity tones from EventBus.toast.
+## Top-centre toast column: 3 max, 4 s lifetime, severity tones from EventBus.toast
+## (0 info, 1 warn, 2 error — skills/01 §3).
 ## Time is advanced through advance_time() so the cap and expiry are testable headless.
 
 const MAX_TOASTS := 3

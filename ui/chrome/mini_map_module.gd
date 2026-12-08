@@ -66,6 +66,14 @@ func _build() -> void:
 	controls.add_child(_play_button)
 	_play_button.custom_minimum_size = Vector2(CLUSTER_BUTTON, CLUSTER_BUTTON)
 	_play_button.setup(&"ti-square", "Pause", 13.0)
+	# The mock fills the play button ink with a white glyph (skill 07 §1), unlike
+	# the pearl view buttons around it.
+	for state in ["normal", "hover", "pressed"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Tokens.INK_900
+		box.set_corner_radius_all(8)
+		_play_button.add_theme_stylebox_override(state, box)
+	_play_button.set_tint(Tokens.PEARL_0)
 	_play_button.pressed.connect(_on_play_pressed)
 
 	_speed_button = Button.new()

@@ -4,7 +4,6 @@ extends GlassPanel
 ## SettingCard or ConfigRow entries described by data. Adding a tool is a data edit,
 ## never a drawer edit. No system imports live here.
 
-signal closed()
 signal config_requested(id: StringName, title: String)
 
 const HEIGHT := 250
@@ -110,10 +109,7 @@ func open_with(mode: StringName) -> void:
 
 
 func close() -> void:
-	if not visible:
-		return
 	visible = false
-	closed.emit()
 
 
 func clear_search() -> void:

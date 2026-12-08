@@ -12,6 +12,8 @@ const MONTHS := [
 ]
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 const DAYS_PER_MONTH := 30
+## The mock labels the cash-flow delta "/mo" and GameClock months are 30 days.
+const HOURS_PER_MONTH := 720
 
 var _vitals: Array[Dictionary] = [
 	{"label": "Happy", "icon": &"ti-mood-smile"},
@@ -41,9 +43,12 @@ func refresh() -> void:
 	if _treasury == null:
 		return
 	_treasury.text = HudFormat.format_money(EconomyManager.get_balance_cents())
-	var flow := EconomyManager.get_hourly_cashflow_cents()
-	_delta.text = HudFormat.format_delta(flow)
-	_delta.add_theme_color_override("font_color", _flow_color(flow))
+	# P0.4 chrome: the only cashflow the core owns is hourly, so project it across
+	# a 30-day month to match the mock's /mo label. P5.2 replaces this with the
+	# real monthly rollup (taxes, maintenance, tariffs).
+	var monthly := EconomyManager.get_hourly_cashflow_cents() * HOURS_PER_MONTH
+	_delta.text = HudFormat.format_delta(monthly)
+	_delta.add_theme_color_override("font_color", _flow_color(monthly))
 	_date.text = format_date(GameClock.get_month(), GameClock.get_day(), GameClock.get_year())
 	_time.text = format_time(GameClock.get_hour(), GameClock.get_minute(), GameClock.get_day_index() + 1)
 
