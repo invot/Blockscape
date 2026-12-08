@@ -226,6 +226,9 @@ func _run() -> void:
 	)
 	await _capture("acceptance_undo.png")
 
+	source = null
+	saved = null
+	document = null
 	_finish()
 
 
@@ -257,25 +260,26 @@ func _release(tool: PlaceBuildingTool, site: Vector2) -> void:
 	tool.handle_pointer(release, _pointer_hit(site))
 
 
-## 5 x 5 heights inset inside the world footprint. The command levels the billed
-## lattice to target_y; these points must start sloped and end at that height.
+## The full billed grading lattice from the placement quote: every point
+## apply_grading() levels to target_y. A 5 x 5 inset would miss a pad broken
+## between its sample points.
 func _pad_heights(quote: Dictionary) -> PackedFloat32Array:
 	var heights := PackedFloat32Array()
-	var footprint: PackedVector2Array = quote.get("footprint", PackedVector2Array())
-	if footprint.size() < 3:
+	var site: Dictionary = quote.get("site", {})
+	var columns := int(site.get("columns", 0))
+	var rows := int(site.get("rows", 0))
+	var bounds: Rect2 = site.get("bounds", Rect2())
+	if columns < 1 or rows < 1 or bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
 		return heights
-	var bounds := SitePrepCalculator.bounds_of(footprint)
-	if bounds.size.x <= 0.2 or bounds.size.y <= 0.2:
-		return heights
-	var inset := minf(bounds.size.x, bounds.size.y) * 0.1
-	for row in 5:
-		for column in 5:
-			var point := Vector2(
-				lerpf(bounds.position.x + inset, bounds.end.x - inset, float(column) / 4.0),
-				lerpf(bounds.position.y + inset, bounds.end.y - inset, float(row) / 4.0)
+	var step := SitePrepCalculator.grading_step(bounds)
+	heights.resize(columns * rows)
+	for row in rows:
+		for column in columns:
+			var point := bounds.position + Vector2(
+				(float(column) + 0.5) * step,
+				(float(row) + 0.5) * step
 			)
-			if Geometry2D.is_point_in_polygon(point, footprint):
-				heights.append(TerrainService.get_height_at(point.x, point.y))
+			heights[row * columns + column] = TerrainService.get_height_at(point.x, point.y)
 	return heights
 
 
@@ -376,6 +380,9 @@ func _finish() -> void:
 		_main.queue_free()
 	_studio = null
 	_main = null
+	# queue_free() is deferred; let the tree process it before quitting so the
+	# acceptance does not leave the Main scene or its resources in ObjectDB.
+	await get_tree().process_frame
 	print("studio acceptance: %d checks, %d failures" % [_checks, _failures.size()])
 	if not _failures.is_empty():
 		for failure in _failures:
