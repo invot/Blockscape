@@ -238,6 +238,28 @@ func test_glass_panel_gets_the_live_blur_texture() -> void:
 	main.free()
 
 
+func test_glass_preview_fallback_chip_switches_the_panel() -> void:
+	var root := get_tree_root()
+	check_true(root != null, "live tree")
+	if root == null:
+		return
+	var packed := load("res://ui/theme/glass_preview.tscn") as PackedScene
+	check_true(packed != null, "preview loads")
+	if packed == null:
+		return
+	var preview := packed.instantiate() as GlassPreview
+	root.add_child(preview)
+	var panel := preview.get_node("%Glass") as GlassPanel
+	var chain := preview.get_node("%BlurChain") as BlurChain
+	preview._on_chips_selected([&"flat"])
+	check_false(panel.is_blur_active(), "fallback chip removes the blur")
+	preview._on_chips_selected([&"frost"])
+	chain._advance()
+	chain._advance()
+	check_true(panel.is_blur_active(), "frost chip restores the blur")
+	preview.free()
+
+
 func test_blur_chain_quarter_resolution() -> void:
 	var root := get_tree_root()
 	check_true(root != null, "live tree")
