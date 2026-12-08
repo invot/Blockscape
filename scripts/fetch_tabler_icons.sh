@@ -21,7 +21,7 @@ DEST="${ROOT}/assets/icons/tabler"
 ICONS=(
   armchair arrows-horizontal arrows-join arrows-split ball-tennis bike building-castle
   building-church building-community building-cottage building-skyscraper building-store building
-  bulb cash check circle-dot confetti corner-down-right crop crown device-desktop device-floppy
+  bulb bulldozer cash check circle-dot confetti corner-down-right crop crown device-desktop device-floppy
   droplet eraser flower gavel grid-dots hammer home-2 home horse-toy info-circle leaf map-pin
   mood-smile mountain parking pencil plant-2 player-play-filled plus resize road rotate school
   search settings shield-check shopping-cart sparkles square-rounded square swimming target-arrow

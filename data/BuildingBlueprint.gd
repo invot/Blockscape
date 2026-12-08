@@ -3,9 +3,11 @@ extends Resource
 ## A reusable exterior shell: floors of walls, a roof type, a facade and props.
 ## No interiors, no furniture, no room detection (skills/05 §1).
 ##
-## calculate_base_cost() is a pure function of this resource. The studio HUD, the
-## placement ghost and PlaceBuildingCommand all price the same building through it,
-## so the number a player sees is the number the command charges.
+## calculate_base_cost() is a pure function of this resource. Reading a floor may
+## repair a stale derived slab cache, but the priced geometry is a function of the
+## walls. The studio HUD, the placement ghost and PlaceBuildingCommand all price
+## the same building through it, so the number a player sees is the number the
+## command charges.
 
 enum RoofType { FLAT, GABLE, HIP, MANSARD, PARAPET }
 
@@ -67,16 +69,14 @@ func compute_footprint_polygon() -> PackedVector2Array:
 
 ## Upper floors inherit floor 0's slab unless the user gave them their own walls.
 ## A floor's snapshot is used only while its exact wall geometry still matches;
-## an edit in place is recomputed here, so stale geometry is never priced.
+## the floor repairs its own stale cache here, so one read can never price or
+## mesh the old loop.
 func get_floor_slab(index: int) -> PackedVector2Array:
 	if index < 0 or index >= floors.size() or floors[index] == null:
 		return PackedVector2Array()
 	var floor := floors[index]
-	var polygon: PackedVector2Array
-	if floor.is_slab_current():
-		polygon = floor.slab_polygon
-	else:
-		polygon = floor.compute_slab_polygon()
+	floor.ensure_slab_current()
+	var polygon := floor.slab_polygon
 	if polygon.is_empty() and index > 0 and floor.walls.is_empty():
 		polygon = compute_footprint_polygon()
 	return polygon.duplicate()
@@ -229,6 +229,8 @@ func get_signature() -> int:
 
 func duplicate_blueprint() -> BuildingBlueprint:
 	var copy := duplicate(true) as BuildingBlueprint
+	if copy != null:
+		copy.rebuild_slabs()
 	return copy
 
 
@@ -254,7 +256,11 @@ func to_dict() -> Dictionary:
 	}
 
 
+## Empty when the blueprint does not validate, so an off-grid shell cannot leave
+## the save/export boundary. from_json() is strict in the same way.
 func to_json(indent: String = "  ") -> String:
+	if not validate():
+		return ""
 	return JSON.stringify(to_dict(), indent)
 
 

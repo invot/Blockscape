@@ -8,6 +8,11 @@ extends Resource
 ## axis-aligned, and an arc is a chord plus a sagitta. Cost uses the analytic arc
 ## length, never the tessellated chord length, so a curve is not free.
 
+## Emitted when an edit setter moves the centreline. FloorData listens so its
+## slab is marked dirty; a direct field write skips this signal but is still
+## detected by FloorData.is_slab_current().
+signal geometry_changed
+
 enum Kind { STRAIGHT, DIAGONAL, ARC }
 
 const STRUCTURAL_GRID := 0.25
@@ -126,9 +131,15 @@ func polyline(segments: int = ARC_SEGMENTS) -> PackedVector2Array:
 func snap_endpoints(grid: float = STRUCTURAL_GRID) -> void:
 	if grid <= 0.0:
 		return
-	start_pt = start_pt.snapped(Vector2(grid, grid))
-	end_pt = end_pt.snapped(Vector2(grid, grid))
+	var a := start_pt.snapped(Vector2(grid, grid))
+	var b := end_pt.snapped(Vector2(grid, grid))
+	if a == start_pt and b == end_pt:
+		refresh_kind()
+		return
+	start_pt = a
+	end_pt = b
 	refresh_kind()
+	geometry_changed.emit()
 
 
 ## Kind follows the geometry; the data model has no separate diagonal mode.
@@ -142,9 +153,24 @@ func refresh_kind() -> void:
 
 
 func set_endpoints(a: Vector2, b: Vector2) -> void:
+	if start_pt == a and end_pt == b:
+		refresh_kind()
+		return
 	start_pt = a
 	end_pt = b
 	refresh_kind()
+	geometry_changed.emit()
+
+
+## Set the sagitta ratio and keep `kind` in step. Prefer this over writing the
+## field so a floor's slab is marked dirty.
+func set_arc_bulge(value: float) -> void:
+	var clamped := clampf(value, -MAX_ARC_BULGE, MAX_ARC_BULGE)
+	if is_equal_approx(arc_bulge, clamped):
+		return
+	arc_bulge = clamped
+	refresh_kind()
+	geometry_changed.emit()
 
 
 ## Span of an opening in metres along the run: (x0, x1), clamped to the wall.
@@ -206,6 +232,8 @@ func validate() -> bool:
 		return false
 	if not (is_finite(end_pt.x) and is_finite(end_pt.y)):
 		return false
+	if not is_on_structural_grid():
+		return false
 	if chord_length() < MIN_LENGTH:
 		return false
 	if thickness < MIN_THICKNESS or thickness > MAX_THICKNESS:
@@ -255,6 +283,16 @@ func opening_count(kind_name: String = "") -> int:
 		if kind_name.is_empty() or str(opening.get("kind", "")) == kind_name:
 			total += 1
 	return total
+
+
+## True when both endpoints sit on a 0.25 m lattice point. A JSON float within
+## Godot's approximate tolerance of the lattice counts as on-grid.
+func is_on_structural_grid() -> bool:
+	return _is_structural_grid_point(start_pt) and _is_structural_grid_point(end_pt)
+
+
+static func _is_structural_grid_point(point: Vector2) -> bool:
+	return point.is_equal_approx(point.snapped(Vector2(STRUCTURAL_GRID, STRUCTURAL_GRID)))
 
 
 func duplicate_wall() -> WallSegment:

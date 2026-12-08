@@ -183,8 +183,13 @@ func save_state() -> Dictionary:
 	var list: Array[Dictionary] = []
 	for id in _order:
 		var instance: BuildingInstance = _instances.get(id)
-		if instance != null:
-			list.append(instance.to_dict())
+		if instance == null:
+			continue
+		# A placed shell can be mutated after add; never serialize an off-grid one.
+		if not instance.is_valid():
+			push_warning("BuildingRegistry.save_state(): skipping invalid instance %s." % id)
+			continue
+		list.append(instance.to_dict())
 	return {
 		"save_version": SAVE_VERSION,
 		"revision": _revision,

@@ -5,14 +5,12 @@ extends RefCounted
 ## then a grow/shrink pair as cheap fillets. Triangulation failure falls back to the
 ## disc and never fails a scene load.
 ##
-## The sidewalk ring is a mitered stroke of the pavement outline, clipped against every arm's
+## The sidewalk ring is a stroked outline of the pavement, clipped against every arm's
 ## carriageway (see _curb_ring). Both the curb distance and the apron reach are the *asphalt*
 ## width, not half the cross-section: taking half the cross-section put every curb two metres
 ## out, which is what laid sidewalk across arm mouths and left the notches in the probes.
 
 const SLAB_SINK_M := 0.005
-const MAX_ELEVATION_MISMATCH_M := 0.5
-const GRADE_SPAN_M := 4.0
 const FILLET_RADIUS_M := 6.0
 ## Longest apron reach: past this an acute fork would pave half the map between its arms.
 const MAX_APRON_REACH_M := 26.0
@@ -20,9 +18,6 @@ const DISC_SEGMENTS := 32
 const STRAIGHT_ANGLE_DEG := 170.0
 const SKIRT_DROP_M := 0.25
 const TILE_M := 8.0
-## Longest miter at a pavement corner, in sidewalk widths: past this the join bevels instead of
-## spiking into the gap at an acute fork.
-const MITER_LIMIT := 1.5
 
 const SURFACE_ASPHALT := "asphalt"
 const SURFACE_SIDEWALK := "sidewalk"
@@ -78,23 +73,10 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 		max_width = maxf(max_width, segment.profile.get_total_width())
 		max_curb = maxf(max_curb, curb_half(segment.profile))
 		sidewalk = maxf(sidewalk, segment.profile.get_sidewalk_width())
-		var length := segment.get_length()
-		if length <= 0.001:
-			continue
-		var span := minf(length, GRADE_SPAN_M)
-		var sample_y := 0.0
-		if segment.start_node_id == node.id:
-			sample_y = segment.sample_point(span).y
-		else:
-			sample_y = segment.sample_point(length - span).y
-		var mismatch := absf(sample_y - node.position.y)
-		if mismatch > MAX_ELEVATION_MISMATCH_M:
-			fail["reason"] = "Junction refused: %.2f m incident elevation mismatch (> %.2f m)." % [
-				mismatch, MAX_ELEVATION_MISMATCH_M
-			]
-			fail["max_width"] = max_width
-			fail["sidewalk_width"] = sidewalk
-			return fail
+		# No elevation veto: `build()` raises the slab clear of the ground and hands the raise back
+		# so RoadMeshBuilder lifts each arm's end onto it. A refusal here rejected joints the
+		# builder reconciles -- a hilly arm lost its slab, curb ring and crosswalks for a step the
+		# lift removes. skills/03 §4 predates the raise; the geometry, not a number, decides.
 	if max_width < RoadProfile.MIN_TOTAL_WIDTH:
 		fail["reason"] = "Junction has no road width."
 		return fail
@@ -135,21 +117,69 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 	}
 
 
-## {"ok", "reason", "mesh": ArrayMesh, "pavement": PackedVector2Array, "fallback"}
-static func build(node: RoadNode, incident: Array) -> Dictionary:
+## {"ok", "reason", "mesh": ArrayMesh, "pavement": PackedVector2Array, "fallback", "surface_y"}
+##
+## With `ground` (x, z) -> terrain height the slab is raised clear of the highest ground under
+## its pavement and curb ring (see surface_height), and the ring's skirt reaches down to the
+## lowest; `surface_y` reports the height used, so the arms can be lifted to meet it.
+static func build(node: RoadNode, incident: Array, ground: Callable = Callable()) -> Dictionary:
 	var planned := plan(node, incident)
 	if not bool(planned["ok"]):
-		return {"ok": false, "reason": planned["reason"], "mesh": null, "fallback": false}
-	var built := mesh_from(planned["pavement"], node.position.y)
+		return {"ok": false, "reason": planned["reason"], "mesh": null, "fallback": false, "surface_y": node.position.y if node != null else 0.0}
+	var y := node.position.y
+	var extra_drop := 0.0
+	if ground.is_valid():
+		var heights := surface_height(planned["pavement"], float(planned["sidewalk_width"]), y, ground)
+		y = float(heights["y"])
+		extra_drop = float(heights["drop"])
+	var built := mesh_from(planned["pavement"], y)
 	var ring := _curb_ring(
-		planned["pavement"], node, incident, float(planned["sidewalk_width"]), node.position.y
+		planned["pavement"], node, incident, float(planned["sidewalk_width"]), y, extra_drop
 	)
 	var mesh: ArrayMesh = built["mesh"]
 	_add_surface(mesh, ring, SURFACE_SIDEWALK)
 	built["ok"] = true
 	built["reason"] = ""
 	built["pavement"] = planned["pavement"]
+	built["surface_y"] = y
 	return built
+
+
+## {"y", "drop"}: the slab height that clears every ground sample inside the pavement grown by
+## the sidewalk width (1 m grid plus the outline's own vertices), and how far the lowest of
+## those samples lies below it, for the skirt.
+static func surface_height(
+	pavement: PackedVector2Array, sidewalk_width: float, node_y: float, ground: Callable
+) -> Dictionary:
+	var region := pavement
+	if sidewalk_width > 0.0:
+		var grown := Geometry2D.offset_polygon(pavement, sidewalk_width, Geometry2D.JOIN_MITER)
+		if not grown.is_empty():
+			region = _largest(grown)
+	var high := -INF
+	var low := INF
+	for point in region:
+		var h := float(ground.call(point.x, point.y))
+		high = maxf(high, h)
+		low = minf(low, h)
+	var bounds := Rect2(region[0], Vector2.ZERO)
+	for point in region:
+		bounds = bounds.expand(point)
+	var step := RoadMeshBuilder.DRAPE_LATERAL_STEP_M
+	var x := bounds.position.x
+	while x <= bounds.end.x:
+		var z := bounds.position.y
+		while z <= bounds.end.y:
+			if Geometry2D.is_point_in_polygon(Vector2(x, z), region):
+				var h := float(ground.call(x, z))
+				high = maxf(high, h)
+				low = minf(low, h)
+			z += step
+		x += step
+	if high == -INF:
+		return {"y": node_y, "drop": 0.0}
+	var y := maxf(node_y, high + RoadMeshBuilder.DRAPE_CLEARANCE_M)
+	return {"y": y, "drop": maxf(y - low, 0.0)}
 
 
 ## Unit direction from `node` into `segment`: the way its own sidewalk runs.
@@ -351,53 +381,80 @@ static func _carriageways(node: RoadNode, incident: Array) -> Array:
 	return out
 
 
-## Sidewalk ring: the pavement outline stroked outward by the sidewalk width, mitered at every
-## corner (capped so an acute fork cannot spike), then clipped to the outside of each arm's
-## carriageway. Because the curb lines come from the arms, the band ends flush where a road's
-## curb runs and can never lay sidewalk across a mouth; the miter keeps the join with the arm's
-## own sidewalk closed instead of leaving the notch a disc-shaped apron used to.
+## Sidewalk ring: the pavement outline stroked outward by the sidewalk width, then clipped to
+## the outside of each arm's carriageway. Each band strip is measured on its own pavement edge,
+## so it stays parallel to that edge and exactly one width wide; a corner where the outline turns
+## outward gets a triangle from the vertex to both strip ends, which closes the join. No bisector
+## is used, so a sharp fork cannot spike: the old miter join reached three metres into the gap
+## (the barb in shots/road_junction_3way.png). Because the curb lines come from the arms, the band
+## ends flush where a road's curb runs and can never lay sidewalk across a mouth.
 static func _curb_ring(
-	pavement: PackedVector2Array, node: RoadNode, incident: Array, width: float, node_y: float
+	pavement: PackedVector2Array, node: RoadNode, incident: Array, width: float, node_y: float,
+	extra_drop: float = 0.0
 ) -> MeshSurface:
 	var surface := MeshSurface.new()
 	if pavement.size() < 3 or width <= 0.001:
 		return surface
 	var arms := _carriageways(node, incident)
 	var top_y := node_y + RoadProfile.CURB_RISE - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M
-	var low_y := node_y - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M - SKIRT_DROP_M
+	var low_y := node_y - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M - SKIRT_DROP_M - extra_drop
 	var curb_y := top_y - RoadProfile.CURB_RISE
-	var ring := _outline_ring(pavement, width, arms)
+	# The union can repeat a point (two clipped pieces meeting on the same corner). A repeated
+	# vertex has no edge on either side, so `_outline_ring` drops it and the strips beside it stop
+	# being parallel: a 5-way then reads 6.4 / 13.5 m2 per corner instead of five equal wedges.
+	var ring := _outline_ring(_dedupe(pavement), width)
 	var count := ring.size()
 	var sign := 1.0 if Geom2D.signed_area(pavement) > 0.0 else -1.0
 	for i in count:
 		var here: Dictionary = ring[i]
-		if not bool(here["kept"]):
-			continue
-		var inner_a: Vector2 = here["inner"]
-		var outer_a: PackedVector2Array = here["outer"]
-		if outer_a.is_empty():
-			continue
 		var there: Dictionary = ring[(i + 1) % count]
-		if not bool(there["kept"]):
-			continue
-		var outer_b: PackedVector2Array = there["outer"]
-		if outer_b.is_empty():
-			continue
+		var inner_a: Vector2 = here["inner"]
 		var inner_b: Vector2 = there["inner"]
-		var start := outer_a[outer_a.size() - 1]
+		var span := inner_b - inner_a
+		if span.length_squared() <= 0.000000001:
+			continue
+		var outer_a: PackedVector2Array = here["outer"]
+		var outer_b: PackedVector2Array = there["outer"]
+		var start := outer_a[1]
 		var finish := outer_b[0]
-		var edge := (inner_b - inner_a).normalized()
-		var outward := Vector2(edge.y, -edge.x) * sign
+		var outward := Vector2(span.y, -span.x).normalized() * sign
 		_emit(surface, _flat([inner_a, start, finish, inner_b], top_y), Vector3.UP, arms, pavement)
 		_emit(surface, _wall([inner_a, inner_b], curb_y, top_y), -_v3(outward), arms)
 		_emit(surface, _wall([start, finish], low_y, top_y), _v3(outward), arms)
+		# Close the outer corner. Two strips meet on the shared edge's offset line and leave a
+		# wedge on the outside of the turn; the triangle from the vertex to both ends fills it.
+		# A turn the other way overlaps instead, so it needs no fill.
+		if not bool(here["fill"]):
+			continue
+		var middle := (outer_a[0] + outer_a[1]) * 0.5 - inner_a
+		_emit(surface, _flat([inner_a, outer_a[0], outer_a[1]], top_y), Vector3.UP, arms, pavement)
+		_emit(surface, _wall([outer_a[0], outer_a[1]], low_y, top_y), _v3(middle.normalized()), arms)
 	return surface
 
 
-## One cross-section per pavement vertex: the vertex itself as the inner edge, and its mitered
-## offset as the outer edge. Vertices that already lie on a carriageway are marked so the stroke
-## breaks there - the arm's own sidewalk carries the curb through that stretch.
-static func _outline_ring(polygon: PackedVector2Array, width: float, arms: Array) -> Array:
+## Drop repeated and closing points: a corner the union emitted twice cannot be stroked.
+static func _dedupe(polygon: PackedVector2Array, tolerance: float = 0.001) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for point in polygon:
+		if out.is_empty() or out[out.size() - 1].distance_to(point) > tolerance:
+			out.append(point)
+	if out.size() > 2 and out[0].distance_to(out[out.size() - 1]) <= tolerance:
+		out.remove_at(out.size() - 1)
+	return out
+
+
+## One cross-section per pavement vertex: the vertex itself as the inner edge, and two offset
+## points, one on each adjoining edge's normal, as the outer edge. A vertex whose neighbour is
+## within a millimetre is dropped, so both of its strips become one straight span. The strip between two
+## neighbours therefore runs from the first entry's second offset to the second entry's first
+## offset, and both are measured on the shared edge: consecutive strips stay exactly `width`
+## apart, parallel, and meet with no gap. The `fill` flag marks a turn that opens a wedge on the
+## outside, which _curb_ring closes with a triangle; a turn the other way overlaps instead.
+## Every strip is emitted, including those over an arm mouth: _emit clips those away against the
+## carriageways. An earlier version broke the stroke at the first vertex inside a carriageway,
+## which silently dropped most of a corner whenever the outline had a single kept apex there (a
+## 3-way read 6.1 / 1.5 / 7.0 m² of sidewalk per corner instead of three equal wedges).
+static func _outline_ring(polygon: PackedVector2Array, width: float) -> Array:
 	var out: Array = []
 	var count := polygon.size()
 	var sign := 1.0 if Geom2D.signed_area(polygon) > 0.0 else -1.0
@@ -408,57 +465,27 @@ static func _outline_ring(polygon: PackedVector2Array, width: float, arms: Array
 		var in_dir := vertex - previous
 		var out_dir := next - vertex
 		if in_dir.length_squared() <= 0.000001 or out_dir.length_squared() <= 0.000001:
-			out.append({"inner": vertex, "outer": PackedVector2Array(), "kept": false})
+			# A duplicate point would leave both strips beside it unpaired and open a hole one
+			# edge long, so the ring drops it and the strips on either side span the gap.
 			continue
 		in_dir = in_dir.normalized()
 		out_dir = out_dir.normalized()
-		var n_prev := Vector2(in_dir.y, -in_dir.x) * sign
-		var n_next := Vector2(out_dir.y, -out_dir.x) * sign
-		var kept := not _inside_carriageway(vertex, arms, 0.0)
-		if kept and not _inside_carriageway(next, arms, 0.0):
-			# The stroke stops here: square-cut the band across its own curb instead of bisecting
-			# with the edge that runs onto the carriageway, which is the 45° tab that pokes into
-			# every mouth. The arm's own sidewalk carries on from this line.
-			out.append({
-				"inner": vertex,
-				"outer": PackedVector2Array([vertex + n_prev * width]),
-				"kept": true,
-			})
-			continue
-		var bisector := n_prev + n_next
-		var fallback := bisector.normalized() if bisector.length_squared() > 0.000001 else n_prev
-		var miter := vertex + fallback * width
-		var denom := in_dir.cross(out_dir)
-		if absf(denom) > 0.0001:
-			var along := (n_next - n_prev).cross(out_dir) / denom * width
-			var candidate := vertex + n_prev * width + in_dir * along
-			if candidate.distance_to(vertex) <= width * MITER_LIMIT:
-				miter = candidate
 		out.append({
 			"inner": vertex,
-			"outer": PackedVector2Array([miter]),
-			"kept": kept,
+			"outer": PackedVector2Array([
+				vertex + Vector2(in_dir.y, -in_dir.x) * sign * width,
+				vertex + Vector2(out_dir.y, -out_dir.x) * sign * width,
+			]),
+			# A left turn, with the interior on the left, opens a wedge outside.
+			"fill": in_dir.cross(out_dir) * sign > 0.0,
 		})
 	return out
 
 
-## True when a point lies on an incident arm's carriageway, past its node.
-static func _inside_carriageway(point: Vector2, arms: Array, margin: float) -> bool:
-	for arm in arms:
-		var offset := point - (arm["origin"] as Vector2)
-		var along: Vector2 = arm["along"]
-		var lateral: Vector2 = arm["lateral"]
-		if along.dot(offset) < 0.0:
-			continue
-		if absf(lateral.dot(offset)) < float(arm["half_width"]) + margin:
-			return true
-	return false
-
-
 ## Clip one polygon to the outside of every arm's carriageway and add it to the surface. A flat
 ## piece is also dropped where it falls back inside the pavement: the ring's inner edge is the
-## pavement outline, so the only geometry that can end up there is the miter at a mouth corner,
-## and that spike is the wedge that pokes into the asphalt.
+## pavement outline, so the only geometry that can end up there is a corner fill at a reflex
+## turn, and that overlap is the wedge that pokes into the asphalt.
 static func _emit(
 	surface: MeshSurface,
 	polygon: PackedVector3Array,

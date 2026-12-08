@@ -4,7 +4,8 @@ extends Node3D
 ## prompt's RoadRoot.tscn is where the graph, the meshes, the preview and the tool
 ## meet. Mirrors ParcelRoot: register in _ready(), unregister in _exit_tree().
 ##
-## Meshes are rebuilt on EventBus.road_network_changed only, never per frame. One
+## Meshes are rebuilt on EventBus.road_network_changed, and on EventBus.terrain_edited when the
+## edit touches a road (roads drape over the terrain, so a sculpt under one moves it). One
 ## MeshInstance3D per segment and per junction keeps the cross-section material (and
 ## therefore the shader's divider uniforms) per profile.
 
@@ -26,6 +27,10 @@ const CROSSWALK_DEPTH_M := 3.6
 const APRON_OVERLAP_M := 0.1
 ## A trimmed segment shorter than this gets no crosswalk: the two would touch.
 const CROSSWALK_MIN_REMAINING_M := 2.0 * (CROSSWALK_GAP_M + CROSSWALK_DEPTH_M) + 2.0
+## A terrain edit this close to a road rebuilds the road meshes (widest profile + apron).
+const TERRAIN_EDIT_MARGIN_M := 40.0
+## EventBus.action_requested id for removal (skills/11 §9 `&"demolish"`).
+const DEMOLISH_ACTION := &"demolish"
 const DEMO_FLAG := "--demo-roads"
 const FALLBACK_MAX_DISTANCE := 2000.0
 
@@ -45,6 +50,7 @@ var _walkway_material: StandardMaterial3D = null
 var _bike_material: StandardMaterial3D = null
 var _textures: Dictionary = {}
 var _rebuilding := false
+var _rebuild_queued := false
 
 
 func _ready() -> void:
@@ -53,6 +59,10 @@ func _ready() -> void:
 	RoadService.set_network(network)
 	if not EventBus.road_network_changed.is_connected(_on_network_changed):
 		EventBus.road_network_changed.connect(_on_network_changed)
+	if not EventBus.terrain_edited.is_connected(_on_terrain_edited):
+		EventBus.terrain_edited.connect(_on_terrain_edited)
+	if not EventBus.action_requested.is_connected(_on_action_requested):
+		EventBus.action_requested.connect(_on_action_requested)
 	_rebuild()
 	_maybe_build_demo()
 	# Nothing opens a tool bar until P2.1's interaction lane lands. A demo run makes the road tool
@@ -65,6 +75,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if EventBus.road_network_changed.is_connected(_on_network_changed):
 		EventBus.road_network_changed.disconnect(_on_network_changed)
+	if EventBus.terrain_edited.is_connected(_on_terrain_edited):
+		EventBus.terrain_edited.disconnect(_on_terrain_edited)
+	if EventBus.action_requested.is_connected(_on_action_requested):
+		EventBus.action_requested.disconnect(_on_action_requested)
 	if ToolService.get_active_tool() == road_tool:
 		ToolService.deactivate()
 	if RoadService.get_network() == network:
@@ -84,6 +98,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if road_tool.is_armed():
 			ToolService.cancel()
 			_viewport_consume()
+		return
+	if event is InputEventKey and road_tool.handle_key(event as InputEventKey):
+		_viewport_consume()
 		return
 	var position := Vector2.ZERO
 	if event is InputEventMouseButton:
@@ -120,18 +137,60 @@ func _on_network_changed() -> void:
 	_rebuild()
 
 
+## A sculpt stroke emits once per frame; rebuild at most once per frame, and only when the
+## edited rectangle (grown by the widest road plus its apron) touches a road.
+func _on_terrain_edited(rect: Rect2) -> void:
+	if network == null or network.is_empty() or _rebuild_queued:
+		return
+	var grown := rect.grow(TERRAIN_EDIT_MARGIN_M)
+	if network.query_edges_in_rect(grown).is_empty():
+		return
+	_rebuild_queued = true
+	_rebuild_deferred.call_deferred()
+
+
+## The Bulldoze tool (and any inspector) asks for demolition through the bus; a road segment is
+## this lane's to remove.
+func _on_action_requested(action_id: StringName, target: Object) -> void:
+	if action_id != DEMOLISH_ACTION or not (target is RoadSegment):
+		return
+	var segment := target as RoadSegment
+	if network.get_segment(segment.id) != segment:
+		return
+	CommandStack.commit(RemoveRoadCommand.new(network, segment.id))
+
+
+func _rebuild_deferred() -> void:
+	_rebuild_queued = false
+	if not _rebuilding:
+		_rebuild()
+
+
+## The terrain sampler roads drape over; invalid while no terrain canvas is registered, so the
+## headless tests and the flat stub keep the straight node-to-node line.
+static func ground_sampler() -> Callable:
+	if not TerrainService.is_ready():
+		return Callable()
+	return TerrainService.get_height_at
+
+
 func _rebuild() -> void:
 	_rebuilding = true
 	for child in meshes.get_children():
 		child.free()
-	# Junctions first: a segment is cut back to where each built apron ends.
+	var ground := ground_sampler()
+	# Junctions first: a segment is cut back to where each built apron ends, and lifted to meet
+	# a slab that was raised clear of the ground.
 	var aprons: Dictionary = {}
+	var raises: Dictionary = {}
 	for node in network.get_nodes():
-		var reach := _build_junction(node)
-		if reach > 0.0:
-			aprons[node.id] = reach
+		var built := _build_junction(node, ground)
+		if float(built["reach"]) > 0.0:
+			aprons[node.id] = float(built["reach"])
+		if float(built["raise"]) > 0.0:
+			raises[node.id] = float(built["raise"])
 	for segment in network.get_segments():
-		_build_segment(segment, aprons)
+		_build_segment(segment, aprons, raises, ground)
 	_rebuilding = false
 
 
@@ -144,10 +203,15 @@ static func trim_at(segment: RoadSegment, node_id: StringName, aprons: Dictionar
 	return maxf(float(aprons.get(node_id, 0.0)) - APRON_OVERLAP_M, 0.0)
 
 
-func _build_segment(segment: RoadSegment, aprons: Dictionary = {}) -> void:
+func _build_segment(
+	segment: RoadSegment, aprons: Dictionary = {}, raises: Dictionary = {}, ground: Callable = Callable()
+) -> void:
 	var trim_start := trim_at(segment, segment.start_node_id, aprons)
 	var trim_end := trim_at(segment, segment.end_node_id, aprons)
-	var mesh := RoadMeshBuilder.build(segment, trim_start, trim_end)
+	var mesh := RoadMeshBuilder.build(
+		segment, trim_start, trim_end, ground,
+		float(raises.get(segment.start_node_id, 0.0)), float(raises.get(segment.end_node_id, 0.0))
+	)
 	if mesh.get_surface_count() == 0:
 		return
 	var instance := MeshInstance3D.new()
@@ -196,24 +260,28 @@ func _street_arms(node_id: StringName) -> int:
 	return count
 
 
-## Builds the slab when the node needs one; returns its apron reach (0 when none was built).
-func _build_junction(node: RoadNode) -> float:
+## Builds the slab when the node needs one. Returns {"reach", "raise"}: its apron reach (0 when
+## none was built, or the disc fallback) and how far it was lifted above the node to clear the
+## ground (0 when not lifted).
+func _build_junction(node: RoadNode, ground: Callable = Callable()) -> Dictionary:
+	var none := {"reach": 0.0, "raise": 0.0}
 	var incident: Array[RoadSegment] = []
 	for raw_id in node.segment_ids:
 		var segment := network.get_segment(raw_id)
 		if segment != null:
 			incident.append(segment)
 	if incident.is_empty():
-		return 0.0
+		return none
 	if not RoadIntersectionBuilder.needs_slab(node, incident):
-		return 0.0
-	var result := RoadIntersectionBuilder.build(node, incident)
+		return none
+	var result := RoadIntersectionBuilder.build(node, incident, ground)
 	if not bool(result.get("ok", false)):
 		push_warning("RoadRoot: %s — %s" % [String(node.id), String(result.get("reason", ""))])
-		return 0.0
+		return none
 	var mesh: ArrayMesh = result.get("mesh")
 	if mesh == null or mesh.get_surface_count() == 0:
-		return 0.0
+		return none
+	var raise := maxf(float(result.get("surface_y", node.position.y)) - node.position.y, 0.0)
 	var instance := MeshInstance3D.new()
 	instance.name = "junction_%s" % String(node.id)
 	instance.mesh = mesh
@@ -225,8 +293,8 @@ func _build_junction(node: RoadNode) -> float:
 	meshes.add_child(instance)
 	if bool(result.get("fallback", false)):
 		# A disc fallback does not reach along the arms: keep the segments whole.
-		return 0.0
-	return RoadIntersectionBuilder.apron_reach(node, incident)
+		return {"reach": 0.0, "raise": raise}
+	return {"reach": RoadIntersectionBuilder.apron_reach(node, incident), "raise": raise}
 
 
 func _material_for(surface_name: String, profile: RoadProfile) -> Material:

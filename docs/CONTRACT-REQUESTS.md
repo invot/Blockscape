@@ -303,8 +303,7 @@ Rules for the integrator:
 
 ### CR-015 — The HUD had no way to activate a lane tool (Lots was reachable only by a raw key)
 - **Requested by:** lane Z (P1.3)
-- **Status:** accepted — the Build sheet has a Lots entry (see Resolution below); P2.1's tool rail
-  will supersede it.
+- **Status:** accepted
 - **Why:** `ToolService.activate_tool()` exists, but nothing under `ui/` calls it and there is no
   tool rail: `TerrainRoot` arms its brush at startup, `RoadRoot` only under `--demo-roads`, and the
   Build flyout's "Lot tools" tile opens a config sheet rather than a tool. P1.3 made the Lots tool
@@ -327,3 +326,4 @@ Rules for the integrator:
   neither lane imports the other: the id is a string on the bus.
 - **Still open for P2.1:** the tile is a Build-sheet entry, not a persistent tool rail; when the rail
   lands it should reuse `tool_action_id()` and `EventBus.action_requested` rather than a new channel.
+  P2.1's rail supersedes this entry.

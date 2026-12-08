@@ -183,9 +183,16 @@ func _arm_lot_tool() -> void:
 		ToolService.activate_tool(lot_tool)
 
 
-func _on_action_requested(action_id: StringName, _target: Object) -> void:
+func _on_action_requested(action_id: StringName, target: Object) -> void:
 	if action_id == TOOL_ACTION:
 		_arm_lot_tool()
+	elif action_id == &"demolish" and target is ZoneParcel:
+		# The Bulldoze tool (or an inspector) names a lot: erase it with the lot tool's own
+		# command, so the fee refund and the undo are the ones the Lots tool already uses.
+		var parcel := target as ZoneParcel
+		if parcels.get_parcel(parcel.id) == parcel:
+			var hit: Array[ZoneParcel] = [parcel]
+			CommandStack.commit(ZoneCommand.erase(parcels, hit))
 
 
 func _ground_hit(screen_position: Vector2) -> Dictionary:

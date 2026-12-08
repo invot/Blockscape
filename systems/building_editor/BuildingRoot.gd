@@ -35,9 +35,16 @@ func _exit_tree() -> void:
 
 
 func _on_action_requested(action_id: StringName, target: Object) -> void:
+	if action_id == &"demolish":
+		# The Bulldoze tool (or an inspector) names a placed building: this lane removes it.
+		if target is BuildingInstance and registry != null and registry.has((target as BuildingInstance).id):
+			CommandStack.commit(DemolishBuildingCommand.new(registry, target as BuildingInstance))
+		return
 	if action_id != &"edit_shell":
 		return
 	var instance := target as BuildingInstance
+	if target != null and instance == null:
+		return
 	open_studio(instance.blueprint if instance != null else null)
 
 

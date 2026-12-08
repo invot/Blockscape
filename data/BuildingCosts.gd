@@ -37,7 +37,9 @@ const MANSARD_AREA_FACTOR := 1.35
 const ROUND_TO_CENTS := 100
 
 
-## Pure: depends only on the blueprint's geometry, facade and props.
+## Pure: depends only on the blueprint's geometry, facade and props. A stale
+## derived slab cache may be repaired during the read; the result still depends
+## only on the walls.
 static func calculate(blueprint: Resource) -> int:
 	if blueprint == null:
 		return 0

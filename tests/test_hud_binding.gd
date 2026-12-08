@@ -153,12 +153,12 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 	if tabs.is_empty():
 		return
 	var tools: Array = tabs[0]["rows"] as Array
-	check_eq(tools.size(), 9, "six tiles, two stats and the road-profile row")
+	check_eq(tools.size(), 10, "seven tiles, two stats and the road-profile row")
 	var ids: Array[StringName] = []
 	for row in tools:
 		if row is Dictionary and (row as Dictionary).has("id"):
 			ids.append(StringName(str((row as Dictionary)["id"])))
-	for wanted in [&"roads", &"buildings", &"studio", &"lots_tool", &"lots", &"detailing"]:
+	for wanted in [&"roads", &"buildings", &"studio", &"lots_tool", &"bulldoze", &"lots", &"detailing"]:
 		check_true(ids.has(wanted), "build tools include %s" % wanted)
 	var studio_tile: Dictionary = {}
 	for row in tools:
@@ -176,6 +176,11 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 	check_eq(StringName(str(lots_tool.get("action", ""))), &"tool:parcel", "the Lots tile arms the tool")
 	check_false(lots_tool.has("schema"), "and opens no sheet of its own")
 	check_eq(FlyoutContent.tool_action_id(&"parcel"), &"tool:parcel", "the id is derivable from the tool's own id")
+	var bulldoze: Dictionary = {}
+	for row in tools:
+		if row is Dictionary and StringName(str((row as Dictionary).get("id", ""))) == &"bulldoze":
+			bulldoze = row
+	check_eq(StringName(str(bulldoze.get("action", ""))), &"tool:demolish", "the Bulldoze tile arms the demolish tool")
 	check_eq((tabs[1]["rows"] as Array).size(), 3, "two profiles plus the shared config row")
 	var roads_row: Dictionary = tools[1] as Dictionary
 	check_eq(StringName(str(roads_row.get("id", ""))), &"buildings", "second tile is Buildings")
@@ -192,7 +197,7 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 	# The pure builder must work with no autoload data at all: an empty context is
 	# every value a missing Wave-1 service produces.
 	var empty := FlyoutContent.tabs_for(&"build", {})
-	check_eq((empty[0]["rows"] as Array).size(), 9, "an empty context still builds nine rows")
+	check_eq((empty[0]["rows"] as Array).size(), 10, "an empty context still builds ten rows")
 	check_eq((empty[1]["rows"] as Array).size(), 2, "no profiles means a note plus the config row")
 	check_eq(
 		StringName(str(((empty[1]["rows"] as Array)[0] as Dictionary).get("kind", ""))),

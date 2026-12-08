@@ -15,6 +15,11 @@ const SKIRT_DROP_M := 0.25
 ## height, so asphalt at y = 0 z-fights with it. Main's own boundary fence uses 5 cm for the
 ## same reason.
 const SURFACE_LIFT_M := 0.06
+## Draping: the road surface clears the ground by this much (on top of SURFACE_LIFT_M), the
+## ground is probed this far past each edge, and at most this far apart across the width.
+const DRAPE_CLEARANCE_M := 0.03
+const DRAPE_MARGIN_M := 0.3
+const DRAPE_LATERAL_STEP_M := 1.0
 ## Shortest stretch left between two junction aprons that is still worth extruding.
 const MIN_TRIMMED_LENGTH_M := 0.25
 
@@ -27,7 +32,21 @@ const SURFACE_MARKINGS := "markings"
 ## junction slab paves that stretch and its curb ring carries the sidewalk, so the segment's
 ## own sidewalks and paint must stop where the apron begins. UV2.y stays the true arc distance
 ## (uv_origin_m + d), so a trimmed segment's texture and dashes do not shift.
-static func build(segment: RoadSegment, trim_start: float = 0.0, trim_end: float = 0.0) -> ArrayMesh:
+##
+## `ground` (x, z) -> terrain height drapes the road: no sample sits below the highest ground
+## under its full width (plus DRAPE_CLEARANCE_M), so rolling terrain never pokes through the
+## asphalt, and the outer skirts reach down to the lowest ground so a cross-slope never shows
+## a gap. Without it the road is the straight node-to-node line (tests, flat stub terrain).
+## `start_raise` / `end_raise` lift the line at either node to meet a junction slab that was
+## itself raised clear of the ground (RoadIntersectionBuilder.surface_height).
+static func build(
+	segment: RoadSegment,
+	trim_start: float = 0.0,
+	trim_end: float = 0.0,
+	ground: Callable = Callable(),
+	start_raise: float = 0.0,
+	end_raise: float = 0.0
+) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	if segment == null or segment.profile == null:
 		return mesh
@@ -58,6 +77,18 @@ static func build(segment: RoadSegment, trim_start: float = 0.0, trim_end: float
 		if right.length_squared() <= 0.000001:
 			right = Vector3.RIGHT
 		rights.append(right.normalized())
+	var drops := PackedFloat32Array()
+	if absf(start_raise) > 0.0001 or absf(end_raise) > 0.0001:
+		for i in count:
+			# Normalised over the BUILT piece, not the whole segment: a trimmed arm starts at
+			# the apron edge and must carry the junction's full raise there, or it hangs below
+			# the slab by (1 - trim/length) of the raise.
+			var along := float(i) / float(count - 1)
+			var raised := positions[i]
+			raised.y += lerpf(start_raise, end_raise, along)
+			positions[i] = raised
+	if ground.is_valid():
+		drops = drape(positions, rights, total, ground)
 
 	var surfaces: Array[MeshSurface] = [MeshSurface.new(), MeshSurface.new(), MeshSurface.new()]
 	for raw_band in bands:
@@ -75,7 +106,7 @@ static func build(segment: RoadSegment, trim_start: float = 0.0, trim_end: float
 			surfaces[RoadProfile.Surface.MARKINGS], segment, positions, rights,
 			float(marking["a"]), float(marking["b"]), float(marking["lift"]), total, count, start, length
 		)
-	_add_risers(surfaces, bands, positions, rights, count, start, length, total)
+	_add_risers(surfaces, bands, positions, rights, count, start, length, total, drops)
 
 	_add_surface(mesh, surfaces[RoadProfile.Surface.ASPHALT], SURFACE_ASPHALT)
 	_add_surface(mesh, surfaces[RoadProfile.Surface.SIDEWALK], SURFACE_SIDEWALK)
@@ -138,7 +169,8 @@ static func _add_risers(
 	count: int,
 	start: float,
 	length: float,
-	total: float
+	total: float,
+	drops: PackedFloat32Array = PackedFloat32Array()
 ) -> void:
 	for k in bands.size() - 1:
 		var lower: Dictionary = bands[k]
@@ -160,11 +192,11 @@ static func _add_risers(
 	var last: Dictionary = bands[bands.size() - 1]
 	_add_vertical(
 		surfaces[int(first["surface"])], positions, rights,
-		float(first["a"]), -SKIRT_DROP_M, float(first["lift"]), -1.0, count, start, length, total
+		float(first["a"]), -SKIRT_DROP_M, float(first["lift"]), -1.0, count, start, length, total, drops
 	)
 	_add_vertical(
 		surfaces[int(last["surface"])], positions, rights,
-		float(last["b"]), -SKIRT_DROP_M, float(last["lift"]), 1.0, count, start, length, total
+		float(last["b"]), -SKIRT_DROP_M, float(last["lift"]), 1.0, count, start, length, total, drops
 	)
 
 
@@ -179,7 +211,8 @@ static func _add_vertical(
 	count: int,
 	start: float,
 	length: float,
-	total: float
+	total: float,
+	drops: PackedFloat32Array = PackedFloat32Array()
 ) -> void:
 	if absf(high - low) <= 0.0001:
 		return
@@ -189,10 +222,13 @@ static func _add_vertical(
 		var d1 := start + length * float(i + 1) / float(count - 1)
 		var v0 := (d0) / TILE_M
 		var v1 := (d1) / TILE_M
-		var p0 := _offset(positions[i], rights[i], offset, low)
+		# A draped skirt drops to the ground under this sample instead of a fixed depth.
+		var low0 := minf(low, -drops[i]) if drops.size() == count else low
+		var low1 := minf(low, -drops[i + 1]) if drops.size() == count else low
+		var p0 := _offset(positions[i], rights[i], offset, low0)
 		var p1 := _offset(positions[i], rights[i], offset, high)
 		var p2 := _offset(positions[i + 1], rights[i + 1], offset, high)
-		var p3 := _offset(positions[i + 1], rights[i + 1], offset, low)
+		var p3 := _offset(positions[i + 1], rights[i + 1], offset, low1)
 		var normal := ((rights[i] + rights[i + 1]) * 0.5).normalized() * normal_sign
 		surface.add_quad(
 			[p0, p1, p2, p3],
@@ -200,6 +236,45 @@ static func _add_vertical(
 			[Vector2(u, v0), Vector2(u, v0), Vector2(u, v1), Vector2(u, v1)],
 			[Vector2(u, d0), Vector2(u, d0), Vector2(u, d1), Vector2(u, d1)]
 		)
+
+
+## Raise every sample clear of the ground across the full cross-section (and its neighbours'
+## ground, so the terrain between two 0.5 m samples cannot peak through either). Returns, per
+## sample, how far below the road the lowest ground under it lies, plus SKIRT_DROP_M.
+static func drape(
+	positions: PackedVector3Array, rights: PackedVector3Array, total: float, ground: Callable
+) -> PackedFloat32Array:
+	var count := positions.size()
+	var highest := PackedFloat32Array()
+	var lowest := PackedFloat32Array()
+	highest.resize(count)
+	lowest.resize(count)
+	var half := total * 0.5 + DRAPE_MARGIN_M
+	var steps := maxi(2, int(ceil(half * 2.0 / DRAPE_LATERAL_STEP_M)))
+	for i in count:
+		var high := -INF
+		var low := INF
+		for k in steps + 1:
+			var lateral := -half + half * 2.0 * float(k) / float(steps)
+			var p := positions[i] + rights[i] * lateral
+			var h := float(ground.call(p.x, p.z))
+			high = maxf(high, h)
+			low = minf(low, h)
+		highest[i] = high
+		lowest[i] = low
+	var drops := PackedFloat32Array()
+	drops.resize(count)
+	for i in count:
+		var floor_y := highest[i]
+		if i > 0:
+			floor_y = maxf(floor_y, highest[i - 1])
+		if i < count - 1:
+			floor_y = maxf(floor_y, highest[i + 1])
+		var p := positions[i]
+		p.y = maxf(p.y, floor_y + DRAPE_CLEARANCE_M)
+		positions[i] = p
+		drops[i] = p.y - lowest[i] + SKIRT_DROP_M
+	return drops
 
 
 static func _offset(position: Vector3, right: Vector3, lateral: float, lift: float) -> Vector3:

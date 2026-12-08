@@ -9,6 +9,10 @@ const INVALID_COLOR := Color(0.820, 0.286, 0.357, 1.0)
 const LINE_LIFT_M := 0.07
 const DASH_ON_M := 0.9
 const DASH_PERIOD_M := 1.8
+## Smallest step the dash walk may take. At a dash boundary `fmod()` leaves ~1e-16 of a metre,
+## the step measured zero and the walk never ended: the first real pointer motion over a 30 m
+## stroke froze the game. 1 mm is invisible at any camera distance.
+const MIN_DASH_STEP_M := 0.001
 
 var _immediate: ImmediateMesh = null
 var _instance: MeshInstance3D = null
@@ -66,21 +70,32 @@ func _add_dashes(points: PackedVector3Array, color: Color) -> void:
 			continue
 		var start := travelled
 		travelled += span
-		var cursor := start
-		while cursor < travelled:
-			var phase := fmod(cursor, DASH_PERIOD_M)
-			if phase < DASH_ON_M:
-				var t0 := clampf((cursor - start) / span, 0.0, 1.0)
-				var t1 := clampf((minf(cursor + (DASH_ON_M - phase), travelled) - start) / span, 0.0, 1.0)
-				if t1 > t0:
-					_immediate.surface_set_color(color)
-					_immediate.surface_add_vertex(from.lerp(to, t0))
-					_immediate.surface_set_color(color)
-					_immediate.surface_add_vertex(from.lerp(to, t1))
-			if phase < DASH_ON_M:
-				cursor += DASH_ON_M - phase
-			else:
-				cursor += DASH_PERIOD_M - phase
+		var spans := dash_spans(start, travelled)
+		var index := 0
+		while index + 1 < spans.size():
+			var t0 := clampf((spans[index] - start) / span, 0.0, 1.0)
+			var t1 := clampf((spans[index + 1] - start) / span, 0.0, 1.0)
+			if t1 > t0:
+				_immediate.surface_set_color(color)
+				_immediate.surface_add_vertex(from.lerp(to, t0))
+				_immediate.surface_set_color(color)
+				_immediate.surface_add_vertex(from.lerp(to, t1))
+			index += 2
+
+
+## [on_from, on_to, ...] in metres along the stroke for the run from `from_m` to `to_m`. Split
+## out of `_add_dashes` so it is testable without a tree, and so the walk always advances.
+static func dash_spans(from_m: float, to_m: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var cursor := from_m
+	while cursor < to_m:
+		var phase := fmod(cursor, DASH_PERIOD_M)
+		var lit := DASH_ON_M - phase if phase < DASH_ON_M else 0.0
+		if lit > 0.0:
+			out.append(cursor)
+			out.append(minf(cursor + lit, to_m))
+		cursor += maxf(lit if lit > 0.0 else DASH_PERIOD_M - phase, MIN_DASH_STEP_M)
+	return out
 
 
 func _right_at(points: PackedVector3Array, index: int) -> Vector3:

@@ -19,6 +19,11 @@ const PARKING_OPTIONS := ["None", "Parallel", "Angled"]
 const MEDIAN_OPTIONS := ["None", "Painted", "Raised", "Planted"]
 const ELEVATION_MIN := -2.0
 const ELEVATION_MAX := 2.0
+## Keyboard fallback for the options bar P2.1 has not built (same shape as ParcelRoot's `L`):
+## without it a pointer-only player can author neither a curve nor a 90 degree corner.
+const KEY_MODE := KEY_M
+const KEY_ANGLE := KEY_A
+const KEY_PROFILE := KEY_P
 
 var network: RoadNetwork = null
 var preview: RoadPreview = null
@@ -147,6 +152,31 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 		if _armed:
 			return _commit()
 		return _arm(ground_hit)
+	return false
+
+
+## Keyboard fallback for the missing options bar: M cycles Straight/Curve, A cycles the
+## 45/90/free angle step, P cycles the profile. Gated by the owning root to BUILD mode with this
+## tool active, so it never competes with ParcelRoot's `L` or PlaceBuildingTool's `R`.
+func handle_key(event: InputEventKey) -> bool:
+	if not event.pressed or event.echo:
+		return false
+	match event.keycode:
+		KEY_MODE:
+			set_option(&"mode", (mode + 1) % MODE_OPTIONS.size())
+			EventBus.toast.emit(0, "Roads: %s" % MODE_OPTIONS[mode])
+			return true
+		KEY_ANGLE:
+			set_option(&"angle_step", (angle_step + 1) % ANGLE_OPTIONS.size())
+			EventBus.toast.emit(0, "Roads: %s degree steps" % ANGLE_OPTIONS[angle_step])
+			return true
+		KEY_PROFILE:
+			var labels := _profile_labels()
+			if labels.is_empty():
+				return false
+			set_option(&"profile", (_profile_index() + 1) % labels.size())
+			EventBus.toast.emit(0, "Roads: %s" % labels[_profile_index()])
+			return true
 	return false
 
 

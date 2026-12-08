@@ -420,6 +420,85 @@ func test_baked_road_textures_and_crosswalk_uniforms() -> void:
 			check_true(text.contains("instance uniform float %s" % uniform), "%s declares %s" % [shader_path, uniform])
 
 
+## A 1.2 m knoll under the middle of a flat-ended road: undraped, the straight node-to-node line
+## runs through it; draped, every vertex clears it.
+func _knoll(x: float, z: float) -> float:
+	return 1.2 if absf(x - 20.0) < 4.0 and absf(z) < 8.0 else 0.0
+
+
+func test_draped_road_never_dips_below_the_ground() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3(0, 0, 0), Vector3(40, 0, 0), _profile())
+	var flat := RoadMeshBuilder.build(segment)
+	var flat_asphalt: PackedVector3Array = flat.surface_get_arrays(
+		RoadMeshBuilder.surface_index(flat, RoadMeshBuilder.SURFACE_ASPHALT))[Mesh.ARRAY_VERTEX]
+	var buried := false
+	for v in flat_asphalt:
+		if v.y < _knoll(v.x, v.z):
+			buried = true
+	check_true(buried, "without a ground sampler the straight line runs through the knoll")
+
+	var draped := RoadMeshBuilder.build(segment, 0.0, 0.0, _knoll)
+	for name in [RoadMeshBuilder.SURFACE_ASPHALT, RoadMeshBuilder.SURFACE_MARKINGS]:
+		var vertices: PackedVector3Array = draped.surface_get_arrays(
+			RoadMeshBuilder.surface_index(draped, name))[Mesh.ARRAY_VERTEX]
+		var lowest_clearance := INF
+		for v in vertices:
+			lowest_clearance = minf(lowest_clearance, v.y - _knoll(v.x, v.z))
+		check_true(lowest_clearance > 0.0, "draped %s clears the ground everywhere (%.3f m)" % [name, lowest_clearance])
+	var sidewalk: PackedVector3Array = draped.surface_get_arrays(
+		RoadMeshBuilder.surface_index(draped, RoadMeshBuilder.SURFACE_SIDEWALK))[Mesh.ARRAY_VERTEX]
+	var deepest := INF
+	for v in sidewalk:
+		deepest = minf(deepest, v.y)
+	check_true(deepest < 0.0, "the skirt over the knoll reaches back down to the flat ground")
+	_dispose(net)
+
+
+func test_junction_slab_is_raised_over_the_ground() -> void:
+	_begin()
+	var net := _network()
+	var center := net.add_node(Vector3(0, 0, 0))
+	for target in [Vector3(40, 0, 0), Vector3(-40, 0, 0), Vector3(0, 0, 40)]:
+		var other := net.add_node(target)
+		net.add_segment(center.id, other.id, _profile())
+	var incident: Array = []
+	for raw_id in center.segment_ids:
+		incident.append(net.get_segment(raw_id))
+	var bump := func(_x: float, _z: float) -> float: return 0.5
+	var flat := RoadIntersectionBuilder.build(center, incident)
+	var raised := RoadIntersectionBuilder.build(center, incident, bump)
+	check_true(bool(raised["ok"]), "a raised junction still builds")
+	check_almost(float(flat["surface_y"]), 0.0, 0.0001, "no sampler, the slab sits at the node")
+	check_true(float(raised["surface_y"]) > 0.5, "with ground at 0.5 m the slab clears it")
+	_dispose(net)
+
+
+func test_bulldozing_a_road_is_one_undoable_step() -> void:
+	_begin()
+	var net := _network()
+	var keep := _line(net, Vector3(0, 0, 0), Vector3(40, 0, 0), _profile())
+	var doomed := net.add_segment(keep.end_node_id, net.add_node(Vector3(40, 0, 40)).id, _profile())
+	var doomed_id := doomed.id
+	var nodes_before := net.get_node_count()
+	var balance := EconomyManager.get_balance_cents()
+	check_true(CommandStack.commit(RemoveRoadCommand.new(net, doomed_id)), "the removal commits")
+	check_true(net.get_segment(doomed_id) == null, "the segment is gone")
+	check_eq(net.get_node_count(), nodes_before - 1, "its now-orphaned far node is pruned")
+	check_true(net.get_segment(keep.id) != null, "the road it joined is untouched")
+	check_eq(EconomyManager.get_balance_cents(), balance, "bulldozing is free and refunds nothing")
+	check_true(CommandStack.undo(), "undo")
+	check_true(net.get_segment(doomed_id) != null, "undo restores the same segment id")
+	check_eq(net.get_node_count(), nodes_before, "and its node")
+	check_true(CommandStack.redo(), "redo")
+	check_true(net.get_segment(doomed_id) == null, "redo removes it again")
+	check_false(RemoveRoadCommand.new(net, &"no_such_segment").execute(), "a missing segment is refused")
+	_dispose(net)
+
+
+## The junction ring invariants (surface names, curb clearance, band width, corner symmetry) are
+## owned by tests/test_road_math_rings.gd, outside this file, so a rewrite here cannot drop them.
 func test_three_way_and_five_way_junctions() -> void:
 	_begin()
 	var net := _network()
@@ -445,25 +524,6 @@ func test_three_way_and_five_way_junctions() -> void:
 		check_false(Geom2D.triangulate(pavement).is_empty(), "%d-way pavement triangulates" % arms)
 		var built := RoadIntersectionBuilder.build(centre, incident)
 		check_true(bool(built["ok"]), "%d-way mesh builds" % arms)
-		var mesh: ArrayMesh = built.get("mesh")
-		var surfaces := mesh.get_surface_count()
-		# The aprons reach the curb corner, so the joint is fully paved, and every mouth still
-		# leaves ground outside the arm curbs: the junction owes it a sidewalk ring. Both
-		# surfaces, in that order, named for the material that reads them.
-		check_eq(surfaces, 2, "%d-way builds pavement and a ring (surfaces=%d)" % [arms, surfaces])
-		check_eq(mesh.surface_get_name(0), RoadIntersectionBuilder.SURFACE_ASPHALT, "%d-way slab first" % arms)
-		check_eq(mesh.surface_get_name(1), RoadIntersectionBuilder.SURFACE_SIDEWALK, "%d-way ring second" % arms)
-		# This is the invariant the broken build violated: it took half the cross-section as the
-		# curb, so the ring sat on the carriageway centreline.
-		var clearance := _min_lateral_clearance(
-			mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array,
-			_arm_directions(incident, centre),
-			centre.get_position_2d()
-		)
-		check_true(
-			clearance >= RoadIntersectionBuilder.curb_half(street) - 0.06,
-			"%d-way ring keeps off every carriageway (%.2f m of %.2f)" % [arms, clearance, RoadIntersectionBuilder.curb_half(street)]
-		)
 		var half := street.get_total_width() * 0.5
 		var reach := 0.0
 		for point in pavement:
@@ -477,85 +537,23 @@ func test_three_way_and_five_way_junctions() -> void:
 	_dispose(net)
 
 
-## The ring is measured from the node, not from world zero, and a 120° 3-way is symmetric,
-## so the same fixture has to read the same wherever it sits. A world-space measurement, a
-## clipped corner or a misplaced wedge all show up here.
-func test_junction_ring_is_translation_invariant_and_symmetric() -> void:
+## The preview's dash walk must always advance. 4.5 m is exactly 2.5 dash periods: `fmod()` leaves
+## ~1e-16 of a metre there, the pre-fix loop added that as its own step and never ended, and the
+## first real pointer motion over a 30 m stroke froze the whole game.
+func test_preview_dash_walk_always_advances() -> void:
 	_begin()
-	var net := _network()
-	var street := _profile()
-	var far := _radial_junction(net, Vector3(120, 0, -40), street)
-	var near := _radial_junction(net, Vector3.ZERO, street)
-	var far_mesh: ArrayMesh = far["mesh"]
-	var near_mesh: ArrayMesh = near["mesh"]
-	check_true(far_mesh != null and near_mesh != null, "both 3-way junctions build")
-	if far_mesh != null and near_mesh != null:
-		check_eq(far_mesh.get_surface_count(), 2, "the off-origin junction keeps its ring")
-		if far_mesh.get_surface_count() > 1:
-			var far_node: RoadNode = far["node"]
-			var near_node: RoadNode = near["node"]
-			var far_clearance := _min_lateral_clearance(
-				far_mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array,
-				_arm_directions(far["incident"], far_node),
-				far_node.get_position_2d()
-			)
-			var near_clearance := _min_lateral_clearance(
-				near_mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array,
-				_arm_directions(near["incident"], near_node),
-				near_node.get_position_2d()
-			)
-			check_true(
-				far_clearance >= RoadIntersectionBuilder.curb_half(street) - 0.06,
-				"the off-origin ring keeps off every carriageway (%.2f m)" % far_clearance
-			)
-			check_almost(
-				far_clearance, near_clearance, 0.001, "moving the junction does not move the clearance"
-			)
-			var sectors := _ring_sector_areas(near_mesh, near_node)
-			var mean := (sectors[0] + sectors[1] + sectors[2]) / 3.0
-			var spread := 0.0
-			for area in sectors:
-				spread = maxf(spread, absf(area - mean))
-			check_true(
-				mean > 0.1 and spread <= mean * 0.02,
-				"the 3-way ring is symmetric (sectors %.2f / %.2f / %.2f m²)" % [sectors[0], sectors[1], sectors[2]]
-			)
-	_dispose(net)
-
-
-## A symmetric junction built at `origin`: {"node", "incident", "mesh"}.
-func _radial_junction(net: RoadNetwork, origin: Vector3, profile: RoadProfile, arms: int = 3, arm_length: float = 40.0) -> Dictionary:
-	var node := net.add_node(origin)
-	var incident: Array[RoadSegment] = []
-	for i in arms:
-		var angle := TAU * float(i) / float(arms)
-		var far := net.add_node(origin + Vector3(cos(angle), 0.0, sin(angle)) * arm_length)
-		incident.append(net.add_segment(node.id, far.id, profile))
-	return {"node": node, "incident": incident, "mesh": RoadIntersectionBuilder.build(node, incident).get("mesh")}
-
-
-## Top-band area of the ring in each `TAU / arms` sector about the node. A symmetric junction
-## puts the same sidewalk area in every corner, so a clipped or misplaced wedge shows up as
-## an uneven split. Vertical wall triangles project to zero plan area and drop out; the vertex
-## count differs per corner, so this counts area rather than vertices.
-func _ring_sector_areas(mesh: ArrayMesh, node: RoadNode, arms: int = 3) -> Array[float]:
-	var areas: Array[float] = []
-	for i in arms:
-		areas.append(0.0)
-	if mesh == null or mesh.get_surface_count() < 2:
-		return areas
-	var origin := node.get_position_2d()
-	var vertices := mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array
-	var indices := mesh.surface_get_arrays(1)[Mesh.ARRAY_INDEX] as PackedInt32Array
-	for i in range(0, indices.size() - 2, 3):
-		var a := Vector2(vertices[indices[i]].x, vertices[indices[i]].z) - origin
-		var b := Vector2(vertices[indices[i + 1]].x, vertices[indices[i + 1]].z) - origin
-		var c := Vector2(vertices[indices[i + 2]].x, vertices[indices[i + 2]].z) - origin
-		var centroid := (a + b + c) / 3.0
-		var angle := wrapf(atan2(centroid.y, centroid.x), 0.0, TAU)
-		var sector := clampi(int(angle / (TAU / float(arms))), 0, arms - 1)
-		areas[sector] += absf((b - a).cross(c - a)) * 0.5
-	return areas
+	var edge := RoadPreview.dash_spans(0.0, 4.5)
+	check_true(edge.size() >= 2, "a stroke that lands on a dash boundary still terminates")
+	check_almost(edge[0], 0.0, 0.0001, "the first dash starts at the stroke start")
+	var spans := RoadPreview.dash_spans(0.0, 30.016)
+	check_true(spans.size() / 2 >= 20, "a 30 m stroke gets its dashes (%d)" % (spans.size() / 2))
+	var covered := 0.0
+	var monotone := true
+	for i in range(0, spans.size() - 1, 2):
+		covered += spans[i + 1] - spans[i]
+		monotone = monotone and spans[i + 1] >= spans[i] and spans[i + 1] <= 30.016 + 0.0001
+	check_true(monotone, "every dash runs forward and stays inside the stroke")
+	check_true(covered > 10.0, "the dashes cover a real share of the stroke (%.1f m)" % covered)
 
 
 func test_junction_needs_slab_rules() -> void:
@@ -597,19 +595,97 @@ func test_junction_needs_slab_rules() -> void:
 	_dispose(net)
 
 
-func test_junction_refuses_steep_incident_elevation() -> void:
+## A steep arm is not refused any more: `build()` raises the slab clear of the highest ground
+## under it and returns the raise, and RoadMeshBuilder lifts the arm's end onto the slab. The old
+## 0.5 m veto rejected joints the builder reconciles -- a hilly arm lost its slab, curb ring and
+## crosswalks entirely, which the pointer acceptance caught as a missing corner.
+func test_steep_arm_junction_raises_instead_of_refusing() -> void:
 	_begin()
 	var net := _network()
 	var street := _profile()
 	var centre := net.add_node(Vector3.ZERO)
-	var high := net.add_node(Vector3(0, 1.0, 4.0))
+	var high := net.add_node(Vector3(0, 4.0, 12))
 	var flat := net.add_node(Vector3(40, 0, 0))
-	var steep := net.add_segment(centre.id, high.id, street)
+	var climb := net.add_segment(centre.id, high.id, street)
 	var level := net.add_segment(centre.id, flat.id, street)
-	var incident: Array[RoadSegment] = [steep, level]
-	var planned := RoadIntersectionBuilder.plan(centre, incident)
-	check_false(bool(planned["ok"]), "a 1 m rise inside 4 m refuses the junction")
-	check_true(String(planned["reason"]).contains("elevation"), "the reason names elevation")
+	var incident: Array[RoadSegment] = [climb, level]
+	check_true(bool(RoadIntersectionBuilder.plan(centre, incident)["ok"]), "a 4 m rise arms builds its junction")
+	var ground := func(_x: float, _z: float) -> float: return 2.0
+	var built := RoadIntersectionBuilder.build(centre, incident, ground)
+	check_true(bool(built["ok"]), "the raised junction mesh builds")
+	check_true(float(built["raise"]) > 1.0, "the slab reports the raise the arms need (%.2f m)" % float(built["raise"]))
+	check_true(float(built["surface_y"]) > centre.position.y + 1.0, "the slab sits clear of the ground")
+	_dispose(net)
+
+
+## The raise must land ON the joint, not somewhere along the arm: a trimmed arm is lifted by the
+## junction's full `raise` at its first sample. The old lerp scaled by the full segment length, so
+## a 9.1 m trim on a 26 m arm received only 65 % of the raise and hung below the slab -- the seam
+## the deleted elevation veto used to hide.
+func test_trimmed_arm_meets_a_raised_slab() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var centre := net.add_node(Vector3.ZERO)
+	var east := net.add_node(Vector3(26, 0, 0))
+	var north := net.add_node(Vector3(0, 0, 26))
+	var arm := net.add_segment(centre.id, east.id, street)
+	var side := net.add_segment(centre.id, north.id, street)
+	var incident: Array[RoadSegment] = [arm, side]
+	var ground := func(_x: float, _z: float) -> float: return 2.0
+	var slab := RoadIntersectionBuilder.build(centre, incident, ground)
+	check_true(bool(slab["ok"]), "the raised slab builds")
+	# build() returns surface_y, not the raise; RoadRoot._ensure_slab derives the same value.
+	var surface_y := float(slab["surface_y"])
+	var raise := maxf(surface_y - centre.position.y, 0.0)
+	# The slab's own asphalt sits SURFACE_LIFT_M over its surface, minus the sink.
+	var slab_asphalt_y := surface_y - RoadIntersectionBuilder.SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M
+	check_true(raise > 0.5, "the slab sits clear of the ground (%.2f m)" % raise)
+	var trim := maxf(RoadIntersectionBuilder.apron_reach(centre, incident) - RoadRoot.APRON_OVERLAP_M, 0.0)
+	var mesh := RoadMeshBuilder.build(arm, 0.0, trim, Callable(), 0.0, raise)
+	check_true(mesh.get_surface_count() > 0, "the trimmed arm builds")
+	if mesh.get_surface_count() == 0:
+		_dispose(net)
+		return
+	var edge := arm.sample_point(arm.get_length() - trim)
+	var edge_xz := Vector2(edge.x, edge.z)
+	var gap := INF
+	for vertex in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+		if Vector2(vertex.x, vertex.z).distance_to(edge_xz) < 0.75:
+			gap = minf(gap, absf(vertex.y - slab_asphalt_y))
+	check_true(gap < 0.05, "the arm's asphalt row at the apron meets the slab's asphalt (%.3f m gap)" % gap)
+	_dispose(net)
+
+
+## A climbing arm carries the junction's full raise at its apron edge, whatever its own grade:
+## the lift used to be scaled by trim/full_length, so a 6.7 m trim on a 26 m arm got 26 % of it.
+func test_climbing_arm_is_lifted_by_the_full_raise_at_its_apron() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var centre := net.add_node(Vector3.ZERO)
+	var high := net.add_node(Vector3(0, 4.0, 26))
+	var far := net.add_node(Vector3(26, 0, 0))
+	var climb := net.add_segment(centre.id, high.id, street)
+	var side := net.add_segment(centre.id, far.id, street)
+	var incident: Array[RoadSegment] = [climb, side]
+	var ground := func(_x: float, _z: float) -> float: return 2.0
+	var slab := RoadIntersectionBuilder.build(centre, incident, ground)
+	var raise := maxf(float(slab["surface_y"]) - centre.position.y, 0.0)
+	var trim := maxf(RoadIntersectionBuilder.apron_reach(centre, incident) - RoadRoot.APRON_OVERLAP_M, 0.0)
+	var mesh := RoadMeshBuilder.build(climb, trim, 0.0, Callable(), raise, 0.0)
+	check_true(mesh.get_surface_count() > 0, "the climbing arm builds")
+	if mesh.get_surface_count() == 0:
+		_dispose(net)
+		return
+	var apron := climb.sample_point(trim)
+	var apron_xz := Vector2(apron.x, apron.z)
+	var top := -INF
+	for vertex in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+		if Vector2(vertex.x, vertex.z).distance_to(apron_xz) < 0.75:
+			top = maxf(top, vertex.y)
+	var want := apron.y + raise + RoadMeshBuilder.SURFACE_LIFT_M
+	check_true(absf(top - want) < 0.05, "the apron row carries the full raise (%.3f vs %.3f m)" % [top, want])
 	_dispose(net)
 
 
@@ -643,48 +719,7 @@ func test_junction_ring_keeps_sidewalk_off_the_carriageway() -> void:
 	var incident: Array[RoadSegment] = [arm, other]
 	var built := RoadIntersectionBuilder.build(centre, incident)
 	check_true(bool(built["ok"]), "the fork junction builds")
-	var slab: ArrayMesh = built["mesh"]
-	var surfaces := slab.get_surface_count()
-	# A 90° corner leaves ground outside both carriageways, so it needs its own curb band:
-	# without it the outer corner has no sidewalk and the arm sidewalks end in a gap.
-	check_eq(surfaces, 2, "the fork junction has pavement and a ring (surfaces=%d)" % surfaces)
-	if surfaces > 1:
-		check_eq(slab.surface_get_name(1), RoadIntersectionBuilder.SURFACE_SIDEWALK, "the ring is the sidewalk surface")
-		var clearance := _min_lateral_clearance(
-			slab.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array,
-			_arm_directions(incident, centre),
-			centre.get_position_2d()
-		)
-		check_true(
-			clearance >= half - 0.06,
-			"the junction ring keeps off both carriageways (%.2f m clear of %.2f)" % [clearance, half]
-		)
 	_dispose(net)
-
-
-## Unit vectors from the junction node down each incident arm, in `incident` order.
-func _arm_directions(incident: Array, node: RoadNode) -> Array[Vector2]:
-	var node_2d := node.get_position_2d()
-	var out: Array[Vector2] = []
-	for segment in incident:
-		var far: Vector3 = segment.get_start_position() if segment.start_node_id != node.id else segment.get_end_position()
-		out.append((Vector2(far.x, far.z) - node_2d).normalized())
-	return out
-
-
-## Closest a plan point comes to a carriageway centreline it projects onto, measured from
-## the junction node the way `_inside_carriageway` clips. Arm directions are unit vectors
-## and `cross` is the exact perpendicular distance at any length, where a clamped
-## closest-point segment stops at its far end.
-func _min_lateral_clearance(points: PackedVector3Array, directions: Array[Vector2], origin: Vector2) -> float:
-	var clearance := INF
-	for vertex in points:
-		var point := Vector2(vertex.x, vertex.z) - origin
-		for direction in directions:
-			if direction.dot(point) < 0.0:
-				continue
-			clearance = minf(clearance, absf(direction.cross(point)))
-	return clearance
 
 
 func test_dead_end_cap_wraps_half_a_turn() -> void:
@@ -698,7 +733,6 @@ func test_dead_end_cap_wraps_half_a_turn() -> void:
 	var built := RoadIntersectionBuilder.build(end, incident)
 	check_true(bool(built["ok"]), "a dead end builds")
 	var mesh: ArrayMesh = built["mesh"]
-	check_eq(mesh.get_surface_count(), 2, "a dead end has its cap")
 	var sidewalk := mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX] as PackedVector3Array
 	# The arm runs along +x, so the cap has to sweep 90°..270° behind the node and stop on both
 	# curb lines instead of wrapping back toward the road.

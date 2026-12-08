@@ -16,14 +16,18 @@ const MAX_WALLS := 256
 
 @export var floor_index := 0
 @export_range(MIN_CEILING, MAX_CEILING, 0.05) var ceiling_height := 3.2
+## Saved wall list. Use add_wall()/remove_wall() so the slab listener and dirty
+## flag stay in step; a raw write is still repaired by ensure_slab_current().
 @export var walls: Array[WallSegment] = []
 
-## Cached outer boundary, refreshed by rebuild_slab(). Reads compare the exact
-## wall geometry first, so an in-place edit cannot be priced from a stale
-## snapshot; compute_slab_polygon() stays the pure walk.
+## Cached outer boundary, refreshed by rebuild_slab(). WallSegment edit setters
+## mark this floor dirty through geometry_changed; a read also compares the exact
+## wall geometry and repairs the snapshot, so no price or mesh can use a stale
+## loop. compute_slab_polygon() stays the pure walk.
 @export var slab_polygon := PackedVector2Array()
 
 var _slab_source := PackedFloat64Array()
+var _slab_dirty := false
 
 
 ## Outer boundary of the welded wall graph, CCW. Pure: never mutates this floor.
@@ -144,15 +148,47 @@ func compute_slab_polygon() -> PackedVector2Array:
 ## A wall-less floor must also have an empty snapshot: a legacy .tres can carry
 ## an inherited polygon that no walk of this floor produced.
 func is_slab_current() -> bool:
+	if _slab_dirty:
+		return false
 	if _slab_source != _wall_geometry():
 		return false
 	return not walls.is_empty() or slab_polygon.is_empty()
 
 
-## Refresh slab_polygon from the wall graph. False when the shell is open.
+## True when a wall edit was marked dirty and no rebuild or read has repaired it.
+func is_slab_dirty() -> bool:
+	return _slab_dirty
+
+
+## Mark the slab stale. The WallSegment setters do this through geometry_changed;
+## a bulk editor that writes wall fields directly can call this itself.
+func invalidate_slab() -> void:
+	_slab_dirty = true
+
+
+## Rebuild now at the end of a wall edit gesture. A later read would do the same
+## lazily; this makes the commit explicit and clears the dirty flag. False when
+## the shell is open.
+func commit_wall_edit() -> bool:
+	return rebuild_slab()
+
+
+## Repair the cache in place when a wall edit or a raw wall write left it stale.
+## True when this floor has a closed slab of its own; an empty upper floor is
+## false and BuildingBlueprint supplies floor 0.
+func ensure_slab_current() -> bool:
+	if not is_slab_current():
+		rebuild_slab()
+	return not slab_polygon.is_empty()
+
+
+## Refresh slab_polygon from the wall graph and connect any new wall's edit
+## signal. False when the shell is open.
 func rebuild_slab() -> bool:
+	_track_walls()
 	slab_polygon = compute_slab_polygon()
 	_slab_source = _wall_geometry()
+	_slab_dirty = false
 	return not slab_polygon.is_empty()
 
 
@@ -185,7 +221,33 @@ func add_wall(a: Vector2, b: Vector2, material: StringName = &"brick", thickness
 	wall.thickness = clampf(thickness, WallSegment.MIN_THICKNESS, WallSegment.MAX_THICKNESS)
 	wall.material_id = material
 	walls.append(wall)
+	_track_walls()
+	invalidate_slab()
 	return wall
+
+
+## Remove a wall without leaving a stale listener behind; the slab is now stale.
+func remove_wall(wall: WallSegment) -> bool:
+	var index := walls.find(wall)
+	if index < 0:
+		return false
+	if wall != null and wall.geometry_changed.is_connected(_on_wall_geometry_changed):
+		wall.geometry_changed.disconnect(_on_wall_geometry_changed)
+	walls.remove_at(index)
+	invalidate_slab()
+	return true
+
+
+func _on_wall_geometry_changed() -> void:
+	invalidate_slab()
+
+
+## Connect every wall's edit signal exactly once. Called when walls enter the
+## floor and by rebuild_slab(), which also repairs a duplicated blueprint.
+func _track_walls() -> void:
+	for wall in walls:
+		if wall != null and not wall.geometry_changed.is_connected(_on_wall_geometry_changed):
+			wall.geometry_changed.connect(_on_wall_geometry_changed)
 
 
 ## Four walls around a plan-space rectangle (x, z). Used by the stock library and
@@ -242,6 +304,8 @@ func weld_endpoints(tolerance: float = WELD_TOLERANCE) -> int:
 			else:
 				moved += 1
 			canonical.append(target)
+	if moved > 0:
+		invalidate_slab()
 	return moved
 
 
@@ -274,9 +338,11 @@ func clone() -> FloorData:
 	copy.ceiling_height = ceiling_height
 	copy.slab_polygon = slab_polygon
 	copy._slab_source = _slab_source
+	copy._slab_dirty = _slab_dirty
 	for wall in walls:
 		if wall != null:
 			copy.walls.append(wall.duplicate_wall())
+	copy._track_walls()
 	return copy
 
 

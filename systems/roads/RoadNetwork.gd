@@ -306,7 +306,10 @@ func plan_placement(
 		if not start_split.is_empty():
 			start_split_id = start_split["segment_id"]
 			var start_hit: Vector2 = start_split["point"]
-			draft[0] = Vector3(start_hit.x, draft[0].y, start_hit.y)
+			# The new node sits ON the host road, so it takes the host's elevation, not the
+			# terrain height under the click: a branch off a road on a hill otherwise arrives
+			# metres off the host and its junction is refused.
+			draft[0] = Vector3(start_hit.x, _host_height(start_split, draft[0].y), start_hit.y)
 			start_position = draft[0]
 	var end_split: Dictionary = {}
 	var end_split_id: StringName = &""
@@ -316,7 +319,7 @@ func plan_placement(
 			end_split = end_candidate
 			end_split_id = end_split["segment_id"]
 			var end_hit: Vector2 = end_split["point"]
-			draft[draft.size() - 1] = Vector3(end_hit.x, draft[draft.size() - 1].y, end_hit.y)
+			draft[draft.size() - 1] = Vector3(end_hit.x, _host_height(end_split, draft[draft.size() - 1].y), end_hit.y)
 			end_position = draft[draft.size() - 1]
 
 	length = _polyline_length(draft)
@@ -753,6 +756,15 @@ func _split_candidate(xz: Vector2) -> Dictionary:
 	if distance < JACKKNIFE_GUARD_M or segment.get_length() - distance < JACKKNIFE_GUARD_M:
 		return {}
 	return {"segment_id": segment_id, "point": point, "d": distance}
+
+
+## The elevation of a split candidate's host road at the split point, or `fallback` (the click's
+## own height) when the host cannot answer.
+func _host_height(split: Dictionary, fallback: float) -> float:
+	var segment := get_segment(split.get("segment_id", &""))
+	if segment == null:
+		return fallback
+	return segment.sample_point(float(split.get("d", 0.0))).y
 
 
 func _closest_on_segment(segment: RoadSegment, xz: Vector2) -> Dictionary:

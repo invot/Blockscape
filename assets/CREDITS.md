@@ -9,7 +9,7 @@ ripped assets. When a pack contains mixed licences, credit the pack and name the
 |---|---|---|---|---|---|
 | Fredoka (variable) | `assets/fonts/Fredoka-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/fredoka | OFL-1.1 | 2026-12-08 | none |
 | Inter (variable) | `assets/fonts/Inter-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/inter | OFL-1.1 | 2026-12-08 | none |
-| Tabler Icons 3.56.0 | `assets/icons/tabler/` | https://tabler.io/icons (npm `@tabler/icons@3.56.0`, fetched by `scripts/fetch_tabler_icons.sh`) | MIT | 2026-12-08 | 68 official SVGs; `currentColor` → `#000000` and 24 → 48 px import size, paths untouched |
+| Tabler Icons 3.56.0 | `assets/icons/tabler/` | https://tabler.io/icons (npm `@tabler/icons@3.56.0`, fetched by `scripts/fetch_tabler_icons.sh`) | MIT | 2026-12-08 | 69 official SVGs; `currentColor` → `#000000` and 24 → 48 px import size, paths untouched |
 | Road surface textures (asphalt, sidewalk slabs, brick path) | `assets/generated/roads/` | Generated locally (ComfyUI, `flux-2-klein-base-4b`); prompts and seeds in `assets/generated/roads/source/PROMPTS.md` | CC0-1.0 (project-generated) | 2026-12-08 | flattened, made tileable, slab joints / brick layout / normal maps drawn by `scripts/bake_road_textures.gd` |
 
 Columns:

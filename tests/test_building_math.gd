@@ -120,6 +120,17 @@ func _l_blueprint(roof: int) -> BuildingBlueprint:
 	return blueprint
 
 
+func _find_studio_tile(node: Node) -> ToolTile:
+	var tile := node as ToolTile
+	if tile != null and tile.id == &"studio":
+		return tile
+	for child in node.get_children():
+		var found := _find_studio_tile(child)
+		if found != null:
+			return found
+	return null
+
+
 func _instance(blueprint: BuildingBlueprint, id: StringName, centre: Vector2) -> BuildingInstance:
 	var instance := BuildingInstance.new()
 	instance.id = id
@@ -234,9 +245,11 @@ func test_floor_without_openings_has_no_hole() -> void:
 func test_wall_endpoints_snap_to_the_structural_grid() -> void:
 	var wall := WallSegment.new()
 	wall.set_endpoints(Vector2(0.13, 0.06), Vector2(4.37, 3.18))
+	check_false(wall.validate(), "the unsnapped wall is off the 0.25 m grid")
 	wall.snap_endpoints()
 	check_eq(wall.start_pt, Vector2(0.25, 0.0), "start lands on the 0.25 m grid")
 	check_eq(wall.end_pt, Vector2(4.25, 3.25), "end lands on the 0.25 m grid")
+	check_true(wall.validate(), "the snapped wall validates")
 
 
 func test_floor_refuses_a_wall_taller_than_its_storey() -> void:
@@ -296,6 +309,7 @@ func test_in_place_wall_edit_invalidates_the_slab_cache() -> void:
 	east.end_pt = Vector2(12.0, 8.0)
 	north.start_pt = Vector2(12.0, 8.0)
 	check_almost(blueprint.footprint_area(), 96.0, 0.001, "a direct wall edit is priced on the next read")
+	check_almost(_concrete_top_area(BuildingShellBuilder.build_mesh(blueprint)), 96.0, 0.001, "a direct wall edit is meshed on the next read")
 	check_true(floor.rebuild_slab(), "the rebuilt snapshot closes")
 	check_almost(blueprint.footprint_area(), 96.0, 0.001, "the rebuilt snapshot still prices 96 m²")
 
@@ -330,6 +344,124 @@ func test_slab_cache_follows_add_and_remove() -> void:
 	check_almost(blueprint.footprint_area(), 80.0, 0.001, "closing the shell prices the full box again")
 
 
+func test_a_dirty_wall_edit_is_repaired_by_the_mesh_and_price_reads() -> void:
+	var blueprint := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT)
+	var floor := blueprint.floors[0]
+	var before_mesh := BuildingShellBuilder.build_mesh(blueprint)
+	check_almost(_concrete_top_area(before_mesh), 80.0, 0.001, "the starting slab top is 10 x 8")
+	var registry := BuildingRegistry.new()
+	registry.setup(null)
+	var cached_before := registry.get_mesh_for(blueprint)
+	check_false(floor.is_slab_dirty(), "a rebuilt floor starts clean")
+
+	_widen_floor_to_12(floor)
+	check_true(floor.is_slab_dirty(), "a wall setter marks the floor dirty")
+	check_false(floor.is_slab_current(), "a dirty slab is not current")
+	var after_mesh := BuildingShellBuilder.build_mesh(blueprint)
+	check_almost(_concrete_top_area(after_mesh), 96.0, 0.001, "the mesh top slab is the new 12 x 8, not the old 10 x 8")
+	check_false(floor.is_slab_dirty(), "the mesh read repaired the dirty cache")
+	check_true(floor.is_slab_current(), "the repaired slab is current")
+	check_eq(blueprint.calculate_base_cost(), 5_980_000, "the price uses the same repaired slab")
+	var cached_after := registry.get_mesh_for(blueprint)
+	check_true(cached_after != cached_before, "the registry mesh key follows the wall edit")
+	check_almost(_concrete_top_area(cached_after), 96.0, 0.001, "the registry mesh is the new slab")
+	registry.shutdown()
+	registry.free()
+
+
+func test_commit_wall_edit_rebuilds_and_clears_dirty() -> void:
+	var blueprint := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT)
+	var floor := blueprint.floors[0]
+	var before_slab := floor.slab_polygon.duplicate()
+	_widen_floor_to_12(floor)
+	check_true(floor.is_slab_dirty(), "the edit is dirty before the commit")
+	check_true(floor.commit_wall_edit(), "the edit commit rebuilds the closed shell")
+	check_false(floor.is_slab_dirty(), "the commit clears the dirty flag")
+	check_true(floor.is_slab_current(), "the committed slab is current")
+	check_almost(absf(Geom2D.signed_area(floor.slab_polygon)), 96.0, 0.001, "the committed slab is 12 x 8")
+	check_false(floor.slab_polygon == before_slab, "the cached loop is not the old box")
+	check_eq(blueprint.calculate_base_cost(), 5_980_000, "the price uses the committed slab")
+	check_almost(_concrete_top_area(BuildingShellBuilder.build_mesh(blueprint)), 96.0, 0.001, "the committed mesh slab is 12 x 8")
+	floor.invalidate_slab()
+	check_true(floor.is_slab_dirty(), "invalidate_slab marks a clean slab stale")
+	check_true(floor.commit_wall_edit(), "a second commit rebuilds it")
+	check_false(floor.is_slab_dirty(), "the second commit clears the flag")
+
+
+func test_set_arc_bulge_marks_the_slab_dirty() -> void:
+	var blueprint := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT)
+	var floor := blueprint.floors[0]
+	var wall := floor.walls[0] as WallSegment
+	wall.set_arc_bulge(0.15)
+	check_true(floor.is_slab_dirty(), "the arc edit setter marks the slab dirty")
+	check_false(floor.is_slab_current(), "the arc edit is not current")
+	check_true(floor.ensure_slab_current(), "the closed arc shell rebuilds")
+	check_false(floor.is_slab_dirty(), "the read clears the arc dirty flag")
+	check_almost(blueprint.footprint_area(), floor.footprint_area(), 0.001, "the arc slab matches the direct walk")
+
+
+func test_snap_endpoints_marks_the_slab_dirty() -> void:
+	var blueprint := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT)
+	var floor := blueprint.floors[0]
+	var wall := floor.walls[0] as WallSegment
+	wall.start_pt = Vector2(0.03, 0.02)
+	check_false(floor.is_slab_dirty(), "a raw field write alone leaves the flag alone")
+	wall.snap_endpoints()
+	check_eq(wall.start_pt, Vector2.ZERO, "the endpoint snaps to the grid")
+	check_true(floor.is_slab_dirty(), "snap_endpoints marks the slab dirty")
+	floor.ensure_slab_current()
+	check_false(floor.is_slab_dirty(), "the read repairs the snapped wall")
+	check_almost(absf(Geom2D.signed_area(floor.slab_polygon)), 80.0, 0.001, "the snapped box keeps its 80 m² slab")
+
+
+func test_add_and_remove_wall_mark_the_slab_dirty() -> void:
+	var floor := FloorData.new()
+	floor.rect_walls(Rect2(0.0, 0.0, 10.0, 8.0))
+	floor.rebuild_slab()
+	check_false(floor.is_slab_dirty(), "a rebuilt floor starts clean")
+	var partition := floor.add_wall(Vector2(5.0, 0.0), Vector2(5.0, 8.0))
+	check_true(floor.is_slab_dirty(), "a new wall marks the slab dirty")
+	check_true(floor.remove_wall(partition), "remove_wall removes the partition")
+	check_true(floor.is_slab_dirty(), "a removed wall marks the slab dirty")
+	check_true(floor.commit_wall_edit(), "the commit rebuilds the outer loop")
+	check_almost(absf(Geom2D.signed_area(floor.slab_polygon)), 80.0, 0.001, "the partition never changes the outer face")
+	partition.set_endpoints(Vector2(5.0, 0.0), Vector2(5.0, 4.0))
+	check_false(floor.is_slab_dirty(), "a removed wall stops marking the slab")
+
+
+func test_a_cloned_floor_tracks_wall_edits() -> void:
+	var floor := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT).floors[0]
+	var copy := floor.clone()
+	var wall := copy.walls[0] as WallSegment
+	wall.set_endpoints(wall.start_pt, Vector2(12.0, 0.0))
+	check_true(copy.is_slab_dirty(), "a cloned floor tracks its own walls")
+	check_false(floor.is_slab_dirty(), "the source floor is not marked by the copy's edit")
+
+
+func test_a_duplicated_blueprint_tracks_wall_edits() -> void:
+	var source := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT)
+	var copy := source.duplicate_blueprint()
+	var wall := copy.floors[0].walls[0] as WallSegment
+	wall.set_endpoints(wall.start_pt, Vector2(12.0, 0.0))
+	check_true(copy.floors[0].is_slab_dirty(), "a duplicated studio blueprint tracks its own walls")
+	check_false(source.floors[0].is_slab_dirty(), "editing the copy leaves the source floor clean")
+
+
+func test_a_loaded_blueprint_tracks_and_meshes_a_wall_edit() -> void:
+	var source := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT)
+	var loaded := BuildingBlueprint.from_json(source.to_json())
+	check_true(loaded != null, "the blueprint round-trips")
+	var floor := loaded.floors[0]
+	check_false(floor.is_slab_dirty(), "a loaded floor starts clean")
+	_widen_floor_to_12(floor)
+	check_true(floor.is_slab_dirty(), "a loaded floor tracks its wall setter")
+	var mesh := BuildingShellBuilder.build_mesh(loaded)
+	check_almost(_concrete_top_area(mesh), 96.0, 0.001, "the loaded mesh uses the edited slab")
+	check_false(floor.is_slab_dirty(), "the loaded mesh read repaired the cache")
+	check_eq(loaded.calculate_base_cost(), 5_980_000, "the loaded price uses the edited slab")
+	check_almost(_concrete_top_area(BuildingShellBuilder.build_mesh(loaded)), 96.0, 0.001, "the repaired loaded mesh keeps the new slab")
+
+
 func test_empty_upper_floor_inherits_the_footprint() -> void:
 	var blueprint := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT)
 	var upper := FloorData.new()
@@ -358,7 +490,10 @@ func test_endpoints_within_012_metres_weld() -> void:
 	var first := floor.add_wall(Vector2(0.0, 0.0), Vector2(10.0, 0.0))
 	var second := floor.add_wall(Vector2(10.1, 0.05), Vector2(10.0, 8.0))
 	check_true(second.start_pt.distance_to(first.end_pt) <= FloorData.WELD_TOLERANCE, "offset is inside tolerance")
+	floor.rebuild_slab()
+	check_false(floor.is_slab_dirty(), "a rebuilt floor starts clean")
 	check_eq(floor.weld_endpoints(FloorData.WELD_TOLERANCE), 1, "one endpoint welded")
+	check_true(floor.is_slab_dirty(), "welding marks the slab dirty")
 	check_eq(second.start_pt, first.end_pt, "the corner is now one shared point")
 	check_eq(floor.weld_endpoints(), 0, "welding is idempotent")
 
@@ -476,6 +611,37 @@ func test_json_refuses_every_kind_of_corruption() -> void:
 	check_true(BuildingBlueprint.from_json("{not json") == null, "garbage JSON is refused")
 	check_true(BuildingBlueprint.from_json("[]") == null, "a JSON array is refused")
 	check_true(BuildingInstance.from_dict({}) == null, "an empty instance is refused")
+
+
+func test_off_grid_wall_endpoints_are_refused_at_the_blueprint_boundary() -> void:
+	var blueprint := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT)
+	check_true(blueprint.validate(), "the starting shell sits on the 0.25 m grid")
+	var wall := blueprint.floors[0].walls[0] as WallSegment
+	wall.start_pt = Vector2(0.06, 0.0)
+	check_false(wall.is_on_structural_grid(), "the moved endpoint is off grid")
+	check_false(wall.validate(), "the off-grid wall is invalid")
+	check_false(blueprint.validate(), "an off-grid endpoint invalidates the blueprint")
+
+	var data := blueprint.to_dict()
+	check_true(BuildingBlueprint.from_dict(data) == null, "an imported dict with an off-grid wall is refused")
+	check_true(BuildingBlueprint.from_json(JSON.stringify(data)) == null, "an imported JSON with an off-grid wall is refused")
+	check_eq(blueprint.to_json(), "", "saving the off-grid blueprint to JSON is refused")
+	check_eq(BlueprintLibrary.export_json(blueprint), "", "exporting the off-grid blueprint is refused")
+	check_eq(BlueprintLibrary.save_user(blueprint), ERR_INVALID_DATA, "saving the off-grid blueprint to the library is refused")
+
+	check_true(BlueprintLibrary.ensure_user_dir(), "the user library directory exists")
+	var off_grid_path := "user://blueprints/test_off_grid.tres"
+	check_eq(ResourceSaver.save(blueprint, off_grid_path), OK, "write a foreign off-grid .tres")
+	check_true(BlueprintLibrary.load_blueprint(&"test_off_grid") == null, "an off-grid .tres is refused on load")
+	check_eq(DirAccess.remove_absolute(off_grid_path), OK, "remove the temporary off-grid .tres")
+
+	wall.snap_endpoints()
+	check_true(wall.is_on_structural_grid(), "snapping puts the endpoint back on the grid")
+	check_true(blueprint.validate(), "the snapped shell validates")
+	var restored := BuildingBlueprint.from_json(blueprint.to_json())
+	check_true(restored != null, "the snapped shell imports")
+	if restored != null:
+		check_eq(restored.floors[0].walls[0].start_pt, Vector2.ZERO, "the imported endpoint is on the grid")
 
 
 # --- 6. placement + undo ----------------------------------------------------
@@ -670,6 +836,25 @@ func test_registry_indexes_saves_and_reloads() -> void:
 	check_eq(loaded.load_state({"instances": [{"garbage": true}]}), OK, "malformed entries are skipped, not fatal")
 	check_eq(loaded.get_count(), 0, "the bad entry loaded nothing")
 
+	loaded.free()
+	registry.shutdown()
+	registry.free()
+
+
+func test_registry_save_skips_an_off_grid_instance() -> void:
+	var registry := BuildingRegistry.new()
+	registry.setup(null)
+	var blueprint := _rect_blueprint(10.0, 8.0, BuildingBlueprint.RoofType.FLAT)
+	var instance := _instance(blueprint, &"bld_off_grid", Vector2.ZERO)
+	check_true(registry.add(instance), "the on-grid shell is placed")
+	(blueprint.floors[0].walls[0] as WallSegment).start_pt = Vector2(0.06, 0.0)
+	check_false(instance.is_valid(), "the placed shell is now off grid")
+	var state := registry.save_state()
+	check_eq((state.get("instances", []) as Array).size(), 0, "an off-grid instance is not serialized")
+
+	var loaded := BuildingRegistry.new()
+	check_eq(loaded.load_state(state), OK, "the empty state loads")
+	check_eq(loaded.get_count(), 0, "no off-grid shell is restored")
 	loaded.free()
 	registry.shutdown()
 	registry.free()
@@ -998,6 +1183,16 @@ func test_studio_pauses_hides_the_hud_and_adds_a_floor() -> void:
 	fake_main.free()
 
 
+func test_the_building_inspector_lists_the_edit_shell_action() -> void:
+	var actions := _instance(_box_blueprint(), &"bld_actions", Vector2.ZERO).get_inspect_actions()
+	var ids: Array[StringName] = []
+	for action in actions:
+		if action is Dictionary:
+			ids.append(StringName(str((action as Dictionary).get("id", ""))))
+	check_true(ids.has(&"edit_shell"), "the inspector lists Edit Shell in Builder")
+	check_true(ids.has(&"relocate"), "the inspector lists Relocate")
+
+
 func test_edit_shell_action_opens_the_studio() -> void:
 	var root := get_tree_root()
 	if root == null:
@@ -1037,11 +1232,64 @@ func test_edit_shell_action_opens_the_studio() -> void:
 			check_eq(studio.get_blueprint().name, blueprint.name, "the selected shell is the one edited")
 			studio.close()
 
+	EventBus.action_requested.emit(&"edit_shell", RefCounted.new())
+	check_false(studio != null and studio.is_open(), "a non-building target is ignored")
+
 	EventBus.action_requested.emit(&"relocate", _instance(blueprint, &"bld_move", Vector2.ZERO))
 	check_eq(layer.get_child_count() if layer != null else 0, 1, "other actions do not open a second studio")
 
 	lane.free()
 	host.free()
+	tree.current_scene = previous_scene
+	fake_main.free()
+
+
+func test_the_studio_tile_opens_a_new_shell_end_to_end() -> void:
+	var root := get_tree_root()
+	if root == null:
+		check_true(false, "scene tree root exists")
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		check_true(false, "the test runs inside a SceneTree")
+		return
+	var fake_main := Control.new()
+	root.add_child(fake_main)
+	var previous_scene := tree.current_scene
+	tree.current_scene = fake_main
+	var hud := load("res://ui/HUDRoot.tscn").instantiate() as HUDRoot
+	check_true(hud != null, "the HUD scene loads")
+	if hud == null:
+		tree.current_scene = previous_scene
+		fake_main.free()
+		return
+	fake_main.add_child(hud)
+	hud.layout_for_size(Vector2(1280, 720))
+	var host := Node3D.new()
+	root.add_child(host)
+	var lane := BuildingRoot.new()
+	host.add_child(lane)
+
+	var flyout := hud.get_flyout()
+	flyout.open_with(&"build")
+	var tile := _find_studio_tile(flyout)
+	check_true(tile != null, "the Build sheet has the Studio tile")
+	if tile != null:
+		tile.pressed.emit(tile.id)
+	check_false(flyout.is_open(), "the sheet closes for the studio")
+	var layer := fake_main.get_node_or_null("BuildingStudioLayer")
+	check_true(layer != null, "the studio layer opens on the main scene")
+	var studio: BuildingStudio = null
+	if layer != null and layer.get_child_count() > 0:
+		studio = layer.get_child(0) as BuildingStudio
+	check_true(studio != null and studio.is_open(), "the studio opens from the Build sheet")
+	if studio != null:
+		check_true(studio.get_blueprint() != null, "the launched shell has a blueprint")
+		studio.close()
+
+	lane.free()
+	host.free()
+	hud.free()
 	tree.current_scene = previous_scene
 	fake_main.free()
 
@@ -1229,3 +1477,34 @@ func _downward_triangles(mesh: ArrayMesh) -> int:
 			if (b - a).cross(c - a).y < -0.001:
 				down += 1
 	return down
+
+
+## The same 10 x 8 -> 12 x 8 three-wall widening used by the slab edit tests.
+func _widen_floor_to_12(floor: FloorData) -> void:
+	var south := floor.walls[0] as WallSegment
+	var east := floor.walls[1] as WallSegment
+	var north := floor.walls[2] as WallSegment
+	south.set_endpoints(Vector2(0.0, 0.0), Vector2(12.0, 0.0))
+	east.set_endpoints(Vector2(12.0, 0.0), Vector2(12.0, 8.0))
+	north.set_endpoints(Vector2(12.0, 8.0), Vector2(0.0, 8.0))
+
+
+## Top area of the concrete slab surface, isolated from the wider wall mesh.
+func _concrete_top_area(mesh: ArrayMesh) -> float:
+	var concrete := BuildingMaterials.get_material(&"concrete")
+	var total := 0.0
+	for surface in mesh.get_surface_count():
+		if mesh.surface_get_material(surface) != concrete:
+			continue
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in range(0, indices.size() - 2, 3):
+			var ia := indices[i]
+			var ib := indices[i + 1]
+			var ic := indices[i + 2]
+			if normals[ia].y < 0.99:
+				continue
+			total += (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia]).length() * 0.5
+	return total

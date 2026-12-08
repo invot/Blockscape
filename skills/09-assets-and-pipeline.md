@@ -8,7 +8,7 @@ the tree).
 ```
 assets/
 ├─ fonts/            Fredoka-Variable.ttf, Inter-Variable.ttf          (SIL OFL)
-├─ icons/tabler/     ti-<name>.svg  (68 official Tabler icons)         (MIT)
+├─ icons/tabler/     ti-<name>.svg  (69 official Tabler icons)         (MIT)
 ├─ materials/        *.tres PBR material sets                          (CC0)
 ├─ textures/         albedo/, normal/, roughness/, ao/                 (CC0)
 ├─ models/

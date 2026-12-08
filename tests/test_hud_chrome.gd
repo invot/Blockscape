@@ -337,8 +337,8 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 		return
 	var flyout := hud.get_flyout()
 	flyout.open_with(&"build")
-	check_eq(flyout.get_row_count(), 9, "build tools tab has nine rows")
-	check_eq(flyout.get_visible_row_count(), 9, "all rows visible")
+	check_eq(flyout.get_row_count(), 10, "build tools tab has ten rows")
+	check_eq(flyout.get_visible_row_count(), 10, "all rows visible")
 
 	var field := flyout.get_search_field()
 	check_true(field != null, "drawer has a search field")
@@ -360,7 +360,7 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 	check_eq(flyout.get_empty_text(), "No tools match “zzz”", "mock empty-state copy")
 
 	flyout.clear_search()
-	check_eq(flyout.get_visible_row_count(), 9, "clearing the search restores every row")
+	check_eq(flyout.get_visible_row_count(), 10, "clearing the search restores every row")
 	check_false(flyout.is_empty_state_visible(), "empty state hides again")
 
 	flyout.set_tabs([{"id": &"blank", "label": "Blank", "rows": []}])
