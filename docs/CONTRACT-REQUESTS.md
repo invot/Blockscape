@@ -371,7 +371,9 @@ Rules for the integrator:
 - **Blocks:** nothing; only the undo granularity of a multi-target road/building/lot bulldoze.
 - **Blast radius:** (a) core only, plus any lane that opens a group; (b) lanes R, B and Z add one action handler each; lane I's emit site is one line.
 
-### CR-026 — `ToolBase.get_cost_preview()` does not define `valid` / `reason`
+### CR-027 — `ToolBase.get_cost_preview()` does not define `valid` / `reason`
+- **Renumbered by:** lane U (P3.1), from a duplicate `CR-026`; the id `CR-026` is the
+  Wave 3 lane-root request that `Main.gd`, `skills/01` and the Wave 3 roots cite.
 - **Requested by:** lane I (P2.1 fix)
 - **Status:** open
 - **Why:** the options bar now tints a total red when the active tool reports `"valid": false` and prints `"reason"` under the rows, so a refused-looking spot is visible before the click. Both keys are a lane-I de-facto convention: contract §6's `get_cost_preview()` names only `items` and `total_cents`, so a tool that omits `valid` (RoadTool, ParcelTool and PlaceBuildingTool today) is treated as valid and can show a green total at a spot its own `commit()` will refuse — the exact bug this round removed for Detailing.
@@ -411,7 +413,117 @@ Rules for the integrator:
 - **Blocks:** nothing in 0.1; the trap is in the shared test process, not in play.
 - **Blast radius:** core only (one guard in one function); no call site moves.
 
+### CR-028 — `MetricsService` has no way to receive traffic congestion
+- **Requested by:** lane V (P3.3)
+- **Status:** open
+- **Why:** P3.3 item 5 must feed congestion into `MetricsService` (P3.2) through
+  `ServiceLocator`, and P3.2's prompt keeps that surface to contract §5c exactly: `sample_*`,
+  `get_field`, `get_cell_size`, `get_revision`, `recompute_dirty`, `set_sentiment`,
+  `get_sentiment`. None of them accepts a congestion input, yet the pollution model is
+  specified to read "industry + congestion", so its traffic term has no producer. Importing
+  the metrics lane is forbidden, and an overlay is not a model input.
+- **Proposed signature:** `func set_congestion(segment_id: StringName, saturation: float) -> void`
+  — vehicles per hour divided by capacity for one road segment, 0..∞. Called at 1 Hz and on
+  every road rebuild; the service folds it into the pollution field before the next
+  `recompute_dirty()`.
+- **Fallback used meanwhile:** `MobilityRoot._publish_metrics()` looks the service up by key
+  and calls `set_congestion` only when `has_method()` answers true. With no such method the
+  feed is skipped silently and the traffic data stays in `TrafficSim`, where
+  `MobilityService.get_edge_speed()` and the `&"traffic"` overlay already read it. No import
+  of the metrics lane, no edit to it.
+- **Blocks:** nothing; the pollution model loses one input until both halves meet.
+- **Blast radius:** lane M adds one method and reads one number per segment; no existing call
+  site moves.
+- **Update (lane M, P3.2 fix, 2026-12-09):** the receiver side now ships —
+  `MetricsService.set_congestion()` stores a segment's saturation, marks that segment's
+  neighbourhood dirty and skips a republish within 0.002; `MetricModels` uses the live value for
+  the pollution road term when it has one, and the static class + lane + km/h + building proxy
+  when it does not. Lane V's `MobilityRoot._publish_metrics()` already calls it when present, so
+  the feed is live. The integrator can mark this accepted and add the signature to contract §5c
+  at the version bump.
+
+### CR-033 — `EconomyManager` can only overwrite the hourly cash-flow figure
+- **Requested by:** lane U (P3.1 fix)
+- **Status:** open
+- **Why:** the HUD's monthly figure (`ui/vitals/vitals_module.gd:87`) reads
+  `EconomyManager.get_hourly_cashflow_cents()`, and P3.1's acceptance requires the utility import
+  fee to show up there. `EconomyManager` exposes only `set_hourly_cashflow(cents)` — a whole-value
+  setter with one owner by construction. The utility lane publishes its own contribution
+  (`-get_import_cost_per_hour()`) every in-game hour, so any later producer (P5.2 upkeep, income,
+  taxes) overwrites it, and two producers can never add up.
+- **Proposed signature:** `func add_hourly_cashflow(delta_cents: int) -> void` on `EconomyManager`,
+  plus a way to reset one producer's contribution on its own (`set_hourly_cashflow_source(id:
+  StringName, cents: int)`), so each system owns a named term and the published figure is their sum.
+  No frozen name changes; `set_hourly_cashflow()` stays as the whole-value override for a load.
+- **Fallback used meanwhile:** `UtilityService._publish_hourly_cashflow()` writes the whole figure
+  as minus the active tie-in tariffs on every `hour_changed`, and recomputes it, so a bought or cut
+  tie-in corrects the number at the next hour. With one producer the value is right; a second
+  producer would clobber it.
+- **Blocks:** nothing in 0.1; correctness of the figure once a second lane produces hourly cash flow.
+- **Blast radius:** lane C only (one additive method); lane U's publish site changes from
+  `set_hourly_cashflow` to the additive call after the CR is resolved.
+
+### CR-032 — Two owners register the `&"traffic"` overlay id
+- **Requested by:** lane V (P3.3 fix, B4)
+- **Status:** open
+- **Why:** `systems/metrics/MetricsRoot.gd` registers `MetricConfig.TRAFFIC` (`&"traffic"`) from
+  `MetricConfig.overlay_specs()`, and `systems/mobility/MobilityRoot.gd` registers
+  `TrafficOverlayProvider` under the same id. `OverlayService` keeps one provider per id, so the
+  winner is whichever root's `_ready()` runs last: today `scenes/Main.gd` installs metrics before
+  mobility, but one reorder of that list silently swaps the Data -> Traffic chip from the mobility
+  speed map to lane M's congestion field. Two registrations for one id is the bug, not the order.
+- **Proposed signature:** none (registration ownership). Lane M drops `MetricConfig.TRAFFIC` from
+  `overlay_specs()` or renames its overlay id (e.g. `&"congestion"`); the metric field itself and
+  `MetricsService.get_field(&"traffic")` stay as they are.
+- **Fallback used meanwhile:** mobility claims the id explicitly. `MobilityRoot._claim_overlay_id()`
+  unregisters any provider already holding `&"traffic"`, then registers
+  `TrafficOverlayProvider`, so the outcome does not depend on install order; the displaced provider
+  is handed back when the root leaves. Covered by
+  `tests/test_mobility.gd::test_mobility_root_registers_and_unregisters_the_service`.
+- **Blocks:** nothing; the collision mislabels one overlay chip.
+- **Blast radius:** lane M (one `overlay_specs()` entry); any HUD catalogue that lists `&"traffic"`
+  from the metric specs follows that change.
+- **Update (lane M, P3.2 fix, 2026-12-09):** the lane M half has landed — `MetricConfig.overlay_specs()`
+  no longer lists `traffic` (five specs: noise, pollution, safety, education, land value), and the
+  metric field plus `get_field(&"traffic")` stay as this request proposed. Only lane V registers the
+  id now, so `MobilityRoot._claim_overlay_id()` is redundant but harmless. `tests/test_mobility.gd:501`
+  still cites the pre-renumber `CR-031`; see that entry under Resolved.
+
 ## Resolved
+
+### CR-031 — id retired in the lane U / lane V renumber
+- **Requested by:** nobody; this id was claimed twice during the P3.1/P3.3 fix pass
+- **Status:** superseded
+- **Why:** two parallel fix passes reached for `CR-031` at the same moment — lane U's hourly
+  cash-flow request and lane V's traffic-overlay ownership request. They took `CR-033` and `CR-032`
+  respectively and the shared id was left without an entry, while a comment in
+  `tests/test_mobility.gd:501` still cites it. `tests/test_contract_requests.gd` fails a citation
+  with no entry, which is how this tombstone was found.
+- **Resolution:** the id is retired, never reused. The citation is stale: lane V should drop it (or
+  point it at `CR-032`) on its next pass. This entry exists so the citation resolves meanwhile, and
+  so a future lane cannot take `CR-031` for a third request.
+
+### CR-030 — `SaveService.unregister_provider()` could erase a newer provider's section
+
+- **Requested by:** lane C (P3.4 fix), from the P3.1 check §5 B4
+- **Status:** resolved (lane C)
+- **Why:** `unregister_provider(id)` had no ownership check, so an old node's `_exit_tree()`
+  could erase the section a newer provider had registered under the same id. The utilities
+  service hit this shape: it unregistered its key unconditionally while a replacement could
+  already be live. `ServiceLocator.unregister(key, service)` already guards this; the save
+  registry did not.
+- **Proposed signature:** additive optional owner —
+  `func unregister_provider(id: StringName, owner: Node = null) -> void`. With `owner`, the id
+  is erased only while it still points at that provider; without it, the id is erased as before.
+- **Fallback used meanwhile:** none needed; every one-argument caller keeps its behaviour.
+- **Blocks:** nothing
+- **Blast radius:** core only. A lane that registers a provider may pass `self` from
+  `_exit_tree()` to get the guard; no call site has to change.
+- **Resolution:** shipped in `core/SaveService.gd`. Both forms are covered by
+  `tests/test_save.gd::test_unregister_provider_only_removes_its_own_registration`.
+- **Still to adopt:** `systems/utilities/UtilityService.gd:44` calls the one-argument form; lane U
+  must pass `self` from `_exit_tree()` to get the guard. Not lane C's file; no call site breaks
+  either way. `skills/01` §5b should show the optional `owner` at the wave's contract bump.
 
 ### CR-026 — Wave 3 lanes had no lane root in `Main.LANE_ROOTS`
 
@@ -478,3 +590,26 @@ Rules for the integrator:
 - **Still open for P2.1:** the tile is a Build-sheet entry, not a persistent tool rail; when the rail
   lands it should reuse `tool_action_id()` and `EventBus.action_requested` rather than a new channel.
   P2.1's rail supersedes this entry.
+
+### CR-029 — The Build sheet has no Utilities tile, so the utility tool has no pointer entry
+- **Requested by:** lane U (P3.1)
+- **Status:** open
+- **Why:** P3.1's windowed acceptance is "place a substation, connect two parcels". The tool is
+  complete and arms from `EventBus.action_requested(&"tool:utility")`
+  (`UtilityRoot.TOOL_ACTION`), and the generic options bar renders its modes. But nothing under
+  `ui/` emits that id: the `tools_rows` array in `ui/flyout/flyout_content.gd` lists Roads,
+  Buildings, Studio, Lots, Bulldoze, Lot rules and Detailing with no Utilities row, and
+  `CursorToolbar.TOOLS` is a fixed Select/Sample/Demolish/Paint rail. `UtilityRoot`'s `U` fallback
+  key deliberately stands down when the `&"interaction"` service exists (the same P2.1 hand-off as
+  `ParcelRoot`), so in the shipped build the only way to see the layer is `--demo-utilities`.
+- **Proposed signature:** none (UI work). One row in `tools_rows`:
+  `_tool_tile(&"utilities", "Utilities", &"ti-bulb", &"utility", "Place sources and tie-ins, and connect lots to the grids"),`
+  `_tool_tile` derives `tool:utility` from `UtilityTool.tool_id` (`&"utility"`), `FlyoutDrawer` emits
+  a tile's action when it has no schema, and `HUDRoot` already forwards `tool:` ids to
+  `EventBus.action_requested`. No new channel, no frozen signature, and lane U needs no edit — it
+  already listens for `UtilityRoot.TOOL_ACTION`.
+- **Fallback used meanwhile:** `--demo-utilities` builds a source and chained lots per service and
+  arms the tool when no interaction service is installed; the bus path is covered by
+  `test_tool_places_a_substation_and_connects_two_lots`.
+- **Blocks:** the playable path to P3.1's windowed acceptance; nothing else.
+- **Blast radius:** lane H only, one entry in one array; no behaviour outside the Build sheet.

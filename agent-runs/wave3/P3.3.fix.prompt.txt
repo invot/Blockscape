@@ -1,0 +1,18 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lane V. You may write: systems/mobility/**, tests/test_mobility.gd, docs/CONTRACT-REQUESTS.md.
+Background: agent-runs/wave3/P3.3.check.md §6.
+
+1. B1 (high): SidewalkGraph joins curb ends only within CONNECT_RADIUS_M = 16 m, so Avenue sides never join and a 4-way Boulevard junction has no sidewalk connection at all; paths across it are empty. Join curb ends by shared road-node id (records already carry the segment) or scale the radius by profile width. Parametrise the junction test over every built-in profile (RoadProfileLibrary.builtin_profiles()) and assert across and corner connections exist. Fix the false comment.
+2. B2 (high): TrafficSim rebuild re-routes every trip with an O(E^2) linear-min Dijkstra (LaneGraph.gd ~212); 264 segments + 20 trips = ~92 ms, budget 16 ms. Use a binary heap (or Godot's AStar) and avoid re-routing every trip on set_load(). Add a timing test that is advisory (warn, do not fail) at that size, and report the new number.
+3. B3: LaneGraph.find_route ignores profile_id; respect it (a route for a profile only uses edges that allow that profile).
+4. B5: skip WALKWAY/BIKE (profile.is_path()) segments when publishing congestion to metrics.
+5. B6/B7: null-guard _local_speed_index(); make is_ready() require the lane graph too.
+6. B8: in tests/test_mobility.gd, assert no &"mobility" service exists before registering a second root, and restore state.
+7. B4: the "traffic" overlay id is registered by both metrics and mobility, and the winner depends on install order. Mobility should own it: make MobilityRoot's registration explicit about replacing, and file a CR noting that lane M should stop registering "traffic" (lane M's fix agent is told the same).
+
+Completion protocol (mandatory): write a short report to agent-runs/wave3/P3.3.fix.report.md listing each bug: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave3/P3.3.fix.done containing PASS or FAIL.

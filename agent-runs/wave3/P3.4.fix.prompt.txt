@@ -1,0 +1,13 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lane C (core + scene tests). You may write: core/**, tests/test_scene.gd, tests/test_save.gd, tests/test_contract.gd, docs/CONTRACT-REQUESTS.md.
+Background: agent-runs/wave3/P3.1.check.md §5 (B4, B6).
+
+1. B4: SaveService.unregister_provider(id) has no ownership check, so an old node's _exit_tree can unregister a newer provider's section. Add an optional owner argument (unregister_provider(id, owner = null): when owner is given, only unregister if it is the current provider), mirroring ServiceLocator.unregister(key, node). This is additive and keeps existing callers working; record it as a resolved CR. Test both forms.
+2. B6: tests/test_scene.gd (~191-206) writes a fixed user://__p02_lane_root.tscn, so two suites running at once can delete each other's file and flake. Use a unique file name per run (e.g. include OS.get_process_id() and a tick) and always clean up.
+
+Completion protocol (mandatory): write a short report to agent-runs/wave3/P3.4.fix.report.md listing each bug: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave3/P3.4.fix.done containing PASS or FAIL.

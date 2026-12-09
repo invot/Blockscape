@@ -442,6 +442,38 @@ func test_load_replaces_a_section_the_save_does_not_have() -> void:
 	_cleanup_slot()
 
 
+## CR-030: an exiting provider must not erase a newer provider registered under the
+## same id. `owner` mirrors ServiceLocator.unregister(); the one-argument form stays.
+func test_unregister_provider_only_removes_its_own_registration() -> void:
+	_begin()
+	var stale := FakeProvider.new()
+	var fresh := FakeProvider.new()
+	get_tree_root().add_child(stale)
+	get_tree_root().add_child(fresh)
+	SaveService.register_provider(&"ownership_probe", stale)
+	SaveService.register_provider(&"ownership_probe", fresh)
+	check_true(
+		SaveService.has_provider(&"ownership_probe"),
+		"the probe is registered before the stale owner exits"
+	)
+	SaveService.unregister_provider(&"ownership_probe", stale)
+	check_eq(
+		SaveService.get_provider(&"ownership_probe"),
+		fresh,
+		"a stale owner's unregister leaves the newer provider in place"
+	)
+	SaveService.unregister_provider(&"ownership_probe", fresh)
+	check_false(SaveService.has_provider(&"ownership_probe"), "the current owner unregisters its own id")
+	SaveService.unregister_provider(&"ownership_probe", stale)
+	check_false(SaveService.has_provider(&"ownership_probe"), "a late unregister for a missing id is a no-op")
+
+	SaveService.register_provider(&"ownership_probe", fresh)
+	SaveService.unregister_provider(&"ownership_probe")
+	check_false(SaveService.has_provider(&"ownership_probe"), "the one-argument form still unregisters")
+	_dispose(stale)
+	_dispose(fresh)
+
+
 func test_load_clears_a_provider_added_after_the_save() -> void:
 	_begin()
 	var source := FakeProvider.new()

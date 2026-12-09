@@ -1,0 +1,21 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://systems/utilities/UtilityRoot.gd" id="1_root"]
+[ext_resource type="Script" path="res://systems/utilities/UtilityService.gd" id="2_service"]
+[ext_resource type="Script" path="res://systems/utilities/UtilityOverlay.gd" id="3_overlay"]
+[ext_resource type="Script" path="res://systems/utilities/UtilityTool.gd" id="4_tool"]
+
+[node name="UtilityRoot" type="Node3D"]
+script = ExtResource("1_root")
+
+[node name="UtilityService" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_service")
+
+[node name="UtilityOverlay" type="MeshInstance3D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3_overlay")
+
+[node name="UtilityTool" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("4_tool")

@@ -80,7 +80,12 @@ func register_provider(id: StringName, node: Node) -> void:
 	_providers[id] = node
 
 
-func unregister_provider(id: StringName) -> void:
+## Pass the provider to guard against a stale _exit_tree() erasing a newer provider
+## registered under the same id (CR-030). The one-argument form stays valid and
+## removes whatever is registered, so existing callers keep their behaviour.
+func unregister_provider(id: StringName, owner: Node = null) -> void:
+	if owner != null and _providers.get(id) != owner:
+		return
 	_providers.erase(id)
 
 

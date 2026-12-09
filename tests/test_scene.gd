@@ -4,6 +4,10 @@ extends "res://tests/TestCase.gd"
 
 const SCENE_PATH := "res://scenes/Main.tscn"
 
+## B6: a fixed user:// name let two suites running at once delete each other's file.
+## The name now carries the process id, a microsecond tick and a per-process serial.
+static var _temp_serial := 0
+
 
 ## Minimal inspectable: SelectionService only requires get_inspect_rows().
 class FakeInspectable extends Node3D:
@@ -194,21 +198,43 @@ func test_lane_root_installer_instantiates_a_present_scene() -> void:
 	temp_root.name = "P02TempRoot"
 	check_eq(packed.pack(temp_root), OK, "temp lane scene packs")
 	temp_root.free()
-	var path := "user://__p02_lane_root.tscn"
-	check_eq(ResourceSaver.save(packed, path), OK, "temp lane scene saves")
+	var path := _unique_user_scene_path("__p02_lane_root")
+	var save_error := ResourceSaver.save(packed, path)
+	check_eq(save_error, OK, "temp lane scene saves")
 
-	var main := _spawn()
-	if main != null:
-		check_true(main.install_lane_root(path), "installer accepts a present scene")
-		check_true(
-			main.get_node("%World").get_node_or_null("P02TempRoot") != null,
-			"lane root lands under World"
-		)
-		main.free()
+	if save_error == OK:
+		var main := _spawn()
+		if main != null:
+			check_true(main.install_lane_root(path), "installer accepts a present scene")
+			check_true(
+				main.get_node("%World").get_node_or_null("P02TempRoot") != null,
+				"lane root lands under World"
+			)
+			main.free()
 
-	var user_dir := DirAccess.open("user://")
-	if user_dir != null:
-		user_dir.remove("__p02_lane_root.tscn")
+	_remove_user_file(path)
+	check_false(FileAccess.file_exists(path), "the temp lane scene is cleaned up")
+
+
+## B6: two suites in one checkout share user://, so the temp name must not collide
+## between them and one suite must never delete the other's file.
+func test_lane_root_temp_paths_are_unique_and_removed() -> void:
+	var first := _unique_user_scene_path("__p02_lane_root")
+	var second := _unique_user_scene_path("__p02_lane_root")
+	check_ne(first, second, "each call gets its own temp scene name")
+	check_true(first.contains(str(OS.get_process_id())), "the name carries the process id")
+
+	var packed := PackedScene.new()
+	var temp_root := Node3D.new()
+	check_eq(packed.pack(temp_root), OK, "the probe scene packs")
+	temp_root.free()
+	check_eq(ResourceSaver.save(packed, first), OK, "the first suite writes its temp scene")
+	check_eq(ResourceSaver.save(packed, second), OK, "a second suite writes its own beside it")
+	check_true(FileAccess.file_exists(first), "the second suite did not touch the first suite's file")
+	_remove_user_file(first)
+	_remove_user_file(second)
+	check_false(FileAccess.file_exists(first), "the first temp file is removed")
+	check_false(FileAccess.file_exists(second), "the second temp file is removed")
 
 
 func test_lane_root_list_matches_contract() -> void:
@@ -226,6 +252,19 @@ func test_lane_root_list_matches_contract() -> void:
 	check_eq(Main.LANE_ROOTS, expected, "lane root list matches contract §10")
 	for path in Main.LANE_ROOTS:
 		check_true(String(path).begins_with("res://systems/"), "%s is a systems scene" % path)
+
+
+## A throwaway scene path no other suite or test can be writing: the process id keeps
+## two processes apart, the tick and the serial keep two calls in one process apart
+## (B6). Always pair it with _remove_user_file().
+func _unique_user_scene_path(prefix: String) -> String:
+	_temp_serial += 1
+	return "user://%s_%d_%d_%d.tscn" % [prefix, OS.get_process_id(), Time.get_ticks_usec(), _temp_serial]
+
+
+func _remove_user_file(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
 
 
 func _spawn() -> Control:
