@@ -21,6 +21,13 @@ const TOAST_MAX_WIDTH := 560
 const EDGE := 24
 const POPOVER_GAP := 8
 
+## CR-037: the citizen surface ships as `ui/CitizenCard.tscn` (lane S3) but this root
+## only ever built the generic InspectorCard, so nothing showed it. The scene mounts
+## on the first `citizen` selection and is cached; every other kind keeps the generic
+## card, and a missing scene falls back to it.
+const CITIZEN_CARD_SCENE := "res://ui/CitizenCard.tscn"
+const CITIZEN_KIND := &"citizen"
+
 @onready var _chip: DistrictStatusChip = %DistrictStatusChip
 @onready var _utility_bar: UtilityBar = %UtilityBar
 @onready var _toast_stack: ToastStack = %ToastStack
@@ -31,7 +38,14 @@ const POPOVER_GAP := 8
 
 var _popover_blocker: Control = null
 var _inspector: InspectorCard = null
-var _inspector_anchor := Vector2.INF
+var _card_anchor := Vector2.INF
+## The mounted citizen card, kept as a plain Control: the scene's script lives in
+## systems/ and ui/ may not import a systems script, so it is driven through the
+## duck-typed surface CR-037 names (show_target / hide_card / layout_near).
+var _citizen_card: Control = null
+## Path to that scene. Overridable so a test (or a trimmed build) can prove the
+## missing-scene fallback without touching the shipped file.
+var citizen_card_path := CITIZEN_CARD_SCENE
 var _overlay_picker: OverlayPicker = null
 var _music: MusicPlayer = null
 ## The Settings > Game request whose save_completed answer still needs a toast.
@@ -131,6 +145,11 @@ func get_inspector() -> InspectorCard:
 	return _inspector
 
 
+## The dedicated citizen card (CR-037); null until the first citizen selection.
+func get_citizen_card() -> Control:
+	return _citizen_card
+
+
 ## The Data-mode overlay picker (P2.3). Hidden outside Data mode, so it never covers
 ## the world while the player is building or browsing the district.
 func get_overlay_picker() -> OverlayPicker:
@@ -220,7 +239,9 @@ func layout_for_size(viewport: Vector2) -> void:
 		_popover_blocker.position = Vector2.ZERO
 		_popover_blocker.size = viewport
 	if _inspector != null and _inspector.visible:
-		_inspector.layout_near(viewport, _inspector_anchor)
+		_inspector.layout_near(viewport, _card_anchor)
+	if _citizen_card != null and is_instance_valid(_citizen_card) and _citizen_card.visible:
+		_citizen_card.call("layout_near", viewport, _card_anchor)
 
 
 func _relayout() -> void:
@@ -268,13 +289,81 @@ func _on_selection_changed(target: Object) -> void:
 		return
 	if target == null or not is_instance_valid(target):
 		_inspector.hide_card()
-		_inspector_anchor = Vector2.INF
+		_hide_citizen_card()
+		_card_anchor = Vector2.INF
 		return
+	if _show_citizen_card(target):
+		return
+	_hide_citizen_card()
 	if not _inspector.show_target(target):
-		_inspector_anchor = Vector2.INF
+		_card_anchor = Vector2.INF
 		return
-	_inspector_anchor = _screen_anchor_for(target)
-	_inspector.layout_near(size, _inspector_anchor)
+	_card_anchor = _screen_anchor_for(target)
+	_inspector.layout_near(size, _card_anchor)
+
+
+## CR-037. True when the citizen card took the selection: it mounts (once) for a
+## target whose get_inspect_kind() is `citizen`, renders it and takes the anchor the
+## generic card would have used. False for every other kind and for a citizen with no
+## scene to mount, so the caller keeps the generic InspectorCard.
+func _show_citizen_card(target: Object) -> bool:
+	if not _is_citizen(target):
+		return false
+	var card := _citizen_card_or_null()
+	if card == null:
+		return false
+	if not bool(card.call("show_target", target)):
+		return false
+	# Land the hide at once: the citizen card is already on screen, so a 120 ms
+	# cross-fade would leave the old card's buttons clickable over the new one.
+	_inspector.hide_card()
+	_inspector.finish_fade()
+	_card_anchor = _screen_anchor_for(target)
+	card.call("layout_near", size, _card_anchor)
+	return true
+
+
+## The contract §7 kind check, done duck-typed: ui/ never imports the systems script
+## that defines the real citizen.
+static func _is_citizen(target: Object) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	if not target.has_method("get_inspect_kind"):
+		return false
+	return StringName(str(target.call("get_inspect_kind"))) == CITIZEN_KIND
+
+
+## Build the scene once and keep it. A missing or broken scene is a normal state for
+## a trimmed build: return null and let the generic card render the citizen.
+func _citizen_card_or_null() -> Control:
+	if _citizen_card != null and is_instance_valid(_citizen_card):
+		return _citizen_card
+	if not ResourceLoader.exists(citizen_card_path):
+		return null
+	var packed := load(citizen_card_path) as PackedScene
+	if packed == null:
+		return null
+	var node := packed.instantiate()
+	var card := node as Control
+	if card == null or not card.has_method("show_target"):
+		if node != null:
+			node.free()
+		return null
+	_citizen_card = card
+	_citizen_card.name = "CitizenCard"
+	_citizen_card.visible = false
+	add_child(_citizen_card)
+	# Below the modal shade, in the same band as the inspector.
+	if _modal != null:
+		move_child(_citizen_card, _modal.get_index())
+	return _citizen_card
+
+
+func _hide_citizen_card() -> void:
+	if _citizen_card == null or not is_instance_valid(_citizen_card):
+		return
+	if _citizen_card.has_method("hide_card"):
+		_citizen_card.call("hide_card")
 
 
 ## Project an inspectable's optional world anchor into HUD space. The world lives in

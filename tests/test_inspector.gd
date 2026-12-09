@@ -17,6 +17,7 @@ extends "res://tests/TestCase.gd"
 
 const VIEWPORT := Vector2(1280, 720)
 const HUD_SCENE := "res://ui/HUDRoot.tscn"
+const CITIZEN_SCENE := "res://ui/CitizenCard.tscn"
 
 var _hud: HUDRoot = null
 var _seen_actions: Array[StringName] = []
@@ -43,6 +44,34 @@ class FakeInspectable:
 
 	func get_inspect_actions() -> Array:
 		return actions
+
+
+## A citizen-shaped inspectable (contract §7). No sentiment service is registered, so
+## the card must fall back to the inspectable title and the neutral note — the path a
+## real agent takes in a build without P4.3's service.
+class FakeCitizen:
+	extends RefCounted
+	var agent_id := &"agent_7"
+	var title := "Ada Chen"
+	var rows: Array = [
+		{"label": "Age", "value": "34", "tone": 0},
+		{"label": "Mood", "value": "Content", "tone": 1},
+	]
+
+	func get_inspect_kind() -> StringName:
+		return &"citizen"
+
+	func get_inspect_title() -> String:
+		return title
+
+	func get_inspect_rows() -> Array:
+		return rows
+
+	func get_inspect_actions() -> Array:
+		return []
+
+	func get_agent_id() -> StringName:
+		return agent_id
 
 
 class FakeProvider:
@@ -874,6 +903,127 @@ func test_provider_presence_poll_lights_the_surfaces_late() -> void:
 	_free_hud()
 
 
+# --- citizen card (CR-037) --------------------------------------------------
+
+## CR-037: lane S3 shipped `ui/CitizenCard.tscn`, but HUDRoot always built the generic
+## InspectorCard, so the citizen surface never mounted. These four tests are the
+## contract for the fix: a citizen mounts the dedicated card (built once and cached),
+## a building keeps the generic card, both swap directions stay clean, and a missing
+## scene is an honest fallback rather than a blank HUD.
+
+func test_hud_mounts_the_citizen_card_for_a_citizen_selection() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	check_true(ResourceLoader.exists(CITIZEN_SCENE), "the citizen scene ships")
+	check_true(hud.get_citizen_card() == null, "the card is not built until a citizen is selected")
+
+	var citizen := FakeCitizen.new()
+	SelectionService.set_selection(citizen)
+	var card := hud.get_citizen_card()
+	check_true(card != null, "a citizen selection mounts the dedicated card")
+	if card == null:
+		_free_hud()
+		return
+	check_true(card.visible, "the citizen card is on screen")
+	check_eq(String(card.call("get_title_text")), "Ada Chen", "the card shows the inspectable title")
+	check_eq(int(card.call("get_row_count")), 2, "the card renders the inspectable rows")
+	check_eq(String(card.call("get_badge_text")), "CITIZEN", "the badge names the kind")
+	check_false(hud.get_inspector().is_showing(), "the generic inspector steps aside")
+	check_true(card.position.x >= 0.0 and card.position.y >= 0.0, "the card is laid out on screen")
+	check_true(card.position.x + card.size.x <= hud.size.x + 0.01, "it stays inside the right edge")
+	check_true(card.position.y + card.size.y <= hud.size.y + 0.01, "and the bottom edge")
+	# A resize must re-lay the card: layout_for_size() re-runs the same clamp.
+	hud.layout_for_size(Vector2(640, 480))
+	check_true(card.position.x + card.size.x <= 640.0 + 0.01, "a smaller viewport keeps the right edge")
+	check_true(card.position.y + card.size.y <= 480.0 + 0.01, "and the bottom edge")
+	hud.layout_for_size(VIEWPORT)
+
+	SelectionService.clear_selection()
+	check_false(card.visible, "clearing the selection hides the citizen card")
+	_free_hud()
+
+
+func test_a_building_selection_keeps_the_generic_inspector() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var building := FakeInspectable.new()
+	building.kind = &"building"
+	building.title = "Corner shop"
+	building.rows = [{"label": "Storeys", "value": "2", "tone": 0}]
+	SelectionService.set_selection(building)
+	check_true(hud.get_inspector().is_showing(), "a building shows the generic card")
+	check_eq(hud.get_inspector().get_title_text(), "Corner shop", "with the building title")
+	check_true(hud.get_citizen_card() == null, "and the citizen card is never built")
+	_free_hud()
+
+
+func test_switching_between_a_citizen_and_a_building_swaps_cards_both_ways() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var inspector := hud.get_inspector()
+	var citizen := FakeCitizen.new()
+	var building := FakeInspectable.new()
+	building.kind = &"building"
+	building.title = "Corner shop"
+
+	SelectionService.set_selection(citizen)
+	var card := hud.get_citizen_card()
+	check_true(card != null and card.visible, "citizen first: the citizen card shows")
+	check_false(inspector.is_showing(), "citizen first: the inspector is down")
+	check_false(inspector.visible, "and it is off screen at once, not fading over the citizen")
+
+	SelectionService.set_selection(building)
+	check_true(inspector.is_showing(), "then the building: the generic card shows")
+	check_eq(inspector.get_title_text(), "Corner shop", "with the building title")
+	check_true(card != null and not card.visible, "and the citizen card goes away")
+
+	SelectionService.set_selection(citizen)
+	check_true(card != null and card.visible, "back to the citizen: the card returns")
+	check_true(hud.get_citizen_card() == card, "the same instance is cached, not rebuilt")
+	check_false(inspector.is_showing(), "and the inspector is down again")
+
+	SelectionService.clear_selection()
+	check_true(card != null and not card.visible, "a cleared selection hides the citizen card")
+	check_false(inspector.is_showing(), "and shows no other card")
+	_free_hud()
+
+
+func test_a_missing_citizen_scene_falls_back_to_the_generic_card() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	hud.citizen_card_path = "res://ui/__no_such__/CitizenCard.tscn"
+	var citizen := FakeCitizen.new()
+	SelectionService.set_selection(citizen)
+	check_true(hud.get_citizen_card() == null, "no card is mounted without a scene")
+	var inspector := hud.get_inspector()
+	check_true(inspector.is_showing(), "the generic card renders the citizen instead")
+	check_eq(inspector.get_title_text(), "Ada Chen", "with the citizen's own title")
+	check_eq(inspector.get_row_count(), 2, "and its rows")
+	check_eq(inspector.get_badge_text(), "CITIZEN", "the kind badge still says citizen")
+
+	# The scene back: the same guard, now satisfied. This is what proves the fallback
+	# is the exists() check and not a deleted citizen branch.
+	hud.citizen_card_path = CITIZEN_SCENE
+	var second := FakeCitizen.new()
+	second.title = "Bea Ortiz"
+	SelectionService.set_selection(second)
+	var mounted := hud.get_citizen_card()
+	check_true(mounted != null, "the scene back: the citizen card mounts")
+	if mounted != null:
+		check_true(mounted.visible, "and it is on screen")
+		check_eq(String(mounted.call("get_title_text")), "Bea Ortiz", "with the new citizen's title")
+	check_false(inspector.is_showing(), "the generic card hands back over")
+	_free_hud()
+
+
 # --- helpers ----------------------------------------------------------------
 
 func _find_tile(root: Node, tile_id: StringName) -> ToolTile:
@@ -942,6 +1092,8 @@ func _reset_core() -> void:
 	SelectionService.clear_hover()
 	SelectionService.clear_selection()
 	_clear_overlays()
+	# A test fake in another file; a leftover registration would rename a citizen card.
+	ServiceLocator.unregister(&"sentiment")
 
 
 func _make_hud() -> HUDRoot:

@@ -1,0 +1,59 @@
+Project: Blockscape — a 400 m x 400 m district builder in Godot 4.8-beta3, strongly-typed GDScript.
+Working directory: D:\projects\Blockscape
+
+Read these before editing, in this order:
+  1. skills/10-agent-lanes-and-handoffs.md      (lane discipline, wave protocol, report template)
+  2. skills/01-architecture-contracts.md        (frozen API — do not change it)
+  3. the skills named by this prompt
+  4. docs/04-DECISIONS-AND-RISKS.md §4          (what the design doc gets wrong; do not re-litigate)
+
+Engine: `bash scripts/godot.sh` resolves the binary. Never hardcode an engine path.
+Gates, both must exit 0 before you report:
+  scripts/check.sh
+  scripts/test.sh
+
+Rules:
+- Write ONLY inside the paths your prompt lists. Everything else is read-only, including
+  project.godot, core/, and every other lane's directory.
+- Need a frozen signature changed? Do not edit it. Append an entry to docs/CONTRACT-REQUESTS.md
+  (format in skills/01 §11) and use a local workaround.
+- No C#. No GDExtension. No CSG for runtime geometry. No float money. No JSON save games.
+- Every public function typed. Every file has class_name unless it is an autoload.
+- If something you need does not exist yet, use the documented stub and write a test for the
+  degraded path. Do not create another lane's file.
+- Finish by filling in the report template (skills/10 §4) with the REAL command output. If you did
+  not run a check, write "NOT RUN" and why. An honest gap is acceptable; a false "done" is not.
+
+This prompt: P4.1
+Lane S1 · Writes `systems/sim/tier_a/`, `systems/sim/SimService.gd`,
+`data/AgentProfile.gd`, `data/Household.gd`, `data/ScheduleTable.gd`, `tests/test_sim_tier_a.gd`
+· Read skills 00, 01, 06, 08
+Integrator addition: you ALSO own systems/sim/AgentRoot.tscn and systems/sim/AgentRoot.gd (scenes/Main.gd already installs res://systems/sim/AgentRoot.tscn). AgentRoot registers SimService as &"sim" and, like Main's lane-root installer, instantiates these optional child scenes only if the file exists: res://systems/sim/tier_b/TierBRoot.tscn and res://systems/sim/sentiment/SentimentRoot.tscn. Those are written later by P4.2 and P4.3; do not create them. Test the missing-child path.
+Draft-scope warning (prompt pack §8): Waves 4-6 were specified before Wave 1 landed. Re-read every API this prompt names against the real tree (core/, systems/*Service.gd, skills/01) and file a CR for anything that moved; a stale signature is never permission to edit another lane.
+
+Build the statistical tier per skills/06-simulation-agents.md §2-4.
+
+1. AgentTable — struct-of-arrays, index-stable, tombstones + free list, 6 000 capacity configurable
+   by ScenarioDef.target_agents (ADR-007: 200 visible / 800 statistical for a quiet suburb,
+   1 200 / 6 000 for the dense core).
+2. Households — home parcel, members, income tier, monthly income cents, vehicle count.
+3. Schedules — data/ScheduleTable.gd blocks, per-agent jitter from the seeded RNG, deterministic
+   across reloads. Resolve(agent, hour) -> state.
+4. Simulation on a 2 Hz accumulator on WorkerThreadPool; results published into the table before
+   the main thread reads it (double-buffer, no locks in _process).
+5. Demand: move-in pressure from land value + utilities + sentiment, capped by parcel capacity;
+   move-out when sentiment < 25 for a game-week. All integer/float maths, all seeded.
+6. SimService registered as &"sim" with read-only accessors the HUD and Tier B need.
+
+Tests: index stability over 1 000 add/remove, schedule resolution at 08/12/23, jitter stability
+across two runs, deterministic 30-minute replay (histogram + total distance identical), demand
+respects parcel capacity.
+
+Acceptance:
+  bash scripts/check.sh && bash scripts/test.sh sim
+  Headless only — this prompt has no visible output yet. Say so in the report.
+
+Completion protocol (mandatory):
+- Write your filled-in report (skills/10 §4 template, real command output) to agent-runs/wave4/P4.1.report.md
+- As your very last action, create the file agent-runs/wave4/P4.1.done containing one line: PASS or FAIL.
+- Other agents may work in parallel on other lanes in this same checkout. Do not run git commands that change files (no checkout, reset, stash, commit).

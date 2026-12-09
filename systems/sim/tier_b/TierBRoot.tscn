@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://systems/sim/tier_b/TierBRoot.gd" id="1_root"]
+[ext_resource type="Script" path="res://systems/sim/tier_b/CrowdRenderer.gd" id="2_crowd"]
+
+[node name="TierBRoot" type="Node3D"]
+script = ExtResource("1_root")
+
+[node name="Crowd" type="Node3D" parent="."]
+script = ExtResource("2_crowd")

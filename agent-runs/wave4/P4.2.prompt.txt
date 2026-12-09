@@ -1,0 +1,57 @@
+Project: Blockscape — a 400 m x 400 m district builder in Godot 4.8-beta3, strongly-typed GDScript.
+Working directory: D:\projects\Blockscape
+
+Read these before editing, in this order:
+  1. skills/10-agent-lanes-and-handoffs.md      (lane discipline, wave protocol, report template)
+  2. skills/01-architecture-contracts.md        (frozen API — do not change it)
+  3. the skills named by this prompt
+  4. docs/04-DECISIONS-AND-RISKS.md §4          (what the design doc gets wrong; do not re-litigate)
+
+Engine: `bash scripts/godot.sh` resolves the binary. Never hardcode an engine path.
+Gates, both must exit 0 before you report:
+  scripts/check.sh
+  scripts/test.sh
+
+Rules:
+- Write ONLY inside the paths your prompt lists. Everything else is read-only, including
+  project.godot, core/, and every other lane's directory.
+- Need a frozen signature changed? Do not edit it. Append an entry to docs/CONTRACT-REQUESTS.md
+  (format in skills/01 §11) and use a local workaround.
+- No C#. No GDExtension. No CSG for runtime geometry. No float money. No JSON save games.
+- Every public function typed. Every file has class_name unless it is an autoload.
+- If something you need does not exist yet, use the documented stub and write a test for the
+  degraded path. Do not create another lane's file.
+- Finish by filling in the report template (skills/10 §4) with the REAL command output. If you did
+  not run a check, write "NOT RUN" and why. An honest gap is acceptable; a false "done" is not.
+
+This prompt: P4.2
+Lane S2 · Writes `systems/sim/tier_b/`, `tests/test_sim_tier_b.gd`
+· Read skills 00, 01, 06, 08, 09
+Your lane root: ship systems/sim/tier_b/TierBRoot.tscn; systems/sim/AgentRoot.tscn (P4.1) instantiates it if present. Read the SimService / AgentTable API P4.1 built (systems/sim/SimService.gd, systems/sim/tier_a/) and agent-runs/wave4/P4.1.report.md. Do not edit P4.1's files; file a CR if you need an accessor.
+Draft-scope warning (prompt pack §8): Waves 4-6 were specified before Wave 1 landed. Re-read every API this prompt names against the real tree (core/, systems/*Service.gd, skills/01) and file a CR for anything that moved; a stale signature is never permission to edit another lane.
+
+Render the visible tier per skills/06 §6.
+
+1. CrowdRenderer — one MultiMeshInstance3D per (variant x LOD), transform_format TRANSFORM_3D,
+   use_colors for shirt tint, instance_count driven by active count, unused instances parked at
+   y = -1000 (never zero scale). Agent bodies are a placeholder CapsuleMesh + BoxMesh built in
+   code until art lands in P5.3 — this lane does not write into `assets/`.
+2. Bind to Tier A: each visible agent is a projection; on exit from the 250 m radius it is recycled.
+3. LOD by camera distance (60 / 140 / 250 m), shadows off for LOD1/2, visibility_range per LOD.
+4. Animation without per-instance AnimationPlayer: atlas UV offset driven by INSTANCE_CUSTOM in a
+   shader, 4-frame walk cycle, speed from the agent's actual velocity.
+5. Camera-facing billboard for the farthest LOD.
+6. Interpolation: positions updated at 20 Hz, rendered frame interpolated in _physics_process.
+
+Tests: parking semantics (instance_count == active count, parked at -1000), LOD swap does not
+change the agent's world position, recycling does not leak instances over 5 000 swaps, crowd draw
+budget under 2 ms for 1 200 agents (advisory warn).
+
+Acceptance:
+  bash scripts/check.sh && bash scripts/test.sh tier_b
+  Windowed: 1 200 agents walking a road grid at 60 fps, no popping at the LOD boundary, no flicker.
+
+Completion protocol (mandatory):
+- Write your filled-in report (skills/10 §4 template, real command output) to agent-runs/wave4/P4.2.report.md
+- As your very last action, create the file agent-runs/wave4/P4.2.done containing one line: PASS or FAIL.
+- Other agents may work in parallel on other lanes in this same checkout. Do not run git commands that change files (no checkout, reset, stash, commit).

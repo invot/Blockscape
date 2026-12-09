@@ -1,0 +1,58 @@
+Project: Blockscape — a 400 m x 400 m district builder in Godot 4.8-beta3, strongly-typed GDScript.
+Working directory: D:\projects\Blockscape
+
+Read these before editing, in this order:
+  1. skills/10-agent-lanes-and-handoffs.md      (lane discipline, wave protocol, report template)
+  2. skills/01-architecture-contracts.md        (frozen API — do not change it)
+  3. the skills named by this prompt
+  4. docs/04-DECISIONS-AND-RISKS.md §4          (what the design doc gets wrong; do not re-litigate)
+
+Engine: `bash scripts/godot.sh` resolves the binary. Never hardcode an engine path.
+Gates, both must exit 0 before you report:
+  scripts/check.sh
+  scripts/test.sh
+
+Rules:
+- Write ONLY inside the paths your prompt lists. Everything else is read-only, including
+  project.godot, core/, and every other lane's directory.
+- Need a frozen signature changed? Do not edit it. Append an entry to docs/CONTRACT-REQUESTS.md
+  (format in skills/01 §11) and use a local workaround.
+- No C#. No GDExtension. No CSG for runtime geometry. No float money. No JSON save games.
+- Every public function typed. Every file has class_name unless it is an autoload.
+- If something you need does not exist yet, use the documented stub and write a test for the
+  degraded path. Do not create another lane's file.
+- Finish by filling in the report template (skills/10 §4) with the REAL command output. If you did
+  not run a check, write "NOT RUN" and why. An honest gap is acceptable; a false "done" is not.
+
+This prompt: P4.3
+Lane S3/H · Writes `systems/sim/sentiment/`, `data/SentimentCurves.gd`,
+`ui/CitizenCard.tscn`, `tests/test_sentiment.gd` · Read skills 00, 01, 06, 07, 08
+Your lane root: ship systems/sim/sentiment/SentimentRoot.tscn; systems/sim/AgentRoot.tscn (P4.1) instantiates it if present. Read the SimService / AgentTable API P4.1 built and agent-runs/wave4/P4.1.report.md, and MetricsService (systems/metrics/). Do not edit P4.1's or lane M's files; file a CR if you need an accessor. ui/CitizenCard.tscn is yours; no other ui/ file.
+Draft-scope warning (prompt pack §8): Waves 4-6 were specified before Wave 1 landed. Re-read every API this prompt names against the real tree (core/, systems/*Service.gd, skills/01) and file a CR for anything that moved; a stale signature is never permission to edit another lane.
+
+Implement the subjective layer and its surface.
+
+1. SentimentCurves — clamped piecewise-linear curves for noise, grocery distance, canopy, commute
+   delay, utility reliability, pollution. Breakpoints are data; tests assert exact values at them.
+2. Traits per agent (noise_tolerance, green_affinity, errand_patience, commute_patience) drawn from
+   the agent seed.
+3. Score 0..100 recomputed on state/route change only, spread across ticks (1/10 of agents per tick).
+   Ship the top-2 contributing causes with every score; a score without causes is a bug.
+4. Parcel rollups at 1 Hz: mean + count per parcel, published to MetricsService; never average
+   agents in _draw.
+5. CitizenCard — inspectable contract () == &"citizen"), name, age group, household, home, work/
+   school, current activity, opinion chips from causes, follow-cam action.
+
+Tests: exact scores at curve breakpoints, top-2 causes match a hand-computed noise+delay case,
+determinism replay, rollup mean equals a brute-force mean over the same agents, card renders with
+zero causes (neutral state) without collapsing.
+
+Acceptance:
+  bash scripts/check.sh && bash scripts/test.sh sentiment
+  Windowed: click a walking citizen, the camera orbits to them, the card lists a plausible
+  complaint, and the parcel's happiness meter moves when 20 noisy citizens are added.
+
+Completion protocol (mandatory):
+- Write your filled-in report (skills/10 §4 template, real command output) to agent-runs/wave4/P4.3.report.md
+- As your very last action, create the file agent-runs/wave4/P4.3.done containing one line: PASS or FAIL.
+- Other agents may work in parallel on other lanes in this same checkout. Do not run git commands that change files (no checkout, reset, stash, commit).

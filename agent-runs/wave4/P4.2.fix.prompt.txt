@@ -1,0 +1,16 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lane S2 (tier B). You may write: systems/sim/tier_b/**, tests/test_sim_tier_b.gd, docs/CONTRACT-REQUESTS.md.
+Background: agent-runs/wave4/P4.2.check.md §5.
+
+1. B1: CrowdRenderer._bind_pass skips dead agents before checking their slot, so a tombstoned agent is never unbound: its body stays drawn, holds a slot, and a reused index inherits the ghost slot. Sweep bound slots and release any whose agent is dead (or whose agent id changed) at the start of _bind_pass. Test: bind, SimService.remove_agent(), sample, assert the drawn count dropped and the slot is free; and a reuse case.
+2. B2: CrowdRenderer.setup() is documented as safe to call again but CrowdProjection.setup() does not clear _agent_slot. Clear it. Two-call test.
+3. O2: shirt colour is multiplied twice (instance colour and shader variant_tint). Keep one.
+4. O3: INSTANCE_CUSTOM.y speed is written but unused: either drive stride from it in the shader or stop writing it.
+5. Tests: O6 assert the position invariant for a MOVING agent at interpolation alpha 0.5; O7 assert the parked basis is non-zero (not just the origin).
+
+Completion protocol (mandatory): write a short report to agent-runs/wave4/P4.2.fix.report.md listing each item: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave4/P4.2.fix.done containing PASS or FAIL.

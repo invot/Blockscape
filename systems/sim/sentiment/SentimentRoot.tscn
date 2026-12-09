@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://systems/sim/sentiment/SentimentRoot.gd" id="1_root"]
+[ext_resource type="Script" path="res://systems/sim/sentiment/SentimentService.gd" id="2_service"]
+
+[node name="SentimentRoot" type="Node"]
+script = ExtResource("1_root")
+
+[node name="SentimentService" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_service")

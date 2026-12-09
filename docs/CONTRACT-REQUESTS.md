@@ -613,3 +613,128 @@ Rules for the integrator:
   `test_tool_places_a_substation_and_connects_two_lots`.
 - **Blocks:** the playable path to P3.1's windowed acceptance; nothing else.
 - **Blast radius:** lane H only, one entry in one array; no behaviour outside the Build sheet.
+
+### CR-034 — `ScenarioDef` does not exist yet, so the agent budget has no owner
+- **Requested by:** lane S1 (P4.1)
+- **Status:** open
+- **Why:** P4.1 item 1 takes the 6 000-agent capacity from `ScenarioDef.target_agents` (ADR-007).
+  `ScenarioDef` is the P5.1 scenario Resource; nothing in the tree owns that field today, and lane S1
+  may not create another lane's Resource. Without a seam, the budget would be a hard-coded constant
+  with no path for a scenario to override it.
+- **Proposed signature:** `ScenarioDef.target_agents` as a Dictionary
+  `{"visible": int, "statistical": int}` (a `Vector2i` or a plain `int` also reads), consumed by
+  `SimService.configure_from_scenario(scenario: Object) -> bool`.
+- **Fallback used meanwhile:** the duck-typed read; an object with no usable value returns false and
+  the ADR-007 suburb defaults (800 statistical / 200 visible) stay. `SimService.configure()` is the
+  direct setter, and `test_configure_from_scenario_stub` proves both the degraded and the override
+  paths.
+- **Blocks:** nothing. P5.1 only has to hand its scenario object to `configure_from_scenario()`.
+- **Blast radius:** none; new method, no frozen signature touched.
+
+### CR-035 — `SimService.get_table()` publishes the mutable `AgentTable` to Tier B
+- **Requested by:** lane S1 (P4.1)
+- **Status:** open
+- **Why:** contract §5c describes SimService as "read-only accessors only", but Tier B (P4.2) drives
+  up to 1 200 instances at 20 Hz from per-agent state and plan position. Copying 6 000 rows per frame
+  is not viable, and one getter per field per agent would be a script call per agent per field; the
+  crowd renderer projects the table the same way it would project any flat array.
+- **Proposed signature:** keep `func get_table() -> AgentTable` as the system-to-system seam, and
+  freeze the rule that only a system reached through `ServiceLocator` may call it; the HUD keeps
+  using `get_agent_row()`, `get_inspectable()` and the per-parcel aggregates.
+- **Fallback used meanwhile:** implemented as described, with the rule documented on the method. No
+  widget under `ui/` was checked in that calls it (none exists yet).
+- **Blocks:** nothing; P4.2 consumes it.
+- **Blast radius:** none; new method, no frozen signature touched.
+
+### CR-036 — `ServiceLocator` needs a `&"sentiment"` key for the subjective layer
+- **Requested by:** lane S3 (P4.3)
+- **Status:** open
+- **Why:** the Citizen Card must read a citizen's top-2 causes and display name by stable
+  `StringName` id, and the follow-cam action must resolve an id to a live agent. `SimService` (S1)
+  owns the agent table and the score bytes but not the causes, and contract §9 reserves keys per
+  service; `&"sentiment"` is not in the list. Without a key the card would have to hold an
+  `AgentTable` index — exactly what contract §7 forbids.
+- **Proposed signature:** add `&"sentiment"` to contract §9, owned by
+  `systems/sim/sentiment/SentimentService.gd`, with the read surface
+  `get_causes_for_agent(id) -> Array[Dictionary]`, `get_citizen_name(id) -> String`,
+  `index_of_agent(id) -> int`, `get_parcel_rollup(index) -> Dictionary`, `start_follow(id) -> bool`,
+  `stop_follow()`, `is_following()`, `get_followed_id()`, `mark_all_dirty()`.
+- **Fallback used meanwhile:** `SentimentService` registers the key itself in `_ready()` and
+  unregisters it in `_exit_tree()`, and every caller tolerates `null` (a missing service means
+  "neutral", never an error). `tests/test_sentiment.gd` registers a fake under the same key.
+- **Blocks:** nothing; the card degrades to the inspectable rows and the target title.
+- **Blast radius:** contract §9 only; no existing key changes.
+
+### CR-037 — The HUD mounts `ui/CitizenCard.tscn` for a `&"citizen"` selection
+- **Requested by:** lane S3 (P4.3)
+- **Status:** accepted
+- **Why:** P4.3 ships the citizen surface (`ui/CitizenCard.tscn`, the only `ui/` file lane S3
+  owns) with rows, opinion chips and the follow action. `HUDRoot._on_selection_changed()` always
+  builds the generic `InspectorCard`, and lane S3 may not edit `ui/HUDRoot.gd`. So the dedicated
+  card exists, loads and is tested, but nothing in the shipped HUD shows it. The generic card's own
+  `&"follow"` action already reaches the follow cam (the id matches `AgentInspector`), so the card
+  is an upgrade of the surface, not a missing feature.
+- **Proposed signature:** none (lane H work). In `HUDRoot._on_selection_changed()`, when
+  `target.get_inspect_kind() == &"citizen"`, instantiate `res://ui/CitizenCard.tscn` (cached once)
+  instead of `InspectorCard`, call `show_target(target)` and `layout_near(...)`; keep the generic
+  card for every other kind. `CitizenCard` is a self-contained `PanelContainer` with
+  `show_target`, `hide_card`, `get_title_text`, `get_chip_texts`, `get_follow_button`.
+- **Fallback used meanwhile:** the generic `InspectorCard` renders the same citizen rows (P4.1's
+  `AgentInspector`) and its `&"follow"` action already starts the follow cam, so a player who can
+  select a citizen sees the mood row and can follow them today.
+- **Blocks:** only the dedicated citizen skin; no data or behaviour.
+- **Blast radius:** one branch in `HUDRoot._on_selection_changed()` (lane H); the scene is already
+  listed in `tests/test_architecture.gd`'s `UI_SCENE_EXCEPTIONS`.
+- **Resolution (lane H, P4.4 fix):** `HUDRoot._on_selection_changed()` mounts the scene on the
+  first `&"citizen"` selection, caches the one instance and hides the generic `InspectorCard`; it
+  drives the card duck-typed (`show_target` / `hide_card` / `layout_near`), so `ui/` still imports
+  no systems script. Every other kind keeps `InspectorCard`, and a missing or broken scene falls
+  back to it (`ResourceLoader.exists` guard, `citizen_card_path` overridable for the test). Covered
+  by `tests/test_inspector.gd`: mount, building keeps the generic card, both swap directions,
+  missing-scene fallback, and a resize. The mounted card's action surface is narrower than the
+  generic card's (it renders Follow only); CR-039 files the rest for lane S3.
+
+### CR-038 — two writers publish the 1 Hz parcel sentiment rollup
+- **Requested by:** lane S3 (P4.3)
+- **Status:** resolved (lane S1, P4.1 fix, 2026-12-09; the S3 half landed in the P4.3 fix)
+- **Why:** P4.1's `SimService._publish_rollups()` already writes `MetricsService.set_sentiment()` at
+  1 Hz from the `sentiment` bytes. P4.3 item 4 assigns the same publish to the sentiment lane, and
+  lane S3 may not edit `systems/sim/SimService.gd`. Both compute the same mean over the same
+  column, so the second write is idempotent — but one key with two writers is a review smell and
+  one pass over the table per second is wasted.
+- **Proposed signature:** keep one writer: `SentimentService.publish_rollups()` (the lane that owns
+  the score), and delete `SimService._publish_rollups()` and its `_ticks_since_rollup` counter in
+  the integrator's serial pass; `SentimentService` already publishes the identical
+  `{mean, count}` per parcel index from the same front buffer.
+- **Fallback used meanwhile:** both publish; the values are equal by construction and
+  `test_rollup_mean_equals_a_brute_force_mean` pins `MetricsService.get_sentiment(parcel)` to a
+  brute-force mean over the live table.
+- **Blocks:** nothing.
+- **Blast radius:** one private function and one counter in lane S1, and the matching assertion in
+  `tests/test_sim_tier_a.gd` (it must keep passing through the S3 publish).
+- **Resolution:** shipped in lane S1's P4.1 fix. `SimService._publish_rollups()`, its
+  `_ticks_since_rollup` counter and the `TICKS_PER_ROLLUP` constant are gone, so
+  `SentimentService.publish_rollups()` is the only writer. `tests/test_sim_tier_a.gd::
+  test_live_parcel_path_feeds_demand_and_metrics` now pins the single writer: two rollup intervals of
+  `sim_tick` leave `MetricsService` untouched, while `tests/test_sentiment.gd` keeps pinning the mean
+  and the count that lane S3 publishes. Lane S3's half also clears a lot that was published and then
+  emptied, with one `set_sentiment(parcel, 0.0, 0)` (P4.3 check A3), so no stale mean stays on the
+  metrics meter.
+
+### CR-039 — `CitizenCard` drops the citizen's declared inspect actions
+- **Requested by:** lane H (P4.4 fix)
+- **Status:** open
+- **Why:** CR-037 now mounts `ui/CitizenCard.tscn` for a `&"citizen"` selection, so the dedicated
+  card is the surface a player gets. It renders its own Follow button and nothing else, while
+  `systems/sim/tier_a/AgentInspector.get_inspect_actions()` declares `follow`, `locate_home` and
+  `inspect_workplace` (skills/06 §145). Before the mount the generic card rendered all three ids;
+  `locate_home` and `inspect_workplace` have no handler anywhere yet, so no working capability is
+  lost today — but the P5 wiring skills/06 §145 promises would land on a card that cannot show two
+  of the three. The card's script is lane S3's file, so lane H may not add the rows.
+- **Proposed change:** in `CitizenCard.show_target()`, render the target's `get_inspect_actions()`
+  (deduplicated by id, Follow's existing behaviour kept) instead of the hard-coded Follow only.
+  Additive; no frozen signature changes.
+- **Fallback used meanwhile:** the card offers Follow; every other inspectable kind keeps the
+  generic `InspectorCard`, which still renders the declared ids.
+- **Blocks:** nothing; both missing ids have no handler today.
+- **Blast radius:** lane S3 only (`systems/sim/sentiment/CitizenCard.gd` and the card's scene).

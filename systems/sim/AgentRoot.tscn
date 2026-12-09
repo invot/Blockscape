@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://systems/sim/AgentRoot.gd" id="1_root"]
+[ext_resource type="Script" path="res://systems/sim/SimService.gd" id="2_sim"]
+
+[node name="AgentRoot" type="Node3D"]
+script = ExtResource("1_root")
+
+[node name="SimService" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_sim")

@@ -1,0 +1,16 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lane S3 (sentiment). You may write: systems/sim/sentiment/** (incl. CitizenCard.gd), data/SentimentCurves.gd, ui/CitizenCard.tscn, tests/test_sentiment.gd, docs/CONTRACT-REQUESTS.md.
+Background: agent-runs/wave4/P4.3.check.md §5.
+
+1. A1: every curve has only complaint copy, so positive causes read "Power cuts +2" / "Little greenery +8" in green. Give each curve a positive and a negative label and choose by the sign of the delta, in SentimentScorer and SentimentService.get_causes(). Test the chip text for a positive cause.
+2. A2: a recycled agent slot serves the previous occupant's causes until the next rescore. In get_causes(), return [] unless the slot was scored for the current agent id. Test: recycle a slot and read immediately.
+3. A3 + CR-038: the sentiment lane is now the ONLY writer of the parcel rollup (lane S1 is deleting its copy in parallel). When a parcel that was published becomes empty, publish (0.0, 0) once. Test it.
+4. A4: the card test asserts row labels, not values. Add get_row_value(index) (or equivalent) and pin real values (age, home parcel, activity, mood).
+5. A5: noise and pollution are sampled at the citizen's current position but position never dirties the score. Sample them at the home parcel (the card reads as "where I live"), and say so in the card's row/cause copy if needed. Test it.
+
+Completion protocol (mandatory): write a short report to agent-runs/wave4/P4.3.fix.report.md listing each item: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave4/P4.3.fix.done containing PASS or FAIL.
