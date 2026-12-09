@@ -221,11 +221,13 @@ func save_state() -> Dictionary:
 func load_state(state: Dictionary) -> Error:
 	_clear_silent()
 	var raw_list: Variant = state.get("instances", [])
-	if not (raw_list is Array):
+	var rows: Array = []
+	if raw_list is Array:
+		rows = raw_list as Array
+	else:
 		push_warning("BuildingRegistry.load_state(): 'instances' is not an array; nothing loaded.")
-		return OK
 	var skipped := 0
-	for raw in raw_list:
+	for raw in rows:
 		if not (raw is Dictionary):
 			skipped += 1
 			continue
@@ -236,6 +238,10 @@ func load_state(state: Dictionary) -> Error:
 		_insert(instance, false)
 	if skipped > 0:
 		push_warning("BuildingRegistry.load_state(): skipped %d malformed entr(ies)." % skipped)
+	# _clear_silent() and every _insert() above bump _revision. The saved counter must
+	# win, or save -> load -> save changes one int and a cache keyed on revision keeps
+	# the pre-load world. Clamp at zero: a hand-edited save could carry a negative.
+	_revision = maxi(int(state.get("revision", _revision)), 0)
 	return OK
 
 

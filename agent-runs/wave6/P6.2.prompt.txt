@@ -1,0 +1,51 @@
+Project: Blockscape — a 400 m x 400 m district builder in Godot 4.8-beta3, strongly-typed GDScript.
+Working directory: D:\projects\Blockscape
+
+Read these before editing, in this order:
+  1. skills/10-agent-lanes-and-handoffs.md      (lane discipline, wave protocol, report template)
+  2. skills/01-architecture-contracts.md        (frozen API — do not change it)
+  3. the skills named by this prompt
+  4. docs/04-DECISIONS-AND-RISKS.md §4          (what the design doc gets wrong; do not re-litigate)
+
+Engine: `bash scripts/godot.sh` resolves the binary. Never hardcode an engine path.
+Gates, both must exit 0 before you report:
+  scripts/check.sh
+  scripts/test.sh
+
+Rules:
+- Write ONLY inside the paths your prompt lists. Everything else is read-only, including
+  project.godot, core/, and every other lane's directory.
+- Need a frozen signature changed? Do not edit it. Append an entry to docs/CONTRACT-REQUESTS.md
+  (format in skills/01 §11) and use a local workaround.
+- No C#. No GDExtension. No CSG for runtime geometry. No float money. No JSON save games.
+- Every public function typed. Every file has class_name unless it is an autoload.
+- If something you need does not exist yet, use the documented stub and write a test for the
+  degraded path. Do not create another lane's file.
+- Finish by filling in the report template (skills/10 §4) with the REAL command output. If you did
+  not run a check, write "NOT RUN" and why. An honest gap is acceptable; a false "done" is not.
+
+This prompt: P6.2
+Lane A · Writes `README.md`, `CONTROLS.md`, `assets/CREDITS.md`, `CHANGELOG.md`,
+`tests/test_assets_credits.gd`
+Integrator notes: also add an empty agent-runs/.gdignore so Godot stops importing/parsing the agent-run folder (it holds prompts, reports and probe scripts, not game code), and list agent-runs/ in the README as the wave history source. assets/audio/CREDITS.md already exists: the credits test may accept a row in either assets/CREDITS.md or the pack's own CREDITS.md, but every asset file must be covered. Export templates are NOT installed: the README must say how to export but must not claim a shipped binary; every README command you list must actually run here (export excluded and labelled as needing templates).
+
+Make the repo legible to a human who was not in the room.
+
+1. README: what the game is, how to run it (scripts/godot.sh), how to run tests, the wave history,
+   known limitations (honest list from the reports).
+2. CONTROLS: the key map from skills/11 §8, formatted for a player.
+3. CREDITS: every asset with source and license, generated, not hand-waved.
+4. `tests/test_assets_credits.gd`: walk `assets/`, and for every file (excluding `.gitkeep` and
+   `CREDITS.md` itself) require a row in `assets/CREDITS.md` naming that file or its containing pack.
+   Missing row = failing test. This is the gate that makes the ledger real.
+5. CHANGELOG: one entry per wave, from the wave reports.
+6. Verify the docs do not lie: every command in the README actually runs.
+
+Acceptance:
+  bash scripts/test.sh assets_credits
+  Every command in README.md executed verbatim, exit 0.
+
+Completion protocol (mandatory):
+- Write your filled-in report (skills/10 §4 template, real command output) to agent-runs/wave6/P6.2.report.md
+- As your very last action, create the file agent-runs/wave6/P6.2.done containing one line: PASS or FAIL.
+- Another agent is working in parallel in this same checkout. Do not run git commands that change files (no checkout, reset, stash, commit).

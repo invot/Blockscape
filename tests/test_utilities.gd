@@ -149,6 +149,26 @@ func _press(tool: UtilityTool, at: Vector2) -> bool:
 	return tool.handle_pointer(_button(true), _hit(at.x, at.y))
 
 
+## Colours of every vertex on `surface` whose plan position is within the marker
+## radius of `point`. Marker geometry is the only geometry on its own surface, so a
+## hit proves the lot marker exists and has the status colour.
+func _surface_colours_near(overlay: MeshInstance3D, surface: int, point: Vector2) -> Array:
+	var found: Array = []
+	if overlay == null or overlay.mesh == null:
+		return found
+	if surface < 0 or surface >= overlay.mesh.get_surface_count():
+		return found
+	var arrays: Array = overlay.mesh.surface_get_arrays(surface)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	for index in mini(vertices.size(), colors.size()):
+		var vertex := vertices[index]
+		# A marker sits at its line's sideways offset, up to SERVICE_LATERAL away.
+		if Vector2(vertex.x, vertex.z).distance_to(point) <= UtilityOverlay.LOT_MARKER_RADIUS + 6.0:
+			found.append(colors[index])
+	return found
+
+
 func _make_hud() -> HUDRoot:
 	var root := get_tree_root()
 	if root == null:
@@ -223,6 +243,49 @@ func test_connecting_the_parcel_flips_it_to_served() -> void:
 	_end()
 
 
+# --- overlay legibility (FU5 F4) -------------------------------------------
+
+func test_lot_markers_use_the_three_status_colours() -> void:
+	_begin()
+	var util := _make_service()
+	var source := _add_source(util, &"substation", Vector2(0.0, 0.0))
+	var lot_a := _add_lot(util, POWER, "lot_a", Vector2(20.0, 0.0), 8.0)
+	_link(util, POWER, source.id, lot_a.id)
+	var overlay := UtilityOverlay.new()
+	get_tree_root().add_child(overlay)
+	overlay.set_service(util)
+	overlay.set_overlay_active(true)
+
+	check_eq(overlay.marker_color(POWER, lot_a), UtilityOverlay.COLOR_OK, "a served lot under 90 % is green")
+	check_true(
+		_surface_colours_near(overlay, UtilityOverlay.SURFACE_MARKERS, lot_a.position).has(UtilityOverlay.COLOR_OK),
+		"its own marker is green"
+	)
+
+	var lot_b := _add_lot(util, POWER, "lot_b", Vector2(60.0, 0.0), 100.0)
+	_link(util, POWER, lot_a.id, lot_b.id)
+	overlay.rebuild_now()
+	check_eq(util.get_service_status(POWER), UtilityNetwork.GridStatus.STRAINED, "108 / 120 is strained")
+	check_eq(overlay.marker_color(POWER, lot_a), UtilityOverlay.COLOR_STRAINED, "a lot in an amber grid gets an amber marker")
+	check_true(
+		_surface_colours_near(overlay, UtilityOverlay.SURFACE_MARKERS, lot_a.position).has(UtilityOverlay.COLOR_STRAINED),
+		"the amber marker is in the mesh"
+	)
+
+	var lot_c := _add_lot(util, POWER, "lot_c", Vector2(100.0, 0.0), 24.0)
+	_link(util, POWER, lot_b.id, lot_c.id)
+	overlay.rebuild_now()
+	check_eq(overlay.marker_color(POWER, lot_c), UtilityOverlay.COLOR_OUT, "an unserved lot gets a red marker")
+	check_eq(overlay.marker_color(POWER, lot_a), UtilityOverlay.COLOR_OUT, "a lot in a red grid gets a red marker")
+	check_true(
+		_surface_colours_near(overlay, UtilityOverlay.SURFACE_MARKERS, lot_c.position).has(UtilityOverlay.COLOR_OUT),
+		"the red marker is in the mesh"
+	)
+	_dispose(overlay)
+	_dispose(util)
+	_end()
+
+
 func test_capacity_usage_goes_amber_then_red() -> void:
 	_begin()
 	var util := _make_service()
@@ -261,6 +324,34 @@ func test_capacity_usage_goes_amber_then_red() -> void:
 	check_eq(overlay.edge_color(POWER, edge_a), UtilityOverlay.COLOR_OK, "under 90 % is green")
 	_link(util, POWER, lot_a.id, lot_b.id)
 	check_eq(overlay.edge_color(POWER, edge_a), UtilityOverlay.COLOR_STRAINED, "90 % is amber")
+	_dispose(overlay)
+	_dispose(util)
+	_end()
+
+
+func test_a_shared_lot_marker_shows_the_worst_service_status() -> void:
+	_begin()
+	var util := _make_service()
+	var power_source := _add_source(util, &"substation", Vector2(0.0, 0.0))
+	var power_lot := _add_lot(util, POWER, "lot_shared", Vector2(20.0, 0.0), 200.0)
+	_link(util, POWER, power_source.id, power_lot.id)
+	var water_source := _add_source(util, &"water_tower", Vector2(0.0, 20.0))
+	var water_lot := _add_lot(util, WATER, "lot_shared", Vector2(20.0, 0.0), 8.0)
+	_link(util, WATER, water_source.id, water_lot.id)
+	var overlay := UtilityOverlay.new()
+	get_tree_root().add_child(overlay)
+	overlay.set_service(util)
+	overlay.set_overlay_active(true)
+
+	check_eq(
+		overlay.marker_color(POWER, power_lot),
+		UtilityOverlay.COLOR_OUT,
+		"200 kW on 120 kW leaves the power lot unserved"
+	)
+	check_eq(overlay.marker_color(WATER, water_lot), UtilityOverlay.COLOR_OK, "the same lot's water is healthy")
+	var colours := _surface_colours_near(overlay, UtilityOverlay.SURFACE_MARKERS, power_lot.position)
+	check_true(colours.has(UtilityOverlay.COLOR_OUT), "the shared marker shows the red power status")
+	check_false(colours.has(UtilityOverlay.COLOR_OK), "a green water diamond does not cover the red power diamond")
 	_dispose(overlay)
 	_dispose(util)
 	_end()
@@ -528,11 +619,19 @@ func test_the_overlay_serves_the_provider_api_and_colours_edges() -> void:
 	overlay.rebuild_now()
 	check_true(overlay.mesh != null, "a line builds a mesh")
 	if overlay.mesh != null:
-		check_eq(overlay.mesh.get_surface_count(), 1, "one line surface")
-		check_eq(overlay.mesh.surface_get_primitive_type(0), Mesh.PRIMITIVE_LINES, "lines, not triangles")
-		var vertices: PackedVector3Array = overlay.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		var colors: PackedColorArray = overlay.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-		check_true(vertices.size() >= 4, "the line is stepped")
+		check_eq(overlay.mesh.get_surface_count(), 3, "ribbons, lot markers and source posts")
+		check_eq(
+			overlay.mesh.surface_get_primitive_type(UtilityOverlay.SURFACE_LINES),
+			Mesh.PRIMITIVE_TRIANGLES,
+			"service lines are wide ribbons, not 1-px primitives"
+		)
+		var arrays: Array = overlay.mesh.surface_get_arrays(UtilityOverlay.SURFACE_LINES)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		check_true(vertices.size() >= 6, "the line is stepped")
+		check_eq(uvs.size(), vertices.size(), "every ribbon vertex carries its sideways direction")
+		check_true(uvs[0].length() > 0.5, "a ribbon has a unit sideways direction to expand along")
 		check_almost(
 			vertices[0].y,
 			0.0 + float(UtilityConfig.SERVICE_HEIGHT[&"power"]),
@@ -540,6 +639,31 @@ func test_the_overlay_serves_the_provider_api_and_colours_edges() -> void:
 			"the power line sits above the ground"
 		)
 		check_true(colors.has(UtilityOverlay.COLOR_OK), "a healthy grid is green")
+		var material := overlay.mesh.surface_get_material(UtilityOverlay.SURFACE_LINES) as ShaderMaterial
+		check_true(material != null, "the ribbons use a shader material")
+		if material != null:
+			check_true(material.shader != null, "the line shader loads")
+			if material.shader != null:
+				check_true(
+					material.shader.code.contains("VIEWPORT_SIZE"),
+					"the ribbon width is measured in screen pixels"
+				)
+			check_almost(
+				float(material.get_shader_parameter("pixel_width")),
+				UtilityOverlay.LINE_PIXEL_WIDTH,
+				0.001,
+				"the material carries the tuned pixel width"
+			)
+		check_true(UtilityOverlay.LINE_PIXEL_WIDTH >= 4.0, "a service line is a few pixels wide, not a hairline")
+		check_eq(
+			overlay.mesh.surface_get_primitive_type(UtilityOverlay.SURFACE_MARKERS),
+			Mesh.PRIMITIVE_TRIANGLES,
+			"lot markers are filled triangles"
+		)
+		check_true(
+			not _surface_colours_near(overlay, UtilityOverlay.SURFACE_MARKERS, lot.position).is_empty(),
+			"the lot gets a visible marker of its own"
+		)
 
 	overlay.set_overlay_active(false)
 	check_true(overlay.mesh == null, "switching the overlay off draws nothing")
@@ -819,6 +943,45 @@ func test_network_reachability_and_removal() -> void:
 	check_true(network.remove_node(&"unode_b"), "removing B")
 	check_eq(network.get_edge_count(), 0, "its edge went with it")
 	check_eq(network.get_node_count(), 2, "two nodes remain")
+
+
+# --- placement ghost legibility (FU5 F7) ------------------------------------
+
+func test_the_ghost_rim_and_footprint_read_on_top() -> void:
+	var host := Node3D.new()
+	get_tree_root().add_child(host)
+	var ghost := BuildingGhost.new()
+	ghost.setup(host, StockBlueprints.default_blueprint())
+	var body := ghost.get_node_or_null("Body") as MeshInstance3D
+	var outline := ghost.get_node_or_null("Footprint") as MeshInstance3D
+	check_true(body != null, "the ghost carries its shell")
+	check_true(outline != null, "the ghost carries its footprint outline")
+	var material: ShaderMaterial = null
+	if body != null:
+		material = body.material_override as ShaderMaterial
+	check_true(material != null, "the shell uses the ghost shader material")
+	if material != null:
+		check_true(material.shader != null, "the ghost shader loads")
+		if material.shader != null:
+			check_true(material.shader.code.contains("rim_alpha"), "the shader has a visible rim alpha term")
+		check_true(
+			float(material.get_shader_parameter("rim_strength")) >= 2.5,
+			"the rim is strengthened past the old 1.4"
+		)
+		check_lt(float(material.get_shader_parameter("rim_power")), 2.0, "the rim is wide, not a 1-px edge")
+		check_true(float(material.get_shader_parameter("rim_alpha")) > 0.0, "the rim adds opacity to the silhouette")
+	var outline_material: StandardMaterial3D = null
+	if outline != null:
+		outline_material = outline.material_override as StandardMaterial3D
+	check_true(outline_material != null, "the footprint has a material")
+	if outline_material != null:
+		check_true(outline_material.no_depth_test, "the footprint ignores depth, so the shell cannot hide it")
+		check_true(outline_material.render_priority > 0, "the footprint sorts in front")
+		ghost.update({"valid": false, "transform": Transform3D.IDENTITY})
+		check_eq(outline_material.albedo_color, BuildingGhost.INVALID_COLOR, "invalid keeps the red outline")
+		ghost.update({"valid": true, "transform": Transform3D.IDENTITY})
+		check_eq(outline_material.albedo_color, BuildingGhost.VALID_COLOR, "valid keeps the blue outline")
+	host.free()
 
 
 func test_parcel_demand_scales_with_zone_and_density() -> void:

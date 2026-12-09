@@ -12,6 +12,7 @@ class FakeCommand extends EditorCommand:
 	var fail_execute: bool = false
 	var fail_undo: bool = false
 	var on_execute: Callable = Callable()
+	var on_undo: Callable = Callable()
 
 	func _init(p_name: StringName = &"fake", p_value: int = 0) -> void:
 		super(p_name, 0)
@@ -25,6 +26,8 @@ class FakeCommand extends EditorCommand:
 
 	func undo() -> bool:
 		undo_count += 1
+		if not on_undo.is_null():
+			on_undo.call()
 		return not fail_undo
 
 	func can_merge_with(other: EditorCommand) -> bool:
@@ -61,6 +64,36 @@ class CostlyCommand extends FakeCommand:
 		var other_costly := other as CostlyCommand
 		if other_costly != null:
 			cost_cents += other_costly.cost_cents
+
+
+## Applies its signed cost and records its own order, so a group can prove the member
+## order, the reverse-order undo, the redo order and an exact refund.
+class TracedCostlyCommand extends EditorCommand:
+	var order: Array = []
+	var applied := false
+	var fail_execute := false
+
+	func _init(p_name: StringName, cost: int, p_order: Array) -> void:
+		super(p_name, cost)
+		order = p_order
+
+	func execute() -> bool:
+		if fail_execute or applied:
+			return false
+		applied = true
+		if cost_cents != 0:
+			EconomyManager.deduct(-cost_cents, String(command_name))
+		order.append(String(command_name))
+		return true
+
+	func undo() -> bool:
+		if not applied:
+			return false
+		applied = false
+		if cost_cents != 0:
+			EconomyManager.credit(-cost_cents, String(command_name))
+		order.append("%s:undo" % String(command_name))
+		return true
 
 
 func _reset() -> void:
@@ -255,3 +288,127 @@ func test_clear_drops_history_and_emits() -> void:
 	check_eq(CommandStack.get_undo_count(), 0, "undo cleared")
 	check_eq(CommandStack.get_redo_count(), 0, "redo cleared")
 	check_eq(events, [[false, false]], "clear emits stack_changed(false,false)")
+
+
+# --- CR-024 option a: one group, one undo entry ------------------------------
+
+func test_a_group_is_one_undo_entry_in_reverse_and_one_redo_entry_in_order() -> void:
+	_reset()
+	EconomyManager.reset()
+	var start := EconomyManager.get_balance_cents()
+	var order: Array = []
+	var first := TracedCostlyCommand.new(&"first", -10_000, order)
+	var second := TracedCostlyCommand.new(&"second", -20_000, order)
+
+	CommandStack.begin_group(&"bulldoze")
+	check_true(CommandStack.is_group_open(), "a group is open")
+	check_true(CommandStack.commit(first), "the first member commits")
+	check_true(CommandStack.commit(second), "the second member commits")
+	check_eq(CommandStack.get_undo_count(), 0, "nothing reaches the stack while the group is open")
+	check_false(CommandStack.undo(), "Ctrl+Z waits for the gesture to end")
+	check_eq(EconomyManager.get_balance_cents(), start - 30_000, "both members applied their own cost")
+	check_eq(order, ["first", "second"], "members run in commit order")
+
+	CommandStack.end_group()
+	check_false(CommandStack.is_group_open(), "the group is closed")
+	check_eq(CommandStack.get_undo_count(), 1, "two members are one undo entry")
+
+	check_true(CommandStack.undo(), "one undo")
+	check_eq(order, ["first", "second", "second:undo", "first:undo"], "and it reverses them")
+	check_eq(EconomyManager.get_balance_cents(), start, "with the whole charge refunded exactly")
+	check_eq(CommandStack.get_redo_count(), 1, "one redo entry")
+
+	check_true(CommandStack.redo(), "one redo")
+	check_eq(order.slice(4), ["first", "second"], "redo re-applies them in order")
+	check_eq(EconomyManager.get_balance_cents(), start - 30_000, "and re-charges exactly")
+	check_eq(CommandStack.get_undo_count(), 1, "still exactly one entry")
+
+
+func test_a_nested_group_is_refused_and_leaves_the_outer_group_alone() -> void:
+	_reset()
+	var command := FakeCommand.new(&"member")
+	CommandStack.begin_group(&"outer")
+	CommandStack.begin_group(&"inner")
+	check_true(CommandStack.is_group_open(), "the outer group is still open")
+	check_true(CommandStack.commit(command), "a commit still joins the outer group")
+	CommandStack.end_group()
+	check_eq(CommandStack.get_undo_count(), 1, "the outer group is the one undo entry")
+	check_eq(CommandStack.get_redo_count(), 0, "and it was not replaced by a nested group")
+
+
+func test_an_empty_group_adds_no_entry_and_emits_nothing() -> void:
+	_reset()
+	CommandStack.commit(FakeCommand.new(&"before"))
+	var events: Array = []
+	var on_stack := func(can_undo: bool, can_redo: bool) -> void: events.append([can_undo, can_redo])
+	EventBus.stack_changed.connect(on_stack)
+
+	CommandStack.begin_group(&"empty")
+	CommandStack.end_group()
+
+	EventBus.stack_changed.disconnect(on_stack)
+	check_eq(CommandStack.get_undo_count(), 1, "the history is unchanged")
+	check_eq(events.size(), 0, "an empty group is not a stack mutation")
+
+
+func test_a_group_never_merges_into_the_previous_entry() -> void:
+	_reset()
+	CommandStack.commit(FakeCommand.new(&"brush", 1))
+	CommandStack.begin_group(&"gesture")
+	CommandStack.commit(FakeCommand.new(&"brush", 2))
+	CommandStack.end_group()
+	check_eq(CommandStack.get_undo_count(), 2, "a gesture is its own entry, even for a mergeable name")
+
+
+func test_a_failed_member_rolls_back_the_members_already_executed() -> void:
+	_reset()
+	EconomyManager.reset()
+	var start := EconomyManager.get_balance_cents()
+	var order: Array = []
+	var first := TracedCostlyCommand.new(&"first", -10_000, order)
+	var second := TracedCostlyCommand.new(&"second", -20_000, order)
+	var refused := FakeCommand.new(&"refused")
+	refused.fail_execute = true
+
+	CommandStack.begin_group(&"gesture")
+	check_true(CommandStack.commit(first), "the first member runs")
+	check_true(CommandStack.commit(second), "the second member runs")
+	check_eq(EconomyManager.get_balance_cents(), start - 30_000, "both were charged")
+
+	check_false(CommandStack.commit(refused), "the failing member is refused")
+	check_eq(order, ["first", "second", "second:undo", "first:undo"],
+		"the applied members rolled back, newest first")
+	check_eq(EconomyManager.get_balance_cents(), start, "and their charges were refunded exactly")
+	check_eq(CommandStack.get_undo_count(), 0, "the aborted group is not on the stack")
+
+	CommandStack.end_group()
+	check_eq(CommandStack.get_undo_count(), 0, "the matching end_group() adds no entry")
+	check_eq(CommandStack.get_redo_count(), 0, "and nothing is redoable")
+
+
+func test_a_commit_from_a_group_rollback_is_rejected() -> void:
+	_reset()
+	var inner_result: Array = []
+	var rollback := FakeCommand.new(&"rollback")
+	rollback.on_undo = func() -> void:
+		inner_result.append(CommandStack.commit(FakeCommand.new(&"leaked")))
+	var refused := FakeCommand.new(&"refused")
+	refused.fail_execute = true
+
+	CommandStack.begin_group(&"gesture")
+	CommandStack.commit(rollback)
+	check_false(CommandStack.commit(refused), "the failing member is refused")
+	CommandStack.end_group()
+
+	check_eq(inner_result, [false], "a commit from a rollback is rejected (contract §4 rule 4)")
+	check_eq(CommandStack.get_undo_count(), 0, "and nothing leaks onto the stack")
+
+
+func test_clear_drops_an_open_group() -> void:
+	_reset()
+	CommandStack.begin_group(&"gesture")
+	CommandStack.commit(FakeCommand.new(&"member"))
+	CommandStack.clear()
+	check_false(CommandStack.is_group_open(), "clear drops the live group")
+	check_eq(CommandStack.get_undo_count(), 0, "the member was never an entry")
+	check_eq(CommandStack.get_redo_count(), 0, "and nothing is redoable")

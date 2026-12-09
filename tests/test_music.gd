@@ -4,7 +4,10 @@ extends "res://tests/TestCase.gd"
 ## proves a real file imports and plays.
 
 const HUD_SCENE := "res://ui/HUDRoot.tscn"
-const TEST_SETTINGS := "user://test_music_settings.cfg"
+## Per-process file name: two lanes can run scripts/test.sh in this checkout at the
+## same time and both write user://, so a shared settings file made the persistence
+## test read the other process's state.
+var TEST_SETTINGS := "user://test_music_settings_%d.cfg" % OS.get_process_id()
 
 
 func _player() -> MusicPlayer:

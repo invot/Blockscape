@@ -1,0 +1,14 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+Override for this run: do NOT edit docs/CONTRACT-REQUESTS.md (an integrator agent reconciles it afterwards). If a change needs a CR, write the full CR text in your report under a heading 'Proposed CRs'.
+
+Follow-up FU4 (lane V/S mobility performance). You may write: systems/mobility/**, tests/test_mobility.gd.
+Background: agent-runs/wave3/P3.3.fix.report.md "Known gaps" 1 and 3.
+
+1. A whole sidewalk-graph rebuild takes ~33 ms at district size against a 16 ms frame budget; ~20.8 ms is SidewalkGraph.build() doing AStar3D.add_point/connect_points for ~5,800 points and ~8,700 edges. Bring the full rebuild under 16 ms (e.g. reserve_space, incremental rebuild of only dirty segments, batching, or a lighter graph representation) without changing routing results. Prove identical routes before/after on the existing fixtures, and report measured timings before/after.
+2. The test test_a_connected_sixty_segment_grid_rebuilds_inside_the_frame_budget only warns. Once the budget is met, make it assert the budget (with a generous CI margin documented in the test), or rename it to what it asserts if a hard timing assertion is too flaky.
+
+Completion protocol (mandatory): write a short report to agent-runs/followups/FU4.report.md listing each item: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/followups/FU4.done containing PASS or FAIL.

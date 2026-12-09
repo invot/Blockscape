@@ -25,6 +25,41 @@ const TOAST_MAX_WIDTH := 560
 const EDGE := 24
 const POPOVER_GAP := 8
 
+## One explicit HUD z-order (FX2/F2). Child order is not the layer contract: lane I
+## mounts the two tool bars into this Control a frame after `_ready`, and a
+## `move_child` to the modal index put them after every surface that was mounted
+## before them, so the white options bar drew over the scenario picker and the
+## monthly report. Bottom to top:
+##   world           below this Control's CanvasLayer
+##   Z_HUD_CHROME    chip, utility bar, flyout, popover, bottom bar, marquee
+##   Z_TOOL_BAR      ToolOptionsBar, CursorToolbar (lane I scenes, mounted here)
+##   Z_MODAL_SURFACE inspector, citizen card, overlay picker, scenario HUD (its panel,
+##                   its picker and its completion modal), monthly report
+##   Z_MODAL_SHEET   ModalHost: the one sheet that pauses the game, over every card
+##   Z_TOAST         toasts, above everything
+## One number per band and one table, so no mount order can invert two surfaces.
+##
+## Godot sorts drawing by `z_index` but input by tree order: the CanvasItem docs say
+## "the Z index does not affect … the way input events are handled", and GUI picking
+## walks the children last-first. The bands are therefore applied to BOTH — the z
+## value and the child index — or the bar would be drawn under the picker and still
+## eat its clicks.
+const Z_HUD_CHROME := 0
+const Z_TOOL_BAR := 10
+const Z_MODAL_SURFACE := 60
+const Z_MODAL_SHEET := 70
+const Z_TOAST := 100
+const TOOL_BAR_NAMES: Array[StringName] = [&"ToolOptionsBar", &"CursorToolbar"]
+const MODAL_SURFACE_NAMES: Array[StringName] = [
+	&"InspectorCard",
+	&"CitizenCard",
+	&"OverlayPicker",
+	&"ScenarioHud",
+	&"MonthlyReportCard",
+]
+const MODAL_SHEET_NAMES: Array[StringName] = [&"ModalHost"]
+const TOAST_NAME := &"ToastStack"
+
 ## CR-037: the citizen surface ships as `ui/CitizenCard.tscn` (lane S3) but this root
 ## only ever built the generic InspectorCard, so nothing showed it. The scene mounts
 ## on the first `citizen` selection and is cached; every other kind keeps the generic
@@ -82,6 +117,9 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	resized.connect(_relayout)
+	# A lane mounts its surface into this Control after _ready (lane I's two bars),
+	# so the band is applied on entry, never only once at build time.
+	child_entered_tree.connect(_on_child_entered_tree)
 	_chip.overview_requested.connect(_on_overview_requested)
 	_utility_bar.increment_requested.connect(_on_increment_requested)
 	get_mode_switcher().mode_requested.connect(_on_mode_requested)
@@ -108,6 +146,7 @@ func _ready() -> void:
 	_build_audio()
 	_build_scenario_hud()
 	_build_economy_card()
+	apply_layer_order()
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(GameState.get_mode_name())
 	_sync_overlay_picker()
@@ -293,6 +332,79 @@ func layout_for_size(viewport: Vector2) -> void:
 
 func _relayout() -> void:
 	layout_for_size(size)
+
+
+# --- layers -----------------------------------------------------------------
+
+## The z_index for a direct child of this Control, by the name it is mounted under.
+## Public so a lane that mounts a surface can ask for its band instead of guessing a
+## number (`InteractionRoot._instantiate_ui` does exactly that for the two tool bars).
+func layer_for_child_name(node_name: StringName) -> int:
+	if TOOL_BAR_NAMES.has(node_name):
+		return Z_TOOL_BAR
+	if MODAL_SHEET_NAMES.has(node_name):
+		return Z_MODAL_SHEET
+	if MODAL_SURFACE_NAMES.has(node_name):
+		return Z_MODAL_SURFACE
+	if node_name == TOAST_NAME:
+		return Z_TOAST
+	return Z_HUD_CHROME
+
+
+## Re-apply the band table to every direct child, then re-sort them by band so draw
+## order and input order agree. Idempotent, so it runs on `_ready`, after a lane
+## mounts a surface, and it is safe to call again after a rebuild.
+func apply_layer_order() -> void:
+	for child in get_children():
+		_apply_layer_to(child)
+	_sort_children_by_band()
+
+
+## A lane mounts its surface after `_ready` (lane I's two bars): take the band at
+## once, and re-sort a frame later so a child is never moved inside its own
+## `add_child()` call. `InteractionRoot` also calls `apply_layer_order()` itself, so
+## the shipped order is already correct on the frame the bar appears.
+func _on_child_entered_tree(node: Node) -> void:
+	_apply_layer_to(node)
+	_sort_children_by_band.call_deferred()
+
+
+## Controls only: MusicPlayer, GameSettings and AudioHooks are plain Nodes and have
+## no z_index.
+func _apply_layer_to(node: Node) -> void:
+	var item := node as CanvasItem
+	if item == null:
+		return
+	item.z_index = layer_for_child_name(node.name)
+
+
+## Stable sort of the direct children by band: inside one band the mount order is
+## kept, so two cards still stack the way they were created.
+func _sort_children_by_band() -> void:
+	var children := get_children()
+	var order: Array[int] = []
+	var bands: Array[int] = []
+	for index in children.size():
+		order.append(index)
+		bands.append(_band_of(children[index]))
+	for i in range(1, order.size()):
+		var j := i
+		while j > 0 and bands[order[j - 1]] > bands[order[j]]:
+			var held := order[j]
+			order[j] = order[j - 1]
+			order[j - 1] = held
+			j -= 1
+	for position in order.size():
+		var child := children[order[position]]
+		if child.get_index() != position:
+			move_child(child, position)
+
+
+func _band_of(node: Node) -> int:
+	var item := node as CanvasItem
+	if item == null:
+		return Z_HUD_CHROME
+	return item.z_index
 
 
 # --- inspector --------------------------------------------------------------

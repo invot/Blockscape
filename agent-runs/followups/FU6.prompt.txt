@@ -1,0 +1,12 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are the INTEGRATOR bookkeeping agent. Read skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md and docs/CONTRACT-REQUESTS.md first.
+You may write: docs/CONTRACT-REQUESTS.md, skills/01-architecture-contracts.md, systems/utilities/UtilityService.gd (one change below), tests/test_contract_requests.gd, tests/test_contract.gd. Do not edit other files; uncommitted edits under ui/** belong to someone else. Run no git command that changes files.
+
+1. Reconcile the CR inbox. For every entry with Status open/accepted, read the code it names and decide: already implemented (mark "resolved", cite file:line, move it under ## Resolved), superseded (mark and move), or still open (keep under ## Open with a one-line current state). Every entry under ## Resolved must have a non-open status, and every entry under ## Open must be open/accepted. Keep CR-000 as the format example.
+2. Fold in the "Proposed CRs" sections of agent-runs/followups/FU1-FU4.report.md and agent-runs/wave6/P6.2.fix.report.md as new entries with the next free CR ids (resolved where the work already landed, e.g. CR-024's CommandStack.begin_group/end_group if FU3 implemented it).
+3. Update skills/01-architecture-contracts.md for decisions already made and implemented: the &"economy" service key and report shape (CR-041), EconomyManager.apply_budget_delta() (CR-033 extension), UtilityService.get_nodes() in §5c (CR-048), the import-bill reason (CR-049), unregister_provider's optional owner in §5b, CommandStack groups (if FU3 landed), and the lane-root list. Additive only; never rename a frozen signature.
+4. systems/utilities/UtilityService.gd _exit_tree(): pass self to the owner-aware unregister so the overlay guard works (see agent-runs/wave3/P3.4.fix.report.md known gaps).
+5. If tests/test_contract_requests.gd or test_contract.gd validate the inbox or the contract, keep them passing and add a check that section and status agree.
+Gates: bash scripts/check.sh, bash scripts/test.sh and bash scripts/test.sh architecture must exit 0 (if only test_hud_chrome.gd/test_perf.gd layout assertions fail because of the uncommitted ui/** edits, report that instead of fixing it).
+
+Completion protocol (mandatory): write agent-runs/followups/FU6.report.md listing every CR and its final status, the skills/01 changes, and the gate summary lines. As your very last action create agent-runs/followups/FU6.done containing PASS or FAIL.

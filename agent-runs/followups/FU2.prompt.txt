@@ -1,0 +1,19 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+Override for this run: do NOT edit docs/CONTRACT-REQUESTS.md (an integrator agent reconciles it afterwards). If a change needs a CR, write the full CR text in your report under a heading 'Proposed CRs'.
+
+Follow-up FU2 (tests lane quality). You may write: tests/test_p61_fuzz.gd, tests/test_p61_money.gd, tests/test_p61_migration.gd, a NEW file tests/test_p61_command_replay.gd, tests/TestCase.gd and tests/run_tests.gd (helpers only). Do not edit any other test file (other agents own them in parallel).
+Background: agent-runs/wave6/P6.1.check.md §5 and §6.
+
+1. Weak fuzz assertions (test_p61_fuzz.gd ~326,341,352,368 use "x == null or ..."): assert that a known-valid row/file IS accepted and that each bad input is refused; assert the refusal message where the loader exposes one, otherwise state why it cannot be asserted.
+2. The fuzz test leaves user://p61_fuzz/truncated.res behind and ignores remove_absolute() results: clean up reliably and assert the directory is empty afterwards.
+3. test_p61_fuzz.gd costs ~20.7 s per gate run (ResourceLoader retries on garbage .res). Cut it to a few seconds with the same coverage intent (fewer/smaller garbage files, or bytes that fail fast), and report before/after timings.
+4. test_p61_money.gd drives accrue_hour starting at hour 0, which is a test artifact (GameClock first emits hour 1). Start at hour 1, assert month 1 closes at exactly 720 hours, and correct the comment that calls it a bug.
+5. test_p61_migration.gd's "v1 city with every section" covers 6 of 8 sections; add terrain and props so all 8 round-trip. Keep the v3 refusal test; v2 is the current format, so a refused v3 is correct behaviour — say so in the test name/comment.
+6. NEW tests/test_p61_command_replay.gd: drive a scripted session through CommandStack commands (place/zone/road/demolish as available via public tools or command classes), hashing every save section after each commit, undo and redo; prove undo returns the exact earlier hash and redo the exact later one, and that two runs produce identical hashes.
+7. Parallel test runs collide on shared user://saves (agent-runs/wave6/P6.2.report.md gap 6). If tests can be isolated through TestCase/run_tests helpers (e.g. a per-process subdirectory), do it; if it needs core/SaveService changes, write a Proposed CR instead.
+
+Completion protocol (mandatory): write a short report to agent-runs/followups/FU2.report.md listing each item: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/followups/FU2.done containing PASS or FAIL.

@@ -48,6 +48,37 @@ class UndoProbe extends EditorCommand:
 		return true
 
 
+## One owner-side demolition, the shape RemoveRoadCommand / DemolishBuildingCommand /
+## ZoneCommand.erase have when their lane answers EventBus.action_requested(&"demolish"):
+## it applies its own cost in execute() and refunds it in undo(), and it records its
+## order so a test can prove the group undoes newest first and redoes in order.
+class OwnerDemolish extends EditorCommand:
+	var trace: Array = []
+	var applied := false
+
+	func _init(p_name: StringName, cost: int, p_trace: Array) -> void:
+		super(p_name, cost)
+		trace = p_trace
+
+	func execute() -> bool:
+		if applied:
+			return false
+		applied = true
+		if cost_cents != 0:
+			EconomyManager.deduct(-cost_cents, String(command_name))
+		trace.append(String(command_name))
+		return true
+
+	func undo() -> bool:
+		if not applied:
+			return false
+		applied = false
+		if cost_cents != 0:
+			EconomyManager.credit(-cost_cents, String(command_name))
+		trace.append("%s:undo" % String(command_name))
+		return true
+
+
 class FakeBuildings extends Node:
 	var target: Object = null
 	var polygon_hits: Array = []
@@ -273,6 +304,53 @@ func test_interaction_root_owns_the_pointer_from_a_child_of_world() -> void:
 	check_true(ServiceLocator.get_service(&"interaction") == null, "the service unregisters on exit")
 	world.free()
 	_end()
+
+
+## FX2/F2: lane I mounts the two tool bars into lane H's HUDRoot after that HUD is
+## built. The bar must take its band from the HUD's own table, so it can never land
+## above the scenario picker or the monthly report just because it was mounted last.
+func test_the_tool_bars_take_the_hud_band_from_the_host_table() -> void:
+	var tree_root := get_tree_root()
+	var packed := load("res://ui/HUDRoot.tscn") as PackedScene
+	check_true(packed != null, "the HUD scene loads")
+	if packed == null:
+		return
+	var hud := packed.instantiate() as Control
+	check_true(hud != null, "the HUD instantiates")
+	if hud == null:
+		return
+	tree_root.add_child(hud)
+	var interaction := InteractionRoot.new()
+	var bar := interaction._instantiate_ui(InteractionRoot.SCENE_TOOL_OPTIONS, hud)
+	check_true(bar != null, "the options bar mounts into the HUD")
+	if bar != null:
+		check_eq(bar.z_index, HUDRoot.Z_TOOL_BAR, "the bar takes the HUD's tool-bar band")
+		var modal := hud.get_node_or_null(^"ModalHost") as Control
+		check_true(modal != null, "the HUD ships a modal host")
+		if modal != null:
+			check_true(modal.z_index > bar.z_index, "the modal sheet draws above the bar")
+			check_true(
+				bar.get_index() < modal.get_index(), "and the bar sits before it in child order"
+			)
+		# Godot picks GUI input by tree order and ignores z_index (CanvasItem docs),
+		# so the bar must also sort before the picker it must not cover.
+		var scenario := hud.get_node_or_null(^"ScenarioHud") as Control
+		check_true(scenario != null, "the HUD ships the scenario panel")
+		if scenario != null:
+			check_true(
+				bar.get_index() < scenario.get_index(), "the scenario picker takes clicks before the bar"
+			)
+			check_true(
+				scenario.z_index > bar.z_index, "and draws above it"
+			)
+		bar.free()
+	var cursor := interaction._instantiate_ui(InteractionRoot.SCENE_CURSOR_TOOLBAR, hud)
+	check_true(cursor != null, "the cursor toolbar mounts too")
+	if cursor != null:
+		check_eq(cursor.z_index, HUDRoot.Z_TOOL_BAR, "with the same band")
+		cursor.free()
+	interaction.free()
+	hud.free()
 
 
 # --- drag state machine -----------------------------------------------------
@@ -1093,6 +1171,228 @@ func test_a_drag_over_props_is_one_undo_entry() -> void:
 	field.free()
 
 
+## One Bulldoze gesture over a prop, a road, a building and a lot is one undo entry:
+## the tool opens the CommandStack group and each owner's answer to the bus commits
+## inside it (CR-024, option a).
+func test_a_mixed_gesture_is_one_undo_entry_and_one_redo_entry() -> void:
+	var tree_root := get_tree_root()
+	var field := PropField.new()
+	tree_root.add_child(field)
+	field.setup(field)
+	check_true(field.add_prop({
+		"id": &"prop_mixed",
+		"entry_id": &"bench",
+		"position": Vector3(5, 0, 0),
+		"rotation_deg": 0.0,
+		"parcel_id": &"lot_mixed",
+	}), "the prop exists")
+	var handle := field.query_at(Vector2(5, 0))
+	check_true(handle is PropHandle, "the prop is pickable")
+
+	var lot := ZoneParcel.new()
+	lot.id = &"lot_mixed"
+	check_true(lot.assign_polygon(_square(Vector2(35, 0), 5.0), 0.0), "the lot is valid")
+	var building := BuildingInstance.new()
+	building.id = &"bld_mixed"
+	var segment := RoadSegment.new()
+	segment.id = &"seg_mixed"
+	segment.profile = RoadProfile.new()
+	segment.control_points = PackedVector3Array([Vector3(10, 0, 0), Vector3(20, 0, 0)])
+
+	var tool := DemolishTool.new()
+	tree_root.add_child(tool)
+	tool.prop_field = field
+	tool.picker = func(xz: Vector2) -> Object:
+		if xz.x < 10.0:
+			return handle
+		if xz.x < 20.0:
+			return segment
+		if xz.x < 30.0:
+			return building
+		return lot
+
+	var trace: Array = []
+	var answer := _answer_demolish.bind(trace)
+	EventBus.action_requested.connect(answer)
+	var start := EconomyManager.get_balance_cents()
+	CommandStack.clear()
+	tool.handle_pointer(_press(true), _hit(5, 0))
+	tool.handle_pointer(_motion(), _hit(15, 0))
+	tool.handle_pointer(_motion(), _hit(25, 0))
+	tool.handle_pointer(_motion(), _hit(35, 0))
+	tool.handle_pointer(_press(false), _hit(35, 0))
+	EventBus.action_requested.disconnect(answer)
+
+	check_eq(field.get_count(), 0, "the prop is gone")
+	check_eq(trace, ["road", "building", "lot"], "each owner answered inside the gesture")
+	check_eq(CommandStack.get_undo_count(), 1, "a prop, a road, a building and a lot: one undo entry")
+	check_eq(EconomyManager.get_balance_cents(), start - 8_000, "the gesture charged both owner commands")
+	check_true(CommandStack.undo(), "one Ctrl+Z")
+	check_eq(EconomyManager.get_balance_cents(), start, "and the whole gesture is refunded, to the cent")
+	check_eq(field.get_count(), 1, "the prop is back")
+	check_eq(
+		trace,
+		["road", "building", "lot", "lot:undo", "building:undo", "road:undo"],
+		"members undo in reverse order"
+	)
+	check_eq(CommandStack.get_redo_count(), 1, "one redo entry")
+	check_true(CommandStack.redo(), "one Ctrl+Shift+Z")
+	check_eq(trace.slice(6), ["road", "building", "lot"], "and redo re-applies them in commit order")
+	check_eq(EconomyManager.get_balance_cents(), start - 8_000, "re-charging exactly")
+	check_eq(field.get_count(), 0, "the prop is gone again")
+	check_eq(CommandStack.get_undo_count(), 1, "still exactly one entry")
+
+	CommandStack.clear()
+	EconomyManager.set_balance_cents(start)
+	tool.free()
+	field.free()
+
+
+## The same rule for the marquee, with a real RoadNetwork attached to RoadService so
+## the road is covered by the marquee path too: building, lot, prop and road.
+func test_a_mixed_marquee_is_one_undo_entry() -> void:
+	var tree_root := get_tree_root()
+	var field := PropField.new()
+	tree_root.add_child(field)
+	field.setup(field)
+	check_true(field.add_prop({
+		"id": &"prop_marquee_mixed",
+		"entry_id": &"bench",
+		"position": Vector3(5, 0, 0),
+		"rotation_deg": 0.0,
+		"parcel_id": &"parcel_marquee_mixed",
+	}), "the prop exists")
+	var lot := ZoneParcel.new()
+	lot.id = &"parcel_marquee_mixed"
+	check_true(lot.assign_polygon(_square(Vector2.ZERO, 4.0), 0.0), "the lot is valid")
+	var building := BuildingInstance.new()
+	building.id = &"bld_marquee_mixed"
+	var buildings := FakeBuildings.new()
+	buildings.polygon_hits = [building]
+	var parcels := FakeParcels.new()
+	parcels.polygon_hits = [lot]
+	tree_root.add_child(buildings)
+	tree_root.add_child(parcels)
+	ServiceLocator.register(&"buildings", buildings)
+	ServiceLocator.register(&"parcels", parcels)
+
+	# A real road whose midpoint (20, 0) is inside the marquee, so the road loop in
+	# DemolishTool.targets_in_polygon() runs against lane R's own network.
+	var network := RoadNetwork.new()
+	tree_root.add_child(network)
+	var profile := RoadProfile.new()
+	profile.sidewalk_l = 2.0
+	profile.sidewalk_r = 2.0
+	var from_node := network.add_node(Vector3(10, 0, 0))
+	var to_node := network.add_node(Vector3(30, 0, 0))
+	check_true(network.add_segment(from_node.id, to_node.id, profile) != null, "the test road exists")
+	RoadService.set_network(network)
+
+	var tool := DemolishTool.new()
+	tree_root.add_child(tool)
+	tool.prop_field = field
+	tool.prop_collector = Callable(field, &"handles_in_polygon")
+	tool.set_option(&"gesture", 1)
+	var trace: Array = []
+	var answer := _answer_demolish.bind(trace)
+	EventBus.action_requested.connect(answer)
+	var start := EconomyManager.get_balance_cents()
+	CommandStack.clear()
+	# The real gesture path: the press opens the group, the release hands the polygon
+	# to demolish_in_polygon(), which must reuse that group, not nest a second one.
+	tool.handle_pointer(_press(true), _hit(0, 0))
+	tool.set_marquee_polygon(_square(Vector2.ZERO, 20.0))
+	tool.handle_pointer(_press(false), _hit(0, 0))
+	EventBus.action_requested.disconnect(answer)
+
+	check_false(CommandStack.is_group_open(), "the release closed the group the press opened")
+	check_eq(trace.size(), 3, "the marquee asked for the building, the lot and the road")
+	check_eq(trace, ["building", "lot", "road"], "every owner answered inside the marquee")
+	check_eq(CommandStack.get_undo_count(), 1, "the whole marquee is one undo entry")
+	check_eq(EconomyManager.get_balance_cents(), start - 8_000, "both owner commands were charged")
+	check_true(CommandStack.undo(), "one Ctrl+Z")
+	check_eq(field.get_count(), 1, "the prop is back")
+	check_eq(EconomyManager.get_balance_cents(), start, "and the treasury is restored exactly")
+	check_eq(
+		trace,
+		["building", "lot", "road", "road:undo", "lot:undo", "building:undo"],
+		"members undo newest first"
+	)
+	check_eq(CommandStack.get_redo_count(), 1, "exactly one redo entry")
+	check_true(CommandStack.redo(), "one Ctrl+Shift+Z")
+	check_eq(field.get_count(), 0, "redo re-applies the whole marquee")
+	check_eq(trace.slice(6), ["building", "lot", "road"], "in commit order")
+	check_eq(EconomyManager.get_balance_cents(), start - 8_000, "re-charging exactly")
+	check_eq(CommandStack.get_undo_count(), 1, "and the gesture is one entry again")
+
+	RoadService.set_network(null)
+	CommandStack.clear()
+	EconomyManager.set_balance_cents(start)
+	ServiceLocator.unregister(&"buildings", buildings)
+	ServiceLocator.unregister(&"parcels", parcels)
+	buildings.free()
+	parcels.free()
+	network.free()
+	tool.free()
+	field.free()
+
+
+## The owner's side of the bus, for the two tests above: one command per target,
+## committed through the stack while the tool's group is open.
+func _answer_demolish(action_id: StringName, target: Object, trace: Array) -> void:
+	if action_id != &"demolish":
+		return
+	if target is RoadSegment:
+		CommandStack.commit(OwnerDemolish.new(&"road", -5_000, trace))
+	elif target is BuildingInstance:
+		CommandStack.commit(OwnerDemolish.new(&"building", -3_000, trace))
+	elif target is ZoneParcel:
+		CommandStack.commit(OwnerDemolish.new(&"lot", 0, trace))
+
+
+## The ways a stroke can end without a release all close the group: cancel (Esc) and
+## deactivate (tool switch or mode change). A leaked group would leave every later
+## Ctrl+Z returning false, so the entry must exist and the group must be closed.
+func test_cancel_and_deactivate_close_the_gesture_group() -> void:
+	var tree_root := get_tree_root()
+	var field := PropField.new()
+	tree_root.add_child(field)
+	field.setup(field)
+	check_true(field.add_prop({
+		"id": &"prop_cancel",
+		"entry_id": &"bench",
+		"position": Vector3(5, 0, 0),
+		"rotation_deg": 0.0,
+		"parcel_id": &"",
+	}), "the prop exists")
+	var tool := DemolishTool.new()
+	tree_root.add_child(tool)
+	tool.prop_field = field
+	tool.picker = func(_xz: Vector2) -> Object: return field.query_at(Vector2(5, 0))
+	CommandStack.clear()
+
+	tool.handle_pointer(_press(true), _hit(5, 0))
+	check_true(CommandStack.is_group_open(), "the press opened the gesture group")
+	check_eq(field.get_count(), 0, "and removed the prop")
+	tool.cancel()
+	check_false(CommandStack.is_group_open(), "cancel closes the group")
+	check_eq(CommandStack.get_undo_count(), 1, "with the gesture as one undo entry")
+	check_true(CommandStack.undo(), "which Ctrl+Z still reverses")
+	check_eq(field.get_count(), 1, "the prop is back")
+
+	tool.handle_pointer(_press(true), _hit(5, 0))
+	check_true(CommandStack.is_group_open(), "the second press opened a group")
+	tool.deactivate()
+	check_false(CommandStack.is_group_open(), "deactivate closes it")
+	check_eq(CommandStack.get_undo_count(), 1, "one entry for the second gesture")
+	check_true(CommandStack.undo(), "and it undoes")
+	check_eq(field.get_count(), 1, "the prop is back again")
+
+	CommandStack.clear()
+	tool.free()
+	field.free()
+
+
 func test_a_marquee_that_hits_the_cap_says_so() -> void:
 	_begin()
 	var buildings := FakeBuildings.new()
@@ -1265,8 +1565,9 @@ func test_options_bar_pushes_a_changed_control_back_to_the_tool() -> void:
 ## P5.5: the bar used to sit 12 px above the bottom bar, inside the flyout's 250 px
 ## drawer, so it covered the District/Zones tab row at every UI scale. It now reads the
 ## drawer's real rect from the HUD and docks in the free band above it. The cases are
-## the two acceptance windows at 80/100/150 %, at the factor GameSettings will apply
-## (150 % needs 1920 px of width, so a 1280 px window is clamped to 100 % by design).
+## the two acceptance windows at 80/100/150 %, at the factor GameSettings will apply.
+## A scale is clamped to GameSettings.MIN_LOGICAL_WIDTH (1120 px), so 150 % needs
+## 1680 px of window width and a 1280 px window applies 114 %, not 150 %.
 func test_the_options_bar_docks_clear_of_the_flyout_and_the_bottom_bar() -> void:
 	var root := get_tree_root()
 	var packed_hud := load("res://ui/HUDRoot.tscn") as PackedScene

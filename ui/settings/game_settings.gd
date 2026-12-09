@@ -36,14 +36,13 @@ const AA_LABELS: Array[String] = ["Off", "2×", "4×", "8×"]
 const DRAW_DISTANCE_OPTIONS: Array[int] = [600, 800, 1200, 2000]
 const DRAW_DISTANCE_LABELS: Array[String] = ["600 m", "800 m", "1 200 m", "2 000 m"]
 
-## The docked bottom bar's combined minimum width, measured at 100 % on engine
-## 4.8-beta3: 1101 px (the UI audit prints it). 1120 leaves 19 px for font-metric
-## drift; below it the bar's modules squeeze or clip. So a UI scale is clamped to
-## what the window can hold, and the card says so — a clipped HUD is worse than a
-## 143 % scale that fits.
-const MIN_LOGICAL_WIDTH := 1120.0
-## Never shrink below this factor, or a window under ~112 px would lay out wider
-## than it is. 480 px / 1120 px is 0.43, so a 480 px window still fits its bar.
+## The docked bottom bar's combined minimum width, measured on the live HUD with the
+## map legend chip visible: 1206 px on engine 4.8-beta3 (FU5; the audit measures
+## 1213). The chip costs ~110 px; a bare-HUD audit hides that and measured 1096, which
+## is how the old 1120 constant held while every 150 % layout clipped. 1240 leaves
+## ~30 px for font-metric drift, and the scale clamp keeps the HUD at least this wide.
+const MIN_LOGICAL_WIDTH := 1240.0
+## Never shrink below this factor, whatever a caller asks for.
 const MIN_UI_FACTOR := 0.1
 
 const DEFAULT_UI_SCALE := 100
@@ -84,8 +83,8 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	# A resize changes how much logical room the window has, so the clamp must run
-	# again: 150 % on a 2400 px window is 143 % after the player shrinks to 1600 px.
+	# The factor no longer depends on the window width, but a resize re-applies the
+	# stored scale, so the engine's value always matches the setting.
 	var window := _window()
 	if window != null and not window.size_changed.is_connected(refresh_window_scale):
 		window.size_changed.connect(refresh_window_scale)
@@ -176,7 +175,8 @@ func get_ui_scale() -> int:
 	return ui_scale
 
 
-## What the window actually shows: the chosen scale, clamped to MIN_LOGICAL_WIDTH.
+## What the HUD is laid out at: the chosen scale, capped so the design canvas keeps
+## MIN_LOGICAL_WIDTH logical pixels (and so the window's pixel budget holds).
 func get_effective_ui_scale() -> int:
 	var window := _window()
 	if window == null:
@@ -288,11 +288,13 @@ func is_tracking_window() -> bool:
 	return window != null and window.size_changed.is_connected(refresh_window_scale)
 
 
-## "150 % scale" or "150 % chosen · 143 % fits this window".
+## "150 % scale" or "150 % chosen · 129 % fits the HUD". The cap is the design
+## canvas, not the window: 150 % leaves 1066 logical px of a 1600 px canvas for a
+## bar that needs 1206 (FU5 F1), so it cannot apply on any window.
 static func scale_summary(chosen: int, effective: int) -> String:
 	if chosen == effective:
 		return "%d %% scale" % chosen
-	return "%d %% chosen · %d %% fits this window" % [chosen, effective]
+	return "%d %% chosen · %d %% fits the HUD" % [chosen, effective]
 
 
 ## The Graphics sheet (P5.3 item 1). Chips only: ConfigSheet has no check control,
@@ -396,27 +398,56 @@ func apply() -> void:
 
 
 ## `content_scale_factor` is the supported 2D scale knob (verified in ui/theme/
-## glass_preview.gd). The HUD lays out in the resulting logical rect, which is
-## why the scale audit divides the window by the factor.
+## glass_preview.gd).
 func _apply_ui_scale() -> void:
 	var window := _window()
 	if window == null:
 		return
-	window.content_scale_factor = factor_for(ui_scale, float(DisplayServer.window_get_size().x))
+	window.content_scale_factor = applied_factor_for(ui_scale)
 
 
-## The scale the engine can show for a window of this width. Public so the card, the
-## test and the engine call share one rule instead of three copies of the clamp. A
-## headless host reports a 0 px window, which means "no limit".
+## The engine's design canvas (`display/window/size/viewport_width/height`). With
+## `canvas_items` stretch and the default `keep` aspect the logical HUD size is this
+## canvas DIVIDED by the factor: FU5 measured 1600 x 900 at 100 % on a 2400 px window
+## and 1066 x 600 at 150 % on both a 1600 and a 2400 px window. The window never
+## widens the layout, so a wide window cannot make 150 % fit.
+static func design_size() -> Vector2:
+	var width := float(ProjectSettings.get_setting("display/window/size/viewport_width", 1600))
+	var height := float(ProjectSettings.get_setting("display/window/size/viewport_height", 900))
+	if width <= 0.0 or height <= 0.0:
+		return Vector2(1600.0, 900.0)
+	return Vector2(width, height)
+
+
+## The largest factor the design canvas can hold. 1600 / 1240 is 1.29, so the 150 %
+## option lands on 129 % on every window: that is the only layout that keeps the
+## 1206 px bar whole.
+static func max_ui_factor() -> float:
+	return clampf(design_size().x / MIN_LOGICAL_WIDTH, MIN_UI_FACTOR, 2.0)
+
+
+## A window's pixel budget for the requested percent: what `window / MIN_LOGICAL_WIDTH`
+## allows. LEGACY — the engine does not apply this. The layout width is the design
+## canvas over the factor, so a narrow window cannot widen the HUD and must not lower
+## the scale (on a 1024 px window it made 100, 125 and 150 % all apply 83 %). Kept
+## only because tests/test_interaction.gd (lane I) pins these results; new code uses
+## `applied_factor_for()`. A headless host reports a 0 px window, which means "no
+## limit".
 static func factor_for(percent: int, window_width: float) -> float:
 	var factor := float(clampi(percent, UI_SCALE_MIN, UI_SCALE_MAX)) / 100.0
-	# Any real window width limits the factor, including a small one: a 1024 px
-	# window cannot hold the 1120 px bar, and a 480 px window cannot either, so both
-	# shrink rather than clip. A headless host reports 0 px, which means "no limit"
-	# and keeps the chosen scale.
 	if window_width > 0.0:
 		factor = minf(factor, window_width / MIN_LOGICAL_WIDTH)
 	return clampf(factor, MIN_UI_FACTOR, 2.0)
+
+
+## The factor the HUD is actually laid out at: the requested percent, capped by the
+## design canvas. The cap fixes the 150 % clipping (FU5 F1): the layout width is
+## 1600 / factor, so no window width can make 150 % fit while the bar needs 1206 px,
+## and no window width can make the scale apply smaller than the player asked either.
+## One rule, shared by the engine and the audit.
+static func applied_factor_for(percent: int) -> float:
+	var requested := float(clampi(percent, UI_SCALE_MIN, UI_SCALE_MAX)) / 100.0
+	return clampf(minf(requested, max_ui_factor()), MIN_UI_FACTOR, 2.0)
 
 
 ## The player looks at the SubViewport, so MSAA matters there; the root viewport is

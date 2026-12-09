@@ -22,6 +22,9 @@ const MAIN_SCENE := "res://scenes/Main.tscn"
 const WARMUP_FRAMES := 30
 const SAMPLE_FRAMES := 180
 const SHOT_SCALES: Array[float] = [0.8, 1.0, 1.5]
+## The shots set GameSettings, whose setter saves. This throwaway path keeps the
+## player's `user://settings.cfg` untouched, and the file is deleted after the run.
+const PROBE_SETTINGS := "user://perf_probe_settings.cfg"
 
 var _draw_calls := 0
 var _primitives := 0
@@ -118,12 +121,14 @@ func _print_table() -> void:
 		_samples, _peak_draw_calls, _blur_usec_peak, _count_nodes(root)
 	])
 	# Advisory only, like every wall-clock number in this project (skills/08 §7).
-	# The HUD lays out in logical pixels: window pixels DIVIDED by the content scale.
-	# Multiplying printed 2400 logical px for a 1920 px window at 125 % (P5.3 check B3).
+	# The HUD lays out in logical pixels: the design canvas DIVIDED by the content
+	# scale (FU5: 1600 x 900 at 100 % and 1066 x 600 at 150 %, on any window), not the
+	# window divided by it (P5.3 check B3 already stopped the multiply).
 	var content_scale := maxf(window.content_scale_factor, 0.001)
+	var design := GameSettings.design_size()
 	print("PERF  hud_viewport %dx%d  content_scale %.2f" % [
-		int(window.size.x / content_scale),
-		int(window.size.y / content_scale),
+		int(design.x / content_scale),
+		int(design.y / content_scale),
 		window.content_scale_factor,
 	])
 
@@ -185,24 +190,48 @@ func _add_reference_block() -> void:
 		road_root.add_child(strip)
 
 
+## F5: writing `root.content_scale_factor` directly did not stick. A scale change
+## moves the viewport's logical size, which emits `size_changed`; `GameSettings` then
+## re-applies its stored `ui_scale` — still 100 — and every capture came out 100 %.
+## Set the value the HUD re-applies, through its own setter, and report the factor the
+## engine actually got. The temp settings path stops the setter saving over the
+## player's file.
 func _capture_shots() -> void:
-	var width := float(DisplayServer.window_get_size().x)
+	var settings := GameSettings.current
+	if settings != null and is_instance_valid(settings):
+		settings.settings_path = PROBE_SETTINGS
+	else:
+		settings = null
+	var design := GameSettings.design_size()
 	for scale in SHOT_SCALES:
-		# Same clamp the game uses, so a shot is the real thing: 150 % on a 1600 px
-		# window is 143 %, because the docked bar needs 1120 logical px.
-		root.content_scale_factor = GameSettings.factor_for(roundi(scale * 100.0), width)
+		var percent := roundi(scale * 100.0)
+		if settings != null:
+			settings.set_ui_scale(percent)
+		else:
+			# No HUD (a trimmed Main): apply the same clamp the HUD would.
+			root.content_scale_factor = GameSettings.applied_factor_for(percent)
 		for i in 20:
 			await process_frame
+		var factor := root.content_scale_factor
+		var effective := roundi(factor * 100.0)
 		var image := root.get_texture().get_image() if root.get_texture() != null else null
 		if image == null:
 			print("SHOT  scale %.2f: no viewport image" % scale)
 			continue
-		var percent := roundi(scale * 100.0)
 		var path := "user://p53_scale_%d.png" % percent
 		var error := image.save_png(path)
-		print("SHOT  requested %.2f  effective %.2f  -> %s (%d)" % [
-			scale, root.content_scale_factor, ProjectSettings.globalize_path(path), error
+		print("SHOT  requested %.2f  effective %.2f  hud %dx%d  -> %s (%d)" % [
+			scale,
+			float(effective) / 100.0,
+			roundi(design.x / maxf(factor, 0.001)),
+			roundi(design.y / maxf(factor, 0.001)),
+			ProjectSettings.globalize_path(path),
+			error,
 		])
+	if settings != null:
+		settings.set_ui_scale(GameSettings.DEFAULT_UI_SCALE)
+		settings.settings_path = GameSettings.SETTINGS_PATH
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PROBE_SETTINGS))
 	root.content_scale_factor = 1.0
 
 

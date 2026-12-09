@@ -7,6 +7,11 @@ extends Node3D
 const SHADER_PATH := "res://systems/building_editor/ghost_preview.gdshader"
 const VALID_COLOR := Color(0.239, 0.447, 0.769)
 const INVALID_COLOR := Color(0.820, 0.286, 0.357)
+## A wide, bright rim: the old 1.4 / 2.5 pair left a single lighter pixel at the
+## default camera distance (FU5 F7). rim_alpha makes the edge read by opacity too.
+const RIM_POWER := 1.35
+const RIM_STRENGTH := 2.8
+const RIM_ALPHA := 0.55
 
 var _body: MeshInstance3D = null
 var _outline: MeshInstance3D = null
@@ -37,6 +42,9 @@ func setup(
 	var shader := load(SHADER_PATH) as Shader
 	if shader != null:
 		_body_material.shader = shader
+		_body_material.set_shader_parameter("rim_power", RIM_POWER)
+		_body_material.set_shader_parameter("rim_strength", RIM_STRENGTH)
+		_body_material.set_shader_parameter("rim_alpha", RIM_ALPHA)
 	_body.material_override = _body_material
 
 	_outline = MeshInstance3D.new()
@@ -47,6 +55,10 @@ func setup(
 	_outline_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_outline_material.albedo_color = VALID_COLOR
 	_outline_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# The footprint sits 0.06 m above the pad, so the translucent shell hid it at a
+	# grazing 28° view. Draw it over the shell (and the city) instead of under it.
+	_outline_material.no_depth_test = true
+	_outline_material.render_priority = 10
 	_outline.material_override = _outline_material
 
 	set_blueprint(blueprint)

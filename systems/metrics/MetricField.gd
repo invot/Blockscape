@@ -60,6 +60,15 @@ func sample(xz: Vector2) -> float:
 func write_region(rect: Rect2i, region: PackedFloat32Array) -> void:
 	if not is_ready() or rect.size.x <= 0 or rect.size.y <= 0:
 		return
+	# A dirty rect can outlive the field it was built for (a resize, a reload). Refuse
+	# the whole write instead of indexing past values[] partway through the rows.
+	var end_x := rect.position.x + rect.size.x
+	var end_y := rect.position.y + rect.size.y
+	if rect.position.x < 0 or rect.position.y < 0 or end_x > width or end_y > height:
+		push_warning("MetricField.write_region('%s'): rect %s is not inside the %d x %d field." % [
+			String(id), str(rect), width, height
+		])
+		return
 	if region.size() != rect.size.x * rect.size.y:
 		push_warning("MetricField.write_region('%s'): %d values for %d cells." % [
 			String(id), region.size(), rect.size.x * rect.size.y

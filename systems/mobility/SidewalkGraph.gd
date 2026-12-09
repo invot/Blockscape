@@ -18,11 +18,23 @@ extends RefCounted
 ##   right to right), so a curb continues through a bend or a mid-span split and the
 ##   asphalt is never crossed there (crosswalks and signals are 0.2, docs/04 C18).
 ##
-## Stable ids: a node's integer id comes from its key "<segment_id>|<tag>|<index>",
-## and the key -> id table survives a rebuild. So a road edit that leaves an
+## Stable ids: a node's integer id is allocated once per (curb line, sample index)
+## and kept in `_ids_by_group` across rebuilds. So a road edit that leaves an
 ## unchanged segment alone also leaves every one of its sidewalk node ids alone.
-## A* point ids are ints; the public API speaks StringName ids through
-## get_node_id_for_key() and the position map.
+## The public API speaks the string key "<segment_id>|<tag>|<index>" through
+## get_node_id_for_key() / get_key_for_node_id(); the key string is formatted on
+## demand, never per point during a build.
+##
+## Cost (FU4): a district-sized rebuild was 33 ms against a 16 ms frame budget, and
+## ~21 ms of it was this build. The cost was not AStar3D (measured: 1.6 ms for 5,808
+## points / 8,688 edges) but per-point bookkeeping: a formatted key String and a
+## dictionary write per point (~5.3 ms), a prune pass that walked every key
+## (~4.7 ms), and one curve sample per curb instead of one per cross-section
+## (~2.5 ms wasted). This version keeps one transform per sample for both curbs,
+## allocates ids through packed per-curb arrays, and prunes per curb line. The
+## AStar3D points, their positions and their insertion order are unchanged, so
+## every route is the same route (proved by tests/test_mobility.gd and the FU4
+## before/after route dump).
 ##
 ## Null-safe: no segments means an empty graph and every query answers its
 ## documented empty value, never an error.
@@ -42,12 +54,26 @@ const KEY_SEPARATOR := "|"
 const TAG_LEFT := "L"
 const TAG_RIGHT := "R"
 const TAG_PATH := "P"
+## A point's position in the build is kept as one int: "curb line ordinal << bits |
+## sample index". 20 bits is 1,048,575 samples, i.e. a 4,000 km curb line at 4 m.
+const SLOT_INDEX_BITS := 20
+const SLOT_INDEX_MASK := (1 << SLOT_INDEX_BITS) - 1
 
 var _astar := AStar3D.new()
-var _id_by_key: Dictionary = {} ## String -> int
-var _key_by_id: Dictionary = {} ## int -> String
-var _position_by_id: Dictionary = {} ## int -> Vector3
-var _keys_by_segment: Dictionary = {} ## StringName -> PackedInt64Array
+## Curb line key "<segment_id>|<tag>" -> the stable point id of every sample index.
+## This table survives a rebuild; that is what makes an id stable.
+var _ids_by_group: Dictionary = {} ## String -> PackedInt64Array
+## Point id -> row in the three parallel arrays below.
+var _index_by_id: Dictionary = {} ## int -> int
+var _positions := PackedVector3Array()
+var _ids_by_index := PackedInt64Array()
+## id -> (curb line ordinal << SLOT_INDEX_BITS) | sample index, built on the first
+## get_key_for_node_id() call only: a diagnostic accessor must not cost the rebuild a
+## shift and an append per point.
+var _slot_by_id: Dictionary = {} ## int -> int
+var _slot_map_ready := false
+var _group_keys := PackedStringArray() ## curb line ordinal -> key, this build only
+var _tags_by_segment: Dictionary = {} ## StringName -> PackedStringArray, this build only
 var _next_id := 1
 var _edge_count := 0
 var _revision := 0
@@ -56,16 +82,24 @@ var _revision := 0
 ## Rebuild the whole graph from the road graph. Idempotent and cheap; called on
 ## EventBus.road_network_changed. Untouched segments keep every node id.
 func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
-	# Reserve before inserting: A* grows its point and edge tables as it goes, and a
-	# district-sized graph pays for that on every rebuild. The estimate is coarse on
-	# purpose; under-reserving only means one more grow.
-	_astar.reserve_space(maxi(segments.size(), 1) * 24)
+	# A* grows its point and edge tables as it goes and a district-sized graph pays
+	# for that on every rebuild. The estimate is coarse on purpose; under-reserving
+	# only means one more grow.
 	_astar.clear()
-	_position_by_id.clear()
-	_keys_by_segment.clear()
+	_astar.reserve_space(maxi(segments.size(), 1) * 24)
+	_index_by_id.clear()
+	_positions.clear()
+	_ids_by_index.clear()
+	_slot_by_id.clear()
+	_slot_map_ready = false
+	_group_keys.clear()
+	_tags_by_segment.clear()
 	_edge_count = 0
-	var live: Dictionary = {}
-	var endpoints: Dictionary = {} ## StringName road-node id -> Array[int] point ids
+	var live_counts: Dictionary = {} ## curb line key -> samples built this pass
+	var group_ordinals: Dictionary = {} ## curb line key -> ordinal, this pass
+	var endpoints: Dictionary = {} ## StringName road-node id -> Array[Dictionary]
+	var sides_by_profile: Dictionary = {} ## int (profile instance) -> Array[Dictionary]
+	var dense := 0
 	for raw in segments:
 		var segment: RoadSegment = raw
 		if segment == null or segment.profile == null:
@@ -73,42 +107,76 @@ func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
 		var length := segment.get_length()
 		if length < MIN_SEGMENT_LENGTH_M:
 			continue
-		var sides := _walkable_sides(segment.profile)
+		var sides := _walkable_sides_cached(segment.profile, sides_by_profile)
 		if sides.is_empty():
 			continue
 		var count := maxi(2, int(ceil(length / SAMPLE_STEP_M)) + 1)
-		for side_entry in sides:
-			var tag: String = side_entry["tag"]
-			var lateral := float(side_entry["offset"])
-			var ids := PackedInt64Array()
+		# One sample per cross-section, shared by both curbs: the two sides differ
+		# only in their lateral offset, so one sample_baked_with_rotation() serves
+		# both (FU4 — the build used to sample the same distance twice).
+		var lateral_a := float(sides[0]["offset"])
+		var lateral_b := lateral_a
+		if sides.size() > 1:
+			lateral_b = float(sides[1]["offset"])
+		var first_points := PackedVector3Array()
+		var second_points := PackedVector3Array()
+		# The segment's own sample_transform() re-checks its length on every call. Here
+		# the length is already known and the segment is longer than
+		# MIN_SEGMENT_LENGTH_M, so the bake is sampled directly: the same value, one
+		# engine call less per point (FU4).
+		var curve := segment.get_curve()
+		for i in count:
+			var distance := length * float(i) / float(count - 1)
+			var sample := curve.sample_baked_with_rotation(distance)
+			var tangent := -sample.basis.z
+			if tangent.length_squared() <= 0.000001:
+				tangent = Vector3.FORWARD
+			tangent = tangent.normalized()
+			var right := tangent.cross(Vector3.UP)
+			if right.length_squared() <= 0.000001:
+				right = Vector3.RIGHT
+			else:
+				right = right.normalized()
+			var first := sample.origin + right * lateral_a
+			first.y += CURB_RISE_M
+			first_points.append(first)
+			if sides.size() > 1:
+				var second := sample.origin + right * lateral_b
+				second.y += CURB_RISE_M
+				second_points.append(second)
+		var tags := PackedStringArray()
+		for side_index in sides.size():
+			var tag: String = sides[side_index]["tag"]
+			tags.append(tag)
+			var group_key := "%s%s%s" % [String(segment.id), KEY_SEPARATOR, tag]
+			var ordinal := _group_ordinal(group_key, group_ordinals)
+			var ids := _grow_group(group_key, count)
+			var points := first_points if side_index == 0 else second_points
 			var previous_id := -1
 			for i in count:
-				var distance := length * float(i) / float(count - 1)
-				var world := _curb_point(segment, distance, lateral)
-				var key := "%s%s%s%s%d" % [String(segment.id), KEY_SEPARATOR, tag, KEY_SEPARATOR, i]
-				var point_id := _ensure_id(key)
-				live[key] = true
-				_astar.add_point(point_id, world)
-				_position_by_id[point_id] = world
-				ids.append(point_id)
+				var point_id := int(ids[i])
+				_astar.add_point(point_id, points[i])
+				_index_by_id[point_id] = dense + i
 				if previous_id >= 0:
 					_connect(previous_id, point_id)
 				previous_id = point_id
-			var bucket: PackedInt64Array = _keys_by_segment.get(segment.id, PackedInt64Array())
-			bucket.append_array(ids)
-			_keys_by_segment[segment.id] = bucket
+			_positions.append_array(points)
+			_ids_by_index.append_array(ids)
+			dense += count
+			live_counts[group_key] = count
 			_record_endpoint(endpoints, segment.start_node_id, ids[0], segment.id, tag)
-			_record_endpoint(endpoints, segment.end_node_id, ids[ids.size() - 1], segment.id, tag)
+			_record_endpoint(endpoints, segment.end_node_id, ids[count - 1], segment.id, tag)
+			_tags_by_segment[segment.id] = tags
 	for node_id in endpoints.keys():
 		_join_endpoints(endpoints[node_id])
-	_prune(live)
+	_prune(live_counts)
 	_revision += 1
 
 
 # --- queries ----------------------------------------------------------------
 
 func has_graph() -> bool:
-	return not _position_by_id.is_empty()
+	return not _ids_by_index.is_empty()
 
 
 func get_point_count() -> int:
@@ -124,37 +192,69 @@ func get_revision() -> int:
 
 
 func is_empty() -> bool:
-	return _position_by_id.is_empty()
+	return _ids_by_index.is_empty()
 
 
 func get_node_position(point_id: int) -> Vector3:
-	var raw: Variant = _position_by_id.get(point_id)
+	var raw: Variant = _index_by_id.get(point_id)
 	if raw == null:
 		return Vector3.ZERO
-	return raw
+	return _positions[int(raw)]
 
 
 ## The integer A* id for a stable key, or -1 when that key was never built.
+## The key is parsed on demand, which is why a build never formats one.
 func get_node_id_for_key(key: String) -> int:
-	return int(_id_by_key.get(key, -1))
+	var split := key.rfind(KEY_SEPARATOR)
+	if split <= 0:
+		return -1
+	var index_text := key.substr(split + 1)
+	if not index_text.is_valid_int():
+		return -1
+	var raw: Variant = _ids_by_group.get(key.substr(0, split))
+	if raw == null:
+		return -1
+	var ids: PackedInt64Array = raw
+	var at := index_text.to_int()
+	if at < 0 or at >= ids.size():
+		return -1
+	return int(ids[at])
 
 
 func get_key_for_node_id(point_id: int) -> String:
-	return String(_key_by_id.get(point_id, ""))
+	if not _index_by_id.has(point_id):
+		return ""
+	if not _slot_map_ready:
+		_build_slot_map()
+	var raw: Variant = _slot_by_id.get(point_id)
+	if raw == null:
+		return ""
+	var slot := int(raw)
+	var ordinal := slot >> SLOT_INDEX_BITS
+	if ordinal < 0 or ordinal >= _group_keys.size():
+		return ""
+	return "%s%s%d" % [_group_keys[ordinal], KEY_SEPARATOR, slot & SLOT_INDEX_MASK]
 
 
 ## Every point id that belongs to one segment, in build order (left curb first,
 ## then right; a lane-less path has one curb). Empty for an unknown segment.
 func get_segment_node_ids(segment_id: StringName) -> PackedInt64Array:
-	var raw: Variant = _keys_by_segment.get(segment_id)
-	if raw == null:
-		return PackedInt64Array()
-	var source: PackedInt64Array = raw
-	return source.duplicate()
+	var out := PackedInt64Array()
+	var raw_tags: Variant = _tags_by_segment.get(segment_id)
+	if raw_tags == null:
+		return out
+	var tags: PackedStringArray = raw_tags
+	for tag in tags:
+		var raw: Variant = _ids_by_group.get("%s%s%s" % [String(segment_id), KEY_SEPARATOR, tag])
+		if raw == null:
+			continue
+		var ids: PackedInt64Array = raw
+		out.append_array(ids)
+	return out
 
 
 func get_node_ids() -> PackedInt64Array:
-	return PackedInt64Array(_position_by_id.keys())
+	return _ids_by_index.duplicate()
 
 
 ## Are two points joined by one A* edge? Used by the path-length test to prove the
@@ -162,7 +262,7 @@ func get_node_ids() -> PackedInt64Array:
 func are_connected(a_id: int, b_id: int) -> bool:
 	if a_id < 0 or b_id < 0:
 		return false
-	if not _astar.has_point(a_id) or not _astar.has_point(b_id):
+	if not _index_by_id.has(a_id) or not _index_by_id.has(b_id):
 		return false
 	return _astar.are_points_connected(a_id, b_id, true)
 
@@ -171,12 +271,15 @@ func are_connected(a_id: int, b_id: int) -> bool:
 func nearest_node_id(xz: Vector2) -> int:
 	var best_id := -1
 	var best_distance := INF
-	for raw_id in _position_by_id.keys():
-		var point: Vector3 = _position_by_id[raw_id]
-		var distance := xz.distance_squared_to(Vector2(point.x, point.z))
+	var count := _positions.size()
+	for index in count:
+		var point: Vector3 = _positions[index]
+		var dx := xz.x - point.x
+		var dz := xz.y - point.z
+		var distance := dx * dx + dz * dz
 		if distance < best_distance:
 			best_distance = distance
-			best_id = int(raw_id)
+			best_id = int(_ids_by_index[index])
 	return best_id
 
 
@@ -215,6 +318,19 @@ static func polyline_length(points: PackedVector3Array) -> float:
 
 # --- internals --------------------------------------------------------------
 
+## _walkable_sides() behind a per-profile cache: a district shares a few profiles
+## across hundreds of segments, and the width maths is the same for each.
+func _walkable_sides_cached(profile: RoadProfile, cache: Dictionary) -> Array[Dictionary]:
+	var key := profile.get_instance_id()
+	var raw: Variant = cache.get(key)
+	if raw != null:
+		var cached: Array[Dictionary] = raw
+		return cached
+	var sides := _walkable_sides(profile)
+	cache[key] = sides
+	return sides
+
+
 ## One entry per walkable line on this profile: {tag, lateral offset in metres}.
 ## Left is the negative-lateral side of the segment's travel direction, matching
 ## RoadProfile.get_bands().
@@ -233,55 +349,83 @@ func _walkable_sides(profile: RoadProfile) -> Array[Dictionary]:
 	return out
 
 
-## World point in the middle of one sidewalk band, lifted to the walking surface.
-## One `sample_transform()` gives both the point and the tangent, so the curve is
-## sampled once per node instead of twice (P3.3 fix B2: the sidewalk build is the
-## remaining cost of a rebuild at district size).
-func _curb_point(segment: RoadSegment, distance: float, lateral: float) -> Vector3:
-	var sample := segment.sample_transform(distance)
-	var tangent := -sample.basis.z
-	if tangent.length_squared() <= 0.000001:
-		tangent = Vector3.FORWARD
-	tangent = tangent.normalized()
-	var right := tangent.cross(Vector3.UP)
-	if right.length_squared() <= 0.000001:
-		right = Vector3.RIGHT
-	else:
-		right = right.normalized()
-	var world := sample.origin + right * lateral
-	world.y += CURB_RISE_M
-	return world
+## The stable ids of one curb line, cut or grown to `count` samples. An id is
+## allocated once per (curb line, sample index) and reused by every later build — the
+## same guarantee the old key -> id table gave, at one array append per point instead
+## of a formatted String plus two dictionary writes.
+func _grow_group(group_key: String, count: int) -> PackedInt64Array:
+	var raw: Variant = _ids_by_group.get(group_key)
+	var ids := PackedInt64Array()
+	if raw != null:
+		ids = raw
+	if ids.size() == count:
+		return ids
+	ids = ids.duplicate()
+	if ids.size() > count:
+		ids.resize(count)
+	while ids.size() < count:
+		ids.append(_next_id)
+		_next_id += 1
+	_ids_by_group[group_key] = ids
+	return ids
 
 
-func _ensure_id(key: String) -> int:
-	var existing: Variant = _id_by_key.get(key)
-	if existing != null:
-		return int(existing)
-	var point_id := _next_id
-	_next_id += 1
-	_id_by_key[key] = point_id
-	_key_by_id[point_id] = key
-	return point_id
+## Point id -> packed (curb line, sample index). Built on demand, once per build.
+func _build_slot_map() -> void:
+	_slot_by_id.clear()
+	for ordinal in _group_keys.size():
+		var raw: Variant = _ids_by_group.get(_group_keys[ordinal])
+		if raw == null:
+			continue
+		var ids: PackedInt64Array = raw
+		for i in ids.size():
+			_slot_by_id[int(ids[i])] = (ordinal << SLOT_INDEX_BITS) | i
+	_slot_map_ready = true
 
 
+func _group_ordinal(group_key: String, cache: Dictionary) -> int:
+	var raw: Variant = cache.get(group_key)
+	if raw != null:
+		return int(raw)
+	var ordinal := _group_keys.size()
+	_group_keys.append(group_key)
+	cache[group_key] = ordinal
+	return ordinal
+
+
+## Add one A* edge. There is no are_points_connected() guard: every pair is offered
+## exactly once, either two consecutive samples of one curb or two curb ends of one
+## road node, so the guard was 8,700 engine calls per district build to reject a
+## duplicate that cannot occur (FU4). A duplicate edge would double a neighbour in
+## A*, so the route tests fail loudly if that assumption is ever wrong.
 func _connect(a_id: int, b_id: int) -> void:
 	if a_id == b_id:
-		return
-	if _astar.are_points_connected(a_id, b_id, true):
 		return
 	_astar.connect_points(a_id, b_id, true)
 	_edge_count += 1
 
 
+## One endpoint record, as three parallel arrays rather than a Dictionary per record
+## (a district has four per segment, and the allocation showed up in the build — FU4).
 func _record_endpoint(
 	endpoints: Dictionary, node_id: StringName, point_id: int, segment_id: StringName, tag: String
 ) -> void:
 	if node_id.is_empty() or point_id < 0:
 		return
-	if not endpoints.has(node_id):
-		endpoints[node_id] = []
-	var bucket: Array = endpoints[node_id]
-	bucket.append({"id": point_id, "segment": segment_id, "tag": tag})
+	var entry: Array = endpoints.get(node_id, [])
+	if entry.is_empty():
+		var segment_list: Array[StringName] = []
+		entry = [PackedInt64Array(), segment_list, PackedStringArray()]
+		endpoints[node_id] = entry
+	var ids: PackedInt64Array = entry[0]
+	ids.append(point_id)
+	entry[0] = ids
+	var segments: Array[StringName] = entry[1]
+	segments.append(segment_id)
+	entry[1] = segments
+	var tags: PackedStringArray = entry[2]
+	tags.append(tag)
+	entry[2] = tags
 
 
 ## Join the curb ends that meet at one road node. This is the "connected at
@@ -296,36 +440,45 @@ func _record_endpoint(
 ## widest profile put its curbs inside that radius: at Avenue (17.6 m apart) the two
 ## sides of one road never joined, and at Boulevard (28.6 m) nothing joined at all
 ## (B1).
-func _join_endpoints(records: Array) -> void:
-	var segments: Dictionary = {}
-	for record in records:
-		segments[record["segment"]] = true
-	var junction := segments.size() >= JUNCTION_MIN_DEGREE
-	for a in records.size():
-		for b in range(a + 1, records.size()):
-			var first: Dictionary = records[a]
-			var second: Dictionary = records[b]
-			var id_a := int(first["id"])
-			var id_b := int(second["id"])
+func _join_endpoints(entry: Array) -> void:
+	if entry.is_empty():
+		return
+	var ids: PackedInt64Array = entry[0]
+	var segment_of: Array[StringName] = entry[1]
+	var tag_of: PackedStringArray = entry[2]
+	var count := ids.size()
+	var distinct: Dictionary = {}
+	for segment_id in segment_of:
+		distinct[segment_id] = true
+	var junction := distinct.size() >= JUNCTION_MIN_DEGREE
+	for a in count:
+		var id_a := int(ids[a])
+		var segment_a: StringName = segment_of[a]
+		var tag_a := tag_of[a]
+		for b in range(a + 1, count):
+			var id_b := int(ids[b])
 			if id_a == id_b:
 				continue
 			if not junction:
-				if first["segment"] == second["segment"]:
+				if segment_a == segment_of[b]:
 					continue
-				if String(first["tag"]) != String(second["tag"]):
+				if tag_a != tag_of[b]:
 					continue
 			_connect(id_a, id_b)
 
 
-## Forget keys that no longer exist, so a deleted segment does not keep its ints
-## reserved forever. Live keys keep their ids, which is the stability guarantee.
-func _prune(live: Dictionary) -> void:
-	var dead: Array = []
-	for raw_key in _id_by_key.keys():
-		if not live.has(raw_key):
-			dead.append(raw_key)
-	for raw_key in dead:
-		var point_id := int(_id_by_key[raw_key])
-		_id_by_key.erase(raw_key)
-		_key_by_id.erase(point_id)
-		_position_by_id.erase(point_id)
+## Forget curb lines that no longer exist, so a deleted segment does not keep its
+## ints reserved forever, and drop the samples a shortened segment no longer has.
+## Live ids keep their numbers, which is the stability guarantee. This walks one
+## entry per curb line (a few hundred), not one per point (FU4: that walk was
+## 4.7 ms of the 21 ms build).
+func _prune(live_counts: Dictionary) -> void:
+	for raw_key in _ids_by_group.keys():
+		var group_key := String(raw_key)
+		var live := int(live_counts.get(group_key, 0))
+		if live <= 0:
+			_ids_by_group.erase(group_key)
+			continue
+		var ids: PackedInt64Array = _ids_by_group[group_key]
+		if ids.size() > live:
+			_ids_by_group[group_key] = ids.slice(0, live)

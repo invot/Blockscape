@@ -8,10 +8,10 @@ extends EditorCommand
 ## the whole drag or marquee.
 ##
 ## Children are lane-I commands only (`RemovePropCommand`). A road, building or lot is
-## removed by its owner lane's command, which lane I may neither import nor construct,
-## and a composite cannot commit them either: `CommandStack` rejects a re-entrant
-## `commit()` from inside `execute()` (contract §4 rule 4). Those targets keep one
-## command per object until CR-024 lands.
+## removed by its owner lane's command, which lane I may neither import nor construct;
+## the Demolish tool groups those with `CommandStack.begin_group()` / `end_group()`
+## (CR-024 option a) instead. This composite remains for the calls that arrive without
+## an open group: a direct `demolish()` and a unit test.
 
 var commands: Array[EditorCommand] = []
 

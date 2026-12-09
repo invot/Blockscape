@@ -1,0 +1,11 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+Override for this run: do NOT edit docs/CONTRACT-REQUESTS.md. The uncommitted edits under ui/chrome/**, ui/theme/tokens.gd, ui/vitals/**, ui/minimap/**, ui/flyout/flyout_content.gd and tests/test_hud_chrome.gd are the user's own work: never edit them.
+
+FX5 (lane H). You may write: ui/overlays/**, tests/test_hud_binding.gd.
+1. Pollution registers an overlay provider but the HUD catalogue has no pollution row, so it cannot be selected. Apply the exact change described under "F3b" in agent-runs/followups/FX3.report.md to ui/overlays/overlay_catalog.gd (pollution row, its icon/label/legend), make sure it appears in the Data picker and the top strip where the other metric overlays do, and that activating it shows the world heatmap FX3 added. Add a test.
+
+Completion protocol (mandatory): write agent-runs/followups/FX5.report.md (FIXED file:line + test, gate summary lines). As your very last action create agent-runs/followups/FX5.done containing PASS or FAIL.

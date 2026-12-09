@@ -1,0 +1,5 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+ORDER 0:MarqueeOverlay 1:DistrictStatusChip 2:UtilityBar 3:ToastStack 4:FlyoutDrawer 5:PopoverBlocker 6:GridIncrementPopover 7:BottomBar 8:InspectorCard 9:OverlayPicker 10:ScenarioHud 11:MonthlyReportCard 12:ToolOptionsBar 13:CursorToolbar 14:ModalHost 15:MusicPlayer 16:GameSettings 17:AudioHooks
+MINS hud=(1600.0, 900.0) bottom=(1206.0, 68.0) flyout=(615.0, 66.0) vitals=(376.0, 48.0) mini=(292.0, 52.0) modes=(452.0, 52.0)

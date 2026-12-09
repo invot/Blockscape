@@ -1,6 +1,16 @@
 # Asset Credits
 
-Every file under `assets/` must have a row here, or `tests/test_assets_credits.gd` fails.
+Every file under `assets/` must have a row here, or in a pack's own `CREDITS.md`. A pack keeps its
+ledger beside its files; `assets/audio/CREDITS.md` is one. `tests/test_assets_credits.gd` finds
+every `CREDITS.md` under `assets/` and reads the path column that the file's table header names
+(`Path` here, `File` in a per-file pack table), so a new pack needs no test change. Godot's
+`*.import` sidecars are covered by the row for the asset they import.
+
+**Folder rows.** A path that ends in `/` covers every file below it, including files added later.
+That is the policy: one row can credit a whole pack. The cost is that the gate cannot see a file
+dropped into an already-credited folder, so a new pack or a new licence needs its own row and a
+reviewer must check it. Per-file rows are used where the source or the licence differs per file, as
+in `assets/audio/CREDITS.md`.
 
 Allowed licences only: **CC0**, **MIT**, **SIL OFL**. No CC-BY-NC, no "free for personal use", no
 ripped assets. When a pack contains mixed licences, credit the pack and name the exception.
@@ -11,6 +21,8 @@ ripped assets. When a pack contains mixed licences, credit the pack and name the
 | Inter (variable) | `assets/fonts/Inter-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/inter | OFL-1.1 | 2026-12-08 | none |
 | Tabler Icons 3.56.0 | `assets/icons/tabler/` | https://tabler.io/icons (npm `@tabler/icons@3.56.0`, fetched by `scripts/fetch_tabler_icons.sh`) | MIT | 2026-12-08 | 69 official SVGs; `currentColor` → `#000000` and 24 → 48 px import size, paths untouched |
 | Road surface textures (asphalt, sidewalk slabs, brick path) | `assets/generated/roads/` | Generated locally (ComfyUI, `flux-2-klein-base-4b`); prompts and seeds in `assets/generated/roads/source/PROMPTS.md` | CC0-1.0 (project-generated) | 2026-12-08 | flattened, made tileable, slab joints / brick layout / normal maps drawn by `scripts/bake_road_textures.gd` |
+| Font licence texts (Fredoka + Inter) | `assets/fonts/OFL.txt` | https://github.com/google/fonts/tree/main/ofl/fredoka and https://github.com/google/fonts/tree/main/ofl/inter | OFL-1.1 | 2026-12-08 | none |
+| UI, build and ambience audio (placeholders) | `assets/audio/` | Generated locally by `assets/audio/source/gen_audio.js` (sine synthesis, no samples); per-file rows in `assets/audio/CREDITS.md` | CC0-1.0 (project-generated) | 2026-12-09 | none |
 
 Columns:
 

@@ -17,11 +17,32 @@ const AUDIO_DIR := "res://assets/audio"
 const AUDIO_CREDITS := "res://assets/audio/CREDITS.md"
 
 const MIN_EXPORT_BYTES := 50 * 1024 * 1024
+## The audit's own overlay id. It is not in the frozen HUD catalogue, so the test
+## cannot clobber a provider another test registered, and the legend chip still
+## appears (an active overlay is what makes it visible).
+const AUDIT_OVERLAY := &"perf_audit"
 
 ## Checks this host cannot run (no export templates, no window) are recorded here and
 ## printed as a named NOT RUN line by run_all(). A skip is not an assertion and must
 ## never read as a pass of the check it names (P5.3 check B1).
 var _skips: Array[String] = []
+
+
+## A provider with a real heatmap, so the map legend chip is visible and the audit
+## measures the bar width the live HUD must hold. FU5 F1: the chip costs ~110 px and
+## a bare-HUD audit hid that, which is how a 1120 px constant survived a 1206 px bar.
+class StubHeatmapProvider extends RefCounted:
+	var texture: Texture2D = null
+
+	func get_overlay_group() -> StringName:
+		return &"info"
+
+	## The real "Traffic" label, so the chip is the width FU5 measured (1206 px).
+	func get_overlay_label() -> String:
+		return "Traffic"
+
+	func get_heatmap() -> Texture2D:
+		return texture
 
 
 ## A minimal tool so ToolOptionsBar has a real panel to place in the layout audit.
@@ -203,36 +224,38 @@ func test_settings_apply_reaches_the_engine() -> void:
 
 	var settings := _fresh_settings()
 	root.add_child(settings)
-	# The scale is clamped so the 1120 px bar always fits (measured 1101 px): a
-	# clipped HUD is worse than 143 % on a 1600 px window (MIN_LOGICAL_WIDTH).
+	# F1: the engine lays the HUD out at the 1600 px design canvas OVER the factor
+	# (FU5 measured 1066 x 600 at 150 % on a 1600 and on a 2400 px window), so the
+	# clamp is the canvas over the live bar minimum. A window cannot make 150 % fit,
+	# and it must not lower the applied scale either: the old window / MIN rule made
+	# 100, 125 and 150 % all apply 83 % on a 1024 px window.
+	var design := GameSettings.design_size()
 	check_almost(
-		GameSettings.factor_for(150, 1600.0),
-		1600.0 / GameSettings.MIN_LOGICAL_WIDTH,
+		GameSettings.max_ui_factor(),
+		design.x / GameSettings.MIN_LOGICAL_WIDTH,
 		0.001,
-		"150 % clamps to fit a 1600 px window"
-	)
-	check_almost(GameSettings.factor_for(150, 2400.0), 1.5, 0.001, "150 % fits a 2400 px window")
-	check_almost(GameSettings.factor_for(80, 1600.0), 0.8, 0.001, "80 % is never clamped")
-	check_almost(
-		GameSettings.factor_for(100, 1024.0),
-		1024.0 / GameSettings.MIN_LOGICAL_WIDTH,
-		0.001,
-		"a 1024 px window shrinks below 100 %"
-	)
-	check_almost(GameSettings.factor_for(150, 0.0), 1.5, 0.001, "a headless 0 px window is unclamped")
-	# B5: a 480 px window must lay out at least as wide as the bar, not clip at the
-	# old 0.5 floor. 480 / 1120 is 0.43.
-	var small := GameSettings.factor_for(150, 480.0)
-	check_almost(
-		small, 480.0 / GameSettings.MIN_LOGICAL_WIDTH, 0.001, "a 480 px window shrinks instead of clipping"
+		"the design canvas caps the factor"
 	)
 	check_almost(
-		480.0 / small, GameSettings.MIN_LOGICAL_WIDTH, 0.5, "the 480 px window keeps the bar's logical width"
+		GameSettings.applied_factor_for(150), GameSettings.max_ui_factor(), 0.001, "150 % gets the canvas cap"
 	)
-	check_true(settings.is_tracking_window(), "the scale re-clamps when the window resizes")
+	check_almost(GameSettings.applied_factor_for(80), 0.8, 0.001, "80 % is never clamped")
+	check_true(
+		GameSettings.applied_factor_for(150) > GameSettings.applied_factor_for(125),
+		"150 % is a bigger factor than 125 %"
+	)
+	check_true(
+		GameSettings.factor_for(150, 2560.0) > GameSettings.applied_factor_for(150),
+		"the legacy window budget is not what the engine applies"
+	)
+	check_true(settings.is_tracking_window(), "a resize re-applies the stored scale")
 	settings.set_ui_scale(150)
-	var expected := GameSettings.factor_for(150, float(DisplayServer.window_get_size().x))
-	check_almost(root.content_scale_factor, expected, 0.001, "150 % applies, clamped to the window")
+	var expected := GameSettings.applied_factor_for(150)
+	check_almost(root.content_scale_factor, expected, 0.001, "150 % applies the live clamp")
+	check_true(
+		design.x / root.content_scale_factor >= GameSettings.MIN_LOGICAL_WIDTH - 0.5,
+		"the applied scale keeps the HUD at the bar's minimum logical width"
+	)
 	check_eq(settings.get_effective_ui_scale(), roundi(expected * 100.0), "the effective scale is reported")
 	check_eq(settings.get_ui_scale(), 150, "the chosen scale is still stored")
 	settings.set_ui_scale(80)
@@ -275,7 +298,7 @@ func test_settings_apply_reaches_the_engine() -> void:
 	check_eq(reloaded.load_settings(), OK, "the saved file loads into a fresh instance")
 	check_almost(
 		root.content_scale_factor,
-		GameSettings.factor_for(150, float(DisplayServer.window_get_size().x)),
+		GameSettings.applied_factor_for(150),
 		0.001,
 		"the saved scale is applied on load"
 	)
@@ -291,6 +314,39 @@ func test_settings_apply_reaches_the_engine() -> void:
 	WorldRefs.current = null
 	refs.free()
 	sub.free()
+	_cleanup()
+
+
+## F5: `perf_probe.gd --shots` wrote `content_scale_factor` directly and every shot
+## came out 100 %. A scale change moves the viewport, the engine emits `size_changed`,
+## and GameSettings re-applies its STORED `ui_scale`. A direct write is therefore lost
+## on the next resize; only the setting the HUD reads survives. This pins that
+## mechanism; the probe now sets the setting instead of the window property.
+func test_a_direct_content_scale_write_is_lost_on_a_resize() -> void:
+	var root := get_tree_root()
+	if root == null:
+		check_true(false, "no tree root")
+		return
+	var settings := _fresh_settings()
+	root.add_child(settings)
+	check_true(settings.set_ui_scale(100), "the stored scale is 100")
+	check_true(settings.is_tracking_window(), "the resize handler is connected")
+	# A scale write moves the logical viewport, and the engine emits this signal.
+	root.content_scale_factor = 1.5
+	root.size_changed.emit()
+	check_almost(
+		root.content_scale_factor,
+		GameSettings.applied_factor_for(100),
+		0.001,
+		"a resize re-applies the stored 100 %, so the direct 150 % write is lost"
+	)
+	check_true(settings.set_ui_scale(80), "the probe-style setter stores 80")
+	root.content_scale_factor = 1.5
+	root.size_changed.emit()
+	check_almost(root.content_scale_factor, 0.8, 0.001, "the stored 80 % survives the same resize")
+	settings.set_ui_scale(GameSettings.DEFAULT_UI_SCALE)
+	settings.free()
+	root.content_scale_factor = 1.0
 	_cleanup()
 
 
@@ -543,102 +599,143 @@ func test_hud_layout_survives_eighty_and_one_fifty_percent() -> void:
 	if packed_bar != null:
 		tool_bar = packed_bar.instantiate() as Control
 		hud.add_child(tool_bar)
-	# The constant's rationale is a measurement (1101 px). Print it so the gate log
-	# carries the number the report quotes, and a theme change shows the drift.
-	var bar_min := hud.get_bottom_bar().get_combined_minimum_size().x
+	# Make the map legend chip visible: the live bar is ~110 px wider with an active
+	# overlay's legend (FU5: 1206 px with it, 1096 without), and that is the width a
+	# chosen scale must hold. A lane root would register a real provider; the audit
+	# needs only one that answers with a heatmap.
+	var image := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0.30, 0.66, 0.42))
+	var provider := StubHeatmapProvider.new()
+	provider.texture = ImageTexture.create_from_image(image)
+	OverlayService.register_provider(AUDIT_OVERLAY, provider)
+	OverlayService.set_overlay(AUDIT_OVERLAY, true)
+	var legend := hud.get_overlay_legend()
+	check_true(legend != null and legend.visible, "the overlay legend chip is visible in the audit")
+	if legend != null:
+		legend.update_minimum_size()
+	hud.get_mini_map().update_minimum_size()
+	var bar := hud.get_bottom_bar()
+	bar.update_minimum_size()
+	# The constant's rationale is a measurement. Print it so the gate log carries the
+	# number the report quotes, and a wider bar fails a check instead of drifting.
+	var bar_min := bar.get_combined_minimum_size().x
 	print(
-		"PERF  bottom bar minimum width %.0f px  MIN_LOGICAL_WIDTH %.0f" % [
+		"PERF  live bottom bar minimum %.0f px with the legend chip  MIN_LOGICAL_WIDTH %.0f" % [
+			bar_min, GameSettings.MIN_LOGICAL_WIDTH
+		]
+	)
+	check_true(
+		bar_min <= GameSettings.MIN_LOGICAL_WIDTH + 1.0,
+		"MIN_LOGICAL_WIDTH holds the live bar (%.0f <= %.0f)" % [
 			bar_min, GameSettings.MIN_LOGICAL_WIDTH
 		]
 	)
 
-	# 80 / 100 / 150 % at the shipped 1600 x 900 window, a true 150 % on a window
-	# wide enough to hold it, and a 480 px window that must not clip at the new floor.
-	# The factor is GameSettings' own, so each case is the layout the game displays:
-	# 150 % of 1600 px is 143 %, and 150 % of 480 px is 43 %, not the old 50 %.
-	var cases: Array[Dictionary] = [
-		{"window": Vector2(1600, 900), "percent": 80},
-		{"window": Vector2(1600, 900), "percent": 100},
-		{"window": Vector2(1600, 900), "percent": 150},
-		{"window": Vector2(2400, 1350), "percent": 150},
-		{"window": Vector2(480, 720), "percent": 150},
-	]
-	for case: Dictionary in cases:
-		var window: Vector2 = case["window"]
-		var percent: int = case["percent"]
-		var scale := GameSettings.factor_for(percent, window.x)
-		var logical := window / scale
-		var label := "%d %% of %dx%d (%.0f x %.0f logical)" % [
-			percent, int(window.x), int(window.y), logical.x, logical.y
-		]
-		hud.size = logical
-		hud.layout_for_size(logical)
-		var bar := hud.get_bottom_bar()
-		var flyout := hud.get_flyout()
-		var chip := hud.get_chip()
-		var utility := hud.get_utility_bar()
-		flyout.finish_transition()
-		check_almost(bar.size.x, logical.x, 1.0, "%s: the bar spans the width" % label)
-		check_almost(bar.position.y + bar.size.y, logical.y, 1.0, "%s: the bar sits on the edge" % label)
-		check_true(
-			flyout.get_target_position().y + FlyoutDrawer.HEIGHT <= bar.position.y + 1.0,
-			"%s: the flyout clears the bar" % label
-		)
-		check_true(
-			chip.position.x + chip.size.x <= utility.position.x + 1.0,
-			"%s: the chip and the utility bar do not overlap" % label
-		)
-		# Combined minimum size is what the content needs: more than the slot means
-		# clipped text or a squeezed module, which is exactly the audit's failure.
-		check_true(
-			bar.get_combined_minimum_size().x <= bar.size.x + 1.0,
-			"%s: the bottom bar content fits (needs %.0f of %.0f)" % [
-				label, bar.get_combined_minimum_size().x, bar.size.x
+	# The live path, not only the shared function: each offered scale is applied by
+	# the HUD's own GameSettings and the layout is measured at the factor the ENGINE
+	# got, so a regression in `_apply_ui_scale` (not just in the helper) fails here.
+	# The engine lays the HUD out at the design canvas OVER the factor (FU5: 1600 x
+	# 900 at 100 % on a 2400 px window, 1066 x 600 at 150 %), never window / factor.
+	# A 150 % that clips the bar fails here; the window width does not enter.
+	var design := GameSettings.design_size()
+	var settings := hud.get_settings()
+	check_true(settings != null, "the HUD owns a GameSettings")
+	if settings != null:
+		for percent: int in [GameSettings.UI_SCALE_MIN, 100, 125, GameSettings.UI_SCALE_MAX]:
+			settings.set_ui_scale(percent)
+			var factor: float = root.content_scale_factor
+			var logical := design / factor
+			var label := "%d %% (%.3f, %.0f x %.0f logical)" % [
+				percent, factor, logical.x, logical.y
 			]
-		)
-		check_true(
-			chip.get_combined_minimum_size().x + utility.get_combined_minimum_size().x <= logical.x + 1.0,
-			"%s: the top chrome fits" % label
-		)
-		check_true(
-			hud.get_toast_stack().size.x <= logical.x - 2.0 * 24.0 + 1.0,
-			"%s: toasts fit between the edges" % label
-		)
-		check_true(
-			flyout.get_position().y >= 0.0,
-			"%s: the flyout stays on screen" % label
-		)
-		if tool_bar != null:
-			tool_bar.call("_place")
-			var tool_rect := _tool_bar_rect(tool_bar)
-			var flyout_rect := Rect2(flyout.get_target_position(), flyout.size)
-			check_true(tool_bar.visible, "%s: the tool options bar is visible" % label)
-			check_true(
-				tool_rect.size.x > 0.0 and tool_rect.size.y > 0.0,
-				"%s: the tool options bar has a rect" % label
+			hud.size = logical
+			hud.layout_for_size(logical)
+			check_almost(
+				factor,
+				GameSettings.applied_factor_for(percent),
+				0.001,
+				"%s: GameSettings applied the shared clamp" % label
 			)
-			check_false(
-				tool_rect.intersects(flyout_rect),
-				"%s: the tool options bar and the flyout do not overlap (bar %s, flyout %s)" % [
-					label, tool_rect, flyout_rect
+			check_true(
+				logical.x >= bar_min - 1.0,
+				"%s: the HUD is not narrower than the live bar (%.0f of %.0f)" % [
+					label, logical.x, bar_min
 				]
 			)
-			check_false(
-				tool_rect.intersects(bar.get_global_rect()),
-				"%s: the tool options bar and the bottom bar do not overlap" % label
-			)
-			check_true(tool_rect.position.y >= 0.0, "%s: the tool options bar stays on screen" % label)
-			check_true(
-				tool_rect.position.x >= 0.0 and tool_rect.end.x <= logical.x + 1.0,
-				"%s: the tool options bar fits horizontally" % label
-			)
+			_audit_layout(hud, bar, logical, label, tool_bar)
 
+	OverlayService.set_overlay(AUDIT_OVERLAY, false)
+	OverlayService.unregister_provider(AUDIT_OVERLAY)
 	hud.free()
 	ToolService.deactivate()
 	tool.free()
 	root.content_scale_factor = 1.0
 	check_eq(_real_settings_state(), real_before, "the user's settings.cfg was not touched")
 	_cleanup()
+
+
+## The per-layout checks the scale audit runs at every offered percent: the bar spans
+## the width and sits on the edge, the flyout clears it, the top chrome and the toasts
+## fit, and the tool options bar docks clear of both. One helper keeps every case on
+## the same checks.
+func _audit_layout(
+	hud: HUDRoot, bar: BottomBar, logical: Vector2, label: String, tool_bar: Control
+) -> void:
+	var flyout := hud.get_flyout()
+	var chip := hud.get_chip()
+	var utility := hud.get_utility_bar()
+	flyout.finish_transition()
+	check_almost(bar.size.x, logical.x, 1.0, "%s: the bar spans the width" % label)
+	check_almost(bar.position.y + bar.size.y, logical.y, 1.0, "%s: the bar sits on the edge" % label)
+	check_true(
+		flyout.get_target_position().y + FlyoutDrawer.HEIGHT <= bar.position.y + 1.0,
+		"%s: the flyout clears the bar" % label
+	)
+	check_true(
+		chip.position.x + chip.size.x <= utility.position.x + 1.0,
+		"%s: the chip and the utility bar do not overlap" % label
+	)
+	# Combined minimum size is what the content needs: more than the slot means
+	# clipped text or a squeezed module, which is exactly the audit's failure.
+	check_true(
+		bar.get_combined_minimum_size().x <= bar.size.x + 1.0,
+		"%s: the bottom bar content fits (needs %.0f of %.0f)" % [
+			label, bar.get_combined_minimum_size().x, bar.size.x
+		]
+	)
+	check_true(
+		chip.get_combined_minimum_size().x + utility.get_combined_minimum_size().x <= logical.x + 1.0,
+		"%s: the top chrome fits" % label
+	)
+	check_true(
+		hud.get_toast_stack().size.x <= logical.x - 2.0 * 24.0 + 1.0,
+		"%s: toasts fit between the edges" % label
+	)
+	check_true(flyout.get_position().y >= 0.0, "%s: the flyout stays on screen" % label)
+	if tool_bar != null:
+		tool_bar.call("_place")
+		var tool_rect := _tool_bar_rect(tool_bar)
+		var flyout_rect := Rect2(flyout.get_target_position(), flyout.size)
+		check_true(tool_bar.visible, "%s: the tool options bar is visible" % label)
+		check_true(
+			tool_rect.size.x > 0.0 and tool_rect.size.y > 0.0,
+			"%s: the tool options bar has a rect" % label
+		)
+		check_false(
+			tool_rect.intersects(flyout_rect),
+			"%s: the tool options bar and the flyout do not overlap (bar %s, flyout %s)" % [
+				label, tool_rect, flyout_rect
+			]
+		)
+		check_false(
+			tool_rect.intersects(bar.get_global_rect()),
+			"%s: the tool options bar and the bottom bar do not overlap" % label
+		)
+		check_true(tool_rect.position.y >= 0.0, "%s: the tool options bar stays on screen" % label)
+		check_true(
+			tool_rect.position.x >= 0.0 and tool_rect.end.x <= logical.x + 1.0,
+			"%s: the tool options bar fits horizontally" % label
+		)
 
 
 # --- perf -------------------------------------------------------------------

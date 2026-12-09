@@ -8,7 +8,8 @@ extends RefCounted
 ## owns each provider. An id with no provider is a normal 0.1 state and renders as
 ## "no data" — never an error (contract §5c).
 ##
-## The seven ids are the six Wave-3 metric fields plus zoning, which P0.1/P1.3 draw
+## The eight ids are the six Wave-3 metric overlays — noise, traffic, safety,
+## education, land value and pollution — plus grids and zoning, which P0.1/P1.3 draw
 ## in the world. `TOOLBAR_IDS` is the subset the top-right strip shows, in mock order.
 
 const COMING_SOON := "coming in 0.2"
@@ -24,12 +25,16 @@ const SPECS := [
 	{"id": &"safety", "label": "Safety", "icon": &"ti-shield-check", "group": GROUP_INFO},
 	{"id": &"education", "label": "Education", "icon": &"ti-school", "group": GROUP_INFO},
 	{"id": &"land_value", "label": "Land value", "icon": &"ti-cash", "group": GROUP_INFO},
+	{"id": &"pollution", "label": "Pollution", "icon": &"ti-leaf", "group": GROUP_INFO},
 	{"id": &"grids", "label": "Grids", "icon": &"ti-square", "group": GROUP_GRIDS},
 	{"id": &"zoning", "label": "Zoning", "icon": &"ti-map-pin", "group": GROUP_INFO},
 ]
 
 ## The six toggles in the top-right strip, in the mock's order. Zoning lives in the
-## Data picker only: the strip is the six Wave-3 fields the prompt names.
+## Data picker only: the strip is the six Wave-3 fields the prompt names. Pollution is
+## a picker row for the same reason (F3b): the strip stays six toggles and the bar has
+## no width left at 1280 (FU5 F1). `ti-leaf` exists in the icon atlas — `ti-cloud`
+## does not, and a missing glyph renders a blank tile.
 const TOOLBAR_IDS := [
 	&"noise", &"traffic", &"safety", &"education", &"land_value", &"grids"
 ]

@@ -1,4 +1,8 @@
-# 01 — Architecture & Cross-Lane Contracts (v1, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v2, FROZEN)
+
+> v2 is a documentation-only bump: every change since v1 is an addition (the `CommandStack` group
+> API, the `&"economy"` key and its report shape, the utility and metrics additions, the optional
+> save-provider owner). No frozen name, parameter or return type was renamed or removed.
 
 This file is the inter-lane API. Five agents work in one workspace at once; **the only reason that
 is safe is that every name below is fixed before Wave 1 starts.**
@@ -72,6 +76,24 @@ SaveService="*res://core/SaveService.gd"
 TerrainService="*res://systems/terrain/TerrainService.gd"
 RoadService="*res://systems/roads/RoadService.gd"
 ```
+
+### `EconomyManager` — cash-flow sources and the municipal delta (v2, additive)
+
+```gdscript
+func add_hourly_cashflow(delta_cents: int) -> void
+func set_hourly_cashflow_source(id: StringName, cents: int) -> void
+func get_hourly_cashflow_source(id: StringName) -> int
+func get_hourly_cashflow_sources() -> Dictionary
+func clear_hourly_cashflow_sources() -> void
+func apply_budget_delta(delta_cents: int, reason: String = "") -> void
+```
+
+`hourly_cashflow_cents` is the sum of the named sources plus one unattributed term that
+`set_hourly_cashflow()`/`add_hourly_cashflow()` write into; `set_hourly_cashflow()` keeps its old
+whole-value meaning when no source exists. `apply_budget_delta()` is signed, may take the balance
+below zero (a deficit is a modelled soft-fail state, not a refusal), and posts exactly one
+`transaction_posted` and one `funds_changed` per call (a zero applied delta while
+`is_infinite_funds`).
 
 ## 3. `EventBus` signals (v1 — add only, never re-sign)
 
@@ -154,6 +176,23 @@ Rules that make undo actually work:
 8. **`merge_with()` absorbs the other command's `cost_cents`.** The merged command is the only
    undo entry, so its `cost_cents` becomes the sum and its `undo()` refunds that sum. The stack
    never edits cost. Merge geometry without merging cost and undo refunds the first tick only.
+9. **Groups: one gesture, one entry (CR-024, additive in v2).**
+
+   ```gdscript
+   func begin_group(label: StringName) -> void
+   func end_group() -> void
+   func is_group_open() -> bool
+   ```
+
+   Every `commit()` between `begin_group()` and `end_group()` is recorded as one undo entry,
+   including a command another lane's owner commits while answering
+   `EventBus.action_requested` (the signal is synchronous, so the owner's command lands in the open
+   group). `end_group()` pushes the group; `undo()` reverses the members newest first and `redo()`
+   re-applies them in commit order. The stack emits `command_committed` and `stack_changed` once for
+   the group; members emit neither. A nested `begin_group()` is refused with `push_error`, an empty
+   group adds nothing, and a member whose `execute()` returns false rolls the earlier members back
+   under `is_executing` and leaves the group open but empty. `undo()`/`redo()` return false while a
+   group is open, `clear()` drops it, and a group never merges into the previous entry.
 
 ## 5. Facades
 
@@ -180,7 +219,8 @@ func get_segments() -> Array[RoadSegment]
 func get_nodes() -> Array[RoadNode]
 func get_segment(segment_id: StringName) -> RoadSegment
 func query_edges_in_rect(rect: Rect2) -> Array[Dictionary]
-	# -> [{"segment_id": StringName, "a": Vector2, "b": Vector2, "side": int}]
+	# -> [{"segment_id": StringName, "a": Vector2, "b": Vector2, "side": int,
+	#      "half_width": float, "sidewalk_width": float}]        # CR-010 keys, additive
 func nearest_segment(world_xz: Vector2, max_distance: float = 60.0) -> Dictionary
 	# -> {"segment_id": StringName, "distance": float, "point": Vector2, "tangent": Vector2}
 func get_revision() -> int
@@ -206,7 +246,9 @@ func load_state(state: Dictionary) -> Error
 - `load_state()` tolerates **missing** keys (older save) and **unknown** keys (newer save): warn once
   and skip. It must never fail the whole load because of one unfamiliar field.
 - Registration: `SaveService.register_provider(id: StringName, node: Node)`; the provider calls
-  `unregister_provider(id)` in `_exit_tree()`.
+  `unregister_provider(id, self)` in `_exit_tree()`. The optional owner (CR-030) erases the id only
+  while it still points at that provider, so a freed instance cannot remove a newer one; the
+  one-argument form keeps its old behaviour.
 - A provider that does not exist yet is **skipped and recorded** in the save's `absent` list, so a
   later wave can tell "no data" from "feature existed but was empty".
 
@@ -224,6 +266,9 @@ func set_overlay(id: StringName, enabled: bool) -> void
 func toggle_overlay(id: StringName) -> void
 func is_active(id: StringName) -> bool
 func get_active() -> Array[StringName]
+func has_provider(id: StringName) -> bool
+func get_provider(id: StringName) -> Object
+func get_group(id: StringName) -> StringName       # &"info" | &"grids"
 func get_label(id: StringName) -> String
 func get_heatmap(id: StringName) -> Texture2D      # null when the provider has no data yet
 ```
@@ -244,6 +289,7 @@ func get_field(id: StringName) -> PackedFloat32Array
 func get_cell_size() -> float                      # 4.0 m
 func get_revision() -> int
 func recompute_dirty() -> void                      # caller debounces (250 ms)
+func set_congestion(segment_id: StringName, saturation: float) -> void   # CR-028; vph / capacity
 func set_sentiment(parcel_index: int, mean: float, count: int) -> void
 func get_sentiment(parcel_index: int) -> Dictionary   # {"mean": float, "count": int}
 ```
@@ -256,7 +302,29 @@ func get_load(service: StringName) -> float
 func get_capacity(service: StringName) -> float
 func get_outages() -> Array[StringName]
 func get_parcel_status(parcel_id: StringName) -> Dictionary          # {service: bool, load: float}
+func get_nodes(service_id: StringName) -> Array[UtilityNode]         # CR-048; insertion order, [] if unknown
+const IMPORT_REASON := "Utility imports"                             # CR-049; the hourly bill's reason
 ```
+
+### `EconomyService` (key `&"economy"`, CR-041)
+
+```gdscript
+signal report_ready(report: Dictionary)
+signal insolvency_started(report: Dictionary)
+func get_last_report() -> Dictionary
+func get_current_report() -> Dictionary
+func is_insolvent() -> bool
+func get_deficit_days() -> int
+func get_service_level() -> float                                  # 1.0, or 0.6 while insolvent
+func take_loan(index: int) -> bool
+func get_loan_options() -> Array[Dictionary]
+```
+
+Report keys: `title`, `month`, `year`, `label`, `revenue_lines`, `expense_lines`, `revenue_cents`,
+`expense_cents`, `net_cents`, `opening_balance_cents`, `closing_balance_cents`, `deficit_days`,
+`insolvent`, `partial`, `hours`, `service_level`. One line is
+`{"id": StringName, "label": String, "cents": int}`. The budget's save section is `&"budget"`, not
+`&"economy"` — `&"economy"` is the core treasury's section id.
 
 ### `MobilityService` (key `&"mobility"`)
 
@@ -286,6 +354,7 @@ func deactivate() -> void: pass
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool: return false  # true = consumed
 func get_option_specs() -> Array[ToolOption]: return []
 func set_option(_id: StringName, _value: Variant) -> void: pass
+# Optional keys (CR-027): "valid": bool (default true), "reason": String (empty when valid).
 func get_cost_preview() -> Dictionary: return {"items": [], "total_cents": 0}
 func commit() -> bool: return false
 func cancel() -> void: pass
@@ -367,6 +436,9 @@ Never build an id inline; `HistoryCanvas`-style collisions break save/load.
 | `&"utilities"` | `UtilityService` | Wave 3 |
 | `&"mobility"` | `MobilityService` | Wave 3 |
 | `&"sim"` | `SimService` | Wave 4 |
+| `&"sentiment"` | `SentimentService` | Wave 4 |
+| `&"scenarios"` | `ScenarioService` | Wave 5 |
+| `&"economy"` | `EconomyService` | Wave 5 |
 
 Registration happens in `Main._ready()` (or the service's own `_ready` with `ServiceLocator.register`)
 and **unregistration in `_exit_tree()`**. Tests register fakes under the same keys.
@@ -395,7 +467,8 @@ exists (`systems/terrain/TerrainRoot.tscn`, `systems/roads/RoadRoot.tscn`, `syst
 `systems/sim/AgentRoot.tscn`, and from Wave 3 `systems/utilities/UtilityRoot.tscn`,
 `systems/metrics/MetricsRoot.tscn`, `systems/mobility/MobilityRoot.tscn` — CR-026; from Wave 5 `systems/scenarios/ScenarioRoot.tscn`,
 `systems/economy/EconomyRoot.tscn` — CR-040). No lane edits `Main.tscn`; adding a root means showing up in a list
-that is already there.
+that is already there. The list is `Main.LANE_ROOTS` in the order above — 11 paths, verified
+against `scenes/Main.gd` at v2.
 
 The world lives in a `SubViewport` for three reasons: the glass shader needs a texture to blur,
 render resolution stays independent of the 2D UI scale, and a fixed-size render target makes

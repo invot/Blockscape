@@ -1,0 +1,13 @@
+You are a REVIEWER for Blockscape (Godot 4.8-beta3, strongly-typed GDScript), working directory D:\projects\Blockscape.
+Another agent just implemented prompt P6.1. Its task is in agent-runs/wave6/P6.1.prompt.txt and its report is in agent-runs/wave6/P6.1.report.md.
+
+Do NOT edit any project file. Your only output files are the two below. Do not run git commands that change files.
+
+1. Read the task file, the report, skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md.
+2. Check every numbered deliverable and every listed test in the task against the actual code. For each one: DONE / PARTIAL / MISSING, with file:line evidence.
+3. Check lane discipline: list any file changed outside the paths the task allows (use git status and git diff, read-only).
+4. Run bash scripts/check.sh and bash scripts/test.sh and paste the real summary lines and exit codes. Other agents work in parallel, so note any failure that belongs to another lane rather than to P6.1.
+5. Look for real bugs: wrong logic, unhandled nulls, float money, frozen-signature changes, missing ServiceLocator degradation, tests that assert nothing. Give file:line and a one-line failure scenario for each.
+6. Verdict: does the report's claims match reality? List any false claims.
+
+Write everything to agent-runs/wave6/P6.1.check.md, then as your very last action create agent-runs/wave6/P6.1.check.done containing one line: OK or ISSUES.

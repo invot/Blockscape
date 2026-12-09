@@ -30,6 +30,15 @@ const MIN_WIDTH := 340.0
 const SCREEN_MARGIN := 24.0
 const TONE_GOOD := Tokens.GREEN_500
 const TONE_BAD := Tokens.RED_500
+## Secondary text on the pearl glass. TEXT_500 measures about 2.3:1 on the bright
+## glass FU5 sampled (162,177,158) — under the 4.5:1 body-text floor (FU5/F6). Two
+## existing ink tokens replace it, chosen by type size, and no token is edited:
+##   TEXT_SECONDARY  the 12 px rows (TEXT_900 next to them), about 4.5:1 there;
+##   TEXT_SMALL      anything under 12 px — anti-aliased 10 px caps never reach the
+##                   full ink (FU5's capture measured the header at 3.55:1 while its
+##                   colour measured 4.5:1), so small type takes the darker INK_800.
+const TEXT_SECONDARY := Tokens.INK_700
+const TEXT_SMALL := Tokens.INK_800
 
 var _report: Dictionary = {}
 var _built := false
@@ -128,6 +137,28 @@ func get_report() -> Dictionary:
 	return _report.duplicate(true)
 
 
+## Every label the card draws as secondary text: the month subtitle, the two section
+## headers and the empty-state lines. The contrast test reads the labels the card
+## really rendered, not a copy of the constant (FX2/F6).
+func get_secondary_labels() -> Array[Label]:
+	var labels: Array[Label] = []
+	if _subtitle != null:
+		labels.append(_subtitle)
+	if _revenue_header != null:
+		labels.append(_revenue_header)
+	if _expense_header != null:
+		labels.append(_expense_header)
+	for box in [_revenue_box, _expense_box]:
+		var column := box as VBoxContainer
+		if column == null:
+			continue
+		for child in column.get_children():
+			var label := child as Label
+			if label != null:
+				labels.append(label)
+	return labels
+
+
 ## The rect to centre in: the Control that hosts the card (the HUD), or the
 ## viewport when nothing but a Window hosts it.
 func _centre_area() -> Vector2:
@@ -192,7 +223,7 @@ func _ensure_built() -> void:
 	_subtitle = Label.new()
 	_subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_subtitle.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
-	_subtitle.add_theme_color_override("font_color", Tokens.TEXT_500)
+	_subtitle.add_theme_color_override("font_color", TEXT_SMALL)
 	titles.add_child(_subtitle)
 
 	var close := Button.new()
@@ -264,6 +295,10 @@ func _section_header(text: String) -> Label:
 	label.text = text
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.theme_type_variation = &"TrackedLabel"
+	# TrackedLabel is 10 px caps and reaches only ~80 % of its ink as rendered; one
+	# step up in size and the darker small-type ink keep the header legible (F6).
+	label.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+	label.add_theme_color_override("font_color", TEXT_SMALL)
 	return label
 
 
@@ -343,7 +378,7 @@ func _fill_rows(box: VBoxContainer, rows: Variant, empty_text: String) -> int:
 		empty.text = empty_text
 		empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		empty.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-		empty.add_theme_color_override("font_color", Tokens.TEXT_400)
+		empty.add_theme_color_override("font_color", TEXT_SECONDARY)
 		box.add_child(empty)
 	return count
 
@@ -357,7 +392,7 @@ func _line_row(label_text: String, cents: int, emphasize: bool) -> HBoxContainer
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-	label.add_theme_color_override("font_color", Tokens.TEXT_500)
+	label.add_theme_color_override("font_color", TEXT_SECONDARY)
 	line.add_child(label)
 	var value := Label.new()
 	value.text = _money(cents)

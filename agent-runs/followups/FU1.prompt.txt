@@ -1,0 +1,14 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+Override for this run: do NOT edit docs/CONTRACT-REQUESTS.md (an integrator agent reconciles it afterwards). If a change needs a CR, write the full CR text in your report under a heading 'Proposed CRs'.
+
+Follow-up FU1 (lanes B and M bug fixes found by the wave 6 QA sweep). You may write: systems/building_editor/BuildingRegistry.gd, systems/metrics/MetricField.gd, tests/test_p61_replay.gd, tests/test_p61_systems.gd.
+Background: agent-runs/wave6/P6.1.report.md "Bugs and gaps" and agent-runs/wave6/P6.1.check.md §5.
+
+1. BuildingRegistry.load_state() never restores the saved "revision" (save_state writes it, ~line 216). Restore it on load so save->load->save round-trips exactly and revision-keyed caches invalidate. Remove the KNOWN_BUG mask in tests/test_p61_replay.gd (_stable_section) so the replay compares that key too, and fix the wrong line-number comments there.
+2. MetricField.write_region() checks the region size but not rect.position, so a stale rect indexes past values[] and aborts. Refuse (or clip) any rect not fully inside the field, without crashing, and enable the commented call site in tests/test_p61_systems.gd (~229-231) as a real test covering out-of-range, partly-outside and valid rects.
+
+Completion protocol (mandatory): write a short report to agent-runs/followups/FU1.report.md listing each item: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/followups/FU1.done containing PASS or FAIL.

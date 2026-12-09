@@ -377,6 +377,135 @@ func test_data_flyout_waits_for_wave_3() -> void:
 	check_eq((enabled[0]["rows"] as Array).size(), 1, "no note once a provider exists")
 
 
+# --- overlays: pollution reaches the world heatmap (FX5) --------------------
+
+## FX5/F3b: lane M registers a `pollution` provider and F3's world layer draws it,
+## but the HUD catalogue had no row, so no player path could switch it on. This test
+## walks the whole path a click takes: catalogue row -> Data picker chip -> the real
+## metrics provider -> the real world heatmap mesh -> the legend and the Data tile.
+func test_the_data_picker_switches_pollution_on_the_world_heatmap() -> void:
+	_reset_core()
+	_clear_overlays()
+
+	var spec := OverlayCatalog.spec(&"pollution")
+	check_false(spec.is_empty(), "the catalogue has a pollution row")
+	check_eq(String(spec.get("label", "")), "Pollution", "with the metric's own name")
+	check_eq(StringName(spec.get("icon", &"")), &"ti-leaf", "and a glyph that exists")
+	check_true(
+		ResourceLoader.exists(Icons.ICON_DIR + "ti-leaf.svg"), "the leaf glyph is in the icon atlas"
+	)
+	check_eq(StringName(spec.get("group", &"")), OverlayCatalog.GROUP_INFO, "it groups with the metrics")
+	check_true(OverlayCatalog.picker_ids().has(&"pollution"), "so the picker offers it")
+
+	var packed := load("res://systems/metrics/MetricsRoot.tscn") as PackedScene
+	check_true(packed != null, "the metrics lane root loads")
+	if packed == null:
+		return
+	var lane_root := packed.instantiate() as MetricsRoot
+	check_true(lane_root != null, "and instantiates as the lane root")
+	if lane_root == null:
+		return
+	var root := get_tree_root()
+	# The scene registers `&"metrics"` in _ready; keep what was there so this suite
+	# cannot replace another fixture (ServiceLocator warns on a replacement).
+	var previous_metrics := ServiceLocator.get_service(&"metrics")
+	root.add_child(lane_root)
+	check_true(OverlayService.has_provider(&"pollution"), "the lane registers a pollution provider")
+	var provider := OverlayService.get_provider(&"pollution")
+	check_true(provider != null, "the provider is reachable through the service")
+	if provider == null:
+		_release_metrics_root(lane_root, previous_metrics)
+		return
+	check_eq(String(provider.call("get_overlay_label")), "Pollution", "and calls itself Pollution")
+	var renderer := lane_root.get_heatmap_overlay()
+	check_true(renderer != null, "lane M's world heatmap layer is installed")
+	if renderer == null:
+		_release_metrics_root(lane_root, previous_metrics)
+		return
+	check_true(renderer.mesh == null, "it draws nothing before an overlay is on")
+
+	GameState.set_mode(GameState.Mode.DATA)
+	var hud := _make_hud()
+	if hud == null:
+		_release_metrics_root(lane_root, previous_metrics)
+		return
+	var picker := hud.get_overlay_picker()
+	check_true(picker != null and picker.visible, "Data mode shows the overlay picker")
+	if picker == null:
+		_free_hud()
+		_release_metrics_root(lane_root, previous_metrics)
+		return
+	var chip := picker.get_chip(&"pollution")
+	check_true(chip != null, "the panel has a pollution chip")
+	if chip == null:
+		_free_hud()
+		_release_metrics_root(lane_root, previous_metrics)
+		return
+	check_false(chip.disabled, "the live provider enables the chip")
+	check_eq(chip.text, "Pollution", "and the chip names the field")
+
+	# One more info chip than before: the docked panel sizes to its own minimum, so
+	# check the taller panel still stops above the bottom bar at the acceptance size.
+	hud.layout_for_size(VIEWPORT)
+	var picker_rect := picker.get_global_rect()
+	var bar_rect := hud.get_bottom_bar().get_global_rect()
+	check_true(
+		picker_rect.end.y <= bar_rect.position.y + 0.01,
+		"the taller picker clears the bottom bar (picker ends %.0f, bar starts %.0f)"
+		% [picker_rect.end.y, bar_rect.position.y]
+	)
+
+	chip.button_pressed = true
+	check_true(OverlayService.is_active(&"pollution"), "the chip switches pollution on")
+	check_eq(renderer.get_active_id(), &"pollution", "the world layer follows the click")
+	var heatmap := OverlayService.get_heatmap(&"pollution")
+	check_true(heatmap != null, "the live provider answers a heatmap")
+	check_eq(renderer.get_heatmap_texture(), heatmap, "the world layer samples that heatmap")
+	check_true(renderer.mesh != null, "the district gets a mesh")
+	if heatmap != null:
+		check_eq(
+			renderer.get_cell_count(),
+			heatmap.get_width() * heatmap.get_height(),
+			"one mesh cell per heatmap texel"
+		)
+		var middle_x := heatmap.get_width() >> 1
+		var middle_y := heatmap.get_height() >> 1
+		check_true(renderer.is_cell_drawn(middle_x, middle_y), "the middle of the district is painted")
+		check_almost(
+			renderer.get_cell_colour(middle_x, middle_y).a,
+			WorldHeatmapOverlay.HEATMAP_ALPHA,
+			0.001,
+			"at the layer's 0.45 alpha"
+		)
+	check_eq(hud.get_overlay_legend().get_legend_text(), "Pollution", "the map legend names it")
+
+	var tabs := FlyoutContent.data_tabs({"overlays": FlyoutContent.overlay_states()})
+	var pollution_row: Dictionary = {}
+	var rows: Array = (tabs[0] as Dictionary).get("rows", []) as Array
+	for raw_row in rows:
+		if raw_row is Dictionary and StringName(str((raw_row as Dictionary).get("id", ""))) == &"pollution":
+			pollution_row = raw_row
+	check_false(pollution_row.is_empty(), "the Data sheet lists pollution")
+	check_true(bool(pollution_row.get("enabled", false)), "enabled while its provider is live")
+	check_eq(StringName(pollution_row.get("icon", &"")), &"ti-leaf", "with the leaf icon")
+	check_eq(
+		StringName(str(pollution_row.get("action", ""))),
+		FlyoutContent.overlay_action_id(&"pollution"),
+		"and the tile toggles the overlay"
+	)
+
+	# The Data tile is the other player path: one press and the world clears.
+	hud.get_flyout().action_requested.emit(FlyoutContent.overlay_action_id(&"pollution"))
+	check_false(OverlayService.is_active(&"pollution"), "the Data tile switches it off again")
+	check_true(renderer.mesh == null, "and the world layer clears")
+	check_eq(renderer.get_active_id(), &"", "with no overlay reported as drawn")
+
+	GameState.set_mode(GameState.Mode.COMMUNITY)
+	_free_hud()
+	_release_metrics_root(lane_root, previous_metrics)
+	_clear_overlays()
+
+
 func test_settings_flyout_has_the_game_cards_and_game_actions() -> void:
 	var tabs := FlyoutContent.tabs_for(&"settings", {})
 	check_eq(tabs.size(), 4, "settings is Game plus three music tabs")
@@ -1521,6 +1650,136 @@ func test_hud_owns_the_display_and_audio_hooks() -> void:
 	_free_hud()
 
 
+# --- one z-order (FX2/F2) ---------------------------------------------------
+
+## FX2/F2: the tool options bar drew over the scenario picker and the monthly report.
+## Lane I mounts the two bars a frame after this HUD is built, and child order decided
+## the layer, so a bar added last drew on top of every surface added before it.
+## HUDRoot now owns one band table: world < tool bars < chrome < modal surfaces <
+## toasts. This mounts the bars exactly as lane I does (after _ready) and checks that
+## every modal surface sorts above them.
+func test_every_modal_surface_sorts_above_the_tool_bars() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var bar := Control.new()
+	bar.name = "ToolOptionsBar"
+	hud.add_child(bar)
+	var cursor := Control.new()
+	cursor.name = "CursorToolbar"
+	hud.add_child(cursor)
+	check_eq(bar.z_index, HUDRoot.Z_TOOL_BAR, "a bar mounted after _ready takes the tool-bar band")
+	check_eq(cursor.z_index, HUDRoot.Z_TOOL_BAR, "the cursor toolbar shares that band")
+	check_true(HUDRoot.Z_TOOL_BAR > HUDRoot.Z_HUD_CHROME, "the bars draw over the chrome")
+	check_true(HUDRoot.Z_MODAL_SURFACE > HUDRoot.Z_TOOL_BAR, "the modal band is above the bars")
+
+	# The band table owns the child order too: Godot picks GUI input by tree order and
+	# ignores z_index (CanvasItem docs), so a bar left after the cards would still eat
+	# their clicks even while it draws under them.
+	hud.apply_layer_order()
+	check_true(bar.get_index() > hud.get_bottom_bar().get_index(), "the bar sorts after the chrome")
+	check_true(
+		bar.get_index() < hud.get_modal_host().get_index(), "and before the modal host in tree order"
+	)
+
+	var surfaces := {
+		&"InspectorCard": hud.get_inspector(),
+		&"OverlayPicker": hud.get_overlay_picker(),
+		&"ScenarioHud": hud.get_scenario_hud(),
+		&"MonthlyReportCard": hud.get_economy_card(),
+	}
+	for key in surfaces:
+		var surface := surfaces[key] as Control
+		check_true(surface != null, "%s is mounted in the shipped HUD" % key)
+		if surface == null:
+			continue
+		check_eq(surface.z_index, HUDRoot.Z_MODAL_SURFACE, "%s takes the modal band" % key)
+		check_true(surface.z_index > bar.z_index, "%s draws above the tool bar" % key)
+		check_true(surface.z_index > cursor.z_index, "%s draws above the cursor toolbar" % key)
+		check_true(surface.get_index() > bar.get_index(), "%s takes clicks before the tool bar" % key)
+
+	# The one sheet that pauses the game sits above every card, in both orders.
+	var sheet := hud.get_modal_host()
+	check_eq(sheet.z_index, HUDRoot.Z_MODAL_SHEET, "the modal host takes the sheet band")
+	check_true(sheet.z_index > HUDRoot.Z_MODAL_SURFACE, "above every card")
+	check_true(sheet.get_index() > bar.get_index(), "and after the bars in tree order")
+
+	# The picker and the completion modal are children of ScenarioHud and draw inside
+	# its band, so the panel's own z is the guarantee for both of them.
+	var scenario := hud.get_scenario_hud()
+	if scenario != null:
+		check_true(
+			scenario.get_node_or_null(^"ScenarioPicker") != null, "the picker is inside the scenario HUD"
+		)
+		check_true(
+			scenario.get_node_or_null(^"ScenarioCompletion") != null, "so is the completion modal"
+		)
+		check_true(scenario.z_index > bar.z_index, "and both draw above the options bar")
+
+	var toasts := hud.get_toast_stack()
+	check_eq(toasts.z_index, HUDRoot.Z_TOAST, "the toasts take the top band")
+	check_true(toasts.z_index > HUDRoot.Z_MODAL_SHEET, "a toast draws above the sheet")
+	check_true(toasts.get_index() > sheet.get_index(), "and is last in tree order")
+	check_true(hud.get_bottom_bar().z_index < bar.z_index, "the docked chrome stays under the bars")
+	check_true(hud.get_flyout().z_index < bar.z_index, "so does the drawer")
+
+	# A surface mounted late takes its own band too: the table runs on
+	# child_entered_tree, not once at build time. The citizen card is the last card
+	# HUDRoot mounts (on the first citizen selection), so it is the live example.
+	var late := Control.new()
+	late.name = "CitizenCard"
+	hud.add_child(late)
+	check_eq(late.z_index, HUDRoot.Z_MODAL_SURFACE, "a card mounted late takes the modal band")
+	hud.apply_layer_order()
+	check_true(late.get_index() > bar.get_index(), "and its clicks sort above the bars")
+	check_true(late.get_index() < sheet.get_index(), "but under the modal sheet")
+	late.free()
+	bar.free()
+	cursor.free()
+	_free_hud()
+
+
+## FX2/F6: the report's secondary labels must stay readable on the pearl glass over a
+## bright district. FU5 sampled the glass inside the card at (162,177,158); TEXT_500
+## on that glass is about 2.3:1, under the 4.5:1 floor for body text.
+func test_the_monthly_report_secondary_text_clears_the_contrast_floor() -> void:
+	var root := get_tree_root()
+	var packed := load("res://ui/economy/MonthlyReportCard.tscn") as PackedScene
+	check_true(root != null and packed != null, "the report card scene loads")
+	if root == null or packed == null:
+		return
+	var card := packed.instantiate() as MonthlyReportCard
+	check_true(card != null, "the card instantiates with its script")
+	if card == null:
+		return
+	root.add_child(card)
+	card.show_report({
+		"label": "January · Year 1",
+		"revenue_lines": [],
+		"expense_lines": [],
+		"revenue_cents": 0,
+		"expense_cents": 0,
+		"net_cents": 0,
+		"opening_balance_cents": 0,
+		"closing_balance_cents": 0,
+		"insolvent": false,
+		"deficit_days": 0,
+	})
+	var glass := Color8(162, 177, 158)  # FU5's sample inside the card's glass
+	var labels := card.get_secondary_labels()
+	check_eq(labels.size(), 5, "subtitle, two headers and two empty-state lines")
+	for label in labels:
+		var ratio := _contrast_ratio(label.get_theme_color("font_color"), glass)
+		var name := label.text.substr(0, 24)
+		check_true(ratio >= 4.5, "%s clears 4.5:1 on the glass (%.2f)" % [name, ratio])
+		# Sub-12 px type never reaches its full ink as rendered: FU5 measured the 10 px
+		# header at 3.55:1 while its colour measured 4.5:1, so small type needs headroom.
+		if label.get_theme_font_size("font_size") < Tokens.FS_CAPTION:
+			check_true(ratio >= 5.5, "small type %s keeps anti-aliasing headroom (%.2f)" % [name, ratio])
+	card.free()
+
+
 # --- architecture -----------------------------------------------------------
 
 func test_ui_layer_imports_no_system_or_data() -> void:
@@ -1541,6 +1800,38 @@ func _record_action(action_id: StringName, _target: Object) -> void:
 
 func _record_camera_move(world_point: Vector2) -> void:
 	_camera_moves.append(world_point)
+
+
+## WCAG 2.x relative luminance of an sRGB colour, for the contrast check above.
+func _relative_luminance(color: Color) -> float:
+	var linear := PackedFloat32Array()
+	for raw in [color.r, color.g, color.b]:
+		var value := float(raw)
+		linear.append(value / 12.92 if value <= 0.03928 else pow((value + 0.055) / 1.055, 2.4))
+	return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+func _contrast_ratio(a: Color, b: Color) -> float:
+	var first := _relative_luminance(a)
+	var second := _relative_luminance(b)
+	return (maxf(first, second) + 0.05) / (minf(first, second) + 0.05)
+
+
+## Every id this catalogue knows: a provider left by another suite would otherwise
+## light a chip this test expects to be dark.
+func _clear_overlays() -> void:
+	for raw_id in OverlayCatalog.picker_ids():
+		var id := StringName(raw_id)
+		OverlayService.set_overlay(id, false)
+		OverlayService.unregister_provider(id)
+
+
+## Drop lane M's root and put back the `&"metrics"` registration it replaced.
+func _release_metrics_root(lane_root: Node, previous: Object) -> void:
+	if lane_root != null and is_instance_valid(lane_root):
+		lane_root.free()
+	if previous != null and is_instance_valid(previous):
+		ServiceLocator.register(&"metrics", previous)
 
 
 func _reset_core() -> void:

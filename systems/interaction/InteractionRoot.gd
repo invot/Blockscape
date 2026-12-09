@@ -228,10 +228,18 @@ func _instantiate_ui(path: String, host: Node) -> Control:
 	if instance == null:
 		return null
 	host.add_child(instance)
-	# Keep the modal above both bars when the HUD has one.
-	var modal := host.get_node_or_null(^"ModalHost")
-	if modal != null and modal.get_parent() == host:
-		host.move_child(instance, modal.get_index())
+	# Every HUD surface has one explicit band (HUDRoot.Z_*: world < tool bars < chrome
+	# < modal surfaces < toasts). Ask the host for this bar's band, so lane I owns no
+	# HUD z number and the bar can never land above the scenario picker or the monthly
+	# report just because it was mounted last (FX2/F2). A host without the table keeps
+	# the scene's own order.
+	if host.has_method(&"layer_for_child_name"):
+		instance.z_index = int(host.call(&"layer_for_child_name", instance.name))
+	# Godot sorts input by tree order, not by z (CanvasItem docs), so the host must
+	# also re-sort its children by band: a bar mounted last still receives clicks
+	# after the modal surfaces it has to stay under (FX2/F2).
+	if host.has_method(&"apply_layer_order"):
+		host.call(&"apply_layer_order")
 	return instance
 
 

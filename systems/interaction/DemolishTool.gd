@@ -16,10 +16,11 @@ extends ToolBase
 ## road, building or prop: demolition is free) and degraded for a lot, whose fee table
 ## belongs to lane Z (CR-021). The row says so instead of inventing a number.
 ##
-## Undo granularity: props are lane I's own `RemovePropCommand`, so every prop a
-## gesture removes goes into one `DemolishGestureCommand` — one Ctrl+Z reverses the
-## whole drag or marquee. A road, building or lot is removed by its owner lane's
-## command, which lane I cannot wrap (CR-024), so those keep one undo entry each.
+## Undo granularity: one gesture is one undo entry (CR-024, option a). The tool opens
+## a `CommandStack` group on press (and around a marquee) and closes it on release, so
+## the prop it removes itself and every owner command committed while answering
+## `action_requested(&"demolish", target)` land in the same group. One Ctrl+Z reverses
+## the whole drag or marquee, roads, buildings and lots included.
 
 enum Mode { DRAG, MARQUEE }
 
@@ -29,6 +30,8 @@ const MODE_OPTIONS := ["Drag", "Marquee"]
 const ROAD_PICK_RADIUS_M := 40.0
 const ROAD_HIGHLIGHT_STEP_M := 2.0
 const MAX_MARQUEE_TARGETS := 64
+## The undo entry one Bulldoze gesture leaves on the stack.
+const GROUP_LABEL := &"bulldoze"
 
 ## Optional, for tests: (xz: Vector2) -> Object. Defaults to the live services.
 var picker: Callable = Callable()
@@ -47,8 +50,11 @@ var mode: int = Mode.DRAG
 var _hovered: Object = null
 var _dragging := false
 var _marquee := PackedVector2Array()
-## The gesture's composite command, created on its first prop removal.
+## The gesture's composite command, created on its first prop removal when no group
+## is open (a direct `demolish()` call or a test).
 var _gesture: DemolishGestureCommand = null
+## True while this tool owns the open CommandStack group.
+var _group_open := false
 var _last_clipped := 0
 
 
@@ -62,6 +68,7 @@ func _init(p_ghost: GhostPreview = null) -> void:
 # --- ToolBase ---------------------------------------------------------------
 
 func activate() -> void:
+	_close_gesture_group()
 	_dragging = false
 	_marquee = PackedVector2Array()
 	_gesture = null
@@ -69,6 +76,7 @@ func activate() -> void:
 
 
 func deactivate() -> void:
+	_close_gesture_group()
 	_dragging = false
 	_marquee = PackedVector2Array()
 	_gesture = null
@@ -76,6 +84,8 @@ func deactivate() -> void:
 
 
 func cancel() -> void:
+	# Things a cancelled drag already removed stay removed, as one undo entry.
+	_close_gesture_group()
 	_dragging = false
 	_marquee = PackedVector2Array()
 	_gesture = null
@@ -151,6 +161,8 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return false
 		if button.pressed:
+			_close_gesture_group()
+			_open_gesture_group()
 			_dragging = true
 			_marquee = PackedVector2Array()
 			_gesture = null
@@ -161,6 +173,7 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			return true
 		if mode == Mode.MARQUEE and _marquee.size() >= 3:
 			demolish_in_polygon(_marquee)
+		_close_gesture_group()
 		_dragging = false
 		_marquee = PackedVector2Array()
 		_gesture = null
@@ -224,12 +237,13 @@ func demolish(target: Object) -> bool:
 
 
 ## One demolish request per target whose centre is inside `polygon`. Returns how many
-## were asked for. Props collapse into one undo entry per gesture; each road, building
-## or lot still commits its owner's command, one per object (CR-024). The 64-target cap
-## is announced rather than silent, so a clipped marquee cannot look like a clean one.
+## were asked for. The whole marquee is one undo entry: it runs inside one CommandStack
+## group, so props, roads, buildings and lots are reverted by one Ctrl+Z. The 64-target
+## cap is announced rather than silent, so a clipped marquee cannot look like a clean one.
 func demolish_in_polygon(polygon: PackedVector2Array) -> int:
 	if polygon.size() < 3:
 		return 0
+	_open_gesture_group()
 	_gesture = null
 	_last_clipped = 0
 	var targets := targets_in_polygon(polygon)
@@ -239,6 +253,7 @@ func demolish_in_polygon(polygon: PackedVector2Array) -> int:
 		])
 	for target in targets:
 		demolish(target)
+	_close_gesture_group()
 	_gesture = null
 	return targets.size()
 
@@ -305,10 +320,13 @@ func _centre_in_polygon(target: Object, polygon: PackedVector2Array) -> bool:
 	return Geom2D.point_in_polygon(centre, polygon)
 
 
-## Props are lane I's own command, so a gesture is one undo entry: the composite is
-## committed on the first removal and every later removal joins it.
+## Inside a gesture group each prop is its own member, so it joins the roads,
+## buildings and lots the owners remove. Without a group (a direct `demolish()` call)
+## the composite keeps a run of prop removals to one undo entry.
 func _demolish_prop(handle: PropHandle) -> bool:
 	var command := RemovePropCommand.new(prop_field, handle)
+	if CommandStack.is_group_open():
+		return CommandStack.commit(command)
 	if _gesture != null and is_instance_valid(_gesture):
 		return _gesture.append(command)
 	var gesture := DemolishGestureCommand.new("Bulldoze")
@@ -318,6 +336,24 @@ func _demolish_prop(handle: PropHandle) -> bool:
 		return false
 	_gesture = gesture
 	return true
+
+
+## Open the one group this gesture needs. A group another owner already opened is
+## never nested into (the stack refuses it anyway).
+func _open_gesture_group() -> void:
+	if _group_open or CommandStack.is_group_open():
+		return
+	CommandStack.begin_group(GROUP_LABEL)
+	_group_open = CommandStack.is_group_open()
+
+
+func _close_gesture_group() -> void:
+	if not _group_open:
+		return
+	_group_open = false
+	# clear() during a gesture drops the group; end_group() then has nothing to close.
+	if CommandStack.is_group_open():
+		CommandStack.end_group()
 
 
 func _pick_from(ground_hit: Dictionary) -> Object:

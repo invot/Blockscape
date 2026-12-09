@@ -1,0 +1,12 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a READ-ONLY windowed QA agent. Read skills/00-engine-and-cli.md, skills/08-testing-and-verification.md and skills/10-agent-lanes-and-handoffs.md first. Do not edit any project file. You may only create files under agent-runs/followups/FU5/ (captures, notes). Run no git command that changes files. Launch Godot only through scripts/godot.sh.
+
+Every wave so far was verified headless only; several reports list "Visual check: NOT RUN". Run the game WINDOWED (e.g. "$(bash scripts/godot.sh)" --path . --write-movie agent-runs/followups/FU5/<name>.png --quit-after N, with any demo/scenario flags the code supports) and LOOK at the frames (open the PNGs). Check at least:
+1. Boot to the district at 1600x900 and 1280x720: HUD chrome, bottom bar, flyout drawer, tool options bar docked without overlap, minimap, vitals, district chip.
+2. UI scale 80 %, 100 %, 150 %: nothing clipped or overlapping.
+3. Placement ghost (fill and rim), zoning overlay and lot outline, utility overlay colours, metrics overlays (noise/pollution/land value), traffic overlay.
+4. Crowds/walkers at near and far LOD, the citizen card, the monthly economy report card, the scenario panel and objective toast, the District Overview modal.
+5. Run bash scripts/test.sh perf (or the V-sync test) windowed so the V-sync engine path executes instead of skipping.
+For each problem write: what you saw, the capture file, the likely owning file:line, and a failure scenario. Separate real bugs from cosmetic nits. Ignore issues that come only from uncommitted edits under ui/** if git status shows ui files modified (someone else is editing the HUD); note them separately.
+
+Completion protocol (mandatory): write agent-runs/followups/FU5.report.md (findings table, the exact commands you ran, which checks you could not run and why). As your very last action create agent-runs/followups/FU5.done containing PASS (no real bugs) or ISSUES.

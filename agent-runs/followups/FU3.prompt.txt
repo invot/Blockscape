@@ -1,0 +1,15 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+Override for this run: do NOT edit docs/CONTRACT-REQUESTS.md (an integrator agent reconciles it afterwards). If a change needs a CR, write the full CR text in your report under a heading 'Proposed CRs'.
+
+Follow-up FU3 (CR-024: one Bulldoze gesture = one undo entry for every target). You may write: core/CommandStack.gd (ADDITIONS ONLY, no frozen signature changed), systems/interaction/**, tests/test_command_stack.gd, tests/test_interaction.gd. Read CR-024 in docs/CONTRACT-REQUESTS.md (option a).
+
+1. Add CommandStack.begin_group(label: StringName) -> void and end_group() -> void: commands committed while a group is open (including by other lanes' owners answering a request) are recorded as ONE undo entry; undo reverts them in reverse order, redo re-applies in order; nested begin_group is refused cleanly; an empty group adds no entry; a failed member rolls back the members already executed. Test all of it in test_command_stack.gd.
+2. Make DemolishTool / DemolishGestureCommand open a group around a whole drag or marquee so roads, buildings, lots and props removed by one gesture undo with one Ctrl+Z. Test a mixed marquee (prop + road + building + lot where fixtures allow) is exactly one undo entry and one redo entry, with the treasury restored exactly.
+3. Fix the stale comments in tests/test_interaction.gd that say 150 % needs 1920 px and a 1280 px window clamps to 100 % (see agent-runs/wave5/P5.3.fix.report.md known gaps).
+Put the CR-024 resolution text and the new signatures under 'Proposed CRs' in your report.
+
+Completion protocol (mandatory): write a short report to agent-runs/followups/FU3.report.md listing each item: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/followups/FU3.done containing PASS or FAIL.

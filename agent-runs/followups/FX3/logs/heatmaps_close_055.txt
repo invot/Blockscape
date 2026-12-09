@@ -1,0 +1,15 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+[roads demo] 30 deg sliver: ok=false reason=Angle too acute (<45°)
+[roads demo] 4 segments, 6 nodes, 8 meshes
+HEATMAP off active= visible=false surfaces=0 verts=0 uvs=0 cells=0 builds=0 applies=0 build_us=0 texture=<null>
+SHOT res://agent-runs/followups/FX3/close_heatmap_off.png 1600x900 err=0 (800,450)=68,70,70 (600,500)=139,73,59 (1000,350)=103,125,80 (400,320)=97,122,78 (1200,600)=101,125,80 (760,800)=162,178,158
+HEATMAP noise active=noise visible=true surfaces=1 verts=40000 uvs=40000 cells=10000 builds=1 applies=1 build_us=11780 texture=():<ImageTexture#-9223371787746669199>
+SHOT res://agent-runs/followups/FX3/close_heatmap_noise.png 1600x900 err=0 (800,450)=69,70,70 (600,500)=195,156,99 (1000,350)=183,172,106 (400,320)=171,180,115 (1200,600)=172,181,115 (760,800)=168,181,160
+HEATMAP land_value active=land_value visible=true surfaces=1 verts=40000 uvs=40000 cells=10000 builds=2 applies=2 build_us=2744 texture=():<ImageTexture#-9223371787612452171>
+SHOT res://agent-runs/followups/FX3/close_heatmap_land_value.png 1600x900 err=0 (800,450)=69,70,70 (600,500)=180,168,117 (1000,350)=168,182,123 (400,320)=165,182,124 (1200,600)=167,182,124 (760,800)=167,182,161
+HEATMAP traffic active=traffic visible=true surfaces=1 verts=628 uvs=628 cells=10000 builds=3 applies=4 build_us=355 texture=():<ImageTexture#-9223371750903903566>
+SHOT res://agent-runs/followups/FX3/close_heatmap_traffic.png 1600x900 err=0 (800,450)=68,70,70 (600,500)=139,73,59 (1000,350)=103,125,80 (400,320)=97,122,78 (1200,600)=101,125,80 (760,800)=162,178,158
+HEATMAP off_after active= visible=false surfaces=0 verts=0 uvs=0 cells=0 builds=3 applies=4 build_us=355 texture=<null>
+SHOT res://agent-runs/followups/FX3/close_heatmap_off_after.png 1600x900 err=0 (800,450)=68,70,70 (600,500)=139,73,59 (1000,350)=103,125,80 (400,320)=97,122,78 (1200,600)=101,125,80 (760,800)=162,178,158
