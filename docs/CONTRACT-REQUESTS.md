@@ -413,6 +413,16 @@ Rules for the integrator:
 
 ## Resolved
 
+### CR-026 — Wave 3 lanes had no lane root in `Main.LANE_ROOTS`
+
+- **Raised by:** integrator, before Wave 3
+- **Status:** resolved (integrator)
+- **Change:** `scenes/Main.gd` `LANE_ROOTS` gains `res://systems/utilities/UtilityRoot.tscn`,
+  `res://systems/metrics/MetricsRoot.tscn` and `res://systems/mobility/MobilityRoot.tscn`;
+  `tests/test_scene.gd` and skills/01 §10 list them. Each Wave 3 lane ships its root at that path and
+  registers its service from it (`&"utilities"`, `&"metrics"`, `&"mobility"`).
+
+
 ### CR-012 — `TerrainService` has no grading hooks for placed buildings
 - **Requested by:** lane B (P1.4)
 - **Status:** accepted

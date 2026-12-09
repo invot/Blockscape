@@ -19,6 +19,10 @@ const LANE_ROOTS := [
 	"res://systems/building_editor/BuildingRoot.tscn",
 	"res://systems/interaction/InteractionRoot.tscn",
 	"res://systems/sim/AgentRoot.tscn",
+	# Wave 3 lane roots (integrator addition, see docs/CONTRACT-REQUESTS.md CR-026).
+	"res://systems/utilities/UtilityRoot.tscn",
+	"res://systems/metrics/MetricsRoot.tscn",
+	"res://systems/mobility/MobilityRoot.tscn",
 ]
 
 const WORLD_BOUNDARY_HALF := 200.0

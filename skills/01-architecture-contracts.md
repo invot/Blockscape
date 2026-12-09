@@ -392,7 +392,8 @@ Main.tscn
 **Lane roots are optional scenes.** `Main.gd` instantiates a fixed list of them when the file
 exists (`systems/terrain/TerrainRoot.tscn`, `systems/roads/RoadRoot.tscn`, `systems/zoning/ParcelRoot.tscn`,
 `systems/building_editor/BuildingRoot.tscn`, `systems/interaction/InteractionRoot.tscn`,
-`systems/sim/AgentRoot.tscn`). No lane edits `Main.tscn`; adding a root means showing up in a list
+`systems/sim/AgentRoot.tscn`, and from Wave 3 `systems/utilities/UtilityRoot.tscn`,
+`systems/metrics/MetricsRoot.tscn`, `systems/mobility/MobilityRoot.tscn` — CR-026). No lane edits `Main.tscn`; adding a root means showing up in a list
 that is already there.
 
 The world lives in a `SubViewport` for three reasons: the glass shader needs a texture to blur,
