@@ -1,0 +1,17 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lane C/S (scenarios). You may write: systems/scenarios/**, data/scenarios/**, ui/scenario/**, tests/test_scenarios.gd, docs/CONTRACT-REQUESTS.md.
+Background: agent-runs/wave5/P5.1.check.md §6.
+
+1. B1 (high): starting a scenario never clears the undo history, so redo/undo after a start replays old-district commands and charges twice. Call CommandStack.clear() (core/CommandStack.gd has it) when a scenario starts or the district is cleared. Test: commit a command, start a scenario, assert undo and redo are both unavailable and the treasury is unchanged by Ctrl+Z.
+2. B2: with the metrics service missing (or an empty field) a metric sample returns 0.0, so an AT_MOST objective (noise <= 65) completes with no measurement. Missing data must never satisfy an objective: return a "no data" result and hold progress. Test across a day rollover with no metrics service.
+3. B3: campus_housing_renewal.json starts at 24,000,000 cents against a 12,000,000 budget objective, and high_density_business_core.json at 40,000,000 against 20,000,000, so those objectives complete on turn one. Make budget objectives meaningful (a hold for N days, or a threshold above the start, matching the scenario's brief) and add a test that no objective in any shipped scenario is complete at start.
+4. B4: a completed PRESERVE row resets its displayed progress to 0% while staying done. Keep progress at 100% once complete. Test it.
+5. B6: ScenarioDef.validate() promises a half-valid file is refused but only checks each row is a Dictionary. Validate the required fields per layout row, refuse with a message, and fuzz-test a bad row.
+6. B7: dismissing the scenario completion modal restores PLAYING even when another modal sheet is still open on top. Only restore the speed the modal itself paused. Test both orders.
+
+Completion protocol (mandatory): write a short report to agent-runs/wave5/P5.1.fix.report.md listing each item: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave5/P5.1.fix.done containing PASS or FAIL.

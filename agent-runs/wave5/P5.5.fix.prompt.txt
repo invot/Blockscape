@@ -1,0 +1,12 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lane I. You may write: systems/interaction/**, ui/ToolOptionsBar.tscn, ui/CursorToolbar.tscn, tests/test_interaction.gd, docs/CONTRACT-REQUESTS.md.
+Background: agent-runs/wave5/P5.3.check.md §5 B2 and the report's gap 4.
+
+1. The ToolOptionsBar overlaps the flyout drawer (covering its District/Zones tab row) at UI scale 80 %, 100 % and 150 %. Dock it so it never overlaps the flyout or the bottom bar at any of those scales and at 1280x720 and 2560x1440 (e.g. place it above the flyout's top edge or beside it, using the flyout's global rect read through the HUD's scene-unique names or WorldRefs, without importing ui/ scripts into systems/ beyond what the architecture test allows). Test the rects do not intersect at all three scales.
+
+Completion protocol (mandatory): write a short report to agent-runs/wave5/P5.5.fix.report.md listing each item: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave5/P5.5.fix.done containing PASS or FAIL.

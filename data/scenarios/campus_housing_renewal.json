@@ -1,0 +1,46 @@
+{
+  "id": "campus_housing_renewal",
+  "name": "Campus & Housing Renewal",
+  "brief": "Rejuvenate an ageing, disinvested housing district without losing its old hall to the redevelopment.",
+  "stub": false,
+  "seed": 2202,
+  "terrain": {"preset": "flat"},
+  "budget": {"mode": "fixed", "starting_cents": 24000000},
+  "target_agents": {"visible": 400, "statistical": 1600},
+  "constraints": {"no_industrial": true},
+  "starting_layouts": {
+    "roads": [
+      {"id": "seg_campus_1", "profile": "street", "points": [[-170, 0], [170, 0]]},
+      {"id": "seg_campus_2", "profile": "lane", "points": [[0, -120], [0, -10]]}
+    ],
+    "parcels": [
+      {"id": "parcel_heritage", "zone": "civic", "density": 0,
+       "polygon": [[-40, 10], [-10, 10], [-10, 40], [-40, 40]]},
+      {"id": "campus_res_1", "zone": "residential", "density": 1,
+       "polygon": [[-160, -40], [-120, -40], [-120, -10], [-160, -10]]},
+      {"id": "campus_res_2", "zone": "residential", "density": 1,
+       "polygon": [[-110, -40], [-70, -40], [-70, -10], [-110, -10]]},
+      {"id": "campus_res_3", "zone": "residential", "density": 1,
+       "polygon": [[20, -40], [60, -40], [60, -10], [20, -10]]},
+      {"id": "campus_res_4", "zone": "residential", "density": 1,
+       "polygon": [[70, -40], [110, -40], [110, -10], [70, -10]]}
+    ],
+    "buildings": [
+      {"id": "bld_campus_1", "use_tag": "residential", "name": "Renewal Block A",
+       "center": [-140, -25], "size": [14, 10], "storeys": 3},
+      {"id": "bld_campus_2", "use_tag": "residential", "name": "Renewal Block B",
+       "center": [-90, -25], "size": [14, 10], "storeys": 3},
+      {"id": "bld_campus_hall", "use_tag": "civic", "name": "Old Campus Hall",
+       "center": [-25, 25], "size": [16, 12], "storeys": 2}
+    ]
+  },
+  "objectives": [
+    {"id": "renewal_homes", "kind": "count", "use_tag": "residential", "count": 4,
+     "label": "Have 4 residential buildings in the renewal blocks"},
+    {"id": "keep_heritage", "kind": "preserve", "parcel_id": "parcel_heritage",
+     "label": "Keep the Old Campus Hall lot unchanged"},
+    {"id": "renewal_budget", "kind": "budget", "threshold": 12000000,
+     "required_days": 3,
+     "label": "Stay solvent: at least 120,000 in the treasury for 3 days"}
+  ]
+}

@@ -14,6 +14,10 @@ extends Control
 ##   - Every config intent (tool tile, config row, inspector action) opens the one
 ##     ConfigSheet through ModalHost; Settings > Game forwards its four ids on
 ##     EventBus.action_requested and words the result from EventBus.save_completed.
+##
+## P5.4 mounts the two Wave-5 lane surfaces by scene path (CR-042, CR-044): the
+## economy lane's report card and the scenario lane's panel/picker. Neither is
+## imported from `systems/`; each one hides itself while its service is absent.
 
 const BAR_HEIGHT := BottomBar.HEIGHT
 const TOAST_TOP := 24
@@ -27,6 +31,14 @@ const POPOVER_GAP := 8
 ## card, and a missing scene falls back to it.
 const CITIZEN_CARD_SCENE := "res://ui/CitizenCard.tscn"
 const CITIZEN_KIND := &"citizen"
+
+## CR-042: the economy lane's report card. It opens itself on
+## `EventBus.action_requested(&"economy_report")` and on its own insolvency alert, so
+## the HUD only mounts it and keeps it centred wherever it appears.
+const ECONOMY_CARD_SCENE := "res://ui/economy/MonthlyReportCard.tscn"
+## CR-044: the scenario lane's panel, its picker and its completion modal. The scene
+## is full rect with `mouse_filter = IGNORE`, so it never takes a click from the world.
+const SCENARIO_HUD_SCENE := "res://ui/scenario/ScenarioHud.tscn"
 
 @onready var _chip: DistrictStatusChip = %DistrictStatusChip
 @onready var _utility_bar: UtilityBar = %UtilityBar
@@ -46,8 +58,18 @@ var _citizen_card: Control = null
 ## Path to that scene. Overridable so a test (or a trimmed build) can prove the
 ## missing-scene fallback without touching the shipped file.
 var citizen_card_path := CITIZEN_CARD_SCENE
+## Paths to the two Wave-5 surfaces. Overridable so a test (or a trimmed build) can
+## prove the missing-scene fallback without touching the shipped file.
+var economy_card_path := ECONOMY_CARD_SCENE
+var scenario_hud_path := SCENARIO_HUD_SCENE
+var _economy_card: Control = null
+var _scenario_hud: Control = null
 var _overlay_picker: OverlayPicker = null
 var _music: MusicPlayer = null
+## Display + audio preferences (P5.3); applies on load and owns [display]/[audio]
+## of user://settings.cfg. MusicPlayer owns [music] of the same file.
+var _settings: GameSettings = null
+var _audio: AudioHooks = null
 ## The Settings > Game request whose save_completed answer still needs a toast.
 var _pending_game_action := &""
 
@@ -68,6 +90,7 @@ func _ready() -> void:
 	_flyout.setting_changed.connect(_on_flyout_setting)
 	_increment_popover.increment_selected.connect(_on_increment_selected)
 	_modal.action_selected.connect(_on_modal_action)
+	_modal.config_applied.connect(_on_config_applied)
 	EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
 	EventBus.selection_changed.connect(_on_selection_changed)
 	EventBus.road_network_changed.connect(_on_world_changed)
@@ -81,6 +104,10 @@ func _ready() -> void:
 	_build_inspector()
 	_build_overlay_picker()
 	_build_music()
+	_build_settings()
+	_build_audio()
+	_build_scenario_hud()
+	_build_economy_card()
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(GameState.get_mode_name())
 	_sync_overlay_picker()
@@ -164,6 +191,26 @@ func get_overlay_legend() -> OverlayLegendChip:
 
 func get_music_player() -> MusicPlayer:
 	return _music
+
+
+## Display/audio preferences, or null before _ready finishes.
+func get_settings() -> GameSettings:
+	return _settings
+
+
+## The cue + ambience wiring, or null before _ready finishes.
+func get_audio_hooks() -> AudioHooks:
+	return _audio
+
+
+## The mounted economy report card (CR-042), or null when the scene is absent.
+func get_economy_card() -> Control:
+	return _economy_card
+
+
+## The mounted scenario panel (CR-044), or null when the scene is absent.
+func get_scenario_hud() -> Control:
+	return _scenario_hud
 
 
 func get_mode_switcher() -> ModeSwitcherModule:
@@ -399,6 +446,63 @@ func _build_music() -> void:
 		_music.restore()
 
 
+## One owner per setting id. GameSettings takes the display/audio ids and returns
+## false for everything else, so the music slider keeps working unchanged.
+func _build_settings() -> void:
+	_settings = GameSettings.new()
+	_settings.name = "GameSettings"
+	add_child(_settings)
+	_settings.load_settings()
+
+
+func _build_audio() -> void:
+	_audio = AudioHooks.new()
+	_audio.name = "AudioHooks"
+	add_child(_audio)
+
+
+## CR-044. The panel hides itself while ServiceLocator has no `&"scenarios"`
+## service, so a district without the lane renders exactly as it did before.
+func _build_scenario_hud() -> void:
+	var panel := _instantiate_control(scenario_hud_path)
+	if panel == null:
+		return
+	_scenario_hud = panel
+	_scenario_hud.name = "ScenarioHud"
+	add_child(_scenario_hud)
+	# Below the modal shade, so an open sheet always draws on top of the panel.
+	move_child(_scenario_hud, _modal.get_index())
+
+
+## CR-042. The economy lane opens and centres the card itself (the report action and
+## its own insolvency alert), so the HUD mounts it once and wires nothing: one owner.
+func _build_economy_card() -> void:
+	var card := _instantiate_control(economy_card_path)
+	if card == null:
+		return
+	_economy_card = card
+	_economy_card.name = "MonthlyReportCard"
+	add_child(_economy_card)
+	# Below the modal shade, in the same band as the inspector.
+	move_child(_economy_card, _modal.get_index())
+
+
+## A scene-path mount that degrades to null: a trimmed build without the file keeps
+## every other HUD panel instead of failing to start.
+func _instantiate_control(path: String) -> Control:
+	if not ResourceLoader.exists(path):
+		return null
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return null
+	var node := packed.instantiate()
+	var control := node as Control
+	if control == null:
+		node.free()
+		return null
+	return control
+
+
 ## Deferred: a Play button's own pressed signal triggers this, and rebuilding the
 ## rows frees that button.
 func _on_music_changed() -> void:
@@ -426,6 +530,8 @@ func _handle_music_action(action_id: StringName) -> bool:
 	return false
 
 
+## The only card with a live control is the music slider. Display and audio changes
+## arrive from the Graphics/Sound sheets through `config_applied` instead.
 func _on_flyout_setting(id: StringName, value: Variant) -> void:
 	if id == &"music_volume" and _music != null:
 		_music.set_volume(float(value))
@@ -502,17 +608,38 @@ func _on_ui_mode_changed(mode_name: StringName) -> void:
 
 func _on_overview_requested() -> void:
 	_close_popover()
+	var body: Array[String] = [
+		"District: %s" % GameState.district_name,
+		"Population: %d" % GameState.population,
+		"Founded: %d" % GameState.founded_year,
+		"Mode: %s" % FlyoutDrawer.mode_label(GameState.get_mode_name()),
+	]
+	body.append_array(_scenario_overview_lines())
 	_modal.open(
 		&"district_overview",
 		"District overview",
-		[
-			"District: %s" % GameState.district_name,
-			"Population: %d" % GameState.population,
-			"Founded: %d" % GameState.founded_year,
-			"Mode: %s" % FlyoutDrawer.mode_label(GameState.get_mode_name()),
-		],
+		body,
 		[{"id": &"close", "label": "Close", "primary": true}]
 	)
+
+
+## CR-044. The scenario lane's own builder supplies the active name and one row per
+## objective. No service, or a service with no scenario running, is a sandbox
+## district; that is the same word the scenario panel shows.
+func _scenario_overview_lines() -> Array[String]:
+	var lines: Array[String] = []
+	var service := ServiceLocator.get_service(&"scenarios")
+	if service == null or not service.has_method("get_active_def"):
+		lines.append("Scenario: sandbox")
+		return lines
+	var def: Variant = service.call("get_active_def")
+	if def == null:
+		lines.append("Scenario: sandbox")
+		return lines
+	lines = ScenarioHud.build_overview_lines(service)
+	if lines.is_empty():
+		lines.append("Scenario: sandbox")
+	return lines
 
 
 ## Every config intent funnels here and lands in the same sheet (P1.5 item 5).
@@ -610,6 +737,21 @@ func _on_overlay_toggled(_overlay_id: StringName, _enabled: bool) -> void:
 
 func _on_modal_action(_action_id: StringName) -> void:
 	_modal.close()
+
+
+## The Graphics/Sound sheets (P5.3). They are the one ConfigSheet, so a display or
+## audio change never needs a second modal or a card of its own; the flyout row that
+## opened it is rebuilt a frame later so its summary text is current.
+func _on_config_applied(config_id: StringName, values: Dictionary) -> void:
+	if _settings == null:
+		return
+	match config_id:
+		&"display_settings":
+			_settings.apply_display_values(values)
+			_refresh_flyout.call_deferred()
+		&"audio_settings":
+			_settings.apply_audio_values(values)
+			_refresh_flyout.call_deferred()
 
 
 # --- live content -----------------------------------------------------------

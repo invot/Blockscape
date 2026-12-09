@@ -11,9 +11,18 @@ extends Control
 ##
 ## The scene lives in ui/ (lane I owns that file); the script stays in systems/ so no
 ## lane-bound script lands in the HUD lane's folder.
+##
+## The bar docks in the free band above the flyout drawer while the drawer is up, and
+## above the bottom bar while it is closed. Both obstacles are read as global rects
+## from the HUD by node name (P5.5): the drawer is full width and 250 px tall, so the
+## old fixed "bottom bar + 12 px" slot sat inside it and hid the District/Zones tab
+## row at every UI scale.
 
-const BOTTOM_OFFSET := 112.0 ## clear of BottomBar.HEIGHT (100) plus a gap
+const BOTTOM_OFFSET := 112.0 ## fallback floor when the HUD has no BottomBar
 const EDGE := 24.0
+const DOCK_GAP := 10.0
+const FLYOUT_NAME := &"FlyoutDrawer"
+const BOTTOM_BAR_NAME := &"BottomBar"
 const MIN_WIDTH := 360.0
 const ROW_GAP := 14.0
 ## Propagate-tool previews follow the pointer; no signal fires per motion, and one
@@ -36,6 +45,8 @@ var _total_label: Label = null
 var _reason_label: Label = null
 var _poll_accum := 0.0
 var _preview_signature := ""
+var _flyout: Control = null
+var _bottom_bar: Control = null
 
 
 func _ready() -> void:
@@ -43,10 +54,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_layout()
 	_connect_bus()
+	_bind_host()
 	refresh()
-	var host := get_parent_control()
-	if host != null and not host.resized.is_connected(_place):
-		host.resized.connect(_place)
 	_place.call_deferred()
 
 
@@ -54,6 +63,11 @@ func _exit_tree() -> void:
 	var host := get_parent_control()
 	if host != null and host.resized.is_connected(_place):
 		host.resized.disconnect(_place)
+	if _flyout != null and is_instance_valid(_flyout):
+		if _flyout.visibility_changed.is_connected(_place):
+			_flyout.visibility_changed.disconnect(_place)
+	_flyout = null
+	_bottom_bar = null
 	_disconnect_bus()
 
 
@@ -107,7 +121,26 @@ func get_title_text() -> String:
 	return _title.text if _title != null else ""
 
 
+## The docked panel in global coordinates (tests: the overlap audit).
+func get_bar_rect() -> Rect2:
+	return _panel.get_global_rect() if _panel != null else Rect2()
+
+
 # --- layout -----------------------------------------------------------------
+
+## Follow the host's size and the drawer's visibility. Opening the drawer raises the
+## bar; closing it drops the bar back over the bottom-bar slot.
+func _bind_host() -> void:
+	var host := get_parent_control()
+	if host == null:
+		return
+	if not host.resized.is_connected(_place):
+		host.resized.connect(_place)
+	_flyout = _hud_panel(host, FLYOUT_NAME)
+	if _flyout != null and not _flyout.visibility_changed.is_connected(_place):
+		_flyout.visibility_changed.connect(_place)
+	_bottom_bar = _hud_panel(host, BOTTOM_BAR_NAME)
+
 
 func _build_layout() -> void:
 	_panel = PanelContainer.new()
@@ -146,16 +179,40 @@ func _place() -> void:
 	if not is_inside_tree() or _panel == null:
 		return
 	var host := get_parent_control()
-	var host_size := host.size if host != null else get_viewport_rect().size
-	if host_size.x <= 0.0 or host_size.y <= 0.0:
+	var area := host.get_global_rect() if host != null else Rect2(Vector2.ZERO, get_viewport_rect().size)
+	if area.size.x <= 0.0 or area.size.y <= 0.0:
 		return
 	# The root is a bare Control, so its own combined minimum size ignores its child
 	# panel (a Control is not a container). Ask the PanelContainer instead, or the bar
 	# is placed at zero height and its content draws off the bottom of the screen.
 	var wanted := _panel.get_combined_minimum_size()
-	var width := minf(maxf(wanted.x, MIN_WIDTH), maxf(host_size.x - EDGE * 2.0, MIN_WIDTH))
+	var width := minf(maxf(wanted.x, MIN_WIDTH), maxf(area.size.x - EDGE * 2.0, MIN_WIDTH))
 	_panel.size = Vector2(width, wanted.y)
-	_panel.position = Vector2(EDGE, maxf(host_size.y - BOTTOM_OFFSET - wanted.y, EDGE))
+	_panel.global_position = Vector2(area.position.x + EDGE, _dock_top(area, wanted.y))
+
+
+## The bar's top edge. While the drawer is visible its full-width rect is the ceiling,
+## so the bar sits above the tab row instead of on it; when it is closed the bottom bar
+## is the floor. Reading the real rects keeps the dock correct when lane H changes the
+## drawer's height or the HUD relayouts at another UI scale.
+func _dock_top(area: Rect2, height: float) -> float:
+	var limit := area.end.y - BOTTOM_OFFSET
+	if _bottom_bar != null and is_instance_valid(_bottom_bar) and _bottom_bar.is_visible_in_tree():
+		limit = _bottom_bar.get_global_rect().position.y - DOCK_GAP
+	if _flyout != null and is_instance_valid(_flyout) and _flyout.is_visible_in_tree():
+		var flyout_rect := _flyout.get_global_rect()
+		if flyout_rect.size.y > 0.0:
+			limit = minf(limit, flyout_rect.position.y - DOCK_GAP)
+	return maxf(limit - height, area.position.y)
+
+
+## A HUD panel by name. No ui/ script is imported: lane H's scene is addressed by the
+## node names it ships (direct children of HUDRoot), so the dependency stays a
+## rectangle, not an API.
+func _hud_panel(host: Control, node_name: StringName) -> Control:
+	if host == null:
+		return null
+	return host.get_node_or_null(NodePath(String(node_name))) as Control
 
 
 # --- rows -------------------------------------------------------------------

@@ -1,0 +1,13 @@
+{
+  "id": "logistics_industrial_port",
+  "name": "Logistics Hub & Industrial Port",
+  "brief": "Organise heavy freight access, warehousing and production while containing noise, runoff and gridlock. Content is defined; objectives are not tuned yet.",
+  "stub": true,
+  "seed": 4404,
+  "terrain": {"preset": "flat"},
+  "budget": {"mode": "fixed", "starting_cents": 30000000},
+  "target_agents": {"visible": 300, "statistical": 1200},
+  "constraints": {},
+  "starting_layouts": {"roads": [], "parcels": [], "buildings": []},
+  "objectives": []
+}

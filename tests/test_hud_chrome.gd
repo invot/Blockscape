@@ -33,6 +33,36 @@ class CounterCommand:
 		return true
 
 
+class FakeScenarioDef:
+	extends RefCounted
+	var id := &"riverside"
+	var name := "Riverside Renewal"
+	var stub := false
+
+
+class FakeScenarioService:
+	extends RefCounted
+	var active := true
+
+	func get_active_def() -> Object:
+		return FakeScenarioDef.new() if active else null
+
+	func get_objective_count() -> int:
+		return 2
+
+	func get_completed_count() -> int:
+		return 1
+
+	func get_objective_rows() -> Array:
+		return [
+			{"label": "Plant 12 trees", "progress": 0.5, "completed": false},
+			{"label": "Open the park", "progress": 1.0, "completed": true},
+		]
+
+	func is_scenario_complete() -> bool:
+		return false
+
+
 func test_scene_exposes_its_unique_panels() -> void:
 	_reset_core()
 	var hud := _make_hud()
@@ -161,6 +191,9 @@ func test_mode_switching_opens_and_closes_the_drawer() -> void:
 
 func test_chip_opens_and_closes_the_overview_modal() -> void:
 	_reset_core()
+	# The overview adds the scenario lines when a service exists (CR-044); this test
+	# is the no-service case, so no other file's fake may still be registered.
+	ServiceLocator.unregister(&"scenarios")
 	var hud := _make_hud()
 	if hud == null:
 		return
@@ -173,8 +206,9 @@ func test_chip_opens_and_closes_the_overview_modal() -> void:
 	check_eq(modal.get_modal_id(), &"district_overview", "overview id")
 	check_eq(modal.get_title_text(), "District overview", "overview title")
 	check_eq(GameState.play_state, GameState.PlayState.MODAL, "a modal owns play state")
-	check_eq(modal.get_body_lines().size(), 4, "stub body has four rows")
+	check_eq(modal.get_body_lines().size(), 5, "four district rows plus the scenario row")
 	check_true(modal.get_body_lines()[0].contains(GameState.district_name), "body names the district")
+	check_eq(modal.get_body_lines()[4], "Scenario: sandbox", "without a service the body says sandbox")
 	check_true(modal.get_panel().visible, "modal panel is visible")
 	check_true(modal.get_panel().is_blur_active() == false, "modal falls back without a chain")
 
@@ -226,6 +260,39 @@ func test_chip_opens_and_closes_the_overview_modal() -> void:
 	check_eq(_collect_of_type(hud, "ModalHost").size(), 1, "there is exactly one modal host")
 	modal.close()
 	_free_hud()
+
+
+## CR-044: with a scenario service present the overview names the scenario and shows
+## every objective's progress, instead of the sandbox line.
+func test_overview_names_the_scenario_and_its_objectives() -> void:
+	_reset_core()
+	ServiceLocator.unregister(&"scenarios")
+	var service := FakeScenarioService.new()
+	ServiceLocator.register(&"scenarios", service)
+	var hud := _make_hud()
+	if hud == null:
+		ServiceLocator.unregister(&"scenarios", service)
+		return
+	hud.get_chip().activate()
+	var body := hud.get_modal_host().get_body_lines()
+	hud.get_modal_host().close()
+	# A registered service with no scenario running is sandbox, the same word the
+	# scenario panel uses.
+	service.active = false
+	hud.get_chip().activate()
+	var sandbox_body := hud.get_modal_host().get_body_lines()
+	hud.get_modal_host().close()
+	ServiceLocator.unregister(&"scenarios", service)
+	_free_hud()
+	check_eq(sandbox_body.size(), 5, "four district rows plus the sandbox line")
+	check_eq(sandbox_body[4], "Scenario: sandbox", "a service with no scenario says sandbox, not none")
+	check_eq(body.size(), 8, "four district rows plus the scenario, the count and two objectives")
+	if body.size() != 8:
+		return
+	check_eq(body[4], "Scenario: Riverside Renewal", "the active scenario is named")
+	check_eq(body[5], "Objectives: 1 / 2 complete", "the progress count is shown")
+	check_eq(body[6], "  Plant 12 trees - 50%", "an unfinished objective shows its progress")
+	check_eq(body[7], "  Open the park - 100% (done)", "a finished objective is marked")
 
 
 func test_config_row_opens_the_shared_sheet() -> void:

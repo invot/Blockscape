@@ -1,0 +1,13 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lane H. You may write: ui/** EXCEPT ui/settings/**, ui/economy/**, ui/scenario/**, ui/CitizenCard.tscn, ui/ToolOptionsBar.tscn, ui/CursorToolbar.tscn; plus tests/test_hud_binding.gd, tests/test_hud_chrome.gd, tests/test_inspector.gd, docs/CONTRACT-REQUESTS.md.
+
+1. Lane discipline repair: lane A/I (P5.3) edited ui/HUDRoot.gd (+49 lines) and ui/flyout/flyout_content.gd (+32/-12) without a CR (see agent-runs/wave5/P5.3.check.md §3 and git diff). Review those edits as their owner: keep what is correct, clean up anything that bypasses your own patterns, and file a resolved CR recording that lane H now owns those hooks. Do not break test_perf.gd's use of them.
+2. CR-042: mount ui/economy/MonthlyReportCard.tscn in the HUD (ResourceLoader.exists guard, duck-typed calls, no systems/ import) so the economy_report action and the economy lane's own auto-open on insolvency both work. Add a Data/Settings entry point that emits EventBus.action_requested(&"economy_report") if none exists. Test it. Mark CR-042 resolved.
+3. CR-044 (read it): mount the scenario panel / picker from ui/scenario/ and add the active scenario and objective progress lines to the District Overview modal. Test: with a scenario service present the overview shows the scenario name and objectives; with none it shows the sandbox text. Mark CR-044 resolved.
+
+Completion protocol (mandatory): write a short report to agent-runs/wave5/P5.4.fix.report.md listing each item: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave5/P5.4.fix.done containing PASS or FAIL.

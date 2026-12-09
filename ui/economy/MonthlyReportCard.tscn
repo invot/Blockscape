@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/economy/MonthlyReportCard.gd" id="1_card"]
+
+[node name="MonthlyReportCard" type="PanelContainer"]
+custom_minimum_size = Vector2(340, 0)
+offset_right = 380.0
+offset_bottom = 420.0
+visible = false
+script = ExtResource("1_card")

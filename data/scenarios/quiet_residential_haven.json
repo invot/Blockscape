@@ -1,0 +1,40 @@
+{
+  "id": "quiet_residential_haven",
+  "name": "Quiet Residential Haven",
+  "brief": "Cultivate a tranquil, low-density neighbourhood: high-performing services, minimal traffic noise and generous park space.",
+  "stub": false,
+  "seed": 1801,
+  "terrain": {"preset": "rolling"},
+  "budget": {"mode": "fixed", "starting_cents": 18000000},
+  "target_agents": {"visible": 200, "statistical": 800},
+  "constraints": {"no_industrial": true, "max_road_segments": 24},
+  "starting_layouts": {
+    "roads": [
+      {"id": "seg_haven_1", "profile": "street", "points": [[-160, 30], [160, 30]]}
+    ],
+    "parcels": [
+      {"id": "parcel_haven_1", "zone": "residential", "density": 0,
+       "polygon": [[-150, 40], [-110, 40], [-110, 80], [-150, 80]]},
+      {"id": "parcel_haven_2", "zone": "residential", "density": 0,
+       "polygon": [[-100, 40], [-60, 40], [-60, 80], [-100, 80]]},
+      {"id": "parcel_haven_3", "zone": "residential", "density": 1,
+       "polygon": [[-50, 40], [10, 40], [10, 80], [-50, 80]]},
+      {"id": "parcel_haven_4", "zone": "civic", "density": 0,
+       "polygon": [[20, 40], [70, 40], [70, 75], [20, 75]]}
+    ],
+    "buildings": [
+      {"id": "bld_haven_1", "use_tag": "residential", "name": "Haven Terrace A",
+       "center": [-130, 60], "size": [14, 10], "storeys": 2},
+      {"id": "bld_haven_2", "use_tag": "residential", "name": "Haven Terrace B",
+       "center": [-80, 60], "size": [16, 10], "storeys": 2}
+    ]
+  },
+  "objectives": [
+    {"id": "haven_parks", "kind": "count", "zone": "park", "count": 2,
+     "min_area_m2": 900,
+     "label": "Create 2 park lots of at least 900 m2"},
+    {"id": "haven_calm", "kind": "metric", "metric": "noise", "comparison": "min",
+     "threshold": 65.0, "required_days": 1, "unit": "dB(A)",
+     "label": "Keep the district at or below 65 dB(A) for 1 day"}
+  ]
+}

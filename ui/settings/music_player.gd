@@ -25,6 +25,9 @@ static var current: MusicPlayer = null
 var settings_path := SETTINGS_PATH
 ## Tests set this false so state changes never decode an mp3.
 var load_streams := true
+## Restore is a read: a HUD mount must not rewrite the player's preferences before a
+## test can redirect the path (P5.3 check B4, windowed). User actions still save.
+var _restoring := false
 
 var _mode := Mode.OFF
 var _energy: StringName = DEFAULT_ENERGY
@@ -139,6 +142,8 @@ func set_volume(value: float) -> void:
 # --- persistence ------------------------------------------------------------
 
 func save_settings() -> void:
+	if _restoring:
+		return
 	var config := ConfigFile.new()
 	config.load(settings_path) # keep other sections; a missing file is fine
 	config.set_value(SECTION, "mode", ["off", "set", "track"][_mode])
@@ -151,7 +156,10 @@ func save_settings() -> void:
 
 
 ## Restore the last choice and start it. A first run starts the default set.
+## Reading preferences must not write them: `play_set`/`play_track` save, and on a
+## windowed HUD mount this runs before a test can point the player at a temp file.
 func restore() -> void:
+	_restoring = true
 	var config := ConfigFile.new()
 	var mode := "set"
 	var energy := String(DEFAULT_ENERGY)
@@ -176,6 +184,7 @@ func restore() -> void:
 		_:
 			if not play_set(StringName(energy)):
 				play_set(DEFAULT_ENERGY)
+	_restoring = false
 
 
 # --- internals --------------------------------------------------------------

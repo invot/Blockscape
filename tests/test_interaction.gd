@@ -1260,3 +1260,110 @@ func test_options_bar_pushes_a_changed_control_back_to_the_tool() -> void:
 	ToolService.deactivate()
 	bar.free()
 	tool.free()
+
+
+## P5.5: the bar used to sit 12 px above the bottom bar, inside the flyout's 250 px
+## drawer, so it covered the District/Zones tab row at every UI scale. It now reads the
+## drawer's real rect from the HUD and docks in the free band above it. The cases are
+## the two acceptance windows at 80/100/150 %, at the factor GameSettings will apply
+## (150 % needs 1920 px of width, so a 1280 px window is clamped to 100 % by design).
+func test_the_options_bar_docks_clear_of_the_flyout_and_the_bottom_bar() -> void:
+	var root := get_tree_root()
+	var packed_hud := load("res://ui/HUDRoot.tscn") as PackedScene
+	check_true(packed_hud != null, "HUDRoot.tscn loads")
+	var packed_bar := load("res://ui/ToolOptionsBar.tscn") as PackedScene
+	check_true(packed_bar != null, "ToolOptionsBar.tscn loads")
+	if packed_hud == null or packed_bar == null:
+		return
+	# Arm the tool before the HUD exists and disarm it after the HUD is freed: the HUD's
+	# audio hooks play a cue on tool_activated/deactivated, and a playback freed with the
+	# tree is noise in a filtered run.
+	var tool := BarTool.new()
+	root.add_child(tool)
+	check_true(ToolService.activate_tool(tool), "the fake tool activates")
+	var hud := packed_hud.instantiate() as Control
+	root.add_child(hud)
+	var bar := packed_bar.instantiate() as ToolOptionsBar
+	hud.add_child(bar)
+	bar.refresh()
+	var flyout := hud.get_node_or_null(^"FlyoutDrawer") as Control
+	var bottom := hud.get_node_or_null(^"BottomBar") as Control
+	check_true(flyout != null, "the HUD names its drawer FlyoutDrawer")
+	check_true(bottom != null, "the HUD names its bar BottomBar")
+	if flyout == null or bottom == null:
+		bar.free()
+		hud.free()
+		ToolService.deactivate()
+		tool.free()
+		root.content_scale_factor = 1.0
+		return
+
+	# The HUD is anchored full rect with grow BOTH, so pinning it to its top-left keeps
+	# the test's logical viewport from shifting the whole HUD on a size change.
+	hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	hud.grow_horizontal = Control.GROW_DIRECTION_END
+	hud.grow_vertical = Control.GROW_DIRECTION_END
+	hud.size = Vector2(1280, 720)
+	hud.position = Vector2.ZERO
+	hud.layout_for_size(Vector2(1280, 720))
+
+	# Lifecycle first: the dock must follow the drawer's own open/close signals, never a
+	# test-only layout call. Removing the visibility_changed connection in _bind_host()
+	# fails the open assertions (the bar would stay in the bottom slot, under the drawer).
+	flyout.call(&"open_with", &"data")
+	flyout.call(&"advance_transition", 0.08)
+	check_false(bar.get_bar_rect().intersects(flyout.get_global_rect()), "mid-open: the bar clears the drawer")
+	flyout.call(&"advance_transition", 0.2)
+	check_false(bar.get_bar_rect().intersects(flyout.get_global_rect()), "open: the bar clears the drawer")
+	check_false(bar.get_bar_rect().intersects(bottom.get_global_rect()), "open: the bar clears the bottom bar")
+
+	flyout.call(&"close")
+	flyout.call(&"advance_transition", 0.08)
+	check_false(bar.get_bar_rect().intersects(flyout.get_global_rect()), "mid-close: the bar stays above the drawer")
+	flyout.call(&"advance_transition", 0.2)
+	check_false(flyout.visible, "the drawer hides when the close finishes")
+	check_false(bar.get_bar_rect().intersects(bottom.get_global_rect()), "closed: the bar clears the bottom bar")
+	check_lt(bar.get_bar_rect().end.y, bottom.get_global_rect().position.y + 1.0, "closed: the bar sits above it")
+
+	# The acceptance sizes. GameSettings clamps a scale to the window (MIN_LOGICAL_WIDTH):
+	# 150 % needs 1680 px of width, so a 1280 px window shows 114 %. Measure the factor
+	# the engine applies — the raw 853 x 480 layout is a size no player can reach.
+	var clamped := GameSettings.factor_for(150, 1280.0)
+	check_lt(clamped, 1.5, "150 %% is clamped on a 1280 px window (%.3f)" % clamped)
+	check_almost(
+		clamped * GameSettings.MIN_LOGICAL_WIDTH, 1280.0, 0.01,
+		"the clamp keeps the HUD at its minimum logical width"
+	)
+	check_eq(GameSettings.factor_for(150, 2560.0), 1.5, "a 2560 px window can show 150 %")
+	for window: Vector2 in [Vector2(1280, 720), Vector2(2560, 1440)]:
+		for percent: int in [80, 100, 150]:
+			var factor := GameSettings.factor_for(percent, window.x)
+			var logical := window / factor
+			hud.size = logical
+			hud.position = Vector2.ZERO
+			hud.layout_for_size(logical)
+			flyout.call(&"open_with", &"data")
+			flyout.call(&"finish_transition")
+			var label := "%d %% of %dx%d (%.0f x %.0f logical)" % [
+				percent, int(window.x), int(window.y), logical.x, logical.y
+			]
+			var bar_rect := bar.get_bar_rect()
+			var flyout_rect := flyout.get_global_rect()
+			var bottom_rect := bottom.get_global_rect()
+			check_false(bar_rect.intersects(flyout_rect), "%s: the bar clears the flyout" % label)
+			check_false(bar_rect.intersects(bottom_rect), "%s: the bar clears the bottom bar" % label)
+			check_true(bar_rect.position.y >= 0.0, "%s: the bar stays on screen" % label)
+			check_true(bar_rect.end.y <= logical.y + 0.5, "%s: the bar stays inside the HUD" % label)
+			check_lt(
+				bar_rect.size.y,
+				flyout_rect.position.y + 1.0,
+				"%s: the bar fits above the drawer (bar %.0f px, drawer top %.0f px)" % [
+					label, bar_rect.size.y, flyout_rect.position.y
+				]
+			)
+
+	bar.free()
+	hud.free()
+	ToolService.deactivate()
+	tool.free()
+	root.content_scale_factor = 1.0

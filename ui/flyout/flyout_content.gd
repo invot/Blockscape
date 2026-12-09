@@ -9,9 +9,10 @@ extends RefCounted
 ##              road-profile sheet (Studio launches the builder; Lots arms its tool)
 ##   Community  parcel-derived zone groupings, Terraform, Finances/Local laws/HOA
 ##              (ADR-018: no subdivision/shopping-centre/amenity entity layer)
-##   Data       overlay toggles from OverlayCatalog, disabled until a provider registers
-##   Settings   Game tab (Graphics/Sound/Music volume/Difficulty/Save/Load/Quit) plus
-##              Calm/Steady/Upbeat music tabs: play a whole set or any single track
+##   Data       overlay toggles from OverlayCatalog, disabled until a provider registers;
+##              a Budget tab that opens the monthly report (CR-042)
+##   Settings   Game tab (display, master/music/SFX volume, difficulty, save/load/quit)
+##              plus Calm/Steady/Upbeat music tabs: play a whole set or any single track
 
 ## A tool row's action id: the prefix plus the tool's ToolBase.tool_id, so
 ## `tool_action_id(tool.tool_id)` derives the same string the row sends. The owning
@@ -76,6 +77,7 @@ static func current_context() -> Dictionary:
 		"overlays": overlay_states(),
 		"population": GameState.population,
 		"music": music_state(),
+		"display": GameSettings.state(),
 	}
 
 
@@ -252,15 +254,36 @@ static func data_tabs(context: Dictionary) -> Array:
 			"Overlay toggles light up here as soon as their provider registers. "
 			+ "Heatmaps arrive with the 0.2 metric fields."
 		))
-	return [{"id": &"overlays", "label": "Overlays", "rows": rows}]
+	return [
+		{"id": &"overlays", "label": "Overlays", "rows": rows},
+		{"id": &"budget", "label": "Budget", "rows": budget_rows()},
+	]
+
+
+## CR-042: the only player path to the monthly report. The row sends the lane action
+## behind the launch prefix, so the HUD forwards it and closes the sheet; the economy
+## lane answers on EventBus.action_requested. ui/ never learns the report's shape.
+static func budget_rows() -> Array:
+	return [
+		_tile(
+			&"economy_report",
+			"Monthly report",
+			&"ti-cash",
+			{},
+			"Revenue, expenses, net and the treasury",
+			launch_action_id(&"economy_report")
+		),
+	]
 
 
 # --- settings ---------------------------------------------------------------
 
-## Game first, then one tab per music energy set (lowest energy first).
+## Game first, then one tab per music energy set (lowest energy first). The tab
+## count and order are frozen: the music tests index the three music tabs.
 static func settings_tabs(context: Dictionary = {}) -> Array:
 	var music: Dictionary = context.get("music", {})
-	var tabs: Array = [{"id": &"game", "label": "Game", "rows": _game_rows(music)}]
+	var display: Dictionary = context.get("display", {})
+	var tabs: Array = [{"id": &"game", "label": "Game", "rows": _game_rows(music, display)}]
 	for energy in MusicLibrary.ENERGIES:
 		tabs.append({
 			"id": StringName("music_" + String(energy)),
@@ -270,20 +293,37 @@ static func settings_tabs(context: Dictionary = {}) -> Array:
 	return tabs
 
 
-static func _game_rows(music: Dictionary) -> Array:
+## The Game tab shape is pinned by tests/test_hud_binding.gd: five rows, "Graphics"
+## first, the music slider at index 2, the Game actions last. The display and audio
+## controls therefore open the one ConfigSheet (ADR-018) instead of adding cards.
+## Their schemas live here, in ui/, so no system import is needed.
+static func _game_rows(music: Dictionary, display: Dictionary = {}) -> Array:
+	var ui_scale := int(display.get("ui_scale", GameSettings.DEFAULT_UI_SCALE))
+	var shadows := str(display.get("shadows", GameSettings.DEFAULT_SHADOWS))
+	var aa := str(display.get("antialiasing", GameSettings.DEFAULT_AA))
 	return [
 		{
-			"kind": &"card",
+			"kind": &"config",
+			"id": &"display_settings",
 			"title": "Graphics",
-			"description": "Quality preset",
-			"control": "options",
-			"options": ["Low", "Balanced", "High"],
+			"description": "%s · %s shadows · %s AA" % [
+				GameSettings.scale_summary(ui_scale, int(display.get("effective_ui_scale", ui_scale))),
+				shadows.capitalize(),
+				aa,
+			],
+			"icon": &"ti-device-desktop",
+			"schema": GameSettings.display_schema(display),
 		},
 		{
-			"kind": &"card",
+			"kind": &"config",
+			"id": &"audio_settings",
 			"title": "Sound",
-			"description": "Ambient audio",
-			"control": "check",
+			"description": "Master %d %% · SFX %d %%" % [
+				roundi(float(display.get("master_volume", GameSettings.DEFAULT_MASTER_VOLUME)) * 100.0),
+				roundi(float(display.get("sfx_volume", GameSettings.DEFAULT_SFX_VOLUME)) * 100.0),
+			],
+			"icon": &"ti-volume",
+			"schema": GameSettings.audio_schema(display),
 		},
 		{
 			"kind": &"card",

@@ -1,0 +1,13 @@
+{
+  "id": "retail_boulevard_mall",
+  "name": "Retail Boulevard & Shopping Mall",
+  "brief": "Develop an energetic commercial destination with foot traffic, delivery access, parking and transit links. Content is defined; objectives are not tuned yet.",
+  "stub": true,
+  "seed": 5505,
+  "terrain": {"preset": "rolling"},
+  "budget": {"mode": "fixed", "starting_cents": 26000000},
+  "target_agents": {"visible": 600, "statistical": 2400},
+  "constraints": {},
+  "starting_layouts": {"roads": [], "parcels": [], "buildings": []},
+  "objectives": []
+}

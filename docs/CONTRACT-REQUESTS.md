@@ -455,6 +455,13 @@ Rules for the integrator:
   plus a way to reset one producer's contribution on its own (`set_hourly_cashflow_source(id:
   StringName, cents: int)`), so each system owns a named term and the published figure is their sum.
   No frozen name changes; `set_hourly_cashflow()` stays as the whole-value override for a load.
+- **Also (P5.2 fix, same autoload):** freeze the municipal accrual entry point
+  `func apply_budget_delta(delta_cents: int, reason: String = "") -> void`. The delta is signed:
+  a negative value may take the balance below zero, because a deficit is a modelled soft-fail
+  state, not a refusal. **One transaction per call:** every call posts exactly one
+  `EventBus.transaction_posted` and emits one `EventBus.funds_changed` (with a zero applied delta
+  while `is_infinite_funds`), so the monthly report can rely on one treasury movement per accrued
+  hour. It is implemented additively in P5.2; no existing call site moves.
 - **Fallback used meanwhile:** `UtilityService._publish_hourly_cashflow()` writes the whole figure
   as minus the active tie-in tariffs on every `hour_changed`, and recomputes it, so a bought or cut
   tie-in corrects the number at the next hour. With one producer the value is right; a second
@@ -462,6 +469,16 @@ Rules for the integrator:
 - **Blocks:** nothing in 0.1; correctness of the figure once a second lane produces hourly cash flow.
 - **Blast radius:** lane C only (one additive method); lane U's publish site changes from
   `set_hourly_cashflow` to the additive call after the CR is resolved.
+- **Update (lane C, P5.2, 2026-12-09):** the additive half shipped in `core/EconomyManager.gd`:
+  `add_hourly_cashflow(delta)`, `set_hourly_cashflow_source(id, cents)`,
+  `get_hourly_cashflow_source(s)` and `clear_hourly_cashflow_sources()`. The published
+  `hourly_cashflow_cents` is now the sum of the named sources plus one unattributed term that
+  `set_hourly_cashflow()`/`add_hourly_cashflow()` write into; `set_hourly_cashflow()` keeps its exact
+  old behaviour when no source exists. Two additive save keys (`cashflow_unattributed_cents`,
+  `cashflow_sources`) keep a v1 section loading as one unattributed term. `EconomyService` publishes
+  `&"economy"` every hour, so it and lane U's whole-value write now add up instead of clobbering each
+  other, and lane U needs no edit. The integrator can mark this accepted and add the signatures to
+  contract §2 at the version bump.
 
 ### CR-032 — Two owners register the `&"traffic"` overlay id
 - **Requested by:** lane V (P3.3 fix, B4)
@@ -488,6 +505,126 @@ Rules for the integrator:
   metric field plus `get_field(&"traffic")` stay as this request proposed. Only lane V registers the
   id now, so `MobilityRoot._claim_overlay_id()` is redundant but harmless. `tests/test_mobility.gd:501`
   still cites the pre-renumber `CR-031`; see that entry under Resolved.
+
+### CR-041 — `EconomyService` needs the `&"economy"` key and a frozen report shape
+- **Requested by:** lane C (P5.2)
+- **Status:** open
+- **Why:** P5.2 registers the municipal budget service as ServiceLocator `&"economy"`, which §9's
+  reserved table does not name, and publishes the report object the HUD renders. Neither the key nor
+  the object's keys are frozen, so a later lane would write against them by guesswork. The budget's
+  save section is a different id (`&"budget"`) on purpose: `&"economy"` is the core treasury's
+  section id in `SaveService.CORE_PROVIDER_PATHS`, and a lane provider under it would replace it.
+- **Proposed signature:** ServiceLocator key `&"economy"` (`EconomyService`) with
+  `report_ready(report)`, `insolvency_started(report)`, `get_last_report() -> Dictionary`,
+  `get_current_report() -> Dictionary`, `is_insolvent() -> bool`, `get_deficit_days() -> int`,
+  `get_service_level() -> float`, `take_loan(index: int) -> bool`, `get_loan_options() -> Array`.
+  Report keys: `title`, `month`, `year`, `label`, `revenue_lines`, `expense_lines`,
+  `revenue_cents`, `expense_cents`, `net_cents`, `opening_balance_cents`, `closing_balance_cents`,
+  `deficit_days`, `insolvent`, `partial`, `hours`, `service_level`; one line is
+  `{"id": StringName, "label": String, "cents": int}`.
+- **Fallback used meanwhile:** shipped exactly as above; `ui/economy/MonthlyReportCard.gd` reads it
+  duck-typed through ServiceLocator, and `tests/test_economy_balance.gd` pins the shape.
+- **Blocks:** nothing.
+- **Blast radius:** none (new names; no existing call site moves).
+
+### CR-042 — Nothing under `ui/` mounts `ui/economy/MonthlyReportCard.tscn`
+- **Requested by:** lane C (P5.2)
+- **Status:** resolved (lane H, P5.4)
+- **Why:** P5.2 owns `ui/economy/**` and may not edit any other `ui/` file. `HUDRoot` builds its
+  optional panels itself (`InspectorCard`, `OverlayPicker`), so the report card is never added to the
+  tree in the shipped game: it renders correctly and answers `EventBus.action_requested(&"economy_report")`,
+  but only a harness can mount it. That leaves the monthly report and the insolvency loan offer
+  unreachable for a player.
+- **Proposed change (P5.2 fix):** lane H **mounts the card only** in `HUDRoot._ready()`, below the
+  modal shade (`MonthlyReportCard.new()`, or the `.tscn` if the HUD prefers a scene). No
+  `layout_centred()` call or loan wiring is required (the shipped HUD also re-centres on the
+  visibility signal; either is harmless): the card re-centres on the HUD's rect on every open
+  and after a loan refresh, connects to
+  `EconomyService.insolvency_started` and opens itself with the loan offers when the soft fail
+  starts, and still answers `EventBus.action_requested(&"economy_report")` for the manual report.
+  The Community > Finances card can emit that id instead of only opening the stub sheet. No frozen
+  signature changes.
+- **Fallback used meanwhile:** `tests/test_economy_balance.gd` and the P5.2 windowed harness mount
+  the scene directly, which now proves the auto-open as well; the budget loop, the report and the
+  loan path are complete and headless-verified.
+- **Blocks:** the playable path to the monthly report and to the 30-day soft-fail loan offer.
+- **Blast radius:** lane H, one file.
+- **Resolution:** lane H mounts `res://ui/economy/MonthlyReportCard.tscn` in
+  `HUDRoot._build_economy_card()`, behind a `ResourceLoader.exists()` guard and below the modal
+  shade. That is the whole hook, as this request asks: the card opens and centres itself on the
+  HUD's rect, so both the manual `economy_report` action and the economy lane's insolvency
+  auto-open land on screen with no HUD call. The player path is Data > Budget > Monthly report
+  (`FlyoutContent.budget_rows()`), which sends `launch:economy_report`; the HUD strips the prefix
+  and emits `EventBus.action_requested(&"economy_report")`. Pinned by
+  `tests/test_hud_binding.gd::test_economy_report_is_reachable_from_the_data_sheet` and
+  `::test_wave_five_lane_surfaces_mount_and_missing_scenes_fall_back`.
+
+### CR-047 — Lane H accepts ownership of the P5.3 HUD hooks
+- **Requested by:** lane H (P5.4 fix), reviewing lane C/A (P5.3)
+- **Status:** resolved (lane H, P5.4)
+- **Why:** P5.3 needed the HUD to own `GameSettings`/`AudioHooks` and to turn the two placeholder
+  Settings cards into `config` rows, but its write list was `ui/settings/` only. It edited
+  `ui/HUDRoot.gd` (+49) and `ui/flyout/flyout_content.gd` (+32/−12) directly and filed no request
+  (`agent-runs/wave5/P5.3.check.md` §3). The hooks themselves are correct and stay: a node built
+  in `_ready()` with a `get_*()` accessor is this root's existing pattern (the inspector, the
+  overlay picker and the music player do the same), and the drawer still renders data, never a
+  domain.
+- **Proposed change:** no signature change. Lane H now owns `HUDRoot._build_settings()`,
+  `_build_audio()`, `get_settings()`, `get_audio_hooks()` and `_on_config_applied()`, plus the
+  `display` key of `FlyoutContent.current_context()` and the `config` rows in `_game_rows()`.
+- **Fallback used meanwhile:** none needed; the code is in place.
+- **Blocks:** nothing.
+- **Blast radius:** `ui/HUDRoot.gd` and `ui/flyout/flyout_content.gd` only; `tests/test_perf.gd`
+  keeps exercising the hooks through the public accessors.
+
+### CR-043 — Nothing consumes `EconomyService.get_service_level()`
+- **Requested by:** lane C (P5.2 fix)
+- **Status:** open
+- **Why:** the soft fail publishes 1.0 normally and 0.6 while insolvent (requested in CR-041), but no
+  system multiplies its output by it. The card used to tell the player "services degrade", which
+  was false: the district runs exactly as before. The P5.2 fix removed that claim from the card and
+  from the insolvency toast; the number stays published for the consumer this request assigns.
+- **Proposed change:** while insolvent, `UtilityService` capacity/output, `MetricsService` field
+  samples and `SimService` throughput multiply by
+  `ServiceLocator.get_service(&"economy").get_service_level()` (read duck-typed, `1.0` with no
+  economy service). No frozen signature changes.
+- **Fallback used meanwhile:** nothing consumes the number and no surface claims that it does;
+  `get_service_level()` and the report's `service_level` key stay for the consumer.
+- **Blocks:** the behaviour half of deliverable 3 (the soft fail is currently a message plus a loan
+  offer, not a change in service output).
+- **Blast radius:** lanes U, M and S1 read one number each; the economy lane needs no edit.
+
+### CR-048 — `UtilityService.get_nodes()` is not in contract §5c
+- **Requested by:** lane C (P5.2 fix)
+- **Status:** open
+- **Why:** `EconomyService._utility_node_count()` prices utility upkeep (5 cents per node per hour)
+  from `UtilityService.get_nodes(service_id)`, which §5c does not name (`is_served`, `get_load`,
+  `get_capacity`, `get_outages`, `get_parcel_status` only). The duck-typed guard is right for a
+  missing service, but a rename in lane U would silently return 0 and delete §20,880 a month from
+  the report while every test stayed green. P5.2 adds a fixture test with a non-empty node set, so
+  the economy side of that path is now pinned; this entry pins the producer side.
+- **Proposed signature:** `func get_nodes(service_id: StringName) -> Array[UtilityNode]` — insertion
+  order, `[]` for an unknown service. It is already implemented in lane U; this freezes the name.
+- **Fallback used meanwhile:** duck-typed `has_method("get_nodes")` + `call`; `0` nodes and no upkeep
+  when the method is absent.
+- **Blocks:** nothing.
+- **Blast radius:** docs only; no call site moves.
+
+### CR-049 — Freeze the reason of the hourly import-bill transaction
+- **Requested by:** lane C (P5.2 fix)
+- **Status:** open
+- **Why:** the municipal report now books an import tariff only when the utility lane's own hourly
+  transaction is observed — a refused bill is cut, not paid, so it is neither charged again nor
+  reported, and report net equals the treasury movement. The economy identifies that transaction by
+  `UtilityService.IMPORT_REASON` ("Utility imports"), read from the service's script constants
+  without importing the lane. A rename in lane U would silently stop the tariff line.
+- **Proposed signature:** `IMPORT_REASON` as a public constant on `UtilityService`, frozen next to
+  the `&"utilities"` entry in §5c with the value `"Utility imports"`; the hourly bill stays one
+  `EconomyManager.deduct()` per in-game hour, as P3.1 item 5 specifies.
+- **Fallback used meanwhile:** `EconomyService._tariff_reason()` reads the constant off the
+  registered service; the literal `"Utility imports"` is the last resort.
+- **Blocks:** nothing.
+- **Blast radius:** docs only; lane U already ships the constant.
 
 ## Resolved
 
@@ -747,3 +884,64 @@ Rules for the integrator:
   generic `InspectorCard`, which still renders the declared ids.
 - **Blocks:** nothing; both missing ids have no handler today.
 - **Blast radius:** lane S3 only (`systems/sim/sentiment/CitizenCard.gd` and the card's scene).
+
+### CR-044 — The HUD does not mount the scenario panel or add scenario lines to the overview
+- **Requested by:** lane C/S (P5.1)
+- **Status:** resolved (lane H, P5.4)
+- **Why:** the district chip and the District Overview modal are lane H chrome (`ui/HUDRoot.gd`),
+  and P5.1 may write only `ui/scenario/**`. The scenario panel, the picker and the completion modal
+  therefore exist, load and are covered by `tests/test_scenarios.gd`, but the shipped HUD never shows
+  them. The prompt explicitly allows one CR for this chrome hook.
+- **Proposed change:** in `HUDRoot._ready()`, after `_build_music()`, instantiate
+  `res://ui/scenario/ScenarioHud.tscn` when `ResourceLoader.exists()` is true and add it to the root
+  (the scene is full-rect with `mouse_filter = IGNORE`, so it does not take input from the world);
+  in `_on_overview_requested()`, append
+  `ScenarioHud.build_overview_lines(ServiceLocator.get_service(&"scenarios"))` to the body array
+  before `_modal.open()`. Two statements, no new state.
+- **Fallback used meanwhile:** the service emits progress on the frozen `EventBus.objective_updated`,
+  toasts each completion, loads a scenario from `--scenario=<id>` without a picker, and the scene is
+  driven directly by the tests. The objective meter is therefore not visible in the shipped HUD yet.
+- **Blocks:** the windowed "watch the objective tick over" proof only; no gameplay data or save.
+- **Blast radius:** lane H, two small edits in `ui/HUDRoot.gd`; no other call site.
+- **Resolution:** `HUDRoot._build_scenario_hud()` mounts `res://ui/scenario/ScenarioHud.tscn`
+  behind the `ResourceLoader.exists()` guard, below the modal shade; the scene is full rect with
+  `mouse_filter = IGNORE` and hides its panel while `&"scenarios"` is absent.
+  `_on_overview_requested()` appends `ScenarioHud.build_overview_lines(ServiceLocator.get_service(&"scenarios"))`
+  to its four district rows, and answers `Scenario: sandbox` when no service registers. Pinned by
+  `tests/test_hud_chrome.gd::test_overview_names_the_scenario_and_its_objectives` (service present),
+  `::test_chip_opens_and_closes_the_overview_modal` (sandbox) and
+  `tests/test_hud_binding.gd::test_wave_five_lane_surfaces_mount_and_missing_scenes_fall_back`
+  (the mount, the picker and the missing-scene guard).
+
+### CR-045 — `TerrainService` has no heightmap write, so a scenario preset writes the canvas
+- **Requested by:** lane C/S (P5.1)
+- **Status:** open
+- **Why:** `ScenarioDef.terrain_preset` must generate a reproducible district start (P5.1 item 5),
+  but the frozen facade exposes height reads only. The service reaches the registered
+  `TerrainCanvas` through the public `TerrainService.get_canvas()` and calls its documented
+  `set_height_region()`, which is the same seam `TerrainService.apply_grading()` already uses. That
+  works, but it is a facade bypass and the next lane that needs a preset would copy it.
+- **Proposed signature:** `func apply_heightmap(values: PackedFloat32Array, resolution: int) -> bool`
+  on `TerrainService`: validates the array size against the canvas resolution, writes one full-map
+  region, and returns false when there is no canvas. Additive; no other frozen signature changes.
+- **Fallback used meanwhile:** `apply_terrain_preset()` returns false with no canvas and writes the
+  full region through `set_height_region()` when one is registered; a headless test pins the
+  generator's determinism and the degraded path.
+- **Blocks:** nothing; the preset already applies in a windowed build.
+- **Blast radius:** lane T only (`systems/terrain/TerrainService.gd`); no call site changes.
+
+### CR-046 — `ServiceLocator` needs a `&"scenarios"` key for the scenario service
+- **Requested by:** lane C/S (P5.1)
+- **Status:** open
+- **Why:** the HUD panel and any chrome hook must read the active scenario and its objective rows
+  without importing a systems script, and `ServiceLocator` keys are reserved in contract §9.
+  `&"scenarios"` is not in that table today.
+- **Proposed signature:** add `&"scenarios"` -> `ScenarioService` (`systems/scenarios/ScenarioService.gd`,
+  introduced Wave 5) to the §9 table. The read surface the UI may use is `get_active_def()`,
+  `get_objective_rows()`, `get_objective_count()`, `get_completed_count()`, `is_scenario_complete()`,
+  `get_catalog()`, `start_scenario()`, `start_sandbox()` and `get_summary_lines()`.
+- **Fallback used meanwhile:** the service registers the key itself in `_ready()` and unregisters it
+  in `_exit_tree()`; every UI read is duck-typed and tolerates null, and `tests/test_scenarios.gd`
+  registers a fake under the same key.
+- **Blocks:** nothing.
+- **Blast radius:** contract §9 only; no existing key changes.

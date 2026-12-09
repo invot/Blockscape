@@ -1,0 +1,41 @@
+{
+  "id": "high_density_business_core",
+  "name": "High-Density Business Core",
+  "brief": "Maximise commercial floorspace and land value in the centre while keeping the treasury healthy.",
+  "stub": false,
+  "seed": 3303,
+  "terrain": {"preset": "hills"},
+  "budget": {"mode": "fixed", "starting_cents": 40000000},
+  "target_agents": {"visible": 1200, "statistical": 6000},
+  "constraints": {},
+  "starting_layouts": {
+    "roads": [
+      {"id": "seg_core_1", "profile": "avenue", "points": [[-170, 0], [170, 0]]},
+      {"id": "seg_core_2", "profile": "avenue", "points": [[0, -150], [0, 150]]}
+    ],
+    "parcels": [
+      {"id": "core_lot_1", "zone": "commercial", "density": 2,
+       "polygon": [[-160, -120], [-90, -120], [-90, -60], [-160, -60]]},
+      {"id": "core_lot_2", "zone": "commercial", "density": 2,
+       "polygon": [[20, -120], [90, -120], [90, -60], [20, -60]]},
+      {"id": "core_lot_3", "zone": "commercial", "density": 2,
+       "polygon": [[-160, 20], [-90, 20], [-90, 80], [-160, 80]]},
+      {"id": "core_lot_4", "zone": "commercial", "density": 2,
+       "polygon": [[20, 20], [90, 20], [90, 80], [20, 80]]}
+    ],
+    "buildings": [
+      {"id": "bld_core_1", "use_tag": "commercial", "name": "Core Offices",
+       "center": [-125, -90], "size": [20, 16], "storeys": 4}
+    ]
+  },
+  "objectives": [
+    {"id": "core_shops", "kind": "count", "use_tag": "commercial", "count": 4,
+     "label": "Have 4 commercial buildings in the core"},
+    {"id": "core_value", "kind": "metric", "metric": "land_value",
+     "threshold": 55.0, "required_days": 2, "unit": "points",
+     "label": "Hold land value at 55 points for 2 days"},
+    {"id": "core_budget", "kind": "budget", "threshold": 20000000,
+     "required_days": 3,
+     "label": "Keep at least 200,000 in the treasury for 3 days"}
+  ]
+}

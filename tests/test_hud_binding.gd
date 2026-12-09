@@ -136,6 +136,60 @@ class FakeCamera:
 		return elevation
 
 
+class FakeEconomyService:
+	extends RefCounted
+	signal insolvency_started(report: Dictionary)
+	var report: Dictionary = {}
+	var loans: Array = []
+
+	func get_last_report() -> Dictionary:
+		return report
+
+	func get_current_report() -> Dictionary:
+		return report
+
+	func get_loan_options() -> Array:
+		return loans
+
+
+class FakeScenarioDef:
+	extends RefCounted
+	var id := &"riverside"
+	var name := "Riverside Renewal"
+	var stub := false
+
+
+class FakeScenarioService:
+	extends RefCounted
+
+	func get_active_def() -> Object:
+		return FakeScenarioDef.new()
+
+	func get_catalog() -> Array:
+		return [FakeScenarioDef.new()]
+
+	func get_objective_count() -> int:
+		return 2
+
+	func get_completed_count() -> int:
+		return 1
+
+	func get_objective_rows() -> Array:
+		return [
+			{"label": "Plant 12 trees", "progress": 0.5, "completed": false},
+			{"label": "Open the park", "progress": 1.0, "completed": true},
+		]
+
+	func is_scenario_complete() -> bool:
+		return false
+
+	func start_scenario(scenario_id: StringName) -> bool:
+		return scenario_id == &"riverside"
+
+	func start_sandbox(_infinite: bool, _generated: bool) -> bool:
+		return true
+
+
 # --- 1. flyout content is data ---------------------------------------------
 
 func test_build_flyout_lists_the_build_tools_from_data() -> void:
@@ -1273,6 +1327,197 @@ func test_flyout_refreshes_when_the_world_changes() -> void:
 	check_eq(flyout.get_active_tab_id(), &"roads", "the active tab is preserved")
 	check_eq(flyout.get_search_text(), "profile", "the search query is preserved")
 	check_eq(flyout.get_visible_row_count(), visible_before, "the filtered rows stay filtered")
+	_free_hud()
+
+
+# --- wave 5 lane surfaces (CR-042, CR-044) ----------------------------------
+
+## CR-042: the card is mounted by the HUD, the Data sheet has the one player path to
+## it, and the card centres itself whenever the economy lane opens it.
+func test_economy_report_is_reachable_from_the_data_sheet() -> void:
+	_reset_core()
+	ServiceLocator.unregister(&"economy")
+	var service := FakeEconomyService.new()
+	service.report = {
+		"label": "January 2027",
+		"revenue_lines": [{"id": &"tax", "label": "Property tax", "cents": 200_000}],
+		"expense_lines": [{"id": &"upkeep", "label": "Upkeep", "cents": 76_600}],
+		"revenue_cents": 200_000,
+		"expense_cents": 76_600,
+		"net_cents": 123_400,
+		"opening_balance_cents": 1_000_000,
+		"closing_balance_cents": 1_123_400,
+		"insolvent": false,
+		"deficit_days": 0,
+		"service_level": 1.0,
+	}
+	ServiceLocator.register(&"economy", service)
+	var hud := _make_hud()
+	check_true(hud != null, "the HUD builds with an economy service present")
+	if hud == null:
+		ServiceLocator.unregister(&"economy", service)
+		return
+	var card := hud.get_economy_card()
+	check_true(card != null, "the report card is mounted")
+	if card == null:
+		ServiceLocator.unregister(&"economy", service)
+		_free_hud()
+		return
+	check_false(card.visible, "the card starts out of sight")
+
+	var flyout := hud.get_flyout()
+	flyout.open_with(&"data")
+	check_true(flyout.select_tab(&"budget"), "Data has a Budget tab")
+	var tile := _find_of_type(flyout, "ToolTile", &"economy_report")
+	check_true(tile != null, "the Budget tab carries the report row")
+	if tile != null:
+		_seen_actions.clear()
+		EventBus.action_requested.connect(_record_action)
+		(tile as ToolTile).activate()
+		EventBus.action_requested.disconnect(_record_action)
+		var wanted: Array[StringName] = [&"economy_report"]
+		check_eq(_seen_actions, wanted, "the row asks the economy lane on EventBus")
+		check_false(flyout.is_open(), "the sheet closes so the card is visible")
+		check_true(card.visible, "the mounted card answers the request")
+		check_eq(
+			String(card.call("get_title_text")), "Monthly Financial Report", "the card has its title"
+		)
+		check_eq(
+			String(card.call("get_net_text")),
+			HudFormat.format_money(123_400),
+			"the card renders the service report"
+		)
+		check_almost(
+			card.position.x + card.size.x * 0.5,
+			hud.size.x * 0.5,
+			2.0,
+			"the card lands centred in the HUD"
+		)
+		check_almost(
+			card.position.y + card.size.y * 0.5,
+			hud.size.y * 0.5,
+			2.0,
+			"on both axes"
+		)
+		card.call("hide_card")
+
+	# The economy lane's own auto-open (CR-042): the soft fail shows the card with
+	# the loan offers, with no player action and no HUD call.
+	service.loans = [{
+		"label": "Emergency bond",
+		"principal_cents": 500_000,
+		"repay_total_cents": 560_000,
+	}]
+	var soft_fail := service.report.duplicate(true)
+	soft_fail["insolvent"] = true
+	soft_fail["deficit_days"] = 30
+	soft_fail["net_cents"] = -123_400
+	service.insolvency_started.emit(soft_fail)
+	check_true(card.visible, "the service's soft fail opens the mounted card")
+	check_eq(int(card.call("get_loan_button_count")), 1, "with one button per loan offer")
+	check_almost(
+		card.position.x + card.size.x * 0.5,
+		hud.size.x * 0.5,
+		2.0,
+		"and the card centres itself on the HUD"
+	)
+	card.call("hide_card")
+	ServiceLocator.unregister(&"economy", service)
+	_free_hud()
+
+
+## CR-044: the scenario panel is mounted in the shipped HUD, and a trimmed build
+## without either Wave-5 scene keeps the rest of the chrome.
+func test_wave_five_lane_surfaces_mount_and_missing_scenes_fall_back() -> void:
+	_reset_core()
+	ServiceLocator.unregister(&"scenarios")
+	ServiceLocator.unregister(&"economy")
+	var service := FakeScenarioService.new()
+	ServiceLocator.register(&"scenarios", service)
+	var hud := _make_hud()
+	if hud == null:
+		ServiceLocator.unregister(&"scenarios", service)
+		return
+	var panel := hud.get_scenario_hud()
+	check_true(panel != null, "the scenario HUD is mounted")
+	if panel != null:
+		panel.call("refresh")
+		check_true(bool(panel.call("is_panel_visible")), "the objectives panel shows with a service")
+		check_eq(
+			String(panel.call("get_title_text")), "Riverside Renewal", "the panel names the scenario"
+		)
+		check_eq(
+			String(panel.call("get_summary_text")), "1 / 2 objectives complete", "and its progress"
+		)
+		panel.call("open_picker")
+		check_true(bool(panel.call("is_picker_open")), "the picker opens")
+		var ids: Array = panel.call("get_picker_scenario_ids")
+		check_eq(ids.size(), 1, "the catalogue reaches the picker")
+		if ids.size() == 1:
+			check_eq(StringName(str(ids[0])), &"riverside", "with its real id")
+		check_true(
+			bool(panel.call("start_scenario_from_picker", &"riverside")), "a scenario starts from the picker"
+		)
+		check_false(bool(panel.call("is_picker_open")), "and the picker closes")
+	ServiceLocator.unregister(&"scenarios", service)
+	_free_hud()
+
+	# A trimmed build without either scene: every other panel still builds.
+	var root := get_tree_root()
+	var packed := load(HUD_SCENE) as PackedScene
+	check_true(root != null and packed != null, "the HUD scene loads")
+	if root == null or packed == null:
+		return
+	var trimmed := packed.instantiate() as HUDRoot
+	trimmed.economy_card_path = "res://ui/economy/Missing.tscn"
+	trimmed.scenario_hud_path = "res://ui/scenario/Missing.tscn"
+	root.add_child(trimmed)
+	check_true(trimmed.get_economy_card() == null, "a missing report scene leaves no card")
+	check_true(trimmed.get_scenario_hud() == null, "a missing scenario scene leaves no panel")
+	check_true(trimmed.get_chip() != null, "the rest of the HUD still builds")
+	trimmed.free()
+
+
+## CR-047: lane H owns the P5.3 display/audio hooks now, so the lane that uses them
+## pins them: the HUD holds one settings node and the Graphics sheet writes to it.
+func test_hud_owns_the_display_and_audio_hooks() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var settings := hud.get_settings()
+	check_true(settings != null, "the HUD owns a GameSettings node")
+	check_true(hud.get_audio_hooks() != null, "and the audio hooks")
+	if settings == null:
+		_free_hud()
+		return
+	check_true(settings.get_parent() == hud, "the settings node lives in the HUD")
+	var rows: Array = (
+		FlyoutContent.tabs_for(&"settings", FlyoutContent.current_context())[0]["rows"] as Array
+	)
+	check_eq(
+		StringName(str((rows[0] as Dictionary).get("id", ""))),
+		&"display_settings",
+		"Graphics opens a sheet"
+	)
+	var flyout := hud.get_flyout()
+	var modal := hud.get_modal_host()
+	flyout.open_with(&"settings")
+	flyout.config_requested.emit(
+		&"display_settings", "Graphics", (rows[0] as Dictionary).get("schema", {})
+	)
+	check_true(modal.is_open(), "the Graphics row opens the one sheet")
+	var sheet := modal.get_config_sheet()
+	check_true(sheet != null, "the sheet renders the display schema")
+	if sheet == null:
+		modal.close()
+		_free_hud()
+		return
+	check_eq(sheet.get_field_count(), 5, "scale, shadows, AA, draw distance and v-sync")
+	(sheet.get_control(&"shadows") as ChipGroup).select(&"low")
+	(modal.get_action_buttons()[0] as Button).pressed.emit()
+	check_eq(String(settings.get_shadows()), "low", "Done reaches the HUD's settings node")
+	check_false(modal.is_open(), "and the sheet closes")
 	_free_hud()
 
 

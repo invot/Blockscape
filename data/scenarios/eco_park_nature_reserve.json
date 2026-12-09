@@ -1,0 +1,13 @@
+{
+  "id": "eco_park_nature_reserve",
+  "name": "Eco-Park & Nature Reserve",
+  "brief": "Protect indigenous ecology, add educational walking loops and balance low-impact visitor revenue against conservation. Content is defined; objectives are not tuned yet.",
+  "stub": true,
+  "seed": 6606,
+  "terrain": {"preset": "hills"},
+  "budget": {"mode": "fixed", "starting_cents": 20000000},
+  "target_agents": {"visible": 200, "statistical": 800},
+  "constraints": {"no_industrial": true},
+  "starting_layouts": {"roads": [], "parcels": [], "buildings": []},
+  "objectives": []
+}

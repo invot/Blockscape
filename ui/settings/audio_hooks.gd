@@ -1,0 +1,200 @@
+class_name AudioHooks
+extends Node
+## UI, build and ambience audio (P5.3 item 3). One player per cue, because a click
+## during an undo must not cut the undo; ambience is a separate looping player.
+##
+## Every cue hangs off a signal that already exists (contract §3), so no lane gains
+## an audio dependency:
+##   click    ui_mode_changed, tool_activated, overlay_toggled, action_requested
+##   hover    hover_changed, only when a target is actually hovered
+##   confirm  save_completed(true)
+##   cancel   save_completed(false), tool_deactivated, insufficient_funds
+##   place    command_committed, command_redone
+##   undo     command_undone
+##
+## Missing or unimported files are a warning, never a crash: a trimmed build runs
+## silently. Counters increment on every cue regardless of the audio device, which
+## is what the headless test asserts.
+
+const CUE_CLICK := &"click"
+const CUE_HOVER := &"hover"
+const CUE_CONFIRM := &"confirm"
+const CUE_CANCEL := &"cancel"
+const CUE_PLACE := &"place"
+const CUE_UNDO := &"undo"
+
+const CUES := {
+	CUE_CLICK: "res://assets/audio/ui/ui_click.wav",
+	CUE_HOVER: "res://assets/audio/ui/ui_hover.wav",
+	CUE_CONFIRM: "res://assets/audio/ui/ui_confirm.wav",
+	CUE_CANCEL: "res://assets/audio/ui/ui_cancel.wav",
+	CUE_PLACE: "res://assets/audio/build/build_place.wav",
+	CUE_UNDO: "res://assets/audio/build/build_undo.wav",
+}
+const AMBIENCE_PATH := "res://assets/audio/ambience/ambience_city_day.wav"
+const AMBIENCE_DB := -24.0
+
+## False mutes playback but keeps the counters, so a test can prove the wiring
+## without an audio device.
+var enabled := true
+
+var _players: Dictionary = {}
+var _counts: Dictionary = {}
+var _ambience: AudioStreamPlayer = null
+var _warned: Dictionary = {}
+
+
+func _ready() -> void:
+	_build()
+	_connect_signals()
+	if String(DisplayServer.get_name()) != "headless":
+		start_ambience()
+
+
+func _build() -> void:
+	# The SFX bus is created by GameSettings normally; create it here too so audio
+	# works when the HUD never built a settings node (tests, trimmed builds).
+	GameSettings.ensure_bus(GameSettings.SFX_BUS)
+	for cue: StringName in CUES:
+		var player := AudioStreamPlayer.new()
+		player.name = "Cue_%s" % String(cue).capitalize()
+		player.bus = GameSettings.SFX_BUS
+		player.stream = _load_stream(String(CUES[cue]))
+		add_child(player)
+		_players[cue] = player
+		_counts[cue] = 0
+	_ambience = AudioStreamPlayer.new()
+	_ambience.name = "Ambience"
+	_ambience.bus = GameSettings.MASTER_BUS
+	_ambience.volume_db = AMBIENCE_DB
+	var stream := _load_stream(AMBIENCE_PATH)
+	if stream is AudioStreamWAV:
+		# A plain PCM import carries no loop; the generator makes a seam-free file.
+		var wav := stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.get_length() * float(wav.mix_rate))
+	_ambience.stream = stream
+	add_child(_ambience)
+
+
+func _connect_signals() -> void:
+	EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
+	EventBus.tool_activated.connect(_on_tool_activated)
+	EventBus.tool_deactivated.connect(_on_tool_deactivated)
+	EventBus.overlay_toggled.connect(_on_overlay_toggled)
+	EventBus.action_requested.connect(_on_action_requested)
+	EventBus.hover_changed.connect(_on_hover_changed)
+	EventBus.save_completed.connect(_on_save_completed)
+	EventBus.insufficient_funds.connect(_on_insufficient_funds)
+	EventBus.command_committed.connect(_on_command_committed)
+	EventBus.command_redone.connect(_on_command_committed)
+	EventBus.command_undone.connect(_on_command_undone)
+
+
+# --- playback ---------------------------------------------------------------
+
+## Play one cue and count it. Unknown cues are ignored, not an error.
+func play(cue: StringName) -> void:
+	if not _counts.has(cue):
+		return
+	_counts[cue] = int(_counts[cue]) + 1
+	# A world teardown unregisters overlay providers, which emits overlay_toggled on
+	# the way out. Count the cue, but never call play() on a player already leaving
+	# the tree: that logs "Playback can only happen when a node is inside the scene tree".
+	if not enabled or not is_inside_tree():
+		return
+	var player := _players.get(cue) as AudioStreamPlayer
+	if player != null and player.stream != null:
+		player.play()
+
+
+func start_ambience() -> void:
+	if _ambience == null or _ambience.stream == null:
+		return
+	if not _ambience.playing:
+		_ambience.play()
+
+
+func stop_ambience() -> void:
+	if _ambience != null and _ambience.playing:
+		_ambience.stop()
+
+
+func is_ambience_playing() -> bool:
+	return _ambience != null and _ambience.playing
+
+
+# --- reads ------------------------------------------------------------------
+
+func get_cue_count(cue: StringName) -> int:
+	return int(_counts.get(cue, 0))
+
+
+func get_cue_player(cue: StringName) -> AudioStreamPlayer:
+	return _players.get(cue) as AudioStreamPlayer
+
+
+func get_loaded_cue_count() -> int:
+	var loaded := 0
+	for cue: StringName in _players:
+		var player := _players[cue] as AudioStreamPlayer
+		if player != null and player.stream != null:
+			loaded += 1
+	return loaded
+
+
+func get_ambience_player() -> AudioStreamPlayer:
+	return _ambience
+
+
+func _load_stream(path: String) -> AudioStream:
+	if not ResourceLoader.exists(path):
+		if not _warned.has(path):
+			_warned[path] = true
+			push_warning("AudioHooks: %s is missing or not imported; that cue is silent." % path)
+		return null
+	return load(path) as AudioStream
+
+
+# --- signal handlers --------------------------------------------------------
+
+func _on_ui_mode_changed(_mode: StringName) -> void:
+	play(CUE_CLICK)
+
+
+func _on_tool_activated(_tool_id: StringName) -> void:
+	play(CUE_CLICK)
+
+
+func _on_tool_deactivated(_tool_id: StringName) -> void:
+	play(CUE_CANCEL)
+
+
+func _on_overlay_toggled(_overlay_id: StringName, _enabled: bool) -> void:
+	play(CUE_CLICK)
+
+
+func _on_action_requested(_action_id: StringName, _target: Object) -> void:
+	play(CUE_CLICK)
+
+
+func _on_hover_changed(target: Object) -> void:
+	if target != null and is_instance_valid(target):
+		play(CUE_HOVER)
+
+
+func _on_save_completed(ok: bool) -> void:
+	play(CUE_CONFIRM if ok else CUE_CANCEL)
+
+
+func _on_insufficient_funds(_required_cents: int, _available_cents: int) -> void:
+	play(CUE_CANCEL)
+
+
+func _on_command_committed(_command: EditorCommand) -> void:
+	play(CUE_PLACE)
+
+
+func _on_command_undone(_command: EditorCommand) -> void:
+	play(CUE_UNDO)

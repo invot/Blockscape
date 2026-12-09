@@ -394,7 +394,16 @@ func test_data_tab_overlay_tiles_toggle_the_service() -> void:
 	_clear_overlays()
 	_register_fake(&"zoning", OverlayCatalog.GROUP_INFO, "Zoning", _make_texture())
 	var tabs := FlyoutContent.data_tabs({"overlays": FlyoutContent.overlay_states()})
-	check_eq(tabs.size(), 1, "the data tab exists")
+	check_eq(tabs.size(), 2, "Data has the overlay tab and the budget tab")
+	check_eq(StringName(str(tabs[1].get("id", ""))), &"budget", "CR-042 puts the report on the second tab")
+	var report_rows: Array = tabs[1].get("rows", []) as Array
+	check_eq(report_rows.size(), 1, "one report row")
+	if report_rows.size() == 1:
+		check_eq(
+			StringName(str((report_rows[0] as Dictionary).get("action", ""))),
+			FlyoutContent.launch_action_id(&"economy_report"),
+			"and it launches the economy report"
+		)
 	var zoning_row := _overlay_row(tabs, &"zoning")
 	check_false(zoning_row.is_empty(), "the data tab offers zoning")
 	check_eq(
