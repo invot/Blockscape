@@ -23,6 +23,9 @@ const LANE_ROOTS := [
 	"res://systems/utilities/UtilityRoot.tscn",
 	"res://systems/metrics/MetricsRoot.tscn",
 	"res://systems/mobility/MobilityRoot.tscn",
+	# Wave 5 lane roots (integrator addition, CR-040).
+	"res://systems/scenarios/ScenarioRoot.tscn",
+	"res://systems/economy/EconomyRoot.tscn",
 ]
 
 const WORLD_BOUNDARY_HALF := 200.0

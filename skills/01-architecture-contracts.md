@@ -393,7 +393,8 @@ Main.tscn
 exists (`systems/terrain/TerrainRoot.tscn`, `systems/roads/RoadRoot.tscn`, `systems/zoning/ParcelRoot.tscn`,
 `systems/building_editor/BuildingRoot.tscn`, `systems/interaction/InteractionRoot.tscn`,
 `systems/sim/AgentRoot.tscn`, and from Wave 3 `systems/utilities/UtilityRoot.tscn`,
-`systems/metrics/MetricsRoot.tscn`, `systems/mobility/MobilityRoot.tscn` — CR-026). No lane edits `Main.tscn`; adding a root means showing up in a list
+`systems/metrics/MetricsRoot.tscn`, `systems/mobility/MobilityRoot.tscn` — CR-026; from Wave 5 `systems/scenarios/ScenarioRoot.tscn`,
+`systems/economy/EconomyRoot.tscn` — CR-040). No lane edits `Main.tscn`; adding a root means showing up in a list
 that is already there.
 
 The world lives in a `SubViewport` for three reasons: the glass shader needs a texture to blur,

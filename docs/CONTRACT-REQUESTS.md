@@ -491,6 +491,15 @@ Rules for the integrator:
 
 ## Resolved
 
+### CR-040 — Wave 5 lanes had no lane root in `Main.LANE_ROOTS`
+
+- **Raised by:** integrator, before Wave 5
+- **Status:** resolved (integrator)
+- **Change:** `scenes/Main.gd` `LANE_ROOTS` gains `res://systems/scenarios/ScenarioRoot.tscn` and
+  `res://systems/economy/EconomyRoot.tscn`; `tests/test_scene.gd` and skills/01 §10 list them. P5.1 and
+  P5.2 ship their roots at those paths and register their services from them.
+
+
 ### CR-031 — id retired in the lane U / lane V renumber
 - **Requested by:** nobody; this id was claimed twice during the P3.1/P3.3 fix pass
 - **Status:** superseded
