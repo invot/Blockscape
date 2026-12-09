@@ -829,8 +829,11 @@ func test_save_service_registry() -> void:
 	SaveService.register_provider(&"t_fake", provider)
 	check_true(SaveService.has_provider(&"t_fake"), "provider registered")
 	check_eq(SaveService.get_provider(&"t_fake"), provider, "provider returned")
-	check_eq(SaveService.save_to("user://t.res"), ERR_UNAVAILABLE, "save_to is a stub")
-	check_eq(SaveService.load_from("user://t.res"), ERR_UNAVAILABLE, "load_from is a stub")
+	# P2.2 replaced the stub: the facade writes and reads a real .res save now.
+	var save_path := SaveSlots.path_for(&"contract_probe")
+	check_eq(SaveService.save_to(save_path), OK, "save_to writes a real save")
+	check_eq(SaveService.load_from(save_path), OK, "load_from reads it back")
+	check_eq(SaveSlots.delete_slot(&"contract_probe"), OK, "the probe save is removed")
 
 	var invalid := Node.new()
 	SaveService.register_provider(&"t_invalid", invalid)

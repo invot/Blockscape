@@ -1,16 +1,70 @@
 extends Node
-## Save/load facade. P0.1 ships the provider registry only; save_to/load_from are
-## wired in P2.2 but their signatures are final now. Contract §5b.
+## Save/load facade for the whole district. Player saves are `.res` Resources
+## (ADR-009); this file never writes JSON and never names a system's fields.
+## Contract: skills/01-architecture-contracts.md §5b.
 ##
-## Every provider implements:
-##   get_save_version() -> int
-##   save_state() -> Dictionary
-##   load_state(state: Dictionary) -> Error
-## and unregisters itself in _exit_tree().
+## Every stateful system registers a provider under a stable StringName and answers
+## get_save_version() / save_state() / load_state(). This facade only moves the
+## dictionaries around; the section list and its two rules live in SaveSchema, and
+## each provider owns its own fields.
+##
+##   save_to()    gathers every provider, writes `user://saves/<slot>.res`, and
+##                records the sections that had no provider in SaveGame.absent —
+##                "no data" and "existed but empty" must stay distinguishable.
+##   load_from()  refuses a newer file, upgrades an older one step by step, and
+##                replaces the district: a section the file lacks is cleared with {}
+##                (contract §5b requires load_state() to tolerate that), so a smaller
+##                save never merges into the live city. The undo history is cleared.
+##   after load   Ids.observe() runs for every restored entity id, so the next new
+##                parcel cannot be handed an id that is already on the map.
+##
+## Undo history is deliberately not saved. EditorCommand holds live references (a
+## parcel, a segment, a heightmap snapshot), and replaying one after a scene reload
+## is undefined; a loaded city starts with an empty CommandStack.
+##
+## The session is dirty from the first committed command until the next successful
+## save or load (EventBus.command_committed, contract §3).
 
-const SAVE_VERSION := 1
+## File-format version this build writes. Owned by SaveGame and read here (CR-005),
+## so the writer and the migration chain cannot disagree.
+const SAVE_VERSION := SaveGame.CURRENT_SAVE_VERSION
+## The frozen default argument in save_to()/load_from(); the slot form of the same
+## path is SaveSlots.path_for(SaveSlots.DEFAULT_SLOT).
+const DEFAULT_PATH := "user://saves/autosave.res"
+
+## Core spine providers. These are autoloads that cannot call register_provider()
+## without editing another file, so the core facade registers them once, here, under
+## the section ids the save format uses. Every other lane self-registers.
+const CORE_PROVIDER_PATHS := {
+	&"state": "/root/GameState",
+	&"economy": "/root/EconomyManager",
+	&"clock": "/root/GameClock",
+}
+
+## Settings > Game card ids (ui/flyout/flyout_content.gd). Handling them here means a
+## widget only forwards an id; it never needs to know what saving does.
+const GAME_ACTION_SAVE := &"save"
+const GAME_ACTION_LOAD := &"load"
+const GAME_ACTION_QUIT_MENU := &"quit_menu"
+const GAME_ACTION_QUIT_DESKTOP := &"quit_desktop"
 
 var _providers: Dictionary = {} ## StringName -> Node
+var _dirty: bool = false
+## The per-provider upgrades the last apply_save() ran: [{"id", "from", "to"}].
+## Never saved; it exists so a test (and a future migration report) can tell a
+## section that was migrated from one that already matched.
+var _provider_migrations: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	_register_core_providers()
+	if not EventBus.command_committed.is_connected(_on_command_committed):
+		EventBus.command_committed.connect(_on_command_committed)
+	if not EventBus.action_requested.is_connected(_on_action_requested):
+		EventBus.action_requested.connect(_on_action_requested)
+
+
+# --- provider registry ------------------------------------------------------
 
 
 func register_provider(id: StringName, node: Node) -> void:
@@ -48,9 +102,382 @@ func get_provider_ids() -> Array[StringName]:
 	return out
 
 
-func save_to(_path: String = "user://saves/autosave.res") -> Error:
-	return ERR_UNAVAILABLE
+# --- save -------------------------------------------------------------------
 
 
-func load_from(_path: String = "user://saves/autosave.res") -> Error:
-	return ERR_UNAVAILABLE
+## Gather every provider into a SaveGame without touching the disk. Public so a
+## test, a future save-list thumbnail, or a dry run can inspect a save first.
+func collect_save() -> SaveGame:
+	var game := SaveGame.new()
+	game.save_version = SAVE_VERSION
+	game.created_at = int(Time.get_unix_time_from_system())
+	game.build_label = str(Engine.get_version_info().get("string", ""))
+	_fill_district_header(game)
+
+	for id in _load_order({}, _providers):
+		var provider := get_provider(id)
+		if provider == null:
+			if _section_service_exists(id):
+				# The feature is in the tree but its owner does not implement §5b.
+				# Record the gap instead of writing a fake empty section.
+				push_warning("SaveService: service '%s' has no save hooks; recorded absent." % id)
+			game.absent.append(id)
+			continue
+		if SaveSchema.is_facade(id) and provider.has_method("is_ready") and not bool(provider.is_ready()):
+			# A facade that is in the tree but has no world behind it (RoadService with
+			# no RoadRoot) is the same fact as "the feature is not here yet": recording
+			# its {} as a real empty section would lose that distinction. Only the two
+			# facade sections are judged this way (SaveSchema.FACADE_SECTIONS).
+			game.absent.append(id)
+			continue
+		var state: Variant = provider.save_state()
+		if not (state is Dictionary):
+			push_warning("SaveService: provider '%s' returned a non-dictionary; recorded absent." % id)
+			game.absent.append(id)
+			continue
+		game.sections[id] = state
+		game.provider_versions[id] = int(provider.get_save_version())
+	return game
+
+
+## Write the whole district to `path`.
+##
+## ResourceSaver truncates the target before it writes, so a crash or a full disk
+## mid-save would destroy the previous file. The save goes to `<slot>.tmp.res` first
+## and is renamed over the target only when complete; a failed save leaves the old
+## file. A slot name cannot contain a dot, so a .tmp.res file is never a slot itself.
+func save_to(path: String = DEFAULT_PATH) -> Error:
+	var game := collect_save()
+	var directory_error := SaveSlots.ensure_parent(path)
+	if directory_error != OK:
+		push_error("SaveService.save_to('%s'): cannot create the save directory (%d)." % [path, directory_error])
+		EventBus.save_completed.emit(false)
+		return directory_error
+
+	# Keep the .res extension: ResourceSaver picks its writer from the extension.
+	var temporary := path.get_basename() + ".tmp.res"
+	var error := ResourceSaver.save(game, temporary)
+	if error != OK:
+		push_error("SaveService.save_to('%s'): ResourceSaver failed (%d)." % [path, error])
+		DirAccess.remove_absolute(temporary)
+		EventBus.save_completed.emit(false)
+		return error
+
+	var rename_error := DirAccess.rename_absolute(temporary, path)
+	if rename_error != OK:
+		push_error("SaveService.save_to('%s'): cannot replace the save (%d)." % [path, rename_error])
+		DirAccess.remove_absolute(temporary)
+		EventBus.save_completed.emit(false)
+		return rename_error
+
+	_dirty = false
+	EventBus.save_completed.emit(true)
+	return OK
+
+
+func save_slot(slot: StringName) -> Error:
+	if not SaveSlots.is_valid_slot(slot):
+		push_error("SaveService.save_slot('%s'): invalid slot name." % slot)
+		return ERR_INVALID_PARAMETER
+	return save_to(SaveSlots.path_for(slot))
+
+
+# --- load -------------------------------------------------------------------
+
+
+## Restore the district from `path`. A newer file is refused and an older one is
+## migrated in memory. The load replaces the district: a section the file lacks is
+## cleared with {} when its provider exists here, and a section with data but no
+## provider fails the load instead of being dropped silently.
+func load_from(path: String = DEFAULT_PATH) -> Error:
+	if not FileAccess.file_exists(path):
+		EventBus.save_completed.emit(false)
+		return ERR_FILE_NOT_FOUND
+
+	var resource: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+	var game := resource as SaveGame
+	if game == null:
+		push_error("SaveService.load_from('%s'): the file is not a SaveGame." % path)
+		EventBus.save_completed.emit(false)
+		return ERR_INVALID_DATA
+
+	if game.save_version > SAVE_VERSION:
+		push_warning(
+			"SaveService.load_from('%s'): save version %d is newer than this build's %d; refused."
+			% [path, game.save_version, SAVE_VERSION]
+		)
+		EventBus.save_completed.emit(false)
+		return ERR_FILE_UNRECOGNIZED
+
+	var upgrade := SaveMigration.upgrade(game, SAVE_VERSION)
+	if upgrade != OK:
+		push_error("SaveService.load_from('%s'): migration failed (%d)." % [path, upgrade])
+		EventBus.save_completed.emit(false)
+		return upgrade
+
+	var error := apply_save(game)
+	EventBus.save_completed.emit(error == OK)
+	return error
+
+
+## Apply an already-loaded (and upgraded) save. Public for tests and for a future
+## "load from a snapshot" path; load_from() is the normal entry point.
+func apply_save(game: SaveGame) -> Error:
+	if game == null:
+		return ERR_INVALID_PARAMETER
+	_provider_migrations.clear()
+	# Refuse a file a newer provider wrote before touching a single provider. A
+	# half-restored district is worse than an untouched one, so the check covers
+	# every section up front, not lazily as the loop reaches it.
+	var version_error := _check_provider_versions(game)
+	if version_error != OK:
+		return version_error
+	var failures := 0
+
+	# Geometry first: parcels and buildings read the terrain height when they restore
+	# their meshes, and EXPECTED_SECTIONS puts terrain and roads ahead of them.
+	for id in _load_order(game.sections, _providers):
+		var provider := get_provider(id)
+		if provider == null:
+			if game.sections.has(id):
+				push_warning("SaveService: section '%s' has data but no provider; skipped." % id)
+				failures += 1
+			continue
+		# A load replaces the district. A section this build owns but the file lacks
+		# means "the feature was empty when the player saved", so it is cleared with {}.
+		# Contract §5b makes that safe: load_state() tolerates missing keys. Only a
+		# missing provider is skipped, because there is nothing here to clear.
+		var section: Variant = game.sections.get(id, {})
+		if not game.sections.has(id):
+			# The file has no state for this feature. Clear it so a smaller save
+			# cannot merge into the live district. A provider that cannot accept {}
+			# (TerrainCanvas rejects an empty heightmap) is not a load failure: the
+			# file carried nothing to restore.
+			push_warning("SaveService: section '%s' is absent from this save; clearing." % id)
+			var cleared := int(provider.load_state({}))
+			if cleared != OK:
+				push_warning("SaveService: provider '%s' did not clear (%d)." % [id, cleared])
+			continue
+		if not (section is Dictionary):
+			push_warning("SaveService: section '%s' is not a dictionary; skipped." % id)
+			failures += 1
+			continue
+		# A section older than its live provider goes through the provider's
+		# migration seam; newer was refused above, equal needs nothing.
+		var section_dictionary := section as Dictionary
+		var stored_version := game.get_provider_version(id)
+		var live_version := int(provider.get_save_version())
+		if stored_version < live_version:
+			section_dictionary = _migrate_provider_section(provider, id, stored_version, live_version, section_dictionary)
+		var result := int(provider.load_state(section_dictionary))
+		if result == OK:
+			continue
+		if result == ERR_UNAVAILABLE and not _section_has_rows(section as Dictionary):
+			# Nothing to restore and the provider cannot take an empty state.
+			push_warning("SaveService: provider '%s' cannot load here; the section was empty." % id)
+			continue
+		push_error("SaveService: provider '%s' failed to load its section (%d)." % [id, result])
+		failures += 1
+
+	_observe_entity_ids(game.sections)
+	CommandStack.clear()
+	# A partial restore is not a clean session: the next save must not pretend the
+	# sections that failed were ever written back.
+	_dirty = failures > 0
+	return OK if failures == 0 else ERR_INVALID_DATA
+
+
+func load_slot(slot: StringName) -> Error:
+	if not SaveSlots.is_valid_slot(slot):
+		push_error("SaveService.load_slot('%s'): invalid slot name." % slot)
+		return ERR_INVALID_PARAMETER
+	return load_from(SaveSlots.path_for(slot))
+
+
+# --- session state ----------------------------------------------------------
+
+
+## True when a command has been committed since the last save or load.
+func is_dirty() -> bool:
+	return _dirty
+
+
+## The per-provider upgrades the last apply_save() ran, in load order:
+## [{"id": StringName, "from": int, "to": int}]. Empty when every section matched
+## its provider's version, and when the load was refused before it began.
+func get_last_migrations() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry in _provider_migrations:
+		out.append((entry as Dictionary).duplicate(true))
+	return out
+
+
+func mark_clean() -> void:
+	_dirty = false
+
+
+## Settings > Game cards, handled by id so a widget never imports this service.
+## Returns false for an action this build cannot perform (quit needs the P5.x menu
+## scene), so a caller can toast honestly. Quit never terminates the process from a
+## signal: a stray action id must not end a test run or an editor session.
+func request_game_action(action_id: StringName, path: String = DEFAULT_PATH) -> bool:
+	match action_id:
+		GAME_ACTION_SAVE:
+			return save_to(path) == OK
+		GAME_ACTION_LOAD:
+			return load_from(path) == OK
+		GAME_ACTION_QUIT_MENU, GAME_ACTION_QUIT_DESKTOP:
+			push_warning(
+				"SaveService.request_game_action('%s'): the menu scene is P5.x; ignored."
+				% action_id
+			)
+			return false
+	return false
+
+
+# --- internals --------------------------------------------------------------
+
+
+func _register_core_providers() -> void:
+	for raw_id in CORE_PROVIDER_PATHS.keys():
+		var id := StringName(str(raw_id))
+		if get_provider(id) != null:
+			continue
+		var node := get_node_or_null(String(CORE_PROVIDER_PATHS[raw_id]))
+		if node == null:
+			continue
+		if not node.has_method("get_save_version") or not node.has_method("save_state") or not node.has_method("load_state"):
+			continue
+		register_provider(id, node)
+
+
+## Expected sections first, then every id the file or the live registry adds, in
+## sorted order. A load passes both, so a provider registered after the save was
+## written is cleared too — the load scope must not be narrower than the save scope.
+func _load_order(file_sections: Dictionary, live_providers: Dictionary = {}) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for raw_id in SaveSchema.SECTIONS:
+		var id := StringName(str(raw_id))
+		if not out.has(id):
+			out.append(id)
+	var extras: Array[StringName] = []
+	for source in [file_sections, live_providers]:
+		for raw_id in (source as Dictionary).keys():
+			var id := StringName(str(raw_id))
+			if not out.has(id) and not extras.has(id):
+				extras.append(id)
+	extras.sort()
+	out.append_array(extras)
+	return out
+
+
+## Compares every section the file carries with the live provider's
+## get_save_version(). Newer than this build -> ERR_FILE_UNRECOGNIZED and no
+## section is applied; older is fine and is migrated in apply_save(). A section
+## with no version entry (0) counts as older: the identity hook runs and logs it.
+func _check_provider_versions(game: SaveGame) -> Error:
+	var refused := false
+	for id in _load_order(game.sections, _providers):
+		if not game.sections.has(id):
+			continue
+		var provider := get_provider(id)
+		if provider == null:
+			continue
+		var stored := game.get_provider_version(id)
+		var live := int(provider.get_save_version())
+		if stored > live:
+			push_error(
+				"SaveService: section '%s' was written by provider version %d, but this build's provider is version %d; the save is refused."
+				% [id, stored, live]
+			)
+			refused = true
+	return ERR_FILE_UNRECOGNIZED if refused else OK
+
+
+## The per-provider upgrade seam (contract §5b: the provider owns its fields, so
+## it owns the step). A provider that bumps get_save_version() answers
+## `migrate_state(from_version: int, section: Dictionary) -> Dictionary`; this
+## facade never reads a section's keys. Without that method the section passes
+## through unchanged — logged and recorded, because applying an old section as if
+## it matched is exactly the failure this seam exists to catch.
+func _migrate_provider_section(
+	provider: Node, id: StringName, from_version: int, to_version: int, section: Dictionary
+) -> Dictionary:
+	var migrated: Variant = section
+	if provider.has_method("migrate_state"):
+		migrated = provider.call("migrate_state", from_version, section)
+		if migrated is Dictionary:
+			push_warning(
+				"SaveService: section '%s' migrated from provider version %d to %d by its provider."
+				% [id, from_version, to_version]
+			)
+		else:
+			push_error(
+				"SaveService: provider '%s' migrate_state(%d) did not return a dictionary; using the section unchanged."
+				% [id, from_version]
+			)
+			migrated = section
+	else:
+		push_warning(
+			"SaveService: section '%s' is provider version %d, this build's provider is %d; no migrate_state() is registered, passing it through unchanged."
+			% [id, from_version, to_version]
+		)
+	_provider_migrations.append({"id": id, "from": from_version, "to": to_version})
+	return migrated as Dictionary
+
+
+func _section_service_exists(id: StringName) -> bool:
+	var key := SaveSchema.service_key(id)
+	if key == &"":
+		return false
+	return ServiceLocator.has_service(key)
+
+
+## Does the section hold any entity row? Distinguishes an empty road graph ({} or
+## {"nodes": [], "segments": []}) from one with content the provider cannot take.
+func _section_has_rows(section: Dictionary) -> bool:
+	for key in SaveSchema.ENTITY_ROW_KEYS:
+		var rows: Variant = section.get(key)
+		if rows is Array and not (rows as Array).is_empty():
+			return true
+	return false
+
+
+## Belt and braces after a load: a provider is supposed to call Ids.observe() for
+## every id it restores, but one that forgets would let Ids.next() hand out a loaded
+## id again and silently overwrite an entity. The sweep costs one pass per section.
+func _observe_entity_ids(sections: Dictionary) -> void:
+	for raw_id in sections.keys():
+		var section: Variant = sections[raw_id]
+		if not (section is Dictionary):
+			continue
+		for key in SaveSchema.ENTITY_ROW_KEYS:
+			var rows: Variant = (section as Dictionary).get(key)
+			if not (rows is Array):
+				continue
+			for row in rows:
+				if not (row is Dictionary):
+					continue
+				var raw := str((row as Dictionary).get("id", ""))
+				if raw.is_empty():
+					continue
+				Ids.observe(StringName(raw))
+
+
+func _fill_district_header(game: SaveGame) -> void:
+	var state := get_node_or_null("/root/GameState")
+	if state == null:
+		return
+	game.district_name = str(state.get("district_name"))
+	game.scenario_id = StringName(str(state.get("scenario_id")))
+	game.founded_year = int(state.get("founded_year"))
+
+
+func _on_command_committed(_cmd: EditorCommand) -> void:
+	_dirty = true
+
+
+func _on_action_requested(action_id: StringName, _target: Object) -> void:
+	match action_id:
+		GAME_ACTION_SAVE, GAME_ACTION_LOAD, GAME_ACTION_QUIT_MENU, GAME_ACTION_QUIT_DESKTOP:
+			request_game_action(action_id)

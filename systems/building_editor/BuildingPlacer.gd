@@ -33,12 +33,15 @@ func _init(
 
 ## Returns a placement result even when invalid, so the options bar can still show
 ## the price and the reason. `rotation` is radians; snapping comes from GridManager.
+## `ignore_id` skips one instance's footprint: relocating a building must not veto
+## the site its own body still occupies.
 func compute(
 	blueprint: BuildingBlueprint,
 	anchor_xz: Vector2,
 	rotation: float = 0.0,
 	snap: bool = true,
-	replace_existing: bool = false
+	replace_existing: bool = false,
+	ignore_id: StringName = &""
 ) -> Dictionary:
 	if blueprint == null or blueprint.floors.is_empty():
 		return _refuse(_blank_result(anchor_xz, rotation), &"no_blueprint", "No blueprint selected.")
@@ -58,7 +61,7 @@ func compute(
 	var site := BuildingSitePrep.sample_site(terrain, polygon)
 	var overlaps: Array[BuildingInstance] = []
 	if registry != null:
-		overlaps = registry.overlaps_polygon(polygon)
+		overlaps = registry.overlaps_polygon(polygon, ignore_id)
 	var replaced: Array[BuildingInstance] = []
 	if replace_existing:
 		replaced = overlaps.duplicate()
@@ -94,7 +97,7 @@ func compute(
 	if clearance > 0.0 and registry != null:
 		for piece in Geometry2D.offset_polygon(polygon, clearance):
 			var expanded: PackedVector2Array = piece
-			for near in registry.overlaps_polygon(expanded):
+			for near in registry.overlaps_polygon(expanded, ignore_id):
 				if not replaced.has(near):
 					return _refuse(result, &"overlap", "Too close to an existing building.")
 	if _road_overlaps(polygon):

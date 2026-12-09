@@ -9,7 +9,7 @@ extends RefCounted
 ##              road-profile sheet (Studio launches the builder; Lots arms its tool)
 ##   Community  parcel-derived zone groupings, Terraform, Finances/Local laws/HOA
 ##              (ADR-018: no subdivision/shopping-centre/amenity entity layer)
-##   Data       overlay toggles, disabled until a provider registers (Wave 3)
+##   Data       overlay toggles from OverlayCatalog, disabled until a provider registers
 ##   Settings   Game tab (Graphics/Sound/Music volume/Difficulty/Save/Load/Quit) plus
 ##              Calm/Steady/Upbeat music tabs: play a whole set or any single track
 
@@ -34,14 +34,13 @@ static func launch_action_id(action_id: StringName) -> StringName:
 	return StringName(LAUNCH_ACTION_PREFIX + String(action_id))
 
 
-const OVERLAY_SPECS := [
-	{"id": &"noise", "label": "Noise", "icon": &"ti-wave-sine"},
-	{"id": &"traffic", "label": "Traffic", "icon": &"ti-road"},
-	{"id": &"safety", "label": "Safety", "icon": &"ti-shield-check"},
-	{"id": &"education", "label": "Education", "icon": &"ti-school"},
-	{"id": &"land_value", "label": "Land value", "icon": &"ti-cash"},
-	{"id": &"grids", "label": "Grids", "icon": &"ti-square"},
-]
+## An overlay tile's action id, toggled against OverlayService by the HUD. The sheet
+## stays open on an overlay click, unlike a tool row.
+const OVERLAY_ACTION_PREFIX := "overlay:"
+
+
+static func overlay_action_id(overlay_id: StringName) -> StringName:
+	return StringName(OVERLAY_ACTION_PREFIX + String(overlay_id))
 
 
 # --- entry points -----------------------------------------------------------
@@ -93,18 +92,10 @@ static func music_state() -> Dictionary:
 	}
 
 
+## One list, shared with the picker and the top-right toggles (OverlayCatalog), so a
+## label or an icon cannot drift between the drawer and the strip.
 static func overlay_states() -> Array:
-	var out: Array = []
-	for spec in OVERLAY_SPECS:
-		var id: StringName = spec["id"]
-		out.append({
-			"id": id,
-			"label": spec["label"],
-			"icon": spec["icon"],
-			"available": OverlayService.has_provider(id),
-			"active": OverlayService.is_active(id),
-		})
-	return out
+	return OverlayCatalog.states()
 
 
 # --- build ------------------------------------------------------------------
@@ -242,16 +233,19 @@ static func data_tabs(context: Dictionary) -> Array:
 	for overlay in context.get("overlays", []):
 		if not (overlay is Dictionary):
 			continue
+		var id := StringName(str(overlay.get("id", "")))
 		var available := bool(overlay.get("available", false))
 		any_available = any_available or available
 		var row := _tile(
-			StringName(str(overlay.get("id", ""))),
+			id,
 			String(overlay.get("label", "")),
 			StringName(str(overlay.get("icon", "ti-square"))),
 			{},
-			"" if available else "Arrives with the 0.2 metric fields"
+			"" if available else OverlayCatalog.NO_DATA,
+			overlay_action_id(id)
 		)
 		row["enabled"] = available
+		row["active"] = bool(overlay.get("active", false))
 		rows.append(row)
 	if not any_available:
 		rows.append(_note(

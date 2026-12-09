@@ -138,7 +138,11 @@ func get_cost_preview() -> Dictionary:
 			"total_cents": refund,
 			"affordable": true,
 		}
-	var area := ZoneGeom.area(shape)
+	# Quote the land the command will actually zone: the marquee after clipping to the
+	# district and subtracting existing lots and road bands. Using the raw shape quoted
+	# asphalt and taken lot area the command never charges for.
+	var piece: PackedVector2Array = _free_lot(shape).get("piece", PackedVector2Array())
+	var area := ZoneGeom.area(piece)
 	var fee := ZoneCommand.quote_fee_cents(zone, area)
 	return {
 		"items": [

@@ -40,6 +40,22 @@ static func reset() -> void:
 	_counters.clear()
 
 
+## Test helper: the counter table, so a test file can put it back exactly as it
+## found it. The counters are static and process-wide; a file that generates ids
+## without restoring them moves every later file's ids.
+static func snapshot() -> Dictionary:
+	return _counters.duplicate()
+
+
+## Test helper: restore a table from snapshot(). Exact, so a prefix created after
+## the snapshot is dropped and the next file starts where this one found the
+## counters.
+static func restore(table: Dictionary) -> void:
+	_counters.clear()
+	for key in table.keys():
+		_counters[str(key)] = int(table[key])
+
+
 static func _from_base36(text: String) -> int:
 	if text.is_empty():
 		return -1

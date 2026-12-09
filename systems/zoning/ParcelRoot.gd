@@ -3,6 +3,10 @@ extends Node3D
 ## Lane Z root. Main installs this scene when the file exists (contract §10); the
 ## prompt's ParcelRoot.tscn is where the registry, the overlay and the tool meet.
 ##
+## It also registers the zoning overlay with OverlayService (contract §5c) and
+## forwards any source's hover into the 3D highlight, so the Data picker, the
+## UtilityBar toggles and the minimap all act on the same overlay.
+##
 ## Pointer + selection (skills/11 §3). Until an interaction service is registered
 ## under &"interaction", this root runs the pipeline for its own tool: mode gate,
 ## active-tool check, ground raycast, ToolBase.handle_pointer. Hover and selection
@@ -26,6 +30,10 @@ const TOOL_ACTION := &"tool:parcel"
 ## leaves it empty and the camera raycast below runs.
 var ground_picker: Callable = Callable()
 
+## The last lot the lot tool reported hovering. A building or prop pick on top of
+## that lot must not switch its 3D outline off; a pick over bare ground must.
+var _tool_hovered_id: StringName = &""
+
 @onready var parcels: ParcelManager = %ParcelManager
 @onready var overlay: ZoneOverlayMesh = %ZoneOverlay
 @onready var lot_tool: ParcelTool = %ParcelTool
@@ -39,10 +47,13 @@ func _ready() -> void:
 	lot_tool.hovered_changed.connect(_on_hovered_changed)
 	lot_tool.selection_requested.connect(_on_selection_requested)
 	EventBus.selection_changed.connect(_on_selection_changed)
+	EventBus.hover_changed.connect(_on_hover_changed)
 	EventBus.parcel_removed.connect(_on_parcel_removed)
 	EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
+	EventBus.overlay_toggled.connect(_on_overlay_toggled)
 	EventBus.action_requested.connect(_on_action_requested)
 	_sync_from_selection()
+	_register_overlay()
 
 
 func _exit_tree() -> void:
@@ -52,9 +63,14 @@ func _exit_tree() -> void:
 	_forget(lot_tool.hovered_changed, _on_hovered_changed)
 	_forget(lot_tool.selection_requested, _on_selection_requested)
 	_forget(EventBus.selection_changed, _on_selection_changed)
+	_forget(EventBus.hover_changed, _on_hover_changed)
 	_forget(EventBus.parcel_removed, _on_parcel_removed)
 	_forget(EventBus.ui_mode_changed, _on_ui_mode_changed)
+	_forget(EventBus.overlay_toggled, _on_overlay_toggled)
 	_forget(EventBus.action_requested, _on_action_requested)
+	# Only drop our own registration: a test fake under the same id stays.
+	if OverlayService.get_provider(ZoneOverlayMesh.OVERLAY_ID) == overlay:
+		OverlayService.unregister_provider(ZoneOverlayMesh.OVERLAY_ID)
 
 
 func _forget(source: Signal, target: Callable) -> void:
@@ -69,10 +85,40 @@ func _on_preview_changed(polygon: PackedVector2Array, valid: bool) -> void:
 
 
 func _on_hovered_changed(parcel_id: StringName) -> void:
+	_tool_hovered_id = parcel_id
 	overlay.set_hovered(parcel_id)
 	var parcel: ZoneParcel = parcels.get_parcel(parcel_id) if parcel_id != &"" else null
 	if SelectionService.get_hovered() != parcel:
 		SelectionService.set_hover(parcel)
+
+
+## Hover from any other source (the minimap publishes its pick straight to
+## SelectionService): a lot this registry owns draws the 3D outline, and a
+## non-lot or empty target clears it.
+func _on_hover_changed(target: Object) -> void:
+	var parcel_id := _parcel_id_of(target)
+	if parcel_id == &"" and target != null:
+		# A building or prop sits on a lot, so the pointer is still over that lot;
+		# keep its outline instead of flickering it off on every pick.
+		parcel_id = _tool_hovered_id
+	overlay.set_hovered(parcel_id)
+
+
+# --- overlay provider (contract §5c) ---------------------------------------
+
+
+## Register the zoning layer so the HUD's Data picker, legend and UtilityBar toggles
+## have a provider to switch. Zoning starts on: the fills are the world's zone
+## colouring, and the picker must agree with what is on screen.
+func _register_overlay() -> void:
+	OverlayService.register_provider(ZoneOverlayMesh.OVERLAY_ID, overlay)
+	OverlayService.set_overlay(ZoneOverlayMesh.OVERLAY_ID, true)
+	overlay.set_overlay_active(OverlayService.is_active(ZoneOverlayMesh.OVERLAY_ID))
+
+
+func _on_overlay_toggled(overlay_id: StringName, enabled: bool) -> void:
+	if overlay_id == ZoneOverlayMesh.OVERLAY_ID:
+		overlay.set_overlay_active(enabled)
 
 
 func _on_selection_requested(parcel_id: StringName) -> void:

@@ -13,6 +13,17 @@ const INDEX_CELL_SIZE := 10.0
 const SAVE_VERSION := 1
 const MIN_AREA_EPSILON := 0.01
 
+## Which building uses each zone admits (skills/05 §6: "a Residential lot cannot take
+## an industrial shell"). BuildingPlacer asks this before it quotes, so the rule lives
+## here, with the zone data, and lane B needs no copy of it.
+const ZONE_USES := {
+	ZoneParcel.Zone.RESIDENTIAL: [&"residential", &"civic"],
+	ZoneParcel.Zone.COMMERCIAL: [&"commercial", &"civic"],
+	ZoneParcel.Zone.CIVIC: [&"civic"],
+	ZoneParcel.Zone.INDUSTRIAL: [&"industrial"],
+	ZoneParcel.Zone.PARK: [&"park"],
+}
+
 var _parcels: Dictionary = {} ## StringName -> ZoneParcel
 var _ids: Array[StringName] = [] ## insertion order; the index and get_parcels() follow it
 var _cells: Dictionary = {} ## Vector2i -> Array[StringName]
@@ -82,6 +93,19 @@ func get_zone_at(world_xz: Vector2) -> int:
 	if parcel == null:
 		return -1
 	return int(parcel.zone)
+
+
+## Whether a lot zoned `zone_value` may host a building whose use is `use_tag`.
+## Unzoned ground (-1) and an unset tag allow everything: zoning is optional in 0.1,
+## and a blueprint that names no use makes no claim. An unknown zone (a newer save)
+## is also permissive — a load must never make a district unbuildable.
+func zone_allows_use(zone_value: int, use_tag: StringName) -> bool:
+	if use_tag == &"":
+		return true
+	var allowed: Variant = ZONE_USES.get(zone_value)
+	if allowed == null:
+		return true
+	return (allowed as Array).has(use_tag)
 
 
 ## Parcels whose polygon overlaps `rect` with positive area (touching is not in).

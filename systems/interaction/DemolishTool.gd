@@ -1,49 +1,84 @@
 class_name DemolishTool
 extends ToolBase
-## The Bulldoze tool (skills/11 §9, `&"demolish"`). It never removes anything itself: it
-## picks what is under the cursor and asks for it through
-## EventBus.action_requested(&"demolish", target). The lane that owns the target answers
-## with its own undoable command (RemoveRoadCommand, DemolishBuildingCommand,
+## The Bulldoze tool (skills/11 §9, `&"demolish"`). It picks what is under the cursor.
+## Props are lane I's own, so the tool removes them itself and groups a whole gesture
+## into one command. A road, building or lot is asked for through
+## EventBus.action_requested(&"demolish", target): the lane that owns it answers with
+## its own undoable command (RemoveRoadCommand, DemolishBuildingCommand,
 ## ZoneCommand.erase), so lane I imports no other lane's script.
 ##
-## Pick priority follows skills/11: a building over a road over a lot. Click removes the
-## highlighted thing; dragging keeps removing whatever the cursor crosses, one undo step each.
+## Two gestures, one option:
+##   Drag     — press removes, dragging keeps removing whatever the cursor crosses.
+##   Marquee  — press, drag a rectangle, release: everything whose centre is inside
+##              the marquee is asked for at once.
+##
+## The refund preview is exact where the owning lane publishes a price (nothing for a
+## road, building or prop: demolition is free) and degraded for a lot, whose fee table
+## belongs to lane Z (CR-021). The row says so instead of inventing a number.
+##
+## Undo granularity: props are lane I's own `RemovePropCommand`, so every prop a
+## gesture removes goes into one `DemolishGestureCommand` — one Ctrl+Z reverses the
+## whole drag or marquee. A road, building or lot is removed by its owner lane's
+## command, which lane I cannot wrap (CR-024), so those keep one undo entry each.
+
+enum Mode { DRAG, MARQUEE }
 
 const TOOL_ID := &"demolish"
 const DEMOLISH_ACTION := &"demolish"
+const MODE_OPTIONS := ["Drag", "Marquee"]
 const ROAD_PICK_RADIUS_M := 40.0
-const HIGHLIGHT_COLOR := Color(0.92, 0.22, 0.18, 0.42)
-const HIGHLIGHT_LIFT_M := 0.25
-const ROAD_HIGHLIGHT_STEP_M := 1.0
+const ROAD_HIGHLIGHT_STEP_M := 2.0
+const MAX_MARQUEE_TARGETS := 64
 
 ## Optional, for tests: (xz: Vector2) -> Object. Defaults to the live services.
 var picker: Callable = Callable()
+## (xz: Vector2) -> PropHandle, injected by InteractionRoot.
+var prop_picker: Callable = Callable()
+## (polygon: PackedVector2Array) -> Array, injected by InteractionRoot.
+var prop_collector: Callable = Callable()
+## The one shared preview, injected by InteractionRoot. A null ghost still demolishes.
+var ghost: GhostPreview = null
+## The field that owns props, injected by InteractionRoot. Null means a prop is
+## demolished through the bus instead (the inspector's Delete path).
+var prop_field: PropField = null
 
-var _overlay: MeshInstance3D = null
-var _material: StandardMaterial3D = null
+var mode: int = Mode.DRAG
+
 var _hovered: Object = null
 var _dragging := false
+var _marquee := PackedVector2Array()
+## The gesture's composite command, created on its first prop removal.
+var _gesture: DemolishGestureCommand = null
+var _last_clipped := 0
 
 
-func _init(p_overlay: MeshInstance3D = null) -> void:
+func _init(p_ghost: GhostPreview = null) -> void:
 	tool_id = TOOL_ID
 	display_name = "Bulldoze"
 	icon_name = &"ti-bulldozer"
-	_overlay = p_overlay
+	ghost = p_ghost
 
+
+# --- ToolBase ---------------------------------------------------------------
 
 func activate() -> void:
 	_dragging = false
+	_marquee = PackedVector2Array()
+	_gesture = null
 	_set_hovered(null)
 
 
 func deactivate() -> void:
 	_dragging = false
+	_marquee = PackedVector2Array()
+	_gesture = null
 	_set_hovered(null)
 
 
 func cancel() -> void:
 	_dragging = false
+	_marquee = PackedVector2Array()
+	_gesture = null
 	_set_hovered(null)
 
 
@@ -51,31 +86,88 @@ func is_armed() -> bool:
 	return _dragging
 
 
+## Only Marquee mode has a rectangle to draw; a Drag-mode stroke is a line.
+func wants_marquee_rect() -> bool:
+	return mode == Mode.MARQUEE
+
+
 func get_hovered() -> Object:
 	return _hovered
 
 
+func get_option_specs() -> Array[ToolOption]:
+	var specs: Array[ToolOption] = []
+	var option := ToolOption.new()
+	option.id = &"gesture"
+	option.label = "Gesture"
+	option.kind = ToolOption.Kind.SELECT
+	option.value = mode
+	option.options = PackedStringArray(MODE_OPTIONS)
+	option.live_preview = true
+	specs.append(option)
+	return specs
+
+
+func set_option(id: StringName, value: Variant) -> void:
+	if id != &"gesture":
+		return
+	if value is int or value is float:
+		mode = clampi(int(value), 0, MODE_OPTIONS.size() - 1)
+	else:
+		var index := MODE_OPTIONS.find(String(value))
+		if index >= 0:
+			mode = index
+	cancel()
+
+
+func get_cost_preview() -> Dictionary:
+	if _hovered == null:
+		return {
+			"items": [{"label": "Nothing to remove here", "cents": 0}],
+			"total_cents": 0,
+			"affordable": true,
+		}
+	if _hovered is ZoneParcel:
+		var parcel := _hovered as ZoneParcel
+		return {
+			"items": [
+				{"label": "Erase %s · %.0f m²" % [parcel.get_inspect_title(), parcel.get_area()], "cents": 0},
+				{"label": "Lot fee refunded by the lot tool", "cents": 0},
+			],
+			"total_cents": 0,
+			"affordable": true,
+		}
+	return {
+		"items": [{"label": "Bulldoze %s" % _title_of(_hovered), "cents": 0}],
+		"total_cents": 0,
+		"affordable": true,
+	}
+
+
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
-	var hit := bool(ground_hit.get("hit", false))
-	var target: Object = null
-	if hit:
-		var point: Vector3 = ground_hit.get("position", Vector3.ZERO)
-		target = pick(Vector2(point.x, point.z))
+	var target := _pick_from(ground_hit)
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return false
 		if button.pressed:
 			_dragging = true
+			_marquee = PackedVector2Array()
+			_gesture = null
 			_set_hovered(target)
-			if target != null:
+			if mode == Mode.DRAG and target != null:
 				demolish(target)
 				_set_hovered(_repick(ground_hit))
 			return true
+		if mode == Mode.MARQUEE and _marquee.size() >= 3:
+			demolish_in_polygon(_marquee)
 		_dragging = false
+		_marquee = PackedVector2Array()
+		_gesture = null
+		_set_hovered(_repick(ground_hit))
 		return true
 	if event is InputEventMouseMotion:
-		if _dragging and target != null:
+		if _dragging and mode == Mode.DRAG and target != null:
 			demolish(target)
 			target = _repick(ground_hit)
 		_set_hovered(target)
@@ -83,7 +175,19 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	return false
 
 
-## The thing a click at `xz` would remove: a building, else a road, else a lot, else null.
+## The controller draws the marquee and hands the polygon here before the release, so
+## the tool can clear an area with one gesture on the owning lanes.
+func set_marquee_polygon(polygon: PackedVector2Array) -> void:
+	if mode != Mode.MARQUEE:
+		return
+	_marquee = polygon.duplicate()
+	_draw_highlight()
+
+
+# --- picking ----------------------------------------------------------------
+
+## The thing a click at `xz` would remove: a building, else a prop, else a road,
+## else a lot, else null.
 func pick(xz: Vector2) -> Object:
 	if picker.is_valid():
 		return picker.call(xz)
@@ -92,6 +196,10 @@ func pick(xz: Vector2) -> Object:
 		var building: Object = buildings.call(&"query_at", xz)
 		if building != null:
 			return building
+	if prop_picker.is_valid():
+		var prop: Variant = prop_picker.call(xz)
+		if prop is PropHandle:
+			return prop as PropHandle
 	var road := _road_at(xz)
 	if road != null:
 		return road
@@ -103,19 +211,124 @@ func pick(xz: Vector2) -> Object:
 	return null
 
 
-## Ask the owning lane to remove `target`. Returns false for null.
+## Ask for `target` to be removed. Returns false for null. A prop is lane I's own, so
+## it is removed here (and grouped per gesture); everything else goes through the bus
+## to the lane that owns it.
 func demolish(target: Object) -> bool:
 	if target == null:
 		return false
+	if target is PropHandle and prop_field != null and is_instance_valid(prop_field):
+		return _demolish_prop(target as PropHandle)
 	EventBus.action_requested.emit(DEMOLISH_ACTION, target)
 	return true
 
 
-func _repick(ground_hit: Dictionary) -> Object:
+## One demolish request per target whose centre is inside `polygon`. Returns how many
+## were asked for. Props collapse into one undo entry per gesture; each road, building
+## or lot still commits its owner's command, one per object (CR-024). The 64-target cap
+## is announced rather than silent, so a clipped marquee cannot look like a clean one.
+func demolish_in_polygon(polygon: PackedVector2Array) -> int:
+	if polygon.size() < 3:
+		return 0
+	_gesture = null
+	_last_clipped = 0
+	var targets := targets_in_polygon(polygon)
+	if _last_clipped > 0:
+		EventBus.toast.emit(1, "Bulldoze stops at %d things; %d more stayed in place." % [
+			MAX_MARQUEE_TARGETS, _last_clipped,
+		])
+	for target in targets:
+		demolish(target)
+	_gesture = null
+	return targets.size()
+
+
+func targets_in_polygon(polygon: PackedVector2Array) -> Array[Object]:
+	var out: Array[Object] = []
+	if polygon.size() < 3:
+		return out
+	var seen: Dictionary = {}
+	var buildings: Object = ServiceLocator.get_service(&"buildings")
+	if buildings != null and buildings.has_method(&"overlaps_polygon"):
+		var hits: Variant = buildings.call(&"overlaps_polygon", polygon)
+		if hits is Array:
+			for hit in hits as Array:
+				if hit is Object and not seen.has(hit) and _centre_in_polygon(hit as Object, polygon):
+					seen[hit] = true
+					out.append(hit as Object)
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels != null and parcels.has_method(&"parcels_intersecting_polygon"):
+		var parcel_hits: Variant = parcels.call(&"parcels_intersecting_polygon", polygon)
+		if parcel_hits is Array:
+			for hit in parcel_hits as Array:
+				if hit is Object and not seen.has(hit) and _centre_in_polygon(hit as Object, polygon):
+					seen[hit] = true
+					out.append(hit as Object)
+	if prop_collector.is_valid():
+		var props: Variant = prop_collector.call(polygon)
+		if props is Array:
+			for hit in props as Array:
+				if hit is Object and not seen.has(hit):
+					seen[hit] = true
+					out.append(hit as Object)
+	for segment in RoadService.get_segments():
+		if segment == null or segment.control_points.is_empty():
+			continue
+		var middle := segment.sample_point(segment.get_length() * 0.5)
+		if Geom2D.point_in_polygon(Vector2(middle.x, middle.z), polygon) and not seen.has(segment):
+			seen[segment] = true
+			out.append(segment)
+	_last_clipped = maxi(out.size() - MAX_MARQUEE_TARGETS, 0)
+	if _last_clipped > 0:
+		out.resize(MAX_MARQUEE_TARGETS)
+	return out
+
+
+# --- internals --------------------------------------------------------------
+
+## skills/11 §5: the service publishes candidates and the tool applies the exact
+## test. A marquee that only clips a corner must not bulldoze the whole building, so
+## the target's centre decides. An object that publishes no footprint is kept rather
+## than silently lost.
+func _centre_in_polygon(target: Object, polygon: PackedVector2Array) -> bool:
+	var points := PackedVector2Array()
+	if target is BuildingInstance:
+		points = (target as BuildingInstance).get_footprint_world()
+	elif target is ZoneParcel:
+		points = (target as ZoneParcel).get_polygon()
+	if points.size() < 3:
+		return true
+	var centre := Vector2.ZERO
+	for point in points:
+		centre += point
+	centre /= float(points.size())
+	return Geom2D.point_in_polygon(centre, polygon)
+
+
+## Props are lane I's own command, so a gesture is one undo entry: the composite is
+## committed on the first removal and every later removal joins it.
+func _demolish_prop(handle: PropHandle) -> bool:
+	var command := RemovePropCommand.new(prop_field, handle)
+	if _gesture != null and is_instance_valid(_gesture):
+		return _gesture.append(command)
+	var gesture := DemolishGestureCommand.new("Bulldoze")
+	if not gesture.append(command):
+		return false
+	if not CommandStack.commit(gesture):
+		return false
+	_gesture = gesture
+	return true
+
+
+func _pick_from(ground_hit: Dictionary) -> Object:
 	if not bool(ground_hit.get("hit", false)):
 		return null
 	var point: Vector3 = ground_hit.get("position", Vector3.ZERO)
 	return pick(Vector2(point.x, point.z))
+
+
+func _repick(ground_hit: Dictionary) -> Object:
+	return _pick_from(ground_hit)
 
 
 ## A road counts as hit only inside its full cross-section, sidewalks included.
@@ -138,53 +351,46 @@ func _set_hovered(target: Object) -> void:
 	_draw_highlight()
 
 
-# --- highlight ----------------------------------------------------------------
-
 func _draw_highlight() -> void:
-	if _overlay == null or not is_instance_valid(_overlay):
+	if ghost == null or not is_instance_valid(ghost):
 		return
-	var mesh := ImmediateMesh.new()
-	_overlay.mesh = mesh
+	if _marquee.size() >= 3:
+		ghost.show_polygon(_marquee, false)
+		return
 	if _hovered == null:
+		ghost.clear()
 		return
-	var triangles := PackedVector3Array()
-	if _hovered is BuildingInstance:
-		var building := _hovered as BuildingInstance
-		triangles = _flat_polygon(building.get_footprint_world(), building.get_base_y())
-	elif _hovered is RoadSegment:
-		triangles = _road_strip(_hovered as RoadSegment)
-	elif _hovered is ZoneParcel:
-		triangles = _flat_polygon((_hovered as ZoneParcel).get_polygon(), NAN)
-	if triangles.is_empty():
-		return
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _ensure_material())
-	for vertex in triangles:
-		mesh.surface_add_vertex(vertex)
-	mesh.surface_end()
-
-
-## Polygon at a fixed height, or draped on the terrain per vertex when `y` is NAN.
-func _flat_polygon(polygon: PackedVector2Array, y: float) -> PackedVector3Array:
-	var out := PackedVector3Array()
+	var polygon := _polygon_for(_hovered)
 	if polygon.size() < 3:
-		return out
-	var indices := Geometry2D.triangulate_polygon(polygon)
-	for index in indices:
-		var p := polygon[index]
-		var height := y if not is_nan(y) else TerrainService.get_height_at(p.x, p.y)
-		out.append(Vector3(p.x, height + HIGHLIGHT_LIFT_M, p.y))
-	return out
+		ghost.clear()
+		return
+	ghost.show_polygon(polygon, false)
 
 
-func _road_strip(segment: RoadSegment) -> PackedVector3Array:
-	var out := PackedVector3Array()
+## Plan outline of whatever is about to be removed, for the shared ghost.
+func _polygon_for(target: Object) -> PackedVector2Array:
+	if target is BuildingInstance:
+		return (target as BuildingInstance).get_footprint_world()
+	if target is ZoneParcel:
+		return (target as ZoneParcel).get_polygon()
+	if target is PropHandle:
+		var prop := target as PropHandle
+		return PropCatalog.footprint_polygon(prop.entry_id, Vector2(prop.position.x, prop.position.z))
+	if target is RoadSegment:
+		return _road_polygon(target as RoadSegment)
+	return PackedVector2Array()
+
+
+func _road_polygon(segment: RoadSegment) -> PackedVector2Array:
+	if segment == null or segment.profile == null:
+		return PackedVector2Array()
 	var length := segment.get_length()
-	if length <= 0.01 or segment.profile == null:
-		return out
+	if length <= 0.01:
+		return PackedVector2Array()
 	var half := segment.profile.get_total_width() * 0.5
 	var count := maxi(2, int(ceil(length / ROAD_HIGHLIGHT_STEP_M)) + 1)
-	var left := PackedVector3Array()
-	var right := PackedVector3Array()
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
 	for i in count:
 		var distance := length * float(i) / float(count - 1)
 		var point := segment.sample_point(distance)
@@ -192,25 +398,25 @@ func _road_strip(segment: RoadSegment) -> PackedVector3Array:
 		if side.length_squared() <= 0.000001:
 			side = Vector3.RIGHT
 		side = side.normalized() * half
-		var a := point - side
-		var b := point + side
-		a.y = maxf(point.y, TerrainService.get_height_at(a.x, a.z)) + HIGHLIGHT_LIFT_M
-		b.y = maxf(point.y, TerrainService.get_height_at(b.x, b.z)) + HIGHLIGHT_LIFT_M
-		left.append(a)
-		right.append(b)
-	for i in count - 1:
-		out.append_array([left[i], right[i], right[i + 1], left[i], right[i + 1], left[i + 1]])
+		left.append(Vector2(point.x - side.x, point.z - side.z))
+		right.append(Vector2(point.x + side.x, point.z + side.z))
+	var out := PackedVector2Array()
+	out.append_array(left)
+	for i in range(right.size() - 1, -1, -1):
+		out.append(right[i])
 	return out
 
 
-func _ensure_material() -> StandardMaterial3D:
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_material.albedo_color = HIGHLIGHT_COLOR
-		_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		# Always readable: the highlight is drawn over the road or building it names.
-		_material.no_depth_test = true
-		_material.render_priority = 10
-	return _material
+## A road has no inspect contract of its own (CR-020), so it is named from its
+## profile: "Bulldoze Cobble Lane", not "Bulldoze it".
+func _title_of(target: Object) -> String:
+	if target is RoadSegment:
+		var profile: Variant = (target as RoadSegment).profile
+		if profile != null:
+			var road_name := str(profile.get("display_name"))
+			if not road_name.is_empty():
+				return road_name
+		return "road"
+	if target != null and is_instance_valid(target) and target.has_method("get_inspect_title"):
+		return str(target.call("get_inspect_title"))
+	return "it"

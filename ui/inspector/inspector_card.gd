@@ -1,28 +1,59 @@
 class_name InspectorCard
 extends GlassPanel
-## Generic inspector (P1.5 item 4; contract §7). It knows no domain: an object is
-## inspectable when it answers get_inspect_rows(), and every action id goes back out
-## through EventBus.action_requested(id, target).
+## Generic inspector (contract §7). It reads no domain data: an object is
+## inspectable when it answers get_inspect_rows(), and every action id goes back
+## out through EventBus.action_requested(id, target). The only domain-shaped facts
+## here are the two default action sets below, which are presentation copy — the
+## card never imports a system or a data class.
 ##
-## P1.5 is the skeleton — title, kind badge, toned rows, action buttons, screen-edge
-## clamping. P2.3 adds the 120 ms fade, the building/citizen extras and hover sync.
+## P2.3 finishes the surface:
+##   - a 120 ms fade in and out (`advance_fade()` is the headless clock);
+##   - per-kind default actions: "Edit Shell in Builder" and "Relocate" for a
+##     building, a disabled follow-cam toggle for a citizen (0.3);
+##   - zero rows collapse instead of leaving an empty band;
+##   - the card is clamped fully inside the viewport and hides on an empty selection
+##     (the HUD calls hide_card()).
+##
+## A target that already declares one of the default ids keeps its own label, so the
+## card never shows two "Relocate" buttons.
 
 signal config_requested(action_id: StringName, title: String, schema: Dictionary)
 
 const MIN_WIDTH := 260.0
 const SCREEN_MARGIN := 16.0
 const ANCHOR_OFFSET := Vector2(18, 18)
+const FADE_SECONDS := 0.12
 const TONE_COLORS := [Tokens.TEXT_900, Tokens.GREEN_500, Tokens.GOLD_500, Tokens.RED_500]
+
+## Default actions per inspect kind. Target-supplied actions win by id.
+const BUILDING_EXTRAS := [
+	{"id": &"edit_shell", "label": "Edit Shell in Builder"},
+	{"id": &"relocate", "label": "Relocate"},
+]
+const CITIZEN_EXTRAS := [
+	{
+		"id": &"follow_cam",
+		"label": "Follow cam",
+		"toggle": true,
+		"disabled": true,
+		"tooltip": "Follow cam — coming in 0.3",
+	},
+]
 
 var _target: Object = null
 var _title: Label = null
 var _badge_panel: PanelContainer = null
 var _badge: Label = null
 var _rows_box: VBoxContainer = null
-var _actions_box: HBoxContainer = null
+var _actions_box: HFlowContainer = null
 var _tone_colors: Array[Color] = []
+var _action_order: Array[StringName] = []
 var _action_schemas: Dictionary = {}
+var _action_disabled: Dictionary = {}
 var _built := false
+var _fade := 1.0
+var _fade_target := 1.0
+var _hide_when_faded := false
 
 
 func _ready() -> void:
@@ -30,6 +61,11 @@ func _ready() -> void:
 	set_corner_radius(Tokens.R_MD)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_ensure_built()
+	_apply_fade()
+
+
+func _process(delta: float) -> void:
+	advance_fade(delta)
 
 
 # --- public surface ---------------------------------------------------------
@@ -51,14 +87,32 @@ func show_target(target: Object) -> bool:
 	var rows: Variant = _read(target, "get_inspect_rows", [])
 	_rebuild_rows(rows if rows is Array else [])
 	var actions: Variant = _read(target, "get_inspect_actions", [])
-	_rebuild_actions(actions if actions is Array else [])
-	visible = true
+	_rebuild_actions(actions if actions is Array else [], kind)
+	_refresh_minimum_size()
+
+	if not visible:
+		_fade = 0.0
+		visible = true
+	_hide_when_faded = false
+	_fade_target = 1.0
+	_apply_fade()
+	set_process(true)
 	return true
 
 
+## Start the fade-out. `is_showing()` turns false at once, so a cleared selection
+## never leaves a live target behind; the node itself stays up for the 120 ms.
 func hide_card() -> void:
-	visible = false
 	_target = null
+	if not visible:
+		_fade = 0.0
+		_hide_when_faded = false
+		_apply_fade()
+		set_process(false)
+		return
+	_fade_target = 0.0
+	_hide_when_faded = true
+	set_process(true)
 
 
 func get_target() -> Object:
@@ -79,6 +133,10 @@ func get_badge_text() -> String:
 
 func get_row_count() -> int:
 	return _rows_box.get_child_count() if _rows_box != null else 0
+
+
+func is_rows_visible() -> bool:
+	return _rows_box != null and _rows_box.visible
 
 
 func get_row_tone_color(index: int) -> Color:
@@ -105,7 +163,66 @@ func get_action_buttons() -> Array[Button]:
 	return out
 
 
-## Place near the selection, clamped fully inside the viewport (P1.5 item 4).
+func get_action_button(action_id: StringName) -> Button:
+	var index := _index_of_action(action_id)
+	var buttons := get_action_buttons()
+	if index < 0 or index >= buttons.size():
+		return null
+	return buttons[index]
+
+
+func get_action_ids() -> Array[StringName]:
+	return _action_order.duplicate()
+
+
+func is_action_disabled(action_id: StringName) -> bool:
+	return bool(_action_disabled.get(action_id, false))
+
+
+# --- fade -------------------------------------------------------------------
+
+## Step the 120 ms fade without waiting on frames (tests, and a paused tree).
+func advance_fade(delta: float) -> void:
+	if is_equal_approx(_fade, _fade_target):
+		# finish_fade() also honours _hide_when_faded: a selection cleared before
+		# the first fade step must not leave an invisible click shield on screen.
+		finish_fade()
+		return
+	var step := maxf(delta, 0.0) / FADE_SECONDS
+	_fade = move_toward(_fade, _fade_target, step)
+	_apply_fade()
+	if not is_equal_approx(_fade, _fade_target):
+		return
+	if is_equal_approx(_fade, 0.0) and _hide_when_faded:
+		visible = false
+		_hide_when_faded = false
+	set_process(false)
+
+
+## Land on the current target at once (tests, and a mode change that must not fade).
+func finish_fade() -> void:
+	_fade = _fade_target
+	_apply_fade()
+	if is_equal_approx(_fade, 0.0) and _hide_when_faded:
+		visible = false
+		_hide_when_faded = false
+	# Settled means no per-frame work, whichever target this landed on.
+	set_process(false)
+
+
+func get_fade_alpha() -> float:
+	return _fade
+
+
+func is_fading() -> bool:
+	return not is_equal_approx(_fade, _fade_target)
+
+
+func _apply_fade() -> void:
+	modulate = Color(1.0, 1.0, 1.0, _fade)
+
+
+## Place near the selection, clamped fully inside the viewport.
 ## Vector2.INF means "no anchor" (headless, or a target with no world position), in
 ## which case the card centres instead of guessing.
 func layout_near(viewport: Vector2, anchor: Vector2 = Vector2.INF) -> void:
@@ -215,9 +332,10 @@ func _ensure_built() -> void:
 	_rows_box.add_theme_constant_override("separation", 4)
 	column.add_child(_rows_box)
 
-	_actions_box = HBoxContainer.new()
+	_actions_box = HFlowContainer.new()
 	_actions_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_actions_box.add_theme_constant_override("separation", 6)
+	_actions_box.add_theme_constant_override("h_separation", 6)
+	_actions_box.add_theme_constant_override("v_separation", 6)
 	column.add_child(_actions_box)
 
 
@@ -266,32 +384,94 @@ func _rebuild_rows(rows: Array) -> void:
 		value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(value)
 
+	# An empty row box must leave no band behind: a hidden child takes no separation.
+	_rows_box.visible = _rows_box.get_child_count() > 0
 
-func _rebuild_actions(actions: Array) -> void:
+
+func _rebuild_actions(actions: Array, kind: StringName) -> void:
 	for child in _actions_box.get_children():
 		child.free()
+	_action_order.clear()
 	_action_schemas.clear()
+	_action_disabled.clear()
+
+	var merged: Array[Dictionary] = []
+	var seen: Dictionary = {}
 	for action in actions:
 		if not (action is Dictionary):
 			continue
 		var entry: Dictionary = action
 		var action_id := StringName(str(entry.get("id", "")))
-		if action_id == &"":
+		if action_id == &"" or seen.has(action_id):
 			continue
-		var schema: Variant = entry.get("schema", {})
-		if schema is Dictionary and not (schema as Dictionary).is_empty():
-			_action_schemas[action_id] = (schema as Dictionary).duplicate(true)
-		var button := Button.new()
-		button.text = String(entry.get("label", String(action_id).capitalize()))
-		button.theme_type_variation = &"PillButton"
-		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-		button.pressed.connect(_on_action_pressed.bind(action_id))
-		_actions_box.add_child(button)
+		seen[action_id] = true
+		merged.append(entry)
+	for extra in _extras_for(kind):
+		var extra_id := StringName(extra.get("id", ""))
+		if extra_id == &"" or seen.has(extra_id):
+			continue
+		seen[extra_id] = true
+		merged.append(extra)
+
+	for entry in merged:
+		_add_action_button(entry)
 	_actions_box.visible = _actions_box.get_child_count() > 0
 
 
+func _add_action_button(entry: Dictionary) -> void:
+	var action_id := StringName(str(entry.get("id", "")))
+	if action_id == &"":
+		return
+	var schema: Variant = entry.get("schema", {})
+	if schema is Dictionary and not (schema as Dictionary).is_empty():
+		_action_schemas[action_id] = (schema as Dictionary).duplicate(true)
+
+	# No node name: an action id is a StringName from another lane and could hold a
+	# character Node.name rejects. `_action_order` is the id list, not the tree.
+	var button := Button.new()
+	button.text = String(entry.get("label", String(action_id).capitalize()))
+	button.theme_type_variation = &"PillButton"
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+	if bool(entry.get("toggle", false)):
+		button.toggle_mode = true
+	var blocked := bool(entry.get("disabled", false))
+	if blocked:
+		button.disabled = true
+		button.tooltip_text = String(entry.get("tooltip", ""))
+		_action_disabled[action_id] = true
+	button.pressed.connect(_on_action_pressed.bind(action_id))
+	_actions_box.add_child(button)
+	_action_order.append(action_id)
+
+
+static func _extras_for(kind: StringName) -> Array:
+	match kind:
+		&"building":
+			return BUILDING_EXTRAS
+		&"citizen":
+			return CITIZEN_EXTRAS
+	return []
+
+
+func _refresh_minimum_size() -> void:
+	if _rows_box != null:
+		_rows_box.update_minimum_size()
+	if _actions_box != null:
+		_actions_box.update_minimum_size()
+	update_minimum_size()
+	reset_size()
+
+
+func _index_of_action(action_id: StringName) -> int:
+	return _action_order.find(action_id)
+
+
 func _on_action_pressed(action_id: StringName) -> void:
+	# A disabled placeholder (follow cam in 0.1) is inert even if a caller emits the
+	# button's signal directly, so no test and no code path can fake it into the bus.
+	if bool(_action_disabled.get(action_id, false)):
+		return
 	EventBus.action_requested.emit(action_id, _target)
 	var schema := get_action_schema(action_id)
 	if not schema.is_empty():

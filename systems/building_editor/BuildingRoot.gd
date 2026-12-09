@@ -1,8 +1,9 @@
 class_name BuildingRoot
 extends Node3D
 ## Lane B's optional root, installed by Main when the scene exists. It owns the
-## registry (ServiceLocator &"buildings" + save provider), the display root, and
-## the studio's lazy handoff into PlaceBuildingTool.
+## registry (ServiceLocator &"buildings" + save provider), the display root, the
+## studio's lazy handoff into PlaceBuildingTool, and the inspector's Relocate
+## action, which re-arms that same tool for one move.
 ##
 ## The studio is created on first open, so the default scene has no second
 ## Camera3D and no extra viewport until a player asks for the builder.
@@ -39,6 +40,13 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 		# The Bulldoze tool (or an inspector) names a placed building: this lane removes it.
 		if target is BuildingInstance and registry != null and registry.has((target as BuildingInstance).id):
 			CommandStack.commit(DemolishBuildingCommand.new(registry, target as BuildingInstance))
+		return
+	if action_id == &"relocate":
+		# The inspector's Relocate: arm the placement tool for one move. Nothing is
+		# demolished here; confirm runs RelocateBuildingCommand, Esc leaves the shell.
+		var moving := target as BuildingInstance
+		if moving != null and registry != null:
+			relocate(moving)
 		return
 	if action_id != &"edit_shell":
 		return
@@ -80,6 +88,10 @@ func open_studio(blueprint: BuildingBlueprint = null) -> Control:
 
 func make_place_tool(blueprint: BuildingBlueprint = null) -> PlaceBuildingTool:
 	if place_tool != null and is_instance_valid(place_tool):
+		# Never free the tool the service still holds active: ToolService would keep a
+		# dangling reference until the next get_active_tool() cleared it.
+		if ToolService.get_active_tool() == place_tool:
+			ToolService.deactivate()
 		place_tool.free()
 	place_tool = PlaceBuildingTool.new(blueprint, registry, _display if _display != null else self)
 	place_tool.name = "PlaceBuildingTool"
@@ -90,6 +102,24 @@ func make_place_tool(blueprint: BuildingBlueprint = null) -> PlaceBuildingTool:
 func activate_place_tool(blueprint: BuildingBlueprint = null) -> bool:
 	var tool := make_place_tool(blueprint)
 	return ToolService.activate_tool(tool)
+
+
+## The inspector's Relocate action (B2). Arms the placement tool with the building's
+## own blueprint and rotation; the move costs only its destination and is one undo
+## entry. Like activate_place_tool(), it does not change the mode on its own.
+func relocate(instance: BuildingInstance) -> bool:
+	if instance == null or instance.blueprint == null:
+		return false
+	if registry == null or not registry.has(instance.id):
+		EventBus.toast.emit(1, "That building is no longer there.")
+		return false
+	var tool := make_place_tool(instance.blueprint)
+	if not tool.begin_relocate(instance):
+		return false
+	if not ToolService.activate_tool(tool):
+		EventBus.toast.emit(1, "Relocate isn't available right now.")
+		return false
+	return true
 
 
 func _on_place_requested(blueprint: BuildingBlueprint) -> void:

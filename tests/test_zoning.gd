@@ -20,6 +20,16 @@ class FakeSegment extends Resource:
 ## A road lane double: the frontage tool only needs query_edges_in_rect(). It honours
 ## the rect exactly as RoadNetwork does (curb segment bounds), so a query window too
 ## small to reach the curb is visible here instead of only in the world.
+## A provider for a different info overlay: enabling it must switch zoning off
+## through OverlayService's group rule, not through any HUD code.
+class FakeInfoOverlay extends RefCounted:
+	func get_overlay_group() -> StringName:
+		return &"info"
+
+	func get_heatmap() -> Texture2D:
+		return null
+
+
 class FakeRoads extends RefCounted:
 	var edges: Array = []
 	var segments: Dictionary = {}
@@ -1025,6 +1035,121 @@ func test_overlay_without_a_registry_is_silent() -> void:
 	_dispose(overlay)
 
 
+func test_the_overlay_serves_the_provider_api() -> void:
+	_begin()
+	var overlay := ZoneOverlayMesh.new()
+	get_tree_root().add_child(overlay)
+	check_eq(overlay.get_overlay_group(), &"info", "zoning is an info-group overlay")
+	check_eq(overlay.get_overlay_label(), "Zoning", "the label the picker and legend show")
+	check_eq(overlay.get_heatmap(), null, "the fill is geometry, so there is no heatmap raster")
+	check_true(
+		overlay.has_method("draw_overlay"),
+		"it draws itself, so the legend shows live data instead of 'no data yet'"
+	)
+	overlay.draw_overlay(null)
+	check_true(overlay.is_overlay_active(), "zoning starts on")
+	overlay.set_overlay_active(false)
+	check_false(overlay.is_overlay_active(), "and follows the toggle")
+	_dispose(overlay)
+
+
+func test_the_root_registers_the_zoning_overlay_and_the_toggle_reaches_the_fill() -> void:
+	_begin()
+	var packed := load("res://systems/zoning/ParcelRoot.tscn") as PackedScene
+	var root := packed.instantiate()
+	get_tree_root().add_child(root)
+	var manager := root.get_node("%ParcelManager") as ParcelManager
+	var overlay := root.get_node("%ZoneOverlay") as ZoneOverlayMesh
+	manager.add_parcel(_parcel(_rect(0, 0, 20, 20), 0, "lot_overlay"))
+	overlay._process(0.2)
+
+	check_true(
+		OverlayService.has_provider(ZoneOverlayMesh.OVERLAY_ID),
+		"the root registers the zoning overlay with OverlayService"
+	)
+	check_eq(
+		OverlayService.get_provider(ZoneOverlayMesh.OVERLAY_ID),
+		overlay,
+		"the registered provider is the root's own mesh"
+	)
+	check_eq(OverlayService.get_group(ZoneOverlayMesh.OVERLAY_ID), &"info", "in the HUD's info group")
+	check_eq(OverlayService.get_label(ZoneOverlayMesh.OVERLAY_ID), "Zoning", "labelled Zoning")
+	check_true(OverlayService.is_active(ZoneOverlayMesh.OVERLAY_ID), "zoning is on, matching the fills")
+	check_eq(overlay.mesh.get_surface_count(), 1, "the active overlay draws the fill")
+
+	OverlayService.set_overlay(ZoneOverlayMesh.OVERLAY_ID, false)
+	check_false(overlay.is_overlay_active(), "switching the overlay off reaches the mesh")
+	check_eq(overlay.mesh.get_surface_count(), 0, "an inactive zoning layer draws no fill")
+	overlay.set_hovered(&"lot_overlay")
+	check_eq(
+		overlay.mesh.get_surface_count(),
+		1,
+		"a hover outline still draws while the fill is off (it is pick feedback, not zoning)"
+	)
+	overlay.set_hovered(&"")
+
+	OverlayService.set_overlay(ZoneOverlayMesh.OVERLAY_ID, true)
+	check_true(overlay.is_overlay_active(), "switching it back on reaches the mesh")
+	check_eq(overlay.mesh.get_surface_count(), 1, "and the fill comes back")
+
+	# Group exclusivity carries through to the 3D fills: a peer info overlay wins.
+	OverlayService.register_provider(&"t_other_info", FakeInfoOverlay.new())
+	OverlayService.set_overlay(&"t_other_info", true)
+	check_false(overlay.is_overlay_active(), "a peer info overlay switches the zoning fill off")
+	check_eq(overlay.mesh.get_surface_count(), 0, "so nothing is drawn")
+	OverlayService.set_overlay(&"t_other_info", false)
+	OverlayService.unregister_provider(&"t_other_info")
+	OverlayService.set_overlay(ZoneOverlayMesh.OVERLAY_ID, true)
+
+	_dispose(root)
+	check_false(
+		OverlayService.has_provider(ZoneOverlayMesh.OVERLAY_ID),
+		"the provider is unregistered when the root leaves"
+	)
+	check_false(OverlayService.is_active(ZoneOverlayMesh.OVERLAY_ID), "and is no longer active")
+
+
+func test_a_hover_from_another_source_highlights_the_lot_in_3d() -> void:
+	_begin()
+	var packed := load("res://systems/zoning/ParcelRoot.tscn") as PackedScene
+	var root := packed.instantiate()
+	get_tree_root().add_child(root)
+	var manager := root.get_node("%ParcelManager") as ParcelManager
+	var overlay := root.get_node("%ZoneOverlay") as ZoneOverlayMesh
+	var parcel := _parcel(_rect(0, 0, 20, 20), 0, "lot_map")
+	manager.add_parcel(parcel)
+	overlay._process(0.2)
+	check_eq(overlay.mesh.get_surface_count(), 1, "the lot draws its fill")
+
+	# The minimap publishes its pick through SelectionService, never through the lot tool.
+	SelectionService.set_hover(parcel)
+	check_eq(String(overlay.hovered_id), "lot_map", "a hover from the map reaches the 3D overlay")
+	check_eq(overlay.mesh.get_surface_count(), 2, "and draws its hover outline")
+
+	SelectionService.set_hover(null)
+	check_eq(String(overlay.hovered_id), "", "a cleared hover clears the 3D outline")
+	check_eq(overlay.mesh.get_surface_count(), 1, "the fill stays")
+
+	var stranger := _parcel(_rect(40, 40, 10, 10), 0, "lot_stranger")
+	SelectionService.set_hover(stranger)
+	check_eq(String(overlay.hovered_id), "", "a lot the registry does not own is not highlighted")
+	SelectionService.clear_hover()
+
+	# A building or prop pick on top of the same lot must not switch its outline off:
+	# the pointer is still over that lot, so the lot tool's hover wins.
+	var tool := root.get_node("%ParcelTool") as ParcelTool
+	tool.handle_pointer(InputEventMouseMotion.new(), _hit(10.0, 10.0))
+	check_eq(String(overlay.hovered_id), "lot_map", "the lot tool's hover lights the lot")
+	var card := BuildingInstance.new()
+	card.id = &"bld_card"
+	SelectionService.set_hover(card)
+	check_eq(String(overlay.hovered_id), "lot_map", "a building pick on the lot keeps the lot outline")
+	SelectionService.clear_hover()
+	check_eq(String(overlay.hovered_id), "", "clearing the hover clears the outline")
+
+	_dispose(root)
+
+
 # --- scene root -------------------------------------------------------------
 
 func test_scene_root_wires_registry_overlay_and_tool() -> void:
@@ -1339,5 +1464,58 @@ func test_tool_options_share_the_price() -> void:
 	tool.set_option(&"density", 7)
 	check_eq(tool.density, 2, "density clamps to 2")
 	check_eq(by_id[&"setback"].unit, "m", "widths are in metres")
+	_dispose(tool)
+	_dispose(manager)
+
+
+func test_zone_use_gating_matches_the_building_rule() -> void:
+	_begin()
+	var manager := _make_manager()
+	check_true(
+		manager.zone_allows_use(int(ZoneParcel.Zone.RESIDENTIAL), &"residential"),
+		"a house is allowed on a residential lot"
+	)
+	check_true(
+		manager.zone_allows_use(int(ZoneParcel.Zone.RESIDENTIAL), &"civic"),
+		"a residential lot may still take a civic building"
+	)
+	check_false(
+		manager.zone_allows_use(int(ZoneParcel.Zone.RESIDENTIAL), &"industrial"),
+		"an industrial shell is refused on a residential lot"
+	)
+	check_false(
+		manager.zone_allows_use(int(ZoneParcel.Zone.PARK), &"commercial"),
+		"a park lot takes no shop"
+	)
+	check_true(manager.zone_allows_use(-1, &"industrial"), "unzoned ground allows any use")
+	check_true(manager.zone_allows_use(int(ZoneParcel.Zone.PARK), &""), "an unset use is never vetoed")
+	_dispose(manager)
+
+
+## The tint says "valid" for the free piece, so the price must be the free piece too:
+## quoting the raw marquee charged the player for ground an existing lot already owned.
+func test_cost_preview_quotes_the_same_land_the_command_zones() -> void:
+	_begin()
+	var manager := _make_manager()
+	var tool := _make_tool(manager)
+	manager.add_parcel(_parcel(_rect(0, 0, 20, 20), int(ZoneParcel.Zone.RESIDENTIAL), "lot_taken"))
+	var balance_before := EconomyManager.get_balance_cents()
+
+	_press(tool, 0.0, 0.0)
+	_move(tool, 40.0, 20.0)
+	var preview := tool.get_cost_preview()
+	var expected := -ZoneCommand.quote_fee_cents(tool.zone, 400.0)
+	check_eq(
+		int(preview.get("total_cents", 0)),
+		expected,
+		"the preview quotes the free 20 x 20 m piece only"
+	)
+	_release(tool, 40.0, 20.0)
+	check_eq(manager.get_count(), 2, "the free piece is zoned")
+	check_eq(
+		balance_before - EconomyManager.get_balance_cents(),
+		-expected,
+		"the charge is exactly the previewed amount"
+	)
 	_dispose(tool)
 	_dispose(manager)

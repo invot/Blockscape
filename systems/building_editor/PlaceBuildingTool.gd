@@ -19,6 +19,10 @@ var world: Node3D = null
 var rotation_rad := 0.0
 var placement: Dictionary = {}
 var ghost: BuildingGhost = null
+## Set while this tool is moving an existing building (the inspector's Relocate
+## action). The placer then ignores that instance's own footprint, and commit()
+## runs RelocateBuildingCommand instead of placing a second copy.
+var relocating_id: StringName = &""
 
 var _snap_enabled := true
 var _replace_existing := false
@@ -53,9 +57,32 @@ func activate() -> void:
 
 func deactivate() -> void:
 	cancel()
+	relocating_id = &""
 	if ghost != null and is_instance_valid(ghost):
 		ghost.queue_free()
 	ghost = null
+
+
+## Arm the tool for one move instead of a new placement: the same shell and the
+## instance's current rotation, with nothing destroyed until commit(). Called by
+## BuildingRoot before ToolService.activate_tool().
+func begin_relocate(instance: BuildingInstance) -> bool:
+	if instance == null or instance.blueprint == null:
+		return false
+	blueprint = instance.blueprint
+	rotation_rad = instance.transform.basis.get_euler().y
+	relocating_id = instance.id
+	placement = {}
+	_pressed = false
+	_dragging = false
+	if ghost != null and is_instance_valid(ghost):
+		ghost.set_blueprint(blueprint)
+		ghost.clear()
+	return true
+
+
+func is_relocating() -> bool:
+	return relocating_id != &""
 
 
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
@@ -164,7 +191,12 @@ func get_cost_preview() -> Dictionary:
 	var base := int(cost.get("base_cents", blueprint.calculate_base_cost() if blueprint != null else 0))
 	var grading := int(cost.get("grading_cents", 0))
 	var demolition := int(cost.get("demolition_cents", 0))
-	var items: Array[Dictionary] = [{"label": "Shell", "cents": base}]
+	var items: Array[Dictionary] = []
+	# A move keeps the shell it already owns: the destination is all that costs.
+	if relocating_id != &"":
+		base = 0
+	else:
+		items.append({"label": "Shell", "cents": base})
 	if grading != 0:
 		items.append({"label": "Site grading", "cents": grading})
 	if demolition != 0:
@@ -178,6 +210,8 @@ func commit() -> bool:
 		return false
 	if blueprint == null or registry == null:
 		return false
+	if relocating_id != &"":
+		return _commit_relocate()
 
 	var instance := BuildingInstance.new()
 	instance.id = Ids.next(&"bld")
@@ -197,6 +231,27 @@ func cancel() -> void:
 	_dragging = false
 	if ghost != null and is_instance_valid(ghost):
 		ghost.clear()
+
+
+## One move per arming: the command is pushed, then the tool leaves. A tool left
+## armed with the same blueprint would place a duplicate on the next click.
+func _commit_relocate() -> bool:
+	var instance := registry.get_instance(relocating_id)
+	if instance == null:
+		EventBus.toast.emit(1, "That building is no longer there.")
+		_finish_relocate()
+		return false
+	var command := RelocateBuildingCommand.new(registry, instance, placement)
+	if not CommandStack.commit(command):
+		return false
+	_finish_relocate()
+	return true
+
+
+func _finish_relocate() -> void:
+	relocating_id = &""
+	placement = {}
+	ToolService.deactivate()
 
 
 func is_armed() -> bool:
@@ -235,7 +290,8 @@ func _refresh(ground_hit: Dictionary) -> void:
 		Vector2(position.x, position.z),
 		rotation_rad,
 		_snap_enabled,
-		_replace_existing
+		_replace_existing,
+		relocating_id
 	)
 	if ghost != null and is_instance_valid(ghost):
 		ghost.update(placement)

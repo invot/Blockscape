@@ -1,13 +1,18 @@
 class_name MiniMapView
 extends Control
-## The 76 x 76 plan view (P1.5 item 3, skill 07 §7). Drawn, not rendered:
-## a Control._draw refreshes at 12 Hz from parcels, road centrelines, 5 m terrain
-## contours and the camera frustum on the Y = 0 plane.
+## The 76 x 76 plan view (P1.5 item 3, skill 07 §7; P2.3 upgrades it). Drawn, not
+## rendered: a Control._draw refreshes at 12 Hz from parcels, road centrelines, 5 m
+## terrain contours and the camera frustum on the Y = 0 plane.
 ##
-## Null services are the normal state in Wave 1: the grid still draws and the
-## snapshot is empty, with no error. Click-drag moves the camera through the
-## facade's public set_view() surface (WorldRefs), never by touching a systems
-## script.
+## P2.3 adds three things:
+##   - parcel hover sync with SelectionService, both ways: the 3D hover outlines the
+##     same lot here, and hovering the map sets the hovered lot in the world;
+##   - parcel and road layer toggles, which change `layers`, never the snapshot;
+##   - a selected-lot outline, so the inspector and the map agree.
+##
+## Null services are the normal state: the grid still draws and the snapshot is
+## empty, with no error. Click-drag moves the camera through the facade's public
+## set_view() surface (WorldRefs), never by touching a systems script.
 
 signal camera_moved(world_point: Vector2)
 
@@ -15,6 +20,9 @@ const GRID_STEP := MiniMapRenderModel.GRID_STEP
 const INSET := MiniMapRenderModel.INSET
 const REFRESH_HZ := 12.0
 const MAX_STEPS_PER_FRAME := 4
+## skills/11 §3: hover picking is throttled to 30 Hz — a repaint per raw motion event
+## is measurable cost for no benefit. `hover_at()` bypasses the throttle for tests.
+const HOVER_INTERVAL_MSEC := 33
 
 var _background := StyleBoxFlat.new()
 var _ring := StyleBoxFlat.new()
@@ -26,13 +34,23 @@ var _terrain_revision := -1
 var _refresh_accumulator := 0.0
 var _refresh_count := 0
 var _dragging := false
+var _last_hover_msec := 0
+var _hover_owned_id := &""
+var _layers := {
+	MiniMapRenderModel.LAYER_GRID: true,
+	MiniMapRenderModel.LAYER_PARCELS: true,
+	MiniMapRenderModel.LAYER_ROADS: true,
+	MiniMapRenderModel.LAYER_CONTOURS: true,
+	MiniMapRenderModel.LAYER_FRUSTUM: true,
+}
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(Tokens.MINIMAP_SIZE, Tokens.MINIMAP_SIZE)
 	# Nothing may draw over the bottom bar, even bad geometry outside the bounds.
 	clip_contents = true
-	# The minimap is the one HUD patch that must catch the pointer: dragging it pans.
+	# The minimap is the one HUD patch that must catch the pointer: dragging it pans,
+	# and hovering it picks a parcel.
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_NONE
 	_background.bg_color = Tokens.PEARL_100
@@ -41,8 +59,18 @@ func _ready() -> void:
 	_ring.border_color = Color(1, 1, 1, 0.6)
 	_ring.set_border_width_all(Tokens.MINIMAP_RING)
 	_ring.set_corner_radius_all(Tokens.MINIMAP_RADIUS - 4)
+	EventBus.hover_changed.connect(_on_hover_changed)
+	EventBus.selection_changed.connect(_on_selection_changed)
+	mouse_exited.connect(_on_mouse_exited)
 	set_process(true)
 	refresh_world()
+
+
+func _exit_tree() -> void:
+	if EventBus.hover_changed.is_connected(_on_hover_changed):
+		EventBus.hover_changed.disconnect(_on_hover_changed)
+	if EventBus.selection_changed.is_connected(_on_selection_changed):
+		EventBus.selection_changed.disconnect(_on_selection_changed)
 
 
 func _process(delta: float) -> void:
@@ -89,6 +117,7 @@ func refresh_world() -> void:
 		_terrain_revision = revision
 		_contours = MiniMapSnapshot.contours_from_terrain(_bounds)
 	_snapshot = MiniMapSnapshot.gather(_bounds, _contours)
+	_sync_selection_ids()
 	_frustum = _camera_frustum()
 	queue_redraw()
 
@@ -120,10 +149,92 @@ func world_point_at(local: Vector2) -> Vector2:
 
 
 func build_render_model(control_size: Vector2) -> MiniMapRenderModel:
-	return MiniMapRenderModel.build(_snapshot, _bounds, control_size, _frustum)
+	return MiniMapRenderModel.build(_snapshot, _bounds, control_size, _frustum, _layers)
 
+
+## The layer list of the next frame. A control that has not been laid out yet has no
+## size; the minimum size is the 76 x 76 the view will draw at, so the answer is real
+## before the first frame too.
+func get_drawn_layers() -> Array[StringName]:
+	var extent := size
+	if extent.x <= 0.0 or extent.y <= 0.0:
+		extent = custom_minimum_size
+	return build_render_model(extent).layers
+
+
+# --- layers -----------------------------------------------------------------
+
+func set_layer_visible(layer: StringName, visible_now: bool) -> void:
+	if not _layers.has(layer):
+		return
+	if bool(_layers[layer]) == visible_now:
+		return
+	_layers[layer] = visible_now
+	queue_redraw()
+
+
+func is_layer_visible(layer: StringName) -> bool:
+	return bool(_layers.get(layer, false))
+
+
+
+# --- hover / selection ------------------------------------------------------
+
+## Pick the live parcel under a minimap pixel and publish it through
+## SelectionService, so the 3D overlay and the inspector follow the map pointer.
+## Open ground clears the hover; that is a real answer, not a miss.
+func hover_at(local: Vector2) -> void:
+	var parcel := WorldRead.parcel_at(world_point_at(local))
+	# Ownership is claimed only when this control actually calls set_hover(). When
+	# the 3D pointer already holds the same parcel, the map must not claim it, or
+	# _on_mouse_exited() would clear a hover the map never set.
+	if SelectionService.get_hovered() == parcel:
+		return
+	_hover_owned_id = WorldRead.parcel_id(parcel)
+	SelectionService.set_hover(parcel)
+
+
+func get_hovered_parcel_id() -> StringName:
+	if not is_instance_valid(SelectionService):
+		return &""
+	return WorldRead.parcel_id(SelectionService.get_hovered())
+
+
+func get_selected_parcel_id() -> StringName:
+	if not is_instance_valid(SelectionService):
+		return &""
+	return WorldRead.parcel_id(SelectionService.get_selected())
+
+
+func _sync_selection_ids() -> void:
+	_snapshot.hovered_id = get_hovered_parcel_id()
+	_snapshot.selected_id = get_selected_parcel_id()
+
+
+func _on_hover_changed(_target: Object) -> void:
+	_sync_selection_ids()
+	queue_redraw()
+
+
+func _on_selection_changed(_target: Object) -> void:
+	_sync_selection_ids()
+	queue_redraw()
+
+
+## Only a hover this control set is cleared on exit: a world hover must survive the
+## pointer brushing past the minimap.
+func _on_mouse_exited() -> void:
+	if _hover_owned_id == &"":
+		return
+	if get_hovered_parcel_id() == _hover_owned_id:
+		SelectionService.set_hover(null)
+	_hover_owned_id = &""
+
+
+# --- drawing ----------------------------------------------------------------
 
 func _draw() -> void:
+	_sync_selection_ids()
 	var model := build_render_model(size)
 	draw_style_box(_background, model.background)
 
@@ -150,7 +261,19 @@ func _draw() -> void:
 		for i in range(0, closed.size() - 1):
 			draw_line(closed[i], closed[i + 1], Tokens.GOLD_500, 1.5)
 
+	_draw_outline(model.hover_outline, Tokens.PEARL_0, 1.5)
+	_draw_outline(model.selected_outline, Tokens.GOLD_500, 2.0)
+
 	draw_style_box(_ring, model.ring)
+
+
+func _draw_outline(outline: PackedVector2Array, color: Color, width: float) -> void:
+	if outline.size() < 2:
+		return
+	var closed := outline.duplicate()
+	closed.append(outline[0])
+	for i in range(0, closed.size() - 1):
+		draw_line(closed[i], closed[i + 1], color, width)
 
 
 # --- pointer ----------------------------------------------------------------
@@ -164,9 +287,21 @@ func _gui_input(event: InputEvent) -> void:
 		if mouse.pressed:
 			_move_camera(mouse.position)
 		accept_event()
-	elif event is InputEventMouseMotion and _dragging:
-		_move_camera((event as InputEventMouseMotion).position)
-		accept_event()
+	elif event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		if _dragging:
+			_move_camera(motion.position)
+			accept_event()
+			return
+		_hover_from_pointer(motion.position)
+
+
+func _hover_from_pointer(local: Vector2) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_hover_msec < HOVER_INTERVAL_MSEC:
+		return
+	_last_hover_msec = now
+	hover_at(local)
 
 
 func _move_camera(local: Vector2) -> void:

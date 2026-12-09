@@ -3,13 +3,21 @@ extends HBoxContainer
 ## 76 x 76 minimap, the mock's 2 x 2 view controls, and the play / speed pair wired
 ## to GameClock. Camera calls are duck-typed through WorldRefs so ui/ never imports
 ## systems/.
+##
+## P2.3 adds the two layer toggles (parcels, roads) as a narrow strip beside the map
+## and the overlay legend chip at the end of the row. The strip stays 76 px tall, so
+## the bar keeps its height; the legend is hidden unless an overlay is active, so an
+## unused HUD keeps the width it had.
 
 const CLUSTER_BUTTON := Tokens.VIEW_BUTTON_SIZE
+const LAYER_BUTTON := 20
 
 var _view: MiniMapView = null
 var _view_buttons: Array[IconButton] = []
 var _play_button: IconButton = null
 var _speed_button: Button = null
+var _layer_buttons: Dictionary = {}  ## StringName -> IconButton
+var _legend: OverlayLegendChip = null
 
 
 func _ready() -> void:
@@ -37,6 +45,23 @@ func get_view_buttons() -> Array[IconButton]:
 	return _view_buttons
 
 
+func get_layer_button(layer: StringName) -> IconButton:
+	return _layer_buttons.get(layer) as IconButton
+
+
+func get_layer_buttons() -> Array[IconButton]:
+	var out: Array[IconButton] = []
+	for layer in _layer_buttons:
+		var button := _layer_buttons[layer] as IconButton
+		if button != null:
+			out.append(button)
+	return out
+
+
+func get_legend_chip() -> OverlayLegendChip:
+	return _legend
+
+
 func _build() -> void:
 	if _view != null:
 		return
@@ -44,6 +69,14 @@ func _build() -> void:
 	_view.name = "MiniMapView"
 	_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(_view)
+
+	var layers := VBoxContainer.new()
+	layers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layers.add_theme_constant_override("separation", 4)
+	layers.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add_child(layers)
+	_add_layer_button(layers, MiniMapRenderModel.LAYER_PARCELS, &"ti-square", "Parcel layer")
+	_add_layer_button(layers, MiniMapRenderModel.LAYER_ROADS, &"ti-road", "Road layer")
 
 	var cluster := GridContainer.new()
 	cluster.columns = 2
@@ -86,6 +119,11 @@ func _build() -> void:
 	_speed_button.custom_minimum_size = Vector2(34, CLUSTER_BUTTON)
 	_speed_button.pressed.connect(_on_speed_pressed)
 
+	_legend = OverlayLegendChip.new()
+	_legend.name = "OverlayLegend"
+	_legend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add_child(_legend)
+
 
 func _add_view_button(
 	parent: GridContainer, icon_name: StringName, tooltip: String, action: Callable
@@ -96,6 +134,25 @@ func _add_view_button(
 	button.setup(icon_name, tooltip, 13.0)
 	button.pressed.connect(action)
 	_view_buttons.append(button)
+
+
+func _add_layer_button(
+	parent: VBoxContainer, layer: StringName, icon_name: StringName, tooltip: String
+) -> void:
+	var button := IconButton.new()
+	parent.add_child(button)
+	button.custom_minimum_size = Vector2(LAYER_BUTTON, LAYER_BUTTON)
+	button.setup(icon_name, tooltip, 12.0)
+	button.toggle_mode = true
+	button.set_toggle_style(Tokens.BLUE_100, 6)
+	button.set_pressed_no_signal(_view.is_layer_visible(layer))
+	button.toggled.connect(_on_layer_toggled.bind(layer))
+	_layer_buttons[layer] = button
+
+
+func _on_layer_toggled(pressed: bool, layer: StringName) -> void:
+	if _view != null:
+		_view.set_layer_visible(layer, pressed)
 
 
 func _on_play_pressed() -> void:

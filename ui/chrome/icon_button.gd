@@ -1,8 +1,8 @@
 class_name IconButton
 extends Button
 ## Square icon button. The Tabler glyph is tinted through icon_tint.gdshader because
-## modulate cannot lighten a black SVG. Tint follows disabled, so call refresh_tint()
-## after setting `disabled` from code.
+## modulate cannot lighten a black SVG. Tint follows disabled and, in toggle style,
+## button_pressed, so call refresh_tint() after setting either from code.
 
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 const DEFAULT_SIZE := 30
@@ -13,6 +13,8 @@ var _material: ShaderMaterial = null
 var _base_tint := Tokens.INK_700
 var _icon_px := DEFAULT_ICON
 var _flip := false
+var _toggle_style := false
+var _toggle_tint := Tokens.INK_900
 
 
 func _ready() -> void:
@@ -47,24 +49,68 @@ func set_flip_h(value: bool) -> void:
 	_layout()
 
 
+## A toggle-mode icon button needs a visible on state. The default Button styles
+## carry text margins, so a 25 px square would grow; these boxes are flat and
+## transparent until pressed, and the glyph inks on press.
+func set_toggle_style(
+	active_bg: Color = Tokens.BLUE_100,
+	radius: int = 8,
+	active_tint: Color = Tokens.INK_900
+) -> void:
+	_toggle_style = true
+	_toggle_tint = active_tint
+	add_theme_stylebox_override("normal", _flat_box(Color(1, 1, 1, 0), radius))
+	add_theme_stylebox_override("hover", _flat_box(Tokens.PEARL_100, radius))
+	add_theme_stylebox_override("pressed", _flat_box(active_bg, radius))
+	add_theme_stylebox_override("disabled", _flat_box(Color(1, 1, 1, 0), radius))
+	if not toggled.is_connected(_on_toggle_tint):
+		toggled.connect(_on_toggle_tint)
+	_on_toggle_tint(button_pressed)
+
+
+func _flat_box(color: Color, radius: int) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(radius)
+	box.set_content_margin_all(0)
+	return box
+
+
+func _on_toggle_tint(_pressed: bool) -> void:
+	if not _toggle_style:
+		return
+	refresh_tint()
+
+
 func set_tint(color: Color) -> void:
 	_base_tint = color
 	refresh_tint()
 
 
-## Re-apply the tint for the current disabled state.
+## Re-apply the tint for the current disabled and pressed state.
 func refresh_tint() -> void:
 	if _material == null:
 		return
-	_material.set_shader_parameter("tint", Tokens.TEXT_400 if disabled else _base_tint)
+	_material.set_shader_parameter("tint", get_tint())
 
 
 func get_icon_rect() -> TextureRect:
 	return _icon_rect
 
 
+## The colour this button paints right now. A toggle-style button derives it from
+## button_pressed, so a service-driven unpress (set_pressed_no_signal) cannot leave
+## the pressed ink behind; refresh_tint() only repaints from here.
 func get_tint() -> Color:
-	return Tokens.TEXT_400 if disabled else _base_tint
+	if disabled:
+		return Tokens.TEXT_400
+	if _toggle_style:
+		return _toggle_tint if button_pressed else Tokens.INK_700
+	return _base_tint
+
+
+func has_toggle_style() -> bool:
+	return _toggle_style
 
 
 func _build() -> void:

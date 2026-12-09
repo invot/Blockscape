@@ -80,11 +80,20 @@ Rules for the integrator:
   `set_scenario`; `SelectionService.set_hover/set_selection/get_hovered/get_selected/`
   `has_selection/clear_hover/clear_selection`; `Ids.reset/observe`;
   `OverlayService.has_provider/get_provider/get_group`;
-  `SaveService.has_provider/get_provider/get_provider_ids`; `Geom2D.upward_indices`;
+  `SaveService.has_provider/get_provider/get_provider_ids/get_last_migrations`;
+  `Ids.snapshot/restore` (put the process-wide counters back, for test isolation);
+  `Geom2D.upward_indices`;
   `ServiceLocator.unregister(key, service = null)` (the optional second argument guards against a
   stale `_exit_tree()` removing a newer service; one-argument calls stay valid).
 - **Fallback used meanwhile:** all implemented in P0.1 and covered by tests; no frozen signature is
   renamed or re-signed (the ServiceLocator argument is optional and source-compatible).
+  **P2.2 fix adds two more, both additive:** `SaveService.get_last_migrations()` is the observable
+  side of the per-provider version check (which section went from which version to which), and
+  `Ids.snapshot()`/`Ids.restore()` let a test file put the static counters back exactly as it found
+  them. No call site changes. The check's upgrade seam is duck-typed on the provider
+  (`migrate_state(from_version: int, section: Dictionary) -> Dictionary`), so a lane that bumps a
+  provider's version owns its step in its own file and the facade never reads a section's keys. No
+  provider implements it today, so an older section passes through identity plus a warning.
 - **Blocks:** nothing
 - **Blast radius:** none (additive).
 
@@ -103,13 +112,18 @@ Rules for the integrator:
 
 ### CR-005 — `SaveService.SAVE_VERSION` lives on the facade in P0.1
 - **Requested by:** lane C (P0.1)
-- **Status:** open
+- **Status:** accepted
 - **Why:** P0.1 needs one version constant now; P2.2 introduces `data/SaveGame.gd`, which is the
   natural owner of the save-format version.
 - **Proposed signature:** move the constant to `SaveGame` and have `SaveService` read it.
 - **Fallback used meanwhile:** `SaveService.SAVE_VERSION = 1`, unused by the stubs.
 - **Blocks:** nothing
-- **Blast radius:** lane C (P2.2) only.
+- **Blast radius:** lane C (P2.2) only
+- **Resolution (lane C, P2.2):** `data/SaveGame.gd` now owns `CURRENT_SAVE_VERSION = 2`, and
+  `SaveService.SAVE_VERSION` is `const SAVE_VERSION := SaveGame.CURRENT_SAVE_VERSION` — the facade
+  reads the data class, so the two cannot drift. v1 is the P0.1 shape (sections only); v2 adds the
+  district header, `absent` and `provider_versions`, and `core/save/SaveMigration.gd` upgrades a v1
+  file in memory on load.
 
 ### CR-006 — World shell needs a stable accessor, optional-root seam and camera control surface
 - **Requested by:** lane C/I (P0.2)
@@ -268,7 +282,134 @@ Rules for the integrator:
 - **Blast radius:** lane Z reads the number; no signature change, and any other consumer of the key
   gets a more accurate value.
 
+### CR-016 — Settings > Game cards should reach SaveService by signal, not by autoload call
+- **Requested by:** lane C (P2.2)
+- **Status:** open
+- **Why:** P2.2 item 5 says the four Settings > Game cards are wired "through a signal, never by
+  importing SaveService into a widget", but `ui/HUDRoot.gd::_on_flyout_action()` calls
+  `SaveService.save_to()` / `load_from()` directly and answers the quit cards with a local toast.
+  Lane C may not edit `ui/`, so the card behaviour and the widget that triggers it live in two
+  places: a second save button added anywhere under `ui/` would have to copy the toasts and the
+  error mapping.
+- **Proposed signature:** no frozen signature change. `HUDRoot._on_flyout_action()` forwards
+  `&"save"`, `&"load"`, `&"quit_menu"` and `&"quit_desktop"` to `EventBus.action_requested`
+  (as it already does for `tool:` and `launch:` ids) and shows the toast from
+  `EventBus.save_completed`; SaveService's bus handler and `request_game_action()` already exist
+  and answer `false` for the two quit ids until the P5.x menu scene lands.
+- **Fallback used meanwhile:** SaveService handles all four ids on `EventBus.action_requested`
+  through `request_game_action()`, so a forwarding HUD needs no service change. The current HUD
+  path calls the same methods, so saving and loading already work from the cards.
+- **Blocks:** nothing functional; the quit cards still show "Quitting is not available yet".
+- **Blast radius:** lane H (`ui/HUDRoot.gd` only). `tests/test_hud_binding.gd` was updated by P2.2 to
+  expect the real save/load toasts.
+- **HUD follow-up after the P2.2 fix (lane C):** `GameState.load_state()` now emits
+  `ui_mode_changed` only when the mode really changes, so a Load in the mode the save was written in
+  no longer rebuilds the drawer. A load that restores parcels, roads or buildings still emits
+  `parcel_changed` / `road_network_changed`, and `HUDRoot._refresh_flyout()` rebuilds the open drawer
+  synchronously, which frees the pressed Settings card. Deferring that refresh (`call_deferred`)
+  while a flyout control's signal is on the stack is the remaining HUD half; lane C may not edit
+  `ui/`, so it belongs to lane H.
+
+### CR-019 — `OverlayService` cannot list its registered providers
+- **Requested by:** lane H (P2.3)
+- **Status:** open
+- **Why:** the Data picker and the map legend must show every provider the service holds. The
+  registry is private and `get_active()` names only what is switched on, so a provider registered
+  under an id the HUD does not know cannot be shown or toggled — the picker would silently omit it
+  and no test could tell "no provider" from "provider the HUD cannot see". `SaveService` already
+  exposes `get_provider_ids()` (CR-003) for exactly this reason.
+- **Proposed signature:** `func get_provider_ids() -> Array[StringName]` — every currently valid
+  provider id, sorted by id; `[]` when none are registered.
+- **Fallback used meanwhile:** `ui/overlays/overlay_catalog.gd` holds the seven ids 0.1/0.2 knows
+  (the six metric fields plus zoning) and probes each with `has_provider()`. A Wave-3 lane that
+  registers a new id adds one catalogue row; the picker and the UtilityBar then see it with no other
+  code change.
+- **Blocks:** nothing; every overlay id in the 0.2 plan has a row.
+- **Blast radius:** none (additive). When it lands, `OverlayCatalog.picker_ids()` becomes
+  `get_provider_ids()` plus the six mock labels, and the 2 Hz signature poll can go.
+- **Update (lane H, P2.3 fix):** the HUD also depends on three `OverlayService` methods that
+  contract §5c does not freeze: `has_provider(id)`, `get_provider(id)` and `get_group(id)`, called
+  from `ui/overlays/overlay_catalog.gd`, `ui/chrome/utility_bar.gd` and
+  `ui/overlays/overlay_legend_chip.gd`. They ship today (P0.1) and nothing is broken, but a lane-C
+  trim to the documented §5c surface would break the picker, the strip and the legend at their call
+  sites. Freeze all three in §5c next to `get_provider_ids()`. No call site moves; the blast radius
+  is the docs plus lane C's existing implementation.
+
+### CR-020 — `RoadSegment` does not implement the inspectable contract
+- **Requested by:** lane I (P2.1)
+- **Status:** open
+- **Why:** skills/11 §3 makes a road the third tier of the one pick pipeline, and the HUD inspector renders whatever `SelectionService` stores. `SelectionService` stores only objects that answer `get_inspect_rows()` (contract §7), but lane R's `data/RoadSegment.gd` implements none of the four inspect methods, so a clicked road is rejected and no road inspector can ever open. Lane I may not edit `data/RoadSegment.gd`.
+- **Proposed signature:** add `get_inspect_kind() -> StringName` (`&"road"`), `get_inspect_title() -> String`, `get_inspect_rows() -> Array[Dictionary]`, `get_inspect_actions() -> Array[Dictionary]` to `RoadSegment` (or to `RoadService` as a per-id card factory). No frozen name changes.
+- **Fallback used meanwhile:** lane I's `systems/interaction/RoadInspectTarget.gd` wraps the segment in a read-only Resource that implements the four methods from the segment's own profile and length, and `InteractionController.pick()` returns the wrapper. Actions are empty, so no dead bulldoze button appears.
+- **Blocks:** nothing; the road inspector works through the wrapper today.
+- **Blast radius:** lane R adds four methods; lane I can drop the wrapper afterwards. No call site moves.
+
+### CR-021 — No lane-neutral quote for a lot's erase refund
+- **Requested by:** lane I (P2.1)
+- **Status:** open
+- **Why:** skills/11 §7 wants a refund preview from `get_cost_preview()` that matches what the command charges or refunds. `ParcelRoot` erases lots with `ZoneCommand.erase()`, whose refund comes from lane Z's fee table (`ZoneCommand.quote_fee_cents`). Lane I's Demolish tool may not import lane Z's command, and `ParcelManager`/`ZoneParcel` publish no quote, so the tool cannot show the number the erase will refund.
+- **Proposed signature:** `func quote_erase_refund_cents(parcel: ZoneParcel) -> int` on `ParcelManager` (owner: lane Z), returning exactly `ZoneCommand.quote_fee_cents(zone, area)`. Read-only, additive.
+- **Fallback used meanwhile:** the Demolish preview shows the lot's title and area and the row "Lot fee refunded by the lot tool" with `cents = 0`; the real refund still happens inside `ZoneCommand.erase()` and its undo is exact. Tested as the degraded path.
+- **Blocks:** nothing; only the number on the preview row is missing.
+- **Blast radius:** lane Z adds one method; lane I's `DemolishTool.get_cost_preview()` reads it duck-typed once it exists.
+
+### CR-022 — An eyedropper clip cannot arm another lane's tool
+- **Requested by:** lane I (P2.1)
+- **Status:** open
+- **Why:** skills/11 §9 asks the Eyedropper to clone a profile/material/blueprint from the pick. The clone is produced by the owner's own copy API (`BuildingBlueprint.duplicate_blueprint()`, `RoadProfile.copy()`), but *using* it means arming `PlaceBuildingTool` with that blueprint or `RoadTool` with that profile, and lane I may not import or construct another lane's tool. There is no bus action that carries a copied profile or blueprint into a lane's tool.
+- **Proposed signature:** an `EventBus` intent that already exists can carry it: each owner handles `EventBus.action_requested(&"adopt_clip", clip)` where `clip` is `{kind, clone}` — lane B arms `PlaceBuildingTool` with a cloned blueprint, lane R sets `RoadTool.draft` to a cloned profile. No frozen signal changes; both lanes already listen on `action_requested`.
+- **Fallback used meanwhile:** `EyedropperTool` stores the clone, exposes it through `get_clip()`, emits `action_requested(&"eyedropper_copy", target)` for a future owner, and adopts a prop clip straight into lane I's `PropTool`. Building, road and lot clips are copied but not armed.
+- **Blocks:** nothing; the clone and the copy are complete, only the hand-off to another lane's tool is missing.
+- **Blast radius:** lanes B and R add one action each; lane I's emit already exists.
+
+### CR-024 — One Bulldoze gesture is one undo entry only for props
+- **Requested by:** lane I (P2.1 fix)
+- **Status:** open
+- **Why:** skills/11 §5 and P2.1 item 5 want one command per gesture, so one Ctrl+Z reverses a whole Bulldoze drag or marquee. Props are lane I's own `RemovePropCommand`, and `DemolishGestureCommand` now commits every prop a gesture removes as one composite. A road, building or lot is removed by its owner's command (`RemoveRoadCommand`, `DemolishBuildingCommand`, `ZoneCommand.erase`), which lane I may neither import nor construct. A composite cannot commit them either: `CommandStack` rejects a re-entrant `commit()` from inside `execute()` (`push_error`, contract §4 rule 4). Those targets therefore still leave one undo entry each.
+- **Proposed signature:** one of two additive changes — (a) `CommandStack.begin_group(label: StringName) -> void` / `end_group() -> void` (lane C), so an owner-side command commits into the open group; or (b) `EventBus.action_requested(&"demolish_batch", targets)`, answered by each owner with a single composite of its own commands. Neither changes a frozen name.
+- **Fallback used meanwhile:** props are grouped inside lane I and tested (a drag over three props is one undo entry). Roads, buildings and lots keep the per-object behaviour, stated in `DemolishTool`'s header and in the P2.1 fix report.
+- **Blocks:** nothing; only the undo granularity of a multi-target road/building/lot bulldoze.
+- **Blast radius:** (a) core only, plus any lane that opens a group; (b) lanes R, B and Z add one action handler each; lane I's emit site is one line.
+
+### CR-026 — `ToolBase.get_cost_preview()` does not define `valid` / `reason`
+- **Requested by:** lane I (P2.1 fix)
+- **Status:** open
+- **Why:** the options bar now tints a total red when the active tool reports `"valid": false` and prints `"reason"` under the rows, so a refused-looking spot is visible before the click. Both keys are a lane-I de-facto convention: contract §6's `get_cost_preview()` names only `items` and `total_cents`, so a tool that omits `valid` (RoadTool, ParcelTool and PlaceBuildingTool today) is treated as valid and can show a green total at a spot its own `commit()` will refuse — the exact bug this round removed for Detailing.
+- **Proposed signature:** document two optional keys on the frozen `get_cost_preview()`: `"valid": bool` (default true when absent) and `"reason": String` (empty when valid). No name change; a tool that sets neither behaves exactly as today.
+- **Fallback used meanwhile:** the bar defaults `valid` to true and `reason` to empty; `PropTool` and `DemolishTool` set both.
+- **Blocks:** nothing; only the honesty of other lanes' totals at an invalid spot.
+- **Blast radius:** lane C documents the keys in contract §6 and `ToolBase`; lanes R, Z and B set them where their own preview can be invalid (road off the ground, lot overlap, building collision).
+
+### CR-023 — The Detailing tile opens a config sheet, not the Detailing tool
+- **Requested by:** lane I (P2.1)
+- **Status:** open
+- **Why:** P2.1's product outcome is that the Detailing tab fills `PropRoot` with benches, bins, lamps and trees. The tool exists and arms from `EventBus.action_requested(&"tool:prop")`, but the only Detailing entry in the live UI is `_tile(&"detailing", ..., ConfigSchemas.detailing())` in `ui/flyout/flyout_content.gd:116` — it opens the shared config sheet whose `props`/`density`/`spacing` fields are not wired to any tool, so a player can never place a prop. Lane I may not edit the HUD lane's flyout.
+- **Proposed change:** one line in lane H: replace that `_tile(&"detailing", "Detailing", &"ti-plant-2", ConfigSchemas.detailing())` with `_tool_tile(&"detailing", "Detailing", &"ti-plant-2", &"prop", "Place street furniture and planting")`, which the flyout already supports for Lots and Bulldoze. No frozen signature changes.
+- **Fallback used meanwhile:** the prop tool is fully implemented and reachable through the bus (tested), and the Detailing sheet still opens. `ConfigSchemas.detailing()`'s chips use `lamp` where the catalogue uses `streetlamp`; a follow-up could map them.
+- **Blocks:** the playable path to requirement 7; everything else about props is done.
+- **Blast radius:** lane H edits one tile; lane I needs no change.
+
 ---
+
+### CR-025 — `ToolService.get_active_tool()` raises when its slot holds a freed tool
+- **Requested by:** lane B (P2.4 fix)
+- **Status:** open
+- **Why:** a test (or any caller) that frees an armed `ToolBase` without deactivating it leaves a
+  freed object in `ToolService._active`. A freed object compares equal to `null` in GDScript, so both
+  existing guards skip the slot: `deactivate()` returns early on `_active == null`, and
+  `get_active_tool()` skips `_active != null and not is_instance_valid(_active)`. Returning the stale
+  object through the typed `-> ToolBase` then raises "Trying to cast a freed object" at the caller,
+  nothing clears the slot, and every later `get_active_tool()` in the same process fails. In the
+  suite this aborted two test methods before any assertion ran, so the file stayed green with the
+  behaviour it checks removed.
+- **Proposed signature:** no signature change. Make both guards use `is_instance_valid()` alone
+  (`if not is_instance_valid(_active): _active = null`), so `deactivate()` also clears a stale slot.
+  Additive and source-compatible.
+- **Fallback used meanwhile:** `tests/test_building_math.gd::_armed_placement_tool()` reads
+  `ToolService._active` as a `Variant` and checks `is_instance_valid()` before the cast, so the
+  relocate tests report a failed assertion instead of aborting the method.
+- **Blocks:** nothing in 0.1; the trap is in the shared test process, not in play.
+- **Blast radius:** core only (one guard in one function); no call site moves.
 
 ## Resolved
 

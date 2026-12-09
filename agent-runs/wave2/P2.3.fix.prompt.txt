@@ -1,0 +1,19 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lane H. You may write: ui/** EXCEPT ui/ToolOptionsBar.tscn and ui/CursorToolbar.tscn, plus tests/test_inspector.gd, tests/test_hud_binding.gd, tests/test_hud.gd, tests/test_hud_chrome.gd, docs/CONTRACT-REQUESTS.md.
+Background: agent-runs/wave2/P2.3.check.md §5 and agent-runs/wave2/P2.2.check.md §1.5.
+
+1. tests/test_hud_binding.gd:982: the guard `card.get_action_buttons().size() != 2` is always true now that a building card has four buttons, so the rest of that test never runs. Fix the guard and make sure the remaining assertions actually execute and pass.
+2. Settings > Game cards still call SaveService.save_to/load_from directly (ui/HUDRoot.gd ~473/481). Route the four game actions through the signal path lane C already provides (SaveService.request_game_action / EventBus.action_requested — read core/SaveService.gd), keep the toasts, and remove the direct calls. Test that pressing Save goes through the signal.
+3. Minimap hover ownership (ui/minimap/mini_map_view.gd ~186-190, 222-227): only claim ownership when the minimap itself called set_hover(), so leaving the minimap never clears a hover the 3D pointer owns. Test it.
+4. IconButton keeps the pressed tint after a service-driven unpress (ui/chrome/icon_button.gd:79-92 with utility_bar.gd:71-83): derive the tint from button_pressed in refresh_tint(). Test get_tint() after a group peer unpresses it.
+5. The overlay legend never re-reads a heatmap that arrives late: re-sync it on the existing 2 Hz poll. Test with a fake provider whose heatmap appears after enabling.
+6. ui/ uses OverlayService.has_provider/get_provider/get_group, which contract §5c does not freeze: file a CR (do not edit core/).
+7. Add tests for the Data-tab tile's pressed rendering and the provider-presence poll.
+Do NOT handle the "Relocate" action or zoning hover/overlay — other fix agents own those.
+
+Completion protocol (mandatory): write a short report to agent-runs/wave2/P2.3.fix.report.md listing each bug: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave2/P2.3.fix.done containing PASS or FAIL.

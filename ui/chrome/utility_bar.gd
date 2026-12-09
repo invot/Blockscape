@@ -1,26 +1,29 @@
 class_name UtilityBar
 extends GlassPanel
-## Docked into the top-right corner: overlay placeholders, the world-grid snap toggle and the grid
-## increment popover trigger, then undo/redo. The HUD never mutates state directly:
-## grid goes through GridManager, history through CommandStack.
+## Docked into the top-right corner: the overlay toggles, the world-grid snap toggle
+## and the grid increment popover trigger, then undo/redo. The HUD never mutates state
+## directly: overlays go through OverlayService, grid through GridManager, history
+## through CommandStack.
+##
+## P2.3 wires the six overlay buttons to the real service. A button with no provider
+## is disabled and says "coming in 0.2"; a registered one toggles, and its pressed
+## state is always re-read from OverlayService, so group exclusivity is the service's
+## truth and not a second copy kept here. Provider registration has no signal
+## (CR-019), so a 2 Hz signature poll lights a button when its lane registers.
 
 signal increment_requested()
 
 const BUTTON := 28
-const OVERLAYS := [
-	{"id": &"noise", "label": "Noise", "icon": &"ti-wave-sine"},
-	{"id": &"traffic", "label": "Traffic", "icon": &"ti-road"},
-	{"id": &"safety", "label": "Safety", "icon": &"ti-shield-check"},
-	{"id": &"education", "label": "Education", "icon": &"ti-school"},
-	{"id": &"land_value", "label": "Land value", "icon": &"ti-cash"},
-	{"id": &"grids", "label": "Grids", "icon": &"ti-square"},
-]
+
 
 var _overlays: Array[IconButton] = []
+var _overlay_chips: Dictionary = {}  ## StringName -> IconButton
 var _grid_button: IconButton = null
 var _increment_button: Button = null
 var _undo_button: IconButton = null
 var _redo_button: IconButton = null
+var _poll_accumulator := 0.0
+var _signature := ""
 
 
 func _ready() -> void:
@@ -29,13 +32,62 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
 	EventBus.stack_changed.connect(_on_stack_changed)
+	EventBus.overlay_toggled.connect(_on_overlay_toggled)
 	GridManager.grid_changed.connect(_on_grid_changed)
 	_on_stack_changed(CommandStack.can_undo(), CommandStack.can_redo())
 	_on_grid_changed(GridManager.grid_enabled, GridManager.snap_increment, GridManager.angle_snap_deg)
+	refresh_overlay_buttons()
+	set_process(true)
+
+
+func _exit_tree() -> void:
+	if EventBus.stack_changed.is_connected(_on_stack_changed):
+		EventBus.stack_changed.disconnect(_on_stack_changed)
+	if EventBus.overlay_toggled.is_connected(_on_overlay_toggled):
+		EventBus.overlay_toggled.disconnect(_on_overlay_toggled)
+	if GridManager.grid_changed.is_connected(_on_grid_changed):
+		GridManager.grid_changed.disconnect(_on_grid_changed)
+
+
+func _process(delta: float) -> void:
+	poll(delta)
+
+
+## The 2 Hz provider-presence beat (CR-019). Public so the HUD and the tests can
+## step it without waiting on wall-clock time; refresh_overlay_buttons() is the
+## forced path.
+func poll(delta: float) -> void:
+	_poll_accumulator += delta
+	if _poll_accumulator < OverlayCatalog.POLL_SECONDS:
+		return
+	_poll_accumulator = 0.0
+	if OverlayCatalog.provider_signature(_overlay_chips.keys()) != _signature:
+		refresh_overlay_buttons()
 
 
 func get_overlay_buttons() -> Array[IconButton]:
 	return _overlays
+
+
+func get_overlay_button(id: StringName) -> IconButton:
+	return _overlay_chips.get(id) as IconButton
+
+
+## Re-read every toggle from OverlayService. Public so the HUD and the tests can
+## force the state without waiting on the poll.
+func refresh_overlay_buttons() -> void:
+	for id in _overlay_chips:
+		var button := _overlay_chips[id] as IconButton
+		if button == null:
+			continue
+		var available := OverlayService.has_provider(id)
+		var active := available and OverlayService.is_active(id)
+		var overlay_label := OverlayCatalog.label(id)
+		button.set_pressed_no_signal(active)
+		button.disabled = not available
+		button.tooltip_text = _overlay_tooltip(overlay_label, available, active)
+		button.refresh_tint()
+	_signature = OverlayCatalog.provider_signature(_overlay_chips.keys())
 
 
 func get_grid_button() -> IconButton:
@@ -70,14 +122,16 @@ func _build() -> void:
 	row.add_theme_constant_override("separation", 6)
 	margin.add_child(row)
 
-	for spec in OVERLAYS:
+	for id in OverlayCatalog.TOOLBAR_IDS:
 		var button := IconButton.new()
 		row.add_child(button)
 		button.custom_minimum_size = Vector2(BUTTON, BUTTON)
-		button.setup(spec["icon"], "%s overlay — coming in 0.2" % String(spec["label"]), 16.0)
-		button.disabled = true
-		button.refresh_tint()
+		button.setup(OverlayCatalog.icon_for(id), "", 16.0)
+		button.toggle_mode = true
+		button.set_toggle_style(Tokens.BLUE_100, 8)
+		button.toggled.connect(_on_overlay_button_toggled.bind(id))
 		_overlays.append(button)
+		_overlay_chips[id] = button
 
 	row.add_child(_divider())
 
@@ -121,6 +175,26 @@ func _divider() -> ColorRect:
 	divider.custom_minimum_size = Vector2(1, 20)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return divider
+
+
+func _overlay_tooltip(overlay_label: String, available: bool, active: bool) -> String:
+	if not available:
+		return "%s overlay — %s" % [overlay_label, OverlayCatalog.COMING_SOON]
+	if active:
+		return "Hide %s overlay" % overlay_label
+	return "Show %s overlay" % overlay_label
+
+
+func _on_overlay_button_toggled(pressed: bool, id: StringName) -> void:
+	OverlayService.set_overlay(id, pressed)
+	# A refused toggle (no provider) or a group peer switching off is visible only
+	# after re-reading the service.
+	refresh_overlay_buttons()
+
+
+func _on_overlay_toggled(_overlay_id: StringName, _enabled: bool) -> void:
+	refresh_overlay_buttons()
+
 
 
 func _on_grid_toggled(pressed: bool) -> void:

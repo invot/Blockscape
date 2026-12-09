@@ -1,93 +1,256 @@
 class_name InteractionRoot
 extends Node3D
-## Lane I root (contract §10 lists InteractionRoot.tscn). For now it hosts the Bulldoze tool
-## only; P2.1's InteractionController lands here later.
+## Lane I root. Main installs this scene under World (contract §10); it builds the
+## pointer pipeline, the shared ghost, the four tools and the two UI bars, then hands
+## the pointer to InteractionController through ServiceLocator &"interaction".
 ##
-## It deliberately does NOT register the `interaction` service: every lane's fallback input
-## (RoadRoot, TerrainRoot, ParcelRoot) stays live until P2.1 owns the pointer for all of them.
-## Until then this root routes pointer events to its own tool the same way they do.
+## From here on every lane's fallback input (`RoadRoot`, `ParcelRoot`, `TerrainRoot`,
+## `InteractionRoot`) sees a registered service and stands down. The controller
+## forwards events to whatever ToolBase is active, so lanes keep their tools and lose
+## only their private mouse handling.
+##
+## Tools are found generically: a `tool:<id>` action on EventBus.action_requested
+## either names one of lane I's tools or is resolved by scanning the world for a
+## ToolBase with that tool_id. Adding a tool in another lane needs no edit here.
 
-## FlyoutContent.TOOL_ACTION_PREFIX + DemolishTool.TOOL_ID: the Build sheet's Bulldoze tile.
-const TOOL_ACTION := &"tool:demolish"
-const FALLBACK_MAX_DISTANCE := 2000.0
+const TOOL_ACTION_PREFIX := "tool:"
+const DEMOLISH_ACTION := &"demolish"
+const PAINT_TOOL_ID := &"paint"
+const SCENE_TOOL_OPTIONS := "res://ui/ToolOptionsBar.tscn"
+const SCENE_CURSOR_TOOLBAR := "res://ui/CursorToolbar.tscn"
+const UI_RETRY_LIMIT := 2
 
+var controller: InteractionController = null
+var ghost: GhostPreview = null
+var prop_field: PropField = null
+var select_tool: SelectTool = null
+var eyedropper_tool: EyedropperTool = null
 var demolish_tool: DemolishTool = null
-var _overlay: MeshInstance3D = null
+var prop_tool: PropTool = null
+var tool_options_bar: Control = null
+var cursor_toolbar: Control = null
+var marquee_overlay: Control = null
+
+var _ui_retries := 0
 
 
 func _ready() -> void:
-	_overlay = MeshInstance3D.new()
-	_overlay.name = "DemolishHighlight"
-	_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_overlay)
-	demolish_tool = DemolishTool.new(_overlay)
-	demolish_tool.name = "DemolishTool"
-	add_child(demolish_tool)
+	_build_ghost()
+	_build_field()
+	_build_controller()
+	_build_tools()
+	ServiceLocator.register(&"interaction", controller)
 	if not EventBus.action_requested.is_connected(_on_action_requested):
 		EventBus.action_requested.connect(_on_action_requested)
-	if not EventBus.tool_deactivated.is_connected(_on_tool_deactivated):
-		EventBus.tool_deactivated.connect(_on_tool_deactivated)
+	_install_ui.call_deferred()
 
 
 func _exit_tree() -> void:
+	ServiceLocator.unregister(&"interaction", controller)
 	if EventBus.action_requested.is_connected(_on_action_requested):
 		EventBus.action_requested.disconnect(_on_action_requested)
-	if EventBus.tool_deactivated.is_connected(_on_tool_deactivated):
-		EventBus.tool_deactivated.disconnect(_on_tool_deactivated)
-	if ToolService.get_active_tool() == demolish_tool:
-		ToolService.deactivate()
+	_free_bar(tool_options_bar)
+	_free_bar(cursor_toolbar)
+	_free_bar(marquee_overlay)
+	tool_options_bar = null
+	cursor_toolbar = null
+	marquee_overlay = null
+	# The controller is a sibling under World, not a child of this root: schedule its
+	# removal instead of detaching it from a parent that may be tearing down too.
+	if controller != null and is_instance_valid(controller) and not controller.is_queued_for_deletion():
+		controller.queue_free()
+	controller = null
 
 
-func arm_demolish() -> bool:
-	if ToolService.get_active_tool() == demolish_tool:
-		return true
-	return ToolService.activate_tool(demolish_tool)
+# --- construction -----------------------------------------------------------
+
+func _build_ghost() -> void:
+	ghost = GhostPreview.new()
+	ghost.name = "GhostPreview"
+	add_child(ghost)
 
 
-func _on_action_requested(action_id: StringName, _target: Object) -> void:
-	if action_id == TOOL_ACTION:
-		arm_demolish()
+func _build_field() -> void:
+	prop_field = PropField.new()
+	prop_field.name = "PropField"
+	add_child(prop_field)
+	prop_field.setup(_prop_display())
 
 
-func _on_tool_deactivated(tool_id: StringName) -> void:
-	if tool_id == DemolishTool.TOOL_ID and demolish_tool != null:
-		demolish_tool.cancel()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if ServiceLocator.get_service(&"interaction") != null:
-		return
-	if ToolService.get_active_tool() != demolish_tool:
-		return
-	if event.is_action_pressed("ui_cancel"):
-		ToolService.cancel()
-		ToolService.deactivate()
-		_viewport_consume()
-		return
-	var position := Vector2.ZERO
-	if event is InputEventMouseButton:
-		position = (event as InputEventMouseButton).position
-	elif event is InputEventMouseMotion:
-		position = (event as InputEventMouseMotion).position
+## The controller is a direct child of World, inside WorldViewport, exactly as
+## skills/11 §1 places it. In a test that mounts this root somewhere else it falls
+## back to being a child of the root.
+func _build_controller() -> void:
+	controller = InteractionController.new()
+	controller.name = "InteractionController"
+	controller.ghost = ghost
+	controller.prop_field = prop_field
+	var world := get_parent()
+	if world != null and world is Node3D:
+		world.add_child(controller)
 	else:
+		add_child(controller)
+
+
+func _build_tools() -> void:
+	select_tool = SelectTool.new()
+	select_tool.name = "SelectTool"
+	add_child(select_tool)
+	select_tool.picker = selector
+
+	eyedropper_tool = EyedropperTool.new()
+	eyedropper_tool.name = "EyedropperTool"
+	add_child(eyedropper_tool)
+	eyedropper_tool.picker = selector
+	eyedropper_tool.adopt_prop = _adopt_prop
+
+	demolish_tool = DemolishTool.new(ghost)
+	demolish_tool.name = "DemolishTool"
+	add_child(demolish_tool)
+	demolish_tool.prop_picker = Callable(prop_field, &"query_at")
+	demolish_tool.prop_collector = Callable(prop_field, &"handles_in_polygon")
+	# Lane I's own command, so a whole Bulldoze gesture over props is one undo entry.
+	demolish_tool.prop_field = prop_field
+
+	prop_tool = PropTool.new()
+	prop_tool.name = "PropTool"
+	add_child(prop_tool)
+	prop_tool.setup(prop_field, ghost)
+
+
+## (ground_hit) -> Object, the controller's own pick, shared by both picking tools.
+func selector(hit: Dictionary) -> Object:
+	if controller == null or not is_instance_valid(controller):
+		return null
+	return controller.pick(hit)
+
+
+func _adopt_prop(entry: Dictionary) -> void:
+	if prop_tool == null or not is_instance_valid(prop_tool):
 		return
-	if demolish_tool.handle_pointer(event, _ground_hit(position)):
-		_viewport_consume()
+	prop_tool.setup(prop_field, ghost, StringName(entry.get("id", &"")))
+	ToolService.activate_tool(prop_tool)
 
 
-func _ground_hit(screen_position: Vector2) -> Dictionary:
-	var viewport := get_viewport()
-	var camera := viewport.get_camera_3d() if viewport != null else null
-	if camera == null:
-		return {"hit": false, "position": Vector3.ZERO, "normal": Vector3.UP}
-	return TerrainService.raycast_ground(
-		camera.project_ray_origin(screen_position),
-		camera.project_ray_normal(screen_position),
-		FALLBACK_MAX_DISTANCE
-	)
+func _prop_display() -> Node3D:
+	var refs := WorldRefs.current
+	if refs != null:
+		var root := refs.get_layer_root(&"PropRoot")
+		if root != null:
+			return root
+	return self
 
 
-func _viewport_consume() -> void:
-	var viewport := get_viewport()
-	if viewport != null:
-		viewport.set_input_as_handled()
+# --- tools ------------------------------------------------------------------
+
+## Arm the tool with `tool_id`. Returns false (with a reason toast) when nothing in
+## the tree owns that id. Paint is a deliberate 0.4 placeholder, so it answers with
+## a toast and no activation.
+func arm_tool(tool_id: StringName) -> bool:
+	if tool_id == &"":
+		return false
+	if tool_id == PAINT_TOOL_ID:
+		EventBus.toast.emit(0, "Paint arrives with 0.4.")
+		return false
+	var tool := find_tool(tool_id)
+	if tool == null:
+		EventBus.toast.emit(1, "That tool is not in this workspace yet.")
+		return false
+	return ToolService.activate_tool(tool)
+
+
+## Lane I's four first, then any ToolBase in the tree. Depth-first from the scene
+## root is cheap here (a tool action is a click, not a frame) and lane-neutral.
+func find_tool(tool_id: StringName) -> ToolBase:
+	for tool in [select_tool, eyedropper_tool, demolish_tool, prop_tool]:
+		if tool != null and is_instance_valid(tool) and tool.tool_id == tool_id:
+			return tool
+	var tree := get_tree()
+	if tree == null:
+		return null
+	return _scan_for_tool(tree.root, tool_id)
+
+
+func _scan_for_tool(node: Node, tool_id: StringName) -> ToolBase:
+	if node is ToolBase and (node as ToolBase).tool_id == tool_id:
+		return node as ToolBase
+	for child in node.get_children():
+		var found := _scan_for_tool(child, tool_id)
+		if found != null:
+			return found
+	return null
+
+
+func _on_action_requested(action_id: StringName, target: Object) -> void:
+	var text := String(action_id)
+	if text.begins_with(TOOL_ACTION_PREFIX):
+		arm_tool(StringName(text.trim_prefix(TOOL_ACTION_PREFIX)))
+		return
+	if action_id == DEMOLISH_ACTION and target is PropHandle:
+		if prop_field != null and is_instance_valid(prop_field):
+			CommandStack.commit(RemovePropCommand.new(prop_field, target as PropHandle))
+
+
+# --- UI ---------------------------------------------------------------------
+
+func _install_ui() -> void:
+	if not is_inside_tree():
+		return
+	var host := _ui_host()
+	if host == null:
+		if _ui_retries < UI_RETRY_LIMIT:
+			_ui_retries += 1
+			_install_ui.call_deferred()
+		return
+	# The HUD lane installs after the lane roots (Main._ready), so the deferred call
+	# is what finds it. Both bars are lane I's scenes and are freed in _exit_tree.
+	# The marquee sits at the bottom of the HUD's z-order: above the world, below every
+	# card, so the drag rectangle never hides a label it is drawn over.
+	if marquee_overlay == null or not is_instance_valid(marquee_overlay):
+		marquee_overlay = MarqueeOverlay.new()
+		marquee_overlay.controller = controller
+		host.add_child(marquee_overlay)
+		host.move_child(marquee_overlay, 0)
+	if tool_options_bar == null or not is_instance_valid(tool_options_bar):
+		tool_options_bar = _instantiate_ui(SCENE_TOOL_OPTIONS, host)
+	if cursor_toolbar == null or not is_instance_valid(cursor_toolbar):
+		cursor_toolbar = _instantiate_ui(SCENE_CURSOR_TOOLBAR, host)
+
+
+func _instantiate_ui(path: String, host: Node) -> Control:
+	if not ResourceLoader.exists(path):
+		push_warning("InteractionRoot: %s is missing; that bar is skipped." % path)
+		return null
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return null
+	var instance := packed.instantiate() as Control
+	if instance == null:
+		return null
+	host.add_child(instance)
+	# Keep the modal above both bars when the HUD has one.
+	var modal := host.get_node_or_null(^"ModalHost")
+	if modal != null and modal.get_parent() == host:
+		host.move_child(instance, modal.get_index())
+	return instance
+
+
+## The HUD is a CanvasLayer over the main viewport; its HUDRoot Control carries the
+## theme the bars inherit. Found through WorldRefs, never by a hardcoded scene path.
+func _ui_host() -> Node:
+	var refs := WorldRefs.current
+	if refs == null or not is_instance_valid(refs):
+		return null
+	var main := refs.get_parent()
+	if main == null:
+		return null
+	var hud := main.get_node_or_null(^"HUD")
+	if hud == null:
+		return null
+	var hud_root := hud.get_node_or_null(^"HUDRoot")
+	return hud_root if hud_root != null else hud
+
+
+func _free_bar(bar: Control) -> void:
+	if bar != null and is_instance_valid(bar) and not bar.is_queued_for_deletion():
+		bar.queue_free()

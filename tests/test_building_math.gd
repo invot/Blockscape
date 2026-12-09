@@ -1235,8 +1235,10 @@ func test_edit_shell_action_opens_the_studio() -> void:
 	EventBus.action_requested.emit(&"edit_shell", RefCounted.new())
 	check_false(studio != null and studio.is_open(), "a non-building target is ignored")
 
+	# B2: relocate is lane B's now. An instance the registry does not own is refused,
+	# and either way the studio must not open a second time for it.
 	EventBus.action_requested.emit(&"relocate", _instance(blueprint, &"bld_move", Vector2.ZERO))
-	check_eq(layer.get_child_count() if layer != null else 0, 1, "other actions do not open a second studio")
+	check_eq(layer.get_child_count() if layer != null else 0, 1, "relocate opens no studio")
 
 	lane.free()
 	host.free()
@@ -1453,7 +1455,150 @@ func test_tool_drag_rotates_without_committing_and_a_click_charges() -> void:
 	host.free()
 
 
+# --- 15. relocate (B2) ------------------------------------------------------
+
+
+func test_relocate_arms_the_placement_tool_with_the_same_shell_and_rotation() -> void:
+	var root := get_tree_root()
+	if root == null:
+		check_true(false, "scene tree root exists")
+		return
+	ToolService.deactivate()
+	var host := Node3D.new()
+	root.add_child(host)
+	var lane := BuildingRoot.new()
+	host.add_child(lane)
+	var blueprint := _box_blueprint()
+	var instance := _instance(blueprint, &"bld_rotated", Vector2(60.0, 60.0))
+	instance.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(90.0)), Vector3(60.0, 0.0, 60.0))
+	check_true(lane.registry.add(instance), "the building is placed first")
+	CommandStack.clear()
+
+	EventBus.action_requested.emit(&"relocate", instance)
+	var tool := _armed_placement_tool()
+	check_true(tool != null, "Relocate arms the placement tool")
+	if tool != null:
+		check_eq(tool.blueprint, blueprint, "with the building's own blueprint")
+		check_true(tool.is_relocating(), "in relocate mode")
+		check_eq(String(tool.relocating_id), "bld_rotated", "for this instance")
+		check_almost(tool.rotation_rad, deg_to_rad(90.0), 0.001, "and its current rotation")
+	check_eq(lane.registry.get_count(), 1, "the building has not moved: relocate is a preview")
+	check_eq(CommandStack.get_undo_count(), 0, "and nothing is on the undo stack")
+
+	# Esc deactivates an unarmed tool (InteractionController._escape); the shell stays.
+	ToolService.deactivate()
+	check_almost(instance.transform.origin.x, 60.0, 0.001, "Esc leaves the building where it was")
+	check_eq(lane.registry.get_count(), 1, "and in the registry")
+
+	CommandStack.clear()
+	lane.free()
+	host.free()
+
+
+func test_relocating_moves_the_building_as_one_undoable_command() -> void:
+	var root := get_tree_root()
+	if root == null:
+		check_true(false, "scene tree root exists")
+		return
+	ToolService.deactivate()
+	var host := Node3D.new()
+	root.add_child(host)
+	var lane := BuildingRoot.new()
+	host.add_child(lane)
+	var blueprint := _box_blueprint()
+	var instance := _instance(blueprint, &"bld_moved", Vector2(60.0, 60.0))
+	check_true(lane.registry.add(instance), "the building is placed first")
+	var original_balance := EconomyManager.get_balance_cents()
+	EconomyManager.set_balance_cents(50_000_000)
+	CommandStack.clear()
+
+	EventBus.action_requested.emit(&"relocate", instance)
+	var tool := _armed_placement_tool()
+	if tool == null:
+		check_true(false, "Relocate arms the placement tool")
+		EconomyManager.set_balance_cents(original_balance)
+		lane.free()
+		host.free()
+		return
+
+	# The building's own footprint must not veto the move it is making.
+	var here := {"hit": true, "position": Vector3(60.0, 0.0, 60.0), "normal": Vector3.UP}
+	tool.handle_pointer(_left_button(true), here)
+	check_true(bool(tool.placement.get("valid", false)), "the placer ignores the mover's own footprint")
+	tool.cancel()
+
+	var there := {"hit": true, "position": Vector3(20.0, 0.0, 20.0), "normal": Vector3.UP}
+	tool.handle_pointer(_left_button(true), there)
+	check_true(bool(tool.placement.get("valid", false)), "the destination is buildable")
+	var cost: Dictionary = tool.placement.get("cost", {})
+	var quote: Dictionary = tool.get_cost_preview()
+	var total := int(quote.get("total_cents", -1))
+	check_eq(
+		total,
+		int(cost.get("grading_cents", 0)) + int(cost.get("demolition_cents", 0)),
+		"a move charges the new site, never the shell again"
+	)
+	var shell_rows := 0
+	for item in quote.get("items", []):
+		if item is Dictionary and String((item as Dictionary).get("label", "")) == "Shell":
+			shell_rows += 1
+	check_eq(shell_rows, 0, "the quote has no Shell row for a move")
+	tool.handle_pointer(_left_button(false), there)
+
+	check_eq(CommandStack.get_undo_count(), 1, "one move is one undo entry")
+	check_eq(lane.registry.get_count(), 1, "the move neither adds nor removes a building")
+	check_true(lane.registry.get_instance(&"bld_moved") == instance, "the registry kept the same instance")
+	check_almost(instance.transform.origin.x, 20.0, 0.001, "the building is at the new site (x)")
+	check_almost(instance.transform.origin.z, 20.0, 0.001, "the building is at the new site (z)")
+	check_eq(EconomyManager.get_balance_cents(), 50_000_000 - total, "the charge equals the quote")
+	check_true(_armed_placement_tool() == null, "the move ends the relocate session")
+
+	check_true(CommandStack.undo(), "undo succeeds")
+	check_almost(instance.transform.origin.x, 60.0, 0.001, "undo puts the building back (x)")
+	check_almost(instance.transform.origin.z, 60.0, 0.001, "undo puts the building back (z)")
+	check_eq(EconomyManager.get_balance_cents(), 50_000_000, "undo refunds exactly the charge")
+	check_eq(CommandStack.get_undo_count(), 0, "and pops the one entry")
+
+	# Redo must reuse the origin captured before the first execute, not the target the
+	# building now sits at; a later undo has to land back at 60,60.
+	check_true(CommandStack.redo(), "redo succeeds")
+	check_almost(instance.transform.origin.x, 20.0, 0.001, "redo moves the building again (x)")
+	check_almost(instance.transform.origin.z, 20.0, 0.001, "redo moves the building again (z)")
+	check_eq(EconomyManager.get_balance_cents(), 50_000_000 - total, "redo charges the same total")
+	check_true(CommandStack.undo(), "the redo undoes back")
+	check_almost(instance.transform.origin.x, 60.0, 0.001, "the origin survived the redo (x)")
+	check_almost(instance.transform.origin.z, 60.0, 0.001, "the origin survived the redo (z)")
+	check_eq(EconomyManager.get_balance_cents(), 50_000_000, "and refunds exactly once")
+
+	CommandStack.clear()
+	EconomyManager.set_balance_cents(original_balance)
+	lane.free()
+	host.free()
+
+
 # --- helpers ----------------------------------------------------------------
+
+
+## The armed tool, read defensively: ToolService.get_active_tool() passes a freed
+## slot through its typed return, which aborts the test method instead of failing an
+## assertion (filed as CR-025). Validating the slot as a Variant keeps the failure
+## visible.
+func _armed_placement_tool() -> PlaceBuildingTool:
+	var active: Variant = ToolService.get("_active")
+	if active == null or not is_instance_valid(active):
+		return null
+	if not (active is PlaceBuildingTool):
+		return null
+	return active as PlaceBuildingTool
+
+
+func _left_button(pressed: bool, at: Vector2 = Vector2.ZERO) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = at
+	event.global_position = at
+	return event
 
 
 func _triangle_count(mesh: ArrayMesh) -> int:
@@ -1508,3 +1653,31 @@ func _concrete_top_area(mesh: ArrayMesh) -> float:
 				continue
 			total += (vertices[ib] - vertices[ia]).cross(vertices[ic] - vertices[ia]).length() * 0.5
 	return total
+
+
+## The placer's zone veto is duck-typed on `zone_allows_use`; that method was missing
+## from ParcelManager, so the check silently never fired. Drive it with a real registry.
+func test_placer_refuses_a_use_the_lot_does_not_allow() -> void:
+	var registry := BuildingRegistry.new()
+	registry.setup(null)
+	var parcels := ParcelManager.new()
+	var lot := ZoneParcel.new()
+	lot.id = &"lot_industrial"
+	lot.zone = ZoneParcel.Zone.INDUSTRIAL
+	var outline := PackedVector2Array([
+		Vector2(-50.0, -50.0), Vector2(50.0, -50.0), Vector2(50.0, 50.0), Vector2(-50.0, 50.0),
+	])
+	check_true(lot.assign_polygon(outline, 0.0), "the industrial lot outline is valid")
+	check_true(parcels.add_parcel(lot), "the industrial lot is registered")
+
+	var placer := BuildingPlacer.new(registry, null, null, parcels)
+	var on_lot := placer.compute(_box_blueprint(), Vector2.ZERO, 0.0, false, false)
+	check_false(bool(on_lot.get("valid", true)), "a residential shell is refused on an industrial lot")
+	check_eq(on_lot.get("reason_id", &""), &"zone", "the refusal names the zone")
+
+	var off_lot := placer.compute(_box_blueprint(), Vector2(150.0, 150.0), 0.0, false, false)
+	check_eq(off_lot.get("reason_id", &""), BuildingPlacer.REASON_OK, "unzoned ground still builds")
+
+	parcels.free()
+	registry.shutdown()
+	registry.free()

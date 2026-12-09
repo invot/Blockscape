@@ -12,8 +12,8 @@ extends Control
 ##   - FlyoutContent refreshes the drawer when a world signal says the rows changed.
 ##   - InspectorCard follows SelectionService and is clamped to the viewport.
 ##   - Every config intent (tool tile, config row, inspector action) opens the one
-##     ConfigSheet through ModalHost; Settings actions go to SaveService and show a
-##     "not yet" toast while P2.2's implementation returns ERR_UNAVAILABLE.
+##     ConfigSheet through ModalHost; Settings > Game forwards its four ids on
+##     EventBus.action_requested and words the result from EventBus.save_completed.
 
 const BAR_HEIGHT := BottomBar.HEIGHT
 const TOAST_TOP := 24
@@ -32,7 +32,10 @@ const POPOVER_GAP := 8
 var _popover_blocker: Control = null
 var _inspector: InspectorCard = null
 var _inspector_anchor := Vector2.INF
+var _overlay_picker: OverlayPicker = null
 var _music: MusicPlayer = null
+## The Settings > Game request whose save_completed answer still needs a toast.
+var _pending_game_action := &""
 
 
 func _enter_tree() -> void:
@@ -58,11 +61,15 @@ func _ready() -> void:
 	EventBus.parcel_removed.connect(_on_world_changed_id)
 	EventBus.building_placed.connect(_on_world_changed_id)
 	EventBus.building_removed.connect(_on_world_changed_id)
+	EventBus.overlay_toggled.connect(_on_overlay_toggled)
+	EventBus.save_completed.connect(_on_save_completed)
 	_build_popover_blocker()
 	_build_inspector()
+	_build_overlay_picker()
 	_build_music()
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(GameState.get_mode_name())
+	_sync_overlay_picker()
 	_relayout.call_deferred()
 
 
@@ -122,6 +129,18 @@ func get_modal_host() -> ModalHost:
 
 func get_inspector() -> InspectorCard:
 	return _inspector
+
+
+## The Data-mode overlay picker (P2.3). Hidden outside Data mode, so it never covers
+## the world while the player is building or browsing the district.
+func get_overlay_picker() -> OverlayPicker:
+	return _overlay_picker
+
+
+## The map legend lives beside the minimap so an active overlay is named where the
+## plan view is read.
+func get_overlay_legend() -> OverlayLegendChip:
+	return get_mini_map().get_legend_chip()
 
 
 func get_music_player() -> MusicPlayer:
@@ -188,6 +207,14 @@ func layout_for_size(viewport: Vector2) -> void:
 	)
 	_toast_stack.fit()
 
+	if _overlay_picker != null:
+		# Docked under the utility bar: flush with the right edge, top corners as the
+		# bar above, rounded only where it faces the world. The panel owns its width;
+		# the HUD asks for the minimum instead of repeating the constant.
+		var picker_size := _overlay_picker.get_combined_minimum_size()
+		_overlay_picker.size = picker_size
+		_overlay_picker.position = Vector2(viewport.x - picker_size.x, utility_size.y)
+
 	_modal.size = viewport
 	if _popover_blocker != null:
 		_popover_blocker.position = Vector2.ZERO
@@ -212,6 +239,28 @@ func _build_inspector() -> void:
 	_inspector.config_requested.connect(_on_inspector_config_requested)
 	# Below the modal shade so an open sheet always draws on top of the card.
 	move_child(_inspector, _modal.get_index())
+
+
+## Created here, not in HUDRoot.tscn: P0.4's scene shape and its unique-name panel
+## list stay untouched, exactly as the inspector did in P1.5.
+func _build_overlay_picker() -> void:
+	_overlay_picker = OverlayPicker.new()
+	_overlay_picker.name = "OverlayPicker"
+	_overlay_picker.visible = false
+	add_child(_overlay_picker)
+	# Below the modal shade, above the flyout and the inspector.
+	move_child(_overlay_picker, _modal.get_index())
+
+
+## ADR-012: the Data mode owns the overlay toggles. The picker disappears with the
+## mode, and the top-right strip stays available in every mode.
+func _sync_overlay_picker() -> void:
+	if _overlay_picker == null:
+		return
+	var show := GameState.mode == GameState.Mode.DATA
+	_overlay_picker.visible = show
+	if show:
+		_overlay_picker.refresh()
 
 
 func _on_selection_changed(target: Object) -> void:
@@ -358,6 +407,8 @@ func _on_ui_mode_changed(mode_name: StringName) -> void:
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(mode_name)
 	_close_popover()
+	_sync_overlay_picker()
+	_relayout()
 
 
 func _on_overview_requested() -> void:
@@ -391,11 +442,14 @@ func _on_inspector_config_requested(action_id: StringName, title: String, schema
 	_modal.open_config(action_id, title, schema)
 
 
-## Settings > Game. P2.2 replaces the ERR_UNAVAILABLE branch with a real save; until
-## then the button must answer, and it must not crash or pretend it saved.
+## Settings > Game. The card only forwards its id (CR-016): SaveService performs
+## the action and reports through EventBus.save_completed, so the HUD owns the
+## words and nothing else.
 func _on_flyout_action(action_id: StringName) -> void:
 	_close_popover()
 	if _handle_music_action(action_id):
+		return
+	if _forward_game_action(action_id):
 		return
 	# A tool entry (Build > Lots): the owning lane arms its tool off the bus, and the
 	# sheet gets out of the way so the pointer has the world again. The HUD knows the
@@ -413,27 +467,56 @@ func _on_flyout_action(action_id: StringName) -> void:
 		)
 		_flyout.close()
 		return
+	# An overlay tile (Data > Overlays): the service owns the switch, and the sheet
+	# stays open so a player can compare fields without reopening it.
+	if action_text.begins_with(FlyoutContent.OVERLAY_ACTION_PREFIX):
+		OverlayService.toggle_overlay(
+			StringName(action_text.trim_prefix(FlyoutContent.OVERLAY_ACTION_PREFIX))
+		)
+		return
+
+
+## The four Settings > Game ids, forwarded on EventBus.action_requested (CR-016).
+## SaveService.request_game_action() does the work and reports through
+## EventBus.save_completed. A real quit would end the test runner and the editor
+## session alike, so the two quit ids answer at once until the P5.x menu scene.
+## Returns false for an action this function did not take.
+func _forward_game_action(action_id: StringName) -> bool:
 	match action_id:
-		&"save":
-			var error := SaveService.save_to()
-			if error == ERR_UNAVAILABLE:
-				EventBus.toast.emit(0, "Saving is not available yet")
-			elif error == OK:
+		SaveService.GAME_ACTION_SAVE, SaveService.GAME_ACTION_LOAD:
+			_pending_game_action = action_id
+			EventBus.action_requested.emit(action_id, null)
+			return true
+		SaveService.GAME_ACTION_QUIT_MENU, SaveService.GAME_ACTION_QUIT_DESKTOP:
+			EventBus.action_requested.emit(action_id, null)
+			EventBus.toast.emit(0, "Quitting is not available yet")
+			return true
+	return false
+
+
+## One toast per request. save_completed(ok) carries no error code (the contract
+## signal is frozen), so a failure names the action and not the code.
+func _on_save_completed(ok: bool) -> void:
+	var pending := _pending_game_action
+	_pending_game_action = &""
+	match pending:
+		SaveService.GAME_ACTION_SAVE:
+			if ok:
 				EventBus.toast.emit(0, "Game saved")
 			else:
-				EventBus.toast.emit(2, "Save failed (%d)" % error)
-		&"load":
-			var error := SaveService.load_from()
-			if error == ERR_UNAVAILABLE:
-				EventBus.toast.emit(0, "Loading is not available yet")
-			elif error == OK:
+				EventBus.toast.emit(2, "Save failed")
+		SaveService.GAME_ACTION_LOAD:
+			if ok:
 				EventBus.toast.emit(0, "Game loaded")
 			else:
-				EventBus.toast.emit(2, "Load failed (%d)" % error)
-		&"quit_menu", &"quit_desktop":
-			# A real quit would end the test runner and the editor session alike;
-			# P2.2/P5.x owns the scene transition. Until then: an honest toast.
-			EventBus.toast.emit(0, "Quitting is not available yet")
+				EventBus.toast.emit(2, "Load failed")
+
+
+## A tile press lands on OverlayService; rebuild the open sheet one frame later so
+## the pressed tile follows the service and the tile that owned the signal is gone.
+func _on_overlay_toggled(_overlay_id: StringName, _enabled: bool) -> void:
+	if GameState.get_mode_name() == &"data":
+		_refresh_flyout.call_deferred()
 
 
 func _on_modal_action(_action_id: StringName) -> void:

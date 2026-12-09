@@ -274,6 +274,46 @@ static func zone_id_for_index(index: int) -> StringName:
 	return ZONE_IDS[index] as StringName
 
 
+## The stable id an inspectable parcel already carries. SelectionService compares
+## object identity, but the minimap compares ids: a save/reload rebuilds the object.
+static func parcel_id(parcel: Variant) -> StringName:
+	var value: Variant = read_member(parcel, ["id", "get_id"])
+	if value == null:
+		return &""
+	return StringName(str(value).strip_edges())
+
+
+## The live inspectable at a plan point, or null. Smallest-area match wins so an
+## overlapping drawing cannot shadow the lot the pointer is really over; null is the
+## normal answer over open ground (the minimap then hovers nothing).
+static func parcel_at(point: Vector2, parcel_list: Array = []) -> Object:
+	var list: Array = parcel_list if not parcel_list.is_empty() else parcels()
+	var best: Object = null
+	var best_area := INF
+	for parcel in list:
+		if not (parcel is Object) or not is_instance_valid(parcel as Object):
+			continue
+		var polygon := parcel_polygon(parcel)
+		if polygon.size() < 3:
+			continue
+		if not _polygon_bounds(polygon).has_point(point):
+			continue
+		if not Geometry2D.is_point_in_polygon(point, polygon):
+			continue
+		var area := absf(Geom2D.signed_area(polygon))
+		if area < best_area:
+			best_area = area
+			best = parcel as Object
+	return best
+
+
+static func _polygon_bounds(polygon: PackedVector2Array) -> Rect2:
+	var bounds := Rect2(polygon[0], Vector2.ZERO)
+	for point in polygon:
+		bounds = bounds.expand(point)
+	return bounds
+
+
 static func parcel_area(parcel: Variant) -> float:
 	var polygon := parcel_polygon(parcel)
 	if polygon.size() >= 3:

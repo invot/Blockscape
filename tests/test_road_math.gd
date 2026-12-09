@@ -613,7 +613,10 @@ func test_steep_arm_junction_raises_instead_of_refusing() -> void:
 	var ground := func(_x: float, _z: float) -> float: return 2.0
 	var built := RoadIntersectionBuilder.build(centre, incident, ground)
 	check_true(bool(built["ok"]), "the raised junction mesh builds")
-	check_true(float(built["raise"]) > 1.0, "the slab reports the raise the arms need (%.2f m)" % float(built["raise"]))
+	# build() reports the height it used (surface_y), not a separate `raise`; the raise is
+	# necessarily derived so this test cannot pass on a key the builder never sets.
+	var raise := float(built.get("surface_y", centre.position.y)) - centre.position.y
+	check_true(raise > 1.0, "the slab reports the raise the arms need (%.2f m)" % raise)
 	check_true(float(built["surface_y"]) > centre.position.y + 1.0, "the slab sits clear of the ground")
 	_dispose(net)
 

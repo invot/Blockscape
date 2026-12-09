@@ -10,10 +10,14 @@ const CONTOUR_INTERVAL := 5.0
 const CONTOUR_STEP := 10.0
 
 var bounds := Rect2()
-var parcels: Array[Dictionary] = []  ## {"polygon": PackedVector2Array, "color": Color, "zone": StringName}
+## {"id": StringName, "polygon": PackedVector2Array, "color": Color, "zone": StringName}
+var parcels: Array[Dictionary] = []
 var roads: Array[Dictionary] = []  ## {"a": Vector2, "b": Vector2}
 var contours := PackedVector2Array()  ## segment pairs, world space
 var frustum := PackedVector2Array()  ## camera quad on Y = 0, world space
+## Set by the view from SelectionService; the render model turns these into outlines.
+var hovered_id := &""
+var selected_id := &""
 
 
 ## Read the live district through the services/facades the HUD is allowed to use.
@@ -39,7 +43,12 @@ static func build(
 		var zone := WorldRead.parcel_zone(parcel)
 		var color := WorldRead.zone_color(zone)
 		color.a = 0.7
-		snapshot.parcels.append({"polygon": polygon, "color": color, "zone": zone})
+		snapshot.parcels.append({
+			"id": WorldRead.parcel_id(parcel),
+			"polygon": polygon,
+			"color": color,
+			"zone": zone,
+		})
 	for segment in segments:
 		var line := WorldRead.segment_polyline(segment)
 		for i in range(0, line.size() - 1):
@@ -62,6 +71,25 @@ func get_road_count() -> int:
 
 func get_contour_segment_count() -> int:
 	return contours.size() / 2
+
+
+## The snapshot entry for a parcel id, or {} when that lot is not on the map.
+func parcel_entry(parcel_id: StringName) -> Dictionary:
+	if parcel_id == &"":
+		return {}
+	for entry in parcels:
+		if StringName(entry.get("id", &"")) == parcel_id:
+			return entry
+	return {}
+
+
+func get_parcel_ids() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for entry in parcels:
+		var parcel_id := StringName(entry.get("id", &""))
+		if parcel_id != &"":
+			out.append(parcel_id)
+	return out
 
 
 # --- terrain contours -------------------------------------------------------

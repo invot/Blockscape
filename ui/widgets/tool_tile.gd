@@ -65,6 +65,12 @@ func set_selected(value: bool) -> void:
 	queue_redraw()
 
 
+## The fill this tile paints right now (pressed = ink, hover = white, else pearl).
+## Public so the drawer test can assert the pressed rendering, not only the flag.
+func get_background_color() -> Color:
+	return _background()
+
+
 func activate() -> void:
 	pressed.emit(id)
 

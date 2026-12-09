@@ -1,0 +1,22 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lane I. You may write: systems/interaction/** (incl. props/**), data/PropCatalog.gd, ui/ToolOptionsBar.tscn, ui/CursorToolbar.tscn, tests/test_interaction.gd, docs/CONTRACT-REQUESTS.md.
+Background: agent-runs/wave2/P2.1.check.md (§5 has file:line for each).
+
+1. GhostPreview fill is opaque: SHADER_VALID_COLOR / SHADER_INVALID_COLOR (GhostPreview.gd:17-18) have alpha 1.0, and the shader uses the colour's alpha. Give them the intended ~0.42 alpha. Also copy the shader into systems/interaction/ghost_preview.gdshader (unshaded, depth test on, depth write off, fresnel rim) and use that copy so lane I stops depending on lane B's file. Test: the material has a shader and the fill alpha < 1.
+2. PropTool.gd:189-199 clamps to bounds and then tests is_in_bounds, so "Outside the district." can never fire and out-of-district clicks place a charged prop on the edge. Test bounds BEFORE clamping and refuse. Test it.
+3. ToolOptionsBar never refreshes on pointer motion, so PropTool's and DemolishTool's cost previews and the live prop count are stale; the total also ignores the preview's `valid` flag and stays green on an invalid spot. Refresh the bar when the hovered target / preview changes (throttled, no per-frame rebuild), and tint the total red when valid == false. Test both.
+4. RoadInspectTarget allocates a new Resource on every 30 Hz pick, so hover_changed re-fires 30x/s over a road. Cache the wrapper per segment id so identity is stable. Test it.
+5. Demolish is one command per removed object; the prompt asks for one command per gesture (drag and marquee). If you can group a gesture into one undo step inside lane I (for example a composite EditorCommand wrapping the per-object commands), do it and test that one Ctrl+Z restores the whole gesture. If it needs owner-lane changes, file a CR and document the current behaviour honestly instead.
+6. The marquee silently stops at 64 targets (DemolishTool.gd:25,252-253): toast when the cap clips the selection.
+7. Props can be stacked on the same spot and charged twice: refuse placement that overlaps an existing prop (use the PropField query). Test it.
+8. The per-lot prop cap is skipped outside lots (PropTool.gd:231): apply a sensible cap or refusal there too. Test it.
+9. A road being bulldozed is labelled "Bulldoze it": name it from its profile. 
+10. The options-bar write-back (ToolOptionsBar -> ToolService.set_option) is untested: change a control in the test and assert the tool received it.
+11. CR-023 sits under "## Resolved" with Status: open; move it above the Resolved heading and fix its stale line reference.
+
+Completion protocol (mandatory): write a short report to agent-runs/wave2/P2.1.fix.report.md listing each bug: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave2/P2.1.fix.done containing PASS or FAIL.

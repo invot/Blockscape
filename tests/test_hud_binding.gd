@@ -940,8 +940,10 @@ func test_inspector_tones_actions_and_screen_clamping() -> void:
 	check_eq(card.get_row_tone_color(0), Tokens.GREEN_500, "tone 1 is good")
 	check_eq(card.get_row_tone_color(1), Tokens.GOLD_500, "tone 2 is warning")
 	check_eq(card.get_row_tone_color(2), Tokens.RED_500, "tone 3 is bad")
+	# P2.3 adds the two building defaults (Edit Shell in Builder, Relocate) after the
+	# target's own actions; the first two indexes stay the target's.
 	var actions := card.get_action_buttons()
-	check_eq(actions.size(), 2, "two actions")
+	check_eq(actions.size(), 4, "the target's two actions plus the two building defaults")
 	actions[0].pressed.emit()
 	var expected_actions: Array[StringName] = [&"upgrade"]
 	check_eq(_seen_actions, expected_actions, "an action leaves through EventBus")
@@ -975,20 +977,29 @@ func test_inspector_sheets_only_open_for_schema_actions() -> void:
 	target.schema = ConfigSchemas.buildings()
 	SelectionService.set_selection(target)
 	var card := hud.get_inspector()
-	check_true(card != null and card.get_action_buttons().size() == 2, "two actions")
-	if card == null or card.get_action_buttons().size() != 2:
+	# P2.3: the two building defaults follow the target's own two actions. The buttons
+	# are looked up by id, never by index: a count guard made the rest of this test
+	# dead once already, and an index would do it again when a default is added.
+	check_true(card != null and card.get_action_buttons().size() == 4, "four actions on a building card")
+	var plain: Button = null
+	var schema_action: Button = null
+	if card != null:
+		plain = card.get_action_button(&"demolish")
+		schema_action = card.get_action_button(&"upgrade")
+	check_true(plain != null and schema_action != null, "both target actions render")
+	if plain == null or schema_action == null:
 		_free_hud()
 		return
 	var modal := hud.get_modal_host()
 	_seen_actions.clear()
 	EventBus.action_requested.connect(_record_action)
 
-	card.get_action_buttons()[1].pressed.emit()
+	plain.pressed.emit()
 	var after_plain: Array[StringName] = [&"demolish"]
 	check_eq(_seen_actions, after_plain, "a plain action still reaches EventBus")
 	check_false(modal.is_open(), "a plain action never opens the config sheet")
 
-	card.get_action_buttons()[0].pressed.emit()
+	schema_action.pressed.emit()
 	var after_both: Array[StringName] = [&"demolish", &"upgrade"]
 	check_eq(_seen_actions, after_both, "the schema action also reaches EventBus")
 	check_true(modal.is_open(), "only the schema action opens the sheet")
@@ -1119,7 +1130,10 @@ func test_every_config_entry_point_uses_the_one_sheet() -> void:
 	target.schema = ConfigSchemas.buildings()
 	SelectionService.set_selection(target)
 	var card := hud.get_inspector()
-	check_true(card != null and card.get_action_buttons().size() == 2, "the inspectable shows two actions")
+	check_true(
+		card != null and card.get_action_buttons().size() == 4,
+		"the inspectable shows its two actions and the two building defaults"
+	)
 	if card != null and not card.get_action_buttons().is_empty():
 		card.get_action_buttons()[0].pressed.emit()
 		check_eq(modal.get_modal_id(), &"config_sheet", "an inspector action opens the same sheet")
@@ -1165,6 +1179,11 @@ func test_config_done_reports_its_values() -> void:
 
 func test_settings_save_load_quit_answer_with_a_toast() -> void:
 	_reset_core()
+	# Save/Load use the real autosave slot now (P2.2). Keep any save the player
+	# already has on this machine and put it back when the test is done.
+	var autosave := SaveSlots.path_for(SaveSlots.DEFAULT_SLOT)
+	var had_autosave := FileAccess.file_exists(autosave)
+	var autosave_backup := FileAccess.get_file_as_bytes(autosave) if had_autosave else PackedByteArray()
 	var hud := _make_hud()
 	if hud == null:
 		return
@@ -1178,14 +1197,60 @@ func test_settings_save_load_quit_answer_with_a_toast() -> void:
 		_free_hud()
 		return
 	save.pressed.emit()
-	check_eq(hud.get_toast_stack().get_messages(), ["Saving is not available yet"], "Save reports ERR_UNAVAILABLE")
-	load_button.pressed.emit()
+	check_eq(hud.get_toast_stack().get_messages(), ["Game saved"], "Save writes a real save (P2.2)")
+	# Quit before Load: a load restores GameState's mode, which re-renders the drawer
+	# for that mode and frees the settings card that is on screen.
 	quit_menu.pressed.emit()
+	load_button.pressed.emit()
 	check_eq(
 		hud.get_toast_stack().get_messages(),
-		["Saving is not available yet", "Loading is not available yet", "Quitting is not available yet"],
-		"Load and Quit answer too, and never kill the process"
+		["Game saved", "Quitting is not available yet", "Game loaded"],
+		"Quit answers, and Load round-trips the save, without killing the process"
 	)
+	if had_autosave:
+		var file := FileAccess.open(autosave, FileAccess.WRITE)
+		if file != null:
+			file.store_buffer(autosave_backup)
+			file.close()
+	else:
+		SaveSlots.delete_slot(SaveSlots.DEFAULT_SLOT)
+	_free_hud()
+
+
+func test_save_card_asks_on_the_action_signal() -> void:
+	_reset_core()
+	var autosave := SaveSlots.path_for(SaveSlots.DEFAULT_SLOT)
+	var had_autosave := FileAccess.file_exists(autosave)
+	var autosave_backup := FileAccess.get_file_as_bytes(autosave) if had_autosave else PackedByteArray()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var flyout := hud.get_flyout()
+	flyout.open_with(&"settings")
+	var save_card := flyout.get_action_button(&"save")
+	check_true(save_card != null, "the Save card renders")
+	if save_card == null:
+		_free_hud()
+		return
+	_seen_actions.clear()
+	EventBus.action_requested.connect(_record_action)
+	save_card.pressed.emit()
+	EventBus.action_requested.disconnect(_record_action)
+	var wanted: Array[StringName] = [SaveService.GAME_ACTION_SAVE]
+	check_eq(_seen_actions, wanted, "Save asks on EventBus.action_requested, not the service directly")
+	check_eq(hud.get_toast_stack().get_messages(), ["Game saved"], "the toast comes from save_completed")
+	# A kept direct call would still announce itself on the bus, so the source must
+	# stay clean too: the signal path is the only path (CR-016).
+	var hud_source := FileAccess.get_file_as_string("res://ui/HUDRoot.gd")
+	check_false(hud_source.contains("SaveService.save_to"), "the HUD never calls save_to() directly")
+	check_false(hud_source.contains("SaveService.load_from"), "the HUD never calls load_from() directly")
+	if had_autosave:
+		var file := FileAccess.open(autosave, FileAccess.WRITE)
+		if file != null:
+			file.store_buffer(autosave_backup)
+			file.close()
+	else:
+		SaveSlots.delete_slot(SaveSlots.DEFAULT_SLOT)
 	_free_hud()
 
 

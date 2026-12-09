@@ -1,0 +1,14 @@
+Project: Blockscape (Godot 4.8-beta3, strongly-typed GDScript). Working directory D:\projects\Blockscape.
+You are a FIX agent. Read skills/10-agent-lanes-and-handoffs.md and skills/01-architecture-contracts.md first.
+Rules: write ONLY inside the paths listed for your lane. Never change a frozen signature (file a CR in docs/CONTRACT-REQUESTS.md instead, ABOVE the "## Resolved" heading). GDScript only, int cents for money, no JSON saves. Other fix agents work in parallel in this checkout on other lanes: do not run git commands that change files, and do not edit their paths.
+Each bug below was verified in the code. For each: fix it, and add or repair a test that would have caught it. If a fix truly needs another lane, do not do it: file a CR and say so.
+Gates before you finish: bash scripts/check.sh and bash scripts/test.sh must both exit 0.
+
+Lanes Z and B (integration fixes). You may write: systems/zoning/**, data/ZoneParcel.gd, tests/test_zoning.gd, systems/building_editor/**, tests/test_building_math.gd, docs/CONTRACT-REQUESTS.md.
+Background: agent-runs/wave2/P2.3.check.md §5 (B2, B3, B4).
+
+1. B4: no overlay provider is registered anywhere outside tests, so Data mode and the UtilityBar overlay controls are inert. Register the zoning overlay with OverlayService per contract §5c (core/OverlayService.gd shows the provider API) from the zoning lane root, unregister on exit, and make the zoning overlay's visibility follow the active overlay. Test registration and toggle.
+2. B3: hovering a parcel on the minimap does not highlight it in 3D, because ParcelRoot only forwards hover from the lot tool. Also listen to EventBus.hover_changed (SelectionService hover) and call ZoneOverlayMesh.set_hovered for parcel targets, clearing it for non-parcel/null. Test it.
+3. B2: the building inspector card offers "Relocate" (action id &"relocate") but BuildingRoot ignores it (systems/building_editor/BuildingRoot.gd:37-45) and a test asserts it does nothing. Implement relocate: arm the placement tool with the same blueprint and rotation; on confirm, move the instance (grading/demolition charged as for a new placement minus nothing refunded beyond what the existing commands do) as ONE undoable command; Esc cancels and leaves the building untouched. Update the old test. If that is too large, at minimum toast "Relocate isn't available yet" instead of silently doing nothing, and say so in the report.
+
+Completion protocol (mandatory): write a short report to agent-runs/wave2/P2.4.fix.report.md listing each bug: FIXED (file:line, test name) or NOT FIXED (why). Paste the real gate summary lines. As your very last action create agent-runs/wave2/P2.4.fix.done containing PASS or FAIL.

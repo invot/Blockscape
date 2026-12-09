@@ -1,0 +1,61 @@
+Project: Blockscape — a 400 m x 400 m district builder in Godot 4.8-beta3, strongly-typed GDScript.
+Working directory: D:\projects\Blockscape
+
+Read these before editing, in this order:
+  1. skills/10-agent-lanes-and-handoffs.md      (lane discipline, wave protocol, report template)
+  2. skills/01-architecture-contracts.md        (frozen API — do not change it)
+  3. the skills named by this prompt
+  4. docs/04-DECISIONS-AND-RISKS.md §4          (what the design doc gets wrong; do not re-litigate)
+
+Engine: `bash scripts/godot.sh` resolves the binary. Never hardcode an engine path.
+Gates, both must exit 0 before you report:
+  scripts/check.sh
+  scripts/test.sh
+
+Rules:
+- Write ONLY inside the paths your prompt lists. Everything else is read-only, including
+  project.godot, core/, and every other lane's directory.
+- Need a frozen signature changed? Do not edit it. Append an entry to docs/CONTRACT-REQUESTS.md
+  (format in skills/01 §11) and use a local workaround.
+- No C#. No GDExtension. No CSG for runtime geometry. No float money. No JSON save games.
+- Every public function typed. Every file has class_name unless it is an autoload.
+- If something you need does not exist yet, use the documented stub and write a test for the
+  degraded path. Do not create another lane's file.
+- Finish by filling in the report template (skills/10 §4) with the REAL command output. If you did
+  not run a check, write "NOT RUN" and why. An honest gap is acceptable; a false "done" is not.
+
+This prompt: P2.2
+Lane C · Writes `core/SaveService.gd`, `core/save/`, `data/SaveGame.gd`,
+`tests/test_save.gd` · Read skills 00, 01, 08, 10
+
+Implement save/load per contract §5b (persistence hooks) using .res Resources, not JSON (ADR-009).
+
+1. data/SaveGame.gd — Resource: save_version int, created_at, district meta, and a sections
+   Dictionary keyed by service id.
+2. SaveService — the provider registry (register_provider/unregister_provider) already exists from
+   P0.1; you wire the providers. save_to(path) gathers sections from every registered provider
+   (TerrainCanvas, RoadNetwork, ParcelManager, BuildingRegistry, GameState, EconomyManager,
+   GameClock), ResourceSaver.save to user://saves/<slot>.res; load_from reverses it and calls each
+   provider's load_state. Emits save_completed(ok). Refuse to load a newer save_version than the
+   build supports; migrate older versions through a chain of small functions. After restoring
+   terrain, roads, parcels and buildings, call `Ids.observe(id)` for every loaded entity; otherwise
+   the next new parcel reuses a loaded id.
+3. Providers that do not exist yet must be skipped, not faked: use ServiceLocator presence checks
+   and record which sections were absent in the save (so a later wave can tell "no data" from
+   "feature existed and was empty").
+4. Undo history is NOT saved (document why in the report). Dirty flag set by command_committed.
+5. Wire the Settings > Game cards (Save/Load/Quit to Menu/Quit to Desktop) in ui/flyout to
+   SaveService through a signal, never by importing SaveService into a widget.
+
+Tests: round-trip equality of a synthetic city (2 parcels, 3 segments, 1 building), save_version
+refusal, migration chain from v1 to v2, absent-provider skip, save file size sanity, and that a
+load leaves the CommandStack empty.
+
+Acceptance:
+  bash scripts/check.sh && bash scripts/test.sh save
+  Windowed: build a small block, save, quit to menu, load, confirm geometry, treasury and time match.
+
+Completion protocol (mandatory):
+- Write your filled-in report (skills/10 §4 template, real command output) to agent-runs/wave2/P2.2.report.md
+- As your very last action, create the file agent-runs/wave2/P2.2.done containing one line: PASS or FAIL.
+- Other agents are working in parallel on other lanes in this same checkout. Do not run git commands that change files (no checkout, reset, stash, commit).

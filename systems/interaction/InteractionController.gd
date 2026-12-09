@@ -1,0 +1,601 @@
+class_name InteractionController
+extends Node
+## The one pointer pipeline (skills/11 §1-§5). It sits inside WorldViewport, under
+## World, and is the only node that reads the mouse for authoring:
+##
+##   1. read the pointer and the modifiers
+##   2. if the GUI owns the pointer, clear the preview and stop
+##   3. ground_hit = TerrainService.raycast_ground(...)
+##   4. the active tool's handle_pointer(event, ground_hit) — the tool may consume
+##   5. else the idle hover pick (throttled to 30 Hz) -> SelectionService
+##
+## It also owns the drag state machine (IDLE/ARMED/DRAGGING/COMMITTED/CANCELLED), the
+## marquee (four corner rays, plan polygon), selection without a tool, the keyboard
+## shortcuts of skill 11 §8, and the Ctrl+Z guard that refuses an undo mid-stroke.
+##
+## It never types a tool: any ToolBase behind ToolService gets the same pipeline, and
+## a tool that wants the marquee implements set_marquee_polygon(polygon).
+
+enum DragState { IDLE, ARMED, DRAGGING, COMMITTED, CANCELLED }
+
+signal drag_state_changed(state: int)
+signal marquee_changed(polygon: PackedVector2Array)
+
+const HOVER_HZ := 30.0
+const DRAG_THRESHOLD_PX := 4.0
+const MARQUEE_MIN_PIXELS := 6.0
+const DEMOLISH_CONFIRM_MSEC := 2500
+const MAX_RAY_DISTANCE := 4000.0
+const ROAD_PICK_RADIUS_M := 40.0
+const ROAD_WRAPPER_CACHE_MAX := 64
+const TOOL_ACTION_PREFIX := "tool:"
+
+## Test/lane seams. Every one is optional and every production path has a default.
+var camera_override: Camera3D = null
+var ground_hit_provider: Callable = Callable() ## (screen: Vector2) -> Dictionary
+var road_pick: Callable = Callable() ## (xz: Vector2) -> Object
+var ghost: GhostPreview = null
+var prop_field: PropField = null
+var max_ray_distance := MAX_RAY_DISTANCE
+
+var _state: int = DragState.IDLE
+var _press_screen := Vector2.ZERO
+var _pointer_screen := Vector2.ZERO
+var _hover_accum := 0.0
+var _hover_target: Object = null
+var _marquee := PackedVector2Array()
+var _pending_demolish: Object = null
+var _confirm_until_msec := 0
+var _road_wrappers: Dictionary = {} ## StringName (segment id) -> RoadInspectTarget
+
+
+func _ready() -> void:
+	if not EventBus.ui_mode_changed.is_connected(_on_ui_mode_changed):
+		EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
+
+
+func _exit_tree() -> void:
+	if EventBus.ui_mode_changed.is_connected(_on_ui_mode_changed):
+		EventBus.ui_mode_changed.disconnect(_on_ui_mode_changed)
+	_road_wrappers.clear()
+
+
+# --- the 5-step pipeline ----------------------------------------------------
+
+func _process(delta: float) -> void:
+	if GameState.play_state == GameState.PlayState.MODAL:
+		return
+	if _gui_owns_pointer():
+		_clear_hover()
+		return
+	_hover_accum += delta
+	if _hover_accum < 1.0 / HOVER_HZ:
+		return
+	_hover_accum = 0.0
+	if is_stroke_active():
+		return
+	var tool := get_active_tool()
+	if tool != null and tool.is_armed():
+		return
+	_set_hover(pick(_ground_hit(_viewport_mouse())))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and not key.echo:
+			if _handle_shortcut(key):
+				return
+		return
+
+	if not (event is InputEventMouseButton or event is InputEventMouseMotion):
+		return
+	var pointer := event as InputEventMouse
+	if _gui_owns_pointer():
+		_clear_hover()
+		return
+
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		# Middle-drag orbits and the wheel zooms: both belong to the camera.
+		if button.button_index in [
+			MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
+			MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT,
+		]:
+			return
+		if button.button_index == MOUSE_BUTTON_RIGHT:
+			if button.pressed:
+				_cancel_stroke()
+				ToolService.deactivate()
+				_consume()
+			return
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			_handle_left_button(button)
+		return
+
+	if event is InputEventMouseMotion:
+		_handle_motion(pointer, event)
+		return
+
+
+func _handle_left_button(button: InputEventMouseButton) -> void:
+	_pointer_screen = button.position
+	var tool := get_active_tool()
+	if button.pressed:
+		_press_screen = button.position
+		_marquee = PackedVector2Array()
+		_set_state(DragState.ARMED)
+		var hit := _ground_hit(button.position)
+		if tool != null:
+			if tool.handle_pointer(button, hit):
+				_consume()
+			return
+		# No tool active: a click is an inspection, not an authoring gesture.
+		SelectionService.set_selection(pick(hit))
+		_set_state(DragState.COMMITTED)
+		_consume()
+		return
+
+	var hit := _ground_hit(button.position)
+	if _state == DragState.DRAGGING:
+		_update_marquee(button.position)
+	if tool != null:
+		if _marquee.size() >= 3 and tool.has_method(&"set_marquee_polygon"):
+			tool.call(&"set_marquee_polygon", _marquee)
+		var consumed := tool.handle_pointer(button, hit)
+		if not consumed and _state == DragState.ARMED:
+			# A tool may take the press and ignore the release; the gesture still ends.
+			consumed = true
+		_marquee = PackedVector2Array()
+		if _state == DragState.ARMED or _state == DragState.DRAGGING:
+			_set_state(DragState.COMMITTED)
+		if consumed:
+			_consume()
+		return
+	_marquee = PackedVector2Array()
+	if _state == DragState.ARMED or _state == DragState.DRAGGING:
+		_set_state(DragState.COMMITTED)
+
+
+func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
+	_pointer_screen = motion.position
+	if _state == DragState.ARMED:
+		if motion.position.distance_to(_press_screen) >= DRAG_THRESHOLD_PX:
+			_set_state(DragState.DRAGGING)
+	if _state == DragState.DRAGGING:
+		_update_marquee(motion.position)
+	var tool := get_active_tool()
+	if tool == null:
+		return
+	if tool.handle_pointer(_event, _ground_hit(motion.position)):
+		_consume()
+
+
+# --- keyboard (skills/11 §8) ------------------------------------------------
+
+func _handle_shortcut(key: InputEventKey) -> bool:
+	if _text_input_has_focus():
+		return false
+	if key.is_action_pressed("ui_cancel"):
+		_escape()
+		return true
+	if key.is_action_pressed("mode_community"):
+		GameState.set_mode(GameState.Mode.COMMUNITY)
+		_consume()
+		return true
+	if key.is_action_pressed("mode_build"):
+		GameState.set_mode(GameState.Mode.BUILD)
+		_consume()
+		return true
+	if key.is_action_pressed("mode_data"):
+		GameState.set_mode(GameState.Mode.DATA)
+		_consume()
+		return true
+	if key.is_action_pressed("mode_settings"):
+		GameState.set_mode(GameState.Mode.SETTINGS)
+		_consume()
+		return true
+	if key.is_action_pressed("mode_cycle"):
+		GameState.cycle_mode()
+		_consume()
+		return true
+	if key.is_action_pressed("mode_build_last"):
+		GameState.set_mode(GameState.Mode.BUILD)
+		_consume()
+		return true
+	if key.is_action_pressed("demolish"):
+		request_demolish_selection()
+		_consume()
+		return true
+	if key.is_action_pressed("grid_snap_toggle"):
+		GridManager.toggle_grid()
+		EventBus.toast.emit(0, "Grid snap %s." % ("on" if GridManager.grid_enabled else "off"))
+		_consume()
+		return true
+	if key.is_action_pressed("pause"):
+		GameClock.toggle_pause()
+		_consume()
+		return true
+	if key.is_action_pressed("screenshot"):
+		_save_screenshot()
+		_consume()
+		return true
+	# Everything else is the active tool's: R/,/. rotate, Enter commits, M/A/P are the
+	# road tool's keyboard fallbacks. A tool answers through handle_pointer (PlaceBuilding,
+	# Parcel) or its own handle_key (Road), so no lane's key map is copied here.
+	var tool := get_active_tool()
+	if tool == null:
+		return false
+	var hit := _ground_hit(_viewport_mouse())
+	if tool.handle_pointer(key, hit):
+		_consume()
+		return true
+	if tool.has_method(&"handle_key") and bool(tool.call(&"handle_key", key)):
+		_consume()
+		return true
+	return false
+
+
+func _escape() -> void:
+	var tool := get_active_tool()
+	if _state == DragState.ARMED or _state == DragState.DRAGGING \
+			or (tool != null and tool.is_armed()):
+		ToolService.cancel()
+		_marquee = PackedVector2Array()
+		_set_state(DragState.CANCELLED)
+	else:
+		ToolService.deactivate()
+		_set_state(DragState.CANCELLED)
+	_consume()
+
+
+func _on_ui_mode_changed(_mode: StringName) -> void:
+	# Lots, roads and buildings are authored in Build mode only. Leaving the mode must
+	# drop the tool, or its draft and ghost would stay on screen with nothing to clear
+	# them (the same rule ParcelRoot applies to its own tool).
+	if GameState.mode != GameState.Mode.BUILD:
+		if ToolService.get_active_tool() != null:
+			ToolService.deactivate()
+		_cancel_stroke()
+
+
+## Ctrl+Z is a no-op while a stroke is live: undoing mid-stroke corrupts the
+## command's before/after snapshot (skills/11 §8).
+func request_undo() -> bool:
+	if is_stroke_active():
+		return false
+	if not CommandStack.can_undo():
+		return false
+	return CommandStack.undo()
+
+
+## True while a drag rectangle is meaningful: a tool must opt in with
+## wants_marquee_rect(), because a drag is a line of single demolitions for the other
+## Bulldoze gesture and a rectangle would be a lie there.
+func is_dragging_marquee() -> bool:
+	if _state != DragState.DRAGGING:
+		return false
+	var tool := get_active_tool()
+	if tool == null or not tool.has_method(&"wants_marquee_rect"):
+		return false
+	return bool(tool.call(&"wants_marquee_rect"))
+
+
+## The live drag rectangle in screen pixels, from the press to the pointer.
+func get_marquee_screen_rect() -> Rect2:
+	if not is_dragging_marquee():
+		return Rect2()
+	var from := Vector2(
+		minf(_press_screen.x, _pointer_screen.x), minf(_press_screen.y, _pointer_screen.y)
+	)
+	var to := Vector2(
+		maxf(_press_screen.x, _pointer_screen.x), maxf(_press_screen.y, _pointer_screen.y)
+	)
+	return Rect2(from, to - from)
+
+
+## Delete removes the selection after a second press (skills/11 §8 "with confirm").
+## Two presses inside DEMOLISH_CONFIRM_MSEC are the confirmation; no HUD modal is
+## opened from a system, and no destructive action is one keystroke away.
+func request_demolish_selection() -> bool:
+	var target := SelectionService.get_selected()
+	if target == null or not is_instance_valid(target):
+		return false
+	var payload: Object = target
+	if target is RoadInspectTarget:
+		payload = (target as RoadInspectTarget).segment
+	var now := Time.get_ticks_msec()
+	if payload != _pending_demolish or now > _confirm_until_msec:
+		_pending_demolish = payload
+		_confirm_until_msec = now + DEMOLISH_CONFIRM_MSEC
+		EventBus.toast.emit(0, "Press Delete again to remove %s." % _title_of(payload))
+		return false
+	_pending_demolish = null
+	_confirm_until_msec = 0
+	EventBus.action_requested.emit(&"demolish", payload)
+	return true
+
+
+# --- pick (skills/11 §3) ----------------------------------------------------
+
+## Building instance, then prop, then parcel, then road, then terrain. A prop sits
+## on a lot and is drawn on top of it, so clicking a bench must select the bench, not
+## the lot under it. Terrain has no inspectable of its own, so null is the honest
+## answer for it.
+func pick(ground_hit: Dictionary) -> Object:
+	if not bool(ground_hit.get("hit", false)):
+		return null
+	var position: Variant = ground_hit.get("position")
+	if not (position is Vector3):
+		return null
+	var point: Vector3 = position
+	return pick_at(Vector2(point.x, point.z))
+
+
+func pick_at(xz: Vector2) -> Object:
+	var building := _building_at(xz)
+	if building != null:
+		return building
+	var prop := _prop_at(xz)
+	if prop != null:
+		return prop
+	var parcel := _parcel_at(xz)
+	if parcel != null:
+		return parcel
+	var road := _road_at(xz)
+	if road != null:
+		return _wrap_road(road)
+	return null
+
+
+func _building_at(xz: Vector2) -> Object:
+	var buildings: Object = ServiceLocator.get_service(&"buildings")
+	if buildings == null or not buildings.has_method(&"query_at"):
+		return null
+	return buildings.call(&"query_at", xz)
+
+
+func _prop_at(xz: Vector2) -> Object:
+	if prop_field == null or not is_instance_valid(prop_field):
+		return null
+	return prop_field.query_at(xz)
+
+
+func _parcel_at(xz: Vector2) -> Object:
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels == null or not parcels.has_method(&"parcel_at"):
+		return null
+	return parcels.call(&"parcel_at", xz)
+
+
+## The road whose full cross-section contains `xz`, sidewalks included.
+## The controller picks at 30 Hz and SelectionService compares hover targets by
+## identity. A fresh wrapper per pick therefore fired `hover_changed` 30 times a
+## second over a road (the minimap repainted each time) and allocated a Resource per
+## sample. One wrapper per segment id, reused until that segment is replaced.
+func _wrap_road(segment: RoadSegment) -> RoadInspectTarget:
+	var segment_id := segment.id
+	if segment_id != &"":
+		var cached: Variant = _road_wrappers.get(segment_id)
+		if cached is RoadInspectTarget:
+			var wrapper: RoadInspectTarget = cached
+			if is_instance_valid(wrapper) and wrapper.segment == segment:
+				return wrapper
+	if _road_wrappers.size() >= ROAD_WRAPPER_CACHE_MAX:
+		_road_wrappers.clear()
+	var fresh := RoadInspectTarget.wrap(segment)
+	if fresh != null and segment_id != &"":
+		_road_wrappers[segment_id] = fresh
+	return fresh
+
+
+func _road_at(xz: Vector2) -> RoadSegment:
+	if road_pick.is_valid():
+		var picked: Variant = road_pick.call(xz)
+		return picked as RoadSegment if picked is RoadSegment else null
+	if not RoadService.is_ready():
+		return null
+	var nearest := RoadService.nearest_segment(xz, ROAD_PICK_RADIUS_M)
+	if nearest.is_empty():
+		return null
+	var segment := RoadService.get_segment(StringName(nearest.get("segment_id", &"")))
+	if segment == null or segment.profile == null:
+		return null
+	if float(nearest.get("distance", INF)) > segment.profile.get_total_width() * 0.5:
+		return null
+	return segment
+
+
+# --- marquee (skills/11 §5) -------------------------------------------------
+
+## A screen rectangle is not a world rectangle under a perspective camera: convert
+## the four corners individually. A corner behind the camera is dropped rather than
+## projected to infinity, so the caller gets a 3-gon instead of a runaway quad.
+func get_marquee_world_polygon(screen_rect: Rect2) -> PackedVector2Array:
+	var camera := _camera()
+	if camera == null or screen_rect.size.x <= 0.0 or screen_rect.size.y <= 0.0:
+		return PackedVector2Array()
+	var corners: Array[Vector2] = [
+		screen_rect.position,
+		Vector2(screen_rect.end.x, screen_rect.position.y),
+		screen_rect.end,
+		Vector2(screen_rect.position.x, screen_rect.end.y),
+	]
+	var rays: Array[Dictionary] = []
+	for corner in corners:
+		rays.append({
+			"origin": camera.project_ray_origin(corner),
+			"direction": camera.project_ray_normal(corner),
+		})
+	return marquee_from_rays(rays)
+
+
+## Pure half of the marquee: intersect each ray with the Y = 0 plane. A ray that
+## never reaches the plane (parallel or pointing away) drops its corner.
+static func marquee_from_rays(rays: Array[Dictionary]) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for raw in rays:
+		if not (raw is Dictionary):
+			continue
+		var ray: Dictionary = raw
+		var origin: Variant = ray.get("origin", Vector3.ZERO)
+		var direction: Variant = ray.get("direction", Vector3.ZERO)
+		if not (origin is Vector3) or not (direction is Vector3):
+			continue
+		var start: Vector3 = origin
+		var dir: Vector3 = direction
+		if absf(dir.y) < 0.0001:
+			continue
+		var distance := -start.y / dir.y
+		if distance < 0.0:
+			continue
+		var point := Vector2(start.x + dir.x * distance, start.z + dir.z * distance)
+		if not is_finite(point.x) or not is_finite(point.y):
+			continue
+		out.append(point)
+	return out
+
+
+func _update_marquee(screen_position: Vector2) -> void:
+	var rect := Rect2(_press_screen, Vector2.ZERO).expand(screen_position)
+	if rect.size.x < MARQUEE_MIN_PIXELS or rect.size.y < MARQUEE_MIN_PIXELS:
+		_marquee = PackedVector2Array()
+	else:
+		_marquee = get_marquee_world_polygon(rect)
+	var tool := get_active_tool()
+	if tool != null and tool.has_method(&"set_marquee_polygon"):
+		tool.call(&"set_marquee_polygon", _marquee)
+	marquee_changed.emit(_marquee)
+
+
+# --- state ------------------------------------------------------------------
+
+func get_drag_state() -> int:
+	return _state
+
+
+func get_state_name() -> String:
+	return String(DragState.keys()[_state])
+
+
+func is_stroke_active() -> bool:
+	if _state == DragState.ARMED or _state == DragState.DRAGGING:
+		return true
+	var tool := get_active_tool()
+	return tool != null and tool.is_armed()
+
+
+func get_marquee() -> PackedVector2Array:
+	return _marquee.duplicate()
+
+
+func _set_state(next: int) -> void:
+	if _state == next:
+		return
+	_state = next
+	drag_state_changed.emit(_state)
+
+
+func _cancel_stroke() -> void:
+	if _state == DragState.ARMED or _state == DragState.DRAGGING:
+		_marquee = PackedVector2Array()
+		_set_state(DragState.CANCELLED)
+
+
+func _set_hover(target: Object) -> void:
+	if target == _hover_target:
+		return
+	_hover_target = target
+	SelectionService.set_hover(target)
+
+
+func _clear_hover() -> void:
+	if _hover_target != null:
+		_hover_target = null
+		SelectionService.clear_hover()
+	if ghost != null and is_instance_valid(ghost) and not is_stroke_active():
+		ghost.clear()
+
+
+# --- world access -----------------------------------------------------------
+
+func get_active_tool() -> ToolBase:
+	return ToolService.get_active_tool()
+
+
+func _camera() -> Camera3D:
+	if camera_override != null and is_instance_valid(camera_override):
+		return camera_override
+	var viewport := get_viewport()
+	if viewport == null:
+		return null
+	return viewport.get_camera_3d()
+
+
+func _viewport_mouse() -> Vector2:
+	var viewport := get_viewport()
+	if viewport == null:
+		return Vector2.ZERO
+	return viewport.get_mouse_position()
+
+
+func _ground_hit(screen_position: Vector2) -> Dictionary:
+	if ground_hit_provider.is_valid():
+		return ground_hit_provider.call(screen_position)
+	var camera := _camera()
+	if camera == null:
+		return {"hit": false, "position": Vector3.ZERO, "normal": Vector3.UP}
+	return TerrainService.raycast_ground(
+		camera.project_ray_origin(screen_position),
+		camera.project_ray_normal(screen_position),
+		max_ray_distance
+	)
+
+
+## True when a HUD panel (not the world container) is under the pointer.
+func _gui_owns_pointer() -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return false
+	var hovered := tree.root.gui_get_hovered_control()
+	if hovered == null:
+		return false
+	var host := get_viewport().get_parent() as Control
+	if host == null:
+		return false
+	return hovered != host
+
+
+func _text_input_has_focus() -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return false
+	var focus := tree.root.gui_get_focus_owner()
+	return focus is LineEdit or focus is TextEdit
+
+
+func _title_of(target: Object) -> String:
+	if target != null and is_instance_valid(target) and target.has_method("get_inspect_title"):
+		return str(target.call("get_inspect_title"))
+	return "that"
+
+
+func _save_screenshot() -> void:
+	if not OS.is_debug_build():
+		return
+	var directory := "user://shots"
+	if not DirAccess.dir_exists_absolute(directory):
+		DirAccess.make_dir_recursive_absolute(directory)
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	var image := viewport.get_texture().get_image()
+	var path := "%s/shot_%d.png" % [directory, Time.get_unix_time_from_system()]
+	image.save_png(path)
+	EventBus.toast.emit(0, "Screenshot saved to %s" % path)
+
+
+func _consume() -> void:
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()

@@ -68,11 +68,16 @@ func save_state() -> Dictionary:
 
 
 func load_state(state: Dictionary) -> Error:
+	var previous_mode := mode
 	mode = clampi(int(state.get("mode", Mode.COMMUNITY)), Mode.COMMUNITY, Mode.SETTINGS)
 	play_state = clampi(int(state.get("play_state", PlayState.PLAYING)), PlayState.PLAYING, PlayState.MODAL)
 	scenario_id = StringName(str(state.get("scenario_id", "sandbox")))
 	district_name = str(state.get("district_name", "Blockscape"))
 	founded_year = int(state.get("founded_year", 2026))
 	population = maxi(0, int(state.get("population", 0)))
-	EventBus.ui_mode_changed.emit(get_mode_name())
+	# Emit only on a real change, like set_mode(). A Load pressed from Settings
+	# restores the mode the save was written in, and rebuilding the flyout inside
+	# the pressed card's own signal frees the card that is emitting.
+	if mode != previous_mode:
+		EventBus.ui_mode_changed.emit(get_mode_name())
 	return OK

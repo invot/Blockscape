@@ -1,0 +1,523 @@
+class_name ToolOptionsBar
+extends Control
+## The generic tool options bar (skills/11 §7, ADR-014). It renders whatever
+## ToolService.get_option_specs() returns — toggle, slider, select, stepper, button —
+## and pushes changes back through ToolService.set_option(). It knows no tool id and
+## no tool type: adding a tool requires zero edits here.
+##
+## The cost rows come from the active tool's get_cost_preview(), the same function the
+## command charges from, so the total the player reads is the number the command will
+## take. `affordable == false` tints the total with the HUD's bad red.
+##
+## The scene lives in ui/ (lane I owns that file); the script stays in systems/ so no
+## lane-bound script lands in the HUD lane's folder.
+
+const BOTTOM_OFFSET := 112.0 ## clear of BottomBar.HEIGHT (100) plus a gap
+const EDGE := 24.0
+const MIN_WIDTH := 360.0
+const ROW_GAP := 14.0
+## Propagate-tool previews follow the pointer; no signal fires per motion, and one
+## would rebuild the bar every frame. A 10 Hz poll of the preview text is the middle
+## ground: the rows update when the lot, the count, the price or the validity changes.
+const PREVIEW_POLL_SEC := 0.1
+const BAD := Color("d1495b")
+const GOOD := Color("2f9e63")
+
+var _panel: PanelContainer = null
+var _title: Label = null
+var _options_row: HBoxContainer = null
+var _cost_box: VBoxContainer = null
+var _built_signature := ""
+var _controls: Dictionary = {} ## StringName -> Control (the editable one)
+var _updating := false
+var _total_cents := 0
+var _total_red := false
+var _total_label: Label = null
+var _reason_label: Label = null
+var _poll_accum := 0.0
+var _preview_signature := ""
+
+
+func _ready() -> void:
+	name = "ToolOptionsBar"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_layout()
+	_connect_bus()
+	refresh()
+	var host := get_parent_control()
+	if host != null and not host.resized.is_connected(_place):
+		host.resized.connect(_place)
+	_place.call_deferred()
+
+
+func _exit_tree() -> void:
+	var host := get_parent_control()
+	if host != null and host.resized.is_connected(_place):
+		host.resized.disconnect(_place)
+	_disconnect_bus()
+
+
+# --- public surface ---------------------------------------------------------
+
+## Rebuild and re-read everything. Called on every tool/option/funds change.
+func refresh() -> void:
+	var tool := ToolService.get_active_tool()
+	if tool == null or not is_instance_valid(tool):
+		_built_signature = ""
+		_preview_signature = ""
+		_controls.clear()
+		visible = false
+		_place.call_deferred()
+		return
+	visible = true
+	if _title != null:
+		_title.text = tool.display_name
+	var specs := ToolService.get_option_specs()
+	var signature := _signature(specs)
+	if signature != _built_signature:
+		_build_rows(specs)
+		_built_signature = signature
+	_apply_values(specs)
+	_update_cost(tool)
+	_place.call_deferred()
+
+
+func get_option_control(id: StringName) -> Control:
+	return _controls.get(id) as Control
+
+
+func get_total_cents() -> int:
+	return _total_cents
+
+
+func get_total_text() -> String:
+	return _total_label.text if _total_label != null else ""
+
+
+func is_total_red() -> bool:
+	return _total_red
+
+
+## The tool's own reason when the hovered spot is invalid ("That is on the road.").
+func get_reason_text() -> String:
+	return _reason_label.text if _reason_label != null else ""
+
+
+func get_title_text() -> String:
+	return _title.text if _title != null else ""
+
+
+# --- layout -----------------------------------------------------------------
+
+func _build_layout() -> void:
+	_panel = PanelContainer.new()
+	_panel.name = "Panel"
+	_panel.theme_type_variation = &"CardPanel"
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_panel.custom_minimum_size = Vector2(MIN_WIDTH, 0.0)
+	add_child(_panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
+	_panel.add_child(margin)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	margin.add_child(column)
+
+	_title = Label.new()
+	_title.theme_type_variation = &"TrackedLabel"
+	_title.add_theme_font_size_override("font_size", 12)
+	column.add_child(_title)
+
+	_options_row = HBoxContainer.new()
+	_options_row.add_theme_constant_override("separation", ROW_GAP)
+	column.add_child(_options_row)
+
+	_cost_box = VBoxContainer.new()
+	_cost_box.add_theme_constant_override("separation", 2)
+	column.add_child(_cost_box)
+
+
+func _place() -> void:
+	if not is_inside_tree() or _panel == null:
+		return
+	var host := get_parent_control()
+	var host_size := host.size if host != null else get_viewport_rect().size
+	if host_size.x <= 0.0 or host_size.y <= 0.0:
+		return
+	# The root is a bare Control, so its own combined minimum size ignores its child
+	# panel (a Control is not a container). Ask the PanelContainer instead, or the bar
+	# is placed at zero height and its content draws off the bottom of the screen.
+	var wanted := _panel.get_combined_minimum_size()
+	var width := minf(maxf(wanted.x, MIN_WIDTH), maxf(host_size.x - EDGE * 2.0, MIN_WIDTH))
+	_panel.size = Vector2(width, wanted.y)
+	_panel.position = Vector2(EDGE, maxf(host_size.y - BOTTOM_OFFSET - wanted.y, EDGE))
+
+
+# --- rows -------------------------------------------------------------------
+
+func _build_rows(specs: Array[ToolOption]) -> void:
+	for child in _options_row.get_children():
+		_options_row.remove_child(child)
+		child.queue_free()
+	_controls.clear()
+	for spec in specs:
+		if spec == null:
+			continue
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 1)
+		var label := Label.new()
+		label.text = spec.label
+		label.add_theme_font_size_override("font_size", 10)
+		row.add_child(label)
+		var control := _build_control(spec)
+		if control == null:
+			row.queue_free()
+			continue
+		row.add_child(control)
+		_options_row.add_child(row)
+		_controls[spec.id] = control
+
+
+func _build_control(spec: ToolOption) -> Control:
+	match spec.kind:
+		ToolOption.Kind.TOGGLE:
+			var check := CheckButton.new()
+			check.set_pressed_no_signal(bool(spec.value))
+			check.toggled.connect(func(pressed: bool) -> void: _push(spec.id, pressed))
+			return check
+		ToolOption.Kind.SLIDER:
+			return _build_slider(spec)
+		ToolOption.Kind.SELECT:
+			return _build_select(spec)
+		ToolOption.Kind.STEPPER:
+			return _build_stepper(spec)
+		ToolOption.Kind.BUTTON:
+			var button := Button.new()
+			button.text = spec.label
+			button.pressed.connect(func() -> void: _push(spec.id, true))
+			return button
+	return null
+
+
+func _build_slider(spec: ToolOption) -> Control:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	var slider := HSlider.new()
+	slider.min_value = spec.min_value
+	slider.max_value = spec.max_value
+	slider.step = maxf(spec.step, 0.001)
+	slider.value = clampf(float(spec.value), spec.min_value, spec.max_value)
+	slider.custom_minimum_size = Vector2(110, 20)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(slider)
+	var value := Label.new()
+	value.theme_type_variation = &"NumericLabel"
+	value.text = _format_number(float(spec.value), spec.unit)
+	value.custom_minimum_size = Vector2(54, 0)
+	box.add_child(value)
+	slider.value_changed.connect(func(number: float) -> void:
+		value.text = _format_number(number, spec.unit)
+		_push(spec.id, number)
+	)
+	box.set_meta(&"value_label", value)
+	return box
+
+
+func _build_select(spec: ToolOption) -> Control:
+	var picker := OptionButton.new()
+	for option in spec.options:
+		picker.add_item(option)
+	picker.selected = _selected_index(spec)
+	picker.custom_minimum_size = Vector2(120, 0)
+	var value_is_label := spec.value is String or spec.value is StringName
+	picker.item_selected.connect(func(index: int) -> void:
+		_push(spec.id, picker.get_item_text(index) if value_is_label else index)
+	)
+	return picker
+
+
+func _build_stepper(spec: ToolOption) -> Control:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var minus := Button.new()
+	minus.text = "−"
+	minus.custom_minimum_size = Vector2(26, 0)
+	box.add_child(minus)
+	var value := Label.new()
+	value.theme_type_variation = &"NumericLabel"
+	value.text = _format_number(float(spec.value), spec.unit)
+	value.custom_minimum_size = Vector2(64, 0)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(value)
+	var plus := Button.new()
+	plus.text = "+"
+	plus.custom_minimum_size = Vector2(26, 0)
+	box.add_child(plus)
+	box.set_meta(&"value_label", value)
+	box.set_meta(&"minus", minus)
+	box.set_meta(&"plus", plus)
+	box.set_meta(&"step", maxf(spec.step, 0.001))
+	box.set_meta(&"min", spec.min_value)
+	box.set_meta(&"max", spec.max_value)
+	box.set_meta(&"unit", spec.unit)
+	box.set_meta(&"value", float(spec.value))
+	minus.pressed.connect(func() -> void: _step(spec.id, -1.0))
+	plus.pressed.connect(func() -> void: _step(spec.id, 1.0))
+	_update_stepper_buttons(box)
+	return box
+
+
+func _step(id: StringName, direction: float) -> void:
+	var box := _controls.get(id) as Control
+	if box == null or _updating:
+		return
+	var step := float(box.get_meta(&"step", 1.0))
+	var low := float(box.get_meta(&"min", 0.0))
+	var high := float(box.get_meta(&"max", 0.0))
+	var current := float(box.get_meta(&"value", 0.0))
+	var next := clampf(current + step * direction, low, high)
+	if is_equal_approx(next, current):
+		return
+	box.set_meta(&"value", next)
+	_push(id, next)
+
+
+func _update_stepper_buttons(box: Control) -> void:
+	var current := float(box.get_meta(&"value", 0.0))
+	var low := float(box.get_meta(&"min", 0.0))
+	var high := float(box.get_meta(&"max", 0.0))
+	var minus := box.get_meta(&"minus") as Button
+	var plus := box.get_meta(&"plus") as Button
+	if minus != null:
+		minus.disabled = current <= low
+	if plus != null:
+		plus.disabled = current >= high
+
+
+# --- values -----------------------------------------------------------------
+
+func _apply_values(specs: Array[ToolOption]) -> void:
+	_updating = true
+	for spec in specs:
+		if spec == null:
+			continue
+		var control := _controls.get(spec.id) as Control
+		if control == null:
+			continue
+		match spec.kind:
+			ToolOption.Kind.TOGGLE:
+				var check := control as CheckButton
+				if check != null:
+					check.set_pressed_no_signal(bool(spec.value))
+			ToolOption.Kind.SLIDER:
+				var value_label := control.get_meta(&"value_label") as Label
+				if value_label != null:
+					value_label.text = _format_number(float(spec.value), spec.unit)
+				var children := control.get_children()
+				var slider := children[0] as HSlider if not children.is_empty() else null
+				if slider != null:
+					slider.set_value_no_signal(clampf(float(spec.value), spec.min_value, spec.max_value))
+			ToolOption.Kind.SELECT:
+				var picker := control as OptionButton
+				if picker != null:
+					picker.selected = _selected_index(spec)
+			ToolOption.Kind.STEPPER:
+				control.set_meta(&"value", float(spec.value))
+				control.set_meta(&"min", spec.min_value)
+				control.set_meta(&"max", spec.max_value)
+				control.set_meta(&"unit", spec.unit)
+				var label := control.get_meta(&"value_label") as Label
+				if label != null:
+					label.text = _format_number(float(spec.value), spec.unit)
+				_update_stepper_buttons(control)
+	_updating = false
+
+
+func _update_cost(tool: ToolBase) -> void:
+	for child in _cost_box.get_children():
+		_cost_box.remove_child(child)
+		child.queue_free()
+	_total_label = null
+	_reason_label = null
+	_total_red = false
+	_total_cents = 0
+	var preview := tool.get_cost_preview()
+	_preview_signature = _signature_of_preview(preview)
+	var items: Variant = preview.get("items", [])
+	if items is Array:
+		for raw in items as Array:
+			if not (raw is Dictionary):
+				continue
+			var item: Dictionary = raw
+			var cents := int(item.get("cents", 0))
+			_cost_box.add_child(_cost_row(str(item.get("label", "")), cents, 0))
+	var valid := bool(preview.get("valid", true))
+	var reason := str(preview.get("reason", ""))
+	if not valid and not reason.is_empty():
+		_cost_box.add_child(_reason_row(reason))
+	_total_cents = int(preview.get("total_cents", 0))
+	# An invalid spot is red even when it is affordable: the click will refuse it, so a
+	# green total would be a lie the player only learns after pressing.
+	_total_red = not bool(preview.get("affordable", true)) or not valid
+	var total_row := HBoxContainer.new()
+	var caption := Label.new()
+	caption.text = "Total"
+	caption.add_theme_font_size_override("font_size", 10)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	total_row.add_child(caption)
+	_total_label = Label.new()
+	_total_label.theme_type_variation = &"NumericStrong"
+	_total_label.text = EconomyManager.format_cents(_total_cents)
+	_total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_total_label.add_theme_color_override("font_color", BAD if _total_red else GOOD)
+	total_row.add_child(_total_label)
+	_cost_box.add_child(total_row)
+
+
+## Why the spot is invalid, in the tool's own words (the same string its toast uses).
+func _reason_row(text: String) -> Control:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 10)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_color_override("font_color", BAD)
+	_reason_label = label
+	return label
+
+
+func _cost_row(label_text: String, cents: int, _tone: int) -> Control:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = label_text
+	label.add_theme_font_size_override("font_size", 10)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	row.add_child(label)
+	var money := Label.new()
+	money.theme_type_variation = &"NumericLabel"
+	money.text = EconomyManager.format_cents(cents)
+	money.add_theme_font_size_override("font_size", 10)
+	money.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(money)
+	return row
+
+
+# --- live preview -----------------------------------------------------------
+
+func _process(delta: float) -> void:
+	_poll_accum += delta
+	if _poll_accum < PREVIEW_POLL_SEC:
+		return
+	_poll_accum = 0.0
+	var tool := ToolService.get_active_tool()
+	if tool == null or not is_instance_valid(tool):
+		return
+	if _signature_of_preview(tool.get_cost_preview()) != _preview_signature:
+		refresh()
+
+
+## Everything that changes what the bar shows. Compare-and-refresh, not rebuild: an
+## unchanged preview costs one small Dictionary, not a row rebuild.
+func _signature_of_preview(preview: Dictionary) -> String:
+	var parts := PackedStringArray()
+	var items: Variant = preview.get("items", [])
+	if items is Array:
+		for raw in items as Array:
+			if not (raw is Dictionary):
+				continue
+			var item: Dictionary = raw
+			parts.append("%s=%d" % [str(item.get("label", "")), int(item.get("cents", 0))])
+	return "%s|%s|%d|%s|%s" % [
+		str(bool(preview.get("valid", true))),
+		str(bool(preview.get("affordable", true))),
+		int(preview.get("total_cents", 0)),
+		str(preview.get("reason", "")),
+		",".join(parts),
+	]
+
+
+# --- bus --------------------------------------------------------------------
+
+func _connect_bus() -> void:
+	if not EventBus.tool_options_changed.is_connected(refresh):
+		EventBus.tool_options_changed.connect(refresh)
+	if not EventBus.tool_activated.is_connected(_on_tool_changed):
+		EventBus.tool_activated.connect(_on_tool_changed)
+	if not EventBus.tool_deactivated.is_connected(_on_tool_changed):
+		EventBus.tool_deactivated.connect(_on_tool_changed)
+	if not EventBus.funds_changed.is_connected(_on_funds_changed):
+		EventBus.funds_changed.connect(_on_funds_changed)
+	if not EventBus.command_committed.is_connected(_on_command_changed):
+		EventBus.command_committed.connect(_on_command_changed)
+	if not EventBus.command_undone.is_connected(_on_command_changed):
+		EventBus.command_undone.connect(_on_command_changed)
+
+
+func _disconnect_bus() -> void:
+	if EventBus.tool_options_changed.is_connected(refresh):
+		EventBus.tool_options_changed.disconnect(refresh)
+	if EventBus.tool_activated.is_connected(_on_tool_changed):
+		EventBus.tool_activated.disconnect(_on_tool_changed)
+	if EventBus.tool_deactivated.is_connected(_on_tool_changed):
+		EventBus.tool_deactivated.disconnect(_on_tool_changed)
+	if EventBus.funds_changed.is_connected(_on_funds_changed):
+		EventBus.funds_changed.disconnect(_on_funds_changed)
+	if EventBus.command_committed.is_connected(_on_command_changed):
+		EventBus.command_committed.disconnect(_on_command_changed)
+	if EventBus.command_undone.is_connected(_on_command_changed):
+		EventBus.command_undone.disconnect(_on_command_changed)
+
+
+func _on_tool_changed(_tool_id: StringName) -> void:
+	refresh()
+
+
+func _on_funds_changed(_balance_cents: int, _delta_cents: int) -> void:
+	refresh()
+
+
+func _on_command_changed(_command: EditorCommand) -> void:
+	refresh()
+
+
+# --- helpers ----------------------------------------------------------------
+
+func _push(id: StringName, value: Variant) -> void:
+	if _updating:
+		return
+	ToolService.set_option(id, value)
+
+
+func _signature(specs: Array[ToolOption]) -> String:
+	var parts := PackedStringArray()
+	for spec in specs:
+		if spec == null:
+			continue
+		parts.append("%s|%d|%s|%s" % [
+			String(spec.id), int(spec.kind), spec.label, "§".join(spec.options)
+		])
+	return ";".join(parts)
+
+
+func _selected_index(spec: ToolOption) -> int:
+	if spec.value is int or spec.value is float:
+		return clampi(int(spec.value), 0, maxi(spec.options.size() - 1, 0))
+	var text := String(spec.value)
+	var index := spec.options.find(text)
+	return index if index >= 0 else 0
+
+
+func _format_number(value: float, unit: String) -> String:
+	var text := ""
+	if is_equal_approx(value, roundf(value)):
+		text = str(int(roundf(value)))
+	else:
+		text = "%.2f" % value
+	if unit.is_empty():
+		return text
+	return "%s%s" % [text, unit]

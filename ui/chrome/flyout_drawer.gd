@@ -467,6 +467,8 @@ func _build_row(row: Dictionary) -> Control:
 				StringName(str(row.get("icon", "ti-square")))
 			)
 			tile.tooltip_text = String(row.get("description", ""))
+			# A tile that is already on (an active overlay) reads as pressed.
+			tile.set_selected(bool(row.get("active", false)))
 			if not bool(row.get("enabled", true)):
 				tile.modulate = Color(1, 1, 1, 0.45)
 				tile.mouse_filter = Control.MOUSE_FILTER_IGNORE

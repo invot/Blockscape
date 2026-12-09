@@ -88,6 +88,27 @@ func remove(id: StringName) -> BuildingInstance:
 	return instance
 
 
+## Move a placed instance to a new transform without touching its id, order or
+## display node. RelocateBuildingCommand owns the money and the undo; this method
+## only retransforms the world and reindexes the spatial grid.
+func move(id: StringName, transform: Transform3D) -> bool:
+	if not _instances.has(id):
+		return false
+	var instance: BuildingInstance = _instances[id]
+	if instance == null or instance.blueprint == null:
+		return false
+	_remove_from_index(id)
+	instance.transform = transform
+	var bounds := instance.get_aabb()
+	_aabbs[id] = bounds
+	_index_insert(id, bounds)
+	var node: Node3D = _nodes.get(id) as Node3D
+	if node != null and is_instance_valid(node):
+		node.transform = transform
+	_revision += 1
+	return true
+
+
 func has(id: StringName) -> bool:
 	return _instances.has(id)
 

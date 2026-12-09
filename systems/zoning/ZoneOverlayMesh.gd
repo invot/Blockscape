@@ -42,10 +42,19 @@ const OUTLINE_SELECTED := Color("f2c14e")
 const OUTLINE_HOVER := Color(1.0, 1.0, 1.0, 0.55)
 const PREVIEW_VALID := Color("3d72c4")
 const PREVIEW_INVALID := Color("d1495b")
+## OverlayService identity (contract §5c). ParcelRoot registers this mesh under
+## these constants, so the Data picker, the legend and the UtilityBar toggles drive
+## the fills instead of showing an empty, inert overlay surface.
+const OVERLAY_ID := &"zoning"
+const OVERLAY_GROUP := &"info"
+const OVERLAY_LABEL := "Zoning"
 
 var manager: ParcelManager = null
 var hovered_id: StringName = &""
 var selected_id: StringName = &""
+## Whether the zone fills draw. Hover and selection outlines are UI feedback, so
+## they stay visible when the overlay is switched off.
+var _overlay_active := true
 ## Tests inject a height sampler; production leaves it empty and TerrainService answers.
 var height_source: Callable = Callable()
 
@@ -92,6 +101,40 @@ func _exit_tree() -> void:
 		EventBus.parcel_removed.disconnect(_on_parcel_removed)
 	if EventBus.terrain_edited.is_connected(_on_terrain_edited):
 		EventBus.terrain_edited.disconnect(_on_terrain_edited)
+
+
+# --- OverlayService provider (contract §5c) ----------------------------------
+
+
+func get_overlay_group() -> StringName:
+	return OVERLAY_GROUP
+
+
+func get_overlay_label() -> String:
+	return OVERLAY_LABEL
+
+
+## The fill is 3D geometry, not a raster: the legend shows the name and no swatch.
+func get_heatmap() -> Texture2D:
+	return null
+
+
+## Contract §5c lets a provider draw itself. This one draws in the 3D world (this
+## mesh), so there is no 2D canvas work; the method exists so the legend shows the
+## overlay as live data instead of "no data yet".
+func draw_overlay(_canvas: CanvasItem) -> void:
+	pass
+
+
+func is_overlay_active() -> bool:
+	return _overlay_active
+
+
+func set_overlay_active(enabled: bool) -> void:
+	if _overlay_active == enabled:
+		return
+	_overlay_active = enabled
+	_mark_dirty(false)
 
 
 func _process(delta: float) -> void:
@@ -170,20 +213,22 @@ func _append_parcel(parcel: ZoneParcel, vertices: PackedVector3Array, colors: Pa
 	var polygon := parcel.get_polygon()
 	if polygon.size() < 3:
 		return
-	var fill := _geometry_for(parcel, polygon)
-	var fill_indices: PackedInt32Array = fill["indices"]
-	if fill_indices.is_empty():
-		return
 
-	var highlighted := parcel.id == selected_id or parcel.id == hovered_id
-	var base := vertices.size()
-	vertices.append_array(fill["vertices"] as PackedVector3Array)
-	colors.append_array(
-		(fill["highlight_colors"] if highlighted else fill["base_colors"]) as PackedColorArray
-	)
-	for index in fill_indices:
-		indices.append(base + index)
+	if _overlay_active:
+		var fill := _geometry_for(parcel, polygon)
+		var fill_indices: PackedInt32Array = fill["indices"]
+		if not fill_indices.is_empty():
+			var highlighted := parcel.id == selected_id or parcel.id == hovered_id
+			var base := vertices.size()
+			vertices.append_array(fill["vertices"] as PackedVector3Array)
+			colors.append_array(
+				(fill["highlight_colors"] if highlighted else fill["base_colors"]) as PackedColorArray
+			)
+			for index in fill_indices:
+				indices.append(base + index)
 
+	# Hover and selection outlines survive the fill being switched off: they are UI
+	# feedback for the current pick, not the zone colouring.
 	if parcel.id == selected_id:
 		_append_outline(polygon, OUTLINE_SELECTED, line_vertices, line_colors)
 	elif parcel.id == hovered_id:
