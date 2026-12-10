@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 7 · BC7.1
+Lane: Integrator · serial
+Task: Ship the complete creator through normal entry points
+Working directory: D:\projects\Blockscape
+Requires: BC6.1–BC6.4
+Other tasks in this wave: none
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 00, 04, 05, 07, 08, 10, 11 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: scenes/Main.gd; systems/building_editor/BuildingRoot.gd; systems/building_editor/BuildingRegistry.gd; systems/zoning/ParcelRoot.gd; tests/test_bc71_release.gd; approved contract files and approved request-specific paths only
+Report paths: agent-runs/building-creator/wave-7/BC7.1.report.md and agent-runs/building-creator/wave-7/BC7.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Wire baked runtime assets and strict growth execution through approved endpoints. Make sure a manually placed property, its parcel protection and exact variant survive save/reload. Resolve outstanding approved requests and update every caller in the same serial integration. Keep project.godot and unrelated core paths outside scope unless an approved request explicitly names them. Re-run all earlier scoped gates, the complete suite and architecture check. Verify all four DESIGN.md release scenarios in windowed play starting from the normal menu/Build/Community paths, including exact quote and undo, a fully authored 20-story building, studio versus baked city visuals and deterministic strict growth. Record draw-call/frame-time observations with viewport and machine settings. Use the repo's warning guidance for machine-dependent measurements. Route regressions to their owning tasks, then rerun this gate after fixes.
+Accept only after the integration gates and all four windowed release scenarios pass on the integrated tree. Report genuine remaining visual or behavior gaps as FAIL. The human integrator owns the final commit and tag.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc71_release
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-7/BC7.1.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-7/BC7.1.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

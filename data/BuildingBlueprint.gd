@@ -11,7 +11,12 @@ extends Resource
 
 enum RoofType { FLAT, GABLE, HIP, MANSARD, PARAPET }
 
-const SAVE_VERSION := 1
+## v2 adds the optional `authoring` section: the Building Creator's own draft
+## (stories, block and component ids, reserved feature buckets). v1 files keep
+## loading: a missing section is an empty Dictionary and means "legacy shell".
+const SAVE_VERSION := 2
+const AUTHORING_VERSION := 1
+const MAX_AUTHORING_STORIES := 20
 const MAX_FLOORS := 12
 const MAX_PROPS := 32
 const MAX_ID_LENGTH := 64
@@ -34,10 +39,21 @@ const ROOF_DISPLAY_NAMES := {
 ## {prop_id: StringName, xform: [12 floats]} - awnings, HVAC, signage.
 @export var props: Array[Dictionary] = []
 @export var use_tag: StringName = &"residential"
+## Building Creator authoring data, versioned and primitive-only so it survives
+## .tres, JSON and the save contract. Empty for a legacy or hand-built shell.
+## Shape: {version: int, title: String, stories: Array[Dictionary],
+##         features: Dictionary, options: Dictionary}
+@export var authoring: Dictionary = {}
 
 
+## The shell price plus the runs no floor can hold: standalone walls off the
+## envelope, every half wall and every fence. The Studio estimate, the placement
+## ghost and PlaceBuildingCommand all read this one number.
 func calculate_base_cost() -> int:
-	return BuildingCosts.calculate(self)
+	var shell := BuildingCosts.calculate(self)
+	if not has_authoring():
+		return shell
+	return shell + int(ExteriorAssembly.open_run_costs(authoring, facade_material_id)["total_cents"])
 
 
 func storeys() -> int:
@@ -181,6 +197,12 @@ func ensure_id() -> StringName:
 	return id
 
 
+## True when this blueprint carries the creator's authored draft. A legacy .tres
+## returns false and is edited as geometry (ExteriorAssembly.snapshot_from_blueprint).
+func has_authoring() -> bool:
+	return not authoring.is_empty() and authoring.has("stories")
+
+
 func validate() -> bool:
 	if String(id).is_empty() or String(id).length() > MAX_ID_LENGTH:
 		return false
@@ -201,6 +223,26 @@ func validate() -> bool:
 		return false
 	if props.size() > MAX_PROPS:
 		return false
+	if not authoring.is_empty():
+		var authoring_version := int(authoring.get("version", 0))
+		if authoring_version < 1 or authoring_version > AUTHORING_VERSION:
+			return false
+		var authored_stories: Variant = authoring.get("stories", [])
+		if not (authored_stories is Array) or (authored_stories as Array).is_empty():
+			return false
+		if (authored_stories as Array).size() > MAX_AUTHORING_STORIES:
+			return false
+		for raw_story in authored_stories as Array:
+			if not (raw_story is Dictionary):
+				return false
+			if String((raw_story as Dictionary).get("story_id", "")).is_empty():
+				return false
+		var authoring_features: Variant = authoring.get("features", {})
+		if not (authoring_features is Dictionary):
+			return false
+		var authoring_options: Variant = authoring.get("options", {})
+		if not (authoring_options is Dictionary):
+			return false
 	for prop in props:
 		if not (prop is Dictionary):
 			return false
@@ -253,6 +295,7 @@ func to_dict() -> Dictionary:
 		"use_tag": String(use_tag),
 		"floors": floor_list,
 		"props": prop_list,
+		"authoring": authoring.duplicate(true),
 	}
 
 
@@ -309,6 +352,13 @@ static func from_dict(data: Dictionary) -> BuildingBlueprint:
 			return null
 		floor_data.floor_index = blueprint.floors.size()
 		blueprint.floors.append(floor_data)
+
+	var authoring_in: Variant = data.get("authoring", {})
+	if authoring_in == null:
+		authoring_in = {}
+	if not (authoring_in is Dictionary):
+		return null
+	blueprint.authoring = (authoring_in as Dictionary).duplicate(true)
 
 	var props_in: Variant = data.get("props", [])
 	if not (props_in is Array):

@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 3 · BC3.4
+Lane: B · hardscape
+Task: Garages, access and parking tools
+Working directory: D:\projects\Blockscape
+Requires: BC2.1
+Other tasks in this wave: BC3.1 Roof pieces, handles and trim; BC3.2 Doors, windows and finish tools; BC3.3 Porches, balconies and connections; BC3.5 Curves, split levels and linked towers
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 04, 05, 08 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/building_editor/features/site/**; tests/test_bc34_site.gd
+Report paths: agent-runs/building-creator/wave-3/BC3.4.report.md and agent-runs/building-creator/wave-3/BC3.4.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Implement Site descriptors and non-mutating preview math for garages (attached/detached, 1–4 bays and a service bay), materials and editable driveway/drive-through splines, parking and loading stamps, accessibility markings, signs, bollards, wheel stops and lights. Provide lot-local path geometry, turn/clearance checks, curb candidate and apron geometry, physical validity and cost quantities. Accept street data as caller-provided geometry, so a blank Studio lot can use a frontage edge while live mode can feed RoadService data later. Do not edit roads, terrain or treasury.
+Accept when a fixture lays out a side-load garage with turning apron, a drive-through route with an invalid tight turn, a curb candidate, and 45/60/90° parking. Rotating or translating the proposal preserves matching local preview and transformed footprint. Test cancel as a no-mutation pure operation.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc34_site
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-3/BC3.4.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-3/BC3.4.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

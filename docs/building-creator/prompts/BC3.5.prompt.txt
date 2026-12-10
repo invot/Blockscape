@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 3 · BC3.5
+Lane: B · complex massing
+Task: Curves, split levels and linked towers
+Working directory: D:\projects\Blockscape
+Requires: BC2.1
+Other tasks in this wave: BC3.1 Roof pieces, handles and trim; BC3.2 Doors, windows and finish tools; BC3.3 Porches, balconies and connections; BC3.4 Garages, access and parking tools
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 05, 08, 11 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/building_editor/features/massing/**; tests/test_bc35_massing.gd
+Report paths: agent-runs/building-creator/wave-3/BC3.5.report.md and agent-runs/building-creator/wave-3/BC3.5.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Extend the Structure tool descriptors through new modules for arc edit handles, split-level platforms/foundation skirts, exterior access anchors, per-story height, story stack grouping and detach. Preserve source IDs and original edge geometry so recompile can help openings and attachments remap. Calculate base elevations, linked-story edit scope, dirty spans, and warnings under the shared snapshot model. Keep modules pure and return actionable intents/changes to the Studio dispatcher. Preserve one atomic draft edit across a linked stack. Avoid owning the base draft, Studio or wall/roof builders.
+Accept when fixtures handle positive/negative curved bulge, pathological chords, 0.2 m split-level transitions, a 20-story linked stack with an 8 m lobby, inserting a floor, and detaching one story without changing its siblings. Test propagation and exact history restoration through returned changes.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc35_massing
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-3/BC3.5.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-3/BC3.5.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 5 · BC5.3
+Lane: Z · growth policy
+Task: District pool and deterministic candidate ranking
+Working directory: D:\projects\Blockscape
+Requires: BC4.3, BC4.4
+Other tasks in this wave: BC5.1 Atomic district apply and exact quote; BC5.2 Curb cut and driveway connection planning; BC5.4 Compile buildings for district rendering; BC5.5 Original starter templates and materials
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 04, 05, 06, 08 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/zoning/DistrictBuildingPool.gd; systems/zoning/DistrictBuildingGrowthPolicy.gd; systems/zoning/ParcelManager.gd; tests/test_bc53_growth_policy.gd
+Report paths: agent-runs/building-creator/wave-5/BC5.3.report.md and agent-runs/building-creator/wave-5/BC5.3.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Persist per-district pool entries allowing template-wide, specific variant, and specific colorway choices. Use supplied candidate data or an approved library facade. Evaluate rotated extents and setbacks, zone, height, hardscape fit and turning needs through strict lot policy. Honor protected manually placed parcels. Rank using a seeded stable order and a variation penalty within three adjacent lot steps. Define a deterministic sparse-pool fallback. Persist the pool with parcel/district data via the existing save provider and keep old saves supported. Expose the schedule-independent policy to BC6.2. Keep UI editing and actual placement outside this prompt.
+Accept when allowed IDs filter correctly, strict rules never accept overridden cases, the 7.5 m side-access case fails below threshold, repeat seeds reproduce identical rank, nearby designs affect ordering, and a singleton candidate still works. Test stale or removed IDs and protected parcels.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc53_growth_policy
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-5/BC5.3.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-5/BC5.3.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

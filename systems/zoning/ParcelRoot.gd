@@ -24,6 +24,10 @@ const TOOL_KEY := KEY_L
 ## plain string, so neither lane imports the other (the HUD may not preload a systems
 ## script, this file may not import ui/).
 const TOOL_ACTION := &"tool:parcel"
+## ServiceLocator key for the shared lot evaluator (CR-052). This root is the one
+## place the key is written; every reader is duck-typed and treats a missing key as
+## "not built yet", never as an error.
+const LOT_POLICY_KEY := &"lot_policy"
 
 @export var enable_fallback_input := true
 ## Tests inject a picker so the bridge can be driven without a camera; production
@@ -33,6 +37,10 @@ var ground_picker: Callable = Callable()
 ## The last lot the lot tool reported hovering. A building or prop pick on top of
 ## that lot must not switch its 3D outline off; a pick over bare ground must.
 var _tool_hovered_id: StringName = &""
+
+## The stateless facade registered under LOT_POLICY_KEY, kept so _exit_tree() can
+## pass the owner and so it cannot erase a newer registration under the same key.
+var _lot_policy: BuildingLotPolicy.LotPolicyService = null
 
 @onready var parcels: ParcelManager = %ParcelManager
 @onready var overlay: ZoneOverlayMesh = %ZoneOverlay
@@ -54,6 +62,7 @@ func _ready() -> void:
 	EventBus.action_requested.connect(_on_action_requested)
 	_sync_from_selection()
 	_register_overlay()
+	_register_lot_policy()
 
 
 func _exit_tree() -> void:
@@ -71,6 +80,9 @@ func _exit_tree() -> void:
 	# Only drop our own registration: a test fake under the same id stays.
 	if OverlayService.get_provider(ZoneOverlayMesh.OVERLAY_ID) == overlay:
 		OverlayService.unregister_provider(ZoneOverlayMesh.OVERLAY_ID)
+	if _lot_policy != null:
+		ServiceLocator.unregister(LOT_POLICY_KEY, _lot_policy)
+		_lot_policy = null
 
 
 func _forget(source: Signal, target: Callable) -> void:
@@ -114,6 +126,14 @@ func _register_overlay() -> void:
 	OverlayService.register_provider(ZoneOverlayMesh.OVERLAY_ID, overlay)
 	OverlayService.set_overlay(ZoneOverlayMesh.OVERLAY_ID, true)
 	overlay.set_overlay_active(OverlayService.is_active(ZoneOverlayMesh.OVERLAY_ID))
+
+
+## Register the lot evaluator for the Building Creator and the growth lanes. The
+## facade is stateless and delegates to BuildingLotPolicy's static functions, so the
+## registration adds a handle, not a second implementation.
+func _register_lot_policy() -> void:
+	_lot_policy = BuildingLotPolicy.LotPolicyService.new()
+	ServiceLocator.register(LOT_POLICY_KEY, _lot_policy)
 
 
 func _on_overlay_toggled(overlay_id: StringName, enabled: bool) -> void:

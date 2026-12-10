@@ -1038,7 +1038,33 @@ func test_studio_scene_opens_prices_and_closes() -> void:
 	var model := studio.get_node_or_null("ViewportHost/StudioViewport/StudioWorld/ModelRoot")
 	check_true(model != null, "the model root exists")
 	if model != null:
-		check_eq(model.get_child_count(), 1, "one shell mesh is shown")
+		# The Studio draws the shell and the roof as two nodes: the story mesh from
+		# ExteriorAssembly and RoofGenerator.build() over the top story, the same
+		# generator a placed building uses. The split is deliberate; isolation and
+		# cutaway hide the roof with the story above the active one.
+		check_eq(model.get_child_count(), 2, "the shell and its roof are drawn")
+		var shell := model.get_node_or_null("StoryMesh1") as MeshInstance3D
+		check_true(shell != null, "one story mesh is named StoryMesh1")
+		var roof := model.get_node_or_null(BuildingStudio.ROOF_NODE) as MeshInstance3D
+		check_true(roof != null, "the chosen roof is drawn as %s" % BuildingStudio.ROOF_NODE)
+		if shell != null:
+			check_true(shell.mesh != null and shell.mesh.get_surface_count() > 0, "the shell has geometry")
+			check_true(shell.visible, "the only story is shown")
+			if shell.mesh != null:
+				var shell_box := shell.mesh.get_aabb()
+				check_almost(shell_box.size.x, 15.0, 0.5, "the shell spans the 15 m lot side")
+				check_almost(shell_box.size.z, 10.0, 0.5, "the shell spans the 10 m lot side")
+				check_almost(shell_box.end.y, 3.2, 0.1, "the shell is one 3.2 m storey")
+		if roof != null:
+			check_true(roof.mesh != null and roof.mesh.get_surface_count() > 0, "the roof has geometry")
+			check_true(shell == null or roof.mesh != shell.mesh, "the roof is its own mesh, not the shell")
+			check_true(roof.visible, "the top story keeps its roof")
+			check_almost(roof.transparency, 0.0, 0.001, "the top story's roof is opaque")
+			if roof.mesh != null:
+				var roof_box := roof.mesh.get_aabb()
+				check_almost(roof_box.position.y, 3.2, 0.4, "the roof sits at the storey top, not on the ground")
+				check_almost(roof_box.size.x, 15.0, 0.5, "the roof covers the shell plan")
+				check_almost(roof_box.size.z, 10.0, 0.5, "the roof covers the shell plan")
 	check_true(studio.get_blueprint() != null, "the studio holds a private blueprint")
 	if studio.get_blueprint() != null:
 		check_false(studio.get_blueprint() == blueprint, "the studio edits a duplicate, not the source")
@@ -1046,6 +1072,8 @@ func test_studio_scene_opens_prices_and_closes() -> void:
 	studio.close()
 	check_false(studio.is_open(), "close() hides it")
 	check_eq(GameClock.get_speed_index(), speed_before, "the clock speed is restored")
+	if model != null:
+		check_eq(model.get_child_count(), 0, "close() drops the shell and the roof")
 	studio.free()
 
 

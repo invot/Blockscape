@@ -102,6 +102,28 @@ static func save_user(blueprint: BuildingBlueprint) -> Error:
 	return ResourceSaver.save(copy, _user_path(String(copy.id)))
 
 
+## True when `id` names a stock design and no user copy of it is saved. Saving an
+## edit under such an id would shadow the stock entry for good (list_all() lets a
+## user file win and nothing restores it), so the Studio forks a fresh id instead.
+static func is_stock_only(id: StringName) -> bool:
+	if String(id).is_empty():
+		return false
+	if FileAccess.file_exists(_user_path(String(id))):
+		return false
+	if FileAccess.file_exists(STOCK_DIR.path_join(String(id) + EXTENSION)):
+		return true
+	return StockBlueprints.find(id) != null
+
+
+## True when a user copy saved under `id` shadows a stock design of the same id.
+static func shadows_stock(id: StringName) -> bool:
+	if String(id).is_empty() or not FileAccess.file_exists(_user_path(String(id))):
+		return false
+	if FileAccess.file_exists(STOCK_DIR.path_join(String(id) + EXTENSION)):
+		return true
+	return StockBlueprints.find(id) != null
+
+
 static func delete_user(id: StringName) -> Error:
 	var path := _user_path(String(id))
 	if not FileAccess.file_exists(path):
