@@ -10,7 +10,13 @@ signal parcel_added(parcel_id: StringName)
 signal parcel_removed(parcel_id: StringName)
 
 const INDEX_CELL_SIZE := 10.0
-const SAVE_VERSION := 1
+## The parcel section's own format version. v2 adds the association/protection keys;
+## a v1 section has none and loads with their defaults, so the step is additive.
+const SAVE_VERSION := 2
+## The provider contract the SaveService compares. It stays at 1: a v1 reader ignores
+## the unknown v2 keys, and a v2 reader defaults the missing v1 keys, so no
+## migrate_state() hook is needed. Bump this only when an old section cannot load.
+const PROVIDER_VERSION := 1
 const MIN_AREA_EPSILON := 0.01
 
 ## Which building uses each zone admits (skills/05 §6: "a Residential lot cannot take
@@ -28,6 +34,7 @@ var _parcels: Dictionary = {} ## StringName -> ZoneParcel
 var _ids: Array[StringName] = [] ## insertion order; the index and get_parcels() follow it
 var _cells: Dictionary = {} ## Vector2i -> Array[StringName]
 var _index_dirty: bool = true
+var _revision: int = 0
 
 
 func _ready() -> void:
@@ -60,6 +67,12 @@ func get_parcel(id: StringName) -> ZoneParcel:
 
 func get_count() -> int:
 	return _ids.size()
+
+
+## Monotonic registry revision. A staged boundary edit records it and refuses to
+## apply when any lot changed in between, so a stale plan fails cleanly.
+func get_revision() -> int:
+	return _revision
 
 
 ## Registration order position, -1 when absent. Commands record it so an undone
@@ -174,6 +187,7 @@ func _register(index: int, parcel: ZoneParcel) -> bool:
 	_ids.insert(clampi(index, 0, _ids.size()), parcel.id)
 	_parcels[parcel.id] = parcel
 	_index_dirty = true
+	_revision += 1
 	parcel_added.emit(parcel.id)
 	EventBus.parcel_changed.emit(parcel.id)
 	return true
@@ -185,6 +199,7 @@ func remove_parcel(id: StringName) -> bool:
 	_parcels.erase(id)
 	_ids.erase(id)
 	_index_dirty = true
+	_revision += 1
 	parcel_removed.emit(id)
 	EventBus.parcel_removed.emit(id)
 	return true
@@ -194,7 +209,98 @@ func remove_parcel(id: StringName) -> bool:
 ## the signal, so RezoneCommand never emits EventBus directly (contract §3).
 func touch(id: StringName) -> void:
 	if _parcels.has(id):
+		_revision += 1
 		EventBus.parcel_changed.emit(id)
+
+
+## Replace one lot outline in place. The candidate is canonicalised with the same
+## rule ZoneParcel stores (snap 0, dedupe, CCW), so a plan that staged
+## canonical_outline() and this write record the same vertices: undo/redo compares them
+## verbatim, the same rule as insert_parcel_at. Everything is validated before the
+## write, so a refused call changes nothing — no polygon, revision, index or signal
+## (BC4 review D5) — and a composite transaction can roll back around it. The floor
+## here is MIN_AREA_EPSILON; the policy's 20 m² lot floor belongs to BuildingLotPolicy,
+## so a plan enforces it and a direct caller must.
+func apply_boundary_polygon(id: StringName, polygon: PackedVector2Array) -> bool:
+	var parcel := get_parcel(id)
+	if parcel == null:
+		return false
+	var clean := ZoneParcel.canonical_outline(polygon)
+	if clean.is_empty() or ZoneGeom.area(clean) <= MIN_AREA_EPSILON:
+		return false
+	if not parcel.assign_polygon(clean, 0.0):
+		return false
+	_index_dirty = true
+	_revision += 1
+	EventBus.parcel_changed.emit(id)
+	return true
+
+
+# --- association and protection (BC4.4, consumed by BC5.3) ------------------
+
+## Link a building to a lot. `protect` marks a manual placement, which locks the lot
+## against automatic replacement.
+func assign_building(parcel_id: StringName, building_id: StringName, protect: bool = false) -> bool:
+	var parcel := get_parcel(parcel_id)
+	if parcel == null or not parcel.assign_building(building_id, protect):
+		return false
+	touch(parcel_id)
+	return true
+
+
+## Unlink one building. The lot unlocks only when no other protected manual
+## building remains there (DESIGN.md).
+func release_building(parcel_id: StringName, building_id: StringName) -> bool:
+	var parcel := get_parcel(parcel_id)
+	if parcel == null or not parcel.release_building(building_id):
+		return false
+	touch(parcel_id)
+	return true
+
+
+func set_parcel_locked(parcel_id: StringName, value: bool) -> bool:
+	var parcel := get_parcel(parcel_id)
+	if parcel == null:
+		return false
+	if parcel.locked == value:
+		return true
+	parcel.set_locked(value)
+	touch(parcel_id)
+	return true
+
+
+func set_parcel_provenance(parcel_id: StringName, value: StringName) -> bool:
+	var parcel := get_parcel(parcel_id)
+	if parcel == null:
+		return false
+	parcel.set_provenance(value)
+	touch(parcel_id)
+	return true
+
+
+func is_parcel_locked(parcel_id: StringName) -> bool:
+	var parcel := get_parcel(parcel_id)
+	return parcel != null and parcel.is_locked()
+
+
+func get_buildings_for(parcel_id: StringName) -> Array[StringName]:
+	var parcel := get_parcel(parcel_id)
+	if parcel == null:
+		return []
+	return parcel.get_building_ids()
+
+
+## Lots that name `building_id`, in registration order. BC5.3 uses this to find the
+## protected lot a manual building belongs to.
+func get_parcels_for_building(building_id: StringName) -> Array[ZoneParcel]:
+	var out: Array[ZoneParcel] = []
+	if building_id == &"":
+		return out
+	for id in _ids:
+		var parcel := get_parcel(id)
+		if parcel != null and parcel.has_building(building_id):
+			out.append(parcel)
+	return out
 
 
 ## Drop everything. Used by load_state; emits parcel_removed per lot.
@@ -204,6 +310,7 @@ func clear() -> void:
 	_ids.clear()
 	_cells.clear()
 	_index_dirty = false
+	_revision += 1
 	for id in removed:
 		parcel_removed.emit(id)
 		EventBus.parcel_removed.emit(id)
@@ -212,7 +319,7 @@ func clear() -> void:
 # --- save contract §5b ------------------------------------------------------
 
 func get_save_version() -> int:
-	return SAVE_VERSION
+	return PROVIDER_VERSION
 
 
 func save_state() -> Dictionary:
@@ -221,18 +328,32 @@ func save_state() -> Dictionary:
 		var parcel := get_parcel(id)
 		if parcel == null:
 			continue
+		var building_ids: Array = []
+		for building_id in parcel.building_ids:
+			building_ids.append(String(building_id))
+		var protected_ids: Array = []
+		for building_id in parcel.protected_building_ids:
+			protected_ids.append(String(building_id))
 		rows.append({
 			"id": String(parcel.id),
 			"polygon": parcel.get_polygon(),
 			"zone": int(parcel.zone),
 			"subdivision_id": String(parcel.subdivision_id),
 			"density": parcel.density,
+			"locked": parcel.locked,
+			"provenance": String(parcel.provenance),
+			"building_ids": building_ids,
+			"protected_building_ids": protected_ids,
 		})
-	return {"parcels": rows}
+	return {"save_version": SAVE_VERSION, "parcels": rows}
 
 
 func load_state(state: Dictionary) -> Error:
 	clear()
+	# A v1 section carries no version and no association keys. Default their values
+	# per row below, so an old city loads exactly as it was saved: unprotected and
+	# with an unknown origin, never a guessed `drawn`.
+	var version := int(state.get("save_version", 1))
 	var rows: Array = state.get("parcels", [])
 	for row in rows:
 		if not (row is Dictionary):
@@ -254,11 +375,43 @@ func load_state(state: Dictionary) -> Error:
 		parcel.zone = zone_value as ZoneParcel.Zone
 		parcel.subdivision_id = StringName(str(entry.get("subdivision_id", "")))
 		parcel.density = clampi(int(entry.get("density", 0)), 0, 2)
+		parcel.locked = bool(entry.get("locked", false))
+		parcel.provenance = _loaded_provenance(entry, version)
+		parcel.building_ids.assign(_loaded_ids(entry.get("building_ids", [])))
+		parcel.protected_building_ids.assign(_loaded_ids(entry.get("protected_building_ids", [])))
+		# A protected id must also be associated, and a protected building keeps the
+		# lock alive even if a hand-edited file forgot the flag.
+		for building_id in parcel.protected_building_ids.duplicate():
+			if not parcel.building_ids.has(building_id):
+				parcel.protected_building_ids.erase(building_id)
+		if not parcel.protected_building_ids.is_empty():
+			parcel.locked = true
 		if not _register(_ids.size(), parcel):
 			continue
 		# A loaded id must never be handed out again by Ids.next().
 		Ids.observe(parcel.id)
 	return OK
+
+
+## A v1 row has no provenance key: its origin is unknown, not `drawn`, so BC5.3 can
+## tell an old lot from one the player drew in this build.
+func _loaded_provenance(entry: Dictionary, version: int) -> StringName:
+	if entry.has("provenance"):
+		return StringName(str(entry.get("provenance")))
+	return ZoneParcel.PROVENANCE_LEGACY if version < 2 else ZoneParcel.PROVENANCE_DRAWN
+
+
+## Building-id rows from a save, deduped and with empty entries dropped. A malformed
+## entry is skipped: one bad id must not fail the whole load (contract §5b).
+func _loaded_ids(value: Variant) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if not (value is Array):
+		return out
+	for raw in value as Array:
+		var id := StringName(str(raw))
+		if id != &"" and not out.has(id):
+			out.append(id)
+	return out
 
 
 # --- index ------------------------------------------------------------------

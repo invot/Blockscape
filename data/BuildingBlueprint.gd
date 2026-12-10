@@ -17,7 +17,12 @@ enum RoofType { FLAT, GABLE, HIP, MANSARD, PARAPET }
 const SAVE_VERSION := 2
 const AUTHORING_VERSION := 1
 const MAX_AUTHORING_STORIES := 20
-const MAX_FLOORS := 12
+## The creator design allows 1–20 storeys (DESIGN.md), and the draft and the
+## assembly already stop at 20. The blueprint bound must match, or a legitimate
+## 20-storey tower assembles and quotes but cannot save: validate() and
+## from_dict() both refused it as `invalid_blueprint`. A 21st floor still
+## refuses. Older saves of 12 or fewer floors keep loading unchanged.
+const MAX_FLOORS := MAX_AUTHORING_STORIES
 const MAX_PROPS := 32
 const MAX_ID_LENGTH := 64
 const MATERIAL_IDS := [&"brick", &"concrete", &"render", &"timber", &"glass", &"trim"]

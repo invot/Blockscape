@@ -16,6 +16,22 @@ const ALBEDO := {
 	&"roof": Color(0.26, 0.28, 0.31),
 }
 
+## Feature modules name their material slots, not palette ids. One mapping keeps
+## a glass pane glass and a trim strip trim, and falls back to the finish's own
+## palette material for a wall, reveal or panel.
+const SLOT_MATERIALS := {
+	&"glass": &"glass",
+	&"frame": &"trim",
+	&"trim": &"trim",
+	&"cornice": &"trim",
+	&"coping": &"trim",
+	&"gutter": &"trim",
+	&"downspout": &"trim",
+	&"roof": &"roof",
+	&"panel": &"timber",
+	&"reveal": &"render",
+}
+
 static var _cache: Dictionary = {}
 
 
@@ -39,6 +55,25 @@ static func get_material(material_id: StringName) -> StandardMaterial3D:
 			material.roughness = 0.6
 	_cache[material_id] = material
 	return material
+
+
+## A known palette id, or the fallback. Feature rows can name an id from an older
+## catalog; a committed surface must still resolve to a real material.
+static func resolve(material_id: StringName, fallback: StringName = &"render") -> StringName:
+	if IDS.has(material_id):
+		return material_id
+	if IDS.has(fallback):
+		return fallback
+	return IDS[0]
+
+
+## Map one named feature slot to the palette id that draws it. `base_material` is
+## the finish's own wall material, used for a wall field, reveal or panel that has
+## no dedicated palette entry.
+static func slot_material(slot: StringName, base_material: StringName = &"render") -> StringName:
+	if SLOT_MATERIALS.has(slot):
+		return resolve(StringName(SLOT_MATERIALS[slot]), base_material)
+	return resolve(base_material, &"render")
 
 
 static func all() -> Dictionary:

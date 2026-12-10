@@ -1637,6 +1637,9 @@ func _triangle_count(mesh: ArrayMesh) -> int:
 	return total
 
 
+## Count triangles whose front face points down. Godot renders the side opposite
+## the right-hand cross, so `Geom2D.face_normal_y` (the negated cross) is the face
+## normal; a visible top face has a right-hand cross.y < 0, not > 0.
 func _downward_triangles(mesh: ArrayMesh) -> int:
 	var down := 0
 	for surface in mesh.get_surface_count():
@@ -1647,7 +1650,7 @@ func _downward_triangles(mesh: ArrayMesh) -> int:
 			var a := vertices[indices[i]]
 			var b := vertices[indices[i + 1]]
 			var c := vertices[indices[i + 2]]
-			if (b - a).cross(c - a).y < -0.001:
+			if Geom2D.face_normal_y(a, b, c) < -0.001:
 				down += 1
 	return down
 

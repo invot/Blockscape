@@ -1,0 +1,1 @@
+PASS — BC4.5 dropdown fix: Details and Site PackedStringArray options render and accept non-default values through the real Main → Studio path (18 selects, 0 OptionButton errors); focused 271/0, parse 317/0, full 34 611/0, architecture 576/0.

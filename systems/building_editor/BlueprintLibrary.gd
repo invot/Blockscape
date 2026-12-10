@@ -180,3 +180,133 @@ static func _is_safe_id(id: String) -> bool:
 		if not (alpha or digit or character == "_" or character == "-"):
 			return false
 	return true
+
+
+# --- BC4.3 template endpoints ------------------------------------------------
+#
+## The public template surface for the Templates tab (BC4.5) and for placement,
+## growth and persistence (BC5.3, BC6.1). Every function returns a Dictionary
+## whose first key is `ok`; read `reason_code` and `reason` on a refusal. The
+## resolver returns an independent deep copy of the blueprint, never the stored
+## resource, so a caller may edit the result freely.
+
+
+static func user_path(id: StringName) -> String:
+	return _user_path(String(id))
+
+
+## Every library design that carries a valid template record, as a browse row:
+## {template_id, blueprint_id, name, style_id, stock_only, variant_count,
+##  colorway_count, variants, colorways, selected}. A legacy shell is skipped.
+static func list_templates() -> Array[Dictionary]:
+	return TemplateLibrary.list_templates()
+
+
+static func template_row(template_id: StringName) -> Dictionary:
+	return TemplateLibrary.summary(template_id)
+
+
+## Build a template record from an assembled shell (its shared openings, roof,
+## facade and style) without saving. Keys: ok, template, template_id, reason.
+static func capture_template(blueprint: BuildingBlueprint, template_name: String = "") -> Dictionary:
+	return TemplateLibrary.capture(blueprint, template_name)
+
+
+static func save_template(blueprint: BuildingBlueprint, template: Dictionary) -> Dictionary:
+	return TemplateLibrary.save(blueprint, template)
+
+
+## Save the template under fresh blueprint and template ids. The source and any
+## stock entry stay untouched.
+static func save_template_copy(
+	blueprint: BuildingBlueprint,
+	template: Dictionary,
+	new_name: String = ""
+) -> Dictionary:
+	return TemplateLibrary.save_copy(blueprint, template, new_name)
+
+
+static func rename_template(template_id: StringName, new_name: String) -> Dictionary:
+	return TemplateLibrary.rename(template_id, new_name)
+
+
+## Persist the chosen variant and colorway on the stored template.
+static func select_template(
+	template_id: StringName,
+	variant_id: StringName = &"",
+	colorway_id: StringName = &""
+) -> Dictionary:
+	return TemplateLibrary.select(template_id, variant_id, colorway_id)
+
+
+static func add_template_variant(
+	template_id: StringName,
+	variant_name: String,
+	roof: StringName,
+	facade: StringName,
+	layout: StringName = TemplateSchema.LAYOUT_SHARED
+) -> Dictionary:
+	return TemplateLibrary.add_variant(template_id, variant_name, roof, facade, layout)
+
+
+static func duplicate_template_variant(
+	template_id: StringName,
+	variant_id: StringName,
+	new_name: String = ""
+) -> Dictionary:
+	return TemplateLibrary.duplicate_variant(template_id, variant_id, new_name)
+
+
+## Switch one stored variant between shared and custom openings.
+static func set_template_opening_layout(
+	template_id: StringName,
+	variant_id: StringName,
+	layout: StringName
+) -> Dictionary:
+	return TemplateLibrary.set_opening_layout(template_id, variant_id, layout)
+
+
+## Add a colorway that remaps named material slots only.
+static func add_template_colorway(
+	template_id: StringName,
+	colorway_name: String,
+	slots: Dictionary
+) -> Dictionary:
+	return TemplateLibrary.add_colorway(template_id, colorway_name, slots)
+
+
+## Replace one story's custom opening rows on a stored variant.
+static func set_template_custom_openings(
+	template_id: StringName,
+	variant_id: StringName,
+	story_id: StringName,
+	rows: Array
+) -> Dictionary:
+	return TemplateLibrary.set_custom_openings(template_id, variant_id, story_id, rows)
+
+
+static func template_colorway_slots(template_id: StringName, colorway_id: StringName) -> Dictionary:
+	return TemplateLibrary.colorway_slots(template_id, colorway_id)
+
+
+## Resolve a stored template by either published handle: the blueprint id or the
+## record's template_id. Keys on success: ok, blueprint, template_id, variant_id,
+## colorway_id, style_id, roof, facade, slots, openings_layout, attachments,
+## story_ids, heights, geometry_signature, signature, shell_cents, issues,
+## template. On a refusal `blueprint` is null and `reason_code` names why.
+static func resolve_template(
+	template_id: StringName,
+	variant_id: StringName = &"",
+	colorway_id: StringName = &""
+) -> Dictionary:
+	return TemplateLibrary.resolve(template_id, variant_id, colorway_id)
+
+
+## Resolve from a blueprint already in hand: an open Studio shell or a placed
+## building whose authoring still carries the template record.
+static func resolve_variant(
+	blueprint: BuildingBlueprint,
+	variant_id: StringName = &"",
+	colorway_id: StringName = &""
+) -> Dictionary:
+	return TemplateLibrary.resolve_blueprint(blueprint, variant_id, colorway_id)
