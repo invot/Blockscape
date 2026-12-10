@@ -1,0 +1,1 @@
+PASS — BC5 openings fix: Door Trim/Frame/Glass build real selects, accept non-default values in the session and stay selected across a forced refresh through the real Main → Studio path (3 Door selects + 18 regression selects, 0 OptionButton errors); focused 307/0, parse 338/0, full 36 519/0, architecture 608/0; windowed probe failures=0.

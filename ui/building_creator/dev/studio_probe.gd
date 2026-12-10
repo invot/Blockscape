@@ -8,16 +8,17 @@ extends Control
 ## action the Build sheet sends, adds 19 floors (20 stories, many blocking
 ## issues), arms a roof tool and switches tabs to prove the strip survives, then captures
 ## 1280 x 720 and 1920 x 1080 frames. Frames land in
-## agent-runs/building-creator/wave-4/. This scene is verification tooling, not
+## agent-runs/building-creator/wave-5/. This scene is verification tooling, not
 ## part of the game; it is not referenced by Main or any .tscn.
 
-const SHOT_DIR := "res://agent-runs/building-creator/wave-4/"
+const SHOT_DIR := "res://agent-runs/building-creator/wave-5/"
 const COMPACT := Vector2i(1280, 720)
 const WIDE := Vector2i(1920, 1080)
 
 ## Untyped on purpose: this dev probe must not make ui/ depend on systems/.
 var _studio = null
 var _hud: BuildingCreatorHud = null
+var _host: BuildingCreatorHudHost = null
 var _failed := 0
 
 
@@ -40,6 +41,7 @@ func _ready() -> void:
 		_finish()
 		return
 	var host := BuildingCreatorHudHost.find_registered()
+	_host = host
 	if host == null or host.get_hud() == null:
 		_fail("the HUD host did not bind")
 		_finish()
@@ -163,6 +165,42 @@ func _ready() -> void:
 		"the scope chip follows the session after a finish tile"
 	)
 
+	# BC5: the Openings Door publishes Trim, Frame and Glass with `options` but no
+	# `kind`. Each one must build a real select, take a non-default choice in the
+	# session, and still show it after a forced HUD refresh.
+	var opening_ids := _catalog_ids(session.get_editor_snapshot(), &"openings")
+	if opening_ids.has(&"door"):
+		_hud.select_tab(&"openings")
+		await _frames(6)
+		session.select_tool(&"door")
+		await _frames(6)
+		var door_defaults := _control_values(session.get_editor_snapshot())
+		var door_selects: int = await _prove_dropdowns(session, &"door")
+		print("PROBE dropdown tab=openings tool=door selects=%d" % door_selects)
+		_check(door_selects >= 3, "the Door renders Trim, Frame and Glass as selects")
+		_host.refresh()
+		await _frames(2)
+		var door_values := _control_values(session.get_editor_snapshot())
+		print("PROBE door trim=%s frame=%s glass=%s" % [
+			str(door_values.get("trim", "")),
+			str(door_values.get("frame", "")),
+			str(door_values.get("glass", "")),
+		])
+		for control_id in [&"trim", &"frame", &"glass"]:
+			var key := str(control_id)
+			var shown := _hud.get_panel_controls().get_control_node(control_id) as OptionButton
+			_check(
+				str(door_values.get(key, "")) != str(door_defaults.get(key, "")),
+				"Door/%s uses a non-default choice" % key
+			)
+			_check(
+				shown != null and shown.get_item_text(shown.selected) == str(door_values.get(key, "")),
+				"Door/%s displays the session value after a refresh" % key
+			)
+		await _capture_dropdown(session, &"door", "BC5.openings.door.png")
+	else:
+		_fail("the real Studio published the Door opening")
+
 	# D11: Details and Site publish PackedStringArray options. Arm every Details
 	# tool and the first Site tool; every select must build its items, and a
 	# non-default choice must reach the session's control and stay displayed.
@@ -205,7 +243,7 @@ func _prove_dropdowns(session: Variant, tool_id: StringName) -> int:
 		if not (raw is Dictionary):
 			continue
 		var control: Dictionary = raw
-		if str(control.get("kind", "")) != "select":
+		if not _is_select(control):
 			continue
 		var texts := _option_texts(control.get("options", null))
 		if texts.is_empty():
@@ -233,11 +271,14 @@ func _prove_dropdowns(session: Variant, tool_id: StringName) -> int:
 			str(after.get(str(control_id), "")) == chosen_text,
 			"%s/%s accepted %s" % [str(tool_id), str(control_id), chosen_text]
 		)
+		_host.refresh()
+		await _frames(2)
 		var shown := _hud.get_panel_controls().get_control_node(control_id) as OptionButton
 		_check(
 			shown != null and shown.get_item_text(shown.selected) == chosen_text,
 			"%s/%s displays %s after a refresh" % [str(tool_id), str(control_id), chosen_text]
 		)
+		_check(shown == node, "%s/%s keeps its widget across a refresh" % [str(tool_id), str(control_id)])
 		proven += 1
 	return proven
 
@@ -249,7 +290,7 @@ func _capture_dropdown(session: Variant, tool_id: StringName, file_name: String)
 		if not (raw is Dictionary):
 			continue
 		var control: Dictionary = raw
-		if str(control.get("kind", "")) != "select":
+		if not _is_select(control):
 			continue
 		var control_id := StringName(str(control.get("id", &"")))
 		var node := _hud.get_panel_controls().get_control_node(control_id) as OptionButton
@@ -263,14 +304,25 @@ func _capture_dropdown(session: Variant, tool_id: StringName, file_name: String)
 				continue
 			node.select(chosen)
 			node.item_selected.emit(chosen)
+			await _frames(8)
 			shown_text = node.get_item_text(chosen)
-		await _frames(8)
-		print("PROBE dropdown_shot=%s tool=%s option=%s value=%s default=%s" % [
-			file_name, str(tool_id), str(control_id), shown_text, default_value
+		print("PROBE dropdown_shot=%s tool=%s option=%s value=%s declared_default=%s" % [
+			file_name, str(tool_id), str(control_id), shown_text,
+			default_value if not default_value.is_empty() else "none"
 		])
 		await _capture(file_name)
 		return
 	_fail("no dropdown to capture for %s" % str(tool_id))
+
+
+## A published select: an explicit kind wins, otherwise a legacy descriptor with
+## an option list is one (the Door's Trim, Frame and Glass).
+func _is_select(control: Dictionary) -> bool:
+	var declared := str(control.get("kind", ""))
+	if not declared.is_empty():
+		return declared == "select"
+	var raw: Variant = control.get("options", null)
+	return raw is Array or raw is PackedStringArray
 
 
 func _option_texts(raw: Variant) -> PackedStringArray:

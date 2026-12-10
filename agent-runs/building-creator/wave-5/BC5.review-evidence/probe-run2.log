@@ -1,0 +1,165 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+BC5R SITE   lot_a=(6.0,-2.0) relief=2.57m height=1.77..4.34 street_z=20.8 curb=(6.0,13.0) angled_curb=(47.6,13.0) driveways=4/4
+BC5R CASE   slope-divergence
+BC5R OBS    slope: quote ok=true can_apply=false codes=[&"no_site_access"] charge=1638244 | acknowledged can_apply=true | ordinary valid=false reason=Site too steep to build on.
+BC5R DEFECT the live quote refuses the site the ordinary placer calls too steep
+BC5R SNAP   slope: parcel_revision 2 -> 4
+BC5R CASE   protocol-mismatch
+BC5R PROTO  RoadService.is_stale=false
+BC5R PROTO  RoadService.get_quote=false
+BC5R PROTO  RoadService.apply=false
+BC5R PROTO  RoadService.revert=false
+BC5R PROTO  RoadService.prepare_driveway_connection=true
+BC5R PROTO  RoadService.apply_curb_plan=true
+BC5R PROTO  RoadService.capture_curb_state=true
+BC5R PROTO  RoadService.restore_curb_state=true
+BC5R OBS    protocol: RoadService as site_plan -> site_delta=0 charge=5180269 can_apply=true
+BC5R SNAP   protocol.before money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=0
+BC5R SNAP   protocol.after money=19819731 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[&"bld_1"] prot=[&"bld_1"] lock=true area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=1 bld_1@6.00,-4.00 lot=lot_review_a rev=0 sig=2456680567 history=undo=1 redo=0
+BC5R OBS    protocol: commit=true curb_plans=0 toasts=[]
+BC5R DEFECT a site_plan the seam cannot drive is refused, not silently ignored
+BC5R PASS   the silent site_plan writes no curb
+BC5R DEFECT the silent site_plan charges the curb work
+BC5R SNAP   protocol.undone money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R PASS   protocol: state after undo
+BC5R CASE   success-perpendicular
+BC5R OBS    plan: prepared=true code= reason= cut=68.25..71.75 angle=0.0
+BC5R OBS    quote: charge=5300269 construction=5164900 grading=15369 delta=120000 items=[{ "id": &"construction", "label": "Construction", "cents": 5164900 }, { "id": &"site_grading", "label": "Site grading", "cents": 15369 }, { "id": &"curb_cut", "label": "Curb transition", "cents": 120000 }]
+BC5R PASS   the quote bills the curb cut
+BC5R PASS   the quote can apply
+BC5R SNAP   success.before money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R SNAP   success.applied money=19699731 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[&"bld_2"] prot=[&"bld_2"] lock=true area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=1 state=2932889983 mesh=3735949906 registry=n=1 bld_2@6.00,-4.00 lot=lot_review_a rev=0 sig=2456680567 history=undo=1 redo=0
+BC5R OBS    terrain: canvas_rev=1 pad=2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 footprint=4 token=false
+BC5R PASS   apply commits
+BC5R PASS   apply charges exactly the quote
+BC5R PASS   apply writes one curb plan
+BC5R PASS   apply puts the building in the registry
+BC5R DEFECT apply grades the pad
+BC5R PASS   apply pushes one undo entry
+BC5R PASS   apply protects the lot
+BC5R EVENTS apply: ["tx:-5300269:Build on lot", "funds:19699731:-5300269", "curb_plans_changed", "curb_mesh_dirty:seg_1", "parcel:lot_review_a", "placed:bld_2", "parcel:lot_review_a", "committed:Build on lot"]
+BC5R PARCEL apply: ["apply(lot_review_a)ids=[&\"bld_2\"] prot=[&\"bld_2\"] locked=true", "apply(lot_review_a)ids=[&\"bld_2\"] prot=[&\"bld_2\"] locked=true"]
+BC5R BUILDING apply: id=bld_2 lot=lot_review_a
+BC5R SNAP   success.undone money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R PASS   undo succeeds
+BC5R PASS   undo refunds the exact charge
+BC5R PASS   undo removes the curb plan
+BC5R PASS   undo clears the registry
+BC5R PASS   undo restores the terrain bytes
+BC5R PASS   undo restores the lot exactly
+BC5R PASS   undo leaves one redo entry
+BC5R PASS   undo emits no building event for a lot that never committed
+BC5R EVENTS undo: ["curb_plans_changed", "parcel:lot_review_a", "tx:5300269:Lot edit refund", "funds:25000000:5300269", "removed:bld_2", "parcel:lot_review_a", "undone:Build on lot"]
+BC5R PARCEL undo: ["apply(lot_review_a)ids=[&\"bld_2\"] prot=[&\"bld_2\"] locked=true", "apply(lot_review_a)ids=[&\"bld_2\"] prot=[&\"bld_2\"] locked=true", "undo(lot_review_a)ids=[] prot=[] locked=false", "undo(lot_review_a)ids=[] prot=[] locked=false"]
+BC5R SNAP   success.redone money=19699731 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[&"bld_2"] prot=[&"bld_2"] lock=true area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=1 state=2932889983 mesh=3735949906 registry=n=1 bld_2@6.00,-4.00 lot=lot_review_a rev=0 sig=2456680567 history=undo=1 redo=0
+BC5R PASS   redo succeeds
+BC5R PASS   redo charges the saved amount
+BC5R PASS   redo restores the same building id
+BC5R PASS   redo restores the same curb state
+BC5R PASS   redo restores the same registry
+BC5R PASS   redo restores the same terrain
+BC5R EVENTS redo: ["tx:-5300269:Build on lot", "funds:19699731:-5300269", "curb_plans_changed", "curb_mesh_dirty:seg_1", "parcel:lot_review_a", "placed:bld_2", "parcel:lot_review_a", "redone:Build on lot"]
+BC5R SNAP   success.undone-again money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R PASS   the second undo succeeds
+BC5R PASS   the second undo is whole
+BC5R PASS   the second undo clears the registry
+BC5R CASE   faults
+BC5R OBS    fault site: quote ok=true can_apply=true reason= charge=5300269
+BC5R SNAP   fault.site.before money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R SNAP   fault.site.after money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R PASS   fault site is refused
+BC5R PASS   fault site: city state is unchanged
+BC5R PASS   fault site refunds the charge
+BC5R PASS   fault site leaves no curb plan
+BC5R PASS   fault site restores the terrain bytes
+BC5R PASS   fault site leaves history unchanged
+BC5R PASS   fault site leaves the parcel revision unchanged
+BC5R PASS   the site-fault refund is visible as one charge and one refund
+BC5R PARCEL fault site: []
+BC5R OBS    fault site: parcel_revision 16 -> 16 (+0) toasts=[]
+BC5R DEFECT a failed site apply tells the player why
+BC5R EVENTS fault site: ["tx:-5300269:Build on lot", "funds:19699731:-5300269", "tx:5300269:Lot edit refund", "funds:25000000:5300269"]
+BC5R OBS    fault registry: quote ok=true can_apply=true reason= charge=5300269
+BC5R SNAP   fault.registry.before money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R SNAP   fault.registry.after money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R PASS   fault registry is refused
+BC5R PASS   fault registry: city state is unchanged
+BC5R PASS   fault registry refunds the charge
+BC5R PASS   fault registry leaves no curb plan
+BC5R PASS   fault registry restores the terrain bytes
+BC5R PASS   fault registry leaves history unchanged
+BC5R PASS   fault registry leaves the parcel revision unchanged
+BC5R PARCEL fault registry: []
+BC5R OBS    fault registry: parcel_revision 16 -> 16 (+0) toasts=[]
+BC5R EVENTS fault registry: ["tx:-5300269:Build on lot", "funds:19699731:-5300269", "curb_plans_changed", "curb_mesh_dirty:seg_1", "curb_plans_changed", "tx:5300269:Lot edit refund", "funds:25000000:5300269"]
+BC5R OBS    fault parcel: quote ok=true can_apply=true reason= charge=5300269
+BC5R SNAP   fault.parcel.before money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R SNAP   fault.parcel.after money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R PASS   fault parcel is refused
+BC5R PASS   fault parcel: city state is unchanged
+BC5R PASS   fault parcel refunds the charge
+BC5R PASS   fault parcel leaves no curb plan
+BC5R PASS   fault parcel restores the terrain bytes
+BC5R PASS   fault parcel leaves history unchanged
+BC5R PASS   fault parcel leaves the parcel revision unchanged
+BC5R PARCEL fault parcel: []
+BC5R OBS    fault parcel: parcel_revision 16 -> 16 (+0) toasts=[]
+BC5R EVENTS fault parcel: ["tx:-5300269:Build on lot", "funds:19699731:-5300269", "curb_plans_changed", "curb_mesh_dirty:seg_1", "curb_plans_changed", "tx:5300269:Lot edit refund", "funds:25000000:5300269"]
+BC5R OBS    fault boundary: quote ok=true can_apply=true reason= charge=5300269
+BC5R SNAP   fault.boundary.before money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R SNAP   fault.boundary.after money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R PASS   fault boundary is refused
+BC5R PASS   fault boundary: city state is unchanged
+BC5R PASS   fault boundary refunds the charge
+BC5R PASS   fault boundary leaves no curb plan
+BC5R PASS   fault boundary restores the terrain bytes
+BC5R PASS   fault boundary leaves history unchanged
+BC5R DEFECT fault boundary leaves the parcel revision unchanged
+BC5R PARCEL fault boundary: ["fault-boundary(lot_review_a)ids=[&\"bld_6\"] prot=[&\"bld_6\"] locked=true", "fault-boundary(lot_review_a)ids=[] prot=[] locked=false"]
+BC5R OBS    fault boundary: parcel_revision 16 -> 18 (+2) toasts=[]
+BC5R PASS   a failed transaction announces the corrected lot
+BC5R EVENTS fault boundary: ["tx:-5300269:Build on lot", "funds:19699731:-5300269", "curb_plans_changed", "curb_mesh_dirty:seg_1", "parcel:lot_review_a", "curb_plans_changed", "parcel:lot_review_a", "tx:5300269:Lot edit refund", "funds:25000000:5300269"]
+BC5R CASE   stale
+BC5R SNAP   stale.lot.before money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R SNAP   stale.lot.after money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R PASS   a lot redrawn after staging is refused
+BC5R PASS   the stale lot refusal costs nothing
+BC5R PASS   the stale lot refusal writes no terrain
+BC5R PASS   the stale lot refusal names the stale target
+BC5R OBS    stale lot: toasts=["The lot or building changed. Review the quote and apply again."]
+BC5R PASS   a changed proposal is refused
+BC5R PASS   the changed quote says the quote changed
+BC5R PASS   the changed quote writes no building
+BC5R OBS    changed quote: toasts=["The quote changed. Review it and apply again."]
+BC5R SNAP   stale.road.before money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R PASS   a road moved after quote is refused
+BC5R PASS   the stale road leaves the treasury whole
+BC5R PASS   the stale road stores no curb
+BC5R OBS    stale road: quote stale=false can_apply=true reason= toasts=["The lot or building changed. Review the quote and apply again."]
+BC5R DEFECT the stale road refusal names the road, not the lot
+BC5R OBS    stale plan direct: ok=false code=stale_target reason=The road changed since this curb plan was prepared.
+BC5R PASS   a direct stale curb apply is refused with stale_target
+BC5R PASS   a refused direct apply stores no plan
+BC5R CASE   angled-save
+BC5R OBS    angled plan: prepared=true code= reason=
+BC5R PASS   the angled cut widens for the approach
+BC5R OBS    angled quote: ok=false can_apply=false stale=false codes=[&"overlaps_road"] reason=Too close to a road. charge=5295804 delta=120000
+BC5R SNAP   angled.before money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R OBS    angled commit=false toasts=["Too close to a road."] adapter_code= adapter_reason=
+BC5R SNAP   angled.applied money=25000000 terrain=c57fc31e4404c5a6d2576314d2930e48ce4101b35bfaf1e47a5f6a5bcf72af9a/2.5938;2.7634;2.9600;2.8672;3.0405;3.2401;2.9980;3.1524;3.3335 parcel=a=ids=[] prot=[] lock=false area=528.00 b=ids=[] prot=[] lock=false area=528.00 curb=n=0 state=2948144562 mesh=3864537833 registry=n=0  history=undo=0 redo=1
+BC5R DEFECT the angled transaction commits
+BC5R DEFECT the angled case cannot continue past a refused commit; save/undo checks skipped
+BC5R CASE   undo-conflict
+BC5R OBS    undo-conflict: skipped, the angled transaction did not commit
+BC5R CASE   roadroot
+BC5R PASS   RoadRoot builds the segment
+BC5R OBS    RoadRoot: meshes 3 -> 3 sidewalk_tris=1164 rendered_in_cut=0 cut_mesh_in_cut=14
+BC5R PASS   the existing regrade rebuild keeps one mesh per segment
+BC5R PASS   the regrade rebuild changes no sidewalk geometry
+BC5R PASS   the applied cut is visible in the RoadRoot render
+BC5R DEFECT the cut mesh itself has no sidewalk in the cut
+BC5R SUMMARY checks=77 defects=10 errors=0
+BC5R RESULT RUN-COMPLETE
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)

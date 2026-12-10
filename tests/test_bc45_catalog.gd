@@ -937,6 +937,128 @@ func test_packed_option_lists_render_and_empty_lists_have_no_select() -> void:
 	_free_host()
 
 
+func test_legacy_option_controls_build_selects_and_keep_their_choice() -> void:
+	_reset()
+	var host := _make_host()
+	if host == null:
+		return
+	var fake := _bind(host)
+	var hud := host.get_hud()
+	var snap := _fixture_snapshot()
+	snap["tab_id"] = &"openings"
+	snap["tool_id"] = &"door"
+	snap["tool_state"] = {}
+	# Model the legacy publisher with the real Door options and values: no
+	# `kind`. This stays true if FacadeCatalog later declares the kind itself.
+	var controls: Array = []
+	for raw in FacadeCatalog.controls(&"door"):
+		var row: Dictionary = (raw as Dictionary).duplicate(true)
+		row.erase("kind")
+		controls.append(row)
+	var trim_row := {}
+	for raw in controls:
+		if str((raw as Dictionary).get("id", "")) == "trim":
+			trim_row = raw
+	check_false(trim_row.is_empty(), "the Door publishes a Trim control")
+	check_false(trim_row.has("kind"), "the legacy Trim descriptor has no explicit kind")
+	controls.append({
+		"id": "explicit_step", "label": "Explicit step", "kind": "stepper",
+		"min": 0.0, "max": 4.0, "step": 0.5, "value": 1.5,
+		"options": ["wide", "narrow"],
+	})
+	controls.append({
+		"id": "legacy_empty", "label": "Legacy empty",
+		"options": PackedStringArray(), "value": "",
+	})
+	snap["feature_controls"] = controls
+	fake.snapshot = snap
+	host.refresh()
+	var panel := hud.get_panel_controls()
+	var trim := panel.get_control_node(&"trim") as OptionButton
+	var height := panel.get_control_node(&"height") as SpinBox
+	var explicit_step := panel.get_control_node(&"explicit_step") as SpinBox
+	check_true(trim != null, "a legacy option-bearing descriptor builds an OptionButton")
+	check_true(height != null, "a numeric descriptor without options stays a SpinBox")
+	check_true(explicit_step != null, "an explicit stepper kind wins over its option list")
+	check_true(
+		panel.get_control_node(&"legacy_empty") == null,
+		"an empty legacy option list builds no stray select"
+	)
+	if trim == null:
+		_free_host()
+		return
+	check_eq(trim.item_count, 5, "every Trim choice gets an item")
+	check_eq(trim.get_item_text(trim.selected), "trim_flat_90", "the Door's Trim value is shown")
+	var chosen := -1
+	for index in trim.item_count:
+		if trim.get_item_text(index) == "trim_flat_60":
+			chosen = index
+	check_true(chosen >= 0, "the real Trim options contain a non-default choice")
+	if chosen < 0:
+		_free_host()
+		return
+	fake.requests.clear()
+	trim.select(chosen)
+	trim.item_selected.emit(chosen)
+	var last := fake.last_request()
+	check_eq(last.get("action"), &"set_property", "a legacy select sends the settings intent")
+	check_eq(
+		(last.get("payload", {}) as Dictionary).get("property"),
+		&"trim",
+		"the Trim control id travels"
+	)
+	check_eq(
+		(last.get("payload", {}) as Dictionary).get("value"),
+		"trim_flat_60",
+		"the chosen Trim text travels"
+	)
+	host.refresh()
+	var after := panel.get_control_node(&"trim") as OptionButton
+	check_true(after == trim, "a refresh keeps the same Trim select")
+	check_true(
+		after != null and after.get_item_text(after.selected) == "trim_flat_60",
+		"the non-default Trim stays selected across a refresh"
+	)
+	_free_host()
+
+
+func test_door_legacy_options_seed_and_round_trip_in_the_session() -> void:
+	var tools := StudioFeatureTools.new()
+	check_true(tools.set_tool(&"door"), "the real Door tool arms without a draft")
+	check_true(tools.has_control(&"trim"), "the Door's Trim control is live")
+	check_true(tools.has_control(&"frame"), "the Door's Frame control is live")
+	check_true(tools.has_control(&"glass"), "the Door's Glass control is live")
+	check_true(tools.set_control(&"trim", "trim_flat_60"), "a non-default Trim is accepted")
+	check_true(tools.set_control(&"frame", "frame_steel"), "a non-default Frame is accepted")
+	check_true(tools.set_control(&"glass", "glass_tinted"), "a non-default Glass is accepted")
+	check_eq(tools.get_control_values().get(&"trim"), "trim_flat_60", "Trim reaches the tool")
+	check_eq(tools.get_control_values().get(&"frame"), "frame_steel", "Frame reaches the tool")
+	check_eq(tools.get_control_values().get(&"glass"), "glass_tinted", "Glass reaches the tool")
+	var published := {}
+	for raw in tools.get_controls():
+		var row: Dictionary = raw
+		published[str(row.get("id", ""))] = row.get("value")
+	check_eq(published.get("trim"), "trim_flat_60", "the published Trim keeps the choice")
+	check_eq(published.get("frame"), "frame_steel", "the published Frame keeps the choice")
+	check_eq(published.get("glass"), "glass_tinted", "the published Glass keeps the choice")
+	check_false(tools.set_control(&"trim", "purple"), "an unknown Trim is refused")
+	check_eq(
+		tools.get_control_values().get(&"trim"),
+		"trim_flat_60",
+		"a refused Trim keeps the chosen value"
+	)
+	# The seed is only for named choices. A Details placement column must stay
+	# out of the live controls, or the HUD would override the placement geometry.
+	var porch := StudioFeatureTools.new()
+	check_true(porch.set_tool(&"porch"), "the real Porch tool arms without a draft")
+	check_true(porch.has_control(&"columns"), "the Porch's option control is live")
+	check_false(porch.has_control(&"width"), "a Details placement width stays out of the controls")
+	check_false(
+		porch.has_control(&"elevation_offset"),
+		"a Details placement offset stays out of the controls"
+	)
+
+
 func test_feature_tool_reads_packed_options_and_refuses_an_empty_select() -> void:
 	var tools := StudioFeatureTools.new()
 	check_true(tools.set_tool(&"porch"), "the real Porch tool arms without a draft")

@@ -47,7 +47,24 @@ static func build(
 	start_raise: float = 0.0,
 	end_raise: float = 0.0
 ) -> ArrayMesh:
+	return build_with_curb_cuts(segment, [], trim_start, trim_end, ground, start_raise, end_raise)
+
+
+## Cut-aware form (BC5.2). `cuts` rows are
+## {"start_m": float, "end_m": float, "side": int} in arc metres; the sidewalk top
+## and the curb riser on that side are omitted over each interval, and a driveway
+## apron mesh fills the gap. An empty cuts array is exactly build().
+static func build_with_curb_cuts(
+	segment: RoadSegment,
+	cuts: Array = [],
+	trim_start: float = 0.0,
+	trim_end: float = 0.0,
+	ground: Callable = Callable(),
+	start_raise: float = 0.0,
+	end_raise: float = 0.0
+) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
+	var clean_cuts := _clean_cuts(cuts)
 	if segment == null or segment.profile == null:
 		return mesh
 	var profile := segment.profile
@@ -96,17 +113,20 @@ static func build(
 		var surface_id := int(band["surface"])
 		if surface_id < 0 or surface_id >= surfaces.size():
 			continue
+		var band_cuts: Array = clean_cuts if surface_id == int(RoadProfile.Surface.SIDEWALK) else []
 		_add_strip(
 			surfaces[surface_id], segment, positions, rights,
-			float(band["a"]), float(band["b"]), float(band["lift"]), total, count, start, length
+			float(band["a"]), float(band["b"]), float(band["lift"]), total, count, start, length, band_cuts
 		)
 	for raw_band in profile.get_marking_bands():
 		var marking: Dictionary = raw_band
 		_add_strip(
 			surfaces[RoadProfile.Surface.MARKINGS], segment, positions, rights,
-			float(marking["a"]), float(marking["b"]), float(marking["lift"]), total, count, start, length
+			float(marking["a"]), float(marking["b"]), float(marking["lift"]), total, count, start, length, []
 		)
-	_add_risers(surfaces, bands, positions, rights, count, start, length, total, drops)
+	var asphalt := profile.get_asphalt_span()
+	var curb_half := maxf(absf(asphalt[0]), absf(asphalt[1])) if asphalt.size() >= 2 else 0.0
+	_add_risers(surfaces, bands, positions, rights, count, start, length, total, drops, clean_cuts, curb_half)
 
 	_add_surface(mesh, surfaces[RoadProfile.Surface.ASPHALT], SURFACE_ASPHALT)
 	_add_surface(mesh, surfaces[RoadProfile.Surface.SIDEWALK], SURFACE_SIDEWALK)
@@ -134,29 +154,56 @@ static func _add_strip(
 	total: float,
 	count: int,
 	start: float,
-	length: float
+	length: float,
+	cuts: Array = []
 ) -> void:
 	if b - a <= 0.001:
 		return
 	var ua := (a + total * 0.5) / total
 	var ub := (b + total * 0.5) / total
+	var band_side := 0
+	if b <= 0.001:
+		band_side = -1
+	elif a >= -0.001:
+		band_side = 1
+	var side_cuts := _cuts_for_side(cuts, band_side)
 	for i in count - 1:
-		var d0 := start + length * float(i) / float(count - 1)
-		var d1 := start + length * float(i + 1) / float(count - 1)
-		var v0 := (segment.uv_origin_m + d0) / TILE_M
-		var v1 := (segment.uv_origin_m + d1) / TILE_M
-		var w0 := segment.uv_origin_m + d0
-		var w1 := segment.uv_origin_m + d1
-		var p0 := _offset(positions[i], rights[i], a, lift)
-		var p1 := _offset(positions[i], rights[i], b, lift)
-		var p2 := _offset(positions[i + 1], rights[i + 1], b, lift)
-		var p3 := _offset(positions[i + 1], rights[i + 1], a, lift)
-		surface.add_quad(
-			[p0, p1, p2, p3],
-			Vector3.UP,
-			[Vector2(ua, v0), Vector2(ub, v0), Vector2(ub, v1), Vector2(ua, v1)],
-			[Vector2(ua, w0), Vector2(ub, w0), Vector2(ub, w1), Vector2(ua, w1)]
-		)
+		var quad_from := start + length * float(i) / float(count - 1)
+		var quad_to := start + length * float(i + 1) / float(count - 1)
+		var denom := quad_to - quad_from
+		if denom <= 0.000001:
+			continue
+		for span in _open_spans(quad_from, quad_to, side_cuts):
+			var span_from: float = span.x
+			var span_to: float = span.y
+			if span_to - span_from <= 0.0001:
+				continue
+			var t0 := (span_from - quad_from) / denom
+			var t1 := (span_to - quad_from) / denom
+			var pa := positions[i].lerp(positions[i + 1], t0)
+			var pb := positions[i].lerp(positions[i + 1], t1)
+			var ra := rights[i].lerp(rights[i + 1], t0)
+			var rb := rights[i].lerp(rights[i + 1], t1)
+			if ra.length_squared() <= 0.000001:
+				ra = rights[i]
+			if rb.length_squared() <= 0.000001:
+				rb = rights[i + 1]
+			ra = ra.normalized()
+			rb = rb.normalized()
+			var v0 := (segment.uv_origin_m + span_from) / TILE_M
+			var v1 := (segment.uv_origin_m + span_to) / TILE_M
+			var w0 := segment.uv_origin_m + span_from
+			var w1 := segment.uv_origin_m + span_to
+			var p0 := _offset(pa, ra, a, lift)
+			var p1 := _offset(pa, ra, b, lift)
+			var p2 := _offset(pb, rb, b, lift)
+			var p3 := _offset(pb, rb, a, lift)
+			surface.add_quad(
+				[p0, p1, p2, p3],
+				Vector3.UP,
+				[Vector2(ua, v0), Vector2(ub, v0), Vector2(ub, v1), Vector2(ua, v1)],
+				[Vector2(ua, w0), Vector2(ub, w0), Vector2(ub, w1), Vector2(ua, w1)]
+			)
 
 
 ## Vertical faces where two adjacent bands sit at different heights (curbs and
@@ -170,7 +217,9 @@ static func _add_risers(
 	start: float,
 	length: float,
 	total: float,
-	drops: PackedFloat32Array = PackedFloat32Array()
+	drops: PackedFloat32Array = PackedFloat32Array(),
+	cuts: Array = [],
+	curb_half: float = 0.0
 ) -> void:
 	for k in bands.size() - 1:
 		var lower: Dictionary = bands[k]
@@ -186,17 +235,22 @@ static func _add_risers(
 		var target := surfaces[RoadProfile.Surface.SIDEWALK]
 		if int(lower["surface"]) != int(RoadProfile.Surface.SIDEWALK) and int(upper["surface"]) != int(RoadProfile.Surface.SIDEWALK):
 			target = surfaces[RoadProfile.Surface.ASPHALT]
-		_add_vertical(target, positions, rights, offset, low, high, sign, count, start, length, total)
+		# Only the curb face is cut: the median kerb and both outer skirts keep
+		# their full length so the road boundary stays closed.
+		var riser_cuts: Array = []
+		if curb_half > 0.0 and absf(absf(offset) - curb_half) <= 0.01:
+			riser_cuts = _cuts_for_side(cuts, 1 if offset > 0.0 else -1)
+		_add_vertical(target, positions, rights, offset, low, high, sign, count, start, length, total, riser_cuts)
 
 	var first: Dictionary = bands[0]
 	var last: Dictionary = bands[bands.size() - 1]
 	_add_vertical(
 		surfaces[int(first["surface"])], positions, rights,
-		float(first["a"]), -SKIRT_DROP_M, float(first["lift"]), -1.0, count, start, length, total, drops
+		float(first["a"]), -SKIRT_DROP_M, float(first["lift"]), -1.0, count, start, length, total, [], drops
 	)
 	_add_vertical(
 		surfaces[int(last["surface"])], positions, rights,
-		float(last["b"]), -SKIRT_DROP_M, float(last["lift"]), 1.0, count, start, length, total, drops
+		float(last["b"]), -SKIRT_DROP_M, float(last["lift"]), 1.0, count, start, length, total, [], drops
 	)
 
 
@@ -212,30 +266,54 @@ static func _add_vertical(
 	start: float,
 	length: float,
 	total: float,
+	cuts: Array = [],
 	drops: PackedFloat32Array = PackedFloat32Array()
 ) -> void:
 	if absf(high - low) <= 0.0001:
 		return
 	var u := (offset + total * 0.5) / total
+	# The skirts keep their drape; a cut curb riser sits on the flat lift, so a
+	# split span there uses the constant low value.
+	var drape := drops
 	for i in count - 1:
-		var d0 := start + length * float(i) / float(count - 1)
-		var d1 := start + length * float(i + 1) / float(count - 1)
-		var v0 := (d0) / TILE_M
-		var v1 := (d1) / TILE_M
-		# A draped skirt drops to the ground under this sample instead of a fixed depth.
-		var low0 := minf(low, -drops[i]) if drops.size() == count else low
-		var low1 := minf(low, -drops[i + 1]) if drops.size() == count else low
-		var p0 := _offset(positions[i], rights[i], offset, low0)
-		var p1 := _offset(positions[i], rights[i], offset, high)
-		var p2 := _offset(positions[i + 1], rights[i + 1], offset, high)
-		var p3 := _offset(positions[i + 1], rights[i + 1], offset, low1)
-		var normal := ((rights[i] + rights[i + 1]) * 0.5).normalized() * normal_sign
-		surface.add_quad(
-			[p0, p1, p2, p3],
-			normal,
-			[Vector2(u, v0), Vector2(u, v0), Vector2(u, v1), Vector2(u, v1)],
-			[Vector2(u, d0), Vector2(u, d0), Vector2(u, d1), Vector2(u, d1)]
-		)
+		var quad_from := start + length * float(i) / float(count - 1)
+		var quad_to := start + length * float(i + 1) / float(count - 1)
+		var denom := quad_to - quad_from
+		if denom <= 0.000001:
+			continue
+		for span in _open_spans(quad_from, quad_to, cuts):
+			var span_from: float = span.x
+			var span_to: float = span.y
+			if span_to - span_from <= 0.0001:
+				continue
+			var t0 := (span_from - quad_from) / denom
+			var t1 := (span_to - quad_from) / denom
+			var pa := positions[i].lerp(positions[i + 1], t0)
+			var pb := positions[i].lerp(positions[i + 1], t1)
+			var ra := rights[i].lerp(rights[i + 1], t0)
+			var rb := rights[i].lerp(rights[i + 1], t1)
+			if ra.length_squared() <= 0.000001:
+				ra = rights[i]
+			if rb.length_squared() <= 0.000001:
+				rb = rights[i + 1]
+			ra = ra.normalized()
+			rb = rb.normalized()
+			var v0 := span_from / TILE_M
+			var v1 := span_to / TILE_M
+			# A draped skirt drops to the ground under this sample instead of a fixed depth.
+			var low0 := minf(low, -drape[i]) if drape.size() == count else low
+			var low1 := minf(low, -drape[i + 1]) if drape.size() == count else low
+			var p0 := _offset(pa, ra, offset, low0)
+			var p1 := _offset(pa, ra, offset, high)
+			var p2 := _offset(pb, rb, offset, high)
+			var p3 := _offset(pb, rb, offset, low1)
+			var normal := ((ra + rb) * 0.5).normalized() * normal_sign
+			surface.add_quad(
+				[p0, p1, p2, p3],
+				normal,
+				[Vector2(u, v0), Vector2(u, v0), Vector2(u, v1), Vector2(u, v1)],
+				[Vector2(u, span_from), Vector2(u, span_from), Vector2(u, span_to), Vector2(u, span_to)]
+			)
 
 
 ## Raise every sample clear of the ground across the full cross-section (and its neighbours'
@@ -275,6 +353,66 @@ static func drape(
 		positions[i] = p
 		drops[i] = p.y - lowest[i] + SKIRT_DROP_M
 	return drops
+
+
+## Drop malformed rows once, so the hot loops never re-check types.
+static func _clean_cuts(cuts: Array) -> Array:
+	var out: Array = []
+	for raw in cuts:
+		if not (raw is Dictionary):
+			continue
+		var cut: Dictionary = raw
+		var side := int(cut.get("side", 0))
+		var start := float(cut.get("start_m", 0.0))
+		var finish := float(cut.get("end_m", 0.0))
+		if absi(side) != 1 or finish - start <= 0.001:
+			continue
+		out.append({
+			"start_m": minf(start, finish),
+			"end_m": maxf(start, finish),
+			"side": side,
+		})
+	return out
+
+
+static func _cuts_for_side(cuts: Array, side: int) -> Array:
+	var out: Array = []
+	if side == 0:
+		return out
+	for raw in cuts:
+		var cut: Dictionary = raw
+		if int(cut.get("side", 0)) != side:
+			continue
+		out.append(cut)
+	return out
+
+
+## The parts of [from_d, to_d] that no cut covers, in order. A cut that starts
+## exactly on a boundary leaves no zero-length span, and one cut spanning the
+## whole quad returns an empty array.
+static func _open_spans(from_d: float, to_d: float, cuts: Array) -> Array[Vector2]:
+	var spans: Array[Vector2] = [Vector2(from_d, to_d)]
+	if cuts.is_empty():
+		return spans
+	for raw in cuts:
+		var cut: Dictionary = raw
+		var cut_start := float(cut.get("start_m", 0.0))
+		var cut_end := float(cut.get("end_m", 0.0))
+		if cut_end <= cut_start:
+			continue
+		var next: Array[Vector2] = []
+		for span in spans:
+			if cut_end <= span.x or cut_start >= span.y:
+				next.append(span)
+				continue
+			if cut_start > span.x:
+				next.append(Vector2(span.x, minf(cut_start, span.y)))
+			if cut_end < span.y:
+				next.append(Vector2(maxf(cut_end, span.x), span.y))
+		spans = next
+		if spans.is_empty():
+			return spans
+	return spans
 
 
 static func _offset(position: Vector3, right: Vector3, lateral: float, lift: float) -> Vector3:

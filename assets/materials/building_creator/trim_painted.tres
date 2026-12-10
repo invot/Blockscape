@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Painted trim"
+albedo_color = Color(0.93, 0.91, 0.86, 1)
+metallic_specular = 0.7
+roughness = 0.45
+metadata/finish_id = "stucco_fine"
+metadata/style_id = "creator_terrace"
+metadata/slot = "trim"
+metadata/origin = "blockscape_original"

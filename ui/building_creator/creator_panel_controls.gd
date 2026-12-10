@@ -17,6 +17,7 @@ extends VBoxContainer
 ##   tool row   {id, label, hint, controls, swatches, swatch}
 ##   control    {id, label, kind: toggle|select|stepper|slider, unit, min, max,
 ##               step, default, options: Array|PackedStringArray}
+##               `kind` may be absent: a published option list then means select.
 ##   swatch     {id, label, color} or a catalog row's `swatch` hex, with the row's
 ##               own id and label
 ##   state      {status: ready|ok|warning|blocked, reason}
@@ -427,7 +428,7 @@ func _controls_signature(controls: Array) -> String:
 			"%s|%s|%s|%s|%s|%s|%s|%s" % [
 				str(control.get("id", &"")),
 				str(control.get("label", "")),
-				str(control.get("kind", "")),
+				str(control_kind(control)),
 				str(control.get("unit", "")),
 				str(control.get("min", "")),
 				str(control.get("max", "")),
@@ -482,11 +483,26 @@ static func option_texts(raw: Variant) -> PackedStringArray:
 	return out
 
 
+## A control's effective kind. An explicit `kind` always wins, so a numeric
+## stepper that publishes an option list stays a number. A descriptor with no
+## kind but an option list is a select: the BC3.2 Door publishes Trim, Frame and
+## Glass that way, and a SpinBox cannot show a named material. Anything else is
+## a stepper. An empty option list still resolves to select, so it builds no row.
+static func control_kind(control: Dictionary) -> StringName:
+	var declared := StringName(str(control.get("kind", "")).strip_edges())
+	if declared != &"":
+		return declared
+	var options: Variant = control.get("options", null)
+	if options is Array or options is PackedStringArray:
+		return &"select"
+	return &"stepper"
+
+
 func _build_control(control: Dictionary) -> void:
 	var control_id := StringName(str(control.get("id", &"")))
 	if control_id == &"":
 		return
-	var kind := StringName(str(control.get("kind", "stepper")))
+	var kind := control_kind(control)
 	var label_text := str(control.get("label", CreatorCatalog.humanize(control_id)))
 	var unit := str(control.get("unit", "")).strip_edges()
 	# A select with no choices has nothing to show. Build no row: selecting an
@@ -700,7 +716,7 @@ func _unit_suffix(unit: String) -> String:
 
 func _control_tooltip(label_text: String, unit: String, control: Dictionary) -> String:
 	var parts: Array[String] = [label_text]
-	var kind := StringName(str(control.get("kind", "stepper")))
+	var kind := control_kind(control)
 	if kind == &"select":
 		var options := option_texts(control.get("options", null))
 		if not options.is_empty():

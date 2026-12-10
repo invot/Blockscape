@@ -1,0 +1,6689 @@
+[gd_resource type="Resource" script_class="BuildingBlueprint" format=3]
+
+[ext_resource type="Script" path="res://data/FloorData.gd" id="1_freyy"]
+[ext_resource type="Script" path="res://data/WallSegment.gd" id="2_wdiqj"]
+[ext_resource type="Script" path="res://data/BuildingBlueprint.gd" id="3_82551"]
+
+[sub_resource type="Resource" id="Resource_u8tqw"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-12, -10)
+end_pt = Vector2(12, -10)
+height = 4.2
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 2.9,
+"kind": "window",
+"sill": 0.3,
+"t": 0.25,
+"width": 6.0
+}, {
+"height": 2.6,
+"kind": "door",
+"sill": 0.0,
+"t": 0.5,
+"width": 1.8
+}, {
+"height": 2.9,
+"kind": "window",
+"sill": 0.3,
+"t": 0.75,
+"width": 6.0
+}])
+
+[sub_resource type="Resource" id="Resource_tueqo"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(12, -10)
+end_pt = Vector2(12, 10)
+height = 4.2
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 2.0,
+"kind": "window",
+"sill": 0.6,
+"t": 0.5,
+"width": 3.0
+}])
+
+[sub_resource type="Resource" id="Resource_evcs6"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(12, 10)
+end_pt = Vector2(-12, 10)
+height = 4.2
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_44bqi"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-12, 10)
+end_pt = Vector2(-12, -10)
+height = 4.2
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 2.0,
+"kind": "window",
+"sill": 0.6,
+"t": 0.5,
+"width": 3.0
+}])
+
+[sub_resource type="Resource" id="Resource_4cjmx"]
+script = ExtResource("1_freyy")
+ceiling_height = 4.2
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_u8tqw"), SubResource("Resource_tueqo"), SubResource("Resource_evcs6"), SubResource("Resource_44bqi")])
+slab_polygon = PackedVector2Array(-12, -10, 12, -10, 12, 10, -12, 10)
+
+[sub_resource type="Resource" id="Resource_qvabg"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-12, -10)
+end_pt = Vector2(12, -10)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.8,
+"kind": "window",
+"sill": 0.9,
+"t": 0.29999999205271405,
+"width": 2.4
+}, {
+"height": 1.8,
+"kind": "window",
+"sill": 0.9,
+"t": 0.6999999682108561,
+"width": 2.4
+}])
+
+[sub_resource type="Resource" id="Resource_sn58r"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(12, -10)
+end_pt = Vector2(12, 10)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 0.9,
+"t": 0.5,
+"width": 1.4
+}])
+
+[sub_resource type="Resource" id="Resource_ogsla"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(12, 10)
+end_pt = Vector2(-12, 10)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_20v0p"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-12, 10)
+end_pt = Vector2(-12, -10)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 0.9,
+"t": 0.5,
+"width": 1.4
+}])
+
+[sub_resource type="Resource" id="Resource_6ipog"]
+script = ExtResource("1_freyy")
+floor_index = 1
+ceiling_height = 3.6
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_qvabg"), SubResource("Resource_sn58r"), SubResource("Resource_ogsla"), SubResource("Resource_20v0p")])
+slab_polygon = PackedVector2Array(-12, -10, 12, -10, 12, 10, -12, 10)
+
+[sub_resource type="Resource" id="Resource_ghbrs"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_ycjeu"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_r3krf"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_tysoe"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_yis4s"]
+script = ExtResource("1_freyy")
+floor_index = 2
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_ghbrs"), SubResource("Resource_ycjeu"), SubResource("Resource_r3krf"), SubResource("Resource_tysoe")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_386sb"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_scjty"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_q3k6k"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_old0r"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_4rj7p"]
+script = ExtResource("1_freyy")
+floor_index = 3
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_386sb"), SubResource("Resource_scjty"), SubResource("Resource_q3k6k"), SubResource("Resource_old0r")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_r3etb"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_3vnyo"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_8y8he"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_dh5n4"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_1eaf5"]
+script = ExtResource("1_freyy")
+floor_index = 4
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_r3etb"), SubResource("Resource_3vnyo"), SubResource("Resource_8y8he"), SubResource("Resource_dh5n4")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_htrig"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_hs64b"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_vsgmg"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_usaji"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_14bn2"]
+script = ExtResource("1_freyy")
+floor_index = 5
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_htrig"), SubResource("Resource_hs64b"), SubResource("Resource_vsgmg"), SubResource("Resource_usaji")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_j716k"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_ldn7r"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_srvgt"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_nexri"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_qrerf"]
+script = ExtResource("1_freyy")
+floor_index = 6
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_j716k"), SubResource("Resource_ldn7r"), SubResource("Resource_srvgt"), SubResource("Resource_nexri")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_nds80"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_ybu1u"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_8hwhw"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_16jym"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_1pqr1"]
+script = ExtResource("1_freyy")
+floor_index = 7
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_nds80"), SubResource("Resource_ybu1u"), SubResource("Resource_8hwhw"), SubResource("Resource_16jym")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_wd36i"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_07usb"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_2bsek"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_pvaay"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_uiqws"]
+script = ExtResource("1_freyy")
+floor_index = 8
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_wd36i"), SubResource("Resource_07usb"), SubResource("Resource_2bsek"), SubResource("Resource_pvaay")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_j1l07"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_nysxh"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_4mtcm"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_25tci"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_jc2em"]
+script = ExtResource("1_freyy")
+floor_index = 9
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_j1l07"), SubResource("Resource_nysxh"), SubResource("Resource_4mtcm"), SubResource("Resource_25tci")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_rjcmt"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_2euv3"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_dotmd"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_donr3"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_et76i"]
+script = ExtResource("1_freyy")
+floor_index = 10
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_rjcmt"), SubResource("Resource_2euv3"), SubResource("Resource_dotmd"), SubResource("Resource_donr3")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_0y0sm"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_y06ph"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_lvewi"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_q7cqu"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_7hqyf"]
+script = ExtResource("1_freyy")
+floor_index = 11
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_0y0sm"), SubResource("Resource_y06ph"), SubResource("Resource_lvewi"), SubResource("Resource_q7cqu")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_8vpfd"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_3prta"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_u3nwl"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_ffrih"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_0rs5p"]
+script = ExtResource("1_freyy")
+floor_index = 12
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_8vpfd"), SubResource("Resource_3prta"), SubResource("Resource_u3nwl"), SubResource("Resource_ffrih")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_ro3eu"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_cri02"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_esqjl"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_ia36l"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_grp80"]
+script = ExtResource("1_freyy")
+floor_index = 13
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_ro3eu"), SubResource("Resource_cri02"), SubResource("Resource_esqjl"), SubResource("Resource_ia36l")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_14few"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.3,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.7,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_7r4ng"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_3qekx"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_y0yvj"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_506xq"]
+script = ExtResource("1_freyy")
+floor_index = 14
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_14few"), SubResource("Resource_7r4ng"), SubResource("Resource_3qekx"), SubResource("Resource_y0yvj")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_7sp2n"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-6, -5)
+end_pt = Vector2(6, -5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.29999999205271405,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.6999999682108561,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_sdbr1"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(6, -5)
+end_pt = Vector2(6, 5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_0vkfl"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(6, 5)
+end_pt = Vector2(-6, 5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_6n5fy"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-6, 5)
+end_pt = Vector2(-6, -5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_gyveq"]
+script = ExtResource("1_freyy")
+floor_index = 15
+ceiling_height = 3.6
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_7sp2n"), SubResource("Resource_sdbr1"), SubResource("Resource_0vkfl"), SubResource("Resource_6n5fy")])
+slab_polygon = PackedVector2Array(-6, -5, 6, -5, 6, 5, -6, 5)
+
+[sub_resource type="Resource" id="Resource_pp8ge"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-6, -5)
+end_pt = Vector2(6, -5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.29999999205271405,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.6999999682108561,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_qa65i"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(6, -5)
+end_pt = Vector2(6, 5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_vlmmo"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(6, 5)
+end_pt = Vector2(-6, 5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_33slj"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-6, 5)
+end_pt = Vector2(-6, -5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_lfcwe"]
+script = ExtResource("1_freyy")
+floor_index = 16
+ceiling_height = 3.6
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_pp8ge"), SubResource("Resource_qa65i"), SubResource("Resource_vlmmo"), SubResource("Resource_33slj")])
+slab_polygon = PackedVector2Array(-6, -5, 6, -5, 6, 5, -6, 5)
+
+[sub_resource type="Resource" id="Resource_ujdrk"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-6, -5)
+end_pt = Vector2(6, -5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.29999999205271405,
+"width": 1.6
+}, {
+"height": 1.5,
+"kind": "window",
+"sill": 0.9,
+"t": 0.6999999682108561,
+"width": 1.6
+}])
+
+[sub_resource type="Resource" id="Resource_o23q4"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(6, -5)
+end_pt = Vector2(6, 5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_nbcn5"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(6, 5)
+end_pt = Vector2(-6, 5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_kn7mt"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-6, 5)
+end_pt = Vector2(-6, -5)
+height = 3.6
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_uum1n"]
+script = ExtResource("1_freyy")
+floor_index = 17
+ceiling_height = 3.6
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_ujdrk"), SubResource("Resource_o23q4"), SubResource("Resource_nbcn5"), SubResource("Resource_kn7mt")])
+slab_polygon = PackedVector2Array(-6, -5, 6, -5, 6, 5, -6, 5)
+
+[sub_resource type="Resource" id="Resource_ef47t"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-4, -4)
+end_pt = Vector2(4, -4)
+height = 4.0
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.6,
+"kind": "window",
+"sill": 0.8,
+"t": 0.3,
+"width": 1.4
+}, {
+"height": 1.6,
+"kind": "window",
+"sill": 0.8,
+"t": 0.7,
+"width": 1.4
+}])
+
+[sub_resource type="Resource" id="Resource_qt4gy"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(4, -4)
+end_pt = Vector2(4, 4)
+height = 4.0
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 0.8,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_n2ui4"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(4, 4)
+end_pt = Vector2(-4, 4)
+height = 4.0
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_l3ym6"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-4, 4)
+end_pt = Vector2(-4, -4)
+height = 4.0
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_hvgp6"]
+script = ExtResource("1_freyy")
+floor_index = 18
+ceiling_height = 4.0
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_ef47t"), SubResource("Resource_qt4gy"), SubResource("Resource_n2ui4"), SubResource("Resource_l3ym6")])
+slab_polygon = PackedVector2Array(-4, -4, 4, -4, 4, 4, -4, 4)
+
+[sub_resource type="Resource" id="Resource_sjatw"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-4, -4)
+end_pt = Vector2(4, -4)
+height = 4.0
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.6,
+"kind": "window",
+"sill": 0.8,
+"t": 0.3,
+"width": 1.4
+}, {
+"height": 1.6,
+"kind": "window",
+"sill": 0.8,
+"t": 0.7,
+"width": 1.4
+}])
+
+[sub_resource type="Resource" id="Resource_gbc0n"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(4, -4)
+end_pt = Vector2(4, 4)
+height = 4.0
+thickness = 0.25
+material_id = &"concrete"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 0.8,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_nw8ro"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(4, 4)
+end_pt = Vector2(-4, 4)
+height = 4.0
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_sq762"]
+script = ExtResource("2_wdiqj")
+start_pt = Vector2(-4, 4)
+end_pt = Vector2(-4, -4)
+height = 4.0
+thickness = 0.25
+material_id = &"concrete"
+
+[sub_resource type="Resource" id="Resource_ic2bh"]
+script = ExtResource("1_freyy")
+floor_index = 19
+ceiling_height = 4.0
+walls = Array[ExtResource("2_wdiqj")]([SubResource("Resource_sjatw"), SubResource("Resource_gbc0n"), SubResource("Resource_nw8ro"), SubResource("Resource_sq762")])
+slab_polygon = PackedVector2Array(-4, -4, 4, -4, 4, 4, -4, 4)
+
+[resource]
+script = ExtResource("3_82551")
+id = &"stock_highstreet_tower"
+name = "High Street Mixed-Use Tower"
+style_id = &"creator_tower"
+floors = Array[ExtResource("1_freyy")]([SubResource("Resource_4cjmx"), SubResource("Resource_6ipog"), SubResource("Resource_yis4s"), SubResource("Resource_4rj7p"), SubResource("Resource_1eaf5"), SubResource("Resource_14bn2"), SubResource("Resource_qrerf"), SubResource("Resource_1pqr1"), SubResource("Resource_uiqws"), SubResource("Resource_jc2em"), SubResource("Resource_et76i"), SubResource("Resource_7hqyf"), SubResource("Resource_0rs5p"), SubResource("Resource_grp80"), SubResource("Resource_506xq"), SubResource("Resource_gyveq"), SubResource("Resource_lfcwe"), SubResource("Resource_uum1n"), SubResource("Resource_hvgp6"), SubResource("Resource_ic2bh")])
+roof_type = 4
+facade_material_id = &"concrete"
+use_tag = &"mixed_use"
+authoring = {
+"feature_cents": 1950400,
+"features": {
+"massing": {
+"access": [{
+"access_id": "access_tower_plaza",
+"kind": "stair",
+"max_riser": 0.18,
+"platform_id": "level_tower_plaza",
+"side": 3,
+"story_id": "story_01",
+"t": 0.5,
+"tread": 0.28,
+"width": 1.6
+}],
+"curves": [],
+"platforms": [{
+"level_steps": 2,
+"platform_id": "level_tower_plaza",
+"rect": [13.0, -6.0, 8.0, 8.0],
+"skirt": true,
+"skirt_thickness": 0.2,
+"story_id": "story_01"
+}],
+"stories": [{
+"height": 4.2,
+"stack_id": "story_01",
+"story_id": "story_01"
+}, {
+"height": 3.6,
+"stack_id": "story_02",
+"story_id": "story_02"
+}, {
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_03"
+}, {
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_04"
+}, {
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_05"
+}, {
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_06"
+}, {
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_07"
+}, {
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_08"
+}, {
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_09"
+}, {
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_10"
+}, {
+"height": 3.2,
+"stack_id": "story_11",
+"story_id": "story_11"
+}, {
+"height": 3.2,
+"stack_id": "story_12",
+"story_id": "story_12"
+}, {
+"height": 3.2,
+"stack_id": "story_13",
+"story_id": "story_13"
+}, {
+"height": 3.2,
+"stack_id": "story_14",
+"story_id": "story_14"
+}, {
+"height": 3.2,
+"stack_id": "story_15",
+"story_id": "story_15"
+}, {
+"height": 3.6,
+"stack_id": "story_16",
+"story_id": "story_16"
+}, {
+"height": 3.6,
+"stack_id": "story_17",
+"story_id": "story_17"
+}, {
+"height": 3.6,
+"stack_id": "story_18",
+"story_id": "story_18"
+}, {
+"height": 4.0,
+"stack_id": "story_19",
+"story_id": "story_19"
+}, {
+"height": 4.0,
+"stack_id": "story_20",
+"story_id": "story_20"
+}],
+"title": "Massing",
+"version": 1
+},
+"site": {
+"items": [{
+"controls": {
+"curb_connection": true,
+"material": "concrete",
+"width_m": 4.0
+},
+"item_id": "site_tower_plaza_lane",
+"kind": "driveway",
+"points": [[16.0, 2.0], [16.0, 22.0]],
+"position": [0.0, 0.0],
+"rotation": 0.0
+}],
+"origin": [0.0, 0.0],
+"rotation": 0.0,
+"title": "Site access",
+"version": 1
+}
+},
+"net_slab_areas_m2": [480.0, 480.0, 224.0, 224.0, 224.0, 224.0, 224.0, 224.0, 224.0, 224.0, 224.0, 224.0, 224.0, 224.0, 224.0, 120.0, 120.0, 120.0, 64.0, 64.0],
+"options": {
+"facade": "concrete",
+"lot_id": "lot_100x150",
+"roof": "PARAPET",
+"thickness": 0.25,
+"use_tag": "mixed_use"
+},
+"stories": [{
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-12.0, -10.0, 24.0, 20.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 12.0,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.6,
+"kind": "commercial_entry",
+"opening_id": "open_tower_entry",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.0,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 1.8
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 6.0,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.25,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.9,
+"kind": "storefront",
+"opening_id": "open_tower_market_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.3,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 6.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 18.0,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.75,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.9,
+"kind": "storefront",
+"opening_id": "open_tower_market_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.3,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 6.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [12.0, 10.0],
+"length": 20.0,
+"start": [12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.0,
+"kind": "shop_window",
+"opening_id": "open_tower_side_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 3.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 3,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [-12.0, -10.0],
+"length": 20.0,
+"start": [-12.0, 10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.0,
+"kind": "shop_window",
+"opening_id": "open_tower_side_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 3.0
+}]
+},
+"height": 4.2,
+"stack_id": "",
+"story_id": "story_01"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-12.0, -10.0, 24.0, 20.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 7.199999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_tower_mezz_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 16.799999999999997,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_tower_mezz_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [12.0, 10.0],
+"length": 20.0,
+"start": [12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_mezz_side_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 3,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [-12.0, -10.0],
+"length": 20.0,
+"start": [-12.0, 10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_mezz_side_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}]
+},
+"height": 3.6,
+"stack_id": "",
+"story_id": "story_02"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_03"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_04"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_05"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_06"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_07"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"details": [{
+"anchor": {
+"face": 1,
+"kind": "wall",
+"point": [4.0, -7.0],
+"source_id": "block_tower",
+"t": 0.5
+},
+"descriptor_id": "balcony",
+"elevation_offset": 0.0,
+"params": {
+"brackets": true,
+"depth": 1.2,
+"elevation_offset": 0.0,
+"parapet": false,
+"post_spacing": 1.5,
+"rail_height": 1.05,
+"rail_infill": "balusters",
+"rail_sides": "outer_and_sides",
+"support_columns": "none",
+"width": 3.0
+},
+"placement_id": "detail_4",
+"size": {
+"depth": 1.2,
+"width": 3.0
+},
+"slots": {
+"brackets": "trim",
+"columns": "render",
+"deck": "concrete",
+"infill": "glass",
+"rail": "trim"
+},
+"span": {},
+"story_id": "story_08"
+}],
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_08"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_09"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "stack_typical",
+"story_id": "story_10"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "",
+"story_id": "story_11"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "",
+"story_id": "story_12"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "",
+"story_id": "story_13"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "",
+"story_id": "story_14"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.2,
+"stack_id": "",
+"story_id": "story_15"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-6.0, -5.0, 12.0, 10.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 3.5999999999999996,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 8.399999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [6.0, 5.0],
+"length": 10.0,
+"start": [6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.6,
+"stack_id": "",
+"story_id": "story_16"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-6.0, -5.0, 12.0, 10.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 3.5999999999999996,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 8.399999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [6.0, 5.0],
+"length": 10.0,
+"start": [6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.6,
+"stack_id": "",
+"story_id": "story_17"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-6.0, -5.0, 12.0, 10.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 3.5999999999999996,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 8.399999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [6.0, 5.0],
+"length": 10.0,
+"start": [6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.6,
+"stack_id": "",
+"story_id": "story_18"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-4.0, -4.0, 8.0, 8.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 2.4,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [4.0, -4.0],
+"length": 8.0,
+"start": [-4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.6,
+"kind": "window",
+"opening_id": "open_tower_crown_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.6,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [4.0, -4.0],
+"length": 8.0,
+"start": [-4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.6,
+"kind": "window",
+"opening_id": "open_tower_crown_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 4.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [4.0, 4.0],
+"length": 8.0,
+"start": [4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_crown_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 4.0,
+"stack_id": "",
+"story_id": "story_19"
+}, {
+"blocks": [{
+"block_id": "block_tower",
+"rect": [-4.0, -4.0, 8.0, 8.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 2.4,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [4.0, -4.0],
+"length": 8.0,
+"start": [-4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.6,
+"kind": "window",
+"opening_id": "open_tower_crown_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.6,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [4.0, -4.0],
+"length": 8.0,
+"start": [-4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.6,
+"kind": "window",
+"opening_id": "open_tower_crown_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 4.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [4.0, 4.0],
+"length": 8.0,
+"start": [4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_crown_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 4.0,
+"stack_id": "",
+"story_id": "story_20"
+}],
+"template": {
+"colorways": [{
+"colorway_id": "cw_tower_slate",
+"name": "Slate and glass",
+"slots": {
+"frame": "frame_aluminium",
+"glass": "glass_tinted",
+"trim": "concrete_panel",
+"wall_field": "curtain_glass"
+}
+}, {
+"colorway_id": "cw_tower_brick",
+"name": "Warm brick",
+"slots": {
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"trim": "stucco_fine",
+"wall_base": "masonry_block",
+"wall_field": "masonry_brick"
+}
+}, {
+"colorway_id": "cw_tower_chalk",
+"name": "Chalk precast",
+"slots": {
+"frame": "frame_steel",
+"glass": "glass_frosted",
+"trim": "metal_corrugated",
+"wall_field": "concrete_panel"
+}
+}],
+"name": "High Street Mixed-Use Tower",
+"selected": {
+"colorway_id": "cw_tower_slate",
+"variant_id": "var_tower_curtain"
+},
+"shared_openings": {
+"story_01": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 12.0,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.6,
+"kind": "commercial_entry",
+"opening_id": "open_tower_entry",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.0,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 1.8
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 6.0,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.25,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.9,
+"kind": "storefront",
+"opening_id": "open_tower_market_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.3,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 6.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 18.0,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.75,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.9,
+"kind": "storefront",
+"opening_id": "open_tower_market_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.3,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 6.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [12.0, 10.0],
+"length": 20.0,
+"start": [12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.0,
+"kind": "shop_window",
+"opening_id": "open_tower_side_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 3.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 3,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [-12.0, -10.0],
+"length": 20.0,
+"start": [-12.0, 10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.0,
+"kind": "shop_window",
+"opening_id": "open_tower_side_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 3.0
+}]),
+"story_02": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 7.199999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_tower_mezz_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 16.799999999999997,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_tower_mezz_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [12.0, 10.0],
+"length": 20.0,
+"start": [12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_mezz_side_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 3,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [-12.0, -10.0],
+"length": 20.0,
+"start": [-12.0, 10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_mezz_side_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}]),
+"story_03": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_04": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_05": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_06": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_07": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_08": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_09": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_10": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_11": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_12": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_13": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_14": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_15": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_16": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 3.5999999999999996,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 8.399999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [6.0, 5.0],
+"length": 10.0,
+"start": [6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_17": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 3.5999999999999996,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 8.399999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [6.0, 5.0],
+"length": 10.0,
+"start": [6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_18": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 3.5999999999999996,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 8.399999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [6.0, 5.0],
+"length": 10.0,
+"start": [6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_19": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 2.4,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [4.0, -4.0],
+"length": 8.0,
+"start": [-4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.6,
+"kind": "window",
+"opening_id": "open_tower_crown_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.6,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [4.0, -4.0],
+"length": 8.0,
+"start": [-4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.6,
+"kind": "window",
+"opening_id": "open_tower_crown_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 4.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [4.0, 4.0],
+"length": 8.0,
+"start": [4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_crown_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_20": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 2.4,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [4.0, -4.0],
+"length": 8.0,
+"start": [-4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.6,
+"kind": "window",
+"opening_id": "open_tower_crown_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.6,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [4.0, -4.0],
+"length": 8.0,
+"start": [-4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.6,
+"kind": "window",
+"opening_id": "open_tower_crown_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 4.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [4.0, 4.0],
+"length": 8.0,
+"start": [4.0, -4.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_crown_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.8,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}])
+},
+"style_id": "creator_tower",
+"template_id": "tmpl_highstreet_tower",
+"variants": [{
+"attachments": [],
+"custom_openings": {},
+"facade": "concrete",
+"layout": "shared",
+"name": "Curtain wall",
+"roof": "PARAPET",
+"slots": {
+"cornice": "metal_corrugated",
+"frame": "frame_aluminium",
+"glass": "glass_tinted",
+"trim": "concrete_panel",
+"wall_base": "concrete_panel",
+"wall_field": "curtain_glass"
+},
+"style_id": "creator_tower_curtain",
+"variant_id": "var_tower_curtain"
+}, {
+"attachments": [{
+"anchor": {
+"face": 1,
+"kind": "wall",
+"point": [3.0, -5.0],
+"source_id": "block_tower",
+"t": 0.5
+},
+"descriptor_id": "balcony",
+"elevation_offset": 0.0,
+"params": {
+"brackets": true,
+"depth": 1.0,
+"elevation_offset": 0.0,
+"parapet": false,
+"post_spacing": 1.5,
+"rail_height": 1.05,
+"rail_infill": "balusters",
+"rail_sides": "outer_and_sides",
+"support_columns": "always",
+"width": 2.4
+},
+"placement_id": "detail_5",
+"size": {
+"depth": 1.0,
+"width": 2.4
+},
+"slots": {
+"brackets": "trim",
+"columns": "render",
+"deck": "concrete",
+"infill": "glass",
+"rail": "trim"
+},
+"span": {},
+"story_id": "story_15"
+}],
+"custom_openings": {
+"story_01": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 12.0,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.6,
+"kind": "commercial_entry",
+"opening_id": "open_tower_entry",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.0,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 1.8
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 6.0,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.25,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.9,
+"kind": "storefront",
+"opening_id": "open_tower_market_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.3,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 6.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 18.0,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.75,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.9,
+"kind": "storefront",
+"opening_id": "open_tower_market_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.3,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 6.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [12.0, 10.0],
+"length": 20.0,
+"start": [12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.0,
+"kind": "shop_window",
+"opening_id": "open_tower_side_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 3.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 3,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [-12.0, -10.0],
+"length": 20.0,
+"start": [-12.0, 10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.0,
+"kind": "shop_window",
+"opening_id": "open_tower_side_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 3.0
+}]),
+"story_02": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 7.199999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_tower_mezz_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 16.799999999999997,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [12.0, -10.0],
+"length": 24.0,
+"start": [-12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_tower_mezz_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [12.0, 10.0],
+"length": 20.0,
+"start": [12.0, -10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_mezz_side_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.0,
+"side": 3,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [-12.0, -10.0],
+"length": 20.0,
+"start": [-12.0, 10.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_mezz_side_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}]),
+"story_03": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_04": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_05": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_06": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_07": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_08": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_09": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_10": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_11": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_12": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_13": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_14": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_15": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.8,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 11.2,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 7.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]),
+"story_16": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 3.5999999999999996,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.3,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 8.399999999999999,
+"side": 0,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.7,
+"witness": {
+"end": [6.0, -5.0],
+"length": 12.0,
+"start": [-6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.5,
+"kind": "window",
+"opening_id": "open_tower_floor_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.6
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 1,
+"source": "block_tower",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [6.0, 5.0],
+"length": 10.0,
+"start": [6.0, -5.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_tower_floor_side",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 1.0,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}])
+},
+"facade": "brick",
+"layout": "custom",
+"name": "Brick, custom upper elevations",
+"roof": "PARAPET",
+"slots": {
+"cornice": "stucco_fine",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"trim": "stucco_fine",
+"wall_base": "masonry_block",
+"wall_field": "masonry_brick"
+},
+"style_id": "creator_tower_brick",
+"variant_id": "var_tower_brick_custom"
+}, {
+"attachments": [],
+"custom_openings": {},
+"facade": "concrete",
+"layout": "shared",
+"name": "Pale precast",
+"roof": "FLAT",
+"slots": {
+"cornice": "metal_corrugated",
+"frame": "frame_steel",
+"glass": "glass_clear",
+"trim": "metal_corrugated",
+"wall_base": "concrete_panel",
+"wall_field": "concrete_panel"
+},
+"style_id": "creator_tower_precast",
+"variant_id": "var_tower_precast"
+}],
+"version": 1
+},
+"title": "High Street Mixed-Use Tower",
+"version": 1
+}
+metadata/origin = "blockscape_original"
+metadata/creator_style = "creator_tower"

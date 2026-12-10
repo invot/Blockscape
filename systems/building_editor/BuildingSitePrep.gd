@@ -108,3 +108,78 @@ static func demolition_surcharge_cents(
 
 static func slope_ok(site: Dictionary) -> bool:
 	return float(site.get("slope_ratio", 0.0)) <= MAX_SLOPE_RATIO
+
+
+## The complete site bill for a proposal: grading on the live terrain, demolition
+## of anything it replaces, and an optional caller-supplied road/site delta.
+##
+## The delta seam is duck-typed so BC5.2 can wire the road adapter without this
+## lane importing it (CurbSitePlanAdapter implements it over CR-057):
+##   is_stale() -> bool                      the plan no longer matches the road
+##   get_quote() -> Dictionary               {items: [{id, label, cents}],
+##                                            total_cents: int, revision: int}
+##   apply() -> bool / revert() -> bool      executed only by the command
+##   is_ready() -> bool                      optional: the plan was prepared ok
+##   get_reason() -> String / get_code() -> StringName   optional refusal text
+## get_quote() must be side-effect free; the quote path calls it on every preview.
+## Result keys: grading_cents, demolition_cents, delta_cents, delta_items,
+## site_cents, stale, revision, plan_ready, refusal, refusal_code.
+static func site_costs(
+	terrain: Node,
+	footprint: PackedVector2Array,
+	replaced: Array[BuildingInstance],
+	site_plan: Object = null
+) -> Dictionary:
+	var site := sample_site(terrain, footprint)
+	var grading := grading_fee_cents(site, footprint)
+	var demolition := demolition_surcharge_cents(footprint, replaced)
+	var delta_items: Array[Dictionary] = []
+	var delta_cents := 0
+	var stale := false
+	var plan_revision := 0
+	var plan_ready := true
+	var refusal := ""
+	var refusal_code: StringName = &""
+	if site_plan != null and is_instance_valid(site_plan):
+		if site_plan.has_method("is_stale") and bool(site_plan.call("is_stale")):
+			stale = true
+		if site_plan.has_method("is_ready") and not bool(site_plan.call("is_ready")):
+			plan_ready = false
+		if site_plan.has_method("get_reason"):
+			refusal = str(site_plan.call("get_reason"))
+		if site_plan.has_method("get_code"):
+			refusal_code = StringName(str(site_plan.call("get_code")))
+		if site_plan.has_method("get_quote"):
+			var raw: Variant = site_plan.call("get_quote")
+			if raw is Dictionary:
+				var plan: Dictionary = raw
+				plan_revision = int(plan.get("revision", 0))
+				for row in plan.get("items", []) as Array:
+					if not (row is Dictionary):
+						continue
+					var item: Dictionary = row
+					var cents := int(item.get("cents", 0))
+					if cents == 0:
+						continue
+					delta_items.append({
+						"id": StringName(str(item.get("id", &"site_delta"))),
+						"label": str(item.get("label", "Site work")),
+						"cents": cents,
+					})
+				if not plan.has("total_cents"):
+					for item in delta_items:
+						delta_cents += int(item.get("cents", 0))
+				else:
+					delta_cents = int(plan.get("total_cents", 0))
+	return {
+		"grading_cents": grading,
+		"demolition_cents": demolition,
+		"delta_cents": delta_cents,
+		"delta_items": delta_items,
+		"site_cents": grading + demolition + delta_cents,
+		"stale": stale,
+		"revision": plan_revision,
+		"plan_ready": plan_ready,
+		"refusal": refusal,
+		"refusal_code": refusal_code,
+	}

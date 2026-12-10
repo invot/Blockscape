@@ -699,3 +699,10 @@ Rules for the integrator:
 - **Requested by:** Building Creator Wave 4 integrator for BC5.1 and BC5.3.
 - **Status:** resolved (Building Creator Wave 4).
 - **Resolution:** Use the mounted lot_policy and ParcelBoundaryEdit for boundary operations. Staging is pure. A composite may refresh the fit before quoting and must handle the apply-time live fit check. The outer command owns the history entry and rollback. Warning acknowledgements identify the targets the player saw, and strict growth accepts no manual overrides. See the Wave 4 boundary repair report and tests.
+
+### CR-058 — Creator lot commit notifications and road site-plan handoff
+- **Requested by:** BC5.1, consumed by BC6.1 and BC6.4.
+- **Status:** resolved (Building Creator Wave 5).
+- **Resolution:** `ParcelManager.begin_batch()`, `end_batch(commit)`, `is_batching()`, and `get_parcel_revision(parcel_id)` are additive. Composite commands defer parcel publication until commit and restore parcel state before discarding a failed batch. Existing calls outside a batch keep their behavior.
+- **Resolution:** `CurbSitePlanAdapter.prepare(road_service, request)` provides the pure quote and the `is_stale()`, `get_quote()`, `apply()`, and `revert()` seam over existing CR-057 methods. Undo reverses the owned plan only. `get_reason()` and `get_code()` expose specific refusals. `LiveLotQuote` publishes `site_stale`, `site_code`, `site_reason`, and `lot_revision` without changing existing keys.
+- **Verification:** `test_bc51_transactions`, `test_bc51_curb_delta`, and `test_bc52_curb`. The mixed-use stock tower is admitted by the Commercial zone through the existing shared use table.

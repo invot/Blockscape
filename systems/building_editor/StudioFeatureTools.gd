@@ -212,6 +212,7 @@ func set_tool(tool_id: StringName) -> bool:
 	_refusal = ""
 	_control_rows = _rows_for_tool(tool_id, tab)
 	_controls = _defaults_for(tool_id, tab)
+	_seed_control_defaults()
 	_roof_issues = []
 	_site_issues = []
 	_preview = {}
@@ -339,6 +340,27 @@ func _defaults_for(tool_id: StringName, tab: StringName) -> Dictionary:
 	for key in raw.keys():
 		out[StringName(str(key))] = raw[key]
 	return out
+
+
+## Some W3 descriptors name a choice with `value` + `options` and no `default`,
+## and their catalog's defaults table names only the numeric fields: the Door's
+## Trim, Frame and Glass are this shape. Seed only an option-bearing row, or
+## `has_control()` is false and `set_control()` refuses a value the HUD shows.
+## A numeric field stays owned by its defaults table: `default_params()` leaves
+## Details' width, depth and elevation_offset out on purpose, as placement
+## columns, and a seed here would let the HUD override the placement geometry.
+func _seed_control_defaults() -> void:
+	for raw in _control_rows:
+		var control: Dictionary = raw
+		var control_id := StringName(str(control.get("id", &"")))
+		if String(control_id).is_empty() or _controls.has(control_id):
+			continue
+		if _option_list(control.get("options", null)).is_empty():
+			continue
+		if control.has("default"):
+			_controls[control_id] = control["default"]
+		elif control.has("value"):
+			_controls[control_id] = control["value"]
 
 
 ## The W3 catalogs publish option lists as either a plain Array or a
