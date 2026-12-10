@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 4 · BC4.3
+Lane: B · templates
+Task: Variant, colorway and template persistence
+Working directory: D:\projects\Blockscape
+Requires: BC2.1, BC3.1–BC3.5
+Other tasks in this wave: BC4.1 Wire every exterior tool into Studio; BC4.2 Resolve feature meshes and quote construction; BC4.4 Move and reshape drawn parcel lines; BC4.5 Catalog tabs, swatches and inspector controls
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 05, 08 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/building_editor/features/templates/**; systems/building_editor/BlueprintLibrary.gd; tests/test_bc43_templates.gd
+Report paths: agent-runs/building-creator/wave-4/BC4.3.report.md and agent-runs/building-creator/wave-4/BC4.3.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Implement a template library endpoint and variant resolver over BC2.1's versioned BuildingBlueprint authoring storage. Represent stable IDs for style and colorway. Share story geometry and heights. Allow roof, exterior styles and attachments per variant. Implement Shared and Custom openings with deep copy and parked custom layout when switching to Shared. Resolve colorways by named material slots only. Save copy/rename/select data via existing Resource library paths with no stock mutation. Verify selected variant/colorway persistence through the existing blueprint value round trip. Keep Build UI mounting for BC6.1. If building serializer additions need more than the granted authoring payload, record a contract request instead of editing data files.
+Accept when shared/custom toggles preserve parked edits, colors alone preserve geometry/signature-relevant shape, missing IDs clearly resolve or refuse, duplicated variants are independent, and legacy library files remain usable. Include malformed import and reopened placed-blueprint tests.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc43_templates
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-4/BC4.3.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-4/BC4.3.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

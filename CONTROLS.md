@@ -43,6 +43,32 @@ The camera stays inside the district plus 40 m and never goes below the terrain.
 | `Space` | Pause or resume the game clock |
 | `F12` | Save a screenshot to `user://shots/` (developer builds only) |
 
+## Building Studio
+
+The district stops taking input while the Studio is open, so none of the keys above reach it
+until you close the Studio.
+
+| Input | Action |
+|---|---|
+| Left mouse drag | Draw with the active tool: a block rectangle, or a wall, half wall or fence run |
+| Left mouse drag on a block's edge or corner | Resize the block, even when it is not selected |
+| Left mouse drag in a block's middle | Move the block |
+| Select tool, left mouse drag on a run | Move the run. Drag one of its ends to reshape it. |
+| Drawing a run | The run locks to the nearest of 0°, 45° or 90° when it is close, and its end stays on the snap grid |
+| Middle mouse drag | Orbit |
+| Right mouse drag | Pan |
+| Mouse wheel | Zoom |
+| `F` | Frame the building, or the lot when it is empty |
+| `T` | Top view |
+| `O` | 3/4 view |
+| `Del` or `Backspace` | Delete the selected block or run |
+| `Ctrl+Z` | Undo. A whole slider drag undoes as one step. |
+| `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |
+| `Esc` | Cancel the drag in progress. With no drag, close the Studio (it asks first if there are unsaved changes). |
+
+The top bar repeats `F`, `T` and `O` as buttons. The selected block shows its resize handles,
+and a selected run shows its two ends.
+
 ## Notes
 
 - `R`, `,` and `.` rotate the building ghost only while the building tool is active. Other tools

@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 5 · BC5.4
+Lane: B · runtime bake
+Task: Compile buildings for district rendering
+Working directory: D:\projects\Blockscape
+Requires: BC4.2
+Other tasks in this wave: BC5.1 Atomic district apply and exact quote; BC5.2 Curb cut and driveway connection planning; BC5.3 District pool and deterministic candidate ranking; BC5.5 Original starter templates and materials
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 00, 05, 08 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/building_editor/features/runtime/**; tests/test_bc54_runtime.gd
+Report paths: agent-runs/building-creator/wave-5/BC5.4.report.md and agent-runs/building-creator/wave-5/BC5.4.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Implement a runtime-asset builder for resolved exterior assembly results. Group static surfaces by material into ArrayMesh surfaces. Batch repetitive window/rail/mullion/stack components with MultiMeshInstance3D where compatible. Key reuse by blueprint feature data, selected variant and material parameters. Avoid mutating editor data or retaining stale caches after a revision. Keep render and collision coverage equivalent to the existing supported path and retain a fallback for legacy buildings. Evaluate engine-supported LOD and safe occlusion for shells without covering windows/courtyards. Measure a grounded tower fixture with linked stories and several instances. Leave registry hookup for the integrator.
+Accept when compatible repeated components share an instance group and differ in transforms, separate finishes never share a group incorrectly, recompilation after edit invalidates output, and baked extents and visible material choices match preview. Report measured frame time/draw calls and machine/scene settings. Measure against the existing unbaked view of the same scene and record whether it reaches 60 FPS on the test machine.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc54_runtime
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-5/BC5.4.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-5/BC5.4.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

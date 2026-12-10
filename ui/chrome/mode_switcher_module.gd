@@ -5,9 +5,10 @@ extends HBoxContainer
 
 signal mode_requested(mode: int)
 
-const SEPARATION := 8
+const SEPARATION := 4
 
 var _buttons: Array[ModeButton] = []
+var _compact := false
 
 
 func _ready() -> void:
@@ -36,6 +37,32 @@ func activate(mode: int) -> void:
 		if button.mode == mode:
 			button.pressed.emit()
 			return
+
+
+## Icon-only buttons when the bottom bar is short of room (see BottomBar).
+func set_compact(value: bool) -> void:
+	_compact = value
+	for button in _buttons:
+		button.set_compact(value)
+	update_minimum_size()
+
+
+func is_compact() -> bool:
+	return _compact
+
+
+## The row's width with labels, and icon-only, whatever it shows now.
+func get_full_width() -> float:
+	return _width_for(ModeButton.WIDTH)
+
+
+func get_compact_width() -> float:
+	return _width_for(ModeButton.COMPACT_WIDTH)
+
+
+func _width_for(button_width: float) -> float:
+	var count := maxi(_buttons.size(), 1)
+	return button_width * count + SEPARATION * (count - 1)
 
 
 func get_buttons() -> Array[ModeButton]:
@@ -84,6 +111,7 @@ func _build() -> void:
 		button.setup(
 			int(spec["mode"]), String(spec["label"]), String(spec["caption"]), spec["icon"]
 		)
+		button.set_compact(_compact)
 		button.pressed.connect(_on_button_pressed.bind(button))
 		_buttons.append(button)
 

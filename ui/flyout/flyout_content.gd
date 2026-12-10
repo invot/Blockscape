@@ -364,12 +364,13 @@ const MUSIC_SKIP := &"music_skip"
 const MUSIC_STOP := &"music_stop"
 
 
-## Songs per column in a music tab; four fit the drawer without scrolling.
-const MUSIC_ROWS_PER_COLUMN := 4
+## Songs per column in a music tab: three keep the drawer one tile tall and let the
+## list run sideways instead.
+const MUSIC_ROWS_PER_COLUMN := 3
 
 
 ## Compact: the set's Shuffle/Next/Stop strip heads the first column, the songs
-## follow in dense columns of four (the playing one inked), then the CC BY credit.
+## follow in dense columns of three (the playing one inked), then the CC BY credit.
 static func _music_rows(energy: StringName, music: Dictionary) -> Array:
 	var mode := String(music.get("mode", "off"))
 	var playing_track := String(music.get("track", "")) if mode != "off" else ""

@@ -1038,7 +1038,15 @@ func test_studio_scene_opens_prices_and_closes() -> void:
 	var model := studio.get_node_or_null("ViewportHost/StudioViewport/StudioWorld/ModelRoot")
 	check_true(model != null, "the model root exists")
 	if model != null:
-		check_eq(model.get_child_count(), 1, "one shell mesh is shown")
+		var story_meshes := 0
+		var roofs := 0
+		for child in model.get_children():
+			if child.name == BuildingStudio.ROOF_NODE:
+				roofs += 1
+			else:
+				story_meshes += 1
+		check_eq(story_meshes, 1, "one shell mesh is shown")
+		check_eq(roofs, 1, "the chosen roof is drawn over the shell")
 	check_true(studio.get_blueprint() != null, "the studio holds a private blueprint")
 	if studio.get_blueprint() != null:
 		check_false(studio.get_blueprint() == blueprint, "the studio edits a duplicate, not the source")
@@ -1619,7 +1627,9 @@ func _downward_triangles(mesh: ArrayMesh) -> int:
 			var a := vertices[indices[i]]
 			var b := vertices[indices[i + 1]]
 			var c := vertices[indices[i + 2]]
-			if (b - a).cross(c - a).y < -0.001:
+			# Godot's front face, not the right-hand cross (CR-009): the old test
+			# counted visible roof faces as "down" and locked in inside-out roofs.
+			if Geom2D.face_normal_y(a, b, c) < -0.001:
 				down += 1
 	return down
 

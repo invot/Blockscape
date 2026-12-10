@@ -33,6 +33,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if EventBus.action_requested.is_connected(_on_action_requested):
 		EventBus.action_requested.disconnect(_on_action_requested)
+	_set_district_input_blocked(false)
 
 
 func _on_action_requested(action_id: StringName, target: Object) -> void:
@@ -75,6 +76,7 @@ func open_studio(blueprint: BuildingBlueprint = null) -> Control:
 		return null
 	if _studio.has_signal("place_requested"):
 		_studio.connect("place_requested", Callable(self, "_on_place_requested"))
+	_studio.visibility_changed.connect(_on_studio_visibility_changed)
 
 	var host := _studio_host()
 	_studio_layer = CanvasLayer.new()
@@ -83,7 +85,15 @@ func open_studio(blueprint: BuildingBlueprint = null) -> Control:
 	host.add_child(_studio_layer)
 	_studio_layer.add_child(_studio)
 	_studio.call("open", blueprint)
+	_on_studio_visibility_changed()
 	return _studio
+
+
+## True while the Studio covers the district and the district viewport takes no
+## input of its own.
+func is_district_input_blocked() -> bool:
+	var district := get_viewport()
+	return district is SubViewport and (district as SubViewport).gui_disable_input
 
 
 func make_place_tool(blueprint: BuildingBlueprint = null) -> PlaceBuildingTool:
@@ -124,6 +134,30 @@ func relocate(instance: BuildingInstance) -> bool:
 
 func _on_place_requested(blueprint: BuildingBlueprint) -> void:
 	activate_place_tool(blueprint)
+
+
+## Keys reach the world SubViewport before the Studio sees them: its container
+## forwards them during the root viewport's _input pass. While the Studio is open
+## the district viewport therefore takes no input at all, or a district shortcut
+## would act behind it (Delete demolishing the selected building, Space resuming
+## the clock the Studio paused, 1-4 switching the hidden HUD's mode).
+func _on_studio_visibility_changed() -> void:
+	var shown := _studio != null and is_instance_valid(_studio) and _studio.visible
+	_set_district_input_blocked(shown)
+
+
+func _set_district_input_blocked(blocked: bool) -> void:
+	if not is_inside_tree():
+		return
+	var district := get_viewport()
+	# Only the world SubViewport: a Studio mounted in the same viewport (a headless
+	# fixture without Main) must keep its own input.
+	if not (district is SubViewport):
+		return
+	if _studio != null and is_instance_valid(_studio) and _studio.is_inside_tree() \
+			and _studio.get_viewport() == district:
+		return
+	(district as SubViewport).gui_disable_input = blocked
 
 
 func _resolve_display() -> Node3D:

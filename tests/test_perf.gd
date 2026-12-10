@@ -237,15 +237,17 @@ func test_settings_apply_reaches_the_engine() -> void:
 		"the design canvas caps the factor"
 	)
 	check_almost(
-		GameSettings.applied_factor_for(150), GameSettings.max_ui_factor(), 0.001, "150 % gets the canvas cap"
+		GameSettings.applied_factor_for(150), minf(1.5, GameSettings.max_ui_factor()), 0.001,
+		"150 % applies as chosen within the canvas cap"
 	)
+	check_true(GameSettings.max_ui_factor() >= 1.5, "the compact bar lets 150 % apply on the design canvas")
 	check_almost(GameSettings.applied_factor_for(80), 0.8, 0.001, "80 % is never clamped")
 	check_true(
 		GameSettings.applied_factor_for(150) > GameSettings.applied_factor_for(125),
 		"150 % is a bigger factor than 125 %"
 	)
 	check_true(
-		GameSettings.factor_for(150, 2560.0) > GameSettings.applied_factor_for(150),
+		GameSettings.factor_for(150, 1024.0) < GameSettings.applied_factor_for(150),
 		"the legacy window budget is not what the engine applies"
 	)
 	check_true(settings.is_tracking_window(), "a resize re-applies the stored scale")
@@ -618,12 +620,16 @@ func test_hud_layout_survives_eighty_and_one_fifty_percent() -> void:
 	bar.update_minimum_size()
 	# The constant's rationale is a measurement. Print it so the gate log carries the
 	# number the report quotes, and a wider bar fails a check instead of drifting.
-	var bar_min := bar.get_combined_minimum_size().x
+	# MIN_LOGICAL_WIDTH holds the COMPACT row (icon-only mode buttons): the bar
+	# switches to it itself when the labelled row does not fit.
+	var bar_min := bar.get_compact_minimum_width()
+	var bar_full := bar.get_full_minimum_width()
 	print(
-		"PERF  live bottom bar minimum %.0f px with the legend chip  MIN_LOGICAL_WIDTH %.0f" % [
-			bar_min, GameSettings.MIN_LOGICAL_WIDTH
+		"PERF  live bottom bar minimum %.0f px compact, %.0f px full, with the legend chip  MIN_LOGICAL_WIDTH %.0f" % [
+			bar_min, bar_full, GameSettings.MIN_LOGICAL_WIDTH
 		]
 	)
+	check_lt(bar_min, bar_full, "the compact row is narrower than the labelled one")
 	check_true(
 		bar_min <= GameSettings.MIN_LOGICAL_WIDTH + 1.0,
 		"MIN_LOGICAL_WIDTH holds the live bar (%.0f <= %.0f)" % [
@@ -663,6 +669,15 @@ func test_hud_layout_survives_eighty_and_one_fifty_percent() -> void:
 				]
 			)
 			_audit_layout(hud, bar, logical, label, tool_bar)
+			check_eq(
+				bar.is_compact(), bar_full > logical.x + 0.5,
+				"%s: the bar is compact exactly when the labelled row does not fit" % label
+			)
+		check_almost(
+			GameSettings.applied_factor_for(GameSettings.UI_SCALE_MAX),
+			float(GameSettings.UI_SCALE_MAX) / 100.0, 0.001,
+			"the largest offered scale applies as chosen, not capped"
+		)
 
 	OverlayService.set_overlay(AUDIT_OVERLAY, false)
 	OverlayService.unregister_provider(AUDIT_OVERLAY)

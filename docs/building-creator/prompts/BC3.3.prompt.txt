@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 3 · BC3.3
+Lane: B · exterior details
+Task: Porches, balconies and connections
+Working directory: D:\projects\Blockscape
+Requires: BC2.1
+Other tasks in this wave: BC3.1 Roof pieces, handles and trim; BC3.2 Doors, windows and finish tools; BC3.4 Garages, access and parking tools; BC3.5 Curves, split levels and linked towers
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 05, 08 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/building_editor/features/details/**; tests/test_bc33_details.gd
+Report paths: agent-runs/building-creator/wave-3/BC3.3.report.md and agent-runs/building-creator/wave-3/BC3.3.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Build Exterior Details catalog descriptors and parametric meshes for porch/deck, balcony/loggia, rails, columns, stairs/ramps, awnings and bridges. Use explicit slab, wall, story, or terrain anchors. Compute stair/ramp suggestions for exterior height differences and show problems such as impossible span, bad clearance or attachment fallback. Add representative exterior kit presets and named material slots. Store data as typed descriptors/project-compatible resource values consumed by the assembly. A connecting bridge is an exterior structure; produce walk-surface anchors for existing navigation when available. Do not write navigation or Studio paths.
+Accept when moving an anchor updates a supported porch or column, split elevations yield understandable stair/ramp options, rail lengths reflow after a resize, and usable or invalid balcony/skybridge spans are distinguishable. Verify cost quantities and deterministic anchoring.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc33_details
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-3/BC3.3.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-3/BC3.3.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

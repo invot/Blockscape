@@ -27,6 +27,12 @@ ICONS=(
   search settings shield-check shopping-cart sparkles square-rounded square swimming target-arrow
   trash tree trees trending-down trending-up users vector-bezier-2 volume walk wave-sine x
   zoom-in zoom-out
+  # Building Creator: structure tools, history and view controls.
+  wall layout-bottombar fence pointer arrow-back-up arrow-forward-up focus-centered layout-grid cube
+  # Building Creator: Wave 3 opening, detail, site and massing descriptors.
+  accessible arrows-right arrows-vertical door door-enter door-exit layout-align-middle
+  layout-navbar layout-sidebar-right minus server-2 sign-right stack-2 stairs traffic-cone
+  truck-delivery unlink window
 )
 
 tmp="$(mktemp -d)"

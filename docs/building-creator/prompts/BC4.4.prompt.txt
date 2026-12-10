@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 4 · BC4.4
+Lane: Z · boundaries
+Task: Move and reshape drawn parcel lines
+Working directory: D:\projects\Blockscape
+Requires: BC1.5, BC2.1
+Other tasks in this wave: BC4.1 Wire every exterior tool into Studio; BC4.2 Resolve feature meshes and quote construction; BC4.3 Variant, colorway and template persistence; BC4.5 Catalog tabs, swatches and inspector controls
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 04, 08, 11 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/zoning/BuildingLotPolicy.gd; systems/zoning/ParcelBoundaryEdit.gd; systems/zoning/ParcelManager.gd; systems/zoning/ParcelTool.gd; data/ZoneParcel.gd; tests/test_bc44_boundaries.gd
+Report paths: agent-runs/building-creator/wave-4/BC4.4.report.md and agent-runs/building-creator/wave-4/BC4.4.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Add post-draw polygon selection, move, vertex/edge reshape, preview and undo through the existing ParcelTool path. Maintain ID, zoning, neighboring geometry, and index updates across changes. Add BuildingLotPolicy access via an approved existing facade seam and provide validated prepare/apply/revert boundary operations for a future composite lot command. Never nest CommandStack commits. Keep a building's transform unless it is independently moved. Add persisted parcel association/protection data used by BC5.3 and the future lot transaction, with a versioned default for old saves. Treat neighboring overlaps or road intersections as blocking. Return overridable advisories from policy for geometry with warning-only placement concerns.
+Accept when moving and reshaping a drawn, occupied parcel is staged, one undo restores polygon and index, cancel leaves the polygon intact, a stale plan fails cleanly, and lock/provenance load correctly on old and new saves. Check the ordinary Lots entry in-window.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc44_boundaries
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-4/BC4.4.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-4/BC4.4.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

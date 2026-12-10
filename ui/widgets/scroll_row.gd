@@ -1,8 +1,14 @@
 class_name ScrollRow
 extends ScrollContainer
 ## Horizontal row with item snap, no scrollbar chrome. Wheel steps one item.
+## scroll_state_changed tells a host when there is more to either side, so it can
+## show back / forward chevrons: with the scrollbar hidden, a clipped tile was the
+## only hint that the row scrolls.
+
+signal scroll_state_changed(can_back: bool, can_forward: bool)
 
 var _row: HBoxContainer = null
+var _last_state := Vector2i(-1, -1)
 var _snap_index := 0
 
 
@@ -15,6 +21,29 @@ func _ready() -> void:
 	var bar := get_h_scroll_bar()
 	if bar != null:
 		bar.visible = false
+		bar.value_changed.connect(_on_scroll_changed.unbind(1))
+		bar.changed.connect(_on_scroll_changed)
+	resized.connect(_on_scroll_changed)
+
+
+## True when content is hidden to the left or right of the visible window.
+func can_scroll_back() -> bool:
+	return scroll_horizontal > 0
+
+
+func can_scroll_forward() -> bool:
+	var bar := get_h_scroll_bar()
+	if bar == null or _row == null:
+		return false
+	return bar.value + bar.page < bar.max_value - 1.0
+
+
+func _on_scroll_changed() -> void:
+	var state := Vector2i(int(can_scroll_back()), int(can_scroll_forward()))
+	if state == _last_state:
+		return
+	_last_state = state
+	scroll_state_changed.emit(state.x == 1, state.y == 1)
 
 
 func setup(items: Array[Control]) -> void:
@@ -32,6 +61,13 @@ func step(direction: int) -> void:
 	if _row == null or _row.get_child_count() == 0:
 		return
 	_snap_index = clampi(_snap_index + direction, 0, _row.get_child_count() - 1)
+	# Past the last full view a forward step only moves the index; keep it where
+	# the scroll actually is, so the next back step is not swallowed.
+	var bar := get_h_scroll_bar()
+	if bar != null and direction > 0 and bar.max_value > bar.page and bar.page > 0.0:
+		var limit := bar.max_value - bar.page
+		while _snap_index > 0 and _offset_for(_snap_index - 1) >= limit:
+			_snap_index -= 1
 	_apply_snap.call_deferred()
 
 

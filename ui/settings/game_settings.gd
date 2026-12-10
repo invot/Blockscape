@@ -36,12 +36,13 @@ const AA_LABELS: Array[String] = ["Off", "2×", "4×", "8×"]
 const DRAW_DISTANCE_OPTIONS: Array[int] = [600, 800, 1200, 2000]
 const DRAW_DISTANCE_LABELS: Array[String] = ["600 m", "800 m", "1 200 m", "2 000 m"]
 
-## The docked bottom bar's combined minimum width, measured on the live HUD with the
-## map legend chip visible: 1206 px on engine 4.8-beta3 (FU5; the audit measures
-## 1213). The chip costs ~110 px; a bare-HUD audit hides that and measured 1096, which
-## is how the old 1120 constant held while every 150 % layout clipped. 1240 leaves
-## ~30 px for font-metric drift, and the scale clamp keeps the HUD at least this wide.
-const MIN_LOGICAL_WIDTH := 1240.0
+## The docked bottom bar's COMPACT minimum width (icon-only mode buttons), measured
+## on the live HUD with the map legend chip visible. The full bar is 1206 px with the
+## chip (FU5); the compact row saves 4 x (110 - 52) = 232 px, so ~974 px. 1040 leaves
+## ~65 px for font-metric drift and still lets 150 % apply on the 1600 px design
+## canvas (1600 / 1040 = 1.54), which the old 1240 capped at 129 %. The bar switches
+## to the compact row itself (BottomBar.fit_to_width) when the full one does not fit.
+const MIN_LOGICAL_WIDTH := 1040.0
 ## Never shrink below this factor, whatever a caller asks for.
 const MIN_UI_FACTOR := 0.1
 
@@ -289,8 +290,8 @@ func is_tracking_window() -> bool:
 
 
 ## "150 % scale" or "150 % chosen · 129 % fits the HUD". The cap is the design
-## canvas, not the window: 150 % leaves 1066 logical px of a 1600 px canvas for a
-## bar that needs 1206 (FU5 F1), so it cannot apply on any window.
+## canvas, not the window. With the bar's compact row every offered scale fits a
+## 1600 px canvas; the second form is for a smaller design canvas.
 static func scale_summary(chosen: int, effective: int) -> String:
 	if chosen == effective:
 		return "%d %% scale" % chosen
@@ -419,9 +420,8 @@ static func design_size() -> Vector2:
 	return Vector2(width, height)
 
 
-## The largest factor the design canvas can hold. 1600 / 1240 is 1.29, so the 150 %
-## option lands on 129 % on every window: that is the only layout that keeps the
-## 1206 px bar whole.
+## The largest factor the design canvas can hold: 1600 / 1040 is 1.54, so every
+## offered scale up to 150 % applies as chosen, with the bar's compact row at 150 %.
 static func max_ui_factor() -> float:
 	return clampf(design_size().x / MIN_LOGICAL_WIDTH, MIN_UI_FACTOR, 2.0)
 
@@ -442,8 +442,8 @@ static func factor_for(percent: int, window_width: float) -> float:
 
 ## The factor the HUD is actually laid out at: the requested percent, capped by the
 ## design canvas. The cap fixes the 150 % clipping (FU5 F1): the layout width is
-## 1600 / factor, so no window width can make 150 % fit while the bar needs 1206 px,
-## and no window width can make the scale apply smaller than the player asked either.
+## 1600 / factor, which must hold the bar's compact row (MIN_LOGICAL_WIDTH), and no
+## window width can make the scale apply smaller than the player asked either.
 ## One rule, shared by the engine and the audit.
 static func applied_factor_for(percent: int) -> float:
 	var requested := float(clampi(percent, UI_SCALE_MIN, UI_SCALE_MAX)) / 100.0

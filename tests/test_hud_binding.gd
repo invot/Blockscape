@@ -1005,21 +1005,23 @@ func test_vitals_meters_animate_over_220_ms() -> void:
 	if root == null:
 		return
 	var vitals := VitalsModule.new()
+	# This test drives set_vitals() itself; the live service feed stays out of it.
+	vitals.auto_feed = false
 	root.add_child(vitals)
 	var meters := vitals.get_meters()
 	check_eq(meters.size(), 5, "five meters")
-	check_almost(meters[0].value, 0.82, 0.0001, "the stub starts at its known value")
+	check_almost(meters[0].value, 0.0, 0.0001, "a meter starts empty, never a made-up value")
 	check_false(vitals.is_animating(), "nothing animates before set_vitals")
 
-	vitals.set_vitals([0.0, 1.0, 1.0, 1.0, 1.0])
-	check_almost(meters[0].value, 0.82, 0.0001, "set_vitals never snaps on the call")
+	vitals.set_vitals([1.0, 1.0, 1.0, 1.0, 1.0])
+	check_almost(meters[0].value, 0.0, 0.0001, "set_vitals never snaps on the call")
 	check_true(vitals.is_animating(), "set_vitals starts the 220 ms animation")
 	vitals.advance_meters(0.11)
-	check_lt(meters[0].value, 0.82, "half-way is below the start")
-	check_true(meters[0].value > 0.0, "half-way is above the target")
-	check_almost(vitals.get_targets()[0], 0.0, 0.0001, "the target is remembered")
+	check_true(meters[0].value > 0.0, "half-way is above the start")
+	check_lt(meters[0].value, 1.0, "half-way is below the target")
+	check_almost(vitals.get_targets()[0], 1.0, 0.0001, "the target is remembered")
 	vitals.advance_meters(0.2)
-	check_almost(meters[0].value, 0.0, 0.0001, "220 ms lands exactly on the target")
+	check_almost(meters[0].value, 1.0, 0.0001, "220 ms lands exactly on the target")
 	check_false(vitals.is_animating(), "the animation ends")
 
 	vitals.advance(0.34)

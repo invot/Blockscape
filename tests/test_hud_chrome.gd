@@ -105,7 +105,7 @@ func test_layout_at_the_two_acceptance_sizes() -> void:
 		var bar := hud.get_bottom_bar()
 		check_eq(bar.position, Vector2(0.0, viewport.y - bar.size.y), "bar docked to the bottom at %s" % viewport)
 		check_almost(bar.size.x, viewport.x, 0.01, "bar spans the full width at %s" % viewport)
-		check_almost(bar.size.y, 100.0, 0.01, "bar is 100 px tall at %s" % viewport)
+		check_almost(bar.size.y, float(BottomBar.HEIGHT), 0.01, "bar is %d px tall at %s" % [BottomBar.HEIGHT, viewport])
 		check_eq(bar.get_corner_radii(), Vector4i.ZERO, "bar corners are square against the edges")
 
 		var flyout := hud.get_flyout()
@@ -113,7 +113,7 @@ func test_layout_at_the_two_acceptance_sizes() -> void:
 		check_almost(flyout.size.x, viewport.x, 0.01, "drawer spans the full width")
 		check_almost(target.x, 0.0, 0.01, "drawer touches the left edge")
 		check_almost(target.y + flyout.size.y, bar.position.y, 0.01, "drawer sits directly on the bar")
-		check_almost(flyout.size.y, float(FlyoutDrawer.HEIGHT), 0.01, "drawer is 250 px tall")
+		check_almost(flyout.size.y, float(FlyoutDrawer.HEIGHT), 0.01, "drawer is %d px tall" % FlyoutDrawer.HEIGHT)
 		check_eq(flyout.get_corner_radii(), Vector4i.ZERO, "drawer corners are square")
 
 		var chip := hud.get_chip()

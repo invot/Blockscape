@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 4 · BC4.2
+Lane: B · assembly
+Task: Resolve feature meshes and quote construction
+Working directory: D:\projects\Blockscape
+Requires: BC2.1, BC3.1–BC3.5
+Other tasks in this wave: BC4.1 Wire every exterior tool into Studio; BC4.3 Variant, colorway and template persistence; BC4.4 Move and reshape drawn parcel lines; BC4.5 Catalog tabs, swatches and inspector controls
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 05, 08 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/building_editor/ExteriorAssembly.gd; systems/building_editor/BuildingShellBuilder.gd; systems/building_editor/WallMeshBuilder.gd; systems/building_editor/RoofGenerator.gd; systems/building_editor/BuildingMaterials.gd; systems/building_editor/MeshSurfaceSet.gd; data/BuildingCosts.gd; tests/test_bc42_assembly.gd
+Report paths: agent-runs/building-creator/wave-4/BC4.2.report.md and agent-runs/building-creator/wave-4/BC4.2.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Extend the released ExteriorAssembly interface and existing builders for the W3 feature modules. Resolve all connected/disconnected shell components, separate courtyards, curved openings, wall/cap/trim materials, story stack offsets, roofs plus overhangs, and exterior/site mesh groups. Build deterministic, valid ArrayMeshes and clear diagnostics. Match the preview and saved resolved blueprint, using the same cost function and only rounding as required by the existing cent policy. Keep old blueprint shape/cost behaviors and preserve the stable assembly signature so BC4.1 can wire independently. Expose versioned uninstanced groups for BC5.4, with a simple existing mesh fallback.
+Accept when a fixture combines a courtyard and two roof pieces, a controlled wall opening, linked floors, attachments and a site apron. Validate extents, no unnecessary mesh overlap, matching material slot resolution, repeatable costs/signatures and older fixture compatibility.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc42_assembly
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-4/BC4.2.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-4/BC4.2.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

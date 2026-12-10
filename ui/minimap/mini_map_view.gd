@@ -1,6 +1,6 @@
 class_name MiniMapView
 extends Control
-## The 76 x 76 plan view (P1.5 item 3, skill 07 §7; P2.3 upgrades it). Drawn, not
+## The 52 x 52 plan view (P1.5 item 3, skill 07 §7; P2.3 upgrades it). Drawn, not
 ## rendered: a Control._draw refreshes at 12 Hz from parcels, road centrelines, 5 m
 ## terrain contours and the camera frustum on the Y = 0 plane.
 ##
@@ -77,7 +77,7 @@ func _process(delta: float) -> void:
 	advance(delta)
 
 
-## A release outside the 76 px control never reaches _gui_input, which would leave
+## A release outside the minimap control never reaches _gui_input, which would leave
 ## the drag latched and pan on the next bare motion. Catch it globally.
 func _input(event: InputEvent) -> void:
 	if not _dragging or not (event is InputEventMouseButton):
@@ -153,7 +153,7 @@ func build_render_model(control_size: Vector2) -> MiniMapRenderModel:
 
 
 ## The layer list of the next frame. A control that has not been laid out yet has no
-## size; the minimum size is the 76 x 76 the view will draw at, so the answer is real
+## size; the minimum size is the MINIMAP_SIZE square the view will draw at, so the answer is real
 ## before the first frame too.
 func get_drawn_layers() -> Array[StringName]:
 	var extent := size

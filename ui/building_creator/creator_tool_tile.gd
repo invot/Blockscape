@@ -1,0 +1,212 @@
+class_name CreatorToolTile
+extends Control
+## One catalog tile: icon, label, selected and available states.
+##
+## Same 92 x 82 pearl tile as the district flyout, with two differences the creator
+## needs: an unavailable tile still explains itself through its tooltip, and the tile
+## is keyboard focusable with a visible focus ring.
+##
+## The SVG glyphs are black, so they are tinted through icon_tint.gdshader; modulate
+## cannot lighten them.
+
+signal pressed(id: StringName)
+
+const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
+
+var id: StringName = &""
+var available := true
+var selected := false
+
+var _label_text := ""
+var _hint := ""
+var _icon: Texture2D = null
+var _icon_rect: TextureRect = null
+var _icon_material: ShaderMaterial = null
+var _label: Label = null
+var _box: StyleBoxFlat = null
+var _focus_box: StyleBoxFlat = null
+var _hovered := false
+
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(Tokens.TOOL_TILE_W, Tokens.TOOL_TILE_H)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_build()
+	_layout()
+	_apply()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_layout()
+
+
+## `entry` is a CreatorCatalog.normalize() row.
+func setup(entry: Dictionary) -> void:
+	id = StringName(str(entry.get("id", &"")))
+	_label_text = str(entry.get("label", CreatorCatalog.humanize(id)))
+	_hint = str(entry.get("hint", ""))
+	available = bool(entry.get("available", true))
+	var icon_name := StringName(str(entry.get("icon", "")))
+	if icon_name == &"":
+		icon_name = &"ti-square-rounded"
+	_icon = Icons.get_icon(icon_name)
+	mouse_filter = Control.MOUSE_FILTER_STOP if available else Control.MOUSE_FILTER_PASS
+	focus_mode = Control.FOCUS_ALL if available else Control.FOCUS_NONE
+	tooltip_text = _tooltip()
+	_build()
+	_apply()
+	_layout()
+
+
+func set_selected(value: bool) -> void:
+	if selected == value:
+		return
+	selected = value
+	_apply()
+	queue_redraw()
+
+
+## True when a click or Enter would send the tool intent.
+func is_available() -> bool:
+	return available
+
+
+## The fill painted right now, so a test can assert the pressed rendering.
+func get_background_color() -> Color:
+	if selected:
+		return Tokens.INK_900
+	if not available:
+		return Tokens.PEARL_100
+	if _hovered:
+		return Tokens.PEARL_0
+	return Tokens.PEARL_50
+
+
+func activate() -> void:
+	if available:
+		pressed.emit(id)
+
+
+func _build() -> void:
+	if _label != null:
+		return
+	_icon_rect = TextureRect.new()
+	_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The 48 px SVG import must not force a 48 px icon inside a 22 px slot.
+	_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_icon_material = ShaderMaterial.new()
+	_icon_material.shader = ICON_TINT
+	_icon_rect.material = _icon_material
+	add_child(_icon_rect)
+
+	_label = Label.new()
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label.max_lines_visible = 2
+	_label.custom_minimum_size = Vector2(60.0, 18.0)
+	_label.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+	add_child(_label)
+
+	mouse_entered.connect(_on_hover.bind(true))
+	mouse_exited.connect(_on_hover.bind(false))
+	focus_entered.connect(queue_redraw)
+	focus_exited.connect(queue_redraw)
+
+	_box = StyleBoxFlat.new()
+	_box.set_corner_radius_all(Tokens.TOOL_TILE_RADIUS)
+	_box.set_border_width_all(1)
+	_focus_box = StyleBoxFlat.new()
+	_focus_box.set_corner_radius_all(Tokens.TOOL_TILE_RADIUS)
+	_focus_box.set_border_width_all(2)
+	_focus_box.border_color = Tokens.BLUE_500
+	_focus_box.bg_color = Color(1, 1, 1, 0)
+
+
+func _draw() -> void:
+	if _box == null:
+		return
+	_box.bg_color = get_background_color()
+	_box.border_color = Tokens.LINE
+	draw_style_box(_box, Rect2(Vector2.ZERO, size))
+	if has_focus():
+		draw_style_box(_focus_box, Rect2(Vector2.ZERO, size))
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not available:
+		return
+	# A plain Control does not fire on Enter the way a BaseButton does, so the
+	# focus ring on this tile would be decorative without this branch.
+	if event.is_action_pressed(&"ui_accept"):
+		activate()
+		accept_event()
+		return
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_LEFT and mouse.pressed:
+			activate()
+			accept_event()
+
+
+func _apply() -> void:
+	_apply_label()
+	_apply_icon()
+
+
+func _apply_label() -> void:
+	if _label == null:
+		return
+	_label.text = _label_text
+	var color := Tokens.TEXT_900
+	if not available:
+		color = Tokens.TEXT_400
+	elif selected:
+		color = Tokens.PEARL_0
+	_label.add_theme_color_override("font_color", color)
+
+
+func _apply_icon() -> void:
+	if _icon_rect == null:
+		return
+	_icon_rect.texture = _icon
+	if _icon_material == null:
+		return
+	var tint := Tokens.INK_700
+	if not available:
+		tint = Tokens.TEXT_400
+	elif selected:
+		tint = Tokens.PEARL_0
+	_icon_material.set_shader_parameter("tint", tint)
+
+
+func _layout() -> void:
+	if _icon_rect == null or _label == null:
+		return
+	var icon_size := float(Tokens.TOOL_TILE_ICON)
+	_icon_rect.position = Vector2((size.x - icon_size) * 0.5, 12.0)
+	_icon_rect.size = Vector2(icon_size, icon_size)
+	var label_top := 12.0 + icon_size + float(Tokens.TOOL_TILE_GAP)
+	# A wrapping Label measures its height at its current width; use the tile's
+	# declared minimum before the container has assigned a size, or the first pass
+	# reports one line per character.
+	var tile_width := maxf(size.x, custom_minimum_size.x)
+	var tile_height := maxf(size.y, custom_minimum_size.y)
+	_label.position = Vector2(6.0, label_top)
+	_label.size = Vector2(maxf(tile_width - 12.0, 8.0), maxf(tile_height - label_top - 6.0, 8.0))
+
+
+func _tooltip() -> String:
+	if not available:
+		if _hint.is_empty():
+			return "%s — not available yet" % _label_text
+		return "%s — not available yet. %s" % [_label_text, _hint]
+	return _hint if not _hint.is_empty() else _label_text
+
+
+func _on_hover(value: bool) -> void:
+	_hovered = value
+	queue_redraw()

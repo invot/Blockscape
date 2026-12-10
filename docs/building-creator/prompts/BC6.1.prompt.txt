@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 6 · BC6.1
+Lane: B · creator workflows
+Task: Connect district editing and templates to Studio
+Working directory: D:\projects\Blockscape
+Requires: BC4.1–BC4.5, BC5.1–BC5.5
+Other tasks in this wave: BC6.2 Stage eligible automatic building placements; BC6.3 Lot editing, templates and district pool controls; BC6.4 Protect old saves and transaction invariants
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 04, 05, 07, 08, 11 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/building_editor/BuildingRoot.gd; systems/building_editor/BuildingStudio.gd; systems/building_editor/BuildingStudio.tscn; systems/building_editor/PlaceBuildingTool.gd; systems/building_editor/BlueprintLibrary.gd; systems/building_editor/StudioLotContext.gd; tests/test_bc61_workflows.gd
+Report paths: agent-runs/building-creator/wave-6/BC6.1.report.md and agent-runs/building-creator/wave-6/BC6.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Route the Building Studio tile, parcel selection, and inspect existing building into the correct session. In live mode present draft geometry in the real district view with the camera adapted to view the site and neighbors. Handle empty and occupied lots. Ghost original geometry, keep the district stable until Apply, preview movement and lot-line edits, show running totals and structured issues, and confirm current advisory overrides. Route city placement/relocation through the W5 quote and commit, including the W5 road plan where applicable. Restore prior HUD, tool, clock, camera and source-building visuals on cancel/close. In Studio, wire Templates, library browse/duplicate/save/reopen, variants with both opening modes, swatches and Save & Place. Scan the new creator asset folder and retain the existing stock catalog.
+Accept when normal entry points run release scenarios 1 and 3 in DESIGN.md end to end, including unchanged gold/undo stack while drafting, quote equals debit, one global undo restores building and parcel components, explicit stale-quote review, cancel restoration, and exact variant choice when handing off to placement.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc61_workflows
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-6/BC6.1.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-6/BC6.1.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

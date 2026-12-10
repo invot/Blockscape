@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 1 · BC1.2
+Lane: B · draft history
+Task: Draft state and undo/redo
+Working directory: D:\projects\Blockscape
+Requires: Accepted baseline and Wave 1 preflight
+Other tasks in this wave: BC1.1 Exterior footprint compiler; BC1.3 Camera and gesture routing; BC1.4 Building Creator HUD shell; BC1.5 Shared warning and fit evaluation
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 05, 08 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/building_editor/ExteriorDraft.gd; systems/building_editor/ExteriorDraftHistory.gd; tests/test_bc12_draft.gd
+Report paths: agent-runs/building-creator/wave-1/BC1.2.report.md and agent-runs/building-creator/wave-1/BC1.2.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Create one session-local exterior draft and history model with stable story/object IDs and deep ownership of editable data. Define a typed snapshot/restore boundary over value data. Include an initial story, per-story blocks and standalone components, and reserved feature buckets in DESIGN.md. Add transactional intent application, undo/redo, dirty baseline, branch truncation after undo, and cancel of a pending gesture. Support add, select, duplicate above/below and remove while retaining at least one story and at most 20. Snapshots protect Resource/value references and preserve IDs on undo/redo. Leave existing blueprint serialization and the city command stack to later tasks. Independent of BC1.1: test object values without compiling footprints.
+Accept when one drag records once, canceled/invalid work records zero, undo then edit clears redo, title save can reset dirty without losing undo, story IDs survive reordering, and the 20/21-story boundary is tested.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc12_draft
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-1/BC1.2.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-1/BC1.2.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

@@ -107,6 +107,10 @@ var _settings: GameSettings = null
 var _audio: AudioHooks = null
 ## The Settings > Game request whose save_completed answer still needs a toast.
 var _pending_game_action := &""
+## The Building Creator's own CanvasLayer (BC1.4). It must live outside this HUD's
+## CanvasLayer: the Studio hides the district HUD, and the creator must stay usable.
+var _building_creator_host: BuildingCreatorHudHost = null
+var _owns_building_creator_host := false
 
 
 func _enter_tree() -> void:
@@ -146,6 +150,7 @@ func _ready() -> void:
 	_build_audio()
 	_build_scenario_hud()
 	_build_economy_card()
+	_build_building_creator_host()
 	apply_layer_order()
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(GameState.get_mode_name())
@@ -163,6 +168,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Ctrl+Z / Ctrl+Shift+Z. The buttons share this path; a focused text field
 	# keeps the events for its own undo so typing never rewinds the district.
 	if _modal != null and _modal.is_open():
+		return
+	# The creator owns the district history while a session is bound: its undo is
+	# local to the draft, and the district must not unwind behind an open Studio.
+	# This guard sits after the modal check so an open district sheet still closes.
+	if owns_history_shortcuts():
 		return
 	# exact_match=true: Godot's loose action match lets Ctrl+Shift+Z satisfy "undo"
 	# as well, which would make redo undo instead. The stroke guard is skill 11 §8:
@@ -252,6 +262,70 @@ func get_scenario_hud() -> Control:
 	return _scenario_hud
 
 
+## The Building Creator host (BC1.4), or null when it could not mount.
+func get_building_creator_host() -> BuildingCreatorHudHost:
+	return _building_creator_host
+
+
+## Open the creator for a session. False when the host is missing or the session
+## does not expose the snapshot/intent surface (DESIGN.md "Studio input and HUD").
+func open_building_creator(session: Object) -> bool:
+	var host := _active_creator_host()
+	if host == null:
+		return false
+	return host.bind_session(session)
+
+
+## True while a creator session is bound, i.e. while the creator owns the undo and
+## cancel shortcuts. The district's own history waits until the session closes.
+func owns_history_shortcuts() -> bool:
+	var host := _active_creator_host()
+	return host != null and host.is_bound()
+
+
+func _active_creator_host() -> BuildingCreatorHudHost:
+	if _building_creator_host != null and is_instance_valid(_building_creator_host):
+		return _building_creator_host
+	return BuildingCreatorHudHost.find_registered()
+
+
+## Mount the host once, outside this HUD's CanvasLayer. The district HUD can be
+## hidden and the creator layer is still on screen.
+func _build_building_creator_host() -> void:
+	var existing := BuildingCreatorHudHost.find_registered()
+	if existing != null:
+		_building_creator_host = existing
+		return
+	_building_creator_host = BuildingCreatorHudHost.ensure(_building_creator_anchor())
+	_owns_building_creator_host = _building_creator_host != null
+
+
+## Prefer the scene root (Main) and never this Control's own CanvasLayer.
+func _building_creator_anchor() -> Node:
+	var tree := get_tree()
+	if tree != null and tree.current_scene != null:
+		return tree.current_scene
+	var parent := get_parent()
+	if parent is CanvasLayer:
+		var outer := parent.get_parent()
+		if outer != null:
+			return outer
+	if parent != null:
+		return parent
+	return self
+
+
+func _exit_tree() -> void:
+	if not _owns_building_creator_host:
+		return
+	if _building_creator_host != null and is_instance_valid(_building_creator_host):
+		# The host is outside this Control's CanvasLayer, so it does not go away
+		# with this node. Defer: this callback can run inside a parent that is busy
+		# removing children, where remove_child() is not allowed.
+		_building_creator_host.queue_free()
+	_building_creator_host = null
+
+
 func get_mode_switcher() -> ModeSwitcherModule:
 	return _bottom_bar.get_mode_switcher()
 
@@ -284,6 +358,9 @@ func layout_for_size(viewport: Vector2) -> void:
 
 	# Docked chrome (user decision): flush with the screen edges, corners square
 	# against an edge and rounded only where the panel faces the world.
+	# The bar picks its full or compact row before it is sized, so a narrow layout
+	# (150 % UI scale) gets icon-only mode buttons instead of a clipped row.
+	_bottom_bar.fit_to_width(viewport.x)
 	_bottom_bar.size = Vector2(viewport.x, BAR_HEIGHT)
 	_bottom_bar.position = Vector2(0.0, viewport.y - BAR_HEIGHT)
 

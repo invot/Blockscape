@@ -45,7 +45,9 @@ func _process(delta: float) -> void:
 	if GameState.play_state == GameState.PlayState.MODAL:
 		return
 	# Typing in a HUD search field must not pan the world. Damping still settles.
-	if not _text_input_has_focus():
+	# Nor may a surface that took the world viewport's input (the Building Studio):
+	# the keys polled here bypass input events, so the camera checks it itself.
+	if not _text_input_has_focus() and not _viewport_input_disabled():
 		_poll_pan(delta)
 	var blend := 1.0 - exp(-DAMPING * delta)
 	_focus = _focus.lerp(_target_focus, blend)
@@ -161,6 +163,11 @@ func _text_input_has_focus() -> bool:
 		return false
 	var focus := tree.root.gui_get_focus_owner()
 	return focus is LineEdit or focus is TextEdit
+
+
+func _viewport_input_disabled() -> bool:
+	var viewport := get_viewport()
+	return viewport != null and viewport.gui_disable_input
 
 
 func _drag_pan(relative: Vector2) -> void:

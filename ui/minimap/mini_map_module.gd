@@ -1,16 +1,23 @@
 class_name MiniMapModule
 extends HBoxContainer
-## 76 x 76 minimap, the mock's 2 x 2 view controls, and the play / speed pair wired
+## 52 x 52 minimap, the mock's 2 x 2 view controls, and the play / speed pair wired
 ## to GameClock. Camera calls are duck-typed through WorldRefs so ui/ never imports
 ## systems/.
 ##
 ## P2.3 adds the two layer toggles (parcels, roads) as a narrow strip beside the map
-## and the overlay legend chip at the end of the row. The strip stays 76 px tall, so
+## and the overlay legend chip at the end of the row. The strip stays within the minimap's height, so
 ## the bar keeps its height; the legend is hidden unless an overlay is active, so an
 ## unused HUD keeps the width it had.
+##
+## The 52 px map is too small to read, so resting the pointer on it opens a larger
+## copy above the bar (the popover). It pans and picks like the small map, follows
+## the layer toggles, and closes when the pointer leaves both.
 
 const CLUSTER_BUTTON := Tokens.VIEW_BUTTON_SIZE
 const LAYER_BUTTON := 20
+const POPOVER_SIZE := 260.0
+const POPOVER_GAP := 8.0
+const POPOVER_DELAY_MSEC := 350
 
 var _view: MiniMapView = null
 var _view_buttons: Array[IconButton] = []
@@ -18,6 +25,10 @@ var _play_button: IconButton = null
 var _speed_button: Button = null
 var _layer_buttons: Dictionary = {}  ## StringName -> IconButton
 var _legend: OverlayLegendChip = null
+var _popover: PanelContainer = null
+var _popover_view: MiniMapView = null
+## Ticks when the pointer came to rest on the small map; -1 while it is elsewhere.
+var _hover_since := -1
 
 
 func _ready() -> void:
@@ -27,6 +38,107 @@ func _ready() -> void:
 	_build()
 	EventBus.speed_changed.connect(_on_speed_changed)
 	_sync_speed()
+	visibility_changed.connect(_on_visibility_changed)
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	if _hover_since < 0 or is_map_popover_open():
+		return
+	if Time.get_ticks_msec() - _hover_since >= POPOVER_DELAY_MSEC:
+		open_map_popover()
+
+
+# --- popover -------------------------------------------------------------------
+
+func is_map_popover_open() -> bool:
+	return _popover != null and _popover.visible
+
+
+func get_popover_view() -> MiniMapView:
+	return _popover_view
+
+
+## Show the large map above the small one. Public for tests and a future hotkey.
+func open_map_popover() -> void:
+	_build_popover()
+	if not is_visible_in_tree():
+		return
+	for layer in _layer_buttons.keys():
+		_popover_view.set_layer_visible(layer, _view.is_layer_visible(layer))
+	var anchor := _view.get_global_rect()
+	var edge := POPOVER_SIZE + 2.0 * Tokens.CONTENT_GAP
+	var x := maxf(POPOVER_GAP, anchor.position.x)
+	var y := anchor.position.y - POPOVER_GAP - edge - Tokens.BAR_PADDING_V
+	_popover.global_position = Vector2(x, maxf(POPOVER_GAP, y))
+	_popover.visible = true
+	_popover_view.refresh_world()
+	_popover_view.set_process(true)
+
+
+func close_map_popover() -> void:
+	_hover_since = -1
+	if _popover == null:
+		return
+	_popover.visible = false
+	_popover_view.set_process(false)
+
+
+func _build_popover() -> void:
+	if _popover != null:
+		return
+	_popover = PanelContainer.new()
+	_popover.name = "MapPopover"
+	# Out of the bar's row layout, drawn over the world like a tooltip.
+	_popover.top_level = true
+	_popover.z_index = 10
+	_popover.mouse_filter = Control.MOUSE_FILTER_STOP
+	_popover.visible = false
+	var pad := MarginContainer.new()
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, Tokens.CONTENT_GAP)
+	_popover.add_child(pad)
+	_popover_view = MiniMapView.new()
+	_popover_view.name = "MiniMapPopoverView"
+	pad.add_child(_popover_view)
+	add_child(_popover)
+	_popover_view.custom_minimum_size = Vector2(POPOVER_SIZE, POPOVER_SIZE)
+	_popover_view.set_process(false)
+	_popover.mouse_exited.connect(_close_if_pointer_left, CONNECT_DEFERRED)
+	_popover_view.mouse_exited.connect(_close_if_pointer_left, CONNECT_DEFERRED)
+
+
+func _on_view_mouse_entered() -> void:
+	_hover_since = Time.get_ticks_msec()
+
+
+func _on_view_mouse_exited() -> void:
+	_hover_since = -1
+	_close_if_pointer_left.call_deferred()
+
+
+func _close_if_pointer_left() -> void:
+	if not is_map_popover_open():
+		return
+	var viewport := get_viewport()
+	if viewport == null:
+		return
+	var pointer := get_global_mouse_position()
+	var small := _view.get_global_rect().grow(2.0)
+	# The strip between the small map and the popover keeps it open on the way up.
+	var bridge := Rect2(
+		Vector2(small.position.x, _popover.get_global_rect().end.y),
+		Vector2(small.size.x, maxf(0.0, small.position.y - _popover.get_global_rect().end.y))
+	)
+	if small.has_point(pointer) or bridge.has_point(pointer) or _popover.get_global_rect().has_point(pointer):
+		return
+	close_map_popover()
+
+
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		close_map_popover()
 
 
 func get_view() -> MiniMapView:
@@ -69,6 +181,8 @@ func _build() -> void:
 	_view.name = "MiniMapView"
 	_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(_view)
+	_view.mouse_entered.connect(_on_view_mouse_entered)
+	_view.mouse_exited.connect(_on_view_mouse_exited)
 
 	var layers := VBoxContainer.new()
 	layers.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -91,7 +205,9 @@ func _build() -> void:
 	_add_view_button(cluster, &"ti-target-arrow", "Frame district", func() -> void: _camera_call(&"frame", null))
 
 	var controls := VBoxContainer.new()
-	controls.add_theme_constant_override("separation", 4)
+	# 3 px, not 4: the speed button's text makes it 25 px, and the pair must fit
+	# the 52 px row.
+	controls.add_theme_constant_override("separation", 3)
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(controls)
@@ -153,6 +269,8 @@ func _add_layer_button(
 func _on_layer_toggled(pressed: bool, layer: StringName) -> void:
 	if _view != null:
 		_view.set_layer_visible(layer, pressed)
+	if _popover_view != null:
+		_popover_view.set_layer_visible(layer, pressed)
 
 
 func _on_play_pressed() -> void:

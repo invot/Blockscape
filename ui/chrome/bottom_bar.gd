@@ -1,15 +1,22 @@
 class_name BottomBar
 extends GlassPanel
 ## The bottom bar, docked full-width to the bottom edge (skill 07 §3): square
-## corners, 12/18 padding, 16 gap. Height is the 76 px module plus padding.
+## corners, 8/18 padding, 16 gap. Height is the 52 px module row plus padding.
+##
+## When the full row is wider than the slot (a 150 % UI scale lays the HUD out
+## 1066 px wide), the mode buttons drop their labels and show icons with
+## tooltips. fit_to_width() decides; HUDRoot calls it before it sizes the bar.
 
-const HEIGHT := 100
+const HEIGHT := Tokens.MODE_HEIGHT + 2 * Tokens.BAR_PADDING_V
 const PADDING_H := Tokens.BAR_PADDING_H
 const PADDING_V := Tokens.BAR_PADDING_V
 
 var _mini_map: MiniMapModule = null
 var _modes: ModeSwitcherModule = null
 var _vitals: VitalsModule = null
+## The slot width from the last fit_to_width(), so a module that grows later (the
+## map legend chip appearing) can refit the row. Zero until the first fit.
+var _slot_width := 0.0
 
 
 func _ready() -> void:
@@ -30,6 +37,46 @@ func get_mode_switcher() -> ModeSwitcherModule:
 
 func get_vitals() -> VitalsModule:
 	return _vitals
+
+
+## Choose the full or the compact row for a slot `width` px wide. True when the
+## compact row is in use.
+func fit_to_width(width: float) -> bool:
+	_slot_width = width
+	if _modes == null:
+		return false
+	var compact := get_full_minimum_width() > width + 0.5
+	if compact != _modes.is_compact():
+		_modes.set_compact(compact)
+		update_minimum_size()
+	return compact
+
+
+func is_compact() -> bool:
+	return _modes != null and _modes.is_compact()
+
+
+## The bar's minimum width with labelled mode buttons, and with icon-only ones,
+## whichever is showing now.
+func get_full_minimum_width() -> float:
+	return _minimum_with_modes(_modes.get_full_width() if _modes != null else 0.0)
+
+
+func get_compact_minimum_width() -> float:
+	return _minimum_with_modes(_modes.get_compact_width() if _modes != null else 0.0)
+
+
+func _minimum_with_modes(modes_width: float) -> float:
+	var current := get_combined_minimum_size().x
+	if _modes == null:
+		return current
+	return current - _modes.get_combined_minimum_size().x + modes_width
+
+
+func _on_module_minimum_changed() -> void:
+	if _slot_width > 0.0:
+		fit_to_width(_slot_width)
+		size.x = maxf(_slot_width, get_combined_minimum_size().x)
 
 
 func _build() -> void:
@@ -58,12 +105,15 @@ func _build() -> void:
 
 	_vitals = VitalsModule.new()
 	row.add_child(_vitals)
+	# The legend chip widens the map module when an overlay turns on.
+	_mini_map.minimum_size_changed.connect(_on_module_minimum_changed, CONNECT_DEFERRED)
+	_vitals.minimum_size_changed.connect(_on_module_minimum_changed, CONNECT_DEFERRED)
 
 
 func _divider() -> ColorRect:
 	var divider := ColorRect.new()
 	divider.color = Tokens.LINE_STRONG
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	divider.custom_minimum_size = Vector2(1, 52)
+	divider.custom_minimum_size = Vector2(1, 36)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return divider

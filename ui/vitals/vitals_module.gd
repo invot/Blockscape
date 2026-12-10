@@ -7,11 +7,11 @@ extends HBoxContainer
 ## funds_changed/hour_changed, so an external state change (a load, a scenario
 ## script) still lands within 100 ms even though it emitted no signal.
 ##
-## The five meters have no core source yet (CR-008: GameState owns no vitals), so
-## set_vitals() feeds them. They animate to the new values over 220 ms — never a
-## snap — and advance() steps the animation without waiting on a rendered frame.
-
-const STUB_VALUES := [0.82, 0.76, 0.64, 0.71, 0.90]
+## The five meters have no core source (CR-008: GameState owns no vitals).
+## VitalsFeed reads them from the metrics, parcel and utility services once a
+## second, weighted by residents; set_vitals() feeds them. They start empty — an
+## empty district has no reading, never a made-up one — and animate to new values
+## over 220 ms, never a snap. advance() steps both without a rendered frame.
 const MONTHS := [
 	"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
 ]
@@ -23,6 +23,9 @@ const HOURS_PER_MONTH := 720
 const REFRESH_HZ := 10.0
 const METER_ANIMATION := 0.22
 const MAX_STEPS_PER_FRAME := 4
+## The civic fields recompute at 5 Hz at most and sentiment publishes slower; a
+## 1 Hz read is plenty and keeps the per-parcel walk off the frame budget.
+const FEED_HZ := 1.0
 
 var _vitals: Array[Dictionary] = [
 	{"label": "Happy", "icon": &"ti-mood-smile"},
@@ -32,6 +35,8 @@ var _vitals: Array[Dictionary] = [
 	{"label": "Water", "icon": &"ti-droplet"},
 ]
 var _meters: Array[PipMeter] = []
+## One row per meter; its tooltip names the meter and says its current reading.
+var _rows: Array[Control] = []
 var _treasury: Label = null
 var _delta: Label = null
 var _date: Label = null
@@ -42,6 +47,12 @@ var _refresh_count := 0
 var _meter_from: Array[float] = []
 var _meter_target: Array[float] = []
 var _meter_elapsed := 1.0
+## Primed so the first frame reads the services instead of waiting a second.
+var _feed_accumulator := 1.0 / FEED_HZ
+## Off in tests that drive set_vitals() directly.
+var auto_feed := true
+var _feed_residents := 0
+var _feed_available := false
 
 
 func _ready() -> void:
@@ -62,7 +73,54 @@ func _process(delta: float) -> void:
 ## Both clocks in one step, for tests and for the 10 Hz poll.
 func advance(delta: float) -> void:
 	_advance_refresh(delta)
+	_advance_feed(delta)
 	advance_meters(delta)
+
+
+func _advance_feed(delta: float) -> void:
+	if not auto_feed:
+		return
+	_feed_accumulator += maxf(delta, 0.0)
+	if _feed_accumulator < 1.0 / FEED_HZ:
+		return
+	_feed_accumulator = 0.0
+	apply_reading(VitalsFeed.compute())
+
+
+## Show one VitalsFeed reading: animate the meters to its values when they moved
+## and say the reading (or that nobody lives here yet) in every tooltip.
+func apply_reading(reading: Dictionary) -> void:
+	_feed_residents = int(reading.get("residents", 0))
+	_feed_available = bool(reading.get("available", false))
+	var values: Array = reading.get("values", [])
+	var changed := false
+	for i in _meters.size():
+		var target := _meters[i].value if _meter_target.size() <= i else _meter_target[i]
+		var next := clampf(float(values[i]) if i < values.size() else 0.0, 0.0, 1.0)
+		if absf(next - target) > 0.001:
+			changed = true
+	if changed:
+		set_vitals(values)
+	_update_tooltips(values)
+
+
+func get_tooltip_texts() -> Array[String]:
+	var out: Array[String] = []
+	for row in _rows:
+		out.append(row.tooltip_text)
+	return out
+
+
+func _update_tooltips(values: Array) -> void:
+	for i in _rows.size():
+		var label := String(_vitals[i]["label"])
+		if not _feed_available:
+			_rows[i].tooltip_text = "%s · no data yet" % label
+		elif _feed_residents <= 0:
+			_rows[i].tooltip_text = "%s · no residents yet" % label
+		else:
+			var value := float(values[i]) if i < values.size() else 0.0
+			_rows[i].tooltip_text = "%s · %d%%" % [label, roundi(value * 100.0)]
 
 
 func _advance_refresh(delta: float) -> void:
@@ -172,65 +230,57 @@ func _build() -> void:
 	if not _meters.is_empty():
 		return
 
-	var columns := VBoxContainer.new()
-	columns.add_theme_constant_override("separation", 0)
-	columns.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	columns.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	add_child(columns)
+	# Two columns of meters (3 + 2) fit the bar's 52 px row; five stacked rows
+	# needed the old 76 px module.
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 3)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add_child(grid)
 
+	# Fill column-major so the reading order stays Happy, Safety, School | Green, Water.
+	var rows := ceili(_vitals.size() / 2.0)
+	var cells: Array[Control] = []
+	cells.resize(rows * 2)
 	for i in _vitals.size():
 		var spec: Dictionary = _vitals[i]
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		columns.add_child(row)
+		row.add_theme_constant_override("separation", 5)
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		row.tooltip_text = "%s · no data yet" % String(spec["label"])
+		_rows.append(row)
 		row.add_child(_make_icon(spec["icon"]))
 
-		var label := Label.new()
-		label.text = String(spec["label"])
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.custom_minimum_size.x = Tokens.PIP_LABEL_WIDTH
-		# Inter keeps the five rows inside the mock's 76 px module; Fredoka's
-		# line height is taller than the pip row can afford.
-		var numeric_font := get_theme_font("font", "NumericLabel")
-		if numeric_font != null:
-			label.add_theme_font_override("font", numeric_font)
-		label.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
-		label.add_theme_color_override("font_color", Tokens.TEXT_500)
-		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(label)
-
+		# The icon names the meter; the row's tooltip spells it out, which keeps the
+		# bar narrow enough for the smallest logical width GameSettings allows.
 		var meter := PipMeter.new()
-		meter.value = float(STUB_VALUES[i])
+		meter.value = 0.0
 		meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(meter)
 		_meters.append(meter)
+		cells[(i % rows) * 2 + int(i / rows)] = row
+	for cell in cells:
+		if cell == null:
+			cell = Control.new()
+			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(cell)
 
 	var divider := ColorRect.new()
 	divider.color = Tokens.LINE
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	divider.custom_minimum_size = Vector2(Tokens.STATUS_BORDER, 56)
+	divider.custom_minimum_size = Vector2(Tokens.STATUS_BORDER, 36)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(divider)
 
-	# 1 px rule, 14 px padding-left, 20 px gap: the mock's status module.
-	var status_margin := MarginContainer.new()
-	status_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_margin.add_theme_constant_override("margin_left", Tokens.STATUS_PADDING_LEFT)
-	status_margin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	add_child(status_margin)
-
+	# Treasury on top, date and time on one line beneath it.
 	var status := VBoxContainer.new()
-	status.add_theme_constant_override("separation", 1)
-	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.add_theme_constant_override("separation", 0)
+	status.mouse_filter = Control.MOUSE_FILTER_PASS
+	status.tooltip_text = "Treasury"
 	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	status_margin.add_child(status)
-
-	var caption := Label.new()
-	caption.text = "TREASURY"
-	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	caption.theme_type_variation = &"TrackedLabel"
-	status.add_child(caption)
+	add_child(status)
 
 	var money_row := HBoxContainer.new()
 	money_row.add_theme_constant_override("separation", 8)
@@ -248,24 +298,26 @@ func _build() -> void:
 	_delta.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	money_row.add_child(_delta)
 
-	var spacer := Control.new()
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	spacer.custom_minimum_size = Vector2(0, 2)
-	status.add_child(spacer)
+	var clock_row := HBoxContainer.new()
+	clock_row.add_theme_constant_override("separation", 8)
+	clock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.add_child(clock_row)
 
 	_date = Label.new()
 	_date.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_date.text = "Jan 1, Year 1"
 	_date.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
 	_date.add_theme_color_override("font_color", Tokens.TEXT_900)
-	status.add_child(_date)
+	_date.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	clock_row.add_child(_date)
 
 	_time = Label.new()
 	_time.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time.text = "Day 1 · 00:00"
 	_time.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
 	_time.add_theme_color_override("font_color", Tokens.TEXT_500)
-	status.add_child(_time)
+	_time.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	clock_row.add_child(_time)
 
 
 func _make_icon(icon_name: StringName) -> TextureRect:

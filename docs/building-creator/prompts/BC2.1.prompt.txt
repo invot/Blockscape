@@ -1,0 +1,37 @@
+Blockscape · Building Creator Wave 2 · BC2.1
+Lane: B · Studio integration
+Task: Drag, resize and build exterior stories
+Working directory: D:\projects\Blockscape
+Requires: BC1.1–BC1.5
+Other tasks in this wave: none
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+docs/building-creator/DESIGN.md, and project skills 05, 07, 08, 11 before editing.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry and existing Resource persistence. Keep all money in integer cents.
+
+Write grant: systems/building_editor/BuildingStudio.gd; systems/building_editor/BuildingStudio.tscn; systems/building_editor/BuildingRoot.gd; systems/building_editor/ExteriorAssembly.gd; systems/building_editor/StudioSelection.gd; systems/building_editor/StudioStructureTool.gd; data/BuildingBlueprint.gd; data/FloorData.gd; data/WallSegment.gd; systems/building_editor/ExteriorDraft.gd; systems/building_editor/ExteriorDraftHistory.gd; tests/test_bc21_studio.gd
+Report paths: agent-runs/building-creator/wave-2/BC2.1.report.md and agent-runs/building-creator/wave-2/BC2.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Keep sibling changes intact. Shared APIs stay frozen. Record proposed exceptions in your
+report using skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Wire the existing Studio tile and edit-shell entry to the draft and HUD. Start blank from Studio, retain the existing edit-copy path for placed shells, support the seven lot presets, and preserve legacy blueprint/placed rendering. Build default Block with drag-to-draw, selectable resize and move handles, standalone full wall/half wall/fence placement, guides, snap controls, and per-story picking and isolation. Preview on gesture, commit once to draft history, update estimated cost, and allow save/reopen and the existing Save & Place handoff. Set up feature-bucket storage behind versioned BuildingBlueprint serialization and establish the base ExteriorAssembly/Studio HUD seams before the wave closes. Use existing slab/wall builders through the adapter where practical. Keep validated authoring data for open-ended fences and half walls even though they never close the exterior.
+Accept when the real entry point makes a shell from two blocks and a wall on one story, moves/resizes one block, draws a fence and half wall, duplicates a story up to 20, saves/reopens and preserves component IDs, cancels and restores clock/HUD state, and handles existing stock and user blueprints. A temporarily incomplete shell stays visible; save/placement explains blocking geometry. Supply windowed evidence for the laptop HUD and a normal desktop layout.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh bc21_studio
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver. Record observed behavior or
+mark it NOT RUN with the reason and the exact check for the integrator. A parallel lane can
+temporarily affect the shared gate; record the failure and retry through your lane or integrator.
+
+Write the report to agent-runs/building-creator/wave-2/BC2.1.report.md using skills/10 §4.
+List files, real test results/exit codes, exact interface handoffs, visual evidence, proposed
+contract requests, and remaining work. As your final action, write a single PASS or FAIL line
+to agent-runs/building-creator/wave-2/BC2.1.done. Use PASS only for completed implementation and passing headless gates.
+Wave completion also requires the integrated windowed check.

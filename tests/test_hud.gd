@@ -2,7 +2,8 @@ extends "res://tests/TestCase.gd"
 ## P0.3 HUD foundations: formatter, tokens, theme, icons, glass fallback, blur chain,
 ## widget contracts, and the ui -> systems import ban.
 
-const ICON_COUNT := 69
+## Length of ICONS in scripts/fetch_tabler_icons.sh; bump both together.
+const ICON_COUNT := 96
 
 
 func test_money_formatting() -> void:

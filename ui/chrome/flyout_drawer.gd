@@ -21,7 +21,9 @@ signal action_requested(id: StringName)
 ## the control without emitting.
 signal setting_changed(id: StringName, value: Variant)
 
-const HEIGHT := 250
+## Header row (title, tabs, search) plus one content row: tiles are 82 px and
+## list columns reflow sideways, so the drawer needs no second header band.
+const HEIGHT := 162
 const RISE_OFFSET := Vector2(0, 10)
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 const LIST_WIDTH := 184
@@ -47,6 +49,10 @@ var _search: SearchField = null
 var _tab_row: HBoxContainer = null
 var _tiles: ScrollRow = null
 var _empty: Label = null
+## Back / forward chevrons over the tile row's ends, shown only when tiles are
+## hidden that way (a 150 % UI scale clips the sixth tile).
+var _scroll_back: IconButton = null
+var _scroll_forward: IconButton = null
 
 
 func _ready() -> void:
@@ -361,6 +367,20 @@ func _build() -> void:
 	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head_row.add_child(_title)
 
+	# Tabs sit on the header line after a hairline, not in a row of their own.
+	var tab_divider := ColorRect.new()
+	tab_divider.color = Tokens.LINE
+	tab_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tab_divider.custom_minimum_size = Vector2(1, 20)
+	tab_divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head_row.add_child(tab_divider)
+
+	_tab_row = HBoxContainer.new()
+	_tab_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tab_row.add_theme_constant_override("separation", Tokens.TAB_GAP)
+	_tab_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head_row.add_child(_tab_row)
+
 	var spacer := Control.new()
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -378,19 +398,6 @@ func _build() -> void:
 	close_button.setup(&"ti-x", "Close", 14.0)
 	close_button.pressed.connect(close)
 
-	var tabs_margin := MarginContainer.new()
-	tabs_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tabs_margin.add_theme_constant_override("margin_left", Tokens.FLYOUT_HEAD_PAD_H)
-	tabs_margin.add_theme_constant_override("margin_right", Tokens.FLYOUT_HEAD_PAD_H)
-	tabs_margin.add_theme_constant_override("margin_top", Tokens.TAB_ROW_PAD_TOP)
-	tabs_margin.add_theme_constant_override("margin_bottom", Tokens.TAB_ROW_PAD_BOTTOM)
-	column.add_child(tabs_margin)
-
-	_tab_row = HBoxContainer.new()
-	_tab_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tab_row.add_theme_constant_override("separation", Tokens.TAB_GAP)
-	tabs_margin.add_child(_tab_row)
-
 	var content_margin := MarginContainer.new()
 	content_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content_margin.add_theme_constant_override("margin_left", Tokens.CONTENT_ROW_PAD_H)
@@ -407,6 +414,10 @@ func _build() -> void:
 	_tiles = ScrollRow.new()
 	content_host.add_child(_tiles)
 	_tiles.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# The filled triangle is in the shipped icon set; mirrored, it points back.
+	_scroll_back = _scroll_chevron(content_host, &"ti-player-play-filled", "Scroll back", -1)
+	_scroll_forward = _scroll_chevron(content_host, &"ti-player-play-filled", "Scroll for more", 1)
+	_tiles.scroll_state_changed.connect(_on_tiles_scroll_state)
 
 	_empty = Label.new()
 	_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -417,6 +428,34 @@ func _build() -> void:
 	_empty.add_theme_color_override("font_color", Tokens.TEXT_500)
 	_empty.visible = false
 	content_host.add_child(_empty)
+
+
+func get_scroll_buttons() -> Array[IconButton]:
+	return [_scroll_back, _scroll_forward]
+
+
+func _scroll_chevron(host: Control, icon_name: StringName, tooltip: String, direction: int) -> IconButton:
+	var button := IconButton.new()
+	host.add_child(button)
+	button.setup(icon_name, tooltip, 14.0)
+	button.set_flip_h(direction < 0)
+	var preset := Control.PRESET_CENTER_LEFT if direction < 0 else Control.PRESET_CENTER_RIGHT
+	button.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE)
+	button.visible = false
+	button.pressed.connect(_on_scroll_chevron.bind(direction))
+	return button
+
+
+func _on_scroll_chevron(direction: int) -> void:
+	# A chevron moves a page of tiles, not one: three clicks for the whole row is
+	# what the wheel's one-tile step would take a dozen for.
+	var page := maxi(1, int(_tiles.size.x / 120.0) - 1)
+	_tiles.step(direction * page)
+
+
+func _on_tiles_scroll_state(can_back: bool, can_forward: bool) -> void:
+	_scroll_back.visible = can_back
+	_scroll_forward.visible = can_forward
 
 
 func _on_tab_pressed(index: int) -> void:
@@ -593,12 +632,13 @@ func _build_card_control(row: Dictionary) -> Control:
 	return _build_control(row)
 
 
-## A card may carry one control (check/options/slider) or a small grid of action
+## A card may carry one control (check/options/slider) or a single row of action
 ## buttons. Settings > Game uses the latter for Save/Load/Quit.
 func _build_actions(actions: Array) -> Control:
 	var grid := GridContainer.new()
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grid.columns = mini(maxi(actions.size(), 1), 2)
+	# One row of buttons: the drawer grows wide, not tall.
+	grid.columns = maxi(actions.size(), 1)
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	for action in actions:
@@ -611,7 +651,7 @@ func _build_actions(actions: Array) -> Control:
 		var button := Button.new()
 		button.text = String(entry.get("label", String(action_id).capitalize()))
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(100, 28)
+		button.custom_minimum_size = Vector2(92, 28)
 		button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
 		if bool(entry.get("primary", false)):
 			button.theme_type_variation = &"PrimaryButton"

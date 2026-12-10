@@ -7,6 +7,12 @@ extends RefCounted
 ## and a reversed order is corrected before the vertices are stored. That is what
 ## keeps generated ground faces and wall faces consistent without a second
 ## "make it face up" pass at every call site.
+##
+## Godot draws the front face from the NEGATED right-hand cross (CR-009,
+## core/Geom2D.gd): a triangle is front-facing towards `normal` when
+## (b - a).cross(c - a) points away from it. Storing the right-hand order instead
+## made every shell inside out: back-face culling hid outer walls and every roof
+## seen from above.
 
 const QUANT := 0.0001
 const NORMAL_QUANT := 0.001
@@ -22,7 +28,7 @@ func add_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, m
 	if normal.length_squared() <= 0.0000000001:
 		return
 	var cross := (b - a).cross(c - a)
-	if cross.dot(normal) < 0.0:
+	if cross.dot(normal) > 0.0:
 		var swap := b
 		b = d
 		d = swap
@@ -36,7 +42,7 @@ func add_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, material:
 	var cross := (b - a).cross(c - a)
 	if cross.length_squared() <= 0.0000000001:
 		return
-	if cross.dot(normal) < 0.0:
+	if cross.dot(normal) > 0.0:
 		var swap := b
 		b = c
 		c = swap

@@ -63,26 +63,26 @@ const CHIP_LEFT := 24
 const FLYOUT_MARGIN_BOTTOM := 12
 const R_BAR := 26
 const BAR_PADDING_H := 18
-const BAR_PADDING_V := 12
-const BAR_GAP := 16
+const BAR_PADDING_V := 8
+const BAR_GAP := 12
 
 const CHIP_PADDING_H := 16
 const CHIP_PADDING_V := 10
 const CHIP_DOT := 9
 
-const MINIMAP_SIZE := 76
-const MINIMAP_RADIUS := 14
+const MINIMAP_SIZE := 52
+const MINIMAP_RADIUS := 11
 const MINIMAP_RING := 3
-const VIEW_BUTTON_SIZE := 25
+const VIEW_BUTTON_SIZE := 24
 
-const MODE_HEIGHT := 76
+const MODE_HEIGHT := 52
 const MODE_PADDING_H := 16
-const MODE_RADIUS := 16
-const MODE_ICON := 19
+const MODE_RADIUS := 12
+const MODE_ICON := 18
 
 const STATUS_BORDER := 1
 const STATUS_PADDING_LEFT := 14
-const STATUS_GAP := 20
+const STATUS_GAP := 12
 
 const PIP_SIZE := 8
 const PIP_GAP := 3
@@ -92,7 +92,7 @@ const PIP_LABEL_WIDTH := 50
 ## Docked drawer: square corners (HUDRoot also squares them on every layout).
 const FLYOUT_RADIUS := 0
 const FLYOUT_HEAD_PAD_H := 20
-const FLYOUT_HEAD_PAD_TOP := 14
+const FLYOUT_HEAD_PAD_TOP := 12
 const FLYOUT_HEAD_PAD_BOTTOM := 8
 const TAB_ROW_PAD_TOP := 2
 const TAB_ROW_PAD_BOTTOM := 10
@@ -100,7 +100,7 @@ const TAB_GAP := 6
 const TAB_PILL_PAD_H := 13
 const TAB_PILL_PAD_V := 7
 const CONTENT_ROW_PAD_H := 20
-const CONTENT_ROW_PAD_BOTTOM := 20
+const CONTENT_ROW_PAD_BOTTOM := 12
 const CONTENT_GAP := 10
 
 const TOOL_TILE_W := 92
@@ -125,7 +125,7 @@ const MODAL_ACTIONS_PAD_H := 20
 const MODAL_ACTIONS_PAD_TOP := 14
 const MODAL_ACTIONS_PAD_BOTTOM := 20
 
-const SEARCH_MAX_WIDTH := 340
+const SEARCH_MAX_WIDTH := 260
 const SEARCH_HEIGHT := 34
 const CLOSE_BUTTON_SIZE := 28
 const CLOSE_BUTTON_RADIUS := 9
