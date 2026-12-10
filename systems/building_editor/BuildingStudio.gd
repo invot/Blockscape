@@ -355,11 +355,25 @@ class StudioSession extends RefCounted:
 			],
 			&"roofs": [],
 			&"openings": [],
-			&"finishes": [],
+			&"finishes": finish_rows(),
 			&"details": [],
 			&"site": [],
 			&"templates": [],
 		}
+
+
+	## Every facade finish, published so the catalog can show each swatch before
+	## the player commits to it. The Studio has no paint tool yet (select_tool
+	## accepts only the structure tools), so each row is browse-only and says so
+	## instead of offering a pick that would be refused.
+	static func finish_rows() -> Array[Dictionary]:
+		var rows: Array[Dictionary] = []
+		for raw in FacadeModule.tool_rows(FacadeModule.TAB_FINISHES):
+			var row: Dictionary = raw.duplicate(true)
+			row["available"] = false
+			row["hint"] = "%s. Painting is not in the Studio yet." % str(row.get("hint", ""))
+			rows.append(row)
+		return rows
 
 
 	# --- session edits -------------------------------------------------------

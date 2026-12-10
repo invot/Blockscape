@@ -769,7 +769,9 @@ static func tool_rows(tab_id: StringName) -> Array[Dictionary]:
 			})
 	elif tab_id == TAB_FINISHES:
 		for row in finishes():
-			var field: Dictionary = (row["slots"] as Dictionary).get(String(SLOT_WALL_FIELD), {})
+			var slots: Dictionary = row["slots"]
+			var field: Dictionary = slots.get(String(SLOT_WALL_FIELD), {})
+			var trim_slot: Dictionary = slots.get(String(SLOT_TRIM), field)
 			out.append({
 				"id": StringName(str(row["id"])),
 				"label": str(row["label"]),
@@ -782,7 +784,15 @@ static func tool_rows(tab_id: StringName) -> Array[Dictionary]:
 				],
 				"tab": tab_id,
 				"family": StringName(str(row["family"])),
+				# Swatch data for the catalog thumbnail: the field colour, its pattern
+				# and module size, the trim colour (mortar, joints, mullions) and the
+				# sheen. The HUD draws the finish from these alone.
 				"swatch": str(field.get("albedo_hex", "#cccccc")),
+				"pattern": StringName(str(row["pattern"])),
+				"pattern_scale_m": float(row["scale_m"]),
+				"trim_swatch": str(trim_slot.get("albedo_hex", field.get("albedo_hex", "#cccccc"))),
+				"metallic": float(field.get("metallic", 0.0)),
+				"roughness": float(field.get("roughness", 0.7)),
 				"base_material": StringName(str(row["base_material"])),
 				"slots": PALETTE_SLOTS.duplicate(),
 				"unit_cents_per_m2": int(row["unit_cents_per_m2"]),

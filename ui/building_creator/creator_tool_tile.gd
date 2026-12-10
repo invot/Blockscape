@@ -1,6 +1,6 @@
 class_name CreatorToolTile
 extends Control
-## One catalog tile: icon, label, selected and available states.
+## One catalog tile: icon or material swatch, label, selected and available states.
 ##
 ## Same 92 x 82 pearl tile as the district flyout, with two differences the creator
 ## needs: an unavailable tile still explains itself through its tooltip, and the tile
@@ -8,10 +8,18 @@ extends Control
 ##
 ## The SVG glyphs are black, so they are tinted through icon_tint.gdshader; modulate
 ## cannot lighten them.
+##
+## A row with a `swatch` (a Finishes row) shows a FinishSwatch thumbnail of the
+## material in place of the glyph, so the player sees the finish before using it.
 
 signal pressed(id: StringName)
 
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
+## Swatch geometry: inset from the tile edge, height, and the gap to the label.
+## Two label lines still fit below it in the 82 px tile.
+const SWATCH_INSET := 8.0
+const SWATCH_H := 36.0
+const SWATCH_GAP := 4.0
 
 var id: StringName = &""
 var available := true
@@ -22,6 +30,8 @@ var _hint := ""
 var _icon: Texture2D = null
 var _icon_rect: TextureRect = null
 var _icon_material: ShaderMaterial = null
+var _swatch: Dictionary = {}
+var _swatch_view: FinishSwatch = null
 var _label: Label = null
 var _box: StyleBoxFlat = null
 var _focus_box: StyleBoxFlat = null
@@ -51,6 +61,8 @@ func setup(entry: Dictionary) -> void:
 	if icon_name == &"":
 		icon_name = &"ti-square-rounded"
 	_icon = Icons.get_icon(icon_name)
+	var swatch: Variant = entry.get("swatch", {})
+	_swatch = (swatch as Dictionary).duplicate() if swatch is Dictionary else {}
 	mouse_filter = Control.MOUSE_FILTER_STOP if available else Control.MOUSE_FILTER_PASS
 	focus_mode = Control.FOCUS_ALL if available else Control.FOCUS_NONE
 	tooltip_text = _tooltip()
@@ -70,6 +82,19 @@ func set_selected(value: bool) -> void:
 ## True when a click or Enter would send the tool intent.
 func is_available() -> bool:
 	return available
+
+
+## True when the tile draws a material swatch instead of its icon.
+func has_swatch() -> bool:
+	return not _swatch.is_empty()
+
+
+func get_swatch_view() -> FinishSwatch:
+	return _swatch_view
+
+
+func is_icon_visible() -> bool:
+	return _icon_rect != null and _icon_rect.visible
 
 
 ## The fill painted right now, so a test can assert the pressed rendering.
@@ -100,6 +125,10 @@ func _build() -> void:
 	_icon_material.shader = ICON_TINT
 	_icon_rect.material = _icon_material
 	add_child(_icon_rect)
+
+	_swatch_view = FinishSwatch.new()
+	_swatch_view.visible = false
+	add_child(_swatch_view)
 
 	_label = Label.new()
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -155,6 +184,7 @@ func _gui_input(event: InputEvent) -> void:
 func _apply() -> void:
 	_apply_label()
 	_apply_icon()
+	_apply_swatch()
 
 
 func _apply_label() -> void:
@@ -172,6 +202,7 @@ func _apply_label() -> void:
 func _apply_icon() -> void:
 	if _icon_rect == null:
 		return
+	_icon_rect.visible = not has_swatch()
 	_icon_rect.texture = _icon
 	if _icon_material == null:
 		return
@@ -183,18 +214,32 @@ func _apply_icon() -> void:
 	_icon_material.set_shader_parameter("tint", tint)
 
 
+## The swatch keeps full colour on an unavailable tile: seeing the material is
+## the point, and the grey label and tooltip already say it cannot be picked.
+func _apply_swatch() -> void:
+	if _swatch_view == null:
+		return
+	_swatch_view.visible = has_swatch()
+	if has_swatch():
+		_swatch_view.setup(_swatch)
+
+
 func _layout() -> void:
 	if _icon_rect == null or _label == null:
 		return
-	var icon_size := float(Tokens.TOOL_TILE_ICON)
-	_icon_rect.position = Vector2((size.x - icon_size) * 0.5, 12.0)
-	_icon_rect.size = Vector2(icon_size, icon_size)
-	var label_top := 12.0 + icon_size + float(Tokens.TOOL_TILE_GAP)
 	# A wrapping Label measures its height at its current width; use the tile's
 	# declared minimum before the container has assigned a size, or the first pass
 	# reports one line per character.
 	var tile_width := maxf(size.x, custom_minimum_size.x)
 	var tile_height := maxf(size.y, custom_minimum_size.y)
+	var icon_size := float(Tokens.TOOL_TILE_ICON)
+	_icon_rect.position = Vector2((size.x - icon_size) * 0.5, 12.0)
+	_icon_rect.size = Vector2(icon_size, icon_size)
+	var label_top := 12.0 + icon_size + float(Tokens.TOOL_TILE_GAP)
+	if has_swatch():
+		_swatch_view.position = Vector2(SWATCH_INSET, SWATCH_INSET)
+		_swatch_view.size = Vector2(maxf(tile_width - SWATCH_INSET * 2.0, 8.0), SWATCH_H)
+		label_top = SWATCH_INSET + SWATCH_H + SWATCH_GAP
 	_label.position = Vector2(6.0, label_top)
 	_label.size = Vector2(maxf(tile_width - 12.0, 8.0), maxf(tile_height - label_top - 6.0, 8.0))
 

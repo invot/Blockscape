@@ -114,8 +114,12 @@ static func entries_for(catalog: Variant, tab_id: StringName) -> Array[Dictionar
 	return []
 
 
-## Normalized tool rows: id, label, icon, available, hint. Unknown shapes are
-## skipped, a bare id string is accepted, and every field has a safe default.
+## Normalized tool rows: id, label, icon, available, hint, swatch. Unknown shapes
+## are skipped, a bare id string is accepted, and every field has a safe default.
+##
+## `swatch` is {} unless the row names a swatch colour; then it carries the
+## colour, trim colour, pattern id, pattern module in metres, metallic and
+## roughness, and the tile draws that material instead of the row's icon.
 static func normalize(value: Variant) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for raw in _as_rows(value):
@@ -175,6 +179,7 @@ static func _normalize_row(raw: Variant) -> Dictionary:
 	var icon := &""
 	var available := true
 	var hint := ""
+	var swatch: Dictionary = {}
 	if raw is Dictionary:
 		var row: Dictionary = raw
 		tool_id = StringName(str(row.get("id", row.get("tool_id", &""))).strip_edges())
@@ -185,6 +190,7 @@ static func _normalize_row(raw: Variant) -> Dictionary:
 		elif row.has("disabled"):
 			available = not bool(row.get("disabled", false))
 		hint = str(row.get("hint", row.get("description", ""))).strip_edges()
+		swatch = swatch_of(row)
 	elif raw is String or raw is StringName:
 		tool_id = StringName(str(raw).strip_edges())
 	if tool_id == &"":
@@ -197,4 +203,49 @@ static func _normalize_row(raw: Variant) -> Dictionary:
 		"icon": icon,
 		"available": available,
 		"hint": hint,
+		"swatch": swatch,
 	}
+
+
+## The material a finish row shows on its tile, or {} when the row has no
+## parseable `swatch` colour. Every other key is optional: no pattern draws flat,
+## no `trim_swatch` derives a lighter joint colour from the field.
+static func swatch_of(row: Dictionary) -> Dictionary:
+	if not _is_color(row.get("swatch", null)):
+		return {}
+	var field := _to_color(row["swatch"])
+	var trim := field.lightened(0.35)
+	if _is_color(row.get("trim_swatch", null)):
+		trim = _to_color(row["trim_swatch"])
+	var pattern := StringName(str(row.get("pattern", "")).strip_edges())
+	if pattern == &"":
+		pattern = &"flat"
+	return {
+		"color": field,
+		"trim": trim,
+		"pattern": pattern,
+		"scale_m": clampf(_number(row.get("pattern_scale_m", 1.0), 1.0), 0.02, 20.0),
+		"metallic": clampf(_number(row.get("metallic", 0.0), 0.0), 0.0, 1.0),
+		"roughness": clampf(_number(row.get("roughness", 0.8), 0.8), 0.0, 1.0),
+	}
+
+
+static func _is_color(value: Variant) -> bool:
+	if value is Color:
+		return true
+	if value is String or value is StringName:
+		var text := str(value).strip_edges()
+		return not text.is_empty() and Color.html_is_valid(text)
+	return false
+
+
+static func _to_color(value: Variant) -> Color:
+	if value is Color:
+		return value
+	return Color.html(str(value).strip_edges())
+
+
+static func _number(value: Variant, fallback: float) -> float:
+	if value is float or value is int:
+		return float(value)
+	return fallback

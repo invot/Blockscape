@@ -1351,12 +1351,13 @@ func _tool_signature_for(entries: Array[Dictionary]) -> String:
 	var parts: Array[String] = [String(_active_tab)]
 	for entry in entries:
 		parts.append(
-			"%s|%s|%s|%d|%s" % [
+			"%s|%s|%s|%d|%s|%s" % [
 				str(entry.get("id", &"")),
 				str(entry.get("label", "")),
 				str(entry.get("icon", "")),
 				int(bool(entry.get("available", true))),
 				str(entry.get("hint", "")),
+				str(entry.get("swatch", {})),
 			]
 		)
 	return "\n".join(parts)
