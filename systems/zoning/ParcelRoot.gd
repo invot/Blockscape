@@ -42,6 +42,11 @@ var _tool_hovered_id: StringName = &""
 ## pass the owner and so it cannot erase a newer registration under the same key.
 var _lot_policy: BuildingLotPolicy.LotPolicyService = null
 
+## District-owned automatic growth (BC6.2). It listens to the game clock and
+## reads the persisted pool; BC7.1 registers the library provider and the
+## placement facade under its two late-bound keys.
+var growth: DistrictBuildingGrowth = null
+
 @onready var parcels: ParcelManager = %ParcelManager
 @onready var overlay: ZoneOverlayMesh = %ZoneOverlay
 @onready var lot_tool: ParcelTool = %ParcelTool
@@ -63,6 +68,7 @@ func _ready() -> void:
 	_sync_from_selection()
 	_register_overlay()
 	_register_lot_policy()
+	_mount_growth()
 
 
 func _exit_tree() -> void:
@@ -83,6 +89,9 @@ func _exit_tree() -> void:
 	if _lot_policy != null:
 		ServiceLocator.unregister(LOT_POLICY_KEY, _lot_policy)
 		_lot_policy = null
+	if growth != null:
+		growth.teardown()
+		growth = null
 
 
 func _forget(source: Signal, target: Callable) -> void:
@@ -134,6 +143,15 @@ func _register_overlay() -> void:
 func _register_lot_policy() -> void:
 	_lot_policy = BuildingLotPolicy.LotPolicyService.new()
 	ServiceLocator.register(LOT_POLICY_KEY, _lot_policy)
+
+
+## Mount the district's growth runner. It idles until BC7.1 registers the
+## library provider and the placement facade, so a Wave 6 tree boots unchanged.
+func _mount_growth() -> void:
+	growth = DistrictBuildingGrowth.new()
+	growth.name = "DistrictBuildingGrowth"
+	add_child(growth)
+	growth.setup(parcels)
 
 
 func _on_overlay_toggled(overlay_id: StringName, enabled: bool) -> void:

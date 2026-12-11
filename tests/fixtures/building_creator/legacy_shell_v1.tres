@@ -1,0 +1,107 @@
+[gd_resource type="Resource" script_class="BuildingBlueprint" format=3]
+
+[ext_resource type="Script" path="res://data/FloorData.gd" id="1_l56jl"]
+[ext_resource type="Script" path="res://data/WallSegment.gd" id="2_x8smn"]
+[ext_resource type="Script" path="res://data/BuildingBlueprint.gd" id="3_aydvn"]
+
+[sub_resource type="Resource" id="Resource_epor5"]
+script = ExtResource("2_x8smn")
+end_pt = Vector2(10, 0)
+openings = Array[Dictionary]([{
+"height": 2.1,
+"kind": "door",
+"sill": 0.0,
+"t": 0.5,
+"width": 1.0
+}, {
+"height": 1.2,
+"kind": "window",
+"sill": 1.0,
+"t": 0.18,
+"width": 1.4
+}, {
+"height": 1.2,
+"kind": "window",
+"sill": 1.0,
+"t": 0.82,
+"width": 1.4
+}])
+
+[sub_resource type="Resource" id="Resource_5ynuo"]
+script = ExtResource("2_x8smn")
+start_pt = Vector2(10, 0)
+end_pt = Vector2(10, 8)
+openings = Array[Dictionary]([{
+"height": 1.2,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_1yd67"]
+script = ExtResource("2_x8smn")
+start_pt = Vector2(10, 8)
+end_pt = Vector2(0, 8)
+
+[sub_resource type="Resource" id="Resource_2um3j"]
+script = ExtResource("2_x8smn")
+start_pt = Vector2(0, 8)
+end_pt = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_b1e4c"]
+script = ExtResource("1_l56jl")
+walls = Array[ExtResource("2_x8smn")]([SubResource("Resource_epor5"), SubResource("Resource_5ynuo"), SubResource("Resource_1yd67"), SubResource("Resource_2um3j")])
+slab_polygon = PackedVector2Array(0, 0, 10, 0, 10, 8, 0, 8)
+
+[sub_resource type="Resource" id="Resource_5k1ly"]
+script = ExtResource("2_x8smn")
+end_pt = Vector2(10, 0)
+openings = Array[Dictionary]([{
+"height": 1.2,
+"kind": "window",
+"sill": 1.0,
+"t": 0.3,
+"width": 1.4
+}, {
+"height": 1.2,
+"kind": "window",
+"sill": 1.0,
+"t": 0.7,
+"width": 1.4
+}])
+
+[sub_resource type="Resource" id="Resource_y00ph"]
+script = ExtResource("2_x8smn")
+start_pt = Vector2(10, 0)
+end_pt = Vector2(10, 8)
+openings = Array[Dictionary]([{
+"height": 1.2,
+"kind": "window",
+"sill": 1.0,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_a6syp"]
+script = ExtResource("2_x8smn")
+start_pt = Vector2(10, 8)
+end_pt = Vector2(0, 8)
+
+[sub_resource type="Resource" id="Resource_xa22w"]
+script = ExtResource("2_x8smn")
+start_pt = Vector2(0, 8)
+end_pt = Vector2(0, 0)
+
+[sub_resource type="Resource" id="Resource_d45ll"]
+script = ExtResource("1_l56jl")
+floor_index = 1
+walls = Array[ExtResource("2_x8smn")]([SubResource("Resource_5k1ly"), SubResource("Resource_y00ph"), SubResource("Resource_a6syp"), SubResource("Resource_xa22w")])
+slab_polygon = PackedVector2Array(0, 0, 10, 0, 10, 8, 0, 8)
+
+[resource]
+script = ExtResource("3_aydvn")
+id = &"fixture_legacy_shell_v1"
+name = "Fixture Legacy Shell v1"
+save_version = 1
+floors = Array[ExtResource("1_l56jl")]([SubResource("Resource_b1e4c"), SubResource("Resource_d45ll")])

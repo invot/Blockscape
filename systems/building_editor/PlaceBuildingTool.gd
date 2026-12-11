@@ -13,7 +13,6 @@ const DRAG_THRESHOLD_PX := 6.0
 const DRAG_DEGREES_PER_PIXEL := 0.4
 
 var blueprint: BuildingBlueprint = null
-var placer: BuildingPlacer = null
 var registry: BuildingRegistry = null
 var world: Node3D = null
 var rotation_rad := 0.0
@@ -21,8 +20,21 @@ var placement: Dictionary = {}
 var ghost: BuildingGhost = null
 ## Set while this tool is moving an existing building (the inspector's Relocate
 ## action). The placer then ignores that instance's own footprint, and commit()
-## runs RelocateBuildingCommand instead of placing a second copy.
+## runs the W5 relocate transaction instead of placing a second copy.
 var relocating_id: StringName = &""
+## BC6.1: the city placement path now prices and commits through the Wave 5
+## quote. `lot_id` forces a target lot (empty means "the parcel under the
+## pointer"); `site_plan` is an optional staged road plan (e.g. a curb cut) that
+## is priced and applied inside the same transaction; `accepted` carries the
+## advisories the player acknowledged for the current proposal.
+var lot_id: StringName = &""
+var site_plan: Object = null
+var accepted: Array[StringName] = []
+## The quote's issue revision when `accepted` was confirmed. The quote honours an
+## override only while this still matches, so a moved or resized proposal asks
+## again instead of inheriting an old OK.
+var accepted_revision := -1
+var road_service: Node = null
 
 var _snap_enabled := true
 var _replace_existing := false
@@ -30,6 +42,7 @@ var _pressed := false
 var _dragging := false
 var _press_x := 0.0
 var _last_hit: Dictionary = {}
+var _ack_key := ""
 
 
 func _init(
@@ -43,7 +56,6 @@ func _init(
 	blueprint = p_blueprint if p_blueprint != null else StockBlueprints.default_blueprint()
 	registry = p_registry if p_registry != null else ServiceLocator.get_service(&"buildings")
 	world = p_world
-	placer = BuildingPlacer.new(registry)
 
 
 func activate() -> void:
@@ -186,43 +198,49 @@ func set_option(id: StringName, value: Variant) -> void:
 		_refresh(_last_hit)
 
 
+## The same lines the transaction will charge, straight from the live quote.
 func get_cost_preview() -> Dictionary:
-	var cost: Dictionary = placement.get("cost", {}) if not placement.is_empty() else {}
-	var base := int(cost.get("base_cents", blueprint.calculate_base_cost() if blueprint != null else 0))
-	var grading := int(cost.get("grading_cents", 0))
-	var demolition := int(cost.get("demolition_cents", 0))
+	var quote: Dictionary = placement.get("quote", {}) if not placement.is_empty() else {}
 	var items: Array[Dictionary] = []
-	# A move keeps the shell it already owns: the destination is all that costs.
-	if relocating_id != &"":
-		base = 0
-	else:
-		items.append({"label": "Shell", "cents": base})
-	if grading != 0:
-		items.append({"label": "Site grading", "cents": grading})
-	if demolition != 0:
-		items.append({"label": "Demolition", "cents": demolition})
-	return {"items": items, "total_cents": base + grading + demolition}
+	for raw in quote.get("items", []) as Array:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		items.append({
+			"label": str(row.get("label", "Site work")),
+			"cents": int(row.get("cents", 0)),
+		})
+	var total := int(quote.get("charge_cents", 0))
+	if quote.is_empty() and blueprint != null and relocating_id == &"":
+		items.append({"label": "Shell", "cents": blueprint.calculate_base_cost()})
+		total = blueprint.calculate_base_cost()
+	return {"items": items, "total_cents": total}
 
 
+## One click commits the staged W5 transaction: a new lot build, a revision or a
+## relocation, plus the optional road plan. The command re-quotes the live city
+## and refuses a changed price or issue set before any mutation.
 func commit() -> bool:
 	if placement.is_empty() or not bool(placement.get("valid", false)):
 		EventBus.toast.emit(1, str(placement.get("reason", "Cannot place this building here.")))
 		return false
 	if blueprint == null or registry == null:
 		return false
+	var request: Dictionary = placement.get("request", {})
+	if request.is_empty():
+		return false
+	var command := ApplyLotEditCommand.prepare(request)
+	if command == null:
+		return false
+	if not CommandStack.commit(command):
+		# The command named its own refusal; keep the preview live so the player can
+		# correct the proposal instead of losing it.
+		if not _last_hit.is_empty():
+			_refresh(_last_hit)
+		return false
 	if relocating_id != &"":
-		return _commit_relocate()
-
-	var instance := BuildingInstance.new()
-	instance.id = Ids.next(&"bld")
-	instance.blueprint = blueprint
-	instance.blueprint_id = blueprint.id
-	var xform: Transform3D = placement.get("transform", Transform3D.IDENTITY)
-	instance.transform = xform
-	instance.variation_seed = _seed_for(xform.origin)
-
-	var command := PlaceBuildingCommand.new(registry, instance, placement)
-	return CommandStack.commit(command)
+		_finish_relocate()
+	return true
 
 
 func cancel() -> void:
@@ -235,19 +253,6 @@ func cancel() -> void:
 
 ## One move per arming: the command is pushed, then the tool leaves. A tool left
 ## armed with the same blueprint would place a duplicate on the next click.
-func _commit_relocate() -> bool:
-	var instance := registry.get_instance(relocating_id)
-	if instance == null:
-		EventBus.toast.emit(1, "That building is no longer there.")
-		_finish_relocate()
-		return false
-	var command := RelocateBuildingCommand.new(registry, instance, placement)
-	if not CommandStack.commit(command):
-		return false
-	_finish_relocate()
-	return true
-
-
 func _finish_relocate() -> void:
 	relocating_id = &""
 	placement = {}
@@ -285,17 +290,166 @@ func _refresh(ground_hit: Dictionary) -> void:
 			ghost.clear()
 		return
 	var position: Vector3 = ground_hit.get("position", Vector3.ZERO)
-	placement = placer.compute(
-		blueprint,
-		Vector2(position.x, position.z),
-		rotation_rad,
-		_snap_enabled,
-		_replace_existing,
-		relocating_id
+	var anchor_xz := Vector2(position.x, position.z)
+	var target_lot := _target_lot(anchor_xz)
+	var request := _quote_request(anchor_xz, target_lot)
+	# An acknowledgement applies to one proposal. A different anchor, rotation,
+	# building, lot or curb plan drops it before the quote is asked to honour it.
+	var key := _proposal_key(request)
+	if key != _ack_key:
+		accepted.clear()
+		accepted_revision = -1
+		_ack_key = ""
+		request = _quote_request(anchor_xz, target_lot)
+	var quote := LiveLotQuote.compute(request)
+	var valid := (
+		bool(quote.get("ok", false))
+		and bool(quote.get("can_apply", false))
+		and bool(quote.get("affordable", false))
+		and not bool(quote.get("stale", false))
 	)
+	var reason := str(quote.get("reason", ""))
+	if valid:
+		reason = ""
+	var cost := {
+		"base_cents": int(quote.get("construction_cents", 0)),
+		"grading_cents": int(quote.get("grading_cents", 0)),
+		"demolition_cents": int(quote.get("demolition_cents", 0) + quote.get("site_delta_cents", 0)),
+		"total_cents": int(quote.get("charge_cents", 0)),
+	}
+	var staged: Transform3D = quote.get("transform", Transform3D.IDENTITY)
+	placement = {
+		"valid": valid,
+		"reason": reason,
+		"reason_id": StringName(str(quote.get("reason_id", &""))),
+		"anchor": Vector2(staged.origin.x, staged.origin.z),
+		"footprint": quote.get("footprint", PackedVector2Array()),
+		"transform": staged,
+		"target_y": float(quote.get("target_y", 0.0)),
+		"site": quote.get("site", {}),
+		"replaced": quote.get("replaced", []),
+		"cost": cost,
+		"quote": quote,
+		"request": request,
+		"parcel_id": quote.get("parcel_id", target_lot),
+		"acknowledged": quote.get("acknowledged", []),
+		"affordable": bool(quote.get("affordable", false)),
+	}
 	if ghost != null and is_instance_valid(ghost):
 		ghost.update(placement)
 
 
-func _seed_for(origin: Vector3) -> int:
-	return absi(int(origin.x * 1000.0)) * 31 + absi(int(origin.z * 1000.0)) * 17
+## The lot the moving shell is leaving, read from its live association. W5's
+## command needs it to release the old parcel and restore it on undo.
+func _from_lot() -> StringName:
+	if relocating_id == &"" or registry == null:
+		return &""
+	var instance := registry.get_instance(relocating_id)
+	if instance == null:
+		return &""
+	if instance.parcel_id != &"":
+		return instance.parcel_id
+	var parcels := ServiceLocator.get_service(&"parcels")
+	if parcels != null and parcels.has_method("get_parcels_for_building"):
+		var lots: Variant = parcels.call("get_parcels_for_building", relocating_id)
+		if lots is Array and not (lots as Array).is_empty():
+			var first: Variant = (lots as Array)[0]
+			if first is ZoneParcel:
+				return (first as ZoneParcel).id
+	return &""
+
+
+## Everything an acknowledgement is tied to. The site plan's own revision joins
+## the key, so a changed curb plan cannot inherit an old OK either.
+static func _proposal_key(request: Dictionary) -> String:
+	var pos := Vector2.ZERO
+	var value: Variant = request.get("transform", null)
+	if value is Transform3D:
+		pos = Vector2((value as Transform3D).origin.x, (value as Transform3D).origin.z)
+	else:
+		pos = request.get("anchor", Vector2.ZERO) as Vector2
+	var plan_revision := 0
+	var plan: Variant = request.get("site_plan", null)
+	if plan is Object and is_instance_valid(plan) and (plan as Object).has_method("get_quote"):
+		var plan_quote: Variant = (plan as Object).call("get_quote")
+		if plan_quote is Dictionary:
+			plan_revision = int((plan_quote as Dictionary).get("revision", 0))
+	return "%s|%.3f,%.3f|%.4f|%s|%s|%s|%d|%d" % [
+		str(request.get("kind", &"")),
+		pos.x,
+		pos.y,
+		float(request.get("rotation", 0.0)),
+		str(request.get("building_id", &"")),
+		str(request.get("parcel_id", &"")),
+		str(request.get("from_parcel_id", &"")),
+		plan_revision,
+		1 if bool(request.get("replace_existing", false)) else 0,
+	]
+
+
+## The lot the pointer is over, unless a caller pinned one. An empty answer is a
+## legal off-lot placement and lets the quote skip lot policy.
+func _target_lot(anchor_xz: Vector2) -> StringName:
+	if lot_id != &"":
+		return lot_id
+	var parcels := ServiceLocator.get_service(&"parcels")
+	if parcels == null or not parcels.has_method("parcel_at"):
+		return &""
+	var found: Variant = parcels.call("parcel_at", anchor_xz)
+	if found is ZoneParcel:
+		return (found as ZoneParcel).id
+	return &""
+
+
+func _quote_request(anchor_xz: Vector2, target_lot: StringName) -> Dictionary:
+	var request := {
+		"kind": LiveLotQuote.KIND_RELOCATE if relocating_id != &"" else LiveLotQuote.KIND_NEW,
+		"blueprint": blueprint,
+		"registry": registry,
+		"terrain": TerrainService,
+		"parcel_id": target_lot,
+		"acknowledged": accepted,
+		"acknowledged_revision": accepted_revision,
+		"snap": _snap_enabled,
+	}
+	if relocating_id != &"":
+		request["building_id"] = relocating_id
+		request["transform"] = Transform3D(
+			Basis(Vector3.UP, rotation_rad), Vector3(anchor_xz.x, 0.0, anchor_xz.y)
+		)
+		var from_lot := _from_lot()
+		if from_lot != &"":
+			# The command releases the old lot only when it is named; a cross-lot move
+			# would otherwise leave the shell listed on both parcels.
+			request["from_parcel_id"] = from_lot
+	else:
+		request["anchor"] = anchor_xz
+		request["rotation"] = rotation_rad
+		if _replace_existing:
+			request["replace_existing"] = true
+	if site_plan != null:
+		request["site_plan"] = site_plan
+	if road_service != null:
+		request["road_service"] = road_service
+	return request
+
+
+## Acknowledge every current advisory code for the visible proposal. The stamp is
+## the quote's issue revision; the W5 quote ignores the codes once the proposal or
+## its issue set changes. Returns false when there is no live proposal.
+func acknowledge_advisories() -> bool:
+	if placement.is_empty():
+		return false
+	var quote: Dictionary = placement.get("quote", {})
+	for raw in quote.get("unacknowledged", []) as Array:
+		if not (raw is Dictionary):
+			continue
+		var code := StringName(str((raw as Dictionary).get("code", "")))
+		if code != &"" and not accepted.has(code):
+			accepted.append(code)
+	accepted_revision = int(quote.get("issue_revision", -1))
+	var request: Dictionary = placement.get("request", {})
+	_ack_key = _proposal_key(request)
+	if not _last_hit.is_empty():
+		_refresh(_last_hit)
+	return true

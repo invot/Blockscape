@@ -16,8 +16,19 @@ extends GlassPanel
 ##
 ## A target that already declares one of the default ids keeps its own label, so the
 ## card never shows two "Relocate" buttons.
+##
+## BC6.3 adds one entry that is not an action id: "Edit on Lot" opens the live-lot
+## Studio session through the approved `edit_live_lot` action (DESIGN.md shared
+## route names). It is a separate footer control on purpose: the card's action list
+## is frozen by the P2.3 tests, and a parcel/building still keeps Relocate exactly
+## as it was.
 
 signal config_requested(action_id: StringName, title: String, schema: Dictionary)
+
+## The approved live-lot entry. The owning lane listens for this on
+## EventBus.action_requested and receives the whole parcel or building as target.
+const EDIT_LIVE_LOT := &"edit_live_lot"
+const LIVE_LOT_KINDS: Array[StringName] = [&"parcel", &"building"]
 
 const MIN_WIDTH := 260.0
 const SCREEN_MARGIN := 16.0
@@ -41,6 +52,7 @@ const CITIZEN_EXTRAS := [
 ]
 
 var _target: Object = null
+var _live_lot_button: Button = null
 var _title: Label = null
 var _badge_panel: PanelContainer = null
 var _badge: Label = null
@@ -88,6 +100,7 @@ func show_target(target: Object) -> bool:
 	_rebuild_rows(rows if rows is Array else [])
 	var actions: Variant = _read(target, "get_inspect_actions", [])
 	_rebuild_actions(actions if actions is Array else [], kind)
+	_rebuild_live_lot_entry(kind)
 	_refresh_minimum_size()
 
 	if not visible:
@@ -173,6 +186,17 @@ func get_action_button(action_id: StringName) -> Button:
 
 func get_action_ids() -> Array[StringName]:
 	return _action_order.duplicate()
+
+
+## The BC6.3 live-lot entry. Null is impossible once built; hidden for kinds that
+## have no lot session (a citizen, a road, a prop).
+func get_live_lot_button() -> Button:
+	_ensure_built()
+	return _live_lot_button
+
+
+func is_live_lot_available() -> bool:
+	return _live_lot_button != null and _live_lot_button.visible and _target != null
 
 
 func is_action_disabled(action_id: StringName) -> bool:
@@ -332,6 +356,22 @@ func _ensure_built() -> void:
 	_rows_box.add_theme_constant_override("separation", 4)
 	column.add_child(_rows_box)
 
+	# BC6.3: the live-lot entry sits above the frozen action list. It is one wide
+	# button, so it reads as the card's primary next step without renaming or
+	# reordering any action id.
+	_live_lot_button = Button.new()
+	_live_lot_button.name = "EditOnLot"
+	_live_lot_button.text = "Edit Lot in Studio"
+	_live_lot_button.tooltip_text = "Open this parcel in a live Studio draft; nothing changes until you apply"
+	_live_lot_button.theme_type_variation = &"PillButton"
+	_live_lot_button.custom_minimum_size = Vector2(0.0, 30.0)
+	_live_lot_button.focus_mode = Control.FOCUS_ALL
+	_live_lot_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_live_lot_button.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+	_live_lot_button.visible = false
+	_live_lot_button.pressed.connect(_on_live_lot_pressed)
+	column.add_child(_live_lot_button)
+
 	_actions_box = HFlowContainer.new()
 	_actions_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_actions_box.add_theme_constant_override("h_separation", 6)
@@ -452,6 +492,33 @@ static func _extras_for(kind: StringName) -> Array:
 		&"citizen":
 			return CITIZEN_EXTRAS
 	return []
+
+
+## The one entry a selected parcel/building gets that is not in `actions`. A
+## target that already publishes `edit_live_lot` keeps its own button instead of
+## a second copy, so a producer can own the entry when it wants to.
+func _rebuild_live_lot_entry(kind: StringName) -> void:
+	var declared := _action_order.has(EDIT_LIVE_LOT)
+	var show := LIVE_LOT_KINDS.has(kind) and not declared
+	_live_lot_button.visible = show
+	if not show:
+		return
+	if kind == &"building":
+		_live_lot_button.text = "Edit Building on Lot"
+		_live_lot_button.tooltip_text = (
+			"Open this building on its lot in Studio; the district stays unchanged until you apply"
+		)
+	else:
+		_live_lot_button.text = "Edit Lot in Studio"
+		_live_lot_button.tooltip_text = (
+			"Open this parcel in a live Studio draft; nothing changes until you apply"
+		)
+
+
+func _on_live_lot_pressed() -> void:
+	if _target == null or not is_instance_valid(_target):
+		return
+	EventBus.action_requested.emit(EDIT_LIVE_LOT, _target)
 
 
 func _refresh_minimum_size() -> void:

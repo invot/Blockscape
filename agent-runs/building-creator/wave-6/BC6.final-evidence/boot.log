@@ -1,0 +1,20 @@
+APPDATA=C:\Users\invot\AppData\Local\Temp\bc6-final-boot-271\appdata
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+B6D boot engine=4.8-beta3 (official)
+B6D window=(1280, 720) viewport=(1600.0, 900.0) scale=(0.8, 0.8)
+B6D mode=community speed=1 funds=25000000
+B6D parcels=true count=0 buildings=true count=0
+B6D camera=[X: (1.0, 0.0, 0.0), Y: (0.0, 0.5, -0.866025), Z: (0.0, 0.866025, 0.5), O: (0.0, 350.0, 202.0726)] world=(1600, 900)
+B6D hud=true
+B6D flyout_open=true rows=7
+B6D templates=3
+B6D row template=tmpl_corner_storefront blueprint=stock_corner_storefront name=Corner Store and Drive-Through stock=true selected={ "variant_id": &"var_store_render", "colorway_id": &"cw_store_brick" } variants=["var_store_render", "var_store_brick_custom"] colorways=["cw_store_brick", "cw_store_render", "cw_store_metal"]
+B6D row template=tmpl_highstreet_tower blueprint=stock_highstreet_tower name=High Street Mixed-Use Tower stock=true selected={ "variant_id": &"var_tower_curtain", "colorway_id": &"cw_tower_slate" } variants=["var_tower_curtain", "var_tower_brick_custom", "var_tower_precast"] colorways=["cw_tower_slate", "cw_tower_brick", "cw_tower_chalk"]
+B6D row template=tmpl_terrace_porch blueprint=stock_terrace_porch name=Terrace Porch House stock=true selected={ "variant_id": &"var_terrace_brick", "colorway_id": &"cw_terrace_cream" } variants=["var_terrace_brick", "var_terrace_timber"] colorways=["cw_terrace_cream", "cw_terrace_sage", "cw_terrace_slate"]
+B6D stock id=stock_terrace_porch load=true validate=true resolve=true bp=-
+B6D stock id=stock_corner_storefront load=true validate=true resolve=true bp=-
+B6D stock id=stock_highstreet_tower load=true validate=true resolve=true bp=-
+B6D tools=TerrainBrushTool:<Node#103028885297> active=terrain_brush
+B6D done

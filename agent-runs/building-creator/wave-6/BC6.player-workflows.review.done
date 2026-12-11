@@ -1,0 +1,1 @@
+REVIEW COMPLETE — Wave 6 player journeys exercised windowed at 1280x720 on pinned Godot with an isolated APPDATA (journey 222/227 checks, recovery 36/37). 1 open functional gap: a live-applied design loses its template stamp on the placed instance, though the user library keeps it; finish editing was not exercised with a wall selected. See BC6.player-workflows.review.md.

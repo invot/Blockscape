@@ -1,0 +1,211 @@
+[gd_resource type="Resource" script_class="BuildingBlueprint" format=3]
+
+[ext_resource type="Script" path="res://data/FloorData.gd" id="1_24i4b"]
+[ext_resource type="Script" path="res://data/WallSegment.gd" id="2_hiuhr"]
+[ext_resource type="Script" path="res://data/BuildingBlueprint.gd" id="3_c2cda"]
+
+[sub_resource type="Resource" id="Resource_bhim0"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(-6, -4)
+end_pt = Vector2(6, -4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_1cdmn"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(6, -4)
+end_pt = Vector2(6, 4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_ql2ev"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(6, 4)
+end_pt = Vector2(-6, 4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_rt6ur"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(-6, 4)
+end_pt = Vector2(-6, -4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_wawwm"]
+script = ExtResource("1_24i4b")
+ceiling_height = 2.8
+walls = Array[ExtResource("2_hiuhr")]([SubResource("Resource_bhim0"), SubResource("Resource_1cdmn"), SubResource("Resource_ql2ev"), SubResource("Resource_rt6ur")])
+slab_polygon = PackedVector2Array(-6, -4, 6, -4, 6, 4, -6, 4)
+
+[sub_resource type="Resource" id="Resource_uixv0"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(-6, -4)
+end_pt = Vector2(6, -4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_15fjm"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(6, -4)
+end_pt = Vector2(6, 4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_gga7q"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(6, 4)
+end_pt = Vector2(-6, 4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_p6u8a"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(-6, 4)
+end_pt = Vector2(-6, -4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_o4fm1"]
+script = ExtResource("1_24i4b")
+floor_index = 1
+ceiling_height = 2.8
+walls = Array[ExtResource("2_hiuhr")]([SubResource("Resource_uixv0"), SubResource("Resource_15fjm"), SubResource("Resource_gga7q"), SubResource("Resource_p6u8a")])
+slab_polygon = PackedVector2Array(-6, -4, 6, -4, 6, 4, -6, 4)
+
+[sub_resource type="Resource" id="Resource_3f7nr"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(-6, -4)
+end_pt = Vector2(6, -4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_w3ebt"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(6, -4)
+end_pt = Vector2(6, 4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_i6wme"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(6, 4)
+end_pt = Vector2(-6, 4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_w38jq"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(-6, 4)
+end_pt = Vector2(-6, -4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_uj0b8"]
+script = ExtResource("1_24i4b")
+floor_index = 2
+ceiling_height = 2.8
+walls = Array[ExtResource("2_hiuhr")]([SubResource("Resource_3f7nr"), SubResource("Resource_w3ebt"), SubResource("Resource_i6wme"), SubResource("Resource_w38jq")])
+slab_polygon = PackedVector2Array(-6, -4, 6, -4, 6, 4, -6, 4)
+
+[sub_resource type="Resource" id="Resource_hyp4v"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(-6, -4)
+end_pt = Vector2(6, -4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_e41si"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(6, -4)
+end_pt = Vector2(6, 4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_f8j03"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(6, 4)
+end_pt = Vector2(-6, 4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_0x430"]
+script = ExtResource("2_hiuhr")
+start_pt = Vector2(-6, 4)
+end_pt = Vector2(-6, -4)
+height = 2.8
+
+[sub_resource type="Resource" id="Resource_lqigw"]
+script = ExtResource("1_24i4b")
+floor_index = 3
+ceiling_height = 2.8
+walls = Array[ExtResource("2_hiuhr")]([SubResource("Resource_hyp4v"), SubResource("Resource_e41si"), SubResource("Resource_f8j03"), SubResource("Resource_0x430")])
+slab_polygon = PackedVector2Array(-6, -4, 6, -4, 6, 4, -6, 4)
+
+[resource]
+script = ExtResource("3_c2cda")
+id = &"fixture_linked_tower_v2"
+name = "Fixture Linked Tower v2"
+floors = Array[ExtResource("1_24i4b")]([SubResource("Resource_wawwm"), SubResource("Resource_o4fm1"), SubResource("Resource_uj0b8"), SubResource("Resource_lqigw")])
+authoring = {
+"feature_cents": 0,
+"features": {
+"site": []
+},
+"net_slab_areas_m2": [96.0, 96.0, 96.0, 96.0],
+"options": {
+"facade": "brick",
+"lot_id": "lot_60x100",
+"roof": "FLAT",
+"thickness": 0.2,
+"use_tag": "residential"
+},
+"stories": [{
+"blocks": [{
+"block_id": "block_1",
+"rect": [-6.0, -4.0, 12.0, 8.0]
+}],
+"components": [],
+"features": {
+"details": [],
+"finishes": [],
+"openings": [],
+"roofs": []
+},
+"height": 2.8,
+"stack_id": "story_1",
+"story_id": "story_1"
+}, {
+"blocks": [{
+"block_id": "block_2",
+"rect": [-6.0, -4.0, 12.0, 8.0]
+}],
+"components": [],
+"features": {
+"details": [],
+"finishes": [],
+"openings": [],
+"roofs": []
+},
+"height": 2.8,
+"stack_id": "story_1",
+"story_id": "story_2"
+}, {
+"blocks": [{
+"block_id": "block_3",
+"rect": [-6.0, -4.0, 12.0, 8.0]
+}],
+"components": [],
+"features": {
+"details": [],
+"finishes": [],
+"openings": [],
+"roofs": []
+},
+"height": 2.8,
+"stack_id": "story_1",
+"story_id": "story_3"
+}, {
+"blocks": [{
+"block_id": "block_4",
+"rect": [-6.0, -4.0, 12.0, 8.0]
+}],
+"components": [],
+"features": {
+"details": [],
+"finishes": [],
+"openings": [],
+"roofs": []
+},
+"height": 2.8,
+"stack_id": "story_1",
+"story_id": "story_4"
+}],
+"title": "BC6.4 linked tower fixture",
+"version": 1
+}

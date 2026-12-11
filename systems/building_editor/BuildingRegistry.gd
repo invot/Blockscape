@@ -177,6 +177,20 @@ func get_count() -> int:
 	return _order.size()
 
 
+## The registry-wide edit counter. Every add, remove, swap and move bumps it, so a
+## cache, a listener or a staged quote can tell that the city changed.
+func get_revision() -> int:
+	return _revision
+
+
+## Put the counter back to the value a transaction recorded before it changed the
+## content, once that transaction restored the exact same content inside one
+## synchronous failed apply. It is never a save or undo path: an undo keeps its
+## new revision so an old quote cannot commit over a real edit.
+func restore_revision(value: int) -> void:
+	_revision = maxi(value, 0)
+
+
 ## Unique blueprint ids, for the Build flyout's Buildings tab.
 func get_types() -> Array[StringName]:
 	var out: Array[StringName] = []

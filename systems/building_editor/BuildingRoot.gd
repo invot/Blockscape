@@ -5,6 +5,12 @@ extends Node3D
 ## studio's lazy handoff into PlaceBuildingTool, and the inspector's Relocate
 ## action, which re-arms that same tool for one move.
 ##
+## BC6.1 adds the live-lot entry. `edit_live_lot` (and an `edit_shell` whose
+## target has a district lot) opens the same scene over the real district: the
+## draft is staged on the lot, the camera frames the site and its neighbours, and
+## nothing is charged until Apply. A plain `edit_shell` without a lot stays the
+## isolated Studio.
+##
 ## The studio is created on first open, so the default scene has no second
 ## Camera3D and no extra viewport until a player asks for the builder.
 
@@ -49,19 +55,59 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 		if moving != null and registry != null:
 			relocate(moving)
 		return
+	if action_id == &"edit_live_lot":
+		var live_target: Object = target
+		if not _is_live_target(live_target):
+			live_target = _selected_live_target()
+		if live_target is BuildingInstance and not _has_live_lot(live_target as BuildingInstance):
+			# A shell with no district lot has no live anchor. Keep the only useful
+			# entry: the isolated Studio, where it can be authored and saved.
+			open_studio((live_target as BuildingInstance).blueprint)
+			return
+		if _is_live_target(live_target):
+			open_live_lot(live_target)
+		return
 	if action_id != &"edit_shell":
+		return
+	if target is ZoneParcel:
+		# A district parcel opens the live lot, empty or occupied.
+		open_live_lot(target)
 		return
 	var instance := target as BuildingInstance
 	if target != null and instance == null:
 		return
-	open_studio(instance.blueprint if instance != null else null)
+	if instance == null:
+		# The Build sheet's Studio tile has no target. A selected parcel or placed
+		# building is the context the player meant; otherwise start a blank shell.
+		var selected := _selected_live_target()
+		if selected != null:
+			open_live_lot(selected)
+			return
+		open_studio()
+		return
+	if _has_live_lot(instance):
+		# Inspecting a placed building edits it where it stands, with the district
+		# visible. An off-lot shell keeps the isolated Studio path.
+		open_live_lot(instance)
+		return
+	open_studio(instance.blueprint)
 
 
 ## Open (or re-show) the isolated builder viewport. Safe to call before any
 ## building exists; the studio edits its own copy of the shell.
 func open_studio(blueprint: BuildingBlueprint = null) -> Control:
+	var studio := _ensure_studio()
+	if studio == null:
+		return null
+	studio.call("open", blueprint)
+	_on_studio_visibility_changed()
+	return studio
+
+
+## Instantiate the scene once, without opening a session. A live lot uses this so
+## it never starts a throwaway blank Studio first.
+func _ensure_studio() -> Control:
 	if _studio != null and is_instance_valid(_studio):
-		_studio.call("open", blueprint)
 		return _studio
 	if not ResourceLoader.exists(STUDIO_SCENE):
 		push_warning("BuildingRoot: %s is missing; the studio cannot open." % STUDIO_SCENE)
@@ -77,6 +123,8 @@ func open_studio(blueprint: BuildingBlueprint = null) -> Control:
 	if _studio.has_signal("place_requested"):
 		_studio.connect("place_requested", Callable(self, "_on_place_requested"))
 	_studio.visibility_changed.connect(_on_studio_visibility_changed)
+	# Park it until a session opens: a present but empty overlay must not eat clicks.
+	_studio.visible = false
 
 	var host := _studio_host()
 	_studio_layer = CanvasLayer.new()
@@ -84,9 +132,59 @@ func open_studio(blueprint: BuildingBlueprint = null) -> Control:
 	_studio_layer.layer = STUDIO_LAYER
 	host.add_child(_studio_layer)
 	_studio_layer.add_child(_studio)
-	_studio.call("open", blueprint)
-	_on_studio_visibility_changed()
 	return _studio
+
+
+## Open the same scene as a live-lot session for a parcel or a placed building.
+## Returns the context so a caller (an acceptance harness, a test) can drive it;
+## null when the target has no lot, the parcels service is missing or the scene
+## cannot open. The city is untouched until the context applies.
+func open_live_lot(target: Object) -> StudioLotContext:
+	if not _is_live_target(target):
+		return null
+	var parcels := ServiceLocator.get_service(&"parcels")
+	if parcels == null:
+		# Without a lot manager there is nothing to stage against; stay honest and
+		# keep the isolated Studio available.
+		EventBus.toast.emit(1, "The district has no lot manager yet.")
+		return null
+	var studio := _ensure_studio()
+	if studio == null:
+		return null
+	var context: Variant = studio.call("open_live_lot", target, registry)
+	if context is StudioLotContext:
+		_on_studio_visibility_changed()
+		return context as StudioLotContext
+	return null
+
+
+func _is_live_target(target: Object) -> bool:
+	return target is ZoneParcel or target is BuildingInstance
+
+
+func _selected_live_target() -> Object:
+	var selected := SelectionService.get_selected()
+	if _is_live_target(selected):
+		return selected
+	return null
+
+
+## True when the placed shell has a real district lot to edit. An off-lot shell
+## keeps the isolated Studio path, which is still the only way to author it.
+func _has_live_lot(instance: BuildingInstance) -> bool:
+	if instance == null:
+		return false
+	var parcels := ServiceLocator.get_service(&"parcels")
+	if parcels == null:
+		return false
+	if instance.parcel_id != &"" and parcels.has_method("get_parcel"):
+		if parcels.call("get_parcel", instance.parcel_id) is ZoneParcel:
+			return true
+	if parcels.has_method("get_parcels_for_building"):
+		var lots: Variant = parcels.call("get_parcels_for_building", instance.id)
+		if lots is Array and not (lots as Array).is_empty():
+			return true
+	return false
 
 
 ## True while the Studio covers the district and the district viewport takes no
@@ -94,6 +192,17 @@ func open_studio(blueprint: BuildingBlueprint = null) -> Control:
 func is_district_input_blocked() -> bool:
 	var district := get_viewport()
 	return district is SubViewport and (district as SubViewport).gui_disable_input
+
+
+## The live lot needs the registry display root and the district camera. Kept
+## behind one accessor so the Studio never reaches into another lane's nodes.
+func get_display_root() -> Node3D:
+	return _display if _display != null else self
+
+
+## The one Studio scene, once it has been mounted. Null before the first open.
+func get_studio() -> Control:
+	return _studio
 
 
 func make_place_tool(blueprint: BuildingBlueprint = null) -> PlaceBuildingTool:

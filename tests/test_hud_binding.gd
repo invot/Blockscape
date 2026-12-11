@@ -315,6 +315,27 @@ func test_the_build_sheet_studio_tile_requests_the_builder() -> void:
 	_free_hud()
 
 
+## BC6.3 fix (F2): the Community row and the approved action must work before the
+## Studio has ever opened. HUDRoot owns exactly one mount.
+func test_hudroot_mounts_the_pool_host_before_any_studio() -> void:
+	_reset_core()
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var host := BuildingPoolHost.find_registered()
+	check_true(host != null, "HUDRoot mounts the Allowed Pool host")
+	if host == null:
+		_free_hud()
+		return
+	check_false(host.is_open(), "the pool starts closed and inert")
+	EventBus.action_requested.emit(&"building_pool", null)
+	check_true(host.is_open(), "the approved action opens it without a Studio session")
+	host.close_pool()
+	check_false(host.is_open(), "and it closes again")
+	_free_hud()
+	check_true(BuildingPoolHost.find_registered() == null, "freeing the HUD releases the pool host")
+
+
 func test_community_flyout_is_parcel_derived_and_adr_018() -> void:
 	var zones: Array = [
 		{"id": &"commercial", "count": 2, "area_m2": 1432.0},
@@ -331,15 +352,26 @@ func test_community_flyout_is_parcel_derived_and_adr_018() -> void:
 	var tabs := FlyoutContent.tabs_for(&"community", context)
 	check_eq(tabs.size(), 2, "community has District and Zones")
 	var district: Array = tabs[0]["rows"] as Array
-	check_eq(district.size(), 6, "two stats, Terraform and three policy cards")
+	check_eq(district.size(), 7, "two stats, Terraform, three policy cards and the Allowed pool")
 	var text := JSON.stringify(district + (tabs[1]["rows"] as Array))
 	for forbidden in ["Subdivision", "Shopping", "Amenit"]:
 		check_false(text.contains(forbidden), "ADR-018 keeps %s out of community" % forbidden)
 	var titles: Array[String] = []
 	for row in district:
 		titles.append(String((row as Dictionary).get("title", (row as Dictionary).get("label", ""))))
-	for wanted in ["Terraform", "Finances", "Local laws", "HOA rules"]:
+	for wanted in ["Terraform", "Finances", "Local laws", "HOA rules", "Allowed pool"]:
 		check_true(titles.has(wanted), "community offers %s" % wanted)
+	# BC6.3 fix (F1): the row must carry the approved action, not a lookalike id.
+	var pool_row: Dictionary = {}
+	for row in district:
+		if StringName(str((row as Dictionary).get("id", ""))) == &"building_pool":
+			pool_row = row as Dictionary
+	check_true(not pool_row.is_empty(), "the district tab has an Allowed pool row")
+	check_eq(
+		StringName(str(pool_row.get("action", ""))),
+		FlyoutContent.launch_action_id(&"building_pool"),
+		"the row launches the approved building_pool action"
+	)
 
 	var grouped: Array = tabs[1]["rows"] as Array
 	check_eq(grouped.size(), 2, "one row per parcel zone")
@@ -1866,6 +1898,13 @@ func _free_hud() -> void:
 	if _hud != null and is_instance_valid(_hud):
 		_hud.free()
 	_hud = null
+	# HUDRoot owns one pool host under the scene root; unregister it before the next
+	# test mounts its own.
+	var pool := BuildingPoolHost.find_registered()
+	if pool != null and is_instance_valid(pool):
+		ServiceLocator.unregister(BuildingPoolHost.SERVICE_KEY, pool)
+		if not pool.is_queued_for_deletion():
+			pool.free()
 
 
 func _collect_of_type(root: Node, type_name: String) -> Array:

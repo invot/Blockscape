@@ -8,6 +8,11 @@ extends RefCounted
 
 const USER_DIR := "user://blueprints"
 const STOCK_DIR := "res://assets/blueprints"
+## BC6.1: the creator's own stock folder (BC5.5). It ships beside the original
+## stock catalog and is scanned in the same pass, so the three creator templates
+## are discoverable without moving or duplicating them.
+const CREATOR_DIR := "res://assets/blueprints/creator"
+const STOCK_DIRS: Array[String] = [STOCK_DIR, CREATOR_DIR]
 const EXTENSION := ".tres"
 const MAX_ID_LENGTH := 64
 
@@ -21,15 +26,17 @@ static func ensure_user_dir() -> bool:
 
 static func list_stock() -> Array[BuildingBlueprint]:
 	var out: Array[BuildingBlueprint] = []
-	var directory := DirAccess.open(STOCK_DIR)
-	if directory != null:
+	for directory_path in STOCK_DIRS:
+		var directory := DirAccess.open(directory_path)
+		if directory == null:
+			continue
 		var files := directory.get_files()
 		files.sort()
 		for file in files:
 			if not file.ends_with(EXTENSION):
 				continue
-			var blueprint := _load_validated(STOCK_DIR.path_join(file))
-			if blueprint != null:
+			var blueprint := _load_validated(directory_path.path_join(file))
+			if blueprint != null and not _contains_id(out, blueprint.id):
 				out.append(blueprint)
 	for blueprint in StockBlueprints.all():
 		if not _contains_id(out, blueprint.id):
@@ -76,9 +83,9 @@ static func load_blueprint(id: StringName) -> BuildingBlueprint:
 	var user_path := _user_path(String(id))
 	if FileAccess.file_exists(user_path):
 		return _load_validated(user_path)
-	var stock_path := STOCK_DIR.path_join(String(id) + EXTENSION)
-	if FileAccess.file_exists(stock_path):
-		return _load_validated(stock_path)
+	for stock_path in _stock_paths(String(id)):
+		if FileAccess.file_exists(stock_path):
+			return _load_validated(stock_path)
 	return StockBlueprints.find(id)
 
 
@@ -110,8 +117,9 @@ static func is_stock_only(id: StringName) -> bool:
 		return false
 	if FileAccess.file_exists(_user_path(String(id))):
 		return false
-	if FileAccess.file_exists(STOCK_DIR.path_join(String(id) + EXTENSION)):
-		return true
+	for stock_path in _stock_paths(String(id)):
+		if FileAccess.file_exists(stock_path):
+			return true
 	return StockBlueprints.find(id) != null
 
 
@@ -119,8 +127,9 @@ static func is_stock_only(id: StringName) -> bool:
 static func shadows_stock(id: StringName) -> bool:
 	if String(id).is_empty() or not FileAccess.file_exists(_user_path(String(id))):
 		return false
-	if FileAccess.file_exists(STOCK_DIR.path_join(String(id) + EXTENSION)):
-		return true
+	for stock_path in _stock_paths(String(id)):
+		if FileAccess.file_exists(stock_path):
+			return true
 	return StockBlueprints.find(id) != null
 
 
@@ -165,6 +174,15 @@ static func _contains_id(blueprints: Array[BuildingBlueprint], id: StringName) -
 
 static func _user_path(id: String) -> String:
 	return "%s/%s%s" % [USER_DIR, id, EXTENSION]
+
+
+## Every read-only path a stock id may live at, original catalog first. A new
+## creator folder never shadows a legacy stock file of the same id.
+static func _stock_paths(id: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for directory_path in STOCK_DIRS:
+		out.append(directory_path.path_join(id + EXTENSION))
+	return out
 
 
 static func _is_safe_id(id: String) -> bool:
