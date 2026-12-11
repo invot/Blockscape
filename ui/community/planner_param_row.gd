@@ -58,6 +58,8 @@ func setup(spec: Dictionary) -> void:
 	if _control != null:
 		_control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		add_child(_control)
+	if _value_label != null:
+		add_child(_value_label)
 	set_value(_value)
 
 
@@ -98,18 +100,13 @@ func _build_control(spec: Dictionary) -> Control:
 			_slider.mouse_filter = Control.MOUSE_FILTER_STOP
 			_slider.tooltip_text = str(spec.get("hint", ""))
 			_slider.value_changed.connect(_on_slider_changed)
-			var box := HBoxContainer.new()
-			box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			box.add_theme_constant_override("separation", 6)
-			box.add_child(_slider)
 			_value_label = Label.new()
 			_value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			_value_label.custom_minimum_size.x = 46.0
 			_value_label.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
 			_value_label.add_theme_color_override("font_color", Tokens.INK_800)
-			box.add_child(_value_label)
-			return box
+			return _slider
 		KIND_SELECT:
 			_select = OptionButton.new()
 			_select.name = "Select"

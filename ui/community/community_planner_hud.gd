@@ -1,0 +1,1392 @@
+class_name CommunityPlannerHud
+extends Control
+## The Community Planner's pearl-glass shell (DESIGN.md §11). It is a pure presenter:
+## every control emits one named intent and nothing here mutates the plan, the world
+## or the treasury. The session owns the snapshot; the host owns the binding.
+##
+## Layout: a vertical step rail on the left edge, a top-centre quote pill with an
+## expandable item list, a counts row under it, a hint strip and one bottom contextual
+## panel per step (generic param rows, pattern cards, issues, undo/redo, Discard and
+## Commit). Containers are MOUSE_FILTER_IGNORE so a drag over empty HUD space still
+## reaches the world; only real controls (buttons, sliders, options, the modal scrim)
+## consume pointer input.
+
+signal intent(action: StringName, payload: Dictionary)
+
+const EDGE := 12.0
+## The rail starts below the district chip and the scenario panel's secondary row
+## ("Sandbox / Scenarios"), which is the top-left chrome a live district paints.
+const RAIL_TOP := 96.0
+const RAIL_WIDTH := 176.0
+const QUOTE_TOP := 8.0
+const QUOTE_MAX_WIDTH := 320.0
+const COUNTS_HEIGHT := 28.0
+const HINT_HEIGHT := 28.0
+const CONTENT_MIN_HEIGHT := 170.0
+const CONTENT_MAX_HEIGHT := 260.0
+const CONTEXT_WIDTH := 184.0
+const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
+const TEXT_MUTED := Tokens.TEXT_500
+
+## The intended target key spells `target_key`; the frozen BuildingLotPolicy shape
+## spells it `target`. Both are read (skills/01 §13.4).
+const TARGET_KEYS: Array[StringName] = [&"target_key", &"target_id", &"target"]
+
+const CONTEXT_ACTIONS: Array[Dictionary] = [
+	{"id": &"merge", "label": "Merge lots"},
+	{"id": &"split", "label": "Split lot"},
+	{"id": &"pin", "label": "Pin"},
+	{"id": &"unpin", "label": "Unpin"},
+	{"id": &"reset", "label": "Reset to automatic"},
+	{"id": &"make_gap", "label": "Make a gap"},
+	{"id": &"remove_gap", "label": "Remove gap"},
+	{"id": &"toggle_alley", "label": "Toggle rear alley"},
+	{"id": &"set_garage", "label": "Set garage"},
+	{"id": &"delete", "label": "Delete"},
+]
+
+## Steps whose module lands in a later prompt still need an honest empty state.
+const EMPTY_TITLES := {
+	&"area": "Area tools arrive with CP1.2",
+	&"access": "Access tools arrive with CP1.3",
+	&"streets": "Street controls arrive with CP1.3",
+	&"lots": "Lot controls arrive with CP1.4",
+	&"gaps_alleys": "Gaps and alleys arrive with CP2.4",
+	&"zones": "Zones arrive with CP2.5",
+	&"review": "Review is read-only until the gates land",
+}
+const EMPTY_BODIES := {
+	&"area": "Draw the perimeter in the world. Vertices, arc handles and snapping are the boundary kernel's.",
+	&"access": "Accept the suggested road entry, or click the perimeter to add a Road, Bike or Walk entry.",
+	&"streets": "Pick a pattern as soon as the session publishes one. Four cards and four sliders cover most plans.",
+	&"lots": "Lots tile every frontage edge to edge once the street graph exists. Manual lots and pins come next.",
+	&"gaps_alleys": "Open a green gap between lots or turn on rear alleys for a block.",
+	&"zones": "Carve residential, commercial, park and civic zones from the subdivision.",
+	&"review": "Read the counts, issues and quote, then Commit or Discard.",
+}
+
+var _snapshot: Dictionary = {}
+var _built := false
+var _input_enabled := false
+var _active_step: StringName = &"area"
+var _step_signature := ""
+var _param_signature := ""
+var _pattern_signature := ""
+var _quote_signature := ""
+var _issue_signature := ""
+var _issue_count := 0
+var _context_key: StringName = &""
+var _modal_kind: StringName = &""
+var _pending_quote_revision := 0
+var _commit_pending := false
+var _status_text := ""
+var _status_tone := 0
+var _quote_expanded := false
+var _last_viewport := Vector2.ZERO
+## Space the world's own bottom bar occupies. The planner runs over the live district,
+## so the session owner (CP2.1) sets this to the district chrome's height; zero in a
+## bare test or a district without a bottom bar.
+var _bottom_inset := 0.0
+## The session owner may push the rail further down when the live district's top
+## chrome is taller than RAIL_TOP; never above RAIL_TOP.
+var _top_inset := 0.0
+var _panels: Array[Control] = []
+var _param_rows: Dictionary = {}
+var _pattern_cards: Dictionary = {}
+var _context_buttons: Dictionary = {}
+
+var _rail_panel: GlassPanel = null
+var _rail: PlannerStepRail = null
+var _quote_panel: GlassPanel = null
+var _quote_box: VBoxContainer = null
+var _quote_total: Label = null
+var _quote_expand: IconButton = null
+var _quote_balance: Label = null
+var _quote_items: VBoxContainer = null
+var _counts_panel: GlassPanel = null
+var _counts_label: Label = null
+var _hint_panel: GlassPanel = null
+var _hint_label: Label = null
+var _hint_icon: TextureRect = null
+var _content_panel: GlassPanel = null
+var _step_title: Label = null
+var _step_note: Label = null
+var _seed_label: Label = null
+var _selection_button: IconButton = null
+var _params_section: VBoxContainer = null
+var _params_box: VBoxContainer = null
+var _patterns_section: VBoxContainer = null
+var _patterns_flow: HFlowContainer = null
+var _vary_button: Button = null
+var _issues_section: VBoxContainer = null
+var _issues_box: VBoxContainer = null
+var _empty_state: VBoxContainer = null
+var _empty_title: Label = null
+var _empty_body: Label = null
+var _undo_button: IconButton = null
+var _redo_button: IconButton = null
+var _discard_button: Button = null
+var _commit_button: Button = null
+var _context_panel: GlassPanel = null
+var _modal: Control = null
+var _modal_card: GlassPanel = null
+var _modal_title: Label = null
+var _modal_lines: VBoxContainer = null
+var _modal_cancel: Button = null
+var _modal_confirm: Button = null
+
+
+func _enter_tree() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if theme == null:
+		theme = ThemeBuilder.build()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _ready() -> void:
+	_ensure_built()
+	set_process_unhandled_input(_input_enabled)
+	var viewport := get_viewport()
+	if viewport != null and not viewport.size_changed.is_connected(_on_viewport_resized):
+		viewport.size_changed.connect(_on_viewport_resized)
+	_on_viewport_resized()
+	# An inert shell still shows the six design steps and their empty states; a
+	# session snapshot replaces this the moment it binds.
+	apply_snapshot({})
+
+
+func _exit_tree() -> void:
+	var viewport := get_viewport()
+	if viewport != null and viewport.size_changed.is_connected(_on_viewport_resized):
+		viewport.size_changed.disconnect(_on_viewport_resized)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not handle_shortcut(event):
+		return
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()
+
+
+# --- snapshots --------------------------------------------------------------
+
+func apply_snapshot(snapshot: Dictionary) -> void:
+	_ensure_built()
+	_snapshot = snapshot.duplicate(true)
+	var raw_step: Variant = _snapshot.get("step", null)
+	if raw_step != null and not String(str(raw_step)).is_empty():
+		_active_step = StringName(str(raw_step))
+	_sync_rail()
+	_sync_quote()
+	_sync_counts()
+	_sync_header()
+	_sync_params()
+	_sync_patterns()
+	_sync_issues()
+	_sync_footer()
+	_sync_hint()
+	_sync_selection()
+	_sync_empty_state()
+	if _commit_pending and _has_commit_confirm() and _modal_kind == &"":
+		_commit_pending = false
+		_open_commit_modal()
+
+
+func get_status_text() -> String:
+	return _status_text
+
+
+func set_status(text: String, tone: int = 0) -> void:
+	_status_text = text
+	_status_tone = tone
+	_sync_hint()
+
+
+func set_input_enabled(value: bool) -> void:
+	_input_enabled = value
+	set_process_unhandled_input(value)
+
+
+# --- intent surface ---------------------------------------------------------
+
+func select_step(step: StringName) -> void:
+	if step == &"":
+		return
+	if step == _active_step:
+		_sync_rail()
+		return
+	_active_step = step
+	_ensure_built()
+	_snapshot["step"] = step
+	_sync_rail()
+	_sync_header()
+	_sync_empty_state()
+	intent.emit(&"select_step", {"step": step})
+
+
+## Keyboard and Esc handling. Consumes planner shortcuts only while a session is
+## bound, so a closed planner never takes Ctrl+Z from the district.
+func handle_shortcut(event: InputEvent) -> bool:
+	if not _input_enabled or event == null:
+		return false
+	if event.is_action_pressed(&"ui_cancel"):
+		if _context_panel != null and _context_panel.visible:
+			close_context_menu()
+			return true
+		if is_modal_open():
+			_close_modal()
+			return true
+		intent.emit(&"request_close", {})
+		return true
+	if event.is_action_pressed(&"undo", false, true):
+		if _can_undo():
+			intent.emit(&"undo", {})
+		return true
+	if event.is_action_pressed(&"redo", false, true):
+		if _can_redo():
+			intent.emit(&"redo", {})
+		return true
+	if event.is_action_pressed(&"ui_accept"):
+		if is_modal_open():
+			_on_modal_confirm()
+		else:
+			_open_commit_flow()
+		return true
+	return false
+
+
+# --- layout -----------------------------------------------------------------
+
+## Explicit layout for a design-space size, public so the two acceptance sizes are
+## testable without a window.
+func layout_for_size(viewport: Vector2) -> void:
+	_ensure_built()
+	if viewport.x <= 0.0 or viewport.y <= 0.0:
+		return
+	_last_viewport = viewport
+	var rail_width := clampf(RAIL_WIDTH, 150.0, maxf(viewport.x * 0.20, 150.0))
+	_rail_panel.position = Vector2(0.0, maxf(RAIL_TOP, _top_inset))
+	_rail_panel.size = Vector2(rail_width, _rail_panel.get_combined_minimum_size().y)
+
+	var quote_width := minf(QUOTE_MAX_WIDTH, maxf(viewport.x - EDGE * 2.0, 160.0))
+	var quote_height := _quote_panel.get_combined_minimum_size().y
+	_quote_panel.position = Vector2(roundf((viewport.x - quote_width) * 0.5), QUOTE_TOP)
+	_quote_panel.size = Vector2(quote_width, quote_height)
+
+	var counts_width := minf(viewport.x - EDGE * 2.0, maxf(_counts_panel.get_combined_minimum_size().x, 260.0))
+	_counts_panel.position = Vector2(
+		roundf((viewport.x - counts_width) * 0.5), QUOTE_TOP + quote_height + 6.0
+	)
+	_counts_panel.size = Vector2(counts_width, COUNTS_HEIGHT)
+
+	# The panel must never be shorter than its own rows need, or the footer hangs
+	# past the bottom edge at 1280x720; the cap yields to the minimum.
+	var needed := maxf(_content_panel.get_combined_minimum_size().y, CONTENT_MIN_HEIGHT)
+	var content_height := clampf(viewport.y * 0.30, needed, maxf(CONTENT_MAX_HEIGHT, needed))
+	var bottom := maxf(viewport.y - _bottom_inset, 0.0)
+	_hint_panel.position = Vector2(0.0, bottom - content_height - HINT_HEIGHT)
+	_hint_panel.size = Vector2(viewport.x, HINT_HEIGHT)
+	_content_panel.position = Vector2(0.0, bottom - content_height)
+	_content_panel.size = Vector2(viewport.x, content_height)
+	_apply_dock_corners()
+	_layout_context()
+	if is_modal_open():
+		_layout_modal(viewport)
+
+
+## Reserve the district's own bottom bar so the planner docks above it instead of
+## covering the minimap, modes and treasury with pearl glass. 0 removes the reserve.
+## Push the rail below real district chrome that is taller than RAIL_TOP. The base
+## top is never crossed, so the rail always clears the chip and the scenario row.
+func set_top_inset(px: float) -> void:
+	_top_inset = maxf(px, 0.0)
+	layout_for_size(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
+
+
+func get_top_inset() -> float:
+	return maxf(RAIL_TOP, _top_inset)
+
+
+func set_bottom_inset(px: float) -> void:
+	_bottom_inset = maxf(px, 0.0)
+	layout_for_size(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
+
+
+func get_bottom_inset() -> float:
+	return _bottom_inset
+
+
+func get_panels() -> Array[Control]:
+	_ensure_built()
+	var out: Array[Control] = []
+	out.append_array(_panels)
+	return out
+
+
+func get_panel_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for panel in get_panels():
+		out.append(Rect2(panel.position, panel.size))
+	return out
+
+
+# --- accessors --------------------------------------------------------------
+
+func get_step_rail() -> PlannerStepRail:
+	_ensure_built()
+	return _rail
+
+
+func get_quote_total_text() -> String:
+	return _quote_total.text if _quote_total != null else ""
+
+
+func get_balance_after_text() -> String:
+	return _quote_balance.text if _quote_balance != null else ""
+
+
+func get_quote_expand_button() -> IconButton:
+	return _quote_expand
+
+
+func is_quote_expanded() -> bool:
+	return _quote_expanded
+
+
+func get_quote_item_count() -> int:
+	return _quote_items.get_child_count() if _quote_items != null else 0
+
+
+func get_counts_text() -> String:
+	return _counts_label.text if _counts_label != null else ""
+
+
+func get_hint_text() -> String:
+	return _hint_label.text if _hint_label != null else ""
+
+
+func get_param_row(id: StringName) -> PlannerParamRow:
+	return _param_rows.get(id) as PlannerParamRow
+
+
+func get_param_control(id: StringName) -> Control:
+	var row := get_param_row(id)
+	return row.get_control() if row != null else null
+
+
+func get_visible_params() -> int:
+	return _param_rows.size()
+
+
+func get_pattern_card(id: StringName) -> PlannerPatternCard:
+	return _pattern_cards.get(id) as PlannerPatternCard
+
+
+func get_visible_patterns() -> int:
+	return _pattern_cards.size()
+
+
+func get_vary_button() -> Button:
+	return _vary_button
+
+
+func get_issue_row_count() -> int:
+	return _issue_count
+
+
+func get_issue_fix_button(code: StringName) -> Button:
+	if _issues_box == null:
+		return null
+	for child in _issues_box.get_children():
+		var button := child.get_node_or_null("Fix") as Button
+		if button != null and StringName(str(button.get_meta("code", &""))) == code:
+			return button
+	return null
+
+
+func get_undo_button() -> IconButton:
+	return _undo_button
+
+
+func get_redo_button() -> IconButton:
+	return _redo_button
+
+
+func get_commit_button() -> Button:
+	return _commit_button
+
+
+func get_discard_button() -> Button:
+	return _discard_button
+
+
+func get_context_action_button(action: StringName) -> Button:
+	return _context_buttons.get(action) as Button
+
+
+func is_context_menu_open() -> bool:
+	return _context_panel != null and _context_panel.visible
+
+
+func get_modal() -> Control:
+	return _modal
+
+
+func is_modal_open() -> bool:
+	return _modal != null and _modal.visible
+
+
+func get_modal_confirm_button() -> Button:
+	return _modal_confirm
+
+
+func get_modal_cancel_button() -> Button:
+	return _modal_cancel
+
+
+func get_modal_title_text() -> String:
+	return _modal_title.text if _modal_title != null else ""
+
+
+func is_empty_state_visible() -> bool:
+	return _empty_state != null and _empty_state.visible
+
+
+func get_empty_title_text() -> String:
+	return _empty_title.text if _empty_title != null else ""
+
+
+func get_empty_body_text() -> String:
+	return _empty_body.text if _empty_body != null else ""
+
+
+func get_active_step() -> StringName:
+	return _active_step
+
+
+## Open the selection's context menu. False when the snapshot carries no selection
+## key: there is nothing to act on, so no invented menu.
+func open_context_menu() -> bool:
+	_ensure_built()
+	var selection: Dictionary = _snapshot.get("selection", {})
+	var key := StringName(str(selection.get("key", &"")))
+	if key == &"":
+		return false
+	_context_key = key
+	_context_panel.visible = true
+	_layout_context()
+	return true
+
+
+func close_context_menu() -> void:
+	if _context_panel != null:
+		_context_panel.visible = false
+
+
+# --- build ------------------------------------------------------------------
+
+func _ensure_built() -> void:
+	if _built:
+		return
+	_built = true
+	_build_rail()
+	_build_quote()
+	_build_counts()
+	_build_hint()
+	_build_content()
+	_build_context_menu()
+	_build_modal()
+
+
+func _build_rail() -> void:
+	_rail_panel = _make_panel("StepRailPanel")
+	var box := _pad(_rail_panel, 8, 6, 8, 6)
+	_rail = PlannerStepRail.new()
+	_rail.name = "PlannerStepRail"
+	_rail.step_selected.connect(select_step)
+	box.add_child(_rail)
+
+
+func _build_quote() -> void:
+	_quote_panel = _make_panel("QuotePill")
+	_quote_box = _pad(_quote_panel, 10, 6, 10, 6)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	_quote_total = _label("§ 0", &"NumericStrong", Tokens.FS_HEAD)
+	_quote_total.name = "QuoteTotal"
+	row.add_child(_quote_total)
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	_quote_expand = _icon_button(&"ti-arrows-split", "Show the quote items")
+	_quote_expand.name = "QuoteExpand"
+	_quote_expand.pressed.connect(_toggle_quote)
+	row.add_child(_quote_expand)
+	_quote_box.add_child(row)
+	_quote_balance = _label("", &"NumericLabel", Tokens.FS_MICRO)
+	_quote_balance.name = "BalanceAfter"
+	_quote_balance.add_theme_color_override("font_color", Tokens.INK_800)
+	_quote_box.add_child(_quote_balance)
+	_quote_items = VBoxContainer.new()
+	_quote_items.name = "QuoteItems"
+	_quote_items.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quote_items.add_theme_constant_override("separation", 2)
+	_quote_items.visible = false
+	_quote_box.add_child(_quote_items)
+
+
+func _build_counts() -> void:
+	_counts_panel = _make_panel("CountsRow")
+	var box := _pad(_counts_panel, 12, 4, 12, 4)
+	_counts_label = _label("", &"NumericLabel", Tokens.FS_CAPTION)
+	_counts_label.name = "Counts"
+	_counts_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_counts_label)
+
+
+func _build_hint() -> void:
+	_hint_panel = _make_panel("HintStrip")
+	var box := _pad(_hint_panel, 12, 4, 12, 4)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	_hint_icon = _icon_rect(&"ti-info-circle", TEXT_MUTED, 14.0)
+	row.add_child(_hint_icon)
+	_hint_label = _label("", &"NumericLabel", Tokens.FS_MICRO)
+	_hint_label.name = "Hint"
+	_hint_label.add_theme_color_override("font_color", Tokens.INK_800)
+	_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_hint_label)
+	box.add_child(row)
+
+
+func _build_content() -> void:
+	_content_panel = _make_panel("StepContentPanel")
+	var box := _pad(_content_panel, 12, 8, 12, 8)
+
+	var header := HBoxContainer.new()
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_theme_constant_override("separation", 8)
+	_step_title = _label("Area", &"DisplayLabel", Tokens.FS_TITLE)
+	_step_title.name = "StepTitle"
+	header.add_child(_step_title)
+	_step_note = _label("", &"NumericLabel", Tokens.FS_MICRO)
+	_step_note.add_theme_color_override("font_color", Tokens.INK_800)
+	_step_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_step_note)
+	_seed_label = _label("", &"NumericLabel", Tokens.FS_MICRO)
+	_seed_label.add_theme_color_override("font_color", Tokens.INK_800)
+	header.add_child(_seed_label)
+	_selection_button = _icon_button(&"ti-pointer", "Selection actions")
+	_selection_button.name = "SelectionButton"
+	_selection_button.visible = false
+	_selection_button.pressed.connect(_on_selection_pressed)
+	header.add_child(_selection_button)
+	box.add_child(header)
+
+	var body := HBoxContainer.new()
+	body.name = "Body"
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 12)
+	box.add_child(body)
+
+	_params_section = _section(body, "Settings", 0.9)
+	_params_box = VBoxContainer.new()
+	_params_box.name = "Params"
+	_params_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_params_box.add_theme_constant_override("separation", 4)
+	_params_section.add_child(_scroll(_params_box))
+
+	_patterns_section = _section(body, "Pattern", 1.35)
+	var vary_row := HBoxContainer.new()
+	vary_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vary_row.add_theme_constant_override("separation", 6)
+	var vary_spacer := Control.new()
+	vary_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vary_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vary_row.add_child(vary_spacer)
+	_vary_button = Button.new()
+	_vary_button.name = "Vary"
+	_vary_button.text = "Vary"
+	_vary_button.theme_type_variation = &"PillButton"
+	_vary_button.focus_mode = Control.FOCUS_ALL
+	_vary_button.tooltip_text = "Reseed a curving layout (the seed stays visible)"
+	_vary_button.pressed.connect(_on_vary_pressed)
+	vary_row.add_child(_vary_button)
+	_patterns_section.add_child(vary_row)
+	_patterns_flow = HFlowContainer.new()
+	_patterns_flow.name = "Patterns"
+	_patterns_flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_patterns_flow.add_theme_constant_override("h_separation", 6)
+	_patterns_flow.add_theme_constant_override("v_separation", 6)
+	_patterns_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# A card is 76 px plus a 6 px gap; the scroll must show the card's label whole.
+	_patterns_section.add_child(_scroll(_patterns_flow, 96.0))
+
+	_empty_state = VBoxContainer.new()
+	_empty_state.name = "EmptyState"
+	_empty_state.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_empty_state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_empty_state.add_theme_constant_override("separation", 4)
+	var empty_top := Control.new()
+	empty_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	empty_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_empty_state.add_child(empty_top)
+	_empty_title = _label("", &"DisplayLabel", Tokens.FS_LABEL)
+	_empty_title.name = "EmptyTitle"
+	_empty_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_state.add_child(_empty_title)
+	_empty_body = _label("", &"NumericLabel", Tokens.FS_CAPTION)
+	_empty_body.name = "EmptyBody"
+	_empty_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# A wrapped label measures one word per line at width zero; a floor width keeps
+	# the panel's minimum height sane before the first layout pass.
+	_empty_body.custom_minimum_size.x = 240.0
+	_empty_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_body.add_theme_color_override("font_color", Tokens.INK_800)
+	_empty_state.add_child(_empty_body)
+	var empty_bottom := Control.new()
+	empty_bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	empty_bottom.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_empty_state.add_child(empty_bottom)
+	body.add_child(_empty_state)
+
+	_issues_section = _section(body, "Issues", 1.0)
+	_issues_box = VBoxContainer.new()
+	_issues_box.name = "Issues"
+	_issues_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_issues_box.add_theme_constant_override("separation", 4)
+	_issues_section.add_child(_scroll(_issues_box))
+
+	var footer := HBoxContainer.new()
+	footer.name = "Footer"
+	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer.add_theme_constant_override("separation", 6)
+	_undo_button = _icon_button(&"ti-arrow-back-up", "Undo (Ctrl+Z)")
+	_undo_button.name = "Undo"
+	_undo_button.pressed.connect(_on_undo_pressed)
+	footer.add_child(_undo_button)
+	_redo_button = _icon_button(&"ti-arrow-forward-up", "Redo (Ctrl+Shift+Z)")
+	_redo_button.name = "Redo"
+	_redo_button.pressed.connect(_on_redo_pressed)
+	footer.add_child(_redo_button)
+	var footer_spacer := Control.new()
+	footer_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(footer_spacer)
+	_discard_button = _text_button("Discard", &"", "Discard this plan (Esc)")
+	_discard_button.name = "Discard"
+	_discard_button.pressed.connect(_on_discard_pressed)
+	footer.add_child(_discard_button)
+	_commit_button = _text_button("Commit", &"PrimaryButton", "Commit the plan (Enter)")
+	_commit_button.name = "Commit"
+	_commit_button.pressed.connect(_on_commit_pressed)
+	footer.add_child(_commit_button)
+	box.add_child(footer)
+
+
+func _build_context_menu() -> void:
+	_context_panel = GlassPanel.new()
+	_context_panel.name = "SelectionMenu"
+	_context_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_context_panel.set_corner_radius(Tokens.R_MD)
+	_context_panel.visible = false
+	add_child(_context_panel)
+	var box := _pad(_context_panel, 6, 6, 6, 6)
+	var title := _label("Selection", &"TrackedLabel", Tokens.FS_MICRO)
+	box.add_child(title)
+	var actions := VBoxContainer.new()
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.add_theme_constant_override("separation", 2)
+	box.add_child(actions)
+	for entry in CONTEXT_ACTIONS:
+		var action: StringName = entry.get("id", &"")
+		var button := _text_button(str(entry.get("label", action)), &"PillButton", "Send %s" % action)
+		button.name = "Context_%s" % String(action)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.pressed.connect(_on_context_action.bind(action))
+		actions.add_child(button)
+		_context_buttons[action] = button
+
+
+func _build_modal() -> void:
+	_modal = Control.new()
+	_modal.name = "PlannerModal"
+	_modal.mouse_filter = Control.MOUSE_FILTER_STOP
+	_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal.visible = false
+	add_child(_modal)
+	var scrim := ColorRect.new()
+	scrim.name = "Scrim"
+	scrim.color = Color(0.04, 0.09, 0.15, 0.42)
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_modal.add_child(scrim)
+	_modal_card = GlassPanel.new()
+	_modal_card.name = "PlannerModalCard"
+	_modal_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_modal_card.set_corner_radius(Tokens.MODAL_RADIUS)
+	_modal.add_child(_modal_card)
+	var box := _pad(_modal_card, 16, 12, 16, 12)
+	_modal_title = _label("", &"DisplayLabel", Tokens.FS_TITLE)
+	_modal_title.name = "ModalTitle"
+	box.add_child(_modal_title)
+	_modal_lines = VBoxContainer.new()
+	_modal_lines.name = "ModalLines"
+	_modal_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_modal_lines.add_theme_constant_override("separation", 3)
+	box.add_child(_modal_lines)
+	var actions := HBoxContainer.new()
+	actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	actions.alignment = BoxContainer.ALIGNMENT_END
+	actions.add_theme_constant_override("separation", 6)
+	_modal_cancel = _text_button("Keep editing", &"PillButton", "Close this dialog (Esc)")
+	_modal_cancel.name = "ModalCancel"
+	_modal_cancel.pressed.connect(_close_modal)
+	actions.add_child(_modal_cancel)
+	_modal_confirm = _text_button("Commit", &"PrimaryButton", "Confirm (Enter)")
+	_modal_confirm.name = "ModalConfirm"
+	_modal_confirm.pressed.connect(_on_modal_confirm)
+	actions.add_child(_modal_confirm)
+	box.add_child(actions)
+
+
+# --- panel helpers ----------------------------------------------------------
+
+func _make_panel(node_name: String) -> GlassPanel:
+	var panel := GlassPanel.new()
+	panel.name = node_name
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(panel)
+	_panels.append(panel)
+	return panel
+
+
+## Panel padding: GlassPanel's content margins are zero, so one MarginContainer
+## carries the inset and the caller gets a VBox for the rows.
+func _pad(panel: Control, left: int, top: int, right: int, bottom: int) -> VBoxContainer:
+	var margin := MarginContainer.new()
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_theme_constant_override("margin_left", left)
+	margin.add_theme_constant_override("margin_right", right)
+	margin.add_theme_constant_override("margin_top", top)
+	margin.add_theme_constant_override("margin_bottom", bottom)
+	panel.add_child(margin)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 3)
+	margin.add_child(box)
+	return box
+
+
+func _section(parent: HBoxContainer, caption: String, ratio: float = 1.0) -> VBoxContainer:
+	var section := VBoxContainer.new()
+	section.name = caption.replace(" ", "")
+	section.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	section.size_flags_stretch_ratio = ratio
+	section.add_theme_constant_override("separation", 3)
+	var title := _label(caption, &"TrackedLabel", Tokens.FS_MICRO)
+	# 10 px tracked captions need the darker ink on the pearl fill; TEXT_500 is a
+	# hover/secondary tone and fails the small-copy floor in situ.
+	title.add_theme_color_override("font_color", Tokens.INK_800)
+	section.add_child(title)
+	parent.add_child(section)
+	return section
+
+
+func _scroll(content: Control, min_height: float = 80.0) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = "Scroll"
+	scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = min_height
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	return scroll
+
+
+func _label(text: String, variation: StringName = &"", font_size: int = 0) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if variation != &"":
+		label.theme_type_variation = variation
+	if font_size > 0:
+		label.add_theme_font_size_override("font_size", font_size)
+	return label
+
+
+func _icon_button(icon_name: StringName, tooltip: String) -> IconButton:
+	var button := IconButton.new()
+	button.setup(icon_name, tooltip, 16.0)
+	button.focus_mode = Control.FOCUS_ALL
+	button.custom_minimum_size = Vector2(26.0, 26.0)
+	return button
+
+
+func _text_button(text: String, variation: StringName, tooltip: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	if variation != &"":
+		button.theme_type_variation = variation
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	button.tooltip_text = tooltip
+	return button
+
+
+func _icon_rect(icon_name: StringName, tint: Color, px: float) -> TextureRect:
+	var rect := TextureRect.new()
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.texture = Icons.get_icon(icon_name)
+	rect.custom_minimum_size = Vector2(px, px)
+	rect.size = Vector2(px, px)
+	var material := ShaderMaterial.new()
+	material.shader = ICON_TINT
+	material.set_shader_parameter("tint", tint)
+	rect.material = material
+	return rect
+
+
+# --- snapshot sync ----------------------------------------------------------
+
+func _sync_rail() -> void:
+	var steps: Variant = _snapshot.get("steps", [])
+	if not steps is Array or (steps as Array).is_empty():
+		steps = []
+		steps.assign(PlannerStepRail.DEFAULT_STEPS)
+	var signature := ""
+	for entry in steps:
+		if entry is Dictionary:
+			signature += "%s|%s|%s|%s;" % [
+				str(entry.get("id", "")),
+				str(entry.get("label", "")),
+				str(entry.get("enabled", true)),
+				str(entry.get("done", false)),
+			]
+		else:
+			signature += "%s;" % str(entry)
+	if signature != _step_signature:
+		_step_signature = signature
+		_rail.setup(steps, _active_step)
+	else:
+		_rail.set_states(steps, _active_step)
+	var known := _rail.get_step_ids()
+	if not known.is_empty() and not known.has(_active_step):
+		_active_step = known[0]
+		_rail.set_states(steps, _active_step)
+
+
+func _sync_quote() -> void:
+	var quote: Variant = _snapshot.get("quote", {})
+	if not quote is Dictionary:
+		quote = {}
+	var total := int(quote.get("total_cents", 0))
+	var items: Variant = quote.get("items", [])
+	if not items is Array:
+		items = []
+	var balance: Variant = quote.get("balance_after_cents", null)
+	if balance == null:
+		var confirm: Dictionary = _snapshot.get("commit_confirm", {})
+		balance = confirm.get("balance_after_cents", null)
+	_quote_total.text = HudFormat.format_money(total)
+	if balance != null:
+		_quote_balance.text = "Balance after %s" % HudFormat.format_money(int(balance))
+	else:
+		_quote_balance.text = "Nothing is charged until Commit"
+	_quote_expand.disabled = items.is_empty()
+	var signature := "%d|%s" % [total, str(balance)]
+	for entry in items:
+		if entry is Dictionary:
+			signature += "|%s:%d" % [str(entry.get("label", "")), int(entry.get("cents", 0))]
+	if signature != _quote_signature:
+		_quote_signature = signature
+		_rebuild_quote_items(items)
+
+
+func _rebuild_quote_items(items: Array) -> void:
+	for child in _quote_items.get_children():
+		_quote_items.remove_child(child)
+		child.free()
+	if items.is_empty():
+		var hint := _label("No quote lines yet", &"NumericLabel", Tokens.FS_MICRO)
+		hint.add_theme_color_override("font_color", TEXT_MUTED)
+		_quote_items.add_child(hint)
+		return
+	for entry in items:
+		if not entry is Dictionary:
+			continue
+		var row: Dictionary = entry
+		var line := HBoxContainer.new()
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var name := _label(str(row.get("label", "Item")), &"NumericLabel", Tokens.FS_MICRO)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(name)
+		var cents := _label(HudFormat.format_money(int(row.get("cents", 0))), &"NumericLabel", Tokens.FS_MICRO)
+		line.add_child(cents)
+		_quote_items.add_child(line)
+
+
+func _sync_counts() -> void:
+	var counts: Variant = _snapshot.get("counts", {})
+	if not counts is Dictionary:
+		counts = {}
+	var parts: Array[String] = []
+	_append_count(parts, counts, &"lots", "lots")
+	_append_count(parts, counts, &"homes", "homes")
+	_append_count(parts, counts, &"gaps", "gaps")
+	_append_metres(parts, counts, &"street_m", "street")
+	_append_metres(parts, counts, &"alley_m", "alley")
+	_append_metres(parts, counts, &"path_m", "path")
+	if counts.has("area_m2"):
+		parts.append("%s m²" % HudFormat.format_grouped(int(roundf(float(counts.get("area_m2", 0.0))))))
+	_counts_label.text = "   ·   ".join(parts) if not parts.is_empty() else "No counts yet"
+
+
+func _append_count(parts: Array[String], counts: Dictionary, key: StringName, label: String) -> void:
+	if not counts.has(key):
+		return
+	parts.append("%s %s" % [HudFormat.format_grouped(int(counts.get(key, 0))), label])
+
+
+func _append_metres(parts: Array[String], counts: Dictionary, key: StringName, label: String) -> void:
+	if not counts.has(key):
+		return
+	parts.append("%s m %s" % [HudFormat.format_grouped(int(roundf(float(counts.get(key, 0.0))))), label])
+
+
+func _sync_header() -> void:
+	var label := _step_label(_active_step)
+	_step_title.text = label
+	var seed_value := int(_snapshot.get("seed", 0))
+	_seed_label.text = "seed %d" % seed_value if _snapshot.has("seed") else ""
+	var dirty := bool(_snapshot.get("dirty", false))
+	var revision := bool(_snapshot.get("is_revision", false))
+	var notes: Array[String] = []
+	if dirty:
+		notes.append("unsaved changes")
+	if revision:
+		notes.append("revision")
+	if _snapshot.has("name"):
+		notes.append(str(_snapshot.get("name")))
+	_step_note.text = " · ".join(notes)
+
+
+func _step_label(step: StringName) -> String:
+	var steps: Array = _snapshot.get("steps", [])
+	if steps.is_empty():
+		steps.assign(PlannerStepRail.DEFAULT_STEPS)
+	for entry in steps:
+		if entry is Dictionary and StringName(str(entry.get("id", &""))) == step:
+			return str(entry.get("label", step))
+	return String(step).replace("_", " ").capitalize()
+
+
+func _sync_params() -> void:
+	var specs: Variant = _snapshot.get("param_specs", [])
+	if not specs is Array:
+		specs = []
+	var signature := ""
+	for spec in specs:
+		if spec is Dictionary:
+			signature += "%s:%s;" % [str(spec.get("id", "")), str(spec.get("kind", ""))]
+	if signature != _param_signature:
+		_param_signature = signature
+		for child in _params_box.get_children():
+			_params_box.remove_child(child)
+			child.free()
+		_param_rows.clear()
+		for spec in specs:
+			if not spec is Dictionary:
+				continue
+			var row := PlannerParamRow.new()
+			row.name = "Param_%s" % str(spec.get("id", ""))
+			row.setup(spec)
+			row.changed.connect(_on_param_changed)
+			_params_box.add_child(row)
+			_param_rows[StringName(str(spec.get("id", &"")))] = row
+	else:
+		var params: Dictionary = _snapshot.get("params", {})
+		for spec in specs:
+			if not spec is Dictionary:
+				continue
+			var id := StringName(str(spec.get("id", &"")))
+			var row := _param_rows.get(id) as PlannerParamRow
+			if row == null:
+				continue
+			row.set_value(params.get(id, spec.get("value")))
+
+
+func _sync_patterns() -> void:
+	var patterns: Variant = _snapshot.get("patterns", [])
+	if not patterns is Array:
+		patterns = []
+	var signature := ""
+	for entry in patterns:
+		if entry is Dictionary:
+			signature += "%s;" % str(entry.get("id", ""))
+	if signature != _pattern_signature:
+		_pattern_signature = signature
+		for child in _patterns_flow.get_children():
+			_patterns_flow.remove_child(child)
+			child.free()
+		_pattern_cards.clear()
+		for entry in patterns:
+			if not entry is Dictionary:
+				continue
+			var row: Dictionary = entry
+			var card := PlannerPatternCard.new()
+			card.name = "Pattern_%s" % str(row.get("id", ""))
+			card.setup(
+				StringName(str(row.get("id", &""))),
+				str(row.get("label", row.get("id", ""))),
+				row.get("preview", row.get("polylines", PackedVector2Array()))
+			)
+			card.pattern_selected.connect(_on_pattern_selected)
+			_patterns_flow.add_child(card)
+			_pattern_cards[StringName(str(row.get("id", &"")))] = card
+	var params: Dictionary = _snapshot.get("params", {})
+	var active := StringName(str(_snapshot.get("pattern", params.get("pattern", &""))))
+	for id in _pattern_cards:
+		var card := _pattern_cards[id] as PlannerPatternCard
+		if card != null:
+			card.set_pattern_active(id == active)
+
+
+func _sync_issues() -> void:
+	var issues: Variant = _snapshot.get("issues", [])
+	if not issues is Array:
+		issues = []
+	var signature := str(issues.size())
+	for entry in issues:
+		if entry is Dictionary:
+			signature += "|%s:%s" % [str(entry.get("code", "")), str(entry.get("reason", ""))]
+	if signature == _issue_signature:
+		return
+	_issue_signature = signature
+	for child in _issues_box.get_children():
+		_issues_box.remove_child(child)
+		child.free()
+	_issue_count = 0
+	if issues.is_empty():
+		var clear := _label("No issues", &"NumericLabel", Tokens.FS_CAPTION)
+		clear.add_theme_color_override("font_color", TEXT_MUTED)
+		_issues_box.add_child(clear)
+		return
+	for entry in issues:
+		if not entry is Dictionary:
+			continue
+		_add_issue_row(entry)
+		_issue_count += 1
+
+
+func _add_issue_row(issue: Dictionary) -> void:
+	var blocking := String(str(issue.get("severity", &"advisory"))) == "blocking"
+	var severity_word := "Blocking" if blocking else "Advisory"
+	var severity_icon: StringName = &"ti-x" if blocking else &"ti-info-circle"
+	var severity_tint := Tokens.RED_500 if blocking else Tokens.GOLD_500
+	var row := HBoxContainer.new()
+	row.name = "Issue_%s" % str(issue.get("code", "issue"))
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	row.add_child(_icon_rect(severity_icon, severity_tint, 14.0))
+	var text := _label(
+		"%s: %s" % [severity_word, str(issue.get("reason", issue.get("code", "Issue")))],
+		&"NumericLabel",
+		Tokens.FS_CAPTION
+	)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.custom_minimum_size.x = 180.0
+	text.add_theme_color_override("font_color", Tokens.TEXT_900)
+	row.add_child(text)
+	if issue.has("fix") and not _is_falsey(issue.get("fix")):
+		var key := _issue_target(issue)
+		var fix := _text_button("Fix", &"PillButton", "Fix this issue with one click")
+		fix.name = "Fix"
+		fix.set_meta("code", StringName(str(issue.get("code", &""))))
+		fix.pressed.connect(_on_fix_pressed.bind(StringName(str(issue.get("code", &""))), key))
+		row.add_child(fix)
+	_issues_box.add_child(row)
+
+
+func _issue_target(issue: Dictionary) -> StringName:
+	for key in TARGET_KEYS:
+		if issue.has(key):
+			var value := StringName(str(issue.get(key)))
+			if value != &"":
+				return value
+	return &""
+
+
+func _sync_footer() -> void:
+	_undo_button.disabled = not _can_undo()
+	_redo_button.disabled = not _can_redo()
+	_commit_button.disabled = not bool(_snapshot.get("can_commit", false))
+	_discard_button.disabled = not bool(_snapshot.get("dirty", false))
+
+
+func _sync_hint() -> void:
+	if not _status_text.is_empty():
+		_hint_label.text = _status_text
+		_hint_label.add_theme_color_override("font_color", Tokens.TEXT_900)
+		var tint := Tokens.RED_500 if _status_tone >= 2 else Tokens.GOLD_500
+		_set_icon_tint(_hint_icon, tint)
+		return
+	var hint := str(_snapshot.get("hint", ""))
+	if hint.is_empty():
+		hint = "Enter opens Review · Esc cancels the gesture · Ctrl+Z undo · Ctrl+Shift+Z redo"
+	_hint_label.text = hint
+	_hint_label.add_theme_color_override("font_color", Tokens.TEXT_900)
+	_set_icon_tint(_hint_icon, TEXT_MUTED)
+
+
+func _sync_selection() -> void:
+	var selection: Variant = _snapshot.get("selection", {})
+	if not selection is Dictionary:
+		selection = {}
+	var key := StringName(str(selection.get("key", &"")))
+	_selection_button.visible = key != &""
+	_selection_button.tooltip_text = (
+		"Actions for %s" % str(selection.get("label", key)) if key != &"" else "No selection"
+	)
+	if key == &"":
+		close_context_menu()
+
+
+func _sync_empty_state() -> void:
+	var has_params := _param_rows.size() > 0
+	var has_patterns := _pattern_cards.size() > 0
+	_params_section.visible = has_params
+	_patterns_section.visible = has_patterns
+	_empty_state.visible = not has_params and not has_patterns
+	if not _empty_state.visible:
+		return
+	_empty_title.text = str(EMPTY_TITLES.get(_active_step, "Nothing to adjust yet"))
+	_empty_body.text = str(EMPTY_BODIES.get(_active_step, "This step has no controls yet."))
+
+
+# --- layout helpers ---------------------------------------------------------
+
+func _apply_dock_corners() -> void:
+	var r := Tokens.DOCK_RADIUS
+	_rail_panel.set_corner_radii(0, r, r, 0)
+	_quote_panel.set_corner_radius(Tokens.R_MD)
+	_counts_panel.set_corner_radius(Tokens.R_MD)
+	_hint_panel.set_corner_radii(0, 0, 0, 0)
+	_content_panel.set_corner_radii(0, 0, 0, 0)
+
+
+func _layout_context() -> void:
+	if _context_panel == null or not _context_panel.visible:
+		return
+	var viewport := _last_viewport
+	if viewport.x <= 0.0 or viewport.y <= 0.0:
+		viewport = _logical_viewport()
+	var height := _context_panel.get_combined_minimum_size().y
+	var content_top := viewport.y - CONTENT_MAX_HEIGHT - HINT_HEIGHT
+	if _content_panel != null:
+		content_top = _content_panel.position.y
+	var x := clampf(viewport.x - CONTEXT_WIDTH - 28.0, 0.0, maxf(viewport.x - CONTEXT_WIDTH, 0.0))
+	var y := clampf(RAIL_TOP + 36.0, 0.0, maxf(content_top - height - 8.0, 0.0))
+	_context_panel.position = Vector2(x, y)
+	_context_panel.size = Vector2(CONTEXT_WIDTH, height)
+
+
+func _layout_modal(viewport: Vector2) -> void:
+	if _modal_card == null:
+		return
+	var card_width := minf(440.0, maxf(viewport.x - 40.0, 200.0))
+	var card_height := _modal_card.get_combined_minimum_size().y
+	_modal_card.size = Vector2(card_width, card_height)
+	_modal_card.position = Vector2(
+		roundf((viewport.x - card_width) * 0.5),
+		roundf((viewport.y - card_height) * 0.5)
+	)
+
+
+func _logical_viewport() -> Vector2:
+	var viewport := get_viewport()
+	if viewport == null:
+		return get_viewport_rect().size
+	var physical := Vector2(get_window().size) if get_window() != null else get_viewport_rect().size
+	return CommunityPlannerHudHost.logical_size(physical, viewport.get_final_transform().get_scale())
+
+
+func _on_viewport_resized() -> void:
+	if is_inside_tree():
+		layout_for_size(_logical_viewport())
+
+
+# --- intents ----------------------------------------------------------------
+
+func _toggle_quote() -> void:
+	_quote_expanded = not _quote_expanded
+	_quote_items.visible = _quote_expanded
+	_quote_expand.tooltip_text = "Hide the quote items" if _quote_expanded else "Show the quote items"
+	_quote_expand.set_icon_name(&"ti-arrows-join" if _quote_expanded else &"ti-arrows-split")
+	layout_for_size(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
+
+
+func _on_param_changed(id: StringName, value: Variant) -> void:
+	intent.emit(&"set_param", {"id": id, "value": value})
+
+
+func _on_pattern_selected(id: StringName) -> void:
+	if id == &"":
+		return
+	intent.emit(&"select_pattern", {"pattern": id})
+
+
+func _on_vary_pressed() -> void:
+	intent.emit(&"vary_seed", {})
+
+
+func _on_undo_pressed() -> void:
+	if _can_undo():
+		intent.emit(&"undo", {})
+
+
+func _on_redo_pressed() -> void:
+	if _can_redo():
+		intent.emit(&"redo", {})
+
+
+func _on_commit_pressed() -> void:
+	_open_commit_flow()
+
+
+func _open_commit_flow() -> void:
+	intent.emit(&"commit", {})
+	if _has_commit_confirm():
+		_open_commit_modal()
+	else:
+		_commit_pending = true
+
+
+func _on_discard_pressed() -> void:
+	_open_modal(
+		&"discard",
+		"Discard this plan?",
+		[
+			"Nothing has been charged: the quote is only applied at Commit.",
+			"A kept draft survives save and load; Discard drops the uncommitted work.",
+		]
+	)
+	_modal_confirm.text = "Discard"
+	_modal_confirm.theme_type_variation = &"PillButton"
+
+
+func _on_selection_pressed() -> void:
+	if not open_context_menu():
+		set_status("Select something in the world first.", 1)
+
+
+func _on_context_action(action: StringName) -> void:
+	var key := _context_key
+	close_context_menu()
+	if key == &"":
+		return
+	intent.emit(&"context_action", {"action": action, "key": key})
+
+
+func _on_fix_pressed(code: StringName, key: StringName) -> void:
+	intent.emit(&"fix_issue", {"code": code, "target_key": key})
+
+
+func _on_modal_confirm() -> void:
+	var kind := _modal_kind
+	_close_modal()
+	if kind == &"commit":
+		intent.emit(&"confirm_commit", {"quote_revision": _pending_quote_revision})
+	elif kind == &"discard":
+		intent.emit(&"discard", {})
+
+
+func _open_commit_modal() -> void:
+	var confirm: Dictionary = _snapshot.get("commit_confirm", {})
+	var quote: Dictionary = _snapshot.get("quote", {})
+	var revision := int(confirm.get("quote_revision", quote.get("revision", 0)))
+	_pending_quote_revision = revision
+	var lines: Array[String] = []
+	var items: Array = confirm.get("items", quote.get("items", []))
+	var total := 0
+	for entry in items:
+		if not entry is Dictionary:
+			continue
+		var row: Dictionary = entry
+		var cents := int(row.get("cents", 0))
+		total += cents
+		lines.append("%s   %s" % [str(row.get("label", "Item")), HudFormat.format_money(cents)])
+	if items.is_empty():
+		total = int(quote.get("total_cents", 0))
+	lines.append("Total   %s" % HudFormat.format_money(total))
+	if confirm.has("balance_after_cents"):
+		lines.append("Balance after   %s" % HudFormat.format_money(int(confirm.get("balance_after_cents", 0))))
+	var advisories: Array = confirm.get("advisories", [])
+	for entry in advisories:
+		if entry is Dictionary:
+			lines.append("Advisory: %s" % str(entry.get("reason", entry.get("code", ""))))
+	if confirm.has("quote_revision"):
+		lines.append("Quote revision %d" % revision)
+	_open_modal(&"commit", "Commit this community?", lines)
+	_modal_confirm.text = "Commit"
+	_modal_confirm.theme_type_variation = &"PrimaryButton"
+
+
+func _open_modal(kind: StringName, title: String, lines: Array[String]) -> void:
+	_modal_kind = kind
+	_modal_title.text = title
+	for child in _modal_lines.get_children():
+		_modal_lines.remove_child(child)
+		child.free()
+	for line in lines:
+		var label := _label(line, &"NumericLabel", Tokens.FS_CAPTION)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = 360.0
+		label.add_theme_color_override("font_color", Tokens.TEXT_900)
+		_modal_lines.add_child(label)
+	_modal.visible = true
+	_layout_modal(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
+	_modal_confirm.grab_focus()
+
+
+func _close_modal() -> void:
+	_modal_kind = &""
+	_commit_pending = false
+	if _modal != null:
+		_modal.visible = false
+
+
+func _has_commit_confirm() -> bool:
+	var confirm: Variant = _snapshot.get("commit_confirm", null)
+	return confirm is Dictionary and not (confirm as Dictionary).is_empty()
+
+
+func _can_undo() -> bool:
+	return bool(_snapshot.get("can_undo", false))
+
+
+func _can_redo() -> bool:
+	return bool(_snapshot.get("can_redo", false))
+
+
+func _is_falsey(value: Variant) -> bool:
+	return value == null or value == false or (value is String and (value as String).is_empty())
+
+
+func _set_icon_tint(rect: TextureRect, tint: Color) -> void:
+	if rect == null:
+		return
+	var material := rect.material as ShaderMaterial
+	if material != null:
+		material.set_shader_parameter("tint", tint)

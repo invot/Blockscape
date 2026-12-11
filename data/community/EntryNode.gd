@@ -31,7 +31,7 @@ func sanitise() -> void:
 		t_along_edge = 0.5
 	t_along_edge = clampf(t_along_edge, 0.0, 1.0)
 	edge_index = maxi(edge_index, 0)
-	mode = clampi(mode, 0, Mode.size() - 1) as Mode if false else clampi(mode, 0, Mode.size() - 1)
+	mode = clampi(mode, 0, Mode.size() - 1)
 	if not EXTERNAL_KINDS.has(external_kind):
 		external_kind = &""
 		external_id = &""

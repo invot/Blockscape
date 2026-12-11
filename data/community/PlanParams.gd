@@ -13,6 +13,38 @@ extends Resource
 ## `grid_angle_deg` sentinel: the generator aligns the grid to the longest chord.
 const AUTO_GRID_ANGLE := -1.0
 
+## Deepest Dictionary/Array nesting a plain copy keeps. Deeper input is truncated to
+## null; a self-referential payload therefore terminates instead of overflowing.
+const MAX_PLAIN_DEPTH := 32
+
+## The only Variant types allowed in a snapshot or a save section. Object, Resource,
+## Callable, Signal, RID and Dictionary/Array (handled structurally) are excluded.
+const PLAIN_TYPES: Array[int] = [
+	TYPE_NIL,
+	TYPE_BOOL,
+	TYPE_INT,
+	TYPE_FLOAT,
+	TYPE_STRING,
+	TYPE_STRING_NAME,
+	TYPE_NODE_PATH,
+	TYPE_VECTOR2,
+	TYPE_VECTOR2I,
+	TYPE_VECTOR3,
+	TYPE_VECTOR3I,
+	TYPE_VECTOR4,
+	TYPE_VECTOR4I,
+	TYPE_RECT2,
+	TYPE_RECT2I,
+	TYPE_TRANSFORM2D,
+	TYPE_TRANSFORM3D,
+	TYPE_PLANE,
+	TYPE_QUATERNION,
+	TYPE_AABB,
+	TYPE_BASIS,
+	TYPE_PROJECTION,
+	TYPE_COLOR,
+]
+
 const PATTERNS: Array[StringName] = [&"grid", &"curving", &"courts", &"mixed"]
 const GARAGES: Array[StringName] = [&"front", &"rear_alley", &"side_turn"]
 
@@ -185,26 +217,54 @@ func duplicate_own() -> PlanParams:
 	return copy
 
 
-## Recursive copy of plain data (Dictionary/Array/Packed*Array). Zone params,
-## override records and key-to-id maps go through this so no duplicate aliases its
-## source. Objects are returned as-is and must never reach a snapshot.
+## Recursive copy of PLAIN data. Zone params, override metadata and key-to-id maps go
+## through this, so no duplicate aliases its source and a snapshot never carries an
+## Object, Resource, Callable, Signal or RID (skills/01 §5b, DESIGN §12).
+##
+## The copy is a whitelist, not a pass-through: a value outside PLAIN_TYPES becomes
+## null (the key stays, so a record keeps its shape), a dictionary key outside it is
+## dropped, and nesting deeper than MAX_PLAIN_DEPTH is truncated to null so a cyclic
+## or absurdly deep payload cannot overflow the stack. Supported values — vectors,
+## rects, transforms, colours, node paths, packed arrays and every primitive — are
+## copied unchanged, never discarded.
 static func copy_plain(value: Variant) -> Variant:
+	return _copy_plain(value, 0)
+
+
+## True for a single Variant that is safe inside a snapshot or a save section.
+static func is_plain_value(value: Variant) -> bool:
+	return PLAIN_TYPES.has(typeof(value))
+
+
+static func _copy_plain(value: Variant, depth: int) -> Variant:
+	if depth > MAX_PLAIN_DEPTH:
+		return null
 	if value is Dictionary:
 		var source: Dictionary = value
 		var out := {}
 		for key in source.keys():
-			out[key] = copy_plain(source[key])
+			if not is_plain_value(key):
+				continue
+			out[key] = _copy_plain(source[key], depth + 1)
 		return out
 	if value is Array:
 		var rows: Array = []
 		for row in value as Array:
-			rows.append(copy_plain(row))
+			rows.append(_copy_plain(row, depth + 1))
 		return rows
-	if value is PackedVector2Array:
-		return (value as PackedVector2Array).duplicate()
-	if value is PackedStringArray:
-		return (value as PackedStringArray).duplicate()
-	return value
+	if is_packed_array(value):
+		var packed: Variant = value
+		return packed.duplicate()
+	if is_plain_value(value):
+		return value
+	return null
+
+
+## PackedByteArray … PackedVector4Array: the contiguous TYPE_PACKED_* range. They are
+## value types with a real duplicate(), so a copy never aliases the source.
+static func is_packed_array(value: Variant) -> bool:
+	var kind := typeof(value)
+	return kind >= TYPE_PACKED_BYTE_ARRAY and kind <= TYPE_PACKED_VECTOR4_ARRAY
 
 
 static func _finite(value: float, fallback: float) -> float:

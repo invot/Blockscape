@@ -6,11 +6,16 @@ extends Button
 
 signal pattern_selected(id: StringName)
 
-const CARD_WIDTH := 110.0
-const CARD_HEIGHT := 78.0
-const THUMB_INSET := 8.0
-const THUMB_TOP := 6.0
-const LABEL_HEIGHT := 18.0
+const CARD_WIDTH := 112.0
+const CARD_HEIGHT := 84.0
+const THUMB_INSET := 10.0
+const THUMB_TOP := 7.0
+## A full 22 px band under the thumbnail: the label never touches the art, and a 12 px
+## left inset plus a 7 px baseline inset keep every glyph inside the R_SM corner arc.
+const LABEL_BAND := 22.0
+const LABEL_INSET := 12.0
+const LABEL_GAP := 3.0
+const LABEL_BASELINE_INSET := 7.0
 const LINE_WIDTH := 1.5
 
 var id: StringName = &""
@@ -24,7 +29,13 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	toggle_mode = true
-	theme_type_variation = &"PillButton"
+	# A pill radius clips the bottom-left label off the dark fill, leaving white ink
+	# on pearl; a small rounded rect keeps every glyph on its own background.
+	add_theme_stylebox_override("normal", _card_box(Tokens.PEARL_50, Tokens.LINE))
+	add_theme_stylebox_override("hover", _card_box(Tokens.PEARL_0, Tokens.LINE))
+	add_theme_stylebox_override("pressed", _card_box(Tokens.INK_900, Color(1, 1, 1, 0)))
+	add_theme_stylebox_override("focus", _card_box(Color(1, 1, 1, 0), Tokens.BLUE_500, 2))
+	add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
 	if not pressed.is_connected(_on_pressed):
 		pressed.connect(_on_pressed)
 	if not toggled.is_connected(_on_toggled):
@@ -37,6 +48,16 @@ func setup(card_id: StringName, label: String, preview: Variant) -> void:
 	_polylines = _normalise(preview)
 	tooltip_text = "%s pattern" % (label if not label.is_empty() else String(card_id))
 	queue_redraw()
+
+
+func _card_box(bg: Color, border: Color, border_width: int = 1) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.set_corner_radius_all(Tokens.R_SM)
+	box.border_color = border
+	box.set_border_width_all(border_width)
+	box.set_content_margin_all(0)
+	return box
 
 
 func set_pattern_active(value: bool) -> void:
@@ -70,10 +91,8 @@ func _notification(what: int) -> void:
 
 func _draw() -> void:
 	var ink := Tokens.PEARL_0 if button_pressed else Tokens.BLUE_600
-	var thumb := Rect2(
-		Vector2(THUMB_INSET, THUMB_TOP),
-		Vector2(maxf(size.x - THUMB_INSET * 2.0, 1.0), maxf(size.y - THUMB_TOP - LABEL_HEIGHT, 1.0))
-	)
+	var card := get_card_size()
+	var thumb := get_thumbnail_rect()
 	for line in _polylines:
 		if line.size() < 2:
 			continue
@@ -83,13 +102,50 @@ func _draw() -> void:
 	var text_color := Tokens.PEARL_0 if button_pressed else Tokens.TEXT_900
 	draw_string(
 		font,
-		Vector2(THUMB_INSET, size.y - 5.0),
+		Vector2(LABEL_INSET, card.y - LABEL_BASELINE_INSET),
 		_label_text,
 		HORIZONTAL_ALIGNMENT_LEFT,
-		maxf(size.x - THUMB_INSET * 2.0, 1.0),
+		maxf(card.x - LABEL_INSET * 2.0, 1.0),
 		font_size,
 		text_color
 	)
+
+
+## The size the card's own drawing uses. Before the first container pass `size` is
+## zero, so the minimum size is the honest answer for geometry checks.
+func get_card_size() -> Vector2:
+	if size.x > 0.0 and size.y > 0.0:
+		return size
+	return custom_minimum_size
+
+
+## The thumbnail's drawing rect, above the label band with LABEL_GAP between them.
+func get_thumbnail_rect() -> Rect2:
+	var card := get_card_size()
+	return Rect2(
+		Vector2(THUMB_INSET, THUMB_TOP),
+		Vector2(
+			maxf(card.x - THUMB_INSET * 2.0, 1.0),
+			maxf(card.y - THUMB_TOP - LABEL_BAND - LABEL_GAP, 1.0)
+		)
+	)
+
+
+## The label's text box. Its left inset clears the R_SM arc and its bottom keeps
+## descenders off the rounded lower edge.
+func get_label_rect() -> Rect2:
+	var card := get_card_size()
+	return Rect2(
+		Vector2(LABEL_INSET, card.y - LABEL_BAND),
+		Vector2(
+			maxf(card.x - LABEL_INSET * 2.0, 1.0),
+			LABEL_BAND - LABEL_BASELINE_INSET
+		)
+	)
+
+
+func get_label_text() -> String:
+	return _label_text
 
 
 ## Accept a single polyline, an array of polylines or an array of points.
