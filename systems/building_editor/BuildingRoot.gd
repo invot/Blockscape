@@ -16,6 +16,27 @@ extends Node3D
 
 const STUDIO_SCENE := "res://systems/building_editor/BuildingStudio.tscn"
 const STUDIO_LAYER := 30
+## CR-061: the two late-bound growth seams. ParcelRoot mounts its runner before
+## this root exists, so the runner looks these up at cycle time; registration here
+## is enough. The facade is this node, and every call resolves the live registry
+## and parcel manager again instead of capturing them at startup.
+const GROWTH_LIBRARY_KEY := &"building_library"
+const GROWTH_PLACEMENT_KEY := &"building_placement"
+const GROWTH_ROAD_BOUNDS := Rect2(-200.0, -200.0, 400.0, 400.0)
+
+## The production `building_library` endpoint. It is a thin instance wrapper over
+## the existing static template library, so growth reads the same saved and stock
+## rows the Templates tab reads. It keeps no session or selection state.
+class GrowthLibraryProvider extends RefCounted:
+	func list_templates() -> Array[Dictionary]:
+		return BlueprintLibrary.list_templates()
+
+	func resolve_template(
+		template_id: StringName,
+		variant_id: StringName = &"",
+		colorway_id: StringName = &""
+	) -> Dictionary:
+		return BlueprintLibrary.resolve_template(template_id, variant_id, colorway_id)
 
 var registry: BuildingRegistry = null
 var place_tool: PlaceBuildingTool = null
@@ -23,6 +44,7 @@ var place_tool: PlaceBuildingTool = null
 var _display: Node3D = null
 var _studio_layer: CanvasLayer = null
 var _studio: Control = null
+var _growth_library: Object = null
 
 
 func _ready() -> void:
@@ -31,6 +53,7 @@ func _ready() -> void:
 	registry.name = "BuildingRegistry"
 	add_child(registry)
 	registry.setup(_display)
+	_register_growth_services()
 	# The Build sheet's Studio tile and the inspector's "Edit Shell in Builder"
 	# action share edit_shell; a null target opens a new shell.
 	EventBus.action_requested.connect(_on_action_requested)
@@ -39,6 +62,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if EventBus.action_requested.is_connected(_on_action_requested):
 		EventBus.action_requested.disconnect(_on_action_requested)
+	if _growth_library != null:
+		ServiceLocator.unregister(GROWTH_LIBRARY_KEY, _growth_library)
+		_growth_library = null
+	ServiceLocator.unregister(GROWTH_PLACEMENT_KEY, self)
 	_set_district_input_blocked(false)
 
 
@@ -243,6 +270,310 @@ func relocate(instance: BuildingInstance) -> bool:
 
 func _on_place_requested(blueprint: BuildingBlueprint) -> void:
 	activate_place_tool(blueprint)
+
+
+# --- CR-061 growth placement facade -----------------------------------------
+
+## Register the two late-bound services the district growth runner consumes.
+## ParcelRoot mounts the runner first; this registration happens later in the same
+## scene startup, and the runner re-reads the keys on every cycle.
+func _register_growth_services() -> void:
+	_growth_library = GrowthLibraryProvider.new()
+	ServiceLocator.register(GROWTH_LIBRARY_KEY, _growth_library)
+	ServiceLocator.register(GROWTH_PLACEMENT_KEY, self)
+
+
+## Execute one already-planned growth request on the live district. The runner has
+## checked the lot and road snapshot once; this facade resolves the live services,
+## re-checks both, runs the strict lot policy again, and only then inserts.
+##
+## It is deliberately not an undo command: growth is free, it never charges the
+## treasury, never pushes a history entry, never marks the lot as manual protection
+## and never emits a toast. A refusal returns a typed result to the runner.
+func place_growth(request: Dictionary) -> Dictionary:
+	var parcel_id := StringName(str(request.get("parcel_id", "")))
+	if parcel_id == &"":
+		return _growth_refusal(&"bad_request", "The growth request names no lot.")
+	var manager_object: Object = ServiceLocator.get_service(&"parcels")
+	var registry_object: Object = ServiceLocator.get_service(&"buildings")
+	if not (manager_object is ParcelManager) or not (registry_object is BuildingRegistry):
+		return _growth_refusal(&"service_missing", "The district lot or building service is not available.")
+	var manager: ParcelManager = manager_object as ParcelManager
+	var registry: BuildingRegistry = registry_object as BuildingRegistry
+	var parcel := manager.get_parcel(parcel_id)
+	if parcel == null:
+		return _growth_refusal(&"stale_target", "The target lot is gone.")
+	if parcel.is_locked() or not parcel.get_protected_building_ids().is_empty():
+		return _growth_refusal(&"protected", "The lot is protected against automatic growth.")
+	if not parcel.get_building_ids().is_empty():
+		return _growth_refusal(&"occupied", "The target lot is already occupied.")
+	var current_revision := manager.get_parcel_revision(parcel_id)
+	if current_revision != int(request.get("parcel_revision", -1)):
+		return _growth_refusal(&"stale_target", "The lot changed after the growth plan.")
+
+	var blueprint_value: Variant = request.get("blueprint", null)
+	if not (blueprint_value is BuildingBlueprint):
+		return _growth_refusal(&"invalid_blueprint", "The growth request carries no resolved design.")
+	var blueprint: BuildingBlueprint = blueprint_value as BuildingBlueprint
+	if not blueprint.validate():
+		return _growth_refusal(&"invalid_blueprint", "The resolved design is not valid.")
+	if not _growth_identity_matches(blueprint, request):
+		return _growth_refusal(&"variant_mismatch", "The resolved design does not match the selected variant and colorway.")
+	var transform_value: Variant = request.get("placement_transform", null)
+	if not (transform_value is Transform3D):
+		return _growth_refusal(&"missing_transform", "The request has no placement transform.")
+	var placement: Transform3D = transform_value as Transform3D
+	if not _growth_transform_is_finite(placement):
+		return _growth_refusal(&"bad_transform", "The placement transform is not finite.")
+
+	var shells := _growth_shells(request)
+	if shells.is_empty():
+		return _growth_refusal(&"invalid_geometry", "The growth request carries no shell outline.")
+	var body_outside := _growth_body_outside(blueprint, placement, shells[0])
+	if body_outside > 0:
+		return _growth_refusal(&"outline_mismatch", "The resolved body does not fit the requested outline.")
+
+	var roads := _growth_roads_snapshot()
+	if not _growth_roads_match(request, roads):
+		return _growth_refusal(&"road_stale", "The road network changed after the growth plan.")
+
+	var site := _growth_site(request)
+	var neighbors := _growth_neighbors(manager, registry, parcel_id)
+	var policy_request := {
+		BuildingLotPolicy.KEY_RULES: _growth_rules(request),
+		BuildingLotPolicy.KEY_USE_TAG: StringName(str(request.get("use_tag", &""))),
+		BuildingLotPolicy.KEY_HEIGHT_M: float(request.get("height_m", 0.0)),
+		BuildingLotPolicy.KEY_NEIGHBORS: neighbors,
+		BuildingLotPolicy.KEY_IGNORE_IDS: [parcel_id],
+		BuildingLotPolicy.KEY_EXPECTED_REVISION: current_revision,
+		BuildingLotPolicy.KEY_PARCEL_REVISION: current_revision,
+	}
+	# The runner omits the roads key when the plan had no network, so growth on a
+	# roadless district does not invent an access warning. A planned network that
+	# disappeared is already caught by the revision/signature check above.
+	if not roads.is_empty():
+		policy_request[BuildingLotPolicy.KEY_ROADS] = roads
+	var verdict := BuildingLotPolicy.evaluate_for_growth(shells, site, parcel, policy_request)
+	if not bool(verdict.get("eligible", false)):
+		var problem := _growth_first_issue(verdict)
+		var code := StringName(str(problem.get("code", &"strict_refused")))
+		var reason := str(problem.get("reason", ""))
+		if reason.is_empty():
+			reason = "Strict growth refused the design."
+		return _growth_refusal(code, reason)
+
+	# The exact resolver result is copied, not rebuilt: its template record carries
+	# the selected variant and colorway, and the copy keeps it independent of the
+	# library after placement.
+	var placed_blueprint := blueprint.duplicate_blueprint()
+	if placed_blueprint == null:
+		return _growth_refusal(&"invalid_blueprint", "The resolved design could not be copied.")
+	var instance := BuildingInstance.new()
+	instance.id = Ids.next(&"bld")
+	instance.blueprint = placed_blueprint
+	instance.blueprint_id = placed_blueprint.id
+	instance.transform = placement
+	instance.variation_seed = int(request.get("seed", 0))
+	instance.parcel_id = parcel_id
+	if not registry.add(instance):
+		return _growth_refusal(&"registry_refused", "The building registry refused the insert.")
+	if not manager.assign_building(parcel_id, instance.id, false):
+		registry.detach(instance.id)
+		return _growth_refusal(&"assign_failed", "The lot refused the building association.")
+
+	# Both sides must agree before the runner is told the placement succeeded. A
+	# partial insert is removed without a demolition event or a city history entry.
+	var linked := manager.get_parcel(parcel_id)
+	if linked == null or not linked.has_building(instance.id) or instance.parcel_id != parcel_id:
+		if linked != null:
+			manager.release_building(parcel_id, instance.id)
+		registry.detach(instance.id)
+		return _growth_refusal(&"association_failed", "The building and lot association did not settle.")
+
+	return {
+		"ok": true,
+		"building_id": instance.id,
+		"reason_code": &"",
+		"reason": "",
+		"parcel_id": parcel_id,
+		"variant_id": StringName(str(request.get("variant_id", &""))),
+		"colorway_id": StringName(str(request.get("colorway_id", &""))),
+	}
+
+
+func _growth_refusal(code: StringName, reason: String) -> Dictionary:
+	return {
+		"ok": false,
+		"building_id": &"",
+		"reason_code": code,
+		"reason": reason,
+	}
+
+
+func _growth_identity_matches(blueprint: BuildingBlueprint, request: Dictionary) -> bool:
+	var identity := RuntimeBake.variant_identity(blueprint)
+	var wanted_template := StringName(str(request.get("template_id", "")))
+	var wanted_variant := StringName(str(request.get("variant_id", "")))
+	var wanted_colorway := StringName(str(request.get("colorway_id", "")))
+	var actual_template := StringName(str(identity.get("template_id", "")))
+	var actual_variant := StringName(str(identity.get("variant_id", "")))
+	var actual_colorway := StringName(str(identity.get("colorway_id", "")))
+	# A legacy design has no stamped identity. It can still be placed, but a design
+	# that names a template must resolve to that exact variant/colorway.
+	if wanted_template != &"" and actual_template != &"" and actual_template != wanted_template:
+		return false
+	if wanted_variant != &"" and actual_variant != &"" and actual_variant != wanted_variant:
+		return false
+	if wanted_colorway != &"" and actual_colorway != &"" and actual_colorway != wanted_colorway:
+		return false
+	return true
+
+
+func _growth_transform_is_finite(transform: Transform3D) -> bool:
+	var origin := transform.origin
+	var x := transform.basis.x
+	var y := transform.basis.y
+	var z := transform.basis.z
+	return origin.is_finite() and x.is_finite() and y.is_finite() and z.is_finite()
+
+
+func _growth_shells(request: Dictionary) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var raw: Variant = request.get("shell_polygons", [])
+	if raw is PackedVector2Array:
+		var single: PackedVector2Array = raw
+		if single.size() >= 3:
+			out.append(single.duplicate())
+		return out
+	if not (raw is Array):
+		return out
+	for entry in raw as Array:
+		if entry is PackedVector2Array and (entry as PackedVector2Array).size() >= 3:
+			out.append((entry as PackedVector2Array).duplicate())
+	return out
+
+
+func _growth_site(request: Dictionary) -> PackedVector2Array:
+	var raw: Variant = request.get("site_polygon", PackedVector2Array())
+	if raw is PackedVector2Array:
+		return (raw as PackedVector2Array).duplicate()
+	return PackedVector2Array()
+
+
+func _growth_rules(request: Dictionary) -> Dictionary:
+	var rules := DistrictBuildingGrowthPolicy.default_growth_rules()
+	var supplied: Variant = request.get("rules", null)
+	if supplied is Dictionary:
+		for key in (supplied as Dictionary).keys():
+			rules[str(key)] = (supplied as Dictionary)[key]
+	return rules
+
+
+func _growth_body_outside(
+	blueprint: BuildingBlueprint,
+	transform: Transform3D,
+	shell: PackedVector2Array
+) -> int:
+	if shell.size() < 3:
+		return 1
+	var body := DistrictBuildingGrowthPolicy.body_envelope(blueprint)
+	var floor_centroid := blueprint.footprint_centroid()
+	var outside := 0
+	for point in body:
+		var rotated := transform.basis * Vector3(
+			point.x - floor_centroid.x, 0.0, point.y - floor_centroid.y
+		)
+		var world := Vector2(transform.origin.x + rotated.x, transform.origin.z + rotated.z)
+		if not _growth_point_inside(world, shell):
+			outside += 1
+	return outside
+
+
+func _growth_point_inside(point: Vector2, polygon: PackedVector2Array) -> bool:
+	if polygon.size() < 3:
+		return false
+	if Geom2D.point_in_polygon(point, polygon):
+		return true
+	for index in polygon.size():
+		var a := polygon[index]
+		var b := polygon[(index + 1) % polygon.size()]
+		var closest := Geometry2D.get_closest_point_to_segment(point, a, b)
+		if point.distance_to(closest) <= 0.02:
+			return true
+	return false
+
+
+func _growth_neighbors(manager: ParcelManager, registry: BuildingRegistry, target: StringName) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for parcel in manager.get_parcels():
+		if parcel == null or parcel.id == target:
+			continue
+		var polygon := parcel.get_polygon()
+		if polygon.size() >= 3:
+			out.append({"id": parcel.id, "kind": &"parcel", "polygon": polygon})
+	for instance in registry.get_all():
+		if instance == null:
+			continue
+		var footprint := instance.get_footprint_world()
+		if footprint.size() >= 3:
+			out.append({"id": instance.id, "kind": &"building", "polygon": footprint})
+	return out
+
+
+func _growth_roads_snapshot() -> Array:
+	var out: Array = []
+	if RoadService == null:
+		return out
+	if RoadService.has_method("is_ready") and not bool(RoadService.call("is_ready")):
+		return out
+	var edges: Variant = RoadService.call("query_edges_in_rect", GROWTH_ROAD_BOUNDS)
+	if edges is Array:
+		out = edges as Array
+	return out
+
+
+func _growth_roads_match(request: Dictionary, roads: Array) -> bool:
+	if not request.has("road_revision") and not request.has("road_signature"):
+		return true
+	var current := _growth_road_state(roads)
+	return int(current.get("revision", -1)) == int(request.get("road_revision", -1)) \
+		and str(current.get("signature", "")) == str(request.get("road_signature", ""))
+
+
+func _growth_road_state(roads: Array) -> Dictionary:
+	var rows: Array[String] = []
+	for raw in roads:
+		if not (raw is Dictionary):
+			continue
+		var edge: Dictionary = raw
+		var a: Vector2 = edge.get("a", Vector2.ZERO)
+		var b: Vector2 = edge.get("b", Vector2.ZERO)
+		rows.append("%s|%.3f,%.3f|%.3f,%.3f|%d|%.3f|%.3f" % [
+			str(edge.get("segment_id", "")),
+			a.x, a.y, b.x, b.y,
+			int(edge.get("side", 0)),
+			float(edge.get("half_width", 0.0)),
+			float(edge.get("sidewalk_width", 0.0)),
+		])
+	rows.sort()
+	var signature := ""
+	for row in rows:
+		if not signature.is_empty():
+			signature += "\n"
+		signature += row
+	var revision := 0
+	if RoadService != null and RoadService.has_method("get_revision"):
+		revision = int(RoadService.call("get_revision"))
+	return {"revision": revision, "signature": signature}
+
+
+func _growth_first_issue(verdict: Dictionary) -> Dictionary:
+	var issues: Variant = verdict.get("issues", [])
+	if issues is Array and not (issues as Array).is_empty():
+		var first: Variant = (issues as Array)[0]
+		if first is Dictionary:
+			return first as Dictionary
+	return {}
 
 
 ## Keys reach the world SubViewport before the Studio sees them: its container

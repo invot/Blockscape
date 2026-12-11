@@ -17,30 +17,33 @@ var _instances: Dictionary = {} ## StringName -> BuildingInstance
 var _order: Array[StringName] = []
 var _aabbs: Dictionary = {} ## StringName -> Rect2
 var _grid: Dictionary = {} ## Vector2i -> Array[StringName]
-var _nodes: Dictionary = {} ## StringName -> MeshInstance3D
+var _nodes: Dictionary = {} ## StringName -> MeshInstance3D (no-bake fallback only)
 var _mesh_cache: Dictionary = {} ## int -> ArrayMesh
 var _display: Node3D = null
+## Normal district views mount the Wave 5 bake district instead of one
+## MeshInstance3D per building. The bake is a rendering detail: all save, pick and
+## collision-free selection state stays in the instance dictionaries above.
+var _bake: RuntimeBakeDistrict = null
+var _bulk_load := false
 var _revision := 0
 
 
 ## Register the service and point it at the lane's display root. Call once from
 ## BuildingRoot; tests call it with a null parent.
 func setup(display_parent: Node3D = null) -> void:
+	_destroy_bake()
 	_display = display_parent
 	ServiceLocator.register(SERVICE_KEY, self)
 	SaveService.register_provider(SERVICE_KEY, self)
-	if _display != null and is_instance_valid(_display):
-		for id in _order:
-			if not _nodes.has(id):
-				var node := _create_display(_instances[id])
-				if node != null:
-					_nodes[id] = node
+	_mount_bake()
+	_sync_bake()
 
 
 ## Unregister without leaving it to _exit_tree (used by tests and teardown).
 func shutdown() -> void:
 	ServiceLocator.unregister(SERVICE_KEY, self)
 	SaveService.unregister_provider(SERVICE_KEY)
+	_destroy_bake()
 
 
 func _exit_tree() -> void:
@@ -95,6 +98,7 @@ func _erase(id: StringName, announce: bool) -> BuildingInstance:
 	if node != null and is_instance_valid(node):
 		node.free()
 	_nodes.erase(id)
+	_sync_bake()
 	_revision += 1
 	if announce:
 		EventBus.building_removed.emit(id)
@@ -127,9 +131,11 @@ func replace_blueprint(id: StringName, blueprint: BuildingBlueprint, transform: 
 	if node != null and is_instance_valid(node):
 		node.free()
 	_nodes.erase(id)
-	var created := _create_display(instance)
-	if created != null:
-		_nodes[id] = created
+	if _bake == null:
+		var created := _create_display(instance)
+		if created != null:
+			_nodes[id] = created
+	_sync_bake()
 	_revision += 1
 	return true
 
@@ -152,6 +158,8 @@ func move(id: StringName, transform: Transform3D) -> bool:
 	var node: Node3D = _nodes.get(id) as Node3D
 	if node != null and is_instance_valid(node):
 		node.transform = transform
+	elif _bake != null:
+		_sync_bake()
 	_revision += 1
 	return true
 
@@ -175,6 +183,13 @@ func get_all() -> Array[BuildingInstance]:
 
 func get_count() -> int:
 	return _order.size()
+
+
+## The mounted Wave 5 district renderer, or null in tests and headless fixtures
+## that have no display root. Public so the release evidence can inspect its
+## MultiMesh nodes and draw-call estimate without reaching into private state.
+func get_bake_district() -> RuntimeBakeDistrict:
+	return _bake
 
 
 ## The registry-wide edit counter. Every add, remove, swap and move bumps it, so a
@@ -280,6 +295,7 @@ func save_state() -> Dictionary:
 
 
 func load_state(state: Dictionary) -> Error:
+	_bulk_load = true
 	_clear_silent()
 	var raw_list: Variant = state.get("instances", [])
 	var rows: Array = []
@@ -303,6 +319,8 @@ func load_state(state: Dictionary) -> Error:
 	# win, or save -> load -> save changes one int and a cache keyed on revision keeps
 	# the pre-load world. Clamp at zero: a hand-edited save could carry a negative.
 	_revision = maxi(int(state.get("revision", _revision)), 0)
+	_bulk_load = false
+	_sync_bake()
 	return OK
 
 
@@ -316,9 +334,12 @@ func _insert(instance: BuildingInstance, announce: bool) -> void:
 	var bounds := instance.get_aabb()
 	_aabbs[id] = bounds
 	_index_insert(id, bounds)
-	var node := _create_display(instance)
-	if node != null:
-		_nodes[id] = node
+	if _bake == null:
+		var node := _create_display(instance)
+		if node != null:
+			_nodes[id] = node
+	elif not _bulk_load:
+		_sync_bake()
 	Ids.observe(id)
 	_revision += 1
 	if announce:
@@ -336,9 +357,45 @@ func _clear_silent() -> void:
 	_aabbs.clear()
 	_grid.clear()
 	_revision += 1
+	if not _bulk_load:
+		_sync_bake()
+
+
+func _mount_bake() -> void:
+	if _bake != null or _display == null or not is_instance_valid(_display):
+		return
+	_bake = RuntimeBakeDistrict.new()
+	_bake.name = "BakedBuildingDistrict"
+	# Own the renderer under the registry so freeing the registry frees it too.
+	# top_level keeps its instance transforms in district/world space even if the
+	# registry is parented under a transformed lane root.
+	add_child(_bake)
+	_bake.top_level = true
+	_bake.transform = Transform3D.IDENTITY
+	# Collision stays off: the registry never owned collision before, and the
+	# district's ground raycasts must keep seeing through placed shells. Occluders
+	# are a rendering-only win and stay on for normal views.
+	_bake.setup(null, {"collision_enabled": false, "occluders": true})
+
+
+func _destroy_bake() -> void:
+	if _bake != null and is_instance_valid(_bake):
+		_bake.free()
+	_bake = null
+
+
+## Rebuild the district MultiMesh groups from the live instance list. The bake
+## shares one asset per design and one MultiMesh per group/batch, so draw calls
+## scale with distinct designs rather than placed copies.
+func _sync_bake() -> void:
+	if _bake == null or _bulk_load or not is_instance_valid(_bake):
+		return
+	_bake.set_entries(get_all())
 
 
 func _create_display(instance: BuildingInstance) -> MeshInstance3D:
+	if _bake != null:
+		return null
 	if _display == null or not is_instance_valid(_display):
 		return null
 	if instance.blueprint == null:
