@@ -198,15 +198,16 @@ func test_fences_and_half_walls_are_kept_but_never_close() -> void:
 	check_eq(str(authored_components[1]["kind"]), "half_wall", "the half wall kind is kept")
 
 	# Open runs are priced at the wall rate, so the estimate is not silent about them:
-	# 6 m x 1.8 m fence and 4 m x 1.1 m half wall, x1.15 brick facade, to the cent.
+	# 6 m x 1.8 m fence and 4 m x 1.1 m half wall, x0.95 render facade (a blank
+	# design starts in plaster since the 2026-12-10 UX pass), to the cent.
 	var breakdown: Dictionary = result["breakdown"]
 	var items: Array = breakdown["items"]
 	check_eq(items.size(), 2, "the open story quotes two run lines and no shell line")
-	check_eq(_line_cents(items, &"fences"), 229_800, "the fence line uses the wall rate")
-	check_eq(_line_cents(items, &"half_walls"), 93_600, "the half wall line uses the wall rate")
-	check_eq(int(breakdown["total_cents"]), 323_400, "the lines sum to the total")
-	check_eq(int(result["estimated_cents"]), 323_400, "the estimate is the priced runs")
-	check_eq(session.estimated_cents, 323_400, "the session estimate reflects the runs")
+	check_eq(_line_cents(items, &"fences"), 189_800, "the fence line uses the wall rate")
+	check_eq(_line_cents(items, &"half_walls"), 77_300, "the half wall line uses the wall rate")
+	check_eq(int(breakdown["total_cents"]), 267_100, "the lines sum to the total")
+	check_eq(int(result["estimated_cents"]), 267_100, "the estimate is the priced runs")
+	check_eq(session.estimated_cents, 267_100, "the session estimate reflects the runs")
 	check_false(_has_line(items, &"open_walls"), "a fence and a half wall add no open wall line")
 
 	check_true(_draw_block(session, Vector2(0, 0), Vector2(6, 4)), "a block is added")
@@ -344,7 +345,8 @@ func test_loose_props_survive_a_studio_geometry_edit_and_reopen() -> void:
 	var without_props := session.blueprint.duplicate_blueprint()
 	without_props.props.clear()
 	var charge := session.estimated_cents - without_props.calculate_base_cost()
-	check_almost(float(charge), 181_700.0, 100.0,
+	# The prop line follows the facade multiplier; a blank design is render (x0.95).
+	check_almost(float(charge), 150_100.0, 100.0,
 		"the edit still bills both props once (delta %d)" % charge)
 
 	check_true(session.history.undo(), "the geometry edit undoes")
@@ -586,16 +588,16 @@ func test_authoring_settings_are_reversible_and_mark_dirty() -> void:
 
 	var saved_cost := session.estimated_cents
 	var saved_facade := session.facade
-	check_eq(saved_facade, &"brick", "the documented default facade is brick")
+	check_eq(saved_facade, &"render", "a blank design starts in plaster (render)")
 	var entries := session.history.get_undo_count()
 
-	check_true(session.set_facade(&"render"), "the facade changes")
-	check_eq(session.facade, &"render", "the facade value is the accepted one")
+	check_true(session.set_facade(&"brick"), "the facade changes")
+	check_eq(session.facade, &"brick", "the facade value is the accepted one")
 	check_true(session.history.is_dirty(), "a facade change marks the session dirty")
 	check_eq(session.history.get_undo_count(), entries + 1, "one facade change is one undo entry")
-	check_true(session.estimated_cents < saved_cost, "the render facade is cheaper than brick")
+	check_true(session.estimated_cents > saved_cost, "brick costs more than render")
 	check_eq(session.estimated_cents, session.blueprint.calculate_base_cost(), "the estimate follows the shell")
-	var render_cost := session.estimated_cents
+	var brick_cost := session.estimated_cents
 
 	check_true(session.history.undo(), "the facade change undoes")
 	check_eq(session.facade, saved_facade, "undo restores the exact facade")
@@ -604,8 +606,8 @@ func test_authoring_settings_are_reversible_and_mark_dirty() -> void:
 	check_false(session.history.is_dirty(), "undo back to the saved state is clean")
 
 	check_true(session.history.redo(), "the facade change redoes")
-	check_eq(session.facade, &"render", "redo re-applies the facade")
-	check_eq(session.estimated_cents, render_cost, "redo restores the edited estimate")
+	check_eq(session.facade, &"brick", "redo re-applies the facade")
+	check_eq(session.estimated_cents, brick_cost, "redo restores the edited estimate")
 	check_true(session.history.is_dirty(), "redo is dirty again")
 	check_true(session.history.undo(), "the redo is undone for the next case")
 

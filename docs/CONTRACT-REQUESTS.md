@@ -724,3 +724,8 @@ Rules for the integrator:
 - **Status:** resolved (Building Creator Wave 6).
 - **Resolution:** A target-lot change publishes a stale quote and labels a recoverable proposal `reviewable`. The existing Apply intent first refreshes the proposal without charging, then applies the displayed revision from the confirmation control. A stale site plan or unavailable target remains a hard block.
 - **Verification:** `test_bc61_workflows`, `test_bc63_hud_workflows`, and the windowed player replay.
+
+### CR-062 — Landscape mode, title screen and zoned communities (UX fix pass)
+- **Requested by:** the user's UX bug list of 2026-12-10, applied by the integrator.
+- **Status:** resolved (integrator, additive).
+- **Resolution:** `GameState.Mode.LANDSCAPE` is appended (value 4), so saved and tested mode numbers keep their meaning; `GameState.MODE_ORDER` holds the bar and Tab order and `GameState.is_authoring_mode()` replaces the BUILD-only tool gates. Input action `mode_landscape` (key 5) is added. `Main.tscn` stays the main scene: a windowed start with no launch request redirects to `scenes/TitleScreen.tscn`, and `LaunchOptions` carries the choice back; tests and probes that instantiate Main see no change. `ParcelManager` gains zoned communities (optional `communities` save key, `communities_changed` signal, `enforce_communities`, which Main turns on for played districts). `RoadService.get_picker_variants()` publishes the road thumbnail rows; `road_pick:<id>` and `prop_pick:<id>` are new action ids. `RoadTool.get_option_specs()` now lists only mode, snap and angle (the test is updated); `set_option()` still accepts every cross-section id.

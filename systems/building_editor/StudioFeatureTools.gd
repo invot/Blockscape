@@ -945,6 +945,16 @@ func _opening_request(run: Dictionary, offset: float) -> Dictionary:
 	}
 
 
+## Tests set this to stand in for the keyboard; production reads the real key.
+var shift_override := -1
+
+
+func shift_held() -> bool:
+	if shift_override >= 0:
+		return shift_override == 1
+	return Input.is_key_pressed(KEY_SHIFT)
+
+
 func _paint_request(run: Dictionary, offset: float) -> Dictionary:
 	var anchor := FacadeRuns.anchor_from_run(run, offset, DEFAULT_FACE)
 	# The chosen swatch and the scope chip are the stamp: both the preview and
@@ -953,6 +963,10 @@ func _paint_request(run: Dictionary, offset: float) -> Dictionary:
 	var scope := StringName(str(_controls.get(
 		&"paint_scope", _controls.get(&"scope", FacadeFinishes.SCOPE_FACE)
 	)))
+	# A click paints the one face under the pointer; Shift paints every touching
+	# wall on this floor (user decision 2026-12-10).
+	if shift_held():
+		scope = FacadeFinishes.SCOPE_PERIMETER
 	return {
 		"slot": StringName(str(_controls.get(&"slot", PB_SLOT))),
 		"finish_id": finish_id,

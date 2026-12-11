@@ -84,8 +84,11 @@ func test_game_clock_pause_and_cycle() -> void:
 func test_game_state_cycles_modes_and_clamps_population() -> void:
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 	check_eq(GameState.get_mode_name(), &"community", "community is the first mode")
+	# Tab follows the bar: Community, Landscape, Build, Data, Settings.
 	GameState.cycle_mode()
-	check_eq(GameState.mode, GameState.Mode.BUILD, "community cycles to build")
+	check_eq(GameState.mode, GameState.Mode.LANDSCAPE, "community cycles to landscape")
+	GameState.cycle_mode()
+	check_eq(GameState.mode, GameState.Mode.BUILD, "landscape cycles to build")
 	GameState.cycle_mode()
 	check_eq(GameState.mode, GameState.Mode.DATA, "build cycles to data")
 	GameState.cycle_mode()
@@ -95,7 +98,7 @@ func test_game_state_cycles_modes_and_clamps_population() -> void:
 	check_eq(GameState.get_mode_name(GameState.Mode.SETTINGS), &"settings", "the name for an explicit mode")
 	check_eq(GameState.get_mode_name(99), &"community", "an unknown mode names community")
 	GameState.set_mode(99)
-	check_eq(GameState.mode, GameState.Mode.SETTINGS, "an out-of-range mode clamps to settings")
+	check_eq(GameState.mode, GameState.Mode.LANDSCAPE, "an out-of-range mode clamps to the top mode")
 	GameState.set_population(-50)
 	check_eq(GameState.population, 0, "population never goes negative")
 	GameState.set_population(812)

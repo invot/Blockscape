@@ -28,6 +28,15 @@ const MAX_THICKNESS := ExteriorAssembly.MAX_WALL_THICKNESS
 const DEFAULT_NEW_FLOOR_HEIGHT := ExteriorDraft.DEFAULT_STORY_HEIGHT
 const GRID_HALF_SIZE := 10.0
 const GRID_STEP := 1.0
+## The half-square lines (dashed) and half-metre snapping only exist while the
+## camera is at least this close (orbit distance, metres).
+const HALF_GRID_MAX_DISTANCE := 32.0
+const HALF_DASH := 0.12
+const GROUND_SIZE := 3000.0
+const GROUND_COLOR := Color(0.30, 0.45, 0.22)
+const GRID_LINE := Color(1.0, 1.0, 1.0, 0.42)
+const GRID_MAJOR := Color(1.0, 1.0, 1.0, 0.75)
+const GRID_HALF := Color(1.0, 1.0, 1.0, 0.30)
 ## The settings card wears the creator HUD's pearl theme, so its text is ink on
 ## glass (the HUD's TEXT_900 / TEXT_500 / BLUE_600), not pale text on a dark slab.
 const TEXT_COLOR := Color("0f2947")
@@ -2350,7 +2359,16 @@ func _on_document_changed() -> void:
 	_refresh_overlay()
 
 
+## True when the Studio was opened as the stand-alone builder from the title
+## screen: there is no district to place into, so Save & Place keeps the Studio
+## open after the save instead of handing the shell to a hidden map.
+var standalone := false
+
+
 func _on_session_place_requested(blueprint: BuildingBlueprint) -> void:
+	if standalone:
+		EventBus.toast.emit(0, "Saved to your library. Start a Sandbox or Scenario to place it.")
+		return
 	place_requested.emit(blueprint)
 	close()
 
@@ -3060,30 +3078,127 @@ func _add_handle_marker(mesh: ImmediateMesh, point: Vector2, base_y: float, half
 	mesh.surface_add_vertex(Vector3(corners[3].x, base_y, corners[3].y))
 
 
+## Whole-metre lines are solid (every fifth one stronger); the half-metre lines
+## between them are dashed and live in a child mesh that only shows when the
+## camera is close enough to draw on half squares (see _sync_half_grid()).
 func _build_grid(bounds: Rect2) -> void:
 	var grid_half_x := maxf(GRID_HALF_SIZE, absf(bounds.size.x) * 0.5)
 	var grid_half_y := maxf(GRID_HALF_SIZE, absf(bounds.size.y) * 0.5)
-	var immediate := ImmediateMesh.new()
+	var count_x := int(grid_half_x / GRID_STEP)
+	var count_y := int(grid_half_y / GRID_STEP)
+	var solid := ImmediateMesh.new()
+	solid.surface_begin(Mesh.PRIMITIVE_LINES, _grid_material())
+	for i in range(-count_x, count_x + 1):
+		solid.surface_set_color(GRID_MAJOR if i % 5 == 0 else GRID_LINE)
+		solid.surface_add_vertex(Vector3(float(i) * GRID_STEP, 0.0, -grid_half_y))
+		solid.surface_add_vertex(Vector3(float(i) * GRID_STEP, 0.0, grid_half_y))
+	for i in range(-count_y, count_y + 1):
+		solid.surface_set_color(GRID_MAJOR if i % 5 == 0 else GRID_LINE)
+		solid.surface_add_vertex(Vector3(-grid_half_x, 0.0, float(i) * GRID_STEP))
+		solid.surface_add_vertex(Vector3(grid_half_x, 0.0, float(i) * GRID_STEP))
+	solid.surface_end()
+
+	var dashed := ImmediateMesh.new()
+	dashed.surface_begin(Mesh.PRIMITIVE_LINES, _grid_material())
+	var half := GRID_STEP * 0.5
+	for i in range(-count_x, count_x):
+		var x := float(i) * GRID_STEP + half
+		_dashed_line(dashed, Vector3(x, 0.0, -grid_half_y), Vector3(x, 0.0, grid_half_y))
+	for i in range(-count_y, count_y):
+		var z := float(i) * GRID_STEP + half
+		_dashed_line(dashed, Vector3(-grid_half_x, 0.0, z), Vector3(grid_half_x, 0.0, z))
+	dashed.surface_end()
+
+	var grid := get_node_or_null("%Grid") as MeshInstance3D
+	if grid == null:
+		return
+	grid.mesh = solid
+	var half_grid := grid.get_node_or_null("HalfGrid") as MeshInstance3D
+	if half_grid == null:
+		half_grid = MeshInstance3D.new()
+		half_grid.name = "HalfGrid"
+		half_grid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		grid.add_child(half_grid)
+	half_grid.mesh = dashed
+	_ensure_ground(grid.get_parent())
+	_sync_half_grid()
+
+
+func _dashed_line(mesh: ImmediateMesh, from: Vector3, to: Vector3) -> void:
+	var length := from.distance_to(to)
+	if length <= 0.0:
+		return
+	var direction := (to - from) / length
+	var t := 0.0
+	while t < length:
+		mesh.surface_set_color(GRID_HALF)
+		mesh.surface_add_vertex(from + direction * t)
+		mesh.surface_set_color(GRID_HALF)
+		mesh.surface_add_vertex(from + direction * minf(t + HALF_DASH, length))
+		t += HALF_DASH * 2.0
+
+
+func _grid_material() -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.vertex_color_use_as_albedo = true
-	immediate.surface_begin(Mesh.PRIMITIVE_LINES, material)
-	var count_x := int(grid_half_x / GRID_STEP)
-	var count_y := int(grid_half_y / GRID_STEP)
-	for i in range(-count_x, count_x + 1):
-		var color := Color(0.36, 0.42, 0.50) if i % 5 == 0 else Color(0.21, 0.24, 0.28)
-		immediate.surface_set_color(color)
-		immediate.surface_add_vertex(Vector3(float(i) * GRID_STEP, 0.0, -grid_half_y))
-		immediate.surface_add_vertex(Vector3(float(i) * GRID_STEP, 0.0, grid_half_y))
-	for i in range(-count_y, count_y + 1):
-		var color := Color(0.36, 0.42, 0.50) if i % 5 == 0 else Color(0.21, 0.24, 0.28)
-		immediate.surface_set_color(color)
-		immediate.surface_add_vertex(Vector3(-grid_half_x, 0.0, float(i) * GRID_STEP))
-		immediate.surface_add_vertex(Vector3(grid_half_x, 0.0, float(i) * GRID_STEP))
-	immediate.surface_end()
-	var grid := get_node_or_null("%Grid") as MeshInstance3D
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return material
+
+
+## Green ground under the lot (user decision 2026-12-10): the building is drawn on
+## grass, not in a void. It stays at ground level while the grid follows the story.
+func _ensure_ground(world: Node) -> void:
+	if world == null or world.get_node_or_null("StudioGround") != null:
+		return
+	var ground := MeshInstance3D.new()
+	ground.name = "StudioGround"
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(GROUND_SIZE, GROUND_SIZE)
+	ground.mesh = plane
+	ground.position = Vector3(0.0, -0.02, 0.0)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = GROUND_COLOR
+	material.roughness = 1.0
+	ground.material_override = material
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(ground)
+	if studio_camera != null:
+		studio_camera.far = maxf(studio_camera.far, GROUND_SIZE * 0.6)
+	var environment_node := world.get_node_or_null("StudioEnvironment") as WorldEnvironment
+	if environment_node != null and environment_node.environment != null:
+		var sky_material := ProceduralSkyMaterial.new()
+		sky_material.sky_top_color = Color(0.30, 0.52, 0.82)
+		sky_material.sky_horizon_color = Color(0.72, 0.82, 0.92)
+		sky_material.ground_horizon_color = Color(0.72, 0.82, 0.92)
+		sky_material.ground_bottom_color = GROUND_COLOR
+		var sky := Sky.new()
+		sky.sky_material = sky_material
+		environment_node.environment.sky = sky
+		environment_node.environment.background_mode = Environment.BG_SKY
+
+
+## Half squares (dashed lines and half-metre snapping) only when zoomed in.
+func _sync_half_grid() -> void:
+	var close := studio_camera == null or studio_camera.orbit_distance <= HALF_GRID_MAX_DISTANCE
+	var grid := get_node_or_null("%Grid") as Node3D
 	if grid != null:
-		grid.mesh = immediate
+		var half_grid := grid.get_node_or_null("HalfGrid") as Node3D
+		if half_grid != null:
+			half_grid.visible = close
+	if _session != null and _session.tool != null:
+		_session.tool.coarse_snap = not close
+
+
+func is_half_grid_visible() -> bool:
+	var grid := get_node_or_null("%Grid") as Node3D
+	var half_grid := grid.get_node_or_null("HalfGrid") as Node3D if grid != null else null
+	return half_grid != null and half_grid.visible
+
+
+func _process(_delta: float) -> void:
+	if _open and not _live:
+		_sync_half_grid()
 
 
 # --- panel -------------------------------------------------------------------

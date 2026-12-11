@@ -130,6 +130,7 @@ func _open_builder_session() -> void:
 		EventBus.toast.emit(2, "The builder could not open.")
 		LaunchOptions.go_to_title(get_tree())
 		return
+	studio.set("standalone", true)
 	studio.visibility_changed.connect(_on_builder_visibility_changed.bind(studio))
 
 

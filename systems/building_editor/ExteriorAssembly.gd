@@ -35,6 +35,10 @@ const SNAP := 0.25
 const MAX_TITLE_LENGTH := 80
 const DEFAULT_LOT_ID := &"lot_60x100"
 const DEFAULT_FACADE := &"brick"
+## A new, blank design starts in plaster (render, fine stucco): walls read as
+## plaster while they are being built until the player paints them (user decision
+## 2026-12-10). DEFAULT_FACADE stays the fallback for older data with no facade.
+const BLANK_FACADE := &"render"
 const DEFAULT_USE_TAG := &"residential"
 const SLAB_MATERIAL := &"concrete"
 const SLAB_THICKNESS := 0.25
@@ -1214,7 +1218,7 @@ static func blank_snapshot() -> Dictionary:
 		"legacy_reason": "",
 		"options": {
 			"roof": "FLAT",
-			"facade": String(DEFAULT_FACADE),
+			"facade": String(BLANK_FACADE),
 			"lot_id": String(DEFAULT_LOT_ID),
 			"use_tag": String(DEFAULT_USE_TAG),
 			"thickness": DEFAULT_WALL_THICKNESS,

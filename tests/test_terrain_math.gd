@@ -938,6 +938,9 @@ func test_lane_root_registers_and_unregisters() -> void:
 	check_true(TerrainService.get_canvas() == lane.canvas, "the service owns the lane's canvas")
 	check_eq(lane.canvas.config.resolution, 65, "the lane root honours its config")
 	check_true(lane.tool != null, "the lane root builds the sculpt tool")
+	# The fallback runs one frame later (deferred), so the interaction lane that is
+	# installed after this one in the same frame can claim the pointer first.
+	lane._activate_fallback_tool()
 	check_eq(ToolService.get_active_tool(), lane.tool, "the pre-P2.1 fallback activates the tool")
 	check_true(lane.water != null, "the water plane is built")
 

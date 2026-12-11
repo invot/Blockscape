@@ -10,6 +10,7 @@ The key map is frozen in `skills/11-tools-and-input.md` §8. This page is the pl
 | Mouse at the screen edge | Pan. You can switch this off in settings later. |
 | `Q` / `E` | Turn left / right in 45° steps, smoothed |
 | Middle mouse drag | Orbit. Pitch stays between 25° and 80°. |
+| Left mouse drag (no tool armed) | Grab the map and drag it the way the mouse moves. A click without a drag still selects. |
 | Right mouse drag | Pan, as an alternative to `WASD` |
 | Mouse wheel | Zoom. The camera height stays between 10 m and 350 m. |
 | `F` | Frame the current selection |
@@ -24,7 +25,8 @@ The camera stays inside the district plus 40 m and never goes below the terrain.
 | `2` | Build mode |
 | `3` | Data mode |
 | `4` | Settings mode (an addition to the `skills/11` §8 map) |
-| `Tab` | Cycle to the next mode |
+| `5` | Landscape mode: terrain, roads and props |
+| `Tab` | Cycle through Community, Landscape, Build, Data, Settings |
 | `B` | Build mode |
 
 ## Editing
@@ -68,6 +70,25 @@ until you close the Studio.
 
 The top bar repeats `F`, `T` and `O` as buttons. The selected block shows its resize handles,
 and a selected run shows its two ends.
+
+## Roads (Landscape > Roads)
+
+Pick a thumbnail (road type and width), then press on the map, drag, and release to lay the
+segment. A click, move, click also works. The ends snap to existing roads: onto a junction
+node, or onto any point of a road you release over, which makes a T junction.
+
+## Communities
+
+Lots and buildings may only go inside a zoned community. Zone one in Community >
+Communities: drag a rectangle. Roads and paths can go anywhere. A community that still holds
+lots cannot be removed.
+
+## Building Studio grid and paint
+
+- Solid lines are whole metres; dashed lines are half metres. The half-metre lines, and
+  snapping to them, appear only when you zoom in close.
+- With a finish selected, a click paints the one wall face under the pointer. Hold `Shift`
+  while clicking to paint every touching wall on that floor.
 
 ## Notes
 

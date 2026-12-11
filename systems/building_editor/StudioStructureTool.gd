@@ -43,6 +43,10 @@ var _history: ExteriorDraftHistory = null
 var _draft: ExteriorDraft = null
 var _tool_id: StringName = TOOL_BLOCK
 var _snap_step := DEFAULT_SNAP_STEP
+## Zoomed out, the half-square lattice is hidden and drawing snaps to whole metres
+## (user decision 2026-12-10). The Studio sets this from the camera distance; the
+## chosen step comes back as soon as the player zooms in again.
+var coarse_snap := false
 var _phase: int = Phase.IDLE
 var _mode: int = Mode.NONE
 var _story_id: StringName = &""
@@ -119,10 +123,16 @@ func get_snap_step() -> float:
 	return _snap_step
 
 
+## The step drawing actually snaps to: the chosen one, or 1 m while zoomed out.
+func get_effective_snap_step() -> float:
+	return maxf(_snap_step, 1.0) if coarse_snap else _snap_step
+
+
 func snap_point(point: Vector2) -> Vector2:
 	if not point.is_finite():
 		return Vector2.ZERO
-	return point.snapped(Vector2(_snap_step, _snap_step))
+	var step := get_effective_snap_step()
+	return point.snapped(Vector2(step, step))
 
 
 # --- gesture -----------------------------------------------------------------
@@ -440,7 +450,7 @@ func _lock_direction(from: Vector2, to: Vector2) -> Vector2:
 	var diagonal := not is_zero_approx(direction.x) and not is_zero_approx(direction.y)
 	# Along a diagonal both axes move by the same amount: half the dot product.
 	var along := delta.dot(direction) * (0.5 if diagonal else 1.0)
-	along = snappedf(along, _snap_step)
+	along = snappedf(along, get_effective_snap_step())
 	return from + direction * along
 
 

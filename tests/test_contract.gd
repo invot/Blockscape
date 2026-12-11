@@ -730,8 +730,10 @@ func test_game_state_mode_signal() -> void:
 	GameState.set_mode(99)
 
 	EventBus.ui_mode_changed.disconnect(on_mode)
-	check_eq(modes, [&"build", &"settings"], "emits once per real change, clamps the top")
-	check_eq(GameState.get_mode_name(), &"settings", "mode name for 3")
+	# LANDSCAPE (4) is appended after SETTINGS, so it is the new top of the range.
+	check_eq(modes, [&"build", &"landscape"], "emits once per real change, clamps the top")
+	check_eq(GameState.get_mode_name(), &"landscape", "mode name for the top mode")
+	check_eq(GameState.get_mode_name(GameState.Mode.SETTINGS), &"settings", "mode name for 3")
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 
 
