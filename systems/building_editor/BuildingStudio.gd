@@ -79,7 +79,11 @@ class StudioSession extends RefCounted:
 	var draft: ExteriorDraft = null
 	var history: ExteriorDraftHistory = null
 	var tool: StudioStructureTool = null
+	## BC4.1: every Wave 3 feature tool (roofs, openings, finishes, details, site
+	## and the massing tools) dispatches through this one object.
+	var features: StudioFeatureTools = null
 	var blueprint: BuildingBlueprint = null
+	var _feature_catalog: Dictionary = {}
 	var issues: Array[Dictionary] = []
 	var estimated_cents := 0
 	var lot_id: StringName = DEFAULT_LOT
@@ -104,6 +108,10 @@ class StudioSession extends RefCounted:
 	## the shell while the draft geometry still matches what opened.
 	var _source_shell: BuildingBlueprint = null
 	var _source_geometry := 0
+	## Loose legacy props (awnings, HVAC, signage) are pass-through data, not
+	## Studio controls. The session keeps one independent copy of the rows it
+	## opened with and hands that copy to every rebuild and save.
+	var _props: Array[Dictionary] = []
 
 
 	func _init(source: BuildingBlueprint = null) -> void:
@@ -128,6 +136,11 @@ class StudioSession extends RefCounted:
 			# An edited stock design forks a fresh id: saving under the stock id
 			# would shadow the stock entry for good.
 			source_id = Ids.next(&"bp")
+		# Props ride beside the authoring value. Read them from the shell, not
+		# from the draft (which has no prop bucket), and copy them now so a later
+		# edit of the source resource cannot change the session's rows.
+		var prop_source: Variant = source.props if source != null else snapshot.get("props", [])
+		_props = _copy_props(prop_source)
 		history = ExteriorDraftHistory.new(draft)
 		history.bind_guard(Callable(self, "_refuse_geometry"))
 		history.bind_settings(
@@ -137,6 +150,11 @@ class StudioSession extends RefCounted:
 		tool = StudioStructureTool.new(history, draft)
 		if StudioStructureTool.TOOL_IDS.has(draft.get_tool_id()):
 			tool.set_tool(draft.get_tool_id())
+		features = StudioFeatureTools.new(history, draft)
+		features.bind_context(Callable(self, "_feature_context"))
+		features.bind_guard(Callable(self, "_feature_lock_reason"))
+		if StudioFeatureTools.owns(draft.get_tool_id()):
+			features.set_tool(draft.get_tool_id())
 		var result := ExteriorAssembly.assemble(value())
 		issues = _issues_from(result["issues"])
 		if source != null:
@@ -201,6 +219,104 @@ class StudioSession extends RefCounted:
 		return tool.get_tool_id()
 
 
+	## Who owns the pointer for the active tool: &"feature" for a Wave 3 tool,
+	## &"structure" for block, wall, half wall, fence and select.
+	func tool_owner() -> StringName:
+		if StudioFeatureTools.owns(StringName(draft.get_tool_id())):
+			return &"feature"
+		return &"structure"
+
+
+	## Select a tool from either catalog. A feature id also selects its tab, so the
+	## catalog and the tool agree; the story and the selection never move.
+	func select_tool(tool_id: StringName) -> bool:
+		if StudioStructureTool.TOOL_IDS.has(tool_id):
+			if not history.apply_intent(&"select_tool", {"tool_id": tool_id}):
+				return false
+			tool.set_tool(tool_id)
+			features.clear_tool()
+			editor_state_changed.emit()
+			return true
+		if not StudioFeatureTools.owns(tool_id):
+			return false
+		if not history.apply_intent(&"select_tool", {"tool_id": tool_id}):
+			return false
+		tool.set_tool(tool_id)
+		features.set_tool(tool_id)
+		var tab := StudioFeatureTools.tab_for_tool(tool_id)
+		if not String(tab).is_empty() and draft.get_tab_id() != tab:
+			history.apply_intent(&"select_tab", {"tab_id": tab})
+		editor_state_changed.emit()
+		return true
+
+
+	## The gesture surface the Studio view drives. The owner decides which tool gets
+	## the stroke; the view never has to know that.
+	func begin_gesture(point: Vector2, pick: Dictionary) -> bool:
+		if tool_owner() == &"feature":
+			return features.begin(point, pick)
+		return tool.begin(point, pick)
+
+
+	func update_gesture(point: Vector2) -> bool:
+		if features.is_dragging():
+			return features.update(point)
+		return tool.update(point)
+
+
+	func end_gesture(point: Variant = null) -> bool:
+		if features.is_dragging():
+			return features.end(point)
+		return tool.end(point)
+
+
+	func cancel_gesture() -> bool:
+		if features.is_dragging():
+			return features.cancel()
+		return tool.cancel()
+
+
+	func is_gesture_active() -> bool:
+		return features.is_dragging() or tool.is_dragging()
+
+
+	func gesture_preview() -> Dictionary:
+		return features.get_preview() if features.is_dragging() else tool.get_preview()
+
+
+	func gesture_guides() -> Array[Dictionary]:
+		return features.get_guides() if features.is_dragging() else tool.get_guides()
+
+
+	## A preview with no gesture: a feature tool hovering a face.
+	func hover_preview(point: Vector2) -> Dictionary:
+		if tool_owner() != &"feature":
+			return {}
+		return features.hover(point)
+
+
+	func hover_guides() -> Array[Dictionary]:
+		return features.get_guides()
+
+
+	func feature_context_rows() -> Array[Dictionary]:
+		return features.context_rows()
+
+
+	func _feature_context() -> Dictionary:
+		return {
+			"thickness": wall_thickness,
+			"facade": facade,
+			"lot": ExteriorAssembly.lot_preset(lot_id)["bounds"],
+		}
+
+
+	## A shell the draft cannot rebuild refuses feature edits too: a reprojection
+	## would drop the bucket the edit wrote.
+	func _feature_lock_reason() -> String:
+		return geometry_lock_reason()
+
+
 	## True when the draft reproduces the opened shell exactly. A legacy shell
 	## with an edge the Studio cannot rebuild keeps its real shape and refuses
 	## geometry edits until a safe projection exists.
@@ -244,7 +360,11 @@ class StudioSession extends RefCounted:
 		var snapshot := history.get_editor_snapshot()
 		snapshot["session_mode"] = &"studio"
 		snapshot["tool_id"] = tool.get_tool_id()
-		snapshot["catalog"] = catalog()
+		# DESIGN.md's `catalog` is the HUD's only catalog key. It carries the
+		# BC2.1 structure rows plus every usable Wave 3 descriptor, merged once at
+		# this boundary. The static `catalog()` keeps its pinned five rows for
+		# older callers; `feature_catalog` stays for readers that pin that shape.
+		snapshot["catalog"] = session_catalog()
 		snapshot["issues"] = _issues_from(issues)
 		snapshot["estimated_cents"] = estimated_cents
 		snapshot["apply_quote"] = {}
@@ -259,6 +379,18 @@ class StudioSession extends RefCounted:
 		snapshot["can_save"] = can_save()
 		snapshot["legacy_locked"] = not legacy_exact
 		snapshot["legacy_reason"] = geometry_lock_reason()
+		# BC4.1 additions: the Wave 3 rows, the feature context rows, the active
+		# tool's controls, the CR-053 settings shape and the massing view. None of
+		# them replaces a BC2.1 key, and `catalog` keeps its pinned five rows.
+		snapshot["feature_catalog"] = feature_catalog()
+		snapshot["feature_context"] = features.context_rows()
+		snapshot["feature_controls"] = features.get_controls()
+		snapshot["feature_issues"] = features.issues()
+		snapshot["settings"] = get_settings()
+		snapshot["massing"] = features.massing_snapshot()
+		snapshot["tool_owner"] = tool_owner()
+		snapshot["tool_state"] = tool_state()
+		snapshot["tool_hint"] = tool_hint()
 		return snapshot
 
 
@@ -283,20 +415,47 @@ class StudioSession extends RefCounted:
 			&"select_paint_color":
 				return set_paint_color(StringName(str(payload.get("color_id", &""))))
 			&"select_tool":
-				var tool_id := StringName(payload.get("tool_id", &""))
-				if not StudioStructureTool.TOOL_IDS.has(tool_id):
+				return select_tool(StringName(payload.get("tool_id", &"")))
+			&"select_tab":
+				var tab_id := StringName(payload.get("tab_id", &""))
+				if not ExteriorDraft.TAB_IDS.has(tab_id):
 					return false
-				if not history.apply_intent(&"select_tool", {"tool_id": tool_id}):
+				var switched := history.apply_intent(&"select_tab", {"tab_id": tab_id})
+				if switched:
+					editor_state_changed.emit()
+				return switched
+			&"feature_action":
+				var op := StringName(str(payload.get("op", &"")))
+				if not StudioFeatureTools.OP_ACTIONS.has(op):
 					return false
-				tool.set_tool(tool_id)
-				editor_state_changed.emit()
-				return true
+				var acted := features.apply_operation(op, payload)
+				if acted:
+					editor_state_changed.emit()
+				return acted
+			&"selection_action":
+				# BC4.5's per-selection buttons. Recovery and removal are the two
+				# outcomes DESIGN.md promises for a blocked anchor.
+				var selected := _selection_action(payload)
+				if selected:
+					editor_state_changed.emit()
+				return selected
 			&"set_property":
-				# The HUD's settings intent. Other properties are draft state and
-				# fall through to the draft below.
+				# A finish swatch is also a tool choice: picking a swatch arms that
+				# finish so the paint stamp can never disagree with the strip. Both
+				# values are HUD preferences, never draft state.
+				if StringName(str(payload.get("property", &""))) == &"finish":
+					return _select_finish(StringName(str(payload.get("value", &""))))
+				# The HUD's settings intent. A feature tool's control is tuned here
+				# and never touches the draft; every other property is draft state.
 				var setting := _apply_setting_intent(payload)
 				if bool(setting["handled"]):
 					return bool(setting["ok"])
+				var control_id := StringName(str(payload.get("property", &"")))
+				if features.has_control(control_id):
+					if features.set_control(control_id, payload.get("value")):
+						editor_state_changed.emit()
+						return true
+					return false
 		var ok := history.apply_intent(action, payload)
 		if ok:
 			editor_state_changed.emit()
@@ -307,9 +466,14 @@ class StudioSession extends RefCounted:
 
 	func story_rows() -> Array[Dictionary]:
 		var rows: Array[Dictionary] = []
+		var stacks: Dictionary = {}
+		for raw_stack in features.story_rows():
+			var stack_row: Dictionary = raw_stack
+			stacks[String(stack_row.get("story_id", &""))] = stack_row
 		for raw in draft.get_stories():
 			var story: Dictionary = raw
 			var story_id := StringName(story["story_id"])
+			var stack: Dictionary = stacks.get(String(story_id), {})
 			rows.append({
 				"id": story_id,
 				"story_id": story_id,
@@ -319,7 +483,9 @@ class StudioSession extends RefCounted:
 				"elevation": float(story["elevation"]),
 				"blocks": int((story["blocks"] as Array).size()),
 				"components": int((story["components"] as Array).size()),
-				"linked": false,
+				"linked": int(stack.get("stack_size", 1)) > 1,
+				"stack_id": StringName(str(stack.get("stack_id", story_id))),
+				"stack_size": int(stack.get("stack_size", 1)),
 				# Isolation follows the active story, exactly as the viewport shows it.
 				"isolated": isolated and story_id == draft.get_active_story_id(),
 			})
@@ -494,12 +660,19 @@ class StudioSession extends RefCounted:
 		return recorded
 
 
+	## One story or, when it is linked, its whole stack: MassingPlan answers one
+	## change set, so the edit is one undo entry however many stories moved.
 	func set_story_height(height: float) -> bool:
-		return request_editor_action(&"set_property", {
+		if is_equal_approx(active_story_height(), height):
+			return true
+		if not features.apply_operation(&"set_story_height", {
 			"story_id": draft.get_active_story_id(),
-			"property": "story_height",
-			"value": height,
-		})
+			"height": height,
+			"propagate": true,
+		}):
+			return false
+		editor_state_changed.emit()
+		return true
 
 
 	## Pick the Finishes paint colour; `natural` clears it. Unknown ids are refused.
@@ -681,12 +854,225 @@ class StudioSession extends RefCounted:
 		var stories: Array[Dictionary] = []
 		for row in snapshot.stories:
 			stories.append(row)
-		return {
+		# The assembly reads one feature dictionary. Story buckets stay
+		# authoritative; the aggregate only feeds the assembly and the saved
+		# authoring value, so it is rebuilt here and never stored back.
+		var features_value: Dictionary = snapshot.features.duplicate(true)
+		features_value["details"] = _aggregate_details()
+		features_value["massing"] = MassingPlan.to_feature(features.plan())
+		var out := {
 			"title": snapshot.title,
 			"stories": stories,
-			"features": snapshot.features,
+			"features": features_value,
 			"options": options(),
 		}
+		# Props are not a Studio control, so they do not live in the draft or its
+		# history. Hand an independent copy to every reprojection and save; the
+		# key stays absent when the shell has none, for the old draft shape.
+		if not _props.is_empty():
+			out["props"] = _copy_props(_props)
+		return out
+
+
+	## Deep copies of loose prop rows. Only Dictionary rows can reach the
+	## assembly; it validates each row again on every reprojection.
+	static func _copy_props(rows: Variant) -> Array[Dictionary]:
+		var out: Array[Dictionary] = []
+		if not (rows is Array):
+			return out
+		for raw in rows as Array:
+			if raw is Dictionary:
+				out.append((raw as Dictionary).duplicate(true))
+		return out
+
+
+	## Every story's detail rows, so BC4.2 can price them from one draft key.
+	func _aggregate_details() -> Array:
+		var out: Array = []
+		for raw in draft.get_stories():
+			var story: Dictionary = raw
+			var bucket: Variant = (story.get("features", {}) as Dictionary).get("details", [])
+			if not (bucket is Array):
+				continue
+			for row in bucket as Array:
+				if row is Dictionary:
+					out.append((row as Dictionary).duplicate(true))
+		return out
+
+
+	## The one settings shape the HUD builds against (CR-053). Every value is a
+	## primitive or a plain Dictionary, so a widget only formats and submits it.
+	func get_settings() -> Dictionary:
+		var facade_rows: Array[Dictionary] = []
+		for index in BuildingStudio.FACADE_IDS.size():
+			facade_rows.append({
+				"id": String(BuildingStudio.FACADE_IDS[index]),
+				"label": BuildingStudio.FACADE_LABELS[index],
+			})
+		var roof_rows: Array[Dictionary] = []
+		for raw in RoofProfileCatalog.all():
+			var roof: Dictionary = raw
+			roof_rows.append({"id": str(roof.get("id", "")), "label": str(roof.get("label", ""))})
+		var lots: Array[Dictionary] = []
+		for raw in ExteriorAssembly.lot_presets():
+			var lot: Dictionary = raw
+			lots.append({"id": str(lot.get("id", "")), "label": str(lot.get("label", ""))})
+		var tabs: Array[StringName] = []
+		for tab in ExteriorDraft.TAB_IDS:
+			tabs.append(tab)
+		return {
+			"roof": ExteriorAssembly.roof_name(roof_type),
+			"roof_type": roof_type,
+			"facade": String(facade),
+			"wall_thickness": wall_thickness,
+			"lot_id": String(lot_id),
+			"use_tag": String(use_tag),
+			"snap_step": tool.get_snap_step(),
+			"level_step": StudioFeatureTools.LEVEL_STEP,
+			"units": "m",
+			"money_unit": "cents",
+			"tabs": tabs,
+			"facades": facade_rows,
+			"roof_profiles": roof_rows,
+			"lots": lots,
+			"snap_steps": StudioStructureTool.SNAP_STEPS.duplicate(),
+			"controls": features.get_controls(),
+			"feature_catalog": feature_catalog(),
+		}
+
+
+	## The Wave 3 rows, built once: a catalog is static data.
+	func feature_catalog() -> Dictionary:
+		if _feature_catalog.is_empty():
+			_feature_catalog = StudioFeatureTools.catalog()
+		return _feature_catalog
+
+
+	## The HUD's combined catalog: BC2.1's five Structure rows first, then every
+	## Wave 3 descriptor whose id is not already present. `catalog()` keeps its
+	## static BC2.1 shape for older callers; only the snapshot is merged.
+	func session_catalog() -> Dictionary:
+		var merged: Dictionary = {}
+		var base := catalog()
+		for raw_tab in base.keys():
+			var tab_id := StringName(str(raw_tab))
+			# Use the selectable FacadeModule rows in the active Studio.
+			# The static catalog also provides browse-only finish swatches.
+			if tab_id != &"finishes":
+				merged[tab_id] = (base[raw_tab] as Array).duplicate(true)
+		var extra := feature_catalog()
+		for raw_tab in extra.keys():
+			var tab_id := StringName(str(raw_tab))
+			if not merged.has(tab_id):
+				merged[tab_id] = []
+			var rows: Array = merged[tab_id]
+			var seen: Dictionary = {}
+			for raw_row in rows:
+				if raw_row is Dictionary:
+					seen[str((raw_row as Dictionary).get("id", ""))] = true
+			for raw_row in extra[raw_tab] as Array:
+				if not (raw_row is Dictionary):
+					continue
+				var row: Dictionary = raw_row
+				var row_id := str(row.get("id", ""))
+				if row_id.is_empty() or seen.has(row_id):
+					continue
+				seen[row_id] = true
+				rows.append(row.duplicate(true))
+		return merged
+
+
+	## The strip's state line, in words. A legacy lock or a refused press is
+	## `blocked`; a draft with a blocking issue is a warning, never "Ready".
+	func tool_state() -> Dictionary:
+		var lock := geometry_lock_reason()
+		if not lock.is_empty():
+			return {"status": &"blocked", "reason": lock}
+		if tool_owner() == &"feature":
+			var ready := features.readiness()
+			if StringName(str(ready.get("status", &""))) == &"blocked":
+				return ready
+			var refusal := features.get_refusal()
+			if not refusal.is_empty():
+				return {"status": &"blocked", "reason": refusal}
+		for raw in issues:
+			var issue: Dictionary = raw
+			if StringName(str(issue.get("severity", &""))) == ExteriorAssembly.SEVERITY_BLOCKING:
+				return {"status": &"warning", "reason": str(issue.get("reason", ""))}
+		return {"status": &"ready", "reason": ""}
+
+
+	## A short dynamic hint for the active tool. The catalog carries the static
+	## hint; this adds only what the current draft knows.
+	func tool_hint() -> String:
+		var detached := features.detached_openings()
+		if not detached.is_empty():
+			return "%d opening%s need%s a wall. Reattach or remove %s." % [
+				detached.size(), "" if detached.size() == 1 else "s",
+				"s" if detached.size() == 1 else "",
+				"it" if detached.size() == 1 else "them",
+			]
+		var state := tool_state()
+		if StringName(str(state.get("status", &""))) == &"blocked":
+			return str(state.get("reason", ""))
+		return ""
+
+
+	## A finish swatch is a tool choice as well as a control value: arming the
+	## finish keeps the strip, the tile and the paint stamp on one id.
+	func _select_finish(finish_id: StringName) -> bool:
+		if not FacadeCatalog.has_finish(finish_id):
+			return false
+		if StudioFeatureTools.tab_for_tool(finish_id) != StudioFeatureTools.TAB_FINISHES:
+			return false
+		# A swatch change must not throw away the player's paint scope. Only the
+		# finish tool owns that control, so a swatch clicked from another tab starts
+		# from the catalog default, exactly like a fresh tool selection.
+		var keep_scope := StudioFeatureTools.tab_for_tool(StringName(draft.get_tool_id())) \
+			== StudioFeatureTools.TAB_FINISHES
+		var scope: Variant = features.get_control_values().get(&"paint_scope", &"face")
+		if StringName(draft.get_tool_id()) != finish_id:
+			if not select_tool(finish_id):
+				return false
+		if not features.set_control(&"finish", finish_id):
+			return false
+		if keep_scope:
+			features.set_control(&"paint_scope", scope)
+		editor_state_changed.emit()
+		return true
+
+
+	## A per-selection action from BC4.5. The action id may carry its opening
+	## (`remove_anchor:<id>`), because the HUD sends only the selected object.
+	func _selection_action(payload: Dictionary) -> bool:
+		var raw := str(payload.get("action_id", "")).strip_edges()
+		if raw.is_empty():
+			return false
+		var parts := raw.split(":")
+		var action := StringName(parts[0])
+		var opening_id := StringName(parts[1]) if parts.size() > 1 else &""
+		match action:
+			&"reattach_anchor", &"recover_anchors":
+				return features.apply_operation(StudioFeatureTools.OP_RECOVER_ANCHORS, payload)
+			&"remove_anchor", &"remove_opening":
+				if String(opening_id).is_empty():
+					opening_id = StringName(str(payload.get("opening_id", &"")))
+				if String(opening_id).is_empty() \
+						and StringName(str(payload.get("target_kind", &""))) == &"opening":
+					opening_id = StringName(str(payload.get("target_id", &"")))
+				if String(opening_id).is_empty():
+					var detached := features.detached_openings()
+					if detached.size() == 1:
+						opening_id = StringName(str(detached[0].get("opening_id", &"")))
+				if String(opening_id).is_empty():
+					EventBus.toast.emit(1, "Select one opening to remove.")
+					return false
+				# The selected object names the story; a stale or empty gesture cache
+				# must never redirect the removal to another story.
+				return features.remove_opening(
+					opening_id, StringName(str(payload.get("story_id", &"")))
+				)
+		return false
 
 
 	func story_values() -> Array[Dictionary]:
@@ -800,6 +1186,7 @@ class StudioSession extends RefCounted:
 	func _on_document_changed() -> void:
 		if not _ready:
 			return
+		features.invalidate()
 		_reproject()
 
 
@@ -865,6 +1252,9 @@ var _delete_selection_button: Button = null
 var _overlay_root: Node3D = null
 ## The block or run under the pointer while no gesture is live.
 var _hover_pick: Dictionary = {}
+## The feature tool's hover preview and its guide lines, drawn like a gesture.
+var _hover_preview: Dictionary = {}
+var _hover_guides: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -879,8 +1269,10 @@ func _ready() -> void:
 	preview_root.get_parent().add_child(_overlay_root)
 	# Fallback chrome, used only when no creator HUD host can bind the session
 	# (headless probes, a Studio mounted without Main). The real HUD owns the
-	# top bar, catalog and context panel, so this group must not double it.
-	for chrome_name in ["Title", "Hint"]:
+	# top bar, catalog and context panel, so this group must not double it —
+	# `Panel` is the whole legacy settings column, not only its cost and action
+	# blocks, so it hides with them.
+	for chrome_name in ["Title", "Hint", "Panel"]:
 		var chrome := get_node_or_null(chrome_name) as Control
 		if chrome != null:
 			_chrome.append(chrome)
@@ -1127,7 +1519,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			request_close()
 			get_viewport().set_input_as_handled()
 		elif key.keycode == KEY_DELETE or key.keycode == KEY_BACKSPACE:
-			if _session != null and not _session.tool.is_dragging() and not _text_input_has_focus():
+			if _session != null and not _session.is_gesture_active() and not _text_input_has_focus():
 				_session.delete_selection()
 				get_viewport().set_input_as_handled()
 
@@ -1155,23 +1547,25 @@ func _on_tool_gesture(phase: int, plane_hit: Dictionary, _viewport_pos: Vector2)
 			var radius := _handle_radius()
 			_session.tool.set_handle_radius(radius)
 			var pick := StudioSelection.pick(story, point, _session.selected_object_id(), radius)
-			_session.apply_pick(pick)
+			if _session.tool_owner() == &"structure":
+				_session.apply_pick(pick)
 			_hover_pick = {}
+			_hover_preview = {}
+			_hover_guides = []
 			# Select edits too: it moves blocks, moves runs and drags their ends.
-			# On empty ground it opens no gesture.
-			_session.tool.begin(point, pick)
+			# On empty ground it opens no gesture. A feature tool opens its own.
+			_session.begin_gesture(point, pick)
 			_refresh_preview()
 			_refresh_overlay()
 		StudioViewInput.ToolPhase.DRAG:
 			if not hit:
 				return
-			if _session.tool.is_dragging():
-				_session.tool.update(point)
+			if _session.update_gesture(point):
 				_refresh_preview()
 		StudioViewInput.ToolPhase.RELEASE:
-			if not _session.tool.is_dragging():
+			if not _session.is_gesture_active():
 				return
-			var finished := _session.tool.end(point if hit else null)
+			var finished := _session.end_gesture(point if hit else null)
 			_refresh_preview()
 			if finished:
 				_refresh_model_all()
@@ -1181,7 +1575,7 @@ func _on_tool_gesture(phase: int, plane_hit: Dictionary, _viewport_pos: Vector2)
 
 func _on_capture_cancelled(_reason: StringName, tool_capture: bool) -> void:
 	if _session != null and tool_capture:
-		_session.tool.cancel()
+		_session.cancel_gesture()
 		_refresh_preview()
 
 
@@ -1282,10 +1676,18 @@ func _refresh_isolation() -> void:
 func _refresh_preview() -> void:
 	for child in preview_root.get_children():
 		child.free()
-	if _session == null or not _session.tool.is_dragging():
+	if _session == null:
 		return
-	var preview := _session.tool.get_preview()
-	var guides := _session.tool.get_guides()
+	var preview: Dictionary = {}
+	var guides: Array[Dictionary] = []
+	if _session.is_gesture_active():
+		preview = _session.gesture_preview()
+		guides = _session.gesture_guides()
+	else:
+		preview = _hover_preview
+		guides = _hover_guides
+	if preview.is_empty():
+		return
 	var mesh := _build_preview_mesh(
 		preview,
 		guides,
@@ -1461,6 +1863,17 @@ func _handle_radius() -> float:
 func _update_hover(hit: Dictionary) -> void:
 	if _session == null:
 		return
+	if _session.tool_owner() == &"feature":
+		var feature_preview: Dictionary = {}
+		var feature_guides: Array[Dictionary] = []
+		if bool(hit.get("hit", false)) and not _session.is_gesture_active():
+			feature_preview = _session.hover_preview(hit["plane"])
+			feature_guides = _session.hover_guides()
+		if feature_preview != _hover_preview:
+			_hover_preview = feature_preview
+			_hover_guides = feature_guides
+			_refresh_preview()
+		return
 	var next: Dictionary = {}
 	if bool(hit.get("hit", false)) and not _session.tool.is_dragging():
 		var pick := StudioSelection.pick(
@@ -1503,7 +1916,7 @@ func _refresh_overlay() -> void:
 	var component_id := _session.selected_component_id()
 	if hover_id != &"" and hover_id != block_id and hover_id != component_id:
 		drew = _add_object_outline(mesh, story, hover_id, base_y, height, HOVER_COLOR) or drew
-	if block_id != &"" and not _session.tool.is_dragging():
+	if block_id != &"" and not _session.is_gesture_active():
 		var block := StudioSelection.find_block(story, block_id)
 		if not block.is_empty():
 			var rect: Rect2 = block["rect"]
@@ -1514,7 +1927,7 @@ func _refresh_overlay() -> void:
 					continue
 				_add_handle_marker(mesh, row["point"], base_y, size, HANDLE_COLOR)
 			drew = true
-	if component_id != &"" and not _session.tool.is_dragging():
+	if component_id != &"" and not _session.is_gesture_active():
 		var component := _session.draft.get_component(_session.active_story_id(), component_id)
 		if not component.is_empty():
 			var run_height := float(component.get("height", height))

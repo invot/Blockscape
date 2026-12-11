@@ -4,15 +4,10 @@ extends RefCounted
 ## then commits one indexed surface per material (skills/05 §8).
 ##
 ## Winding is fixed here: callers pass a quad/triangle plus the normal they want,
-## and a reversed order is corrected before the vertices are stored. That is what
-## keeps generated ground faces and wall faces consistent without a second
-## "make it face up" pass at every call site.
-##
-## Godot draws the front face from the NEGATED right-hand cross (CR-009,
-## core/Geom2D.gd): a triangle is front-facing towards `normal` when
-## (b - a).cross(c - a) points away from it. Storing the right-hand order instead
-## made every shell inside out: back-face culling hid outer walls and every roof
-## seen from above.
+## and the stored order is corrected to Godot's front face (the negated right-hand
+## cross, CR-009/CR-055) before the vertices are stored. That is what keeps
+## generated ground faces and wall faces visible without a second "make it face
+## up" pass at every call site.
 
 const QUANT := 0.0001
 const NORMAL_QUANT := 0.001
@@ -58,6 +53,44 @@ func add_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, material:
 	_indices[material] = indices
 
 
+## A triangle whose three corners already carry their own normals. Curved roof
+## and detail meshes keep smooth shading when they are merged into the assembly;
+## add_triangle() stores one normal for all three corners.
+func add_triangle_normals(
+	a: Vector3, b: Vector3, c: Vector3,
+	na: Vector3, nb: Vector3, nc: Vector3,
+	material: StringName
+) -> void:
+	if na.length_squared() <= 0.0000000001:
+		return
+	if nb.length_squared() <= 0.0000000001:
+		return
+	if nc.length_squared() <= 0.0000000001:
+		return
+	var cross := (b - a).cross(c - a)
+	if cross.length_squared() <= 0.0000000001:
+		return
+	var average := (na + nb + nc).normalized()
+	if average.length_squared() <= 0.0000000001:
+		return
+	if cross.dot(average) > 0.0:
+		var point := b
+		b = c
+		c = point
+		var normal := nb
+		nb = nc
+		nc = normal
+	_ensure_bucket(material)
+	var ia := _vertex(material, a, na.normalized())
+	var ib := _vertex(material, b, nb.normalized())
+	var ic := _vertex(material, c, nc.normalized())
+	var indices: PackedInt32Array = _indices[material]
+	indices.append(ia)
+	indices.append(ib)
+	indices.append(ic)
+	_indices[material] = indices
+
+
 ## One SurfaceTool per material so optimize_indices_for_cache() runs on real
 ## indexed geometry. Unassigned materials still get a surface.
 func commit(materials: Dictionary = {}) -> ArrayMesh:
@@ -84,6 +117,27 @@ func commit(materials: Dictionary = {}) -> ArrayMesh:
 		if surface_material != null and surface_material is Material:
 			mesh.surface_set_material(surface, surface_material)
 	return mesh
+
+
+## True when nothing has been added yet. The assembly omits empty groups from
+## its merged fallback but still publishes them by id.
+func is_empty() -> bool:
+	return _order.is_empty()
+
+
+func triangle_count() -> int:
+	var total := 0
+	for indices in _indices.values():
+		total += (indices as PackedInt32Array).size() / 3
+	return total
+
+
+func material_ids() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for material in _order:
+		out.append(material)
+	out.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	return out
 
 
 func _ensure_bucket(material: StringName) -> void:

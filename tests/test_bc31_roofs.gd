@@ -563,3 +563,89 @@ func test_extreme_handles_do_not_make_invalid_triangles() -> void:
 	var tiny := _build(&"gable", _rect(1.0, 1.0), {"overhang": 2.0, "pitch_deg": 60.0})
 	check_true(bool(tiny["ok"]), "a small footprint with a large overhang builds")
 	check_eq(int(tiny["quantities"]["bad_triangle_count"]), 0, "the small footprint has no invalid triangle")
+
+
+# --- review regressions: the exact outline, or a blocked profile -------------
+
+
+func _chevron() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(0, 0), Vector2(12, 0), Vector2(12, 6), Vector2(8, 2), Vector2(0, 6),
+	])
+
+
+func _comb() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(0, 0), Vector2(12, 0), Vector2(12, 6), Vector2(9, 2),
+		Vector2(6, 6), Vector2(3, 2), Vector2(0, 6),
+	])
+
+
+## A slanted concave outline has no exact rectangular split. It must be refused
+## with flat/shed offered, never roofed by its bounding rectangle (review D3).
+func test_a_slanted_concave_outline_is_refused_not_boxed() -> void:
+	for outline_value in [_chevron(), _comb()]:
+		var outline: PackedVector2Array = outline_value
+		var area := absf(Geom2D.signed_area(Geom2D.to_ccw(outline)))
+		for profile in [&"gable", &"hip", &"dutch", &"mansard", &"gambrel"]:
+			var planned := RoofPiecePlanner.plan(_input(profile, outline))
+			check_false(bool(planned["ok"]), "%s refuses a slanted concave outline" % profile)
+			check_true(bool(planned["blocking"]), "%s reports the refusal" % profile)
+			check_eq((planned["pieces"] as Array).size(), 0, "%s plans no piece" % profile)
+			check_false(bool(planned["subdivided"]), "%s does not claim a split" % profile)
+			var issue := _issue_of(planned["issues"], RoofPiecePlanner.ISSUE_NOT_RECTILINEAR)
+			check_false(issue.is_empty(), "%s names the square-corner requirement" % profile)
+			check_true((issue["alternatives"] as Array).has(&"flat"), "%s offers flat" % profile)
+			check_true((issue["alternatives"] as Array).has(&"shed"), "%s offers shed" % profile)
+			check_false(bool(issue["can_subdivide"]), "%s offers no repeated split" % profile)
+		var blocked := RoofPiecePlanner.build(_input(&"gable", outline))
+		check_false(bool(blocked["ok"]), "the blocked gable commits nothing")
+		check_eq((blocked["mesh"] as ArrayMesh).get_surface_count(), 0, "no surface covers the notch")
+		check_eq(int(blocked["quantities"]["triangle_count"]), 0, "no triangle is emitted")
+		for profile in [&"flat", &"shed"]:
+			var built := RoofPiecePlanner.build(_input(profile, outline))
+			check_true(bool(built["ok"]), "%s keeps the submitted outline" % profile)
+			check_almost(float(built["quantities"]["projected_area_m2"]), area, 0.001,
+				"%s measures the exact outline, not its bounding box" % profile)
+			check_false(bool(built["subdivided"]), "%s reports one piece" % profile)
+
+
+## The dome's outer ring is the eave line on any outline (review D4). On the
+## trapezoid the old shell started 2.27 m above the eave at the short-edge corners.
+func test_dome_shell_meets_the_eave_on_an_asymmetric_outline() -> void:
+	var trapezoid := PackedVector2Array([
+		Vector2(0, 0), Vector2(10, 0), Vector2(8, 5), Vector2(2, 5),
+	])
+	var roof_material := StandardMaterial3D.new()
+	var built := RoofPiecePlanner.build(_input(&"dome", trapezoid), {
+		&"roof": roof_material,
+		&"trim": StandardMaterial3D.new(),
+		&"gutter": StandardMaterial3D.new(),
+	})
+	check_true(bool(built["ok"]), "the dome builds on a trapezoid")
+	check_eq(int(built["quantities"]["bad_triangle_count"]), 0, "the trapezoid dome has no invalid triangle")
+	var mesh: ArrayMesh = built["mesh"]
+	var roof_vertices := PackedVector3Array()
+	for surface in mesh.get_surface_count():
+		if mesh.surface_get_material(surface) == roof_material:
+			var arrays := mesh.surface_get_arrays(surface)
+			roof_vertices = arrays[Mesh.ARRAY_VERTEX]
+	check_true(not roof_vertices.is_empty(), "the dome has a roof surface")
+	if roof_vertices.is_empty():
+		return
+	var lowest := INF
+	for vertex in roof_vertices:
+		lowest = minf(lowest, vertex.y)
+	check_almost(lowest, RoofPieceGeometry.ROOF_LIFT, 0.002, "the lowest shell vertex sits on the eave")
+	var centre := Vector2(5.0, 2.5)
+	for corner in trapezoid:
+		var direction := (corner - centre).normalized()
+		var best := Vector3.ZERO
+		var reach := -INF
+		for vertex in roof_vertices:
+			var projection := Vector2(vertex.x, vertex.z).dot(direction)
+			if projection > reach + 0.000001:
+				reach = projection
+				best = vertex
+		check_almost(best.y, RoofPieceGeometry.ROOF_LIFT, 0.002,
+			"the shell meets the eave at the corner %s" % str(corner))

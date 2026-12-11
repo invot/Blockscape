@@ -1,0 +1,4 @@
+COMPLETE
+verdict: HOLD
+defects: 10 root causes (14 failed probes)
+evidence: BC5.review-evidence/probe-run4.log

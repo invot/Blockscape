@@ -22,6 +22,7 @@ extends RefCounted
 const MAX_PIECES := 32
 const MIN_PIECE_AREA := 0.25
 const MIN_OUTLINE_SPAN := 0.5
+const RECTILINEAR_TOLERANCE := 0.001
 const DEFAULT_SEGMENT_WIDTH := 6.0
 const MIN_SEGMENT_WIDTH := 0.5
 const MAX_SEGMENT_WIDTH := 40.0
@@ -32,6 +33,7 @@ const ISSUE_INVALID := &"roof_outline_invalid"
 const ISSUE_TOO_SMALL := &"roof_outline_too_small"
 const ISSUE_TOO_COMPLEX := &"roof_outline_too_complex"
 const ISSUE_NEEDS_CONVEX := &"roof_needs_convex"
+const ISSUE_NOT_RECTILINEAR := &"roof_outline_not_rectilinear"
 const ISSUE_SUBDIVIDED := &"roof_subdivided"
 const ISSUE_UNKNOWN_PROFILE := &"roof_unknown_profile"
 const ISSUE_DOME_ELONGATED := &"roof_dome_elongated"
@@ -120,16 +122,30 @@ static func plan(input: Dictionary) -> Dictionary:
 		var descriptor := RoofProfileCatalog.descriptor(profile)
 		if concave and bool(descriptor["needs_convex"]):
 			if bool(descriptor["subdivides"]):
+				# The split builds axis-aligned cells, so a slanted concave outline has
+				# no exact split. Refuse it with a valid alternative instead of roofing
+				# the outline's bounding rectangle across the notch.
+				if not _is_rectilinear(outline):
+					issues.append(_issue(ISSUE_NOT_RECTILINEAR, SEVERITY_BLOCKING,
+						"%s can only split a footprint with square corners. This outline has a slanted edge; choose flat or shed, which keep it exact." % str(descriptor["label"]),
+						piece_id, [RoofProfileCatalog.PROFILE_FLAT, RoofProfileCatalog.PROFILE_SHED]))
+					continue
 				var parts := _decompose(outline)
 				if parts.is_empty() or parts.size() > MAX_PIECES:
 					issues.append(_issue(ISSUE_TOO_COMPLEX, SEVERITY_BLOCKING,
 						"This outline needs more than %d pieces. Choose a flat or shed roof, or split the outline yourself." % MAX_PIECES,
 						piece_id, [RoofProfileCatalog.PROFILE_FLAT, RoofProfileCatalog.PROFILE_SHED]))
 					continue
-				subdivided = true
-				issues.append(_issue(ISSUE_SUBDIVIDED, SEVERITY_ADVISORY,
-					"The concave outline was split into %d %s pieces." % [parts.size(), str(descriptor["label"]).to_lower()],
-					piece_id, [], true))
+				if not _covers_outline(parts, outline):
+					issues.append(_issue(ISSUE_NOT_RECTILINEAR, SEVERITY_BLOCKING,
+						"The square-corner split does not cover this outline exactly; choose flat or shed, which keep it exact.",
+						piece_id, [RoofProfileCatalog.PROFILE_FLAT, RoofProfileCatalog.PROFILE_SHED]))
+					continue
+				if parts.size() > 1:
+					subdivided = true
+					issues.append(_issue(ISSUE_SUBDIVIDED, SEVERITY_ADVISORY,
+						"The concave outline was split into %d %s pieces." % [parts.size(), str(descriptor["label"]).to_lower()],
+						piece_id, [], true))
 				for part_index in parts.size():
 					pieces.append(_piece_row(
 						StringName("%s_%d" % [piece_id, part_index]),
@@ -465,6 +481,32 @@ static func _clean_outline(value: Variant) -> PackedVector2Array:
 
 
 # --- decomposition -----------------------------------------------------------
+
+
+## True when every edge runs along x or z. The rectangular split below is exact
+## only for such an outline (an L, a U, a T), so a slanted edge is refused first.
+static func _is_rectilinear(poly: PackedVector2Array) -> bool:
+	var count := poly.size()
+	if count < 3:
+		return false
+	for index in count:
+		var edge := poly[(index + 1) % count] - poly[index]
+		if absf(edge.x) > RECTILINEAR_TOLERANCE and absf(edge.y) > RECTILINEAR_TOLERANCE:
+			return false
+	return true
+
+
+## Every cell centre inside the outline, and the cells adding up to its area. A
+## gap or a spill means the split is not exact, so the plan is refused rather than
+## covered by the outline's bounding rectangle.
+static func _covers_outline(parts: Array[Rect2], poly: PackedVector2Array) -> bool:
+	var total := 0.0
+	for rect in parts:
+		if not Geom2D.point_in_polygon(rect.get_center(), poly):
+			return false
+		total += rect.get_area()
+	var want := absf(Geom2D.signed_area(poly))
+	return absf(total - want) <= maxf(0.001, want * 0.000001)
 
 
 ## Rectangular decomposition by the polygon's own coordinate grid, then a greedy

@@ -13,6 +13,12 @@ const KIND := &"building"
 @export var transform := Transform3D.IDENTITY
 ## Deterministic per-copy variation (awning placement, tint jitter, ...).
 @export var variation_seed := 0
+## The lot this building belongs to (BC5.1). Empty on an off-lot shell and on a
+## save written before the key existed, so an old file loads unchanged.
+@export var parcel_id: StringName = &""
+## Monotonic edit counter. A staged quote records it and refuses a stale apply; a
+## swap of the shell or a relocation bumps it. Old saves load it as 0.
+@export var revision := 0
 
 
 ## Blueprint-space footprint moved so its centroid is the origin: the instance
@@ -113,6 +119,8 @@ func to_dict() -> Dictionary:
 			origin.x, origin.y, origin.z,
 		],
 		"variation_seed": variation_seed,
+		"parcel_id": String(parcel_id),
+		"revision": revision,
 	}
 
 
@@ -147,4 +155,7 @@ static func from_dict(data: Dictionary) -> BuildingInstance:
 	)
 	instance.transform = Transform3D(basis, Vector3(numbers[9], numbers[10], numbers[11]))
 	instance.variation_seed = int(data.get("variation_seed", 0))
+	# Additive keys: a Wave 4 save has neither, and loads with the old behaviour.
+	instance.parcel_id = StringName(str(data.get("parcel_id", "")))
+	instance.revision = maxi(int(data.get("revision", 0)), 0)
 	return instance

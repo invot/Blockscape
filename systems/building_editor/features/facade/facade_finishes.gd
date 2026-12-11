@@ -204,9 +204,10 @@ static func resolve(
 					"Finish record %s lost its wall face: %s" % [paint_id, str(resolved.get("reason", ""))],
 					paint_id))
 				continue
+			# A wall redrawn end-for-end keeps the paint on the same physical face.
 			targets.append({
 				"run_id": str((resolved["run"] as Dictionary)["run_id"]),
-				"face": StringName(str(row["face"])),
+				"face": StringName(str(resolved.get("face", row["face"]))),
 			})
 		elif scope == SCOPE_PERIMETER:
 			for run in runs:
@@ -439,13 +440,7 @@ static func _resolve_face(runs: Array[Dictionary], story: Dictionary, anchor_req
 
 static func _anchor_for(resolved: Dictionary, face: StringName) -> Dictionary:
 	var run: Dictionary = resolved["run"]
-	var source := StringName(str(run["source_id"]))
-	var side := int(run["side"])
-	var local := float(resolved["local_t"])
-	var range := FacadeRuns.source_range(run, source, side)
-	var t := local if range.x < 0.0 else range.x + local * (range.y - range.x)
-	return FacadeRuns.anchor(source, StringName(str(run["source_kind"])), side, t, face, run,
-		local * float(run["length"]))
+	return FacadeRuns.anchor_from_run(run, float(resolved.get("offset_m", 0.0)), face)
 
 
 static func _sanitize_row(raw: Dictionary) -> Dictionary:

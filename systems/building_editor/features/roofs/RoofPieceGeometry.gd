@@ -609,11 +609,17 @@ static func _build_dome(ctx: BuildContext, outline: PackedVector2Array, handles:
 		if ring == 0:
 			points.append(_world(ctx, centre, ctx.eave_y + rise))
 		else:
+			# The outer ring IS the eave line on any outline. Only the interior rings
+			# follow the sphere, so an asymmetric footprint (a trapezoid, an L) still
+			# closes on the fascia instead of leaving an open band at the near corners.
+			var on_eave := ring == DOME_RINGS
 			for point in expanded:
 				var scaled := centre + (point - centre) * t
-				var distance := centre.distance_to(scaled)
-				var share := clampf(distance / max_radius, 0.0, 1.0)
-				var height := ctx.eave_y + rise * sqrt(maxf(0.0, 1.0 - share * share))
+				var height := ctx.eave_y
+				if not on_eave:
+					var distance := centre.distance_to(scaled)
+					var share := clampf(distance / max_radius, 0.0, 1.0)
+					height = ctx.eave_y + rise * sqrt(maxf(0.0, 1.0 - share * share))
 				points.append(_world(ctx, scaled, height))
 		levels.append(points)
 	var count := expanded.size()

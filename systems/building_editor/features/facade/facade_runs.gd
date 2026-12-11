@@ -59,6 +59,22 @@ const CODE_ANCHOR_MISSING := &"anchor_missing"
 const CODE_ANCHOR_BURIED := &"anchor_buried"
 const CODE_ANCHOR_SPLIT := &"anchor_split"
 const CODE_ANCHOR_EMPTY := &"anchor_empty"
+const CODE_ANCHOR_BAD_SIDE := &"anchor_bad_side"
+const CODE_ANCHOR_BAD_T := &"anchor_bad_t"
+const CODE_ANCHOR_BAD_FACE := &"anchor_bad_face"
+const CODE_ANCHOR_BAD_KIND := &"anchor_bad_kind"
+const CODE_ANCHOR_BAD_WITNESS := &"anchor_bad_witness"
+
+## Side names a tool may hand over instead of a block-side index.
+const SIDE_NAMES := {
+	"south": 0,
+	"east": 1,
+	"north": 2,
+	"west": 3,
+	"none": -1,
+	"any": -1,
+	"": -1,
+}
 
 const EPSILON := 0.0001
 const T_EPSILON := 0.0005
@@ -203,6 +219,7 @@ static func collect(story: Dictionary, extra_runs: Array = [], options: Dictiona
 		extra_run["sources"] = [{"id": String(source_id), "kind": String(extra_run["source_kind"]), "side": -1, "t0": 0.0, "t1": 1.0}]
 		runs.append(extra_run)
 
+	_apply_source_orientation(runs, story)
 	_make_run_ids_unique(runs)
 	runs.sort_custom(_sort_runs)
 	return runs
@@ -318,20 +335,19 @@ static func anchor_from_run(run: Dictionary, offset_m: float, face: StringName) 
 	var side := int(run.get("side", -1))
 	var length := maxf(float(run.get("length", 0.0)), EPSILON)
 	var local := clampf(offset_m / length, 0.0, 1.0)
-	var range := source_range(run, source, side)
-	var t := local
-	if range.x >= 0.0:
-		t = range.x + local * (range.y - range.x)
+	var t := source_fraction(run, source, side, local)
 	return anchor(source, StringName(str(run.get("source_kind", SOURCE_WALL))), side, t, face, run, offset_m)
 
 
 static func witness(run: Dictionary) -> Dictionary:
 	var start: Vector2 = run.get("start", Vector2.ZERO)
 	var end: Vector2 = run.get("end", Vector2.ZERO)
+	var source_dir: Vector2 = run.get("source_dir", Vector2.ZERO)
 	return {
 		"start": [start.x, start.y],
 		"end": [end.x, end.y],
 		"length": float(run.get("length", 0.0)),
+		"source_dir": [source_dir.x, source_dir.y],
 	}
 
 
@@ -341,15 +357,17 @@ static func refreshed_anchor(row: Dictionary, run: Dictionary, offset_m: float) 
 	var source_kind := StringName(str(row.get("source_kind", SOURCE_WALL)))
 	var side := int(row.get("side", -1))
 	var t := float(row.get("t", 0.5))
-	var range := source_range(run, source, side)
-	if range.x >= 0.0:
-		t = clampf(t, range.x, range.y)
+	var frame := source_frame(run, source, side)
+	if bool(frame["ok"]):
+		t = clampf(t, float(frame["t0"]), float(frame["t1"]))
 	return anchor(source, source_kind, side, t, StringName(str(row.get("face", FACE_OUTWARD))), run, offset_m)
 
 
-## The source-relative range one run covers for an edge. x < 0 when the run does
-## not carry that source.
-static func source_range(run: Dictionary, source: StringName, side: int) -> Vector2:
+## The source-relative span one run covers for an edge, with the orientation of
+## the run against the source edge. `aligned` is false when the run travels the
+## source edge backwards, so a source fraction maps to the mirrored run offset.
+## `ok` is false when the run does not carry that source.
+static func source_frame(run: Dictionary, source: StringName, side: int) -> Dictionary:
 	var raw_sources: Variant = run.get("sources", [])
 	if raw_sources is Array:
 		for raw in raw_sources as Array:
@@ -360,25 +378,61 @@ static func source_range(run: Dictionary, source: StringName, side: int) -> Vect
 				continue
 			if int(entry.get("side", -1)) != side:
 				continue
-			var t0 := float(entry.get("t0", 0.0))
-			var t1 := float(entry.get("t1", 1.0))
-			return Vector2(minf(t0, t1), maxf(t0, t1))
-	return Vector2(-1.0, -1.0)
+			var t0 := _as_float_or(entry.get("t0", 0.0), 0.0)
+			var t1 := _as_float_or(entry.get("t1", 1.0), 1.0)
+			return {
+				"ok": true,
+				"t0": minf(t0, t1),
+				"t1": maxf(t0, t1),
+				"aligned": bool(entry.get("aligned", true)),
+			}
+	return {"ok": false, "t0": 1.0, "t1": 0.0, "aligned": true}
+
+
+## The source-relative range one run covers for an edge. x < 0 when the run does
+## not carry that source.
+static func source_range(run: Dictionary, source: StringName, side: int) -> Vector2:
+	var frame := source_frame(run, source, side)
+	if not bool(frame["ok"]):
+		return Vector2(-1.0, -1.0)
+	return Vector2(float(frame["t0"]), float(frame["t1"]))
+
+
+## The source fraction for a run-local fraction. The inverse of the mapping
+## resolve_anchor() uses, so an anchor round-trips through a run.
+static func source_fraction(run: Dictionary, source: StringName, side: int, local: float) -> float:
+	var frame := source_frame(run, source, side)
+	var u := clampf(local, 0.0, 1.0)
+	if not bool(frame["ok"]):
+		return u
+	var t0 := float(frame["t0"])
+	var t1 := float(frame["t1"])
+	if bool(frame["aligned"]):
+		return t0 + u * (t1 - t0)
+	return t1 - u * (t1 - t0)
 
 
 ## Resolve an anchor to a run. Never silent: an unplaceable anchor returns a
 ## published outcome, a stable reason code and a player-readable reason.
 static func resolve_anchor(runs: Array[Dictionary], story: Dictionary, anchor_row: Dictionary) -> Dictionary:
-	var source := StringName(str(anchor_row.get("source", "")))
-	var side := int(anchor_row.get("side", -1))
-	var t := float(anchor_row.get("t", 0.5))
-	if String(source).is_empty():
-		return _result(false, OUTCOME_MISSING, CODE_ANCHOR_EMPTY,
-			"This opening is not attached to a wall.", {})
-	if not is_finite(t):
-		return _result(false, OUTCOME_MISSING, CODE_ANCHOR_EMPTY,
-			"This opening has an invalid wall position.", {})
-	t = clampf(t, 0.0, 1.0)
+	var checked := normalize_anchor(anchor_row)
+	if not bool(checked["ok"]):
+		return _result(false, OUTCOME_MISSING, StringName(str(checked["code"])),
+			str(checked["reason"]), {})
+	var row: Dictionary = checked["anchor"]
+	var source := StringName(str(row["source"]))
+	var side := int(row["side"])
+	var face := StringName(str(row["face"]))
+	var t := clampf(float(row["t"]), 0.0, 1.0)
+	var witness_row: Dictionary = row["witness"]
+	# The stored t belongs to the frame the source edge had at placement. A wall
+	# redrawn end-for-end flips that frame, so the fraction flips with it. The
+	# witness records the source direction at placement; the story holds the one
+	# that is current now.
+	var stored_source_dir := _vector_from_pair(witness_row.get("source_dir", null))
+	var story_source_dir := source_direction(story, source, side)
+	var s := clampf(t, 0.0, 1.0)
+	var advisory := StringName(str(checked.get("advisory", &"")))
 
 	var same_source: Array[Dictionary] = []
 	var side_runs: Array[Dictionary] = []
@@ -386,38 +440,56 @@ static func resolve_anchor(runs: Array[Dictionary], story: Dictionary, anchor_ro
 		if not _run_has_source(run, source):
 			continue
 		same_source.append(run)
-		if source_range(run, source, side).x >= 0.0:
+		if bool(source_frame(run, source, side)["ok"]):
 			side_runs.append(run)
 
 	if not side_runs.is_empty():
 		for run in side_runs:
-			var range := source_range(run, source, side)
-			if t < range.x - T_EPSILON or t > range.y + T_EPSILON:
+			# A run outside the story (an extra curve) has no source row to read, so
+			# its own drawing direction is the current frame. Without this fallback a
+			# curve redrawn from the other end mirrors the opening.
+			var current_source_dir := story_source_dir
+			if current_source_dir.is_zero_approx():
+				var run_dir: Variant = run.get("source_dir", null)
+				if run_dir is Vector2:
+					current_source_dir = run_dir as Vector2
+			var flip_t := not stored_source_dir.is_zero_approx() \
+				and not current_source_dir.is_zero_approx() \
+				and stored_source_dir.dot(current_source_dir) < 0.0
+			var run_s := clampf(1.0 - t if flip_t else t, 0.0, 1.0)
+			var frame := source_frame(run, source, side)
+			var t0 := float(frame["t0"])
+			var t1 := float(frame["t1"])
+			if run_s < t0 - T_EPSILON or run_s > t1 + T_EPSILON:
 				continue
-			var span := maxf(range.y - range.x, T_EPSILON)
-			var local := clampf((t - range.x) / span, 0.0, 1.0)
+			var span := maxf(t1 - t0, T_EPSILON)
+			var local := (run_s - t0) / span if bool(frame["aligned"]) else (t1 - run_s) / span
+			local = clampf(local, 0.0, 1.0)
+			var kept_face := _kept_face(face, run, witness_row)
 			var outcome := OUTCOME_KEPT
 			var reason := ""
 			var code := &""
-			if range.x > T_EPSILON or range.y < 1.0 - T_EPSILON:
+			if t0 > T_EPSILON or t1 < 1.0 - T_EPSILON:
 				outcome = OUTCOME_SPLIT
 				reason = "The wall is split here; this opening stays on the remaining face."
 				code = CODE_ANCHOR_SPLIT
-			return _result(true, outcome, code, reason, run, local, t)
+			return _result(true, outcome, code, reason, run, local, run_s, kept_face, advisory)
 		# The face is still there, but this position fell into the gap a crossing
 		# block or wall cut out of it.
 		return _result(false, OUTCOME_SPLIT, CODE_ANCHOR_SPLIT,
-			"The wall is split here; this opening's centre is no longer on a wall face.", {})
+			"The wall is split here; this opening's centre is no longer on a wall face.",
+			{}, 0.0, s, face)
 
 	# No run carries the face: the source is either buried or gone.
-	var rebound := _rebound(runs, anchor_row, source)
+	var rebound := _rebound(runs, row, source)
 	if not rebound.is_empty():
 		return rebound
 	if not same_source.is_empty() or source_exists(story, source):
 		return _result(false, OUTCOME_BURIED, CODE_ANCHOR_BURIED,
-			"The wall face that held this opening is buried or no longer exterior.", {})
+			"The wall face that held this opening is buried or no longer exterior.",
+			{}, 0.0, s, face)
 	return _result(false, OUTCOME_MISSING, CODE_ANCHOR_MISSING,
-		"The wall that held this opening was removed.", {})
+		"The wall that held this opening was removed.", {}, 0.0, s, face)
 
 
 ## True when the source edge still exists somewhere in the story's draft data.
@@ -446,6 +518,250 @@ static func source_exists(story: Dictionary, source: StringName) -> bool:
 					if StringName(str(row.get(key, ""))) == source:
 						return true
 	return false
+
+
+# --- anchor hygiene ----------------------------------------------------------
+
+
+## Read one stored anchor without ever raising on a malformed field. Every value
+## is checked: a bad side, face, source kind, position or witness becomes a named
+## code, so a broken row detaches with a reason and a valid row beside it keeps
+## painting and placing. Side names (south/east/north/west) are accepted for a
+## block; a free-standing wall or a curve has no numbered side.
+static func normalize_anchor(value: Variant) -> Dictionary:
+	if not (value is Dictionary):
+		return _anchor_refusal(CODE_ANCHOR_EMPTY, "This opening is not attached to a wall.")
+	var raw: Dictionary = value
+	var source := _text(raw.get("source", ""))
+	if source.is_empty():
+		return _anchor_refusal(CODE_ANCHOR_EMPTY, "This opening is not attached to a wall.")
+	var side_result := _anchor_side(raw.get("side", -1))
+	if not bool(side_result["ok"]):
+		return _anchor_refusal(CODE_ANCHOR_BAD_SIDE, str(side_result["reason"]))
+	var side := int(side_result["side"])
+	var kind_text := _text(raw.get("source_kind", raw.get("kind", ""))).to_lower()
+	var source_kind := StringName(kind_text)
+	if kind_text.is_empty():
+		source_kind = SOURCE_BLOCK if side >= 0 else SOURCE_WALL
+	elif not is_facade_kind(source_kind):
+		return _anchor_refusal(CODE_ANCHOR_BAD_KIND,
+			"This opening names a wall type the facade does not know.")
+	if source_kind == SOURCE_BLOCK and side < 0:
+		return _anchor_refusal(CODE_ANCHOR_BAD_SIDE, "A block opening needs a side from 0 to 3.")
+	if source_kind != SOURCE_BLOCK and side >= 0:
+		return _anchor_refusal(CODE_ANCHOR_BAD_SIDE,
+			"A free-standing wall or a curve has no numbered side.")
+	var t_result := _anchor_number(raw.get("t", 0.5))
+	if not bool(t_result["ok"]):
+		return _anchor_refusal(CODE_ANCHOR_BAD_T, "This opening has an invalid wall position.")
+	var t := float(t_result["value"])
+	if not is_finite(t):
+		return _anchor_refusal(CODE_ANCHOR_BAD_T, "This opening has an invalid wall position.")
+	var face_text := _text(raw.get("face", FACE_OUTWARD)).to_lower()
+	var face := StringName(face_text)
+	if face_text.is_empty():
+		face = FACE_OUTWARD
+	if not is_face(face):
+		return _anchor_refusal(CODE_ANCHOR_BAD_FACE,
+			"This opening names a wall face that does not exist.")
+	var offset := 0.0
+	var offset_value: Variant = raw.get("offset_m", null)
+	if offset_value != null:
+		var parsed := _anchor_number(offset_value)
+		if bool(parsed["ok"]) and float(parsed["value"]) >= 0.0:
+			offset = float(parsed["value"])
+	var witness_row: Dictionary = {}
+	var advisory := &""
+	var witness_value: Variant = raw.get("witness", {})
+	if witness_value is Dictionary:
+		witness_row = _clean_witness(witness_value as Dictionary)
+		if witness_row.is_empty() and not (witness_value as Dictionary).is_empty():
+			advisory = CODE_ANCHOR_BAD_WITNESS
+	else:
+		advisory = CODE_ANCHOR_BAD_WITNESS
+	return {
+		"ok": true,
+		"anchor": {
+			"source": source,
+			"source_kind": String(source_kind),
+			"side": side,
+			"t": clampf(t, 0.0, 1.0),
+			"face": String(face),
+			"offset_m": maxf(offset, 0.0),
+			"witness": witness_row,
+		},
+		"code": &"",
+		"reason": "",
+		"advisory": advisory,
+	}
+
+
+static func _anchor_refusal(code: StringName, reason: String) -> Dictionary:
+	return {"ok": false, "anchor": {}, "code": code, "reason": reason, "advisory": &""}
+
+
+## A clean witness, or {} when the stored start/end pair is unusable. The witness
+## is only a hint for a rebuilt wall, so dropping it must never block a row.
+static func _clean_witness(raw: Dictionary) -> Dictionary:
+	var start := _witness_point(raw.get("start", null))
+	var end := _witness_point(raw.get("end", null))
+	if not (start.is_finite() and end.is_finite()):
+		return {}
+	var length := start.distance_to(end)
+	var parsed := _anchor_number(raw.get("length", length))
+	if bool(parsed["ok"]) and float(parsed["value"]) > 0.0:
+		length = float(parsed["value"])
+	var source_dir := _vector_from_pair(raw.get("source_dir", null))
+	return {
+		"start": [start.x, start.y],
+		"end": [end.x, end.y],
+		"length": length,
+		"source_dir": [source_dir.x, source_dir.y],
+	}
+
+
+static func _anchor_side(value: Variant) -> Dictionary:
+	if value is int:
+		return _side_result(int(value))
+	if value is float:
+		var number := float(value)
+		if is_finite(number) and absf(number - roundf(number)) <= EPSILON:
+			return _side_result(int(roundf(number)))
+		return {"ok": false, "side": -1, "reason": "This opening has an invalid wall side."}
+	if value is String or value is StringName:
+		var text := str(value).strip_edges().to_lower()
+		if SIDE_NAMES.has(text):
+			return _side_result(int(SIDE_NAMES[text]))
+		if text.is_valid_int():
+			return _side_result(int(text))
+		return {"ok": false, "side": -1,
+			"reason": "\"%s\" is not a wall side; use south, east, north or west." % text}
+	return {"ok": false, "side": -1, "reason": "This opening has an invalid wall side."}
+
+
+static func _side_result(side: int) -> Dictionary:
+	if side < -1 or side > 3:
+		return {"ok": false, "side": -1,
+			"reason": "A wall side is 0 to 3, or -1 for a free-standing wall."}
+	return {"ok": true, "side": side, "reason": ""}
+
+
+static func _anchor_number(value: Variant) -> Dictionary:
+	if value is int or value is float:
+		var number := float(value)
+		if is_finite(number):
+			return {"ok": true, "value": number}
+		return {"ok": false, "value": 0.0}
+	if value is String or value is StringName:
+		var text := str(value).strip_edges()
+		if text.is_valid_float():
+			var parsed := text.to_float()
+			if is_finite(parsed):
+				return {"ok": true, "value": parsed}
+	return {"ok": false, "value": 0.0}
+
+
+static func _text(value: Variant) -> String:
+	if value is String or value is StringName:
+		return str(value).strip_edges()
+	return ""
+
+
+# --- source orientation ------------------------------------------------------
+
+
+## Score every source edge of every run against the direction it is drawn, so a
+## run that travels its source backwards still maps a source fraction correctly.
+static func _apply_source_orientation(runs: Array[Dictionary], story: Dictionary) -> void:
+	for run in runs:
+		var chord := _chord(run)
+		if chord.is_zero_approx():
+			continue
+		var primary := source_direction(story, StringName(str(run["source_id"])), int(run["side"]))
+		run["source_dir"] = primary if not primary.is_zero_approx() else chord
+		var raw_sources: Variant = run.get("sources", [])
+		if not (raw_sources is Array):
+			continue
+		for raw in raw_sources as Array:
+			if not (raw is Dictionary):
+				continue
+			var entry: Dictionary = raw
+			var direction := source_direction(story, StringName(str(entry.get("id", ""))),
+				int(entry.get("side", -1)))
+			entry["aligned"] = true if direction.is_zero_approx() else chord.dot(direction) >= 0.0
+
+
+## The direction the source edge is drawn in now, or ZERO when the source is a
+## block side or no longer in the story. A block side cannot be drawn backwards.
+static func source_direction(story: Dictionary, source: StringName, _side: int) -> Vector2:
+	if String(source).is_empty():
+		return Vector2.ZERO
+	var raw_components: Variant = story.get("components", [])
+	if raw_components is Array:
+		for raw in raw_components as Array:
+			if not (raw is Dictionary):
+				continue
+			var row: Dictionary = raw
+			if StringName(str(row.get("component_id", ""))) != source:
+				continue
+			return _edge_direction(row.get("a", null), row.get("b", null))
+	var features: Variant = story.get("features", {})
+	if features is Dictionary:
+		var curves: Variant = (features as Dictionary).get("curves", [])
+		if curves is Array:
+			for raw in curves as Array:
+				if not (raw is Dictionary):
+					continue
+				var row: Dictionary = raw
+				var id := StringName("")
+				for key in ["curve_id", "source_id", "id"]:
+					if not StringName(str(row.get(key, ""))).is_empty():
+						id = StringName(str(row.get(key, "")))
+						break
+				if id != source:
+					continue
+				return _edge_direction(row.get("a", null), row.get("b", null))
+	return Vector2.ZERO
+
+
+static func _edge_direction(a_value: Variant, b_value: Variant) -> Vector2:
+	if not (a_value is Vector2) or not (b_value is Vector2):
+		return Vector2.ZERO
+	var a: Vector2 = a_value
+	var b: Vector2 = b_value
+	if a.distance_to(b) <= EPSILON:
+		return Vector2.ZERO
+	return (b - a).normalized()
+
+
+## Keep the physical face through a run that was redrawn end-for-end: the stored
+## face names a side of the wall, not a side of the drawing order.
+static func _kept_face(face: StringName, run: Dictionary, witness_row: Dictionary) -> StringName:
+	var stored_dir := _witness_direction(witness_row)
+	var chord := _chord(run)
+	if stored_dir.is_zero_approx() or chord.is_zero_approx():
+		return face if is_face(face) else FACE_OUTWARD
+	if chord.dot(stored_dir) >= 0.0:
+		return face if is_face(face) else FACE_OUTWARD
+	return FACE_INWARD if face == FACE_OUTWARD else FACE_OUTWARD
+
+
+static func _chord(run: Dictionary) -> Vector2:
+	var start: Vector2 = run.get("start", Vector2.ZERO)
+	var end: Vector2 = run.get("end", Vector2.ZERO)
+	if start.distance_to(end) <= EPSILON:
+		return Vector2.ZERO
+	return (end - start).normalized()
+
+
+static func _witness_direction(witness_row: Dictionary) -> Vector2:
+	if witness_row.is_empty():
+		return Vector2.ZERO
+	var start := _witness_point(witness_row.get("start", null))
+	var end := _witness_point(witness_row.get("end", null))
+	if not (start.is_finite() and end.is_finite()) or start.distance_to(end) <= EPSILON:
+		return Vector2.ZERO
+	return (end - start).normalized()
 
 
 # --- helpers -----------------------------------------------------------------
@@ -568,11 +884,16 @@ static func _rebound(runs: Array[Dictionary], anchor_row: Dictionary, source: St
 		if length <= EPSILON:
 			continue
 		var local := clampf(offset / length, 0.0, 1.0)
-		var range := source_range(run, StringName(str(run.get("source_id", ""))), int(run.get("side", -1)))
-		var resolved_t := local if range.x < 0.0 else range.x + local * (range.y - range.x)
+		if flipped:
+			# The rebuilt run starts at the old end, so its offset runs the other way.
+			local = 1.0 - local
+		var run_source := StringName(str(run.get("source_id", "")))
+		var resolved_t := local if not bool(source_frame(run, run_source, int(run.get("side", -1)))["ok"]) \
+			else source_fraction(run, run_source, int(run.get("side", -1)), local)
+		var face := StringName(str(anchor_row.get("face", FACE_OUTWARD)))
 		return _result(true, OUTCOME_REBOUND, &"",
 			"The wall was rebuilt; this opening is reattached to the new face.",
-			run, local, resolved_t)
+			run, local, resolved_t, _kept_face(face, run, witness_row))
 	return {}
 
 
@@ -599,6 +920,25 @@ static func _as_float(value: Variant) -> float:
 	return NAN
 
 
+static func _as_float_or(value: Variant, fallback: float) -> float:
+	var number := _as_float(value)
+	return number if is_finite(number) else fallback
+
+
+static func _vector_from_pair(value: Variant) -> Vector2:
+	if value is Vector2:
+		var point: Vector2 = value
+		return point if point.is_finite() else Vector2.ZERO
+	if value is Array:
+		var rows: Array = value
+		if rows.size() >= 2:
+			var x := _as_float(rows[0])
+			var y := _as_float(rows[1])
+			if is_finite(x) and is_finite(y):
+				return Vector2(x, y)
+	return Vector2.ZERO
+
+
 static func _result(
 	ok: bool,
 	outcome: StringName,
@@ -606,7 +946,9 @@ static func _result(
 	reason: String,
 	run: Dictionary,
 	local_t: float = 0.0,
-	source_t: float = 0.0
+	source_t: float = 0.0,
+	face: StringName = FACE_OUTWARD,
+	advisory: StringName = &""
 ) -> Dictionary:
 	return {
 		"ok": ok,
@@ -618,6 +960,8 @@ static func _result(
 		"source_t": clampf(source_t, 0.0, 1.0),
 		"offset_m": clampf(local_t, 0.0, 1.0) * float(run.get("length", 0.0)),
 		"run_length": float(run.get("length", 0.0)),
+		"face": face if is_face(face) else FACE_OUTWARD,
+		"advisory": advisory,
 	}
 
 

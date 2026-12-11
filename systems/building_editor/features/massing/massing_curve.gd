@@ -65,6 +65,10 @@ static func make(
 	bulge: float = DEFAULT_BULGE,
 	options: Dictionary = {}
 ) -> Dictionary:
+	# A non-finite bulge is a refused row, not a silent straight wall. The load
+	# path reports it as curve_not_finite; the constructor refuses it here.
+	if not is_finite(bulge):
+		return {}
 	var curve_id := StringName(str(options.get("curve_id", "")))
 	if String(curve_id).is_empty():
 		curve_id = Ids.next(&"curve")
@@ -155,7 +159,16 @@ static func evaluate(value: Variant, context: Dictionary = {}) -> Dictionary:
 	if chord > MAX_CHORD:
 		_add_issue(issues, ISSUE_CHORD_LONG, SEVERITY_ADVISORY,
 			"This curve is %.1f m long. Check that both anchors are on the right walls." % chord, curve_id)
-	var raw_bulge := _number(source.get("bulge", source.get("arc_bulge", 0.0)), 0.0)
+	var bulge_value: Variant = source.get("bulge", source.get("arc_bulge", 0.0))
+	var raw_bulge := 0.0
+	if bulge_value is float:
+		raw_bulge = float(bulge_value)
+	elif bulge_value is int:
+		raw_bulge = float(bulge_value)
+	if not is_finite(raw_bulge):
+		_add_issue(issues, ISSUE_NOT_FINITE, SEVERITY_BLOCKING,
+			"A curve bulge is not a finite number.", curve_id)
+		return {"ok": false, "curve": {}, "issues": issues}
 	var bulge := _clamp_bulge(raw_bulge)
 	if not is_equal_approx(bulge, raw_bulge):
 		_add_issue(issues, ISSUE_BULGE_CLAMPED, SEVERITY_ADVISORY,
@@ -362,10 +375,12 @@ static func source_id(curve: Dictionary) -> StringName:
 	return StringName(str(curve.get("source_id", curve.get("curve_id", ""))))
 
 
-## FacadeRuns' extra-run shape. `base_y` is added to the run, so an opening on a
-## curve lands at the story's elevation. The source id is the curve's, not a new
-## one, which is what keeps an existing opening attached.
-static func to_extra_run(curve: Dictionary, base_y: float = 0.0) -> Dictionary:
+## FacadeRuns' extra-run shape. `base_y` is story-local and always 0: collect()
+## adds the story's elevation from its own `base_y` option, so a caller that also
+## passes the story base applies it ONCE. `story_base_y` keeps the absolute
+## elevation for a consumer that builds its own run list. The source id is the
+## curve's, not a new one, which is what keeps an existing opening attached.
+static func to_extra_run(curve: Dictionary, story_base_y: float = 0.0) -> Dictionary:
 	var a := _point(curve.get("a", null))
 	var b := _point(curve.get("b", null))
 	var source := source_id(curve)
@@ -381,7 +396,8 @@ static func to_extra_run(curve: Dictionary, base_y: float = 0.0) -> Dictionary:
 		"arc_bulge": _number(curve.get("bulge", 0.0), 0.0),
 		"height": clampf(_number(curve.get("height", 3.0), 3.0), MIN_HEIGHT, MAX_HEIGHT),
 		"thickness": clampf(_number(curve.get("thickness", 0.2), 0.2), MIN_THICKNESS, MAX_THICKNESS),
-		"base_y": base_y,
+		"base_y": 0.0,
+		"story_base_y": story_base_y,
 		"original_edge": original_edge(curve),
 	}
 

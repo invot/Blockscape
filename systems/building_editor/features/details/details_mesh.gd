@@ -3,10 +3,15 @@ extends RefCounted
 ## Parametric mesh for one solved Exterior Detail (BC3.3).
 ##
 ## The solver publishes parts as plan geometry plus an elevation range; this file
-## turns them into one indexed ArrayMesh through MeshSurfaceSet, with one surface
+## turns them into one indexed ArrayMesh through DetailSurfaceSet, with one surface
 ## per palette material. No CSG, no scene tree, no Resources beyond the mesh:
 ## the Studio can build it on a worker-safe path and a test can assert every
 ## triangle is non-degenerate.
+##
+## Winding is owned by DetailSurfaceSet (the details-side accumulator), so a face
+## added with its visible normal is stored facing that way. The shared
+## MeshSurfaceSet still flips the other way in this checkout, so this path does not
+## use it until the assembly handoff fixes that helper.
 ##
 ## Part kinds: prism, box, column, rail_run, sloped_slab, sloped_beam.
 
@@ -18,7 +23,7 @@ const RAIL_BAR_THICKNESS := 0.06
 
 
 static func build(resolved: Dictionary) -> ArrayMesh:
-	var surfaces := MeshSurfaceSet.new()
+	var surfaces := DetailSurfaceSet.new()
 	var parts: Variant = resolved.get("parts", [])
 	if parts is Array:
 		for raw in parts as Array:
@@ -27,7 +32,7 @@ static func build(resolved: Dictionary) -> ArrayMesh:
 	return surfaces.commit(BuildingMaterials.all())
 
 
-static func _add_part(surfaces: MeshSurfaceSet, part: Dictionary) -> void:
+static func _add_part(surfaces: DetailSurfaceSet, part: Dictionary) -> void:
 	match StringName(str(part.get("kind", ""))):
 		&"prism":
 			var footprint: Variant = part.get("footprint", null)
@@ -63,7 +68,7 @@ static func _add_part(surfaces: MeshSurfaceSet, part: Dictionary) -> void:
 
 ## A vertical prism: two triangulated caps and one quad per side.
 static func _prism(
-	surfaces: MeshSurfaceSet,
+	surfaces: DetailSurfaceSet,
 	footprint: PackedVector2Array,
 	base: float,
 	top: float,
@@ -101,7 +106,7 @@ static func _prism(
 		)
 
 
-static func _box(surfaces: MeshSurfaceSet, part: Dictionary) -> void:
+static func _box(surfaces: DetailSurfaceSet, part: Dictionary) -> void:
 	var centre: Variant = part.get("center", null)
 	var forward: Variant = part.get("forward", null)
 	if not (centre is Vector2) or not (forward is Vector2):
@@ -131,7 +136,7 @@ static func _box(surfaces: MeshSurfaceSet, part: Dictionary) -> void:
 	)
 
 
-static func _column(surfaces: MeshSurfaceSet, part: Dictionary) -> void:
+static func _column(surfaces: DetailSurfaceSet, part: Dictionary) -> void:
 	var point: Variant = part.get("point", null)
 	if not (point is Vector2):
 		return
@@ -170,7 +175,7 @@ static func _column_loop(point: Vector2, radius: float, profile: String) -> Pack
 	return Geom2D.to_ccw(out)
 
 
-static func _rail_run(surfaces: MeshSurfaceSet, part: Dictionary) -> void:
+static func _rail_run(surfaces: DetailSurfaceSet, part: Dictionary) -> void:
 	var a: Variant = part.get("a", null)
 	var b: Variant = part.get("b", null)
 	if not (a is Vector2) or not (b is Vector2):
@@ -215,7 +220,7 @@ static func _rail_run(surfaces: MeshSurfaceSet, part: Dictionary) -> void:
 
 
 static func _sloped_slab(
-	surfaces: MeshSurfaceSet,
+	surfaces: DetailSurfaceSet,
 	corners: PackedVector3Array,
 	thickness: float,
 	material: StringName
@@ -243,7 +248,7 @@ static func _sloped_slab(
 
 
 ## An oriented 3D box along a to b; used for handrails, brackets and kerbs.
-static func _sloped_beam(surfaces: MeshSurfaceSet, part: Dictionary) -> void:
+static func _sloped_beam(surfaces: DetailSurfaceSet, part: Dictionary) -> void:
 	var a: Variant = part.get("a", null)
 	var b: Variant = part.get("b", null)
 	if not (a is Vector3) or not (b is Vector3):
@@ -286,7 +291,7 @@ static func _sloped_beam(surfaces: MeshSurfaceSet, part: Dictionary) -> void:
 
 
 static func _beam(
-	surfaces: MeshSurfaceSet,
+	surfaces: DetailSurfaceSet,
 	a: Vector2,
 	b: Vector2,
 	base: float,
@@ -313,7 +318,7 @@ static func _square_loop(centre: Vector2, half: float) -> PackedVector2Array:
 
 
 static func _add_quad(
-	surfaces: MeshSurfaceSet,
+	surfaces: DetailSurfaceSet,
 	corners: Array[Vector3],
 	hint: Vector3,
 	material: StringName

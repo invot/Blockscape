@@ -32,6 +32,8 @@ const CODE_STREET_UNAVAILABLE := &"street_unavailable"
 const CODE_AISLE_NARROW := &"aisle_narrow"
 const CODE_LOADING_APRON_SHALLOW := &"loading_apron_too_shallow"
 const CODE_LOADING_APRON_TIGHT := &"loading_apron_tight"
+const CODE_ACCESS_AISLE_OBSTRUCTED := &"access_aisle_obstructed"
+const CODE_ACCESS_AISLE_MISSING := &"access_aisle_missing"
 
 const SIDE_LOAD_APRON_M := 7.5 ## DESIGN.md side-facing garage rule
 const FRONT_APRON_MIN_M := 5.0
@@ -209,7 +211,14 @@ static func _check_parking(hard_pads: Array[Dictionary], issues: Array[Dictionar
 	for entry in hard_pads:
 		if StringName(entry.get("kind", &"")) != &"parking":
 			continue
-		var details: Dictionary = (entry["world"] as Dictionary).get("details", {})
+		var world: Dictionary = entry["world"]
+		var details: Dictionary = world.get("details", {})
+		var item_id := StringName(entry.get("item_id", &""))
+		var quantities: Dictionary = world.get("quantities", {})
+		var access_rows: Array = details.get("access_aisles", [])
+		if int(quantities.get("accessible", 0)) > 0 and access_rows.is_empty():
+			_add(issues, CODE_ACCESS_AISLE_MISSING, SEVERITY_BLOCKING,
+				"%s has an accessible stall but publishes no access aisle." % _display(entry), item_id)
 		var angle := int(details.get("angle_deg", 90))
 		var aisle := float(details.get("aisle_m", 6.0))
 		var recommended := 6.0
@@ -224,7 +233,7 @@ static func _check_parking(hard_pads: Array[Dictionary], issues: Array[Dictionar
 			_add(issues, CODE_AISLE_NARROW, SEVERITY_ADVISORY,
 				"A %.0f° row wants a %.1f m aisle; this one is %.1f m." % [
 					float(angle), recommended, aisle,
-				], StringName(entry.get("item_id", &"")))
+				], item_id)
 
 
 # --- clearance, overlap, connection ------------------------------------------
@@ -259,6 +268,24 @@ static func _check_obstacles(
 					"%s blocks the turning apron of %s." % [
 						_display(obstacle), _display(owner),
 					], obstacle_id)
+		# An accessible access aisle is the one marked strip a wheelchair user
+		# needs beside the stall: nothing may stand in it, Parking paint excepted.
+		for parking in hard_pads:
+			if StringName(parking.get("kind", &"")) != &"parking":
+				continue
+			var parking_details: Dictionary = (parking["world"] as Dictionary).get("details", {})
+			var access_rows: Array = parking_details.get("access_aisles", [])
+			for raw_access in access_rows:
+				if not (raw_access is Dictionary):
+					continue
+				var access_polygon := SiteGeom.as_points((raw_access as Dictionary).get("polygon", []))
+				if access_polygon.size() < 3:
+					continue
+				if SiteGeom.overlap_area(obstacle_polygon, access_polygon) > OBSTACLE_OVERLAP_M2:
+					_add(issues, CODE_ACCESS_AISLE_OBSTRUCTED, SEVERITY_BLOCKING,
+						"%s blocks the accessible aisle of %s." % [
+							_display(obstacle), _display(parking),
+						], obstacle_id)
 		for path_entry in paths:
 			var details: Dictionary = (path_entry["world"] as Dictionary).get("details", {})
 			var path: Dictionary = details.get("path", {})
@@ -299,12 +326,21 @@ static func _pads_overlap(a: Dictionary, b: Dictionary) -> bool:
 static func _overlap_polygons(entry: Dictionary) -> Array[PackedVector2Array]:
 	var polygons: Array[PackedVector2Array] = []
 	var world: Dictionary = entry["world"]
+	var details: Dictionary = world.get("details", {})
+	# An item that publishes its real occupied loops is judged by those, never by
+	# a bounding rectangle: an angled parking row leaves its corners empty.
+	var occupied: Variant = details.get("occupied", [])
+	if occupied is Array and not (occupied as Array).is_empty():
+		for raw in occupied as Array:
+			var loop := SiteGeom.as_points(raw)
+			if loop.size() >= 3:
+				polygons.append(loop)
+		return polygons
 	var footprint := SiteGeom.as_points(world.get("footprint", []))
 	if footprint.size() >= 3:
 		polygons.append(footprint)
 	var kind := StringName(entry.get("kind", &""))
 	if kind == &"garage" or kind == &"loading":
-		var details: Dictionary = world.get("details", {})
 		var apron := SiteGeom.as_points(details.get("apron", []))
 		if apron.size() >= 3:
 			polygons.append(apron)

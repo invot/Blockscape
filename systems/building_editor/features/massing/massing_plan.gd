@@ -15,13 +15,18 @@ extends RefCounted
 ## curves as FacadeRuns extra runs, and returns issues in the shared shape
 ## `{code, severity, reason, target_id}`. Every edit returns a change set:
 ##   {ok, blocking, plan, changes, intents, issues, scope, dirty, atomic, gesture}
-## `changes` is ordered and each value change carries its `previous`, so
-## apply_changes() then revert_changes() restores the input exactly. `intents` is
-## the frozen ExteriorDraft intent list; the Studio dispatcher applies it inside
-## one gesture, so a linked stack edit is one undo entry.
+## `changes` is ordered and each value change carries its `previous`; every
+## envelope also carries `before`, so apply_changes() then revert_changes() (or a
+## stored before/after pair) restores the input exactly. `intents` is the frozen
+## ExteriorDraft intent list; the Studio dispatcher applies it inside one gesture,
+## so a linked stack edit is one undo entry. Plan-only edits (curves, platforms,
+## access, stack grouping) have no draft intent: the Studio keeps the envelope's
+## `before`/`plan` in MassingHistory instead.
 ##
 ## Persistence is primitive-only through to_dict()/from_dict(); Feature rows are
 ## plain dictionaries, not Resources, so they fit BuildingBlueprint.authoring.
+## read_plan() keeps the load issues; from_feature()/from_dict() answer the plan
+## only, so a loader that needs the blocking state calls read_plan().
 
 const VERSION := 1
 const BUCKET_CURVES := "curves"
@@ -109,8 +114,12 @@ static func normalize(value: Variant) -> Dictionary:
 ## `ground_y` (default 0.0), `max_run` (ramp reach), and `before` (a plan, for a
 ## dirty-span comparison). No scene tree, no treasury, no mutation.
 static func evaluate(plan: Dictionary, context: Dictionary = {}) -> Dictionary:
-	var safe := normalize(plan)
+	var loaded := read_plan(plan)
+	var safe: Dictionary = loaded["plan"]
 	var issues: Array[Dictionary] = []
+	for raw in loaded["issues"] as Array:
+		if raw is Dictionary:
+			issues.append((raw as Dictionary).duplicate(true))
 	var ground_y := _number(context.get("ground_y", 0.0), 0.0)
 	var stack_view := MassingStack.evaluate(safe["stories"])
 	for issue in stack_view["issues"] as Array:
@@ -278,16 +287,44 @@ static func link_range(
 	return _change_result(safe, result)
 
 
+## Insert a story above `above_story_id`. The plan and the draft must share ONE
+## story id. Leave `new_story_id` empty and the plan takes the id the draft will
+## mint next; the dispatcher then applies the returned add_story intent at once,
+## before any other story id is minted, and checks it against the draft's active
+## story. Pass the id explicitly only when the draft already owns that story;
+## the envelope then carries only the height intent, never a second add_story.
 static func insert_story(
 	plan: Dictionary,
 	above_story_id: StringName,
-	new_story_id: StringName,
+	new_story_id: StringName = &"",
 	height: float = MassingStack.DEFAULT_STORY_HEIGHT,
 	link_to_above: bool = true
 ) -> Dictionary:
 	var safe := normalize(plan)
-	var result := MassingStack.insert(safe["stories"], above_story_id, new_story_id, height, link_to_above)
-	return _change_result(safe, result)
+	var minted := String(new_story_id).is_empty()
+	var resolved_id := new_story_id
+	if minted:
+		resolved_id = next_draft_story_id()
+	var result := MassingStack.insert(safe["stories"], above_story_id, resolved_id, height, link_to_above)
+	var envelope := _change_result(safe, result)
+	if not minted:
+		var kept: Array[Dictionary] = []
+		for raw in envelope["intents"] as Array:
+			var intent: Dictionary = raw
+			if StringName(str(intent.get("action", &""))) == &"add_story":
+				continue
+			kept.append(intent)
+		envelope["intents"] = kept
+	return envelope
+
+
+## The id ExteriorDraft.add_story() will mint next. Peeked, not consumed, so the
+## plan and the draft never diverge on who owns the new story.
+static func next_draft_story_id() -> StringName:
+	var table := Ids.snapshot()
+	var minted := Ids.next(&"story")
+	Ids.restore(table)
+	return minted
 
 
 static func detach_story(plan: Dictionary, story_id: StringName, new_stack_id: StringName = &"") -> Dictionary:
@@ -496,31 +533,34 @@ static func edit_platform(plan: Dictionary, platform_id: StringName, values: Dic
 	return _changes_result(safe, after, [change], issues, [platform_id])
 
 
+## Remove a pad and every access anchor on it. The returned plan is the applied
+## result, not the input: the pad and its anchors really leave the envelope.
 static func remove_platform(plan: Dictionary, platform_id: StringName) -> Dictionary:
 	var safe := normalize(plan)
-	var result := _remove_object(safe, BUCKET_PLATFORMS, platform_id)
-	if not bool(result["ok"]):
-		return result
-	var all_changes: Array[Dictionary] = []
-	for raw in result["changes"] as Array:
-		all_changes.append((raw as Dictionary).duplicate(true))
-	var working: Dictionary = result["plan"]
-	for raw in working[BUCKET_ACCESS] as Array:
-		if raw is Dictionary and StringName(str((raw as Dictionary).get("platform_id", ""))) == platform_id:
-			var access_id := StringName(str((raw as Dictionary)["access_id"]))
-			var removed := _remove_object(working, BUCKET_ACCESS, access_id)
-			for change in removed["changes"] as Array:
-				all_changes.append((change as Dictionary).duplicate(true))
-			working = removed["plan"]
-	var merged := {
-		"ok": true,
-		"blocking": false,
-		"stories": working["stories"],
-		"changes": all_changes,
-		"issues": result["issues"],
-		"scope": [platform_id],
-	}
-	return _change_result(safe, merged)
+	var index := _find_object(safe[BUCKET_PLATFORMS], platform_id, BUCKET_PLATFORMS)
+	if index < 0:
+		return _unknown_object(safe, platform_id, ISSUE_UNKNOWN_PLATFORM)
+	var changes: Array[Dictionary] = [{
+		"op": OP_REMOVE_OBJECT,
+		"bucket": BUCKET_PLATFORMS,
+		"id": platform_id,
+		"row": (safe[BUCKET_PLATFORMS] as Array)[index].duplicate(true),
+		"index": index,
+	}]
+	var access_rows: Array = safe[BUCKET_ACCESS]
+	for access_index in access_rows.size():
+		var row: Dictionary = access_rows[access_index]
+		if StringName(str(row.get("platform_id", ""))) != platform_id:
+			continue
+		changes.append({
+			"op": OP_REMOVE_OBJECT,
+			"bucket": BUCKET_ACCESS,
+			"id": StringName(str(row["access_id"])),
+			"row": row.duplicate(true),
+			"index": access_index,
+		})
+	var after := apply_changes(safe, changes)
+	return _changes_result(safe, after, changes, [], [platform_id])
 
 
 # --- access edits ------------------------------------------------------------
@@ -631,17 +671,24 @@ static func revert_changes(plan: Dictionary, changes: Array) -> Dictionary:
 			object_changes.append(change)
 	var out := safe.duplicate(true)
 	out["stories"] = MassingStack.revert_changes(safe["stories"], stack_changes)
+	# A removed object goes back at its recorded index, oldest removal first, so
+	# two removed rows of one bucket keep their original order. Other reversals
+	# run newest first, so a chain of edits on one id unwinds correctly.
+	for change in object_changes:
+		if StringName(str(change.get("op", ""))) == OP_REMOVE_OBJECT:
+			_apply_object(out, change, true)
 	var index := object_changes.size() - 1
 	while index >= 0:
-		_apply_object(out, object_changes[index], true)
+		if StringName(str(object_changes[index].get("op", ""))) != OP_REMOVE_OBJECT:
+			_apply_object(out, object_changes[index], true)
 		index -= 1
 	return out
 
 
 ## The frozen ExteriorDraft intents for a change set, in order. Curve, platform
-## and access changes are plan data; the dispatcher stores the returned plan in
-## the same gesture. Height and insert changes reach the draft through these
-## intents, so the whole set is one undo entry.
+## and access changes are plan data; the dispatcher keeps the envelope's
+## before/plan in MassingHistory instead. Height, insert and remove changes
+## reach the draft through these intents, so the whole set is one undo entry.
 static func draft_intents(changes: Array) -> Array[Dictionary]:
 	var stack_changes: Array[Dictionary] = []
 	for raw in changes:
@@ -683,6 +730,19 @@ static func to_dict(plan: Dictionary) -> Dictionary:
 		"platforms": platforms,
 		"access": access,
 	}
+
+
+## JSON-safe change rows for a Studio undo record. The live rows keep Rect2,
+## Vector2 and StringName; this form stores arrays and Strings, and
+## changes_from_dict() restores the typed values apply_changes() expects.
+static func changes_to_dict(changes: Array) -> Array:
+	var out: Array = _primitive_changes(changes)
+	return out
+
+
+static func changes_from_dict(rows: Array) -> Array:
+	var out: Array = _typed_changes(rows, "")
+	return out
 
 
 static func from_dict(value: Variant) -> Dictionary:
@@ -837,6 +897,7 @@ static func _change_result(safe: Dictionary, result: Dictionary) -> Dictionary:
 	return {
 		"ok": bool(result.get("ok", false)) and not blocking,
 		"blocking": blocking,
+		"before": safe,
 		"plan": after,
 		"changes": changes,
 		"intents": draft_intents(changes),
@@ -870,6 +931,7 @@ static func _changes_result(
 	return {
 		"ok": not blocking,
 		"blocking": blocking,
+		"before": safe,
 		"plan": after,
 		"changes": change_rows,
 		"intents": draft_intents(change_rows),
@@ -889,6 +951,7 @@ static func _refused(safe: Dictionary, issues: Array) -> Dictionary:
 	return {
 		"ok": false,
 		"blocking": _has_blocking(rows),
+		"before": safe,
 		"plan": safe,
 		"changes": [],
 		"intents": [],
@@ -1007,6 +1070,52 @@ static func _canonical(value: Variant) -> Variant:
 
 static func _rows_equal(a: Dictionary, b: Dictionary) -> bool:
 	return hash(var_to_bytes(_canonical(a))) == hash(var_to_bytes(_canonical(b)))
+
+
+static func _primitive_changes(value: Variant) -> Variant:
+	if value is Dictionary:
+		var source: Dictionary = value
+		var out := {}
+		for key in source.keys():
+			out[key] = _primitive_changes(source[key])
+		return out
+	if value is Array:
+		var rows: Array = []
+		for row in value as Array:
+			rows.append(_primitive_changes(row))
+		return rows
+	if value is Rect2:
+		var rect: Rect2 = value
+		return [rect.position.x, rect.position.y, rect.size.x, rect.size.y]
+	if value is Vector2:
+		var point: Vector2 = value
+		return [point.x, point.y]
+	if value is StringName:
+		return str(value)
+	return value
+
+
+static func _typed_changes(value: Variant, key: String) -> Variant:
+	if value is Dictionary:
+		var source: Dictionary = value
+		var out := {}
+		for raw_key in source.keys():
+			out[raw_key] = _typed_changes(source[raw_key], str(raw_key))
+		return out
+	if value is Array:
+		var rows: Array = value
+		if key == "rect" and rows.size() == 4:
+			return Rect2(
+				Vector2(float(rows[0]), float(rows[1])),
+				Vector2(float(rows[2]), float(rows[3]))
+			)
+		if key in ["a", "b", "start", "end"] and rows.size() == 2:
+			return Vector2(float(rows[0]), float(rows[1]))
+		var out_rows: Array = []
+		for row in rows:
+			out_rows.append(_typed_changes(row, ""))
+		return out_rows
+	return value
 
 
 static func _has_blocking(issues: Array) -> bool:

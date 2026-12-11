@@ -411,10 +411,22 @@ static func _parking(item: Dictionary, value: Dictionary) -> Dictionary:
 		value
 	)
 	pads.append(aisle_polygon)
-	var all_points := PackedVector2Array()
+	# The occupied area is the pavement the row really covers: every stall, each
+	# accessible access aisle and the drive aisle. A rectangular bounding proxy
+	# overstates an angled row at its corners, so the footprint is the union of
+	# those polygons and the exact loops are published for overlap tests.
+	var occupied: Array[PackedVector2Array] = []
 	for pad in pads:
-		all_points.append_array(pad)
-	var footprint := SiteGeom.rect_polygon(SiteGeom.bounds(all_points))
+		occupied.append(pad)
+	var footprint := PackedVector2Array()
+	for loop in SiteGeom.union(occupied):
+		if footprint.is_empty() or SiteGeom.area(loop) > SiteGeom.area(footprint):
+			footprint = loop
+	if footprint.is_empty():
+		var all_points := PackedVector2Array()
+		for pad in pads:
+			all_points.append_array(pad)
+		footprint = SiteGeom.rect_polygon(SiteGeom.bounds(all_points))
 	var quantities := {
 		"parking_m2": float(stalls) * stall_width * stall_depth,
 		"access_m2": float(accessible) * ACCESS_AISLE_M * stall_depth,
@@ -433,6 +445,7 @@ static func _parking(item: Dictionary, value: Dictionary) -> Dictionary:
 		"details": {
 			"stalls": stall_rows,
 			"access_aisles": access_aisles,
+			"occupied": occupied,
 			"aisle": aisle_polygon,
 			"aisle_m": aisle,
 			"angle_deg": angle_deg,

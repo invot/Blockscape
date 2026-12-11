@@ -206,7 +206,8 @@ static func move(story: Dictionary, opening_id: StringName, request: Dictionary,
 	var row := _copy_row(rows[index])
 	var run: Dictionary = resolved["run"]
 	var local := float(resolved["local_t"])
-	row["anchor"] = _anchor_for(resolved, run, local, StringName(str(row["anchor"].get("face", FacadeRuns.FACE_OUTWARD))))
+	row["anchor"] = _anchor_for(resolved, run, local, StringName(str(resolved.get("face",
+		FacadeRuns.FACE_OUTWARD))))
 	row["state"] = STATE_PLACED
 	row["outcome"] = FacadeRuns.OUTCOME_KEPT
 	row["reason"] = ""
@@ -261,7 +262,8 @@ static func repeat_openings(
 		return _refused(StringName(str(resolved.get("reason_code", &""))), str(resolved.get("reason", "")), rows)
 	var run: Dictionary = resolved["run"]
 	var base_offset := float(resolved["local_t"]) * float(run["length"])
-	var face := StringName(str((source_row["anchor"] as Dictionary).get("face", FacadeRuns.FACE_OUTWARD)))
+	# Use the resolved face: a repeat must stay on the physical side the seed is on.
+	var face := StringName(str(resolved.get("face", FacadeRuns.FACE_OUTWARD)))
 	var probe := _copy_rows(rows)
 	var added: Array[Dictionary] = []
 	var skipped := 0
@@ -371,7 +373,7 @@ static func reattach(story: Dictionary, extra_runs: Array = []) -> Dictionary:
 				var local := float(resolved["local_t"])
 				next["state"] = STATE_PLACED
 				next["anchor"] = _anchor_for(resolved, run, local,
-					StringName(str((row["anchor"] as Dictionary).get("face", FacadeRuns.FACE_OUTWARD))))
+					StringName(str(resolved.get("face", FacadeRuns.FACE_OUTWARD))))
 				var placement_outcome := _outcome_for(row, resolved)
 				next["outcome"] = placement_outcome
 				next["reason"] = _outcome_reason(placement_outcome, row, resolved)
@@ -492,13 +494,8 @@ static func _resolve_request(runs: Array[Dictionary], story: Dictionary, anchor_
 	return _refused(FacadeRuns.CODE_ANCHOR_MISSING, "That wall face is no longer on this story.", [])
 
 
-static func _anchor_for(resolved: Dictionary, run: Dictionary, local: float, face: StringName) -> Dictionary:
-	var source := StringName(str(run["source_id"]))
-	var side := int(run["side"])
-	var range := FacadeRuns.source_range(run, source, side)
-	var t := local if range.x < 0.0 else range.x + local * (range.y - range.x)
-	var offset := local * float(run["length"])
-	return FacadeRuns.anchor(source, StringName(str(run["source_kind"])), side, t, face, run, offset)
+static func _anchor_for(_resolved: Dictionary, run: Dictionary, local: float, face: StringName) -> Dictionary:
+	return FacadeRuns.anchor_from_run(run, local * float(run["length"]), face)
 
 
 # --- internals: evaluation ---------------------------------------------------
@@ -544,6 +541,9 @@ static func _evaluate_rows(
 						row_issues.append((raw as Dictionary).duplicate(true))
 		if state == STATE_DETACHED:
 			row_issues.append(_issue(code, SEVERITY_BLOCKING, reason, opening_id))
+		if StringName(str(resolved.get("advisory", &""))) == FacadeRuns.CODE_ANCHOR_BAD_WITNESS:
+			row_issues.append(_issue(FacadeRuns.CODE_ANCHOR_BAD_WITNESS, SEVERITY_ADVISORY,
+				"This opening's stored wall record was unreadable and was dropped.", opening_id))
 		var row_out := _copy_row(row)
 		row_out["state"] = state
 		row_out["outcome"] = String(outcome)
@@ -558,7 +558,7 @@ static func _evaluate_rows(
 			"state": state,
 			"outcome": outcome,
 			"issues": row_issues,
-			"face": StringName(str((row["anchor"] as Dictionary).get("face", FacadeRuns.FACE_OUTWARD))),
+			"face": StringName(str(resolved.get("face", FacadeRuns.FACE_OUTWARD))),
 			"base_y": base_y,
 		})
 
@@ -722,14 +722,45 @@ static func _outcome_for(row: Dictionary, resolved: Dictionary) -> StringName:
 	var outcome := StringName(str(resolved.get("outcome", FacadeRuns.OUTCOME_KEPT)))
 	if outcome == FacadeRuns.OUTCOME_REBOUND or outcome == FacadeRuns.OUTCOME_SPLIT:
 		return outcome
-	var witness_row: Dictionary = (row["anchor"] as Dictionary).get("witness", {})
+	var anchor_row: Dictionary = row["anchor"] if row.get("anchor") is Dictionary else {}
+	var witness_row: Dictionary = anchor_row.get("witness", {}) if anchor_row.get("witness") is Dictionary else {}
 	var stored_length := float(witness_row.get("length", 0.0))
 	if stored_length > 0.0 and float(resolved.get("run_length", 0.0)) < stored_length - 0.01:
 		return FacadeRuns.OUTCOME_SHORTENED
-	var stored_offset := float((row["anchor"] as Dictionary).get("offset_m", 0.0))
-	if stored_offset > 0.0 and absf(float(resolved.get("offset_m", 0.0)) - stored_offset) > 0.005:
+	# The outcome describes the opening, not the drawing order: a wall redrawn
+	# end-for-end leaves it on the same spot, so that is `kept`, not `moved`.
+	if absf(float((resolved["run"] as Dictionary).get("arc_bulge", 0.0))) > EPSILON:
+		# The witness is a chord, so an arc keeps the offset reading instead.
+		var stored_offset := float(anchor_row.get("offset_m", 0.0))
+		if stored_offset > 0.0 and absf(float(resolved.get("offset_m", 0.0)) - stored_offset) > 0.005:
+			return FacadeRuns.OUTCOME_MOVED
+		return FacadeRuns.OUTCOME_KEPT
+	var stored_world := _witness_world(witness_row, float(anchor_row.get("offset_m", 0.0)))
+	var resolved_world := FacadeRuns.point_at(resolved["run"], float(resolved.get("offset_m", 0.0)))
+	if stored_world != Vector2(INF, INF) and stored_world.distance_to(resolved_world) > 0.005:
 		return FacadeRuns.OUTCOME_MOVED
 	return FacadeRuns.OUTCOME_KEPT
+
+
+static func _witness_world(witness_row: Dictionary, offset_m: float) -> Vector2:
+	var start_value: Variant = witness_row.get("start", null)
+	var end_value: Variant = witness_row.get("end", null)
+	var start := _pair_point(start_value)
+	var end := _pair_point(end_value)
+	if not (start.is_finite() and end.is_finite()) or start.distance_to(end) <= EPSILON:
+		return Vector2(INF, INF)
+	return start + (end - start).normalized() * offset_m
+
+
+static func _pair_point(value: Variant) -> Vector2:
+	if value is Vector2:
+		var point: Vector2 = value
+		return point if point.is_finite() else Vector2(INF, INF)
+	if value is Array:
+		var rows: Array = value
+		if rows.size() >= 2 and (rows[0] is int or rows[0] is float) and (rows[1] is int or rows[1] is float):
+			return Vector2(float(rows[0]), float(rows[1]))
+	return Vector2(INF, INF)
 
 
 static func _outcome_reason(outcome: StringName, row: Dictionary, resolved: Dictionary) -> String:
@@ -779,8 +810,9 @@ static func _descriptor(entry: Dictionary) -> Dictionary:
 		return descriptor
 	var run: Dictionary = entry["resolved"]["run"]
 	var placement: Dictionary = entry["placement"]
-	var panels := _build_panels(row, def, entry["resolved"], placement, entry["base_y"])
-	var cut := _cut_box(row, def, entry["resolved"], placement, entry["base_y"])
+	var face := StringName(str(entry["face"]))
+	var panels := _build_panels(row, def, entry["resolved"], placement, entry["base_y"], face)
+	var cut := _cut_box(row, def, entry["resolved"], placement, entry["base_y"], face)
 	var quantities := _quantities(row, def, placement, panels)
 	descriptor["run_id"] = StringName(str(run["run_id"]))
 	descriptor["cut"] = cut
@@ -793,15 +825,15 @@ static func _descriptor(entry: Dictionary) -> Dictionary:
 
 
 static func _cut_box(
-	row: Dictionary,
+	_row: Dictionary,
 	def: Dictionary,
 	resolved: Dictionary,
 	placement: Dictionary,
-	base_y: float
+	base_y: float,
+	face: StringName
 ) -> Dictionary:
 	var run: Dictionary = resolved["run"]
 	base_y = float(run["base_y"])
-	var face := StringName(str((row["anchor"] as Dictionary).get("face", FacadeRuns.FACE_OUTWARD)))
 	var sign := FacadeRuns.face_sign(face)
 	var centre := float(placement["centre"])
 	var width := float(placement["width"])
@@ -816,7 +848,9 @@ static func _cut_box(
 	var start := FacadeRuns.point_at(run, maxf(centre - width * 0.5, 0.0))
 	var end := FacadeRuns.point_at(run, minf(centre + width * 0.5, float(run["length"])))
 	return {
-		"centre": FacadeRuns.world(point + normal * (thickness * 0.5 * sign), base_y + sill + height * 0.5),
+		# `normal` already carries the face sign, so the cut centre sits on that
+		# face of the wall either way round.
+		"centre": FacadeRuns.world(point + normal * (thickness * 0.5), base_y + sill + height * 0.5),
 		"start": FacadeRuns.world(start, base_y + sill),
 		"end": FacadeRuns.world(end, base_y + sill),
 		"width": width,
@@ -837,12 +871,12 @@ static func _build_panels(
 	def: Dictionary,
 	resolved: Dictionary,
 	placement: Dictionary,
-	base_y: float
+	base_y: float,
+	face: StringName
 ) -> Array[Dictionary]:
 	var panels: Array[Dictionary] = []
 	var run: Dictionary = resolved["run"]
 	base_y = float(run["base_y"])
-	var face := StringName(str((row["anchor"] as Dictionary).get("face", FacadeRuns.FACE_OUTWARD)))
 	var sign := FacadeRuns.face_sign(face)
 	var thickness := float(run["thickness"])
 	var length := float(run["length"])
@@ -1208,12 +1242,13 @@ static func _sanitize_row(raw: Dictionary) -> Dictionary:
 	var family := StringName(str(raw.get("family", "")))
 	if family.is_empty():
 		family = StringName(str(def.get("family", FacadeCatalog.FAMILY_RESIDENTIAL)))
+	# The anchor is kept as stored: resolve_anchor() checks every field and names
+	# the bad one, so a malformed row detaches with a reason instead of being
+	# silently rewritten into a different wall.
 	var anchor_value: Variant = raw.get("anchor", {})
 	var anchor_row: Dictionary = (anchor_value as Dictionary).duplicate(true) if anchor_value is Dictionary else {}
 	if anchor_row.is_empty():
 		anchor_row = FacadeRuns.anchor(&"", &"", -1, 0.5, FacadeRuns.FACE_OUTWARD)
-	var face := StringName(str(anchor_row.get("face", FacadeRuns.FACE_OUTWARD)))
-	anchor_row["face"] = String(face if FacadeRuns.is_face(face) else FacadeRuns.FACE_OUTWARD)
 	return {
 		"opening_id": String(opening_id),
 		"kind": String(kind_id),

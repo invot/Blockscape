@@ -809,3 +809,37 @@ func test_service_facade_registers_under_lot_policy() -> void:
 	check_true(ServiceLocator.get_service(&"lot_policy") == service, "ParcelRoot can register it under &'lot_policy'")
 	ServiceLocator.unregister(&"lot_policy", service)
 	check_true(ServiceLocator.get_service(&"lot_policy") == null, "and unregister it")
+
+
+## The real Zoning root owns the registration (CR-052). A reader that finds no key
+## falls back to the static call, so a missing root is a degraded preview, not a crash;
+## this test proves the root publishes the facade and drops only its own registration.
+func test_the_zoning_root_registers_and_releases_lot_policy() -> void:
+	var packed := load("res://systems/zoning/ParcelRoot.tscn") as PackedScene
+	check_true(packed != null, "ParcelRoot.tscn loads")
+	if packed == null:
+		return
+	var root := packed.instantiate()
+	get_tree_root().add_child(root)
+	var service: Object = ServiceLocator.get_service(ParcelRoot.LOT_POLICY_KEY)
+	check_eq(ParcelRoot.LOT_POLICY_KEY, &"lot_policy", "the key the creator reads")
+	check_true(service != null, "the zoning root registers the lot evaluator")
+	check_true(service is BuildingLotPolicy.LotPolicyService, "as the stateless facade")
+	var parcel := _parcel(_rect(0, 0, 40, 40))
+	var result: Dictionary = service.evaluate(_one(_rect(10, 10, 10, 10)), PackedVector2Array(), parcel)
+	check_true(bool(result["ok"]), "and the registered handle evaluates a clean shell")
+
+	root.free()
+	check_true(ServiceLocator.get_service(ParcelRoot.LOT_POLICY_KEY) == null, "the root drops its key when it leaves")
+
+	# A newer registration under the same key must survive an earlier root's exit.
+	var second := packed.instantiate()
+	get_tree_root().add_child(second)
+	var newer := BuildingLotPolicy.LotPolicyService.new()
+	ServiceLocator.register(ParcelRoot.LOT_POLICY_KEY, newer)
+	second.free()
+	check_true(
+		ServiceLocator.get_service(ParcelRoot.LOT_POLICY_KEY) == newer,
+		"a departing root cannot erase a newer registration"
+	)
+	ServiceLocator.unregister(ParcelRoot.LOT_POLICY_KEY, newer)

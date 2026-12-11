@@ -9,6 +9,13 @@ extends Resource
 ##
 ## Geom2D is the project's single winding authority (skills/04 §2). It is stateless
 ## core maths, not a service, so this Resource may call it without pulling a system in.
+##
+## Association and protection (BC4.4, for BC5.3 and the live-lot transaction):
+## a lot records which buildings it owns and which of them were placed by hand.
+## A manual placement locks the lot against automatic replacement; releasing the last
+## protected building releases the lock (DESIGN.md "Studio, live lots, and placement").
+## Both survive save/load, and a v1 save with none of these keys loads unprotected
+## with the `legacy` provenance (ParcelManager owns the versioned default).
 
 enum Zone { RESIDENTIAL, COMMERCIAL, CIVIC, INDUSTRIAL, PARK }
 
@@ -16,12 +23,30 @@ const ZONE_NAMES := ["Residential", "Commercial", "Civic", "Industrial", "Park"]
 const DENSITY_NAMES := ["Low", "Medium", "High"]
 const MIN_VERTEX_SPACING := 0.05
 
+## Where the lot outline came from. Unknown future values are kept verbatim, so a
+## newer save never loses its provenance to an older build.
+const PROVENANCE_DRAWN := &"drawn"       ## drawn with the Lots tool
+const PROVENANCE_FRONTAGE := &"frontage" ## generated from a road edge
+const PROVENANCE_AUTO := &"auto"         ## created by automatic growth
+const PROVENANCE_LEGACY := &"legacy"     ## v1 save with no recorded origin
+
 @export var id: StringName = &""
 @export var polygon: PackedVector2Array = PackedVector2Array()
 @export var zone: Zone = Zone.RESIDENTIAL
 @export var subdivision_id: StringName = &""
 @export var density: int = 0
 @export var area_m2: float = 0.0
+## Protection against automatic replacement. Set by a manual building placement and
+## cleared by release_building() when no protected manual building remains.
+@export var locked: bool = false
+## How the outline came to exist; one of the PROVENANCE_* constants in this build.
+@export var provenance: StringName = PROVENANCE_DRAWN
+## Every building associated with this lot (BC5.3 reads it; the lot transaction
+## keeps it across a boundary edit).
+@export var building_ids: Array[StringName] = []
+## The subset of building_ids that belongs to a manual placement. This is what keeps
+## the lock alive while another manual building is still on the lot.
+@export var protected_building_ids: Array[StringName] = []
 
 
 static func zone_name(zone_value: int) -> String:
@@ -33,14 +58,29 @@ static func zone_name(zone_value: int) -> String:
 ## Store a new outline. Returns false (and leaves the previous polygon untouched)
 ## for degenerate, self-intersecting or duplicated-vertex input.
 func assign_polygon(points: PackedVector2Array, snap_increment: float = 0.0) -> bool:
-	var clean := _clean(points, snap_increment)
-	if clean.size() < 3:
-		return false
-	if not Geom2D.is_simple(clean):
+	var clean := canonical_outline(points, snap_increment)
+	if clean.is_empty():
 		return false
 	polygon = clean
 	recompute()
 	return true
+
+
+## The array assign_polygon() would store for `points`: snapped when a caller asks,
+## with vertices closer than MIN_VERTEX_SPACING dropped, a closing duplicate removed
+## and the winding normalised to CCW. Empty means the shape is unusable. A caller that
+## stages an edit before writing uses this exact array, so an undo compares the
+## vertices the manager actually stored (BC4 review D3).
+static func canonical_outline(
+	points: PackedVector2Array,
+	snap_increment: float = 0.0
+) -> PackedVector2Array:
+	var clean := _clean(points, snap_increment)
+	if clean.size() < 3:
+		return PackedVector2Array()
+	if not Geom2D.is_simple(clean):
+		return PackedVector2Array()
+	return clean
 
 
 ## Copy: callers draw and clip with it; they never own the stored array.
@@ -96,6 +136,63 @@ func distance_to_boundary(point: Vector2) -> float:
 	return best
 
 
+# --- association and protection --------------------------------------------
+
+## Associate a building with this lot. `protect` marks a manual placement, which
+## locks the lot against automatic replacement.
+func assign_building(building_id: StringName, protect: bool = false) -> bool:
+	if building_id == &"":
+		return false
+	if not building_ids.has(building_id):
+		building_ids.append(building_id)
+	if protect and not protected_building_ids.has(building_id):
+		protected_building_ids.append(building_id)
+		locked = true
+	return true
+
+
+## Remove one association. A manual building releases the lock only when no other
+## protected manual building remains on this lot (DESIGN.md).
+func release_building(building_id: StringName) -> bool:
+	if building_id == &"" or not building_ids.has(building_id):
+		return false
+	building_ids.erase(building_id)
+	var was_protected := protected_building_ids.has(building_id)
+	protected_building_ids.erase(building_id)
+	if was_protected and protected_building_ids.is_empty():
+		locked = false
+	return true
+
+
+func has_building(building_id: StringName) -> bool:
+	return building_ids.has(building_id)
+
+
+func is_locked() -> bool:
+	return locked
+
+
+func set_locked(value: bool) -> void:
+	locked = value
+
+
+func set_provenance(value: StringName) -> void:
+	provenance = value
+
+
+## Defensive copies: a caller can read the association without rewriting it.
+func get_building_ids() -> Array[StringName]:
+	var out: Array[StringName] = []
+	out.assign(building_ids)
+	return out
+
+
+func get_protected_building_ids() -> Array[StringName]:
+	var out: Array[StringName] = []
+	out.assign(protected_building_ids)
+	return out
+
+
 ## An independent copy: commands snapshot the whole parcel, so later edits to the
 ## live one can never leak into an undo record.
 func duplicate_parcel() -> ZoneParcel:
@@ -106,6 +203,10 @@ func duplicate_parcel() -> ZoneParcel:
 	copy.subdivision_id = subdivision_id
 	copy.density = density
 	copy.area_m2 = area_m2
+	copy.locked = locked
+	copy.provenance = provenance
+	copy.building_ids.assign(building_ids)
+	copy.protected_building_ids.assign(protected_building_ids)
 	return copy
 
 
@@ -121,6 +222,8 @@ func get_inspect_title() -> String:
 	return "%s lot" % zone_name(int(zone))
 
 
+## Existing row order is frozen by the inspector tests (zone, area, density):
+## association rows are appended, never inserted.
 func get_inspect_rows() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	rows.append({"label": "Zone", "value": zone_name(int(zone)), "tone": 0})
@@ -128,6 +231,12 @@ func get_inspect_rows() -> Array[Dictionary]:
 	rows.append({"label": "Density", "value": DENSITY_NAMES[clampi(density, 0, DENSITY_NAMES.size() - 1)], "tone": 0})
 	if subdivision_id != &"":
 		rows.append({"label": "Subdivision", "value": String(subdivision_id), "tone": 0})
+	if not building_ids.is_empty():
+		rows.append({"label": "Buildings", "value": str(building_ids.size()), "tone": 0})
+	if locked:
+		rows.append({"label": "Protection", "value": "Protected", "tone": 2})
+	if provenance != PROVENANCE_DRAWN:
+		rows.append({"label": "Origin", "value": String(provenance).capitalize(), "tone": 0})
 	return rows
 
 
@@ -140,7 +249,7 @@ func _average_point() -> Vector2:
 
 ## Snap (optional), drop an explicit closing duplicate, dedupe consecutive vertices
 ## and normalise winding to CCW.
-func _clean(points: PackedVector2Array, snap_increment: float) -> PackedVector2Array:
+static func _clean(points: PackedVector2Array, snap_increment: float) -> PackedVector2Array:
 	var snapped := PackedVector2Array()
 	var step := Vector2(snap_increment, snap_increment)
 	for point in points:

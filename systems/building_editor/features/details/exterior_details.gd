@@ -110,7 +110,9 @@ static func evaluate(placement: DetailPlacement, context: Dictionary) -> Diction
 
 
 ## Solve a whole stored bucket. Aggregates issues, cost lines, quantities and the
-## walk surfaces a navigation consumer would want.
+## walk surfaces a navigation consumer would want. `ok` and `usable` are true only
+## when no placement is blocked; a blocked placement stays in `details` so its
+## issues are visible, but adds no geometry and no cost.
 static func assemble_bucket(value: Variant, context: Dictionary) -> Dictionary:
 	var placements := decode_bucket(value)
 	var prepared := _with_navigation(context)
@@ -146,7 +148,7 @@ static func assemble_bucket(value: Variant, context: Dictionary) -> Dictionary:
 				if cell is int or cell is float:
 					quantities[name] = quantities.get(name, 0) + cell
 	return {
-		"ok": true,
+		"ok": not blocking,
 		"details": details,
 		"placement_count": details.size(),
 		"issues": issues,

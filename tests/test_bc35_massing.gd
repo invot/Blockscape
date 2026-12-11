@@ -169,10 +169,16 @@ func test_positive_and_negative_bulge() -> void:
 	check_almost(float(original["length"]), 11.59119, 0.001, "the original edge keeps its arc length")
 
 	var story := _empty_story()
-	var run := _run_for(FacadeRuns.collect(story, [MassingCurve.to_extra_run(positive, 8.0)]), &"curve_pos")
+	var extra := MassingCurve.to_extra_run(positive, 8.0)
+	check_almost(float(extra["base_y"]), 0.0, 0.0001, "the extra run is story-local")
+	check_almost(float(extra["story_base_y"]), 8.0, 0.0001, "the extra row records the story elevation")
+	var run := _run_for(FacadeRuns.collect(story, [extra]), &"curve_pos")
 	check_false(run.is_empty(), "FacadeRuns accepts the curve as an extra run")
 	check_almost(float(run["length"]), 11.59119, 0.01, "the facade run uses the analytic arc length")
-	check_almost(float(run["base_y"]), 8.0, 0.0001, "the run sits at the story elevation")
+	check_almost(float(run["base_y"]), 0.0, 0.0001, "the collected run keeps the local base")
+	var raised := FacadeRuns.collect(story, [extra], {"base_y": 8.0})
+	check_almost(float((raised[0] as Dictionary)["base_y"]), 8.0, 0.0001,
+		"the facade adds the story base once, not twice")
 	check_almost(absf(float(run["arc_bulge"])), 0.25, 0.0001, "the run keeps its bulge")
 
 
@@ -279,9 +285,10 @@ func test_split_levels_use_exact_point_two_metre_steps() -> void:
 	check_true(bool(solved["ok"]), "a 4 x 3 m pad solves")
 	check_almost(float(solved["platform"]["base_y"]), 0.4, 0.0001, "the pad top is 0.4 m above the story base")
 	check_almost(float(solved["quantities"]["skirt_area_m2"]), 5.6, 0.0001, "a 14 m perimeter skirt at 0.4 m")
-	check_eq(int(solved["cost_cents"]), 211_200, "slab and skirt are exact integer cents")
+	check_eq(int(solved["cost_cents"]), 247_600, "slab and skirt are exact integer cents")
 	check_eq(int((solved["cost_items"][0] as Dictionary)["cents"]), 144_000, "12 m² of slab")
-	check_eq(int((solved["cost_items"][1] as Dictionary)["cents"]), 67_200, "5.6 m² of skirt")
+	check_eq(int((solved["cost_items"][1] as Dictionary)["cents"]), 103_600,
+		"5.6 m² of skirt at the wall rate")
 
 	var low := MassingLevels.make(&"story_01", Rect2(0.0, 0.0, 4.0, 3.0), 0.2, {"platform_id": &"level_low"})
 	var high := MassingLevels.make(&"story_01", Rect2(0.0, 0.0, 4.0, 3.0), 0.4, {"platform_id": &"level_high"})
@@ -318,7 +325,7 @@ func test_split_levels_use_exact_point_two_metre_steps() -> void:
 	)
 	check_true(bool(all["blocking"]), "two pads on one story cannot overlap")
 	check_true(_has_code(all["issues"], MassingLevels.ISSUE_OVERLAP), "the overlap is a blocking issue")
-	check_eq(int(all["cost_cents"]), 211_200 + 244_800,
+	check_eq(int(all["cost_cents"]), 247_600 + 299_400,
 		"each pad is priced; the second is one step higher")
 
 	var grade := MassingLevels.evaluate_all([pad], {"story_01": 0.0}, 1.0, {"story_01": 0})
@@ -599,8 +606,13 @@ func test_one_story_override_keeps_the_stack_and_warns() -> void:
 	))["plan"]
 	var curved_eval := MassingPlan.evaluate(curved)
 	var curve_run: Dictionary = (curved_eval["extra_runs"] as Array)[0]
-	check_almost(float(curve_run["base_y"]), 17.0, 0.0001,
-		"a curve exports at its story base: 8 + 3 + 3 + 3 m")
+	check_almost(float(curve_run["base_y"]), 0.0, 0.0001, "an exported run is story-local")
+	check_almost(float(curve_run["story_base_y"]), 17.0, 0.0001,
+		"the curve carries its story base: 8 + 3 + 3 + 3 m")
+	var curve_story := {"story_id": &"story_05", "height": 3.0, "blocks": [], "components": [], "features": {}}
+	var placed := FacadeRuns.collect(curve_story, [curve_run], {"base_y": float(curve_run["story_base_y"])})
+	check_almost(float((placed[0] as Dictionary)["base_y"]), 17.0, 0.0001,
+		"the upper-story facade applies the base elevation once")
 	check_eq(StringName(str(curve_run["source_id"])), &"curve_05", "the exported run keeps the curve id")
 
 
@@ -914,3 +926,336 @@ func test_preview_story_wall_normals_face_outward() -> void:
 				outward += 1
 	check_true(vertical >= 8, "the storey has vertical wall faces")
 	check_eq(outward, vertical, "every storey wall normal points away from the storey centre")
+
+
+# --- review fixes: edit envelopes, detach, identity, facade base ---------------
+
+
+func test_remove_platform_drops_the_pad_and_its_access() -> void:
+	var plan: Dictionary = MassingPlan.from_stories(_rows(1))["plan"]
+	plan = MassingPlan.add_platform(plan, &"story_01", Rect2(0.0, 0.0, 4.0, 3.0), 0.4, {
+		"platform_id": &"level_go",
+	})["plan"]
+	plan = MassingPlan.add_access(plan, &"level_go", MassingAccess.KIND_STAIR,
+		MassingGeom.SIDE_SOUTH, 0.5, {"access_id": &"access_go"})["plan"]
+	var before := MassingPlan.fingerprint(plan)
+	var removed := MassingPlan.remove_platform(plan, &"level_go")
+	check_true(bool(removed["ok"]), "the pad removes")
+	check_true(removed.has("before"), "the envelope carries its before plan")
+	check_eq(int(MassingPlan.fingerprint(removed["before"])), before, "the before plan is the input")
+	check_eq((removed["changes"] as Array).size(), 2, "one pad change and one access change")
+	check_eq((removed["plan"]["platforms"] as Array).size(), 0, "the returned plan has no pad")
+	check_eq((removed["plan"]["access"] as Array).size(), 0, "the returned plan has no access anchor")
+	var evaluated := MassingPlan.evaluate(removed["plan"], {"ground_y": 0.0})
+	check_eq((evaluated["platforms"] as Array).size(), 0, "evaluate sees no pad")
+	check_eq((evaluated["access"] as Array).size(), 0, "evaluate resolves no anchor")
+	check_eq(MassingPlan.fingerprint(MassingPlan.apply_changes(plan, removed["changes"])),
+		MassingPlan.fingerprint(removed["plan"]), "the change set projects the returned plan")
+	check_eq(MassingPlan.fingerprint(MassingPlan.revert_changes(removed["plan"], removed["changes"])),
+		before, "undo restores the pad and its anchor")
+	var again := MassingPlan.remove_platform(removed["plan"], &"level_go")
+	check_false(bool(again["ok"]), "a pad that is gone cannot be removed twice")
+
+
+func test_detaching_the_stack_anchor_rebases_the_survivors() -> void:
+	var plan: Dictionary = MassingPlan.from_stories(_rows(5))["plan"]
+	plan = MassingPlan.link_range(plan, &"story_02", 4)["plan"]
+	var before := MassingPlan.fingerprint(plan)
+	var before_levels := MassingPlan.base_elevations(plan)
+	var detached := MassingPlan.detach_story(plan, &"story_02")
+	check_true(bool(detached["ok"]), "the stack anchor detaches")
+	check_eq((detached["changes"] as Array).size(), 3, "three survivors take the new stack id")
+	var after: Dictionary = detached["plan"]
+	check_eq(MassingPlan.linked_scope(after, &"story_02").size(), 1, "the anchor stands alone")
+	check_eq(MassingPlan.linked_scope(after, &"story_03").size(), 3, "the survivors keep one group")
+	check_eq(StringName(str(_level(after, &"story_03")["stack_id"])), &"story_03",
+		"the group is named after its new lowest story")
+	check_eq(StringName(str(_level(after, &"story_05")["stack_id"])), &"story_03",
+		"every survivor follows the new stack name")
+	var after_levels := MassingPlan.base_elevations(after)
+	for index in before_levels.size():
+		check_almost(float((after_levels[index] as Dictionary)["base_y"]),
+			float((before_levels[index] as Dictionary)["base_y"]), 0.0001,
+			"%s keeps its elevation" % str((before_levels[index] as Dictionary)["story_id"]))
+	check_eq(MassingPlan.fingerprint(MassingPlan.revert_changes(after, detached["changes"])), before,
+		"undo restores the anchor's group exactly")
+	var dirty: Dictionary = detached["dirty"]
+	check_eq(int(dirty["count"]), 1, "the anchor detach dirties one span")
+	check_eq(int((dirty["spans"][0] as Dictionary)["from_index"]), 1, "the span starts at the anchor")
+	check_eq(int((dirty["spans"][0] as Dictionary)["to_index"]), 4, "the span reaches the top survivor")
+	check_true((dirty["codes"] as Array).has(&"stack"), "the anchor's linked badge is dirtied")
+
+	var custom := MassingPlan.detach_story(plan, &"story_02", &"stack_x")
+	check_true(bool(custom["ok"]), "a free stack id detaches the anchor")
+	check_eq((custom["changes"] as Array).size(), 4, "the anchor and three survivors change")
+	check_eq(StringName(str(_level(custom["plan"], &"story_02")["stack_id"])), &"stack_x",
+		"the anchor takes the requested stack")
+	check_eq(StringName(str(_level(custom["plan"], &"story_03")["stack_id"])), &"story_03",
+		"the survivors never keep the old anchor name")
+
+	var collision := MassingPlan.detach_story(plan, &"story_02", &"story_03")
+	check_false(bool(collision["ok"]), "a survivor's stack id cannot name the detached anchor's stack")
+	check_true(_has_code(collision["issues"], MassingStack.ISSUE_STACK_IN_USE), "the collision is named")
+	check_eq(MassingPlan.fingerprint(collision["plan"]), before, "the refused detach changes nothing")
+	var story_collision := MassingPlan.detach_story(plan, &"story_02", &"story_04")
+	check_false(bool(story_collision["ok"]), "a survivor's story id cannot name the detached stack")
+	var outside_collision := MassingPlan.detach_story(plan, &"story_02", &"story_01")
+	check_false(bool(outside_collision["ok"]),
+		"a story outside the group cannot name the detached stack")
+
+	var middle := MassingPlan.detach_story(plan, &"story_03")
+	check_true(bool(middle["ok"]), "a middle member detaches")
+	check_eq((middle["changes"] as Array).size(), 1, "a middle member detaches with one change")
+	check_eq(StringName(str(_level(middle["plan"], &"story_02")["stack_id"])), &"story_02",
+		"the anchor keeps the group")
+	check_eq(MassingPlan.linked_scope(middle["plan"], &"story_02").size(), 3,
+		"the remaining siblings stay linked")
+
+
+func test_insert_shares_one_story_identity_with_the_draft() -> void:
+	var id_table := Ids.snapshot()
+	var draft := ExteriorDraft.new()
+	var history := ExteriorDraftHistory.new(draft)
+	history.apply_intent(&"add_story")
+	history.apply_intent(&"add_story")
+	var ids := draft.get_story_ids()
+	var plan: Dictionary = MassingPlan.from_stories([
+		{"story_id": ids[0], "height": 3.0},
+		{"story_id": ids[1], "height": 3.0, "stack_id": ids[1]},
+		{"story_id": ids[2], "height": 3.0, "stack_id": ids[1]},
+	])["plan"]
+	var before_plan := MassingPlan.fingerprint(plan)
+	var before_draft := draft.capture().fingerprint()
+	var undo_before := history.get_undo_count()
+
+	var inserted := MassingPlan.insert_story(plan, ids[1], &"", 3.4, true)
+	check_true(bool(inserted["ok"]), "the plan inserts a floor")
+	var new_id := StringName(str((inserted["changes"][0] as Dictionary)["story_id"]))
+	check_eq(MassingPlan.next_draft_story_id(), new_id, "the plan takes the draft's next story id")
+	check_eq((inserted["intents"] as Array).size(), 2, "the insert emits add_story and a height")
+	check_eq(StringName(str((inserted["intents"][0] as Dictionary)["payload"]["story_id"])), new_id,
+		"the add_story intent carries the plan id")
+	check_eq(StringName(str((inserted["intents"][1] as Dictionary)["payload"]["story_id"])), new_id,
+		"the height intent names the same story")
+	check_eq(StringName(str(_level(inserted["plan"], new_id)["stack_id"])), ids[1],
+		"the new floor joins the stack above")
+	var owned := MassingPlan.insert_story(plan, ids[1], &"story_owned", 3.0, true)
+	check_true(bool(owned["ok"]), "an id the draft already owns inserts")
+	check_eq((owned["intents"] as Array).size(), 1, "an owned id emits only the height intent")
+	check_eq(StringName(str((owned["intents"][0] as Dictionary)["action"])), &"set_property",
+		"the owned-id intent is set_property")
+
+	var plan_history := MassingHistory.new()
+	check_true(plan_history.push(inserted), "the plan edit records one entry")
+	check_eq(plan_history.get_undo_count(), 1, "one edit, one plan entry")
+	check_true(history.begin_gesture(MassingPlan.GESTURE), "the dispatcher opens one gesture")
+	var applied := true
+	for raw in inserted["intents"] as Array:
+		var intent: Dictionary = raw
+		if not history.apply_intent(StringName(str(intent["action"])), intent["payload"] as Dictionary):
+			applied = false
+	check_true(applied, "every insert intent applies")
+	check_true(history.end_gesture(), "the insert records one draft entry")
+	check_eq(history.get_undo_count(), undo_before + 1, "the insert is one undo entry")
+	check_eq(StringName(str(draft.get_active_story_id())), new_id, "the draft mints the plan's id")
+	check_eq(draft.get_story_ids().size(), 4, "the draft gains one story")
+	check_almost(float(draft.get_story(new_id)["height"]), 3.4, 0.0001, "the draft story takes the height")
+	check_eq(MassingPlan.stories_of(inserted["plan"]).size(), 4, "the plan gains one story")
+	check_eq(MassingPlan.fingerprint(plan_history.current()), MassingPlan.fingerprint(inserted["plan"]),
+		"the plan history holds the insert")
+	check_eq(MassingPlan.fingerprint(plan_history.undo()), before_plan, "plan undo restores the exact base")
+	check_eq(MassingPlan.fingerprint(plan_history.redo()), MassingPlan.fingerprint(inserted["plan"]),
+		"plan redo restores the insert")
+
+	check_true(history.undo(), "draft undo removes the insert")
+	check_eq(draft.get_story_ids().size(), 3, "the draft is back to three stories")
+	check_eq(draft.capture().fingerprint(), before_draft, "draft undo restores the exact snapshot")
+	Ids.restore(id_table)
+
+
+func test_massing_history_reverses_every_plan_edit_exactly() -> void:
+	var id_table := Ids.snapshot()
+	var plan: Dictionary = MassingPlan.from_stories(_rows(3))["plan"]
+	var history := MassingHistory.new()
+	var steps: Array[Dictionary] = []
+	steps.append(MassingPlan.add_curve(plan, MassingCurve.make(
+		&"story_01", Vector2(0.0, 0.0), Vector2(5.0, 0.0), 0.2, {"curve_id": &"curve_h"}
+	)))
+	steps.append(MassingPlan.add_platform(steps[0]["plan"], &"story_01", Rect2(0.0, 0.0, 4.0, 3.0), 0.4, {
+		"platform_id": &"level_h",
+	}))
+	steps.append(MassingPlan.add_access(steps[1]["plan"], &"level_h", MassingAccess.KIND_RAMP,
+		MassingGeom.SIDE_SOUTH, 0.5, {"access_id": &"access_h"}))
+	steps.append(MassingPlan.set_story_height(steps[2]["plan"], &"story_02", 4.0, false))
+	steps.append(MassingPlan.link_range(steps[3]["plan"], &"story_02", 2))
+	steps.append(MassingPlan.detach_story(steps[4]["plan"], &"story_02"))
+	for step in steps:
+		check_true(bool(step["ok"]), "the fixture edit succeeds: %s" % str(step["gesture"]))
+		check_true(history.push(step), "every edit records one plan entry")
+	check_eq(history.get_undo_count(), steps.size(), "six edits, six entries")
+	check_false(history.push({"ok": true, "before": plan, "plan": plan, "changes": []}),
+		"a no-op edit does not add an entry")
+	check_eq(history.get_changes().size(), 1, "the newest entry exposes its change rows")
+	check_eq(MassingPlan.fingerprint(history.current()), MassingPlan.fingerprint(steps[5]["plan"]),
+		"current is the newest plan")
+	for index in range(steps.size() - 1, -1, -1):
+		var undone := history.undo()
+		check_eq(MassingPlan.fingerprint(undone), MassingPlan.fingerprint(steps[index]["before"]),
+			"undo %d restores its before plan" % index)
+	check_eq(MassingPlan.fingerprint(history.current()), MassingPlan.fingerprint(plan),
+		"six undos return the base plan")
+	check_false(history.can_undo(), "there is nothing left to undo")
+	for index in steps.size():
+		var redone := history.redo()
+		check_eq(MassingPlan.fingerprint(redone), MassingPlan.fingerprint(steps[index]["plan"]),
+			"redo %d restores its after plan" % index)
+	check_false(history.can_redo(), "there is nothing left to redo")
+	history.undo()
+	check_true(history.push(steps[5]), "an edit after undo is recorded")
+	check_false(history.can_redo(), "the redo tail is dropped")
+	Ids.restore(id_table)
+
+
+func test_remove_story_intent_removes_the_draft_story() -> void:
+	var id_table := Ids.snapshot()
+	var draft := ExteriorDraft.new()
+	draft.apply_intent(&"add_story")
+	var ids := draft.get_story_ids()
+	var plan: Dictionary = MassingPlan.from_stories(draft.get_stories())["plan"]
+	var before_plan := MassingPlan.fingerprint(plan)
+	var removed := MassingPlan.remove_story(plan, ids[0])
+	check_true(bool(removed["ok"]), "a story removes with its objects")
+	check_eq((removed["intents"] as Array).size(), 1, "the remove maps to one draft intent")
+	check_eq(StringName(str((removed["intents"][0] as Dictionary)["action"])), &"remove_story",
+		"the intent is remove_story")
+	check_eq(MassingPlan.fingerprint(MassingPlan.revert_changes(removed["plan"], removed["changes"])),
+		before_plan, "the plan reverts exactly")
+	var history := ExteriorDraftHistory.new(draft)
+	var before_draft := draft.capture().fingerprint()
+	check_true(history.begin_gesture(MassingPlan.GESTURE), "the dispatcher opens one gesture")
+	for raw in removed["intents"] as Array:
+		var intent: Dictionary = raw
+		history.apply_intent(StringName(str(intent["action"])), intent["payload"] as Dictionary)
+	check_true(history.end_gesture(), "the remove records one draft entry")
+	check_eq(draft.get_story_ids().size(), 1, "the draft loses the story")
+	check_true(history.undo(), "draft undo restores the story")
+	check_eq(draft.capture().fingerprint(), before_draft, "draft undo restores the exact snapshot")
+	Ids.restore(id_table)
+
+
+# --- review fixes: validation, skirt and persistence --------------------------
+
+
+func test_upper_sunken_pad_gets_a_retaining_wall() -> void:
+	var plan: Dictionary = MassingPlan.from_stories(_rows(2))["plan"]
+	var added := MassingPlan.add_platform(plan, &"story_02", Rect2(0.0, 0.0, 4.0, 3.0), -0.4, {
+		"platform_id": &"level_sunk",
+	})
+	check_true(bool(added["ok"]), "an upper sunken pad is accepted")
+	var resolved := MassingLevels.evaluate(
+		(added["plan"]["platforms"] as Array)[0], 3.0, 0.0, {"story_index": 1}
+	)
+	check_almost(float(resolved["platform"]["top_y"]), 2.6, 0.0001, "the pad top is 0.4 m below its story base")
+	check_almost(float(resolved["quantities"]["retaining_area_m2"]), 5.6, 0.0001,
+		"a 14 m perimeter wall from the pad top to the story base")
+	var retaining := 0
+	for raw in resolved["platform"]["parts"] as Array:
+		if StringName(str((raw as Dictionary)["kind"])) == &"retaining":
+			retaining += 1
+			check_almost(float((raw as Dictionary)["bottom_y"]), 3.0, 0.0001,
+				"the retaining face meets the story base")
+	check_eq(retaining, 4, "every pad side gets a retaining wall")
+	check_eq(int(resolved["cost_cents"]), 247_600, "the slab plus a wall-rated retaining face")
+	var evaluated := MassingPlan.evaluate(added["plan"], {"ground_y": 0.0})
+	check_false(bool(evaluated["blocking"]), "the upper sunken pad is valid")
+	check_eq((evaluated["platforms"] as Array).size(), 1, "evaluate resolves the pad")
+
+
+func test_malformed_persisted_curve_is_reported_on_the_load_path() -> void:
+	var bad := {
+		"curve_id": &"curve_bad", "story_id": &"story_01",
+		"a": Vector2.ZERO, "b": Vector2.ZERO, "bulge": 0.2,
+	}
+	var raw := {
+		"version": 1, "title": "Bad",
+		"stories": [{"story_id": &"story_01", "height": 3.0}],
+		"curves": [bad], "platforms": [], "access": [],
+	}
+	var read := MassingPlan.read_plan(raw)
+	check_true(bool(read["blocking"]), "read_plan reports the malformed curve")
+	check_true(_has_code(read["issues"], MassingCurve.ISSUE_CHORD_SHORT), "the load issue names the chord")
+	var plan_only := MassingPlan.from_feature(MassingPlan.to_feature(raw))
+	check_eq((plan_only["curves"] as Array).size(), 0, "the plan-only reader drops the row")
+	var evaluated := MassingPlan.evaluate(raw, {"ground_y": 0.0})
+	check_true(bool(evaluated["blocking"]), "evaluate does not hide the dropped row")
+	check_true(_has_code(evaluated["issues"], MassingCurve.ISSUE_CHORD_SHORT),
+		"evaluate carries the load issue")
+	check_eq((evaluated["curves"] as Array).size(), 0, "the dropped row is absent from the view")
+	check_true(bool(evaluated["ok"]) == false, "a malformed persisted row is not silently ok")
+
+
+func test_non_finite_bulge_is_refused() -> void:
+	for value in [NAN, INF, -INF]:
+		var refused := MassingCurve.evaluate({
+			"curve_id": &"curve_nan_bulge", "story_id": &"story_01",
+			"a": Vector2(0.0, 0.0), "b": Vector2(5.0, 0.0), "bulge": value,
+		})
+		check_false(bool(refused["ok"]), "a non-finite bulge is refused")
+		check_true(_has_code(refused["issues"], MassingCurve.ISSUE_NOT_FINITE),
+			"the refusal names the bulge")
+		check_eq(StringName(str((refused["issues"][0] as Dictionary)["severity"])), SEVERITY_BLOCKING,
+			"a non-finite bulge is blocking")
+	var finite := MassingCurve.evaluate({
+		"curve_id": &"curve_big_bulge", "story_id": &"story_01",
+		"a": Vector2(0.0, 0.0), "b": Vector2(5.0, 0.0), "bulge": 0.5,
+	})
+	check_true(bool(finite["ok"]), "a finite over-limit bulge still loads")
+	check_almost(float(finite["curve"]["bulge"]), 0.49, 0.0001, "it clamps to the limit")
+	check_true(MassingCurve.make(&"story_01", Vector2.ZERO, Vector2(5.0, 0.0), NAN).is_empty(),
+		"the constructor refuses a non-finite bulge")
+
+
+func test_change_sets_round_trip_as_primitives() -> void:
+	var plan: Dictionary = MassingPlan.from_stories(_rows(3))["plan"]
+	plan = MassingPlan.link_range(plan, &"story_02", 2)["plan"]
+	var before := MassingPlan.fingerprint(plan)
+	var curve_step := MassingPlan.add_curve(plan, MassingCurve.make(
+		&"story_01", Vector2(0.0, 0.0), Vector2(6.0, 0.0), 0.2, {"curve_id": &"curve_p"}
+	))
+	var pad_step := MassingPlan.add_platform(curve_step["plan"], &"story_02", Rect2(1.0, 1.0, 4.0, 3.0), 0.4, {
+		"platform_id": &"level_p",
+	})
+	var changes: Array = []
+	for raw in curve_step["changes"] as Array:
+		changes.append(raw)
+	for raw in pad_step["changes"] as Array:
+		changes.append(raw)
+	var encoded := MassingPlan.changes_to_dict(changes)
+	_check_primitives(encoded, "changes")
+	check_true(JSON.parse_string(JSON.stringify(encoded)) is Array, "the change set is JSON-safe")
+	var decoded := MassingPlan.changes_from_dict(encoded)
+	check_eq(MassingPlan.fingerprint(MassingPlan.apply_changes(plan, decoded)),
+		MassingPlan.fingerprint(pad_step["plan"]), "the decoded change set applies to the same plan")
+	check_eq(MassingPlan.fingerprint(MassingPlan.revert_changes(pad_step["plan"], decoded)),
+		before, "the decoded change set reverts exactly")
+
+
+func test_remove_story_restores_two_objects_in_order() -> void:
+	var plan: Dictionary = MassingPlan.from_stories(_rows(3))["plan"]
+	plan = MassingPlan.add_curve(plan, MassingCurve.make(&"story_02", Vector2(0.0, 0.0), Vector2(4.0, 0.0), 0.1, {
+		"curve_id": &"curve_a",
+	}))["plan"]
+	plan = MassingPlan.add_curve(plan, MassingCurve.make(&"story_02", Vector2(0.0, 2.0), Vector2(4.0, 2.0), 0.1, {
+		"curve_id": &"curve_b",
+	}))["plan"]
+	plan = MassingPlan.add_curve(plan, MassingCurve.make(&"story_01", Vector2(0.0, 4.0), Vector2(4.0, 4.0), 0.1, {
+		"curve_id": &"curve_c",
+	}))["plan"]
+	var before := MassingPlan.fingerprint(plan)
+	var removed := MassingPlan.remove_story(plan, &"story_02")
+	check_true(bool(removed["ok"]), "the story removes with its two curves")
+	check_eq((removed["plan"]["curves"] as Array).size(), 1, "only the other story's curve stays")
+	var reverted := MassingPlan.revert_changes(removed["plan"], removed["changes"])
+	check_eq(MassingPlan.fingerprint(reverted), before, "both removed curves return in their original order")
+	check_eq(first_difference(MassingPlan.to_dict(reverted), MassingPlan.to_dict(plan), "plan"), "",
+		"no object field or order is left behind")

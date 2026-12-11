@@ -159,13 +159,15 @@ func test_mutated_blueprint_dictionaries_are_refused() -> void:
 	var floors_empty := valid.duplicate(true)
 	floors_empty["floors"] = []
 	cases.append({"label": "no floors", "data": floors_empty})
+	# DESIGN.md allows 1–20 storeys; 21 is the first refused floor count. The old
+	# bound was 12, so this case used to use thirteen.
 	var too_many := valid.duplicate(true)
 	var row: Dictionary = (valid["floors"] as Array)[0]
 	var rows: Array = []
-	for index in 13:
+	for index in 21:
 		rows.append((row as Dictionary).duplicate(true))
 	too_many["floors"] = rows
-	cases.append({"label": "thirteen floors", "data": too_many})
+	cases.append({"label": "twenty-one floors", "data": too_many})
 	var bad_roof := valid.duplicate(true)
 	bad_roof["roof_type"] = "DOME"
 	cases.append({"label": "unknown roof", "data": bad_roof})

@@ -1,4 +1,8 @@
-# 01 — Architecture & Cross-Lane Contracts (v2, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v3, FROZEN)
+
+> v3 is a documentation-only bump for the Building Creator pack: two ServiceLocator keys
+> (`&"building_creator_hud"`, `&"lot_policy"`) and §13's creator seam. Additive only — no frozen
+> name, parameter or return type was renamed or removed since v2.
 
 > v2 is a documentation-only bump: every change since v1 is an addition (the `CommandStack` group
 > API, the `&"economy"` key and its report shape, the utility and metrics additions, the optional
@@ -439,6 +443,8 @@ Never build an id inline; `HistoryCanvas`-style collisions break save/load.
 | `&"sentiment"` | `SentimentService` | Wave 4 |
 | `&"scenarios"` | `ScenarioService` | Wave 5 |
 | `&"economy"` | `EconomyService` | Wave 5 |
+| `&"lot_policy"` | `BuildingLotPolicy.LotPolicyService` (Zoning root, CR-052) | Creator W3 |
+| `&"building_creator_hud"` | `BuildingCreatorHudHost` (CR-051) | Creator W1 |
 
 Registration happens in `Main._ready()` (or the service's own `_ready` with `ServiceLocator.register`)
 and **unregistration in `_exit_tree()`**. Tests register fakes under the same keys.
@@ -504,3 +510,123 @@ scripts/check.sh
 scripts/test.sh architecture          # enforces the layer rules in §1
 scripts/test.sh contract              # autoloads exist, signals present, facade stubs answer
 ```
+
+## 13. Building Creator seam (Wave 1–3, additive)
+
+The Building Creator is one authored session behind one HUD. This section freezes the two keys and
+the value shapes Waves 1–3 already code against. Every field below is additive: a consumer reads a
+missing key as empty or false, and no `ui/` file imports a `systems/` script.
+
+### 13.1 Keys
+
+| Key | Service | Registered by |
+|---|---|---|
+| `&"building_creator_hud"` | `BuildingCreatorHudHost` (CanvasLayer 40) | the host, in `_ready()` (CR-051) |
+| `&"lot_policy"` | `BuildingLotPolicy.LotPolicyService` | `ParcelRoot._register_lot_policy()` (CR-052) |
+
+Both unregister with the owner argument in `_exit_tree()`, so a departing owner cannot erase a newer
+registration under the same key.
+
+### 13.2 HUD host — `ui/building_creator/building_creator_hud_host.gd`
+
+```gdscript
+const SERVICE_KEY := &"building_creator_hud"
+const HUD_LAYER := 40
+static func find_registered() -> BuildingCreatorHudHost
+static func ensure(anchor: Node = null) -> BuildingCreatorHudHost
+func bind_session(session: Object) -> bool
+func unbind_session() -> void
+func get_session() -> Object
+func is_bound() -> bool
+func refresh() -> void
+func submit(action: StringName, payload: Dictionary = {}) -> bool
+func get_hud() -> BuildingCreatorHud
+func layout_for_size(viewport_size: Vector2) -> void
+signal session_bound(session: Object)
+signal session_unbound()
+```
+
+`HUDRoot` mounts the host outside the district CanvasLayer and exposes
+`get_building_creator_host()`, `open_building_creator(session: Object) -> bool` and
+`owns_history_shortcuts() -> bool`. While a session is bound the district undo/redo handler stands
+down and Esc reaches the district modal check first.
+
+### 13.3 Session surface — `BuildingStudio.StudioSession`
+
+```gdscript
+func get_editor_snapshot() -> Dictionary
+func request_editor_action(action: StringName, payload: Dictionary = {}) -> bool
+signal editor_state_changed()
+```
+
+Snapshot keys published today: `session_mode`, `tab_id`, `tool_id`, `story_id`, `stories`,
+`selection`, `catalog`, `issues`, `estimated_cents`, `apply_quote`, `can_apply`, `can_undo`,
+`can_redo`, `dirty`, `lot`, `snap_step`, `isolated`, `can_save`, `legacy_locked`, `legacy_reason`.
+No key is required; `settings` is **not** published yet (CR-053).
+
+- `selection` is `StudioSelection.describe()`: `{kind, id, story_id, label, rows: [{label, value,
+  tone}]}`, tone 0 neutral / 1 good / 2 warn / 3 bad, and `{}` when nothing is selected.
+- `stories` rows carry `id`, `story_id`, `label`, `height`, `height_m`, `elevation`, `blocks`,
+  `components`, `linked`, `isolated`. The HUD presents the snapshot order; the session owns
+  top-first ordering.
+- `catalog` is `{tab_id: [row]}`; a row is `{id, label, icon, hint}` plus an optional `available`.
+  Tab ids are `structure`, `roofs`, `openings`, `finishes`, `details`, `site`, `templates`.
+
+Intents accepted today: `select_tab`, `select_tool`, `select_story`, `set_property`, `undo`,
+`redo`, `save_template`, `save_and_place`, `apply_lot`, `acknowledge_advisories`, `request_close`,
+`delete_selection`, `frame_view`, `top_view`, `oblique_view`. An unknown action, a malformed
+payload or a refused story pick returns `false`; the HUD then re-reads the snapshot.
+
+`set_property` carries `{property: StringName, value: Variant}`. The session handles `roof`,
+`facade`, `wall_thickness` / `thickness` and `lot` / `lot_id` as authoring settings, recorded through
+`ExteriorDraftHistory.bind_settings()` as one undoable entry per change (a slider drag merges).
+Every other property is draft state and goes to `ExteriorDraftHistory.apply_intent()`.
+
+### 13.4 Issue records
+
+`code`, `severity` and `reason` are the same in every producer. `severity` is `&"advisory"` or
+`&"blocking"` — never a number and never a display string. The target key has two spellings today:
+`BuildingLotPolicy` emits `target` (StringName, `&""` when none) plus `target_kind`, and the
+Building feature modules (`MassingPlan`, `FacadeModule`, `ExteriorDetails`, `SiteValidation`) emit
+`target_id`. Same value, different key: a consumer reads `target_id` then `target`.
+
+`ok` means "no blocking issue"; `can_apply` means "no blocking issue and every advisory
+acknowledged"; `strict_eligible` / the growth `eligible` flag means "no issue at all".
+
+### 13.5 Lot policy — `systems/zoning/BuildingLotPolicy.gd`
+
+```gdscript
+static func default_rules() -> Dictionary
+static func evaluate(shell_polygons: Array[PackedVector2Array], site_polygon: PackedVector2Array,
+		parcel: ZoneParcel, request: Dictionary = {}) -> Dictionary
+static func evaluate_for_growth(shell_polygons: Array[PackedVector2Array],
+		site_polygon: PackedVector2Array, parcel: ZoneParcel, request: Dictionary = {}) -> Dictionary
+static func zone_allows_use(zone_value: int, use_tag: StringName) -> bool
+static func make_issue(code: StringName, severity: StringName, reason: String = "",
+		target: StringName = &"", target_kind: StringName = &"") -> Dictionary
+```
+
+Result keys: `ok`, `can_apply`, `strict_eligible`, `issues`, `blocking`, `advisory`,
+`unacknowledged`, `codes`, `target`; growth adds `eligible`. The policy is pure — world-space
+polygons in, no price, no parcel write. Request keys: `rules`, `use_tag`, `height_m`, `roads`
+(CR-010 edge rows), `neighbors`, `driveway`, `acknowledged`, `ignore_ids`,
+`expected_parcel_revision` / `parcel_revision`.
+
+### 13.6 Assembly — `systems/building_editor/ExteriorAssembly.gd`
+
+```gdscript
+static func assemble(draft: Dictionary, selection: Dictionary = {}) -> Dictionary
+```
+
+Result keys: `blueprint`, `authoring`, `stories`, `issues`, `blocking`, `can_save`,
+`estimated_cents`, `lot_id`, `selection`. One call serves Studio, placement and runtime. BC4.2
+extends the implementation without changing this signature.
+
+### 13.7 Not frozen here
+
+- **CR-053** — no `settings` array on the snapshot; the Studio card cannot retire.
+- **CR-054** — no draft-side writer or history for authored feature buckets;
+  `ExteriorDraft.gd` and `ExteriorDraftHistory.gd` have no Wave 4 owner.
+- **CR-055** — `MeshSurfaceSet` stores the opposite winding to Godot's front face (CR-009); BC4.2
+  owns the fix and the three local builders retire afterwards.
+- Template, variant and colorway storage (BC4.3) is not frozen until it ships.

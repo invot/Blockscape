@@ -20,6 +20,8 @@ signal intent(action: StringName, payload: Dictionary)
 const EDGE := 16.0
 const TOP_BAR_HEIGHT := 64.0
 const SIDE_WIDTH := 320.0
+## Main's compact cap: the drawer never grows past 300 px, and a tab with more
+## rows scrolls inside it instead of covering the camera canvas.
 const CATALOG_HEIGHT := 300.0
 const MIN_CATALOG_WIDTH := 420.0
 const MAX_CATALOG_WIDTH := 760.0
@@ -34,6 +36,9 @@ const VIEW_ACTIONS: Array[Dictionary] = [
 ]
 ## Selections the Delete button can remove.
 const DELETABLE_KINDS: Array[StringName] = [&"block", &"component"]
+## Catalog collapse glyphs. Both tabler names exist in assets/icons/tabler.
+const COLLAPSE_ICON := &"ti-arrows-join"
+const EXPAND_ICON := &"ti-arrows-split"
 
 ## Darkened status inks: the pure tokens drop below 4.5:1 as 11 px text.
 const GOOD_TEXT := Color("1c6b43")
@@ -62,6 +67,11 @@ var _status_tone := 0
 
 var _top_bar: GlassPanel = null
 var _side_panel: GlassPanel = null
+## The context column scrolls inside the panel; the primary actions stay pinned
+## below it. A 20-story draft with dozens of issues must not push its buttons off screen.
+var _side_scroll: ScrollContainer = null
+var _side_content: VBoxContainer = null
+var _side_footer: VBoxContainer = null
 var _catalog_panel: GlassPanel = null
 var _panels: Array[Control] = []
 
@@ -119,6 +129,22 @@ var _empty_title: Label = null
 var _empty_body: Label = null
 var _tool_tiles: Dictionary = {}
 var _tool_signature := "<unset>"
+## Item-family filter per tab (BC4.5). An empty id is "All".
+var _family_caption: Label = null
+var _family_row: HFlowContainer = null
+var _family_buttons: Dictionary = {}
+var _family_filters: Dictionary = {}
+var _family_signature := "<unset>"
+## The active tool's hint, invalid state, swatches, paint scopes and controls.
+var _tool_panel: CreatorPanelControls = null
+var _catalog_collapse: IconButton = null
+var _catalog_collapsed := false
+## Per-selection action buttons (BC4.5), under the context rows.
+var _context_actions: HFlowContainer = null
+var _story_link_note: Label = null
+## Chosen swatch per tab, and the paint scope. HUD preferences, not draft state.
+var _chosen_swatches: Dictionary = {}
+var _paint_scope: StringName = &"face"
 
 
 func _enter_tree() -> void:
@@ -244,9 +270,30 @@ func set_input_enabled(value: bool) -> void:
 
 # --- layout -----------------------------------------------------------------
 
-## Explicit layout for a viewport size, public so the laptop and desktop sizes are
-## testable without a window. Panels dock to the edges and leave the middle of the
-## screen for the camera canvas.
+## The design-space size a physical viewport shows. The project stretches a
+## 1600 x 900 canvas onto the window; laying out in raw window pixels made the
+## HUD cover 80 % of a 1280 x 720 window and 120 % of a 1920 x 1080 one.
+static func logical_size(visible: Vector2, canvas_scale: Vector2) -> Vector2:
+	if visible.x <= 0.0 or visible.y <= 0.0:
+		return visible
+	if canvas_scale.x <= 0.0001 or canvas_scale.y <= 0.0001:
+		return visible
+	return visible / canvas_scale
+
+
+func _logical_viewport() -> Vector2:
+	var viewport := get_viewport()
+	if viewport == null:
+		return get_viewport_rect().size
+	# The visible rect is already in canvas units under `canvas_items` stretch, so
+	# the physical window size is the value the transform maps from.
+	var physical := Vector2(get_window().size) if get_window() != null else get_viewport_rect().size
+	return logical_size(physical, viewport.get_final_transform().get_scale())
+
+
+## Explicit layout for a design-space size, public so the laptop and desktop
+## sizes are testable without a window. Panels dock to the edges and leave the
+## middle of the screen for the camera canvas.
 func layout_for_size(viewport: Vector2) -> void:
 	_ensure_built()
 	if viewport.x <= 0.0 or viewport.y <= 0.0:
@@ -279,17 +326,25 @@ func layout_for_size(viewport: Vector2) -> void:
 	_status_label.visible = viewport.x >= 1140.0 and not _status_text.is_empty()
 
 
-## The catalog's height for its content at `width`, capped at CATALOG_HEIGHT. One
-## row of tools no longer reserves a 300 px panel over the camera canvas; a tab
-## with more rows grows up to the cap and scrolls past it.
+## The catalog's height for its content at `width`, capped at CATALOG_HEIGHT. A
+## tab with more rows grows up to the cap and scrolls past it.
 func catalog_fit_height(width: float) -> float:
 	_ensure_built()
 	var inner := maxf(width - 32.0, 1.0)
 	var height := 24.0 # margin, top and bottom
 	height += _catalog_title.get_combined_minimum_size().y + 8.0
+	if _catalog_collapsed:
+		height += _flow_height(_tab_row, inner) + 8.0
+		height += 1.0 + 8.0 # rule
+		height = maxf(height, _catalog_panel.get_combined_minimum_size().y)
+		return clampf(height, 120.0, CATALOG_HEIGHT)
 	height += _text_height(_tab_hint, inner) + 8.0
 	height += _flow_height(_tab_row, inner) + 8.0
+	if _family_row.visible:
+		height += _flow_height(_family_row, inner) + 8.0
 	height += 1.0 + 8.0 # rule
+	if _tool_panel.visible:
+		height += _tool_panel.get_preferred_height(inner) + 8.0
 	if _empty_center.visible:
 		height += maxf(_empty_center.get_combined_minimum_size().y, 96.0)
 	else:
@@ -434,6 +489,131 @@ func get_tool_state_text() -> String:
 	return _tool_label.text if _tool_label != null else ""
 
 
+func get_panel_controls() -> CreatorPanelControls:
+	_ensure_built()
+	return _tool_panel
+
+
+func get_family_button(family: StringName) -> Button:
+	return _family_buttons.get(family) as Button
+
+
+func get_family_caption_label() -> Label:
+	return _family_caption
+
+
+func get_family_ids() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for family in _family_buttons.keys():
+		out.append(StringName(family))
+	return out
+
+
+func get_context_action_button(id: StringName) -> Button:
+	if _context_actions == null:
+		return null
+	return _context_actions.get_node_or_null("Action_%s" % str(id)) as Button
+
+
+func get_context_action_texts() -> Array[String]:
+	var out: Array[String] = []
+	if _context_actions == null:
+		return out
+	for child in _context_actions.get_children():
+		var button := child as Button
+		if button != null:
+			out.append(button.text)
+	return out
+
+
+func get_context_rows_text() -> Array[String]:
+	var out: Array[String] = []
+	if _context_rows == null:
+		return out
+	for child in _context_rows.get_children():
+		var row := child as HBoxContainer
+		if row == null:
+			continue
+		var parts: Array[String] = []
+		for cell in row.get_children():
+			var label := cell as Label
+			if label != null:
+				parts.append(label.text)
+		out.append("=".join(parts))
+	return out
+
+
+func get_context_note_texts() -> Array[String]:
+	var out: Array[String] = []
+	if _context_rows == null:
+		return out
+	for child in _context_rows.get_children():
+		var label := child as Label
+		if label != null:
+			out.append(label.text)
+	return out
+
+
+func get_story_link_note() -> Label:
+	return _story_link_note
+
+
+func get_catalog_collapse_button() -> IconButton:
+	_ensure_built()
+	return _catalog_collapse
+
+
+## A visible camera control (frame, top, oblique), so the shortcuts are optional.
+func get_view_button(id: StringName) -> IconButton:
+	return _view_buttons.get(id) as IconButton
+
+
+func get_catalog_height() -> float:
+	_ensure_built()
+	return _catalog_panel.size.y
+
+
+## The design-space size of the last layout. The windowed probe prints it to
+## prove the host divides the canvas scale instead of using physical pixels.
+func get_last_viewport() -> Vector2:
+	return _last_viewport
+
+
+func get_side_panel() -> Control:
+	_ensure_built()
+	return _side_panel
+
+
+func get_side_scroll() -> ScrollContainer:
+	_ensure_built()
+	return _side_scroll
+
+
+func get_side_footer() -> Control:
+	_ensure_built()
+	return _side_footer
+
+
+func get_side_panel_height() -> float:
+	_ensure_built()
+	return _side_panel.size.y if _side_panel != null else 0.0
+
+
+func get_side_min_height() -> float:
+	_ensure_built()
+	return _side_panel.get_combined_minimum_size().y if _side_panel != null else 0.0
+
+
+func get_side_content_height() -> float:
+	_ensure_built()
+	return _side_content.get_combined_minimum_size().y if _side_content != null else 0.0
+
+
+func get_side_scroll_height() -> float:
+	_ensure_built()
+	return _side_scroll.size.y if _side_scroll != null else 0.0
+
+
 func get_context_title_text() -> String:
 	_ensure_built()
 	return _context_title.text if _context_title != null else ""
@@ -484,7 +664,6 @@ func _ensure_built() -> void:
 	_sync_tabs()
 	_sync_catalog_header()
 	_sync_tool_state()
-	_sync_paint()
 	_sync_tools()
 	_sync_stories()
 	_sync_cost()
@@ -574,10 +753,27 @@ func _build_side_panel() -> void:
 	_side_panel = _make_panel("CreatorSidePanel")
 	var margin := _margin(14, 14)
 	_side_panel.add_child(margin)
+	var root := VBoxContainer.new()
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_theme_constant_override("separation", 8)
+	margin.add_child(root)
+
+	_side_scroll = ScrollContainer.new()
+	_side_scroll.name = "CreatorSideScroll"
+	_side_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	_side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_side_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_side_scroll.follow_focus = true
+	_side_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_side_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_side_scroll.custom_minimum_size.y = 80.0
+	root.add_child(_side_scroll)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 8)
-	margin.add_child(column)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_side_scroll.add_child(column)
+	_side_content = column
 
 	column.add_child(_section("CONTEXT"))
 	_context_kind = _label("SELECTION", &"TrackedLabel", Tokens.FS_MICRO, TEXT_SMALL)
@@ -594,6 +790,12 @@ func _build_side_panel() -> void:
 	_delete_button.tooltip_text = "Delete the selected block or wall (Del)"
 	_delete_button.visible = false
 	column.add_child(_delete_button)
+	_context_actions = HFlowContainer.new()
+	_context_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_context_actions.add_theme_constant_override("h_separation", 6)
+	_context_actions.add_theme_constant_override("v_separation", 4)
+	_context_actions.visible = false
+	column.add_child(_context_actions)
 	_issues_box = VBoxContainer.new()
 	_issues_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_issues_box.add_theme_constant_override("separation", 3)
@@ -639,6 +841,9 @@ func _build_side_panel() -> void:
 	_story_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_story_list.add_theme_constant_override("separation", 4)
 	_story_scroll.add_child(_story_list)
+	_story_link_note = _wrapped_label("", &"NumericLabel", Tokens.FS_TINY, TEXT_SMALL, 280.0)
+	_story_link_note.visible = false
+	column.add_child(_story_link_note)
 
 	column.add_child(_hrule())
 
@@ -653,19 +858,26 @@ func _build_side_panel() -> void:
 	_quote_meta = _label("", &"NumericLabel", Tokens.FS_MICRO, TEXT_SMALL)
 	_quote_box.add_child(_quote_meta)
 
+	_side_footer = VBoxContainer.new()
+	_side_footer.name = "CreatorSideFooter"
+	_side_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side_footer.add_theme_constant_override("separation", 6)
+	root.add_child(_side_footer)
 	_ack_button = _wide_button("Acknowledge advisories", &"PillButton", _on_ack_pressed)
 	_ack_button.tooltip_text = "Accept the advisory warnings for the current quote"
 	_ack_button.visible = false
-	column.add_child(_ack_button)
+	_side_footer.add_child(_ack_button)
 	_save_button = _wide_button("Save to Library", &"PillButton", _on_save_pressed)
 	_save_button.tooltip_text = "Save this design to the library and stay in the session"
-	column.add_child(_save_button)
+	_side_footer.add_child(_save_button)
 	_primary_button = _wide_button("Save & Place", &"PrimaryButton", _on_primary_pressed)
-	column.add_child(_primary_button)
+	_side_footer.add_child(_primary_button)
 
 
 func _build_catalog_panel() -> void:
 	_catalog_panel = _make_panel("CreatorCatalogPanel")
+	# Main's 16 / 12 padding, so the compact cap and the chrome match the Studio
+	# HUD the player already knows.
 	var margin := _margin(16, 12)
 	_catalog_panel.add_child(margin)
 	var column := VBoxContainer.new()
@@ -684,6 +896,10 @@ func _build_catalog_panel() -> void:
 	head.add_child(head_spacer)
 	_catalog_title = _label("Structure", &"DisplayLabel", Tokens.FS_LABEL, Tokens.TEXT_900)
 	head.add_child(_catalog_title)
+	_catalog_collapse = _icon_button(
+		head, EXPAND_ICON, "Collapse the catalog", _on_catalog_collapse_pressed
+	)
+	_catalog_collapse.custom_minimum_size = Vector2(26.0, 26.0)
 
 	_tab_hint = _wrapped_label("", &"NumericLabel", Tokens.FS_TINY, TEXT_SMALL, 720.0)
 	column.add_child(_tab_hint)
@@ -696,7 +912,23 @@ func _build_catalog_panel() -> void:
 	column.add_child(_tab_row)
 	_build_tabs()
 
+	# The family label sits inside the chip row: a caption line above it cost 17 px
+	# of a 300 px catalog and pushed the tile grid off a 720 px laptop. The label
+	# is created fresh on each rebuild, because a queued-free node cannot be reused.
+	_family_row = HFlowContainer.new()
+	_family_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_family_row.add_theme_constant_override("h_separation", 6)
+	_family_row.add_theme_constant_override("v_separation", 4)
+	_family_row.visible = false
+	column.add_child(_family_row)
+
 	column.add_child(_hrule())
+
+	_tool_panel = CreatorPanelControls.new()
+	_tool_panel.name = "CreatorToolPanel"
+	_tool_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tool_panel.property_changed.connect(_on_property_changed)
+	column.add_child(_tool_panel)
 
 	_tool_scroll = ScrollContainer.new()
 	_tool_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -767,10 +999,13 @@ func _refresh() -> void:
 	_sync_mode()
 	_sync_tabs()
 	_sync_catalog_header()
+	_sync_family_filter()
 	_sync_tool_state()
 	_sync_paint()
 	_sync_tools()
+	_sync_tool_panel()
 	_sync_stories()
+	_sync_story_link_note()
 	_sync_context()
 	_sync_cost()
 	_sync_actions()
@@ -812,15 +1047,14 @@ func _sync_tool_state() -> void:
 	if tool_id == &"":
 		_tool_label.text = "No tool"
 		return
-	var catalog: Variant = _snapshot.get("catalog", {})
+	var catalog := _hud_catalog()
+	var found := _entry_for_armed_tool(catalog, tool_id)
 	var label := ""
-	for entry in CreatorCatalog.entries_for(catalog, _active_tab):
-		if StringName(str(entry.get("id", &""))) == tool_id:
-			label = str(entry.get("label", ""))
-			break
+	if not found.is_empty():
+		label = str((found.get("row", {}) as Dictionary).get("label", ""))
 	if label.is_empty():
-		# The active tab owns no such tool. Only an early, catalog-less session may
-		# keep the humanised id; otherwise the tab is honest about having no tool.
+		# An early, catalog-less session may keep the humanised id; a full catalog
+		# is honest about a tool that no tab owns.
 		label = CreatorCatalog.humanize(tool_id) if not CreatorCatalog.has_any_entries(catalog) else ""
 	_tool_label.text = label if not label.is_empty() else "No tool"
 
@@ -833,7 +1067,8 @@ func _sync_paint() -> void:
 	var palette := CreatorPalette.normalize(_snapshot.get("paint_palette", null))
 	var shown := _active_tab == &"finishes" and not palette.is_empty()
 	_paint_picker.visible = shown
-	_paint_rule.visible = shown
+	if _paint_rule != null:
+		_paint_rule.visible = shown
 	if shown:
 		_paint_picker.apply(palette, CreatorPalette.selection(palette, _snapshot.get("paint_color", null)))
 
@@ -847,15 +1082,73 @@ func _paint_preview() -> Variant:
 	return pick.get("color", null)
 
 
+## The snapshot catalog plus BC4.1's `feature_catalog`. Rows already in `catalog`
+## win by id; the feature rows fill every missing tab and the Structure delta, so
+## a BC2.1 session and the wired BC4.1 session both render. The snapshot is not
+## mutated, and `feature_catalog` is only a fallback: when BC4.1 moves all rows
+## into `catalog`, this merge returns the same view.
+func _hud_catalog() -> Dictionary:
+	var out: Dictionary = {}
+	var base: Variant = _snapshot.get("catalog", {})
+	var extra: Variant = _snapshot.get("feature_catalog", {})
+	for tab_id in CreatorCatalog.TAB_IDS:
+		var rows := CreatorCatalog.entries_for(base, tab_id)
+		var seen: Dictionary = {}
+		for row in rows:
+			seen[StringName(str(row.get("id", &"")))] = true
+		for row in CreatorCatalog.entries_for(extra, tab_id):
+			var tool_id := StringName(str(row.get("id", &"")))
+			if tool_id == &"" or seen.has(tool_id):
+				continue
+			seen[tool_id] = true
+			rows.append(row)
+		out[tab_id] = rows
+	return out
+
+
+## True when the session publishes which side owns the tool. BC4.1 does; a
+## legacy catalog-only session does not, and keeps BC1.4's honest per-tab readout
+## (a tool that tab does not own reads as "No tool").
+func _declares_tool_owner() -> bool:
+	return _snapshot.has("tool_owner") or _snapshot.has("feature_catalog")
+
+
+## The armed tool's descriptor and owning tab. With published ownership the
+## lookup crosses tabs, so a tab switch keeps the name and the strip; without
+## it, only the active tab can claim a tool.
+func _entry_for_armed_tool(catalog: Dictionary, tool_id: StringName) -> Dictionary:
+	if _declares_tool_owner():
+		return CreatorCatalog.entry_with_tab(catalog, tool_id)
+	var row := CreatorCatalog.entry_for(catalog, _active_tab, tool_id)
+	return {"tab": _active_tab, "row": row} if not row.is_empty() else {}
+
+
+## The tab that owns the armed tool. A tab switch keeps the tool, so the strip
+## and the title must read that tab's descriptor, not the visible tab's.
+func _armed_tab() -> StringName:
+	var tool_id := StringName(str(_snapshot.get("tool_id", &"")))
+	var found := _entry_for_armed_tool(_hud_catalog(), tool_id)
+	return StringName(str(found.get("tab", _active_tab))) if not found.is_empty() else _active_tab
+
+
 func _sync_tools() -> void:
 	if _tool_grid == null:
 		return
-	var entries := CreatorCatalog.entries_for(_snapshot.get("catalog", {}), _active_tab)
+	var all_entries := CreatorCatalog.entries_for(_hud_catalog(), _active_tab)
+	var entries := CreatorCatalog.filter_family(all_entries, _active_family())
+	# A paint pick recolours the finish previews; the catalog rows stay natural, so
+	# the tool strip's finish chips keep the material's own colours.
 	var paint: Variant = _paint_preview()
-	if paint is Color:
-		for entry in entries:
-			entry["swatch"] = CreatorPalette.painted_swatch(entry.get("swatch", {}), paint as Color)
-	var signature := _tool_signature_for(entries)
+	var tile_entries: Array[Dictionary] = []
+	for entry in entries:
+		var shown := entry
+		if paint is Color:
+			var material := CreatorPalette.painted_swatch(entry.get("swatch", {}), paint as Color)
+			if not material.is_empty():
+				shown = entry.duplicate(true)
+				shown["swatch"] = material
+		tile_entries.append(shown)
+	var signature := _tool_signature_for(tile_entries)
 	if signature == _tool_signature:
 		_sync_tool_selection()
 		return
@@ -866,7 +1159,7 @@ func _sync_tools() -> void:
 		_tool_grid.remove_child(child)
 		child.queue_free()
 	_tool_tiles.clear()
-	for entry in entries:
+	for entry in tile_entries:
 		var tile := CreatorToolTile.new()
 		tile.name = "Tool_%s" % str(entry.get("id", &""))
 		_tool_grid.add_child(tile)
@@ -875,12 +1168,15 @@ func _sync_tools() -> void:
 		var tool_id := StringName(str(entry.get("id", &"")))
 		_tool_tiles[tool_id] = tile
 
-	var empty := entries.is_empty()
-	_tool_scroll.visible = not empty
-	_empty_center.visible = empty
+	var empty := tile_entries.is_empty()
+	_tool_scroll.visible = not empty and not _catalog_collapsed
+	_empty_center.visible = empty and not _catalog_collapsed
 	if empty:
 		_empty_title.text = CreatorCatalog.empty_title(_active_tab)
 		_empty_body.text = CreatorCatalog.empty_body(_active_tab)
+		if _active_family() != &"" and not all_entries.is_empty():
+			_empty_title.text = "No %s items on this tab" % CreatorCatalog.humanize(_active_family()).to_lower()
+			_empty_body.text = "Clear the family filter to see every item."
 	_sync_tool_selection(keep_focus)
 	# The tile count decides the catalog height.
 	if _last_viewport != Vector2.ZERO:
@@ -977,6 +1273,10 @@ func _sync_context() -> void:
 	for child in _issues_box.get_children():
 		_issues_box.remove_child(child)
 		child.queue_free()
+	for child in _context_actions.get_children():
+		_context_actions.remove_child(child)
+		child.queue_free()
+	_context_actions.visible = false
 
 	var selection := _selection()
 	var kind := StringName(str(selection.get("kind", &"")))
@@ -1005,9 +1305,83 @@ func _sync_context() -> void:
 		var tone := int(row.get("tone", 0))
 		_add_context_row(
 			str(row.get("label", "")),
-			str(row.get("value", "")),
+			CreatorCatalog.format_quantity(
+				row.get("value", row.get("text", "")), str(row.get("unit", ""))
+			),
 			tone
 		)
+
+	# A broken anchor names its reason in words, then offers its own actions.
+	if bool(selection.get("anchor_blocked", false)):
+		var anchor_reason := str(selection.get("anchor_reason", "")).strip_edges()
+		if anchor_reason.is_empty():
+			anchor_reason = "the wall that held it moved or split"
+		_context_rows.add_child(
+			_wrapped_label(
+				"Blocked anchor: %s" % anchor_reason,
+				&"NumericLabel",
+				Tokens.FS_TINY,
+				BAD_TEXT,
+				280.0
+			)
+		)
+
+	for raw in _as_array(selection.get("actions", [])):
+		if not (raw is Dictionary):
+			continue
+		var action: Dictionary = raw
+		var action_id := StringName(str(action.get("id", &"")))
+		if action_id == &"":
+			continue
+		var button := _context_action_button(
+			action_id,
+			str(action.get("label", CreatorCatalog.humanize(action_id))),
+			str(action.get("hint", "")),
+			int(action.get("tone", 0)),
+			bool(action.get("enabled", true))
+		)
+		button.pressed.connect(_on_selection_action.bind(action_id))
+		_context_actions.add_child(button)
+
+	# BC4.1's feature context rows: the stack summary, split levels, detached
+	# openings and roof alternatives. A row may carry an action and payload;
+	# the button sends `feature_action` with that op, so a recovery or a roof
+	# alternative is reachable without a shortcut list.
+	for raw in _as_array(_snapshot.get("feature_context", [])):
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		var label := str(row.get("label", "")).strip_edges()
+		var value := str(row.get("value", "")).strip_edges()
+		if label.is_empty() and value.is_empty():
+			continue
+		var tone := int(row.get("tone", 0))
+		if value.length() > 56:
+			_context_rows.add_child(
+				_wrapped_label(
+					"%s — %s" % [label, value] if not label.is_empty() else value,
+					&"NumericLabel",
+					Tokens.FS_TINY,
+					_tone_color(tone),
+					280.0
+				)
+			)
+		else:
+			_add_context_row(label, value, tone)
+		var op := StringName(str(row.get("action", &"")))
+		if op == &"":
+			continue
+		var raw_payload: Variant = row.get("payload", {})
+		var payload: Dictionary = raw_payload if raw_payload is Dictionary else {}
+		var feature_hint := value
+		if not label.is_empty() and not value.is_empty():
+			feature_hint = "%s — %s" % [label, value]
+		var feature_button := _context_action_button(
+			op, _feature_action_text(op, payload), feature_hint, tone, true
+		)
+		feature_button.pressed.connect(_on_feature_action.bind(op, payload))
+		_context_actions.add_child(feature_button)
+	_context_actions.visible = _context_actions.get_child_count() > 0
 
 	var issues := _issues()
 	_has_advisory = false
@@ -1033,6 +1407,340 @@ func _sync_context() -> void:
 				280.0
 			)
 		)
+
+
+# --- BC4.5: families, tool strip, selection actions, collapse -----------------
+
+func _active_family() -> StringName:
+	return StringName(str(_family_filters.get(_active_tab, &"")))
+
+
+## Rebuild the family chips when the tab or its rows change. Selecting a chip
+## filters the tile grid only; it never sends intent, so a tab switch cannot
+## change the draft.
+func _sync_family_filter() -> void:
+	if _family_row == null:
+		return
+	var entries := CreatorCatalog.entries_for(_hud_catalog(), _active_tab)
+	var families := CreatorCatalog.families(entries)
+	var parts: Array[String] = [String(_active_tab)]
+	for family in families:
+		parts.append(String(family))
+	var signature := "|".join(parts)
+	if signature == _family_signature:
+		_sync_family_selection()
+		return
+	_family_signature = signature
+	if not families.has(_active_family()):
+		_family_filters[_active_tab] = &""
+	for child in _family_row.get_children():
+		_family_row.remove_child(child)
+		child.queue_free()
+	_family_buttons.clear()
+	var show := not families.is_empty() and not _catalog_collapsed
+	_family_row.visible = show
+	if not show:
+		_family_caption = null
+		return
+	_family_caption = _label("FAMILY", &"TrackedLabel", Tokens.FS_MICRO, TEXT_SMALL)
+	_family_row.add_child(_family_caption)
+	_add_family_button(&"", "All items")
+	for family in families:
+		_add_family_button(family, CreatorCatalog.humanize(family))
+	_sync_family_selection()
+
+
+func _add_family_button(family: StringName, label_text: String) -> void:
+	var button := Button.new()
+	button.name = "Family_%s" % ("all" if family == &"" else str(family))
+	button.text = label_text
+	button.toggle_mode = true
+	button.theme_type_variation = &"PillButton"
+	button.custom_minimum_size.y = 24.0
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+	button.tooltip_text = (
+		"Show every item" if family == &"" else "Show the %s items" % label_text.to_lower()
+	)
+	button.pressed.connect(_on_family_pressed.bind(family))
+	_family_row.add_child(button)
+	_family_buttons[family] = button
+
+
+func _sync_family_selection() -> void:
+	var active := _active_family()
+	for family in _family_buttons:
+		var button := _family_buttons[family] as Button
+		if button != null:
+			button.set_pressed_no_signal(StringName(family) == active)
+
+
+## The strip under the tabs. The active row may belong to another tab, because a
+## tab switch keeps the tool; its hint and controls travel with it.
+## True when a catalog row carries a material swatch. `normalize()` stores the
+## parsed material, so the strip asks the catalog rather than the raw hex.
+func _row_has_swatch(row: Dictionary) -> bool:
+	return CreatorCatalog.has_swatch(row)
+
+
+## Rows for the tool strip. Its finish chips read a hex string; the catalog stores
+## the parsed material, so hand the strip the raw hex it expects.
+func _panel_entries(entries: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row in entries:
+		var copy := row.duplicate(true)
+		copy["swatch"] = str(row.get("swatch_hex", ""))
+		out.append(copy)
+	return out
+
+
+func _sync_tool_panel() -> void:
+	if _tool_panel == null:
+		return
+	var catalog := _hud_catalog()
+	var tool_id := StringName(str(_snapshot.get("tool_id", &"")))
+	var found := _entry_for_armed_tool(catalog, tool_id)
+	var owner_tab := _armed_tab()
+	var entries := CreatorCatalog.entries_for(catalog, owner_tab)
+	var tool: Dictionary = found.get("row", {}) if not found.is_empty() else {}
+	if not tool.is_empty():
+		# BC4.1's feature_controls is the same descriptor with the session's live
+		# value, so the strip shows what the next gesture will use, not a default.
+		var live := _live_controls(tool_id)
+		if not live.is_empty():
+			tool = tool.duplicate(true)
+			tool["controls"] = live
+			# The session owns the finish and the paint scope: arming another
+			# finish tile changes both. Reading the published values keeps the
+			# ring, caption and chip in step with the next gesture.
+			var live_finish := _control_value(live, &"finish")
+			if not live_finish.is_empty():
+				_chosen_swatches[owner_tab] = StringName(live_finish)
+			var live_scope := _control_value(live, &"paint_scope")
+			if not live_scope.is_empty():
+				_paint_scope = StringName(live_scope)
+		var override := str(_snapshot.get("tool_hint", "")).strip_edges()
+		if not override.is_empty():
+			tool["hint"] = override
+	if owner_tab == &"finishes" and not _chosen_swatches.has(owner_tab):
+		# The armed finish is the chosen one; only fall back to the first swatch
+		# when the session has no finish armed yet.
+		var chosen := &""
+		for row in entries:
+			if StringName(str(row.get("id", &""))) == tool_id and _row_has_swatch(row):
+				chosen = tool_id
+				break
+		if chosen == &"":
+			for row in entries:
+				if _row_has_swatch(row):
+					chosen = StringName(str(row.get("id", &"")))
+					break
+		_chosen_swatches[owner_tab] = chosen
+	_tool_panel.visible = not _catalog_collapsed
+	_tool_panel.apply(tool, _panel_entries(entries), owner_tab, _tool_state(), get_chosen_finish(owner_tab), _paint_scope)
+	# The strip's height changed with the tab (a swatch row appears on Finishes).
+	# _sync_tools laid the catalog out before this ran, so re-fit once here or the
+	# tile grid is squeezed by the new rows.
+	if _last_viewport != Vector2.ZERO:
+		layout_for_size(_last_viewport)
+
+
+## BC4.1's control definitions for the active feature tool, with the session's
+## current value. Empty for a structure tool or a session that does not publish
+## them; the catalog row's own defaults are then used.
+func _live_controls(tool_id: StringName) -> Array:
+	if tool_id == &"" or tool_id != StringName(str(_snapshot.get("tool_id", &""))):
+		return []
+	var raw: Variant = _snapshot.get("feature_controls", [])
+	if not (raw is Array):
+		return []
+	var out: Array = []
+	for row in raw as Array:
+		if row is Dictionary:
+			out.append(row)
+	return out
+
+
+## A control's current value, or its default when a producer publishes only one.
+## Empty when the control is absent or has no value yet.
+func _control_value(controls: Array, control_id: StringName) -> String:
+	for raw in controls:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		if StringName(str(row.get("id", &""))) != control_id:
+			continue
+		var value: Variant = row.get("value", row.get("default", ""))
+		return str(value) if value != null else ""
+	return ""
+
+
+## The snapshot's invalid-state line. A bare `invalid_reason` / `blocked_reason`
+## is read as blocked, so an early session needs no shape change to warn.
+func _tool_state() -> Dictionary:
+	var raw: Variant = _snapshot.get("tool_state", null)
+	if raw is Dictionary and not (raw as Dictionary).is_empty():
+		return (raw as Dictionary).duplicate(true)
+	var reason := str(_snapshot.get("invalid_reason", _snapshot.get("blocked_reason", ""))).strip_edges()
+	if not reason.is_empty():
+		return {"status": &"blocked", "reason": reason}
+	# No published state: never claim "Ready" while the draft carries blockers.
+	# The tool may still draw, so this is a warning, not a refusal.
+	var tool_id := StringName(str(_snapshot.get("tool_id", &"")))
+	if tool_id != &"":
+		var blocking := 0
+		for issue in _issues():
+			if StringName(str((issue as Dictionary).get("severity", &""))) == &"blocking":
+				blocking += 1
+		if blocking > 0:
+			return {
+				"status": &"warning",
+				"reason": "%d blocking %s in this draft; check the context panel" % [
+					blocking, "issue" if blocking == 1 else "issues"
+				],
+			}
+	return {}
+
+
+func _sync_story_link_note() -> void:
+	if _story_link_note == null:
+		return
+	var stories := _parse_stories(_snapshot.get("stories", []))
+	var active_id := _selected_story_id
+	if active_id == &"":
+		active_id = StringName(str(_snapshot.get("story_id", &"")))
+	var linked := 0
+	var active_linked := false
+	for story in stories:
+		if not bool(story.get("linked", false)):
+			continue
+		linked += 1
+		if StringName(str(story.get("id", &""))) == active_id:
+			active_linked = true
+	if linked == 0:
+		_story_link_note.text = ""
+		_story_link_note.visible = false
+		return
+	_story_link_note.visible = true
+	if active_linked:
+		_story_link_note.text = "Linked story — one edit moves the linked stories together."
+	elif linked == 1:
+		_story_link_note.text = "1 linked story moves with its stack when edited."
+	else:
+		_story_link_note.text = "%d linked stories move together when one is edited." % linked
+
+
+## Collapse the catalog to its tabs. The session, the active tab and the chosen
+## swatch are untouched; only the tile grid and the tool strip hide.
+func set_catalog_collapsed(value: bool) -> void:
+	_catalog_collapsed = value
+	_apply_catalog_collapsed()
+	if _last_viewport != Vector2.ZERO:
+		layout_for_size(_last_viewport)
+
+
+func is_catalog_collapsed() -> bool:
+	return _catalog_collapsed
+
+
+func _apply_catalog_collapsed() -> void:
+	if _tool_scroll == null:
+		return
+	var empty := _tool_tiles.is_empty()
+	_tool_scroll.visible = not _catalog_collapsed and not empty
+	_empty_center.visible = not _catalog_collapsed and empty
+	if _tool_panel != null:
+		_tool_panel.visible = not _catalog_collapsed
+	if _catalog_collapse != null:
+		_catalog_collapse.setup(
+			COLLAPSE_ICON if _catalog_collapsed else EXPAND_ICON,
+			"Expand the catalog" if _catalog_collapsed else "Collapse the catalog",
+			16.0
+		)
+	_family_signature = "<unset>"
+	if _family_row != null:
+		_sync_family_filter()
+
+
+func _on_family_pressed(family: StringName) -> void:
+	_family_filters[_active_tab] = family
+	_sync_family_selection()
+	_sync_tools()
+	_sync_tool_panel()
+	if _last_viewport != Vector2.ZERO:
+		layout_for_size(_last_viewport)
+
+
+func _on_catalog_collapse_pressed() -> void:
+	set_catalog_collapsed(not _catalog_collapsed)
+
+
+func _on_property_changed(property: StringName, value: Variant) -> void:
+	if property == &"finish":
+		_chosen_swatches[_armed_tab()] = StringName(str(value))
+	elif property == &"paint_scope":
+		_paint_scope = StringName(str(value))
+	intent.emit(&"set_property", {"property": property, "value": value})
+
+
+## A per-selection button. The action id is what the owner dispatches; the target
+## identifies the exact object so a stale action cannot hit a newer selection.
+func _on_selection_action(action_id: StringName) -> void:
+	var selection := _selection()
+	intent.emit(&"selection_action", {
+		"action_id": action_id,
+		"target_kind": StringName(str(selection.get("kind", &""))),
+		"target_id": StringName(str(selection.get("id", &""))),
+		"story_id": StringName(str(selection.get("story_id", &""))),
+	})
+
+
+## A feature context action: one named dispatcher op plus its payload. The HUD
+## never knows what the op means; BC4.1 validates it and records one undo entry.
+func _on_feature_action(op: StringName, payload: Dictionary) -> void:
+	var out := payload.duplicate(true)
+	out["op"] = op
+	intent.emit(&"feature_action", out)
+
+
+## A feature action button names its target when the payload carries one, so two
+## detached openings read as two different buttons, not two "Remove opening"s.
+func _feature_action_text(op: StringName, payload: Dictionary) -> String:
+	var text := CreatorCatalog.humanize(op)
+	for key in [&"opening_id", &"profile", &"story_id", &"object_id", &"template_id"]:
+		var target := str(payload.get(key, "")).strip_edges()
+		if target.is_empty():
+			continue
+		return "%s: %s" % [text, CreatorCatalog.humanize(StringName(target))]
+	return text
+
+
+func _context_action_button(
+	action_id: StringName, text: String, hint: String, tone: int, enabled: bool
+) -> Button:
+	var button := Button.new()
+	button.name = "Action_%s" % str(action_id)
+	button.text = text
+	button.tooltip_text = hint if not hint.is_empty() else text
+	button.theme_type_variation = &"PillButton"
+	button.custom_minimum_size.y = 28.0
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+	if tone == 3:
+		button.add_theme_color_override("font_color", BAD_TEXT)
+	button.disabled = not enabled
+	return button
+
+
+func get_chosen_finish(tab_id: StringName = &"") -> StringName:
+	var key := tab_id if tab_id != &"" else _active_tab
+	return StringName(str(_chosen_swatches.get(key, &"")))
+
+
+func get_paint_scope() -> StringName:
+	return _paint_scope
 
 
 func _sync_cost() -> void:
@@ -1282,7 +1990,7 @@ func _on_close_pressed() -> void:
 func _on_viewport_resized() -> void:
 	if not is_inside_tree():
 		return
-	layout_for_size(get_viewport_rect().size)
+	layout_for_size(_logical_viewport())
 
 
 func _restore_focus_modes() -> void:
@@ -1340,15 +2048,31 @@ func _selection() -> Dictionary:
 	return {}
 
 
+## Both issue channels, deduped. BC4.1 publishes feature blockers under
+## `feature_issues`; the BC2.1 `issues` list keeps the draft's own rows.
 func _issues() -> Array:
-	var raw: Variant = _snapshot.get("issues", [])
-	if raw is Array:
-		var out: Array = []
-		for item in raw as Array:
-			if item is Dictionary:
-				out.append(item)
-		return out
-	return []
+	var out: Array = []
+	var seen: Dictionary = {}
+	for source in [_snapshot.get("issues", []), _snapshot.get("feature_issues", [])]:
+		if not (source is Array):
+			continue
+		for item in source as Array:
+			if not (item is Dictionary):
+				continue
+			var row: Dictionary = item
+			# The reason alone merges two different targets that share a message.
+			# Include the published code/target when a producer names them.
+			var key := "%s|%s|%s|%s" % [
+				str(row.get("severity", &"advisory")),
+				str(row.get("reason", "")),
+				str(row.get("code", &"")),
+				str(row.get("target", row.get("story_id", ""))),
+			]
+			if seen.has(key):
+				continue
+			seen[key] = true
+			out.append(row)
+	return out
 
 
 func _as_array(value: Variant) -> Array:
@@ -1400,7 +2124,7 @@ func _story_text(story: Dictionary) -> String:
 
 
 func _tool_signature_for(entries: Array[Dictionary]) -> String:
-	var parts: Array[String] = [String(_active_tab)]
+	var parts: Array[String] = ["%s|%s" % [String(_active_tab), String(_active_family())]]
 	for entry in entries:
 		parts.append(
 			"%s|%s|%s|%d|%s|%s" % [

@@ -431,8 +431,11 @@ static func insert(
 
 
 ## Detach one story from its stack. Its height, index and base elevation do not
-## change, and no sibling row is touched: the only change is its stack id. A
-## story already alone is a clean refusal with an advisory.
+## change. When the story is the stack's anchor (its id names the group), the
+## survivors are re-based on their new lowest member, so the old stack id never
+## names a story outside its group. The detached story keeps its own id, or takes
+## the caller's free one. A story already alone is a clean refusal with an
+## advisory.
 static func detach(
 	stories: Array[Dictionary],
 	story_id: StringName,
@@ -445,7 +448,8 @@ static func detach(
 			"That story is not in the plan.", story_id)
 		return _refused(stories, issues)
 	var previous := StringName(str(stories[index].get("stack_id", story_id)))
-	if _stack_members(stories, previous).size() <= 1:
+	var group := _stack_members(stories, previous)
+	if group.size() <= 1:
 		_add_issue(issues, ISSUE_ALREADY_DETACHED, SEVERITY_ADVISORY,
 			"This story is already detached; it has no linked siblings.", story_id)
 		var unchanged := _copy_stories(stories)
@@ -454,22 +458,57 @@ static func detach(
 			"issues": issues, "scope": [story_id], "dirty": diff(unchanged, unchanged),
 		}
 	var resolved_stack := new_stack_id if not String(new_stack_id).is_empty() else story_id
-	if resolved_stack != story_id and not _stack_members(stories, resolved_stack).is_empty():
-		_add_issue(issues, ISSUE_STACK_IN_USE, SEVERITY_BLOCKING,
-			"That stack already has stories; detach needs its own stack id.", story_id)
-		return _refused(stories, issues)
-	var change := {
-		"op": OP_DETACH,
-		"story_id": story_id,
-		"stack_id": resolved_stack,
-		"previous_stack_id": previous,
-	}
-	var after := apply_changes(stories, [change])
+	var changes: Array[Dictionary] = []
+	if previous == story_id:
+		# The story names the stack. Its departure leaves the survivors without
+		# their anchor, so they take the new lowest member's id.
+		var survivors: Array[Dictionary] = []
+		for member in group:
+			if StringName(str(member["story_id"])) != story_id:
+				survivors.append(member)
+		var rebased := StringName(str(survivors[0]["story_id"]))
+		if resolved_stack != previous:
+			if resolved_stack == rebased or _stack_id_taken(stories, resolved_stack, index):
+				_add_issue(issues, ISSUE_STACK_IN_USE, SEVERITY_BLOCKING,
+					"That stack already has stories; detach needs its own stack id.", story_id)
+				return _refused(stories, issues)
+		for member in survivors:
+			if StringName(str(member.get("stack_id", ""))) == rebased:
+				continue
+			changes.append({
+				"op": OP_LINK,
+				"story_id": StringName(str(member["story_id"])),
+				"stack_id": rebased,
+				"previous_stack_id": previous,
+			})
+		if resolved_stack != previous:
+			changes.append({
+				"op": OP_DETACH,
+				"story_id": story_id,
+				"stack_id": resolved_stack,
+				"previous_stack_id": previous,
+			})
+	else:
+		if resolved_stack == previous:
+			_add_issue(issues, ISSUE_STACK_IN_USE, SEVERITY_BLOCKING,
+				"That is the story's current stack; detaching needs another id.", story_id)
+			return _refused(stories, issues)
+		if _stack_id_taken(stories, resolved_stack, index):
+			_add_issue(issues, ISSUE_STACK_IN_USE, SEVERITY_BLOCKING,
+				"That stack already has stories; detach needs its own stack id.", story_id)
+			return _refused(stories, issues)
+		changes.append({
+			"op": OP_DETACH,
+			"story_id": story_id,
+			"stack_id": resolved_stack,
+			"previous_stack_id": previous,
+		})
+	var after := apply_changes(stories, changes)
 	return {
 		"ok": true,
 		"blocking": false,
 		"stories": after,
-		"changes": [change],
+		"changes": changes,
 		"issues": issues,
 		"scope": scope(after, story_id),
 		"dirty": diff(stories, after),
@@ -560,6 +599,18 @@ static func diff(before: Array[Dictionary], after: Array[Dictionary]) -> Diction
 			for above in range(index + 1, after.size()):
 				_mark(flags, above, &"base")
 		if StringName(str(old.get("stack_id", ""))) != StringName(str(story.get("stack_id", ""))):
+			_mark(flags, index, &"stack")
+	# A story's `linked` badge is its stack size > 1. The anchor of a group that
+	# becomes solo keeps its stack id, so the row comparison above sees nothing;
+	# the badge still changed and a redraw keyed on spans must refresh it.
+	var before_sizes := _stack_size_by_story(before)
+	var after_sizes := _stack_size_by_story(after)
+	for index in after.size():
+		var row: Dictionary = after[index]
+		var key := String(row["story_id"])
+		var was_linked := int(before_sizes.get(key, 1)) > 1
+		var is_linked := int(after_sizes.get(key, 1)) > 1
+		if was_linked != is_linked:
 			_mark(flags, index, &"stack")
 	for raw_key in before_index.keys():
 		if after_index.has(raw_key):
@@ -701,7 +752,7 @@ static func revert_changes(stories: Array[Dictionary], changes: Array) -> Array[
 ## The frozen ExteriorDraft intents for a change set. The dispatcher applies them
 ## in one begin_gesture()/end_gesture() pair, so a linked stack edit is one undo
 ## entry. Stack grouping is plan data, not draft data, so link/detach are silent
-## here; the dispatcher stores the returned plan in the same gesture.
+## here; MassingHistory keeps the plan value for those edits.
 static func draft_intents(changes: Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for raw in changes:
@@ -721,14 +772,25 @@ static func draft_intents(changes: Array) -> Array[Dictionary]:
 		elif op == OP_INSERT:
 			out.append({
 				"action": &"add_story",
-				"payload": {"above": StringName(str(change.get("above_story_id", "")))},
+				"payload": {
+					"above": StringName(str(change.get("above_story_id", ""))),
+					# The plan minted this id; the dispatcher checks the draft's
+					# new active story against it.
+					"story_id": StringName(str(change.get("story_id", ""))),
+				},
 			})
 			out.append({
 				"action": &"set_property",
 				"payload": {
 					"property": "story_height",
+					"story_id": StringName(str(change.get("story_id", ""))),
 					"value": float(change.get("height", DEFAULT_STORY_HEIGHT)),
 				},
+			})
+		elif op == OP_REMOVE:
+			out.append({
+				"action": &"remove_story",
+				"payload": {"story_id": StringName(str(change.get("story_id", "")))},
 			})
 	return out
 
@@ -760,6 +822,29 @@ static func _stack_members(stories: Array[Dictionary], stack_id: StringName) -> 
 	for row in stories:
 		if StringName(str(row.get("stack_id", row["story_id"]))) == stack_id:
 			out.append(row)
+	return out
+
+
+## A stack id is taken when a group already uses it, or when a story other than
+## the one being detached owns it: a stack id must name its own lowest story.
+static func _stack_id_taken(stories: Array[Dictionary], stack_id: StringName, except_index: int) -> bool:
+	if not _stack_members(stories, stack_id).is_empty():
+		return true
+	var at := find_index(stories, stack_id)
+	return at >= 0 and at != except_index
+
+
+## How many stories share each story's stack, keyed by story id. Used for the
+## `linked` badge, which is a stack-size question, not a stack-name question.
+static func _stack_size_by_story(stories: Array[Dictionary]) -> Dictionary:
+	var counts: Dictionary = {}
+	for row in stories:
+		var stack_key := String(row.get("stack_id", row["story_id"]))
+		counts[stack_key] = int(counts.get(stack_key, 0)) + 1
+	var out: Dictionary = {}
+	for row in stories:
+		var stack_key := String(row.get("stack_id", row["story_id"]))
+		out[String(row["story_id"])] = int(counts.get(stack_key, 1))
 	return out
 
 

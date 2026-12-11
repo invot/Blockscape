@@ -1,0 +1,1063 @@
+[gd_resource type="Resource" script_class="BuildingBlueprint" format=3]
+
+[ext_resource type="Script" path="res://data/FloorData.gd" id="1_28rss"]
+[ext_resource type="Script" path="res://data/WallSegment.gd" id="2_dkapg"]
+[ext_resource type="Script" path="res://data/BuildingBlueprint.gd" id="3_j34um"]
+
+[sub_resource type="Resource" id="Resource_a000p"]
+script = ExtResource("2_dkapg")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+height = 4.2
+thickness = 0.25
+material_id = &"render"
+openings = Array[Dictionary]([{
+"height": 2.8,
+"kind": "window",
+"sill": 0.35,
+"t": 0.19999999,
+"width": 4.0
+}, {
+"height": 2.4,
+"kind": "door",
+"sill": 0.0,
+"t": 0.5,
+"width": 1.8
+}, {
+"height": 2.8,
+"kind": "window",
+"sill": 0.35,
+"t": 0.8,
+"width": 4.0
+}])
+
+[sub_resource type="Resource" id="Resource_lsrwe"]
+script = ExtResource("2_dkapg")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 7)
+height = 4.2
+thickness = 0.25
+material_id = &"render"
+openings = Array[Dictionary]([{
+"height": 1.8,
+"kind": "window",
+"sill": 0.6,
+"t": 0.3500000068119594,
+"width": 2.4
+}])
+
+[sub_resource type="Resource" id="Resource_0m6op"]
+script = ExtResource("2_dkapg")
+start_pt = Vector2(8, 7)
+end_pt = Vector2(-8, 7)
+height = 4.2
+thickness = 0.25
+material_id = &"render"
+openings = Array[Dictionary]([{
+"height": 3.2,
+"kind": "door",
+"sill": 0.0,
+"t": 0.65,
+"width": 3.0
+}])
+
+[sub_resource type="Resource" id="Resource_v7fvb"]
+script = ExtResource("2_dkapg")
+start_pt = Vector2(-8, 7)
+end_pt = Vector2(-8, -7)
+height = 4.2
+thickness = 0.25
+material_id = &"render"
+openings = Array[Dictionary]([{
+"height": 1.8,
+"kind": "window",
+"sill": 0.6,
+"t": 0.6500000272478376,
+"width": 2.4
+}])
+
+[sub_resource type="Resource" id="Resource_qfpt2"]
+script = ExtResource("1_28rss")
+ceiling_height = 4.2
+walls = Array[ExtResource("2_dkapg")]([SubResource("Resource_a000p"), SubResource("Resource_lsrwe"), SubResource("Resource_0m6op"), SubResource("Resource_v7fvb")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 7, -8, 7)
+
+[sub_resource type="Resource" id="Resource_p1y1r"]
+script = ExtResource("2_dkapg")
+start_pt = Vector2(-8, -7)
+end_pt = Vector2(8, -7)
+height = 3.4
+thickness = 0.25
+material_id = &"render"
+openings = Array[Dictionary]([{
+"height": 1.4,
+"kind": "window",
+"sill": 0.9,
+"t": 0.25,
+"width": 1.4
+}, {
+"height": 1.4,
+"kind": "window",
+"sill": 0.9,
+"t": 0.75,
+"width": 1.4
+}])
+
+[sub_resource type="Resource" id="Resource_fjxsq"]
+script = ExtResource("2_dkapg")
+start_pt = Vector2(8, -7)
+end_pt = Vector2(8, 3)
+height = 3.4
+thickness = 0.25
+material_id = &"render"
+openings = Array[Dictionary]([{
+"height": 1.3,
+"kind": "window",
+"sill": 0.9,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_0jor7"]
+script = ExtResource("2_dkapg")
+start_pt = Vector2(8, 3)
+end_pt = Vector2(-8, 3)
+height = 3.4
+thickness = 0.25
+material_id = &"render"
+
+[sub_resource type="Resource" id="Resource_6d83e"]
+script = ExtResource("2_dkapg")
+start_pt = Vector2(-8, 3)
+end_pt = Vector2(-8, -7)
+height = 3.4
+thickness = 0.25
+material_id = &"render"
+openings = Array[Dictionary]([{
+"height": 1.3,
+"kind": "window",
+"sill": 0.9,
+"t": 0.5,
+"width": 1.2
+}])
+
+[sub_resource type="Resource" id="Resource_nkn14"]
+script = ExtResource("1_28rss")
+floor_index = 1
+ceiling_height = 3.4
+walls = Array[ExtResource("2_dkapg")]([SubResource("Resource_p1y1r"), SubResource("Resource_fjxsq"), SubResource("Resource_0jor7"), SubResource("Resource_6d83e")])
+slab_polygon = PackedVector2Array(-8, -7, 8, -7, 8, 3, -8, 3)
+
+[resource]
+script = ExtResource("3_j34um")
+id = &"stock_corner_storefront"
+name = "Corner Store and Drive-Through"
+style_id = &"creator_storefront"
+floors = Array[ExtResource("1_28rss")]([SubResource("Resource_qfpt2"), SubResource("Resource_nkn14")])
+roof_type = 4
+facade_material_id = &"render"
+use_tag = &"commercial"
+authoring = {
+"feature_cents": 1248373,
+"features": {
+"site": {
+"items": [{
+"controls": {
+"height_clearance_m": 3.2,
+"material": "concrete",
+"min_turn_radius_m": 6.0,
+"portal_height_m": 3.2,
+"portal_width_m": 4.5,
+"width_m": 4.5
+},
+"item_id": "site_store_lane",
+"kind": "drive_through",
+"points": [[-13.0, -2.0], [13.0, -2.0]],
+"position": [0.0, 0.0],
+"rotation": 0.0
+}],
+"origin": [0.0, 0.0],
+"rotation": 0.0,
+"title": "Site access",
+"version": 1
+}
+},
+"net_slab_areas_m2": [224.0, 160.0],
+"options": {
+"facade": "render",
+"lot_id": "lot_60x100",
+"roof": "PARAPET",
+"thickness": 0.25,
+"use_tag": "commercial"
+},
+"stories": [{
+"blocks": [{
+"block_id": "block_shop",
+"rect": [-8.0, -7.0, 16.0, 14.0]
+}],
+"components": [],
+"features": {
+"details": [{
+"anchor": {
+"face": 1,
+"kind": "wall",
+"point": [4.0, -7.0],
+"source_id": "block_shop",
+"t": 0.5
+},
+"descriptor_id": "awning",
+"elevation_offset": 2.95,
+"params": {
+"depth": 1.6,
+"drop": 0.35,
+"elevation_offset": 2.95,
+"mount_height": 2.6,
+"posts": false,
+"valance": 0.25,
+"width": 5.0
+},
+"placement_id": "detail_3",
+"size": {
+"depth": 1.6,
+"width": 5.0
+},
+"slots": {
+"canopy": "roof",
+"frame": "trim",
+"valance": "render"
+},
+"span": {},
+"story_id": "story_shop"
+}],
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 8.0,
+"side": 0,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.4,
+"kind": "commercial_entry",
+"opening_id": "open_store_entry",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.0,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 1.8
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 3.2,
+"side": 0,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.2,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.8,
+"kind": "storefront",
+"opening_id": "open_store_glazing_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.35,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 4.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 12.8,
+"side": 0,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.8,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.8,
+"kind": "storefront",
+"opening_id": "open_store_glazing_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.35,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 4.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 4.8999999999999995,
+"side": 1,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.35,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_store_shop_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 9.1,
+"side": 3,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.65,
+"witness": {
+"end": [-8.0, -7.0],
+"length": 14.0,
+"start": [-8.0, 7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_store_shop_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.4,
+"side": 2,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.65,
+"witness": {
+"end": [-8.0, 7.0],
+"length": 16.0,
+"start": [8.0, 7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_steel",
+"glass": "glass_clear",
+"height": 3.2,
+"kind": "loading_door",
+"opening_id": "open_store_loading",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.0,
+"state": "placed",
+"trim": "trim_none",
+"width": 3.0
+}]
+},
+"height": 4.2,
+"stack_id": "",
+"story_id": "story_shop"
+}, {
+"blocks": [{
+"block_id": "block_stock",
+"rect": [-8.0, -7.0, 16.0, 10.0]
+}],
+"components": [],
+"features": {
+"openings": [{
+"anchor": {
+"face": "outward",
+"offset_m": 4.0,
+"side": 0,
+"source": "block_stock",
+"source_kind": "block",
+"t": 0.25,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_store_up_front_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 12.0,
+"side": 0,
+"source": "block_stock",
+"source_kind": "block",
+"t": 0.75,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_store_up_front_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 1,
+"source": "block_stock",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 3.0],
+"length": 10.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.3,
+"kind": "window",
+"opening_id": "open_store_up_east",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 3,
+"source": "block_stock",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [-8.0, -7.0],
+"length": 10.0,
+"start": [-8.0, 3.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.3,
+"kind": "window",
+"opening_id": "open_store_up_west",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}]
+},
+"height": 3.4,
+"stack_id": "",
+"story_id": "story_stock"
+}],
+"template": {
+"colorways": [{
+"colorway_id": "cw_store_brick",
+"name": "Brick and cream",
+"slots": {
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"trim": "stucco_fine",
+"wall_base": "masonry_block",
+"wall_field": "masonry_brick"
+}
+}, {
+"colorway_id": "cw_store_render",
+"name": "Pale render",
+"slots": {
+"frame": "frame_paint",
+"glass": "glass_tinted",
+"trim": "stucco_fine",
+"wall_base": "concrete_panel",
+"wall_field": "stucco_fine"
+}
+}, {
+"colorway_id": "cw_store_metal",
+"name": "Metal canopy",
+"slots": {
+"frame": "frame_steel",
+"glass": "glass_frosted",
+"trim": "concrete_panel",
+"wall_base": "concrete_panel",
+"wall_field": "metal_corrugated"
+}
+}],
+"name": "Corner Store and Drive-Through",
+"selected": {
+"colorway_id": "cw_store_brick",
+"variant_id": "var_store_render"
+},
+"shared_openings": {
+"story_shop": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 8.0,
+"side": 0,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.4,
+"kind": "commercial_entry",
+"opening_id": "open_store_entry",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.0,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 1.8
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 3.2,
+"side": 0,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.2,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.8,
+"kind": "storefront",
+"opening_id": "open_store_glazing_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.35,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 4.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 12.8,
+"side": 0,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.8,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.8,
+"kind": "storefront",
+"opening_id": "open_store_glazing_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.35,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 4.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 4.8999999999999995,
+"side": 1,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.35,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_store_shop_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 9.1,
+"side": 3,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.65,
+"witness": {
+"end": [-8.0, -7.0],
+"length": 14.0,
+"start": [-8.0, 7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_store_shop_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.4,
+"side": 2,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.65,
+"witness": {
+"end": [-8.0, 7.0],
+"length": 16.0,
+"start": [8.0, 7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_steel",
+"glass": "glass_clear",
+"height": 3.2,
+"kind": "loading_door",
+"opening_id": "open_store_loading",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.0,
+"state": "placed",
+"trim": "trim_none",
+"width": 3.0
+}]),
+"story_stock": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 4.0,
+"side": 0,
+"source": "block_stock",
+"source_kind": "block",
+"t": 0.25,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_store_up_front_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 12.0,
+"side": 0,
+"source": "block_stock",
+"source_kind": "block",
+"t": 0.75,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.4,
+"kind": "window",
+"opening_id": "open_store_up_front_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 1,
+"source": "block_stock",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, 3.0],
+"length": 10.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.3,
+"kind": "window",
+"opening_id": "open_store_up_east",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 5.0,
+"side": 3,
+"source": "block_stock",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [-8.0, -7.0],
+"length": 10.0,
+"start": [-8.0, 3.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.3,
+"kind": "window",
+"opening_id": "open_store_up_west",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.9,
+"state": "placed",
+"trim": "trim_flat_90",
+"width": 1.2
+}])
+},
+"style_id": "creator_storefront",
+"template_id": "tmpl_corner_storefront",
+"variants": [{
+"attachments": [],
+"custom_openings": {},
+"facade": "render",
+"layout": "shared",
+"name": "Render parapet",
+"roof": "PARAPET",
+"slots": {
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"trim": "stucco_fine",
+"wall_base": "concrete_panel",
+"wall_field": "stucco_coarse"
+},
+"style_id": "creator_storefront_render",
+"variant_id": "var_store_render"
+}, {
+"attachments": [],
+"custom_openings": {
+"story_shop": Array[Dictionary]([{
+"anchor": {
+"face": "outward",
+"offset_m": 8.0,
+"side": 0,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.5,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.4,
+"kind": "commercial_entry",
+"opening_id": "open_store_entry",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.0,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 1.8
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 3.2,
+"side": 0,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.2,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.8,
+"kind": "storefront",
+"opening_id": "open_store_glazing_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.35,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 4.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 12.8,
+"side": 0,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.8,
+"witness": {
+"end": [8.0, -7.0],
+"length": 16.0,
+"start": [-8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 2.8,
+"kind": "storefront",
+"opening_id": "open_store_glazing_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.35,
+"state": "placed",
+"trim": "trim_storefront",
+"width": 4.0
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 4.8999999999999995,
+"side": 1,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.35,
+"witness": {
+"end": [8.0, 7.0],
+"length": 14.0,
+"start": [8.0, -7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_store_shop_w",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 9.1,
+"side": 3,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.65,
+"witness": {
+"end": [-8.0, -7.0],
+"length": 14.0,
+"start": [-8.0, 7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"height": 1.8,
+"kind": "shop_window",
+"opening_id": "open_store_shop_e",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.6,
+"state": "placed",
+"trim": "trim_step_120",
+"width": 2.4
+}, {
+"anchor": {
+"face": "outward",
+"offset_m": 10.4,
+"side": 2,
+"source": "block_shop",
+"source_kind": "block",
+"t": 0.65,
+"witness": {
+"end": [-8.0, 7.0],
+"length": 16.0,
+"start": [8.0, 7.0]
+}
+},
+"depth": 0.09,
+"family": "residential",
+"frame": "frame_steel",
+"glass": "glass_clear",
+"height": 3.2,
+"kind": "loading_door",
+"opening_id": "open_store_loading",
+"outcome": "kept",
+"reason": "",
+"reason_code": "",
+"sill": 0.0,
+"state": "placed",
+"trim": "trim_none",
+"width": 3.0
+}]),
+"story_stock": []
+},
+"facade": "brick",
+"layout": "custom",
+"name": "Brick canopy, custom elevations",
+"roof": "PARAPET",
+"slots": {
+"frame": "frame_aluminium",
+"glass": "glass_clear",
+"trim": "stucco_fine",
+"wall_base": "masonry_block",
+"wall_field": "masonry_brick"
+},
+"style_id": "creator_storefront_brick",
+"variant_id": "var_store_brick_custom"
+}],
+"version": 1
+},
+"title": "Corner Store and Drive-Through",
+"version": 1
+}
+metadata/origin = "blockscape_original"
+metadata/creator_style = "creator_storefront"

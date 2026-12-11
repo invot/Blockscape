@@ -1,0 +1,1 @@
+FAIL — BC4.4 is complete and its own gates pass (check 316/0, bc44_boundaries 230/0, p61_migration 132/0, zoning 312/0, architecture 573/0, windowed Lots entry PASS); bash scripts/test.sh exits 1 only on the two test_building_math hip/mansard assertions from parallel BC4.2 (roof geometry, reproduced alone, absent at baseline). Retry scripts/test.sh after BC4.2 lands.

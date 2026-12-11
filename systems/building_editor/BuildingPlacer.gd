@@ -12,6 +12,10 @@ extends RefCounted
 const ROAD_CLEARANCE := 3.0 ## half a 6 m cross-section, metres
 const GRADING_CLEARANCE_PIXELS := 1.5 ## the halo's farthest pixel cell
 const REASON_OK := &"ok"
+## The policy's access rule is 30 m; querying wider keeps a lost frontage visible.
+const ROAD_QUERY_MARGIN := 40.0
+## Buildings just outside the footprint still belong in the neighbour snapshot.
+const NEIGHBOR_QUERY_MARGIN := 30.0
 
 var registry: BuildingRegistry = null
 var terrain: Node = null
@@ -35,18 +39,24 @@ func _init(
 ## the price and the reason. `rotation` is radians; snapping comes from GridManager.
 ## `ignore_id` skips one instance's footprint: relocating a building must not veto
 ## the site its own body still occupies.
+##
+## `lot` is the optional live-lot option set (BC5.1): parcel_id, acknowledged,
+## acknowledged_revision, rules, roads, driveway. When it is supplied the approved
+## lot policy owns the lot checks and its result is published under "policy"; when
+## it is empty this method behaves exactly as it did before Wave 5.
 func compute(
 	blueprint: BuildingBlueprint,
 	anchor_xz: Vector2,
 	rotation: float = 0.0,
 	snap: bool = true,
 	replace_existing: bool = false,
-	ignore_id: StringName = &""
+	ignore_id: StringName = &"",
+	lot: Dictionary = {}
 ) -> Dictionary:
 	if blueprint == null or blueprint.floors.is_empty():
 		return _refuse(_blank_result(anchor_xz, rotation), &"no_blueprint", "No blueprint selected.")
 
-	var local := _local_footprint(blueprint)
+	var local := local_footprint(blueprint)
 	var result := _blank_result(anchor_xz, rotation)
 	if local.size() < 3:
 		result["cost"] = _cost(blueprint, 0, 0)
@@ -54,7 +64,7 @@ func compute(
 
 	var snapped_anchor := GridManager.snap_position(anchor_xz) if snap else anchor_xz
 	var snapped_rotation := GridManager.snap_angle(rotation) if snap else rotation
-	var polygon := _world_polygon(local, snapped_anchor, snapped_rotation)
+	var polygon := world_polygon(local, snapped_anchor, snapped_rotation)
 	if polygon.size() != local.size() or not Geom2D.is_simple(polygon):
 		return _refuse(result, &"geometry", "The footprint is not a valid outline.")
 
@@ -102,9 +112,38 @@ func compute(
 					return _refuse(result, &"overlap", "Too close to an existing building.")
 	if _road_overlaps(polygon):
 		return _refuse(result, &"road", "Too close to a road.")
-	var zone_reason := _zone_refusal(snapped_anchor, blueprint)
-	if not zone_reason.is_empty():
-		return _refuse(result, &"zone", zone_reason)
+	if lot.is_empty():
+		var zone_reason := _zone_refusal(snapped_anchor, blueprint)
+		if not zone_reason.is_empty():
+			return _refuse(result, &"zone", zone_reason)
+	else:
+		var parcel_id := StringName(str(lot.get("parcel_id", "")))
+		var replace_ids: Array[StringName] = []
+		for blocker in replaced:
+			replace_ids.append(blocker.id)
+		var gate := gate_footprint(
+			blueprint,
+			polygon,
+			parcel_id,
+			_string_name_array(lot.get("acknowledged", [])),
+			_lot_options(lot, ignore_id, replace_ids)
+		)
+		result["policy"] = gate
+		result["issues"] = gate.get("issues", [])
+		result["can_apply"] = bool(gate.get("can_apply", true))
+		# Echo the lot wiring so the command's live re-check uses the same target
+		# and the same overrides the player saw on the ghost.
+		result["parcel_id"] = parcel_id
+		result["acknowledged"] = _string_name_array(lot.get("acknowledged", []))
+		result["reason_code"] = gate.get("reason_code", &"")
+		if not bool(gate.get("ok", true)):
+			var blocked := _refuse(result, &"policy", str(gate.get("reason", "The lot does not allow this placement.")))
+			blocked["policy"] = gate
+			return blocked
+		if not bool(gate.get("can_apply", true)):
+			var warned := _refuse(result, &"advisory", str(gate.get("reason", "This placement has warnings to acknowledge.")))
+			warned["policy"] = gate
+			return warned
 
 	var total := int(cost.get("total_cents", 0))
 	var affordable := EconomyManager.can_afford(total)
@@ -153,20 +192,308 @@ func _cost(blueprint: BuildingBlueprint, grading: int, demolition: int) -> Dicti
 	}
 
 
-func _local_footprint(blueprint: BuildingBlueprint) -> PackedVector2Array:
+## Geometry-only sample for a caller that prices or gates a proposal: snap,
+## footprint polygon, site sample and the transform the ghost is drawn at. No
+## validity, no overlap query, no cost. BC5.1's quote uses it; compute() keeps its
+## own result shape.
+func sample(
+	blueprint: BuildingBlueprint,
+	anchor_xz: Vector2,
+	rotation: float = 0.0,
+	snap: bool = true
+) -> Dictionary:
+	var out := {
+		"ok": false,
+		"polygon": PackedVector2Array(),
+		"transform": Transform3D(Basis(Vector3.UP, rotation), Vector3(anchor_xz.x, 0.0, anchor_xz.y)),
+		"target_y": 0.0,
+		"site": {},
+		"anchor": anchor_xz,
+		"rotation": rotation,
+	}
+	if blueprint == null or blueprint.floors.is_empty():
+		return out
+	var local := local_footprint(blueprint)
+	if local.size() < 3:
+		return out
+	var snapped_anchor := GridManager.snap_position(anchor_xz) if snap else anchor_xz
+	var snapped_rotation := GridManager.snap_angle(rotation) if snap else rotation
+	var polygon := world_polygon(local, snapped_anchor, snapped_rotation)
+	if polygon.size() != local.size() or not Geom2D.is_simple(polygon):
+		return out
+	var site := BuildingSitePrep.sample_site(terrain, polygon)
+	var target_y := float(site.get("target_y", 0.0))
+	out["ok"] = true
+	out["polygon"] = polygon
+	out["anchor"] = snapped_anchor
+	out["rotation"] = snapped_rotation
+	out["target_y"] = target_y
+	out["site"] = site
+	out["transform"] = Transform3D(
+		Basis(Vector3.UP, snapped_rotation),
+		Vector3(snapped_anchor.x, target_y, snapped_anchor.y)
+	)
+	return out
+
+
+## Blueprint-space footprint moved so its centroid is the origin. Public so a
+## quote, a ghost and a command all derive the same polygon.
+static func local_footprint(blueprint: BuildingBlueprint) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if blueprint == null:
+		return out
 	var polygon := blueprint.compute_footprint_polygon()
 	var centroid := blueprint.footprint_centroid()
-	var out := PackedVector2Array()
 	for point in polygon:
 		out.append(point - centroid)
 	return out
 
 
-func _world_polygon(local: PackedVector2Array, anchor: Vector2, rotation: float) -> PackedVector2Array:
+static func world_polygon(local: PackedVector2Array, anchor: Vector2, rotation: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for point in local:
 		var rotated := Basis(Vector3.UP, rotation) * Vector3(point.x, 0.0, point.y)
 		out.append(anchor + Vector2(rotated.x, rotated.z))
+	return out
+
+
+# --- live-lot gate (BC5.1) ----------------------------------------------------
+
+## Evaluate the approved lot policy over one world-space footprint. Pure: it reads
+## the lot, the road snapshot and the neighbour snapshot and writes nothing. The
+## result is the policy's own shape plus `parcel_id`, `parcel_revision`, `stale`,
+## `reason` and `reason_code`, so a ghost, a quote and a command read one record.
+##
+## Options: rules, roads (snapshot; an empty array means "no roads"), driveway,
+## road_service, expected_parcel_revision, ignore_id, replace_ids (shells this
+## proposal demolishes, so they are not reported as blocking neighbours).
+func gate_footprint(
+	blueprint: BuildingBlueprint,
+	polygon: PackedVector2Array,
+	parcel_id: StringName = &"",
+	acknowledged: Array[StringName] = [],
+	options: Dictionary = {}
+) -> Dictionary:
+	var result := {
+		"ok": true,
+		"can_apply": true,
+		"issues": [],
+		"blocking": [],
+		"advisory": [],
+		"unacknowledged": [],
+		"codes": [],
+		"parcel_id": parcel_id,
+		"parcel_revision": -1,
+		"stale": false,
+		"reason": "",
+		"reason_code": &"",
+	}
+	if blueprint == null:
+		return _gate_fail(result, &"no_blueprint", "No blueprint selected.")
+	if polygon.size() < 3 or not Geom2D.is_simple(polygon):
+		return _gate_fail(result, BuildingLotPolicy.CODE_INVALID_GEOMETRY, "The footprint is not a valid outline.")
+
+	var lot := _resolve_lot(parcel_id, polygon)
+	if lot == null:
+		# No lot manager at all is "not built yet". A named lot that is gone is stale.
+		if parcels != null and parcel_id != &"":
+			result["stale"] = true
+			return _gate_fail(result, BuildingLotPolicy.CODE_STALE_TARGET, "The target lot is no longer available.")
+		return result
+	result["parcel_id"] = lot.id
+	result["parcel_revision"] = _parcel_revision()
+
+	var request: Dictionary = {}
+	request[BuildingLotPolicy.KEY_USE_TAG] = blueprint.use_tag
+	request[BuildingLotPolicy.KEY_HEIGHT_M] = blueprint.total_height()
+	if options.get("rules", null) is Dictionary:
+		request[BuildingLotPolicy.KEY_RULES] = options.get("rules")
+	var expected := int(options.get("expected_parcel_revision", -1))
+	if expected >= 0:
+		request[BuildingLotPolicy.KEY_EXPECTED_REVISION] = expected
+		request[BuildingLotPolicy.KEY_PARCEL_REVISION] = result["parcel_revision"]
+		if expected != int(result["parcel_revision"]):
+			result["stale"] = true
+	var roads: Variant = _policy_roads(polygon, options)
+	if roads != null:
+		request[BuildingLotPolicy.KEY_ROADS] = roads
+	var neighbors := _policy_neighbors(polygon, lot.id, options)
+	if not neighbors.is_empty():
+		request[BuildingLotPolicy.KEY_NEIGHBORS] = neighbors
+	if options.has("driveway"):
+		request[BuildingLotPolicy.KEY_DRIVEWAY] = options.get("driveway")
+	request[BuildingLotPolicy.KEY_ACKNOWLEDGED] = acknowledged
+	var ignore := StringName(str(options.get("ignore_id", "")))
+	if ignore != &"":
+		request[BuildingLotPolicy.KEY_IGNORE_IDS] = [ignore]
+
+	var shells: Array[PackedVector2Array] = [Geom2D.to_ccw(polygon)]
+	var evaluated := _evaluate_policy(shells, request, lot)
+	result["ok"] = bool(evaluated.get("ok", true))
+	result["can_apply"] = bool(evaluated.get("can_apply", true))
+	result["issues"] = evaluated.get("issues", [])
+	result["blocking"] = evaluated.get("blocking", [])
+	result["advisory"] = evaluated.get("advisory", [])
+	result["unacknowledged"] = evaluated.get("unacknowledged", [])
+	result["codes"] = evaluated.get("codes", [])
+	if not bool(result["ok"]):
+		result["reason"] = _first_issue_reason(result["blocking"])
+		result["reason_code"] = _first_issue_code(result["blocking"])
+	elif not bool(result["can_apply"]):
+		result["reason"] = _first_issue_reason(result["unacknowledged"])
+		result["reason_code"] = _first_issue_code(result["unacknowledged"])
+	return result
+
+
+func _resolve_lot(parcel_id: StringName, polygon: PackedVector2Array) -> ZoneParcel:
+	if parcels == null:
+		return null
+	if parcel_id != &"" and parcels.has_method("get_parcel"):
+		var stored: Variant = parcels.call("get_parcel", parcel_id)
+		return stored as ZoneParcel if stored is ZoneParcel else null
+	if not parcels.has_method("parcel_at") or polygon.size() < 3:
+		return null
+	var centroid := Vector2.ZERO
+	for point in polygon:
+		centroid += point
+	centroid /= float(polygon.size())
+	var found: Variant = parcels.call("parcel_at", centroid)
+	return found as ZoneParcel if found is ZoneParcel else null
+
+
+func _parcel_revision() -> int:
+	if parcels != null and parcels.has_method("get_revision"):
+		return int(parcels.call("get_revision"))
+	return -1
+
+
+## The road snapshot the policy reads: a supplied array wins, then the live road
+## service. Null means "no snapshot", so access checks are skipped instead of
+## warning about a district that has no roads yet.
+func _policy_roads(polygon: PackedVector2Array, options: Dictionary) -> Variant:
+	if options.has("roads"):
+		var supplied: Variant = options.get("roads")
+		return supplied if supplied is Array else []
+	var service: Object = options.get("road_service", null)
+	if service == null or not is_instance_valid(service):
+		service = roads
+	if service == null or not service.has_method("query_edges_in_rect"):
+		return null
+	var edges: Variant = service.call("query_edges_in_rect", _bounds_of(polygon).grow(ROAD_QUERY_MARGIN))
+	if not (edges is Array):
+		return null
+	if (edges as Array).is_empty() and service.has_method("get_segments"):
+		var all_roads: Variant = service.call("get_segments")
+		if all_roads is Array and (all_roads as Array).is_empty():
+			return null
+	return edges
+
+
+func _policy_neighbors(polygon: PackedVector2Array, lot_id: StringName, options: Dictionary) -> Array:
+	var out: Array = []
+	var rect := _bounds_of(polygon).grow(NEIGHBOR_QUERY_MARGIN)
+	if parcels != null and parcels.has_method("parcels_in_rect"):
+		var near: Variant = parcels.call("parcels_in_rect", rect)
+		if near is Array:
+			for entry in near as Array:
+				if not (entry is Object):
+					continue
+				var other: Object = entry
+				if not other.has_method("get_polygon"):
+					continue
+				var other_id := StringName(str(other.get("id")))
+				if other_id == lot_id:
+					continue
+				var other_polygon: Variant = other.call("get_polygon")
+				if other_polygon is PackedVector2Array:
+					out.append({"id": other_id, "kind": &"parcel", "polygon": other_polygon})
+	if registry != null and registry.has_method("overlaps_polygon"):
+		var ignore := StringName(str(options.get("ignore_id", "")))
+		var replaced := _string_name_array(options.get("replace_ids", []))
+		var found: Variant = registry.call("overlaps_polygon", ZoneGeom.rect_polygon(rect))
+		if found is Array:
+			for entry in found as Array:
+				if not (entry is Object):
+					continue
+				var instance_object: Object = entry
+				if not instance_object.has_method("get_footprint_world"):
+					continue
+				var instance_id := StringName(str(instance_object.get("id")))
+				if instance_id == ignore or replaced.has(instance_id):
+					continue
+				var footprint: Variant = instance_object.call("get_footprint_world")
+				if footprint is PackedVector2Array:
+					out.append({"id": instance_id, "kind": &"building", "polygon": footprint})
+	return out
+
+
+## The approved seam is the stateless lot-policy facade (CR-052); a missing or older
+## facade falls back to the pure statics, never to a crash.
+func _evaluate_policy(
+	shells: Array[PackedVector2Array],
+	request: Dictionary,
+	lot: ZoneParcel
+) -> Dictionary:
+	var policy: Object = ServiceLocator.get_service(&"lot_policy")
+	if policy != null and policy.has_method("evaluate"):
+		var raw: Variant = policy.call("evaluate", shells, PackedVector2Array(), lot, request)
+		if raw is Dictionary:
+			return raw
+	return BuildingLotPolicy.evaluate(shells, PackedVector2Array(), lot, request)
+
+
+func _lot_options(
+	lot: Dictionary,
+	ignore_id: StringName,
+	replace_ids: Array[StringName] = []
+) -> Dictionary:
+	var options := {}
+	for key in ["rules", "roads", "driveway", "road_service", "expected_parcel_revision"]:
+		if lot.has(key):
+			options[key] = lot.get(key)
+	if ignore_id != &"":
+		options["ignore_id"] = ignore_id
+	if not replace_ids.is_empty():
+		options["replace_ids"] = replace_ids
+	return options
+
+
+static func _gate_fail(result: Dictionary, code: StringName, reason: String) -> Dictionary:
+	result["ok"] = false
+	result["can_apply"] = false
+	result["reason_code"] = code
+	result["reason"] = reason
+	return result
+
+
+static func _first_issue_reason(issues: Variant) -> String:
+	if issues is Array:
+		for raw in issues as Array:
+			if raw is Dictionary:
+				var text := str((raw as Dictionary).get("reason", ""))
+				if not text.is_empty():
+					return text
+	return ""
+
+
+static func _first_issue_code(issues: Variant) -> StringName:
+	if issues is Array:
+		for raw in issues as Array:
+			if raw is Dictionary:
+				var code := StringName(str((raw as Dictionary).get("code", "")))
+				if code != &"":
+					return code
+	return &""
+
+
+static func _string_name_array(value: Variant) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if not (value is Array):
+		return out
+	for raw in value as Array:
+		var name := StringName(str(raw))
+		if name != &"" and not out.has(name):
+			out.append(name)
 	return out
 
 

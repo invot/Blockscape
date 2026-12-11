@@ -181,6 +181,8 @@ func submit(action: StringName, payload: Dictionary = {}) -> bool:
 	return true
 
 
+## Lay the HUD out in design-space units. Pass the size the HUD should occupy
+## before the canvas stretch is applied, not the physical window size.
 func layout_for_size(viewport_size: Vector2) -> void:
 	_ensure_hud().layout_for_size(viewport_size)
 
@@ -226,13 +228,19 @@ func _process(_delta: float) -> void:
 		unbind_session()
 
 
+## The project stretches a 1600 x 900 canvas onto the window. Laying the HUD out
+## in raw window pixels drew it at 0.8x on a 1280 x 720 screen (leaving a band)
+## and 1.2x at 1920 x 1080 (putting panels off screen). Divide by the canvas
+## transform so the HUD always fills the visible area.
 func _on_viewport_resized() -> void:
 	if not is_inside_tree():
 		return
 	var viewport := get_viewport()
 	if viewport == null:
 		return
-	_ensure_hud().layout_for_size(viewport.get_visible_rect().size)
+	var physical := Vector2(get_window().size) if get_window() != null else viewport.get_visible_rect().size
+	var canvas_scale := viewport.get_final_transform().get_scale()
+	_ensure_hud().layout_for_size(BuildingCreatorHud.logical_size(physical, canvas_scale))
 
 
 func _disconnect_session() -> void:

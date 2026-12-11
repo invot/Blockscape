@@ -272,6 +272,12 @@ Rules for the integrator:
 
 ---
 
+### CR-057 — Append-only road curb planning interface
+- **Requested by:** Building Creator Wave 5 integrator for BC5.2.
+- **Status:** accepted (Building Creator Wave 5).
+- **Why:** District transactions need to stage, apply and reverse curb changes alongside lot edits.
+- **Approved scope:** Lane R may add a public preparation method on RoadService and supply a reversible result with serializable data and stale-target detection. Existing signatures and road topology stay stable. BC5.1 consumes an optional caller-supplied plan through the existing lane seam, with a test double during parallel implementation. Record the concrete adapter signature in the BC5.2 report.
+
 ## Resolved
 
 ### CR-001 — One cents formatter in `core` for P0.1
@@ -576,3 +582,127 @@ Rules for the integrator:
   contract §5c. The hourly bill stays one `EconomyManager.deduct()` per in-game hour
   (`_bill_imports()`), and `EconomyService._tariff_reason()` reads the constant off the registered
   service without importing the lane.
+
+### CR-051 — Building Creator HUD needs its own service key and a session surface
+- **Requested by:** lane H (BC1.4)
+- **Status:** resolved (lane H BC1.4, lane B BC2.1; frozen in contract §9 and §13 at v3)
+- **Resolution:** `BuildingCreatorHudHost` owns `SERVICE_KEY := &"building_creator_hud"`, registers
+  itself in `_ready()` and unregisters with the owner argument in `_exit_tree()`
+  (`ui/building_creator/building_creator_hud_host.gd:22,67,78`). The session surface is
+  `get_editor_snapshot() -> Dictionary`, `request_editor_action(action: StringName, payload:
+  Dictionary = {}) -> bool` and `signal editor_state_changed()`
+  (`systems/building_editor/BuildingStudio.gd:237,259,69`). `HUDRoot` mounts the host outside the
+  district CanvasLayer and exposes `get_building_creator_host()`, `open_building_creator(session:
+  Object) -> bool` and `owns_history_shortcuts() -> bool` (`ui/HUDRoot.gd:266,272,281`), and the
+  district undo/redo handler stands down while a session is bound. No UI file imports a systems
+  script; the two sides meet at the key. Pinned by `tests/test_bc14_hud.gd` and
+  `tests/test_bc21_studio.gd`.
+
+### CR-052 — The creator needs a lane-neutral lot-policy call
+- **Requested by:** lane Z (BC1.5), consumer lane B (BC4.4, BC5.1)
+- **Status:** resolved (integrator, Wave 3 to Wave 4 reconciliation)
+- **Resolution:** ServiceLocator key `&"lot_policy"`. `systems/zoning/ParcelRoot.gd` declares
+  `const LOT_POLICY_KEY := &"lot_policy"`, registers one stateless
+  `BuildingLotPolicy.LotPolicyService` from `_register_lot_policy()` in `_ready()`, and unregisters it
+  with the owner argument in `_exit_tree()`, so a departing root cannot erase a newer registration.
+  The facade delegates `evaluate()`, `evaluate_for_growth()`, `zone_allows_use()` and `make_issue()`;
+  the pure statics stay directly callable and every reader tolerates a missing key.
+  `tests/test_bc15_policy.gd::test_the_zoning_root_registers_and_releases_lot_policy` loads the real
+  `ParcelRoot.tscn` and pins the registration, the release and the owner guard (237 to 245
+  assertions in that file). The key is in contract §9 as of v3.
+
+### CR-053 — The HUD snapshot has no `settings` row, so the Studio card cannot retire
+- **Requested by:** lane B (BC2.1), consumer lane H (BC4.5)
+- **Status:** resolved (Building Creator Wave 4)
+- **Why:** BC2.1 routes `set_property` for the authoring settings but publishes no `settings` array,
+  so the only surface for snap, wall thickness, roof, facade, cutaway, isolate and the story
+  operations is the Studio's own docked card. BC4.5's write grant is `ui/building_creator/**`
+  only, so it cannot add the publisher; two chrome owners stay until one snapshot row exists.
+- **Proposed signature:** one additive snapshot key, no signal change.
+  `snapshot["settings"] = [{id: StringName, label: String, value: Variant, options: Array, control: StringName}]`
+  where `control` is `toggle`, `select`, `stepper` or `button`. The intent already exists:
+  `request_editor_action(&"set_property", {"property": StringName, "value": Variant})`.
+- **State when filed:** unimplemented. `StudioSession.get_editor_snapshot()`
+  (`systems/building_editor/BuildingStudio.gd:237`) publishes `session_mode`, `tool_id`, `catalog`,
+  `issues`, `estimated_cents`, `apply_quote`, `can_apply`, `stories`, `selection`, `lot`,
+  `snap_step`, `isolated`, `can_save`, `legacy_locked`, `legacy_reason` plus the history keys
+  `can_undo`/`can_redo`/`dirty`; there is no `settings`. `_apply_setting_intent()` (`:572`) already
+  accepts `roof`, `facade`, `wall_thickness`/`thickness` and `lot`/`lot_id`, and
+  `ExteriorDraftHistory.bind_settings()` records each as one undoable entry.
+- **Owner:** BC4.1 publishes the rows (`BuildingStudio.gd` is in its grant); BC4.5 renders them.
+  Neither lane may add the key to the other lane's file.
+- **Blocks:** BC4.5's live property values and the retirement of the Studio settings card. BC4.5 can
+  still render fixtures for its own controls, but a live row has no source until this lands.
+- **Blast radius:** lane B adds one key, lane H reads it; no frozen name moves.
+- **Resolution:** Studio publishes settings, live feature controls, contextual actions, and the combined catalog in the existing snapshot. The session handles their intents through the existing dispatch method. HUD bindings render the controls and keep the legacy Studio surface available as a fallback.
+
+### CR-054 — No draft-side history record for authored feature buckets
+- **Requested by:** lane B (BC3.2 §6.1, BC3.5 F3); integrator, Wave 3 to Wave 4 reconciliation
+- **Status:** resolved (Building Creator Wave 4)
+- **Why:** every Wave 3 module returns feature rows and edit envelopes, but the draft has no public
+  writer for one story's bucket. `ExteriorDraft.DRAFT_FEATURE_IDS` is `["site"]`,
+  `get_draft_features()` returns a copy, and there is no `set_story_feature()`. The only writers are
+  a whole-document `capture()`/`restore()`, which replaces the document per edit. So a curve, a pad,
+  an access row, a link, a detach or an inserted story cannot be one reversible draft edit inside a
+  single `begin_gesture`/`end_gesture`.
+- **Proposed signature:** additive, two files.
+  `func set_story_feature(story_id: StringName, bucket: StringName, rows: Array) -> bool` on
+  `ExteriorDraft` (sanitises through the same primitive filter as `to_dict()`, marks the draft dirty
+  once), plus `MassingHistory` as the plan-side record for the massing edits that emit no draft
+  intent.
+- **State when filed:** unimplemented. `systems/building_editor/ExteriorDraft.gd` has no setter;
+  `ExteriorDraftHistory.apply_intent()` carries story, property and tool intents only. The plan-side
+  record already exists: `MassingHistory` restores `before`/`plan` envelopes exactly (depth 100).
+- **Owner:** none in Wave 4. BC4.1's grant lists `BuildingStudio.gd`, `BuildingStudio.tscn`,
+  `StudioStructureTool.gd`, `StudioSelection.gd`, `StudioFeatureTools.gd` and
+  `tests/test_bc41_tools.gd`; `ExteriorDraft.gd` and `ExteriorDraftHistory.gd` have no granted
+  writer this wave. Integrator decision before launch: extend BC4.1's grant to those two files, or
+  accept the capture/restore fallback (one whole-document restore per feature edit).
+- **Blocks:** BC4.1's "one gesture, one undo entry" acceptance for feature edits and the
+  node-editing half of BC4.5's inspector. BC4.2 merges the feature rows either way.
+- **Blast radius:** lane B only; no frozen name moves.
+- **Resolution:** Studio uses the existing draft capture/restore and gesture history to commit a feature edit as one reversible action. Linked height edits and feature workflows are covered by the BC4.1 suite.
+
+### CR-055 — `MeshSurfaceSet` stores the opposite winding to Godot's front face (CR-009 context)
+- **Requested by:** lane B (BC3.1 §6, BC3.2 §6.2, BC3.4, BC3.roof-detail review); integrator,
+  Wave 3 to Wave 4 reconciliation
+- **Status:** resolved (Building Creator Wave 4)
+- **Why:** `MeshSurfaceSet.add_triangle()` and `add_quad()` align the right-hand cross WITH the
+  requested normal (flip while `cross.dot(normal) < 0`). CR-009 established that Godot's front face
+  is the NEGATED right-hand cross, so a face added with its visible normal is stored facing the other
+  way: every generated shell and roof from `RoofGenerator.append_roof`,
+  `WallMeshBuilder.append_wall` and `ExteriorAssembly`'s story mesh is inside-out. Three Wave 3
+  modules shipped local winding-correct builders rather than edit a shared file outside their
+  grants: `RoofSurfaceSet` (BC3.1), `SitePreview._Builder` (BC3.4) and `DetailSurfaceSet`
+  (BC3.roof-detail fix).
+- **Proposed change:** no signature change. Flip the test to `if cross.dot(normal) > 0.0` in both
+  functions, or add an explicit winding mode that defaults to the corrected rule. Then retire the
+  three local builders' duplicated rule and correct the stale header comment ("a reversed order is
+  corrected").
+- **State when filed:** unchanged. `systems/building_editor/MeshSurfaceSet.gd:24-25` and `:36-39` still
+  flip on `< 0`. `BC3.5.report.md` records the sign as having moved to `> 0`; the source says
+  otherwise, so that report is the stale side of the drift. Measured on this checkout with a
+  headless probe that adds one quad with `Vector3.UP` and reads the committed triangle back through
+  `Geom2D.faces_up()`: `PROBE quad_requested_up faces_up=false cross_y=1.0` — the stored front face
+  points down.
+- **Owner:** BC4.2 — `MeshSurfaceSet.gd` is in its write grant, and its acceptance (valid ArrayMeshes,
+  no unnecessary overlap, matching material slots) needs the shared helper. The flip changes the
+  visible side of every existing shell, so BC4.2 must re-run `test_building_math`,
+  `test_bc21_studio`, `test_bc31_roofs`, `test_bc33_details`, `test_bc34_site` and both Studio
+  acceptance scripts with it.
+- **Blocks:** BC4.2's merge of roof, facade and detail surfaces into one assembly; nothing in BC4.1.
+- **Blast radius:** lane B files only; the three local builders can drop their duplicated rule after
+  the fix.
+- **Resolution:** The shared accumulator uses Godot's front-face winding. Roof tests use that same convention. The independent assembly review inspected the upper roof surfaces in the windowed renderer.
+
+### CR-056 — Parcel boundary transaction handoff
+- **Requested by:** Building Creator Wave 4 integrator for BC5.1 and BC5.3.
+- **Status:** resolved (Building Creator Wave 4).
+- **Resolution:** Use the mounted lot_policy and ParcelBoundaryEdit for boundary operations. Staging is pure. A composite may refresh the fit before quoting and must handle the apply-time live fit check. The outer command owns the history entry and rollback. Warning acknowledgements identify the targets the player saw, and strict growth accepts no manual overrides. See the Wave 4 boundary repair report and tests.
+
+### CR-058 — Creator lot commit notifications and road site-plan handoff
+- **Requested by:** BC5.1, consumed by BC6.1 and BC6.4.
+- **Status:** resolved (Building Creator Wave 5).
+- **Resolution:** `ParcelManager.begin_batch()`, `end_batch(commit)`, `is_batching()`, and `get_parcel_revision(parcel_id)` are additive. Composite commands defer parcel publication until commit and restore parcel state before discarding a failed batch. Existing calls outside a batch keep their behavior.
+- **Resolution:** `CurbSitePlanAdapter.prepare(road_service, request)` provides the pure quote and the `is_stale()`, `get_quote()`, `apply()`, and `revert()` seam over existing CR-057 methods. Undo reverses the owned plan only. `get_reason()` and `get_code()` expose specific refusals. `LiveLotQuote` publishes `site_stale`, `site_code`, `site_reason`, and `lot_revision` without changing existing keys.
+- **Verification:** `test_bc51_transactions`, `test_bc51_curb_delta`, and `test_bc52_curb`. The mixed-use stock tower is admitted by the Commercial zone through the existing shared use table.

@@ -81,13 +81,17 @@ func test_studio_starts_blank_with_the_block_tool() -> void:
 	check_false(snapshot["can_undo"], "a fresh session has no undo")
 	var catalog: Dictionary = snapshot["catalog"]
 	var tools := CreatorCatalog.entries_for(catalog, &"structure")
-	check_eq(tools.size(), 5, "the structure tab exposes five tools")
+	# The snapshot's `catalog` is the integrated catalog: BC2.1's five structure
+	# tools stay first and the Wave 3 descriptors follow (BC4.1 fix). The static
+	# BC2.1 `catalog()` keeps its five-row shape; test_bc41_tools pins that.
+	check_true(tools.size() >= 5, "the structure tab exposes the five BC2.1 tools")
 	var ids: Array[StringName] = []
 	for row in tools:
 		ids.append(StringName(row["id"]))
 	for expected in [&"block", &"wall", &"half_wall", &"fence", &"select"]:
 		check_true(ids.has(expected), "the catalog lists %s" % expected)
-	check_eq(CreatorCatalog.entries_for(catalog, &"roofs").size(), 0, "later tabs are honest empty states")
+	check_true(CreatorCatalog.entries_for(catalog, &"roofs").size() > 0,
+		"the Wave 3 tabs carry their descriptors")
 
 
 func test_blank_stories_and_a_wall_make_a_closed_shell() -> void:
@@ -285,6 +289,82 @@ func test_save_and_reopen_preserve_component_ids() -> void:
 	check_eq(reopened.estimated_cents, loaded.calculate_base_cost(), "the reopened price is the resource price")
 	check_true(reopened.estimated_cents > BuildingCosts.calculate(reopened.blueprint),
 		"the reopened price includes the fence and the half wall")
+
+
+## BC4.3 handoff: loose legacy props (awning, HVAC) are pass-through data, not
+## Studio controls. A geometry edit reprojects the shell, so the session must
+## hand its independent copy of the original rows to every rebuild, undo, redo
+## and save. The reopened shell keeps both rows and their price.
+func test_loose_props_survive_a_studio_geometry_edit_and_reopen() -> void:
+	# Author a shell through the real session, then attach the legacy props and
+	# save it: this is the blueprint the Studio receives with props on it.
+	var seed := _new_session()
+	check_true(_draw_block(seed, Vector2(0, 0), Vector2(8, 6)), "the prop fixture shell is drawn")
+	check_true(seed.save_to_library(), "the prop fixture shell saves")
+	var blueprint_id := seed.blueprint.id
+	# Work on the saved shell in memory. Loading it here would put the file in
+	# Godot's resource cache, and the final load would return that stale copy.
+	var authored := seed.blueprint.duplicate_blueprint()
+	check_true(authored.has_authoring(), "the authored fixture carries authoring data")
+	authored.props.append({
+		"prop_id": "awning",
+		"xform": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 3.0, 2.8, 0.8],
+	})
+	authored.props.append({
+		"prop_id": "hvac",
+		"xform": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, -2.0, 3.2, 1.4],
+	})
+	check_eq(BlueprintLibrary.save_user(authored), OK, "the authored shell saves with both props")
+	check_eq(authored.props.size(), 2, "the authored shell carries both props")
+	if authored.props.size() != 2:
+		BlueprintLibrary.delete_user(blueprint_id)
+		return
+	var expected_x := float((authored.props[0] as Dictionary)["xform"][9])
+
+	var session := _new_session(authored)
+	var session_props: Array = session.value().get("props", [])
+	check_eq(session_props.size(), 2, "the reopened session carries both props")
+	if session_props.size() != 2:
+		BlueprintLibrary.delete_user(blueprint_id)
+		return
+
+	# The session owns an independent copy: mutating the opened shell afterwards
+	# must not change the rows the next rebuild will use.
+	var opened_xform: Array = (authored.props[0] as Dictionary)["xform"]
+	opened_xform[9] = 999.0
+	session_props = session.value().get("props", [])
+	check_almost(float((session_props[0] as Dictionary)["xform"][9]), expected_x, 0.0001,
+		"the session props are independent copies")
+
+	# A geometry edit reprojects the whole shell. The rows and their charge stay.
+	var entries := session.history.get_undo_count()
+	check_true(_draw_block(session, Vector2(20, 20), Vector2(26, 24)), "a geometry edit lands")
+	check_eq(session.history.get_undo_count(), entries + 1, "the edit is one undo entry")
+	check_eq(session.blueprint.props.size(), 2, "the reprojected shell keeps both props")
+	var without_props := session.blueprint.duplicate_blueprint()
+	without_props.props.clear()
+	var charge := session.estimated_cents - without_props.calculate_base_cost()
+	check_almost(float(charge), 181_700.0, 100.0,
+		"the edit still bills both props once (delta %d)" % charge)
+
+	check_true(session.history.undo(), "the geometry edit undoes")
+	check_eq(session.blueprint.props.size(), 2, "undo keeps both props")
+	check_true(session.history.redo(), "the geometry edit redoes")
+	check_eq(session.blueprint.props.size(), 2, "redo keeps both props")
+
+	check_true(session.save_to_library(), "the edited prop shell saves")
+	var saved := BlueprintLibrary.load_blueprint(session.blueprint.id)
+	check_true(saved != null, "the edited shell loads")
+	if saved != null:
+		check_eq(saved.props.size(), 2, "the save keeps both props")
+		check_eq(saved.calculate_base_cost(), session.estimated_cents,
+			"the saved price includes both props")
+		var reopened := _new_session(saved)
+		check_eq((reopened.value().get("props", []) as Array).size(), 2,
+			"a reopened session keeps both props")
+		check_eq(reopened.estimated_cents, saved.calculate_base_cost(),
+			"the reopened price includes both props")
+	BlueprintLibrary.delete_user(blueprint_id)
 
 
 func test_legacy_and_stock_blueprints_open_and_keep_their_price() -> void:

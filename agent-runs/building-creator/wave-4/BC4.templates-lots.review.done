@@ -1,0 +1,12 @@
+BC4.templates-lots.review — DONE
+Verdict: NOT READY
+Report: agent-runs/building-creator/wave-4/BC4.templates-lots.review.md
+Blockers:
+- BC4.3: first template write after a restart reuses loaded ids. save_copy reuses template_id; add_variant/add_colorway write duplicate var_1/cw_1 into the .tres and make the template unusable.
+Majors:
+- BC4.3: a write by the published template_id forks the file under the template handle; two files share one template_id.
+- BC4.4: a clockwise proposal commits and then cannot be undone (raw after array vs CCW-normalized stored array).
+- BC4.4: ParcelBoundaryEdit.apply() does not revalidate a building moved after staging; a stale plan can put a building on a neighbour lot.
+- BC4.4: a refused ParcelManager.apply_boundary_polygon() still replaces the lot polygon and does not bump the revision.
+Checks: check 0 (316 scripts after probe removal; 320 with the 4 probes), bc43 217/0, bc44 230/0, architecture 573/0, full 33934/2 (BC4.2 hip/mansard), probes exit 0.
+Read-only product source/tests. No commit, no tag, no push, no nested agents.

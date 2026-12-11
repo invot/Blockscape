@@ -51,12 +51,24 @@ var _bike_material: StandardMaterial3D = null
 var _textures: Dictionary = {}
 var _rebuilding := false
 var _rebuild_queued := false
+## Curb overlays reuse RoadService's accepted builder. The dirty set coalesces
+## `curb_plans_changed` and `curb_mesh_dirty` into one segment rebuild per frame.
+var _segment_instances: Dictionary = {}
+var _curb_signatures: Dictionary = {}
+var _curb_dirty: Dictionary = {}
+var _curb_rebuild_queued := false
+var _aprons: Dictionary = {}
+var _raises: Dictionary = {}
 
 
 func _ready() -> void:
 	library = RoadProfileLibrary.new()
 	road_tool.setup(network, preview, library)
 	RoadService.set_network(network)
+	if not RoadService.curb_plans_changed.is_connected(_on_curb_plans_changed):
+		RoadService.curb_plans_changed.connect(_on_curb_plans_changed)
+	if not RoadService.curb_mesh_dirty.is_connected(_on_curb_mesh_dirty):
+		RoadService.curb_mesh_dirty.connect(_on_curb_mesh_dirty)
 	if not EventBus.road_network_changed.is_connected(_on_network_changed):
 		EventBus.road_network_changed.connect(_on_network_changed)
 	if not EventBus.terrain_edited.is_connected(_on_terrain_edited):
@@ -75,6 +87,10 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if EventBus.road_network_changed.is_connected(_on_network_changed):
 		EventBus.road_network_changed.disconnect(_on_network_changed)
+	if RoadService.curb_plans_changed.is_connected(_on_curb_plans_changed):
+		RoadService.curb_plans_changed.disconnect(_on_curb_plans_changed)
+	if RoadService.curb_mesh_dirty.is_connected(_on_curb_mesh_dirty):
+		RoadService.curb_mesh_dirty.disconnect(_on_curb_mesh_dirty)
 	if EventBus.terrain_edited.is_connected(_on_terrain_edited):
 		EventBus.terrain_edited.disconnect(_on_terrain_edited)
 	if EventBus.action_requested.is_connected(_on_action_requested):
@@ -145,6 +161,9 @@ func _on_terrain_edited(rect: Rect2) -> void:
 	var grown := rect.grow(TERRAIN_EDIT_MARGIN_M)
 	if network.query_edges_in_rect(grown).is_empty():
 		return
+	# A full rebuild re-extrudes every segment, so a queued curb-only pass is
+	# redundant. Drop it before the deferred callbacks run.
+	_curb_dirty.clear()
 	_rebuild_queued = true
 	_rebuild_deferred.call_deferred()
 
@@ -176,6 +195,10 @@ static func ground_sampler() -> Callable:
 
 func _rebuild() -> void:
 	_rebuilding = true
+	_curb_dirty.clear()
+	_curb_rebuild_queued = false
+	_segment_instances.clear()
+	_curb_signatures.clear()
 	for child in meshes.get_children():
 		child.free()
 	var ground := ground_sampler()
@@ -189,8 +212,11 @@ func _rebuild() -> void:
 			aprons[node.id] = float(built["reach"])
 		if float(built["raise"]) > 0.0:
 			raises[node.id] = float(built["raise"])
+	_aprons = aprons
+	_raises = raises
 	for segment in network.get_segments():
 		_build_segment(segment, aprons, raises, ground)
+	_curb_signatures = _curb_signatures_now()
 	_rebuilding = false
 
 
@@ -208,10 +234,11 @@ func _build_segment(
 ) -> void:
 	var trim_start := trim_at(segment, segment.start_node_id, aprons)
 	var trim_end := trim_at(segment, segment.end_node_id, aprons)
-	var mesh := RoadMeshBuilder.build(
-		segment, trim_start, trim_end, ground,
-		float(raises.get(segment.start_node_id, 0.0)), float(raises.get(segment.end_node_id, 0.0))
-	)
+	var raise_start := float(raises.get(segment.start_node_id, 0.0))
+	var raise_end := float(raises.get(segment.end_node_id, 0.0))
+	# BC5.2 render seam: the accepted service builder adds every active curb cut and
+	# apron. With no plan it is byte-identical to RoadMeshBuilder.build().
+	var mesh := _segment_mesh(segment, trim_start, trim_end, ground, raise_start, raise_end)
 	if mesh.get_surface_count() == 0:
 		return
 	var instance := MeshInstance3D.new()
@@ -225,6 +252,99 @@ func _build_segment(
 	instance.set_instance_shader_parameter(&"cross_start_to_m", bands[1])
 	instance.set_instance_shader_parameter(&"cross_end_from_m", bands[2])
 	instance.set_instance_shader_parameter(&"cross_end_to_m", bands[3])
+	_segment_instances[segment.id] = instance
+
+
+## The one render seam BC5.2 needs. RoadService owns the cut plans and the accepted
+## CR-057 surface builder; this keeps materials and junction trimming in RoadRoot.
+func _segment_mesh(
+	segment: RoadSegment,
+	trim_start: float,
+	trim_end: float,
+	ground: Callable,
+	raise_start: float,
+	raise_end: float
+) -> ArrayMesh:
+	if RoadService.get_network() == network:
+		return RoadService.build_segment_mesh(
+			segment.id, trim_start, trim_end, ground, raise_start, raise_end
+		)
+	return RoadMeshBuilder.build(segment, trim_start, trim_end, ground, raise_start, raise_end)
+
+
+## One plan or one segment can emit both signals; compare signatures once and let
+## the deferred flush replace only the segment instances that really changed.
+func _on_curb_plans_changed() -> void:
+	if _rebuilding:
+		return
+	var now := _curb_signatures_now()
+	for raw_id in _segment_instances.keys():
+		var segment_id := StringName(str(raw_id))
+		if str(now.get(segment_id, "")) != str(_curb_signatures.get(segment_id, "")):
+			_curb_dirty[segment_id] = true
+	_queue_curb_rebuild()
+
+
+func _on_curb_mesh_dirty(segment_id: StringName) -> void:
+	if _rebuilding or not _segment_instances.has(segment_id):
+		return
+	_curb_dirty[segment_id] = true
+	_queue_curb_rebuild()
+
+
+func _queue_curb_rebuild() -> void:
+	if _curb_dirty.is_empty() or _curb_rebuild_queued:
+		return
+	_curb_rebuild_queued = true
+	_flush_curb_rebuild.call_deferred()
+
+
+## Rebuild only the segment instances whose cut set changed. The junction trims
+## and raises belong to the last full rebuild; a curb edit never changes topology.
+func _flush_curb_rebuild() -> void:
+	_curb_rebuild_queued = false
+	if _rebuilding or _curb_dirty.is_empty():
+		_curb_dirty.clear()
+		return
+	if _rebuild_queued:
+		# The full rebuild below covers every cut; skip the per-segment work.
+		_curb_dirty.clear()
+		return
+	var pending: Array = _curb_dirty.keys()
+	_curb_dirty.clear()
+	var ground := ground_sampler()
+	for raw_id in pending:
+		var segment_id := StringName(str(raw_id))
+		var instance: Variant = _segment_instances.get(segment_id)
+		if instance is MeshInstance3D and is_instance_valid(instance):
+			(instance as MeshInstance3D).free()
+		_segment_instances.erase(segment_id)
+		var segment := network.get_segment(segment_id)
+		if segment != null:
+			_build_segment(segment, _aprons, _raises, ground)
+	_curb_signatures = _curb_signatures_now()
+
+
+## Plan ids and cut intervals are enough: a restored or removed plan changes one
+## of them, while a terrain edit leaves every plan untouched.
+func _curb_signatures_now() -> Dictionary:
+	var parts_by_segment: Dictionary = {}
+	for plan in RoadService.get_curb_plans():
+		var segment_id := StringName(str(plan.get("segment_id", "")))
+		if segment_id.is_empty():
+			continue
+		var parts: PackedStringArray = parts_by_segment.get(segment_id, PackedStringArray())
+		parts.append("%s:%d:%.3f:%.3f" % [
+			str(plan.get("id", "")),
+			int(plan.get("side", 0)),
+			float(plan.get("cut_start_m", 0.0)),
+			float(plan.get("cut_end_m", 0.0)),
+		])
+		parts_by_segment[segment_id] = parts
+	var out: Dictionary = {}
+	for raw_id in parts_by_segment.keys():
+		out[raw_id] = "|".join(parts_by_segment[raw_id])
+	return out
 
 
 ## [start_from, start_to, end_from, end_to] in UV2.y metres (uv_origin_m + arc), -1 = none.

@@ -175,29 +175,31 @@ static func evaluate(
 			"This pad is %.2f m below grade; check drainage and the retaining wall." % (ground - top_y),
 			platform_id)
 	if offset < -MassingGeom.EPSILON:
-		# A sunken pad needs a retaining wall from its top back up to the story base.
-		if story_index == 0:
-			var height := story_base_y - top_y
-			if height > MassingGeom.EPSILON:
-				for raw_side in MassingGeom.rect_sides(rect):
-					var side: Dictionary = raw_side
-					var length := (side["a"] as Vector2).distance_to(side["b"])
-					var face := length * height
-					retaining_area += face
-					parts.append({
-						"kind": "retaining",
-						"side": int(side["side"]),
-						"a": side["a"],
-						"b": side["b"],
-						"top_y": top_y,
-						"bottom_y": story_base_y,
-						"height": height,
-						"area_m2": face,
-						"thickness": thickness,
-					})
+		# A sunken pad needs a retaining wall from its top back up to its story
+		# base. The story base is known at every story, so an upper sunken pad
+		# gets the same wall as a ground one.
+		var height := story_base_y - top_y
+		if height > MassingGeom.EPSILON:
+			for raw_side in MassingGeom.rect_sides(rect):
+				var side: Dictionary = raw_side
+				var length := (side["a"] as Vector2).distance_to(side["b"])
+				var face := length * height
+				retaining_area += face
+				parts.append({
+					"kind": "retaining",
+					"side": int(side["side"]),
+					"a": side["a"],
+					"b": side["b"],
+					"top_y": top_y,
+					"bottom_y": story_base_y,
+					"height": height,
+					"area_m2": face,
+					"thickness": thickness,
+				})
 	var facing_area := skirt_area + retaining_area
 	var slab_cents := BuildingCosts.round_to_100(roundi(area * float(BuildingCosts.SLAB_PER_M2)))
-	var face_cents := BuildingCosts.round_to_100(roundi(facing_area * float(BuildingCosts.SLAB_PER_M2)))
+	# A skirt or a retaining face is vertical wall, so it takes the wall rate.
+	var face_cents := BuildingCosts.round_to_100(roundi(facing_area * float(BuildingCosts.WALL_PER_M2)))
 	var cost_items: Array[Dictionary] = []
 	if area > 0.0:
 		cost_items.append({

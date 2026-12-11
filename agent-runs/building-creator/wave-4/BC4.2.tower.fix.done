@@ -1,0 +1,1 @@
+PASS — 20-storey authored towers save, reload and reopen with all floors, features and the same quote; 21 floors refused; real 12-storey and legacy saves preserved. check 317/0, bc42_assembly 202/0, p61_fuzz 635/0, architecture 576/0, full test.sh 34590/0. See BC4.2.tower.fix.report.md.

@@ -1,0 +1,20 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+BC5FIX RENDER baseline surfaces=3 sidewalk_in_cut=(14, 0) children=3 added=1 apply_delta=0 cut=33.25..36.75 world=23.25..26.75
+BC5FIX SURFACES baseline 0:asphalt 1:sidewalk 2:markings cuts=[]
+BC5FIX IMAGE res://agent-runs/building-creator/wave-5/BC5.fix-evidence/BC5.fix.perpendicular.png 1280x720 error=0
+BC5FIX RENDER perpendicular surfaces=4 sidewalk_in_cut=(0, 0) children=3 added=2 apply_delta=1 cut=33.25..36.75 world=23.25..26.75
+BC5FIX SURFACES perpendicular 0:asphalt 1:sidewalk 2:markings 3:sidewalk cuts=[{ "start_m": 33.2499694824219, "end_m": 36.7499694824219, "side": 1, "plan_id": "probe_perp" }]
+BC5FIX PLAN perpendicular side=1 point=[25.0, 28.5999984741211] road_z=20.80
+BC5FIX STATE perpendicular save_has_one_curb=true
+BC5FIX STATE perpendicular load_ok=true reload_plans=1
+BC5FIX IMAGE res://agent-runs/building-creator/wave-5/BC5.fix-evidence/BC5.fix.angled.png 1280x720 error=0
+BC5FIX RENDER angled surfaces=4 sidewalk_in_cut=(0, 0) children=3 added=5 apply_delta=1 cut=31.16..37.44 world=21.16..27.44
+BC5FIX SURFACES angled 0:asphalt 1:sidewalk 2:markings 3:sidewalk cuts=[{ "start_m": 31.1580053882777, "end_m": 37.4415186215493, "side": 1, "plan_id": "probe_angle" }]
+BC5FIX PLAN angled side=1 point=[25.0, 28.5999984741211] road_z=20.80
+BC5FIX SEAM angled cut=21.16 wall_y=4.456..4.606 top_y=4.456..4.606 gap=0.0000
+BC5FIX SEAM angled cut=27.44 wall_y=4.175..4.325 top_y=4.175..4.325 gap=0.0000
+BC5FIX IMAGE res://agent-runs/building-creator/wave-5/BC5.fix-evidence/BC5.fix.sloped-seam.png 1280x720 error=0
+BC5FIX IMAGE res://agent-runs/building-creator/wave-5/BC5.fix-evidence/BC5.fix.seam-close.png 1280x720 error=0
+BC5FIX SUMMARY failures=0

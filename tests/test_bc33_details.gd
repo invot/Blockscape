@@ -617,6 +617,215 @@ func test_parapet_and_column_base_controls_are_wired() -> void:
 		check_almost(float(part["base_height"]), 0.3, 0.001, "the base plinth follows the control")
 
 
+# --- review regressions ------------------------------------------------------
+
+
+## A detail mesh must face the viewer: deck tops up, undersides down, sides out.
+## The review measured 0 of 16 top triangles facing up through MeshSurfaceSet.
+func test_detail_mesh_faces_outward() -> void:
+	var footprint := PackedVector2Array([
+		Vector2(0, 0), Vector2(3, 0), Vector2(3, 1.8), Vector2(0, 1.8),
+	])
+	var mesh := ExteriorDetails.build_mesh({"parts": [{
+		"kind": &"prism",
+		"footprint": footprint,
+		"base": 0.0,
+		"top": 0.16,
+		"material": &"timber",
+	}]})
+	check_eq(mesh.get_surface_count(), 1, "the prism commits one surface")
+	if mesh.get_surface_count() != 1:
+		return
+	var arrays := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var centre := Vector2(1.5, 0.9)
+	var top := 0
+	var bottom := 0
+	var side := 0
+	for index in range(0, indices.size() - 2, 3):
+		var a := vertices[indices[index]]
+		var b := vertices[indices[index + 1]]
+		var c := vertices[indices[index + 2]]
+		# Godot's front normal is the negated right-hand cross (Geom2D header, CR-009).
+		var face := (c - a).cross(b - a)
+		if absf(a.y - 0.16) < 0.001 and absf(b.y - 0.16) < 0.001 and absf(c.y - 0.16) < 0.001:
+			top += 1
+			check_true(face.y > 0.0, "a deck top triangle is seen from above")
+		elif absf(a.y) < 0.001 and absf(b.y) < 0.001 and absf(c.y) < 0.001:
+			bottom += 1
+			check_true(face.y < 0.0, "a deck underside triangle is seen from below")
+		elif absf(face.y) < 0.000001:
+			side += 1
+			var centroid := Vector2((a.x + b.x + c.x) / 3.0, (a.z + b.z + c.z) / 3.0)
+			var outward := centroid - centre
+			check_true(Vector2(face.x, face.z).dot(outward) > 0.0, "a deck side triangle faces away from the deck")
+	check_true(top >= 2, "the deck top is triangulated")
+	check_true(bottom >= 2, "the deck underside is triangulated")
+	check_eq(side, 8, "four sides, two triangles each")
+
+	var context := _context([_story(&"story_1", 0.0, Rect2(0.0, 0.0, 8.0, 6.0))])
+	var porch := ExteriorDetails.make_placement(&"porch", &"story_1", &"slab", Vector2(4.0, 6.0))
+	check_true(porch != null, "a porch placement is made")
+	if porch == null:
+		return
+	porch.width = 3.0
+	porch.depth = 1.8
+	porch.elevation_offset = 0.4
+	porch.params["connection"] = "none"
+	var resolved := ExteriorDetails.evaluate(porch, context)
+	check_true(bool(resolved["ok"]), "the porch solves")
+	var deck := ExteriorDetails.build_mesh(resolved)
+	var deck_y := float(resolved["walk_y"])
+	# Posts and columns stand on the deck, so their bottom caps share deck height
+	# and correctly face down. The deck top is whatever faces up at that height;
+	# with inverted winding there is none.
+	var deck_tops := 0
+	for surface in deck.get_surface_count():
+		var surface_arrays := deck.surface_get_arrays(surface)
+		var deck_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
+		var deck_indices: PackedInt32Array = surface_arrays[Mesh.ARRAY_INDEX]
+		for index in range(0, deck_indices.size() - 2, 3):
+			var a := deck_vertices[deck_indices[index]]
+			var b := deck_vertices[deck_indices[index + 1]]
+			var c := deck_vertices[deck_indices[index + 2]]
+			if absf(a.y - deck_y) > 0.002 or absf(b.y - deck_y) > 0.002 or absf(c.y - deck_y) > 0.002:
+				continue
+			if Geom2D.faces_up(a, b, c):
+				deck_tops += 1
+	check_true(deck_tops >= 2, "the porch deck top faces up, not its underside")
+
+
+## A pick on a courtyard wall must stay on that wall and grow into the courtyard
+## (review D2). The old solver ignored `courtyard_loops` and jumped to the outer wall.
+func test_a_courtyard_wall_pick_stays_in_the_courtyard() -> void:
+	var context := _context([_story_with_courtyard()])
+	var porch := ExteriorDetails.make_placement(&"porch", &"story_1", &"slab", Vector2(5.0, 10.0))
+	check_true(porch != null, "a courtyard porch placement is made")
+	if porch == null:
+		return
+	porch.width = 3.0
+	porch.depth = 1.8
+	porch.elevation_offset = 0.4
+	porch.params["connection"] = "none"
+	var result := ExteriorDetails.evaluate(porch, context)
+	check_true(bool(result["usable"]), "the courtyard porch solves")
+	check_eq(StringName(str(result["anchor"]["kind"])), &"slab", "the porch is on a slab edge")
+	check_eq(StringName(str(result["anchor"]["status"])), &"exact", "the pick lands on the courtyard wall")
+	var point: Vector2 = result["anchor"]["point"]
+	check_almost(point.x, 5.0, 0.001, "the anchor stays on the courtyard wall (x)")
+	check_almost(point.y, 10.0, 0.001, "the anchor stays on the courtyard wall (z)")
+	var normal: Vector2 = result["anchor"]["normal"]
+	check_almost(normal.x, 1.0, 0.001, "the platform faces into the courtyard (x)")
+	check_almost(normal.y, 0.0, 0.001, "the platform faces into the courtyard (z)")
+	_check_rect(_bounds(result["footprint"] as PackedVector2Array), Rect2(5.0, 8.5, 1.8, 3.0),
+		"the platform grows into the courtyard, not into the street")
+	check_false(_has_issue(result["issues"] as Array, DetailsSolver.ISSUE_ATTACHMENT_FALLBACK),
+		"a courtyard pick is not a fallback")
+
+	porch.anchor_point = Vector2(15.0, 10.0)
+	var east := ExteriorDetails.evaluate(porch, context)
+	var east_point: Vector2 = east["anchor"]["point"]
+	var east_normal: Vector2 = east["anchor"]["normal"]
+	check_almost(east_point.x, 15.0, 0.001, "the east pick stays on the east courtyard wall")
+	check_almost(east_normal.x, -1.0, 0.001, "the east wall also faces into the courtyard")
+
+
+## A CCW source loop is reversed before the normal is derived; a future edit that
+## stops doing so would turn every courtyard porch around.
+func test_a_clockwise_courtyard_loop_is_normalised() -> void:
+	var story := _story(&"story_1", 0.0, Rect2(0.0, 0.0, 20.0, 20.0))
+	story["courtyard_loops"] = [PackedVector2Array([
+		Vector2(5, 5), Vector2(15, 5), Vector2(15, 15), Vector2(5, 15),
+	])]
+	var porch := ExteriorDetails.make_placement(&"porch", &"story_1", &"slab", Vector2(5.0, 10.0))
+	check_true(porch != null, "a CCW courtyard placement is made")
+	if porch == null:
+		return
+	porch.width = 3.0
+	porch.depth = 1.8
+	porch.elevation_offset = 0.4
+	porch.params["connection"] = "none"
+	var result := ExteriorDetails.evaluate(porch, _context([story]))
+	var point: Vector2 = result["anchor"]["point"]
+	var normal: Vector2 = result["anchor"]["normal"]
+	check_almost(point.x, 5.0, 0.001, "the anchor stays on the courtyard wall")
+	check_almost(normal.x, 1.0, 0.001, "a CCW hole still faces into the courtyard")
+	check_eq(StringName(str(result["anchor"]["status"])), &"exact", "the pick is still exact")
+
+
+## A story with blocks but no envelope still offers its outer wall. The courtyard
+## candidates must not hide it (audit finding: `out.is_empty()` gated the blocks).
+func test_a_block_only_story_keeps_its_outer_wall() -> void:
+	var story := _story(&"story_1", 0.0, Rect2(0.0, 0.0, 20.0, 20.0))
+	story.erase("exterior_loops")
+	story["courtyard_loops"] = [PackedVector2Array([
+		Vector2(5, 5), Vector2(5, 15), Vector2(15, 15), Vector2(15, 5),
+	])]
+	var porch := ExteriorDetails.make_placement(&"porch", &"story_1", &"slab", Vector2(0.0, 10.0))
+	check_true(porch != null, "a block-only placement is made")
+	if porch == null:
+		return
+	porch.width = 3.0
+	porch.depth = 1.8
+	porch.elevation_offset = 0.4
+	porch.params["connection"] = "none"
+	var result := ExteriorDetails.evaluate(porch, _context([story]))
+	var point: Vector2 = result["anchor"]["point"]
+	var normal: Vector2 = result["anchor"]["normal"]
+	check_almost(point.x, 0.0, 0.001, "the block's outer wall is reachable")
+	check_almost(point.y, 10.0, 0.001, "the pick stays on the block's west wall")
+	check_almost(normal.x, -1.0, 0.001, "the outer wall faces the street")
+	check_eq(StringName(str(result["anchor"]["status"])), &"exact", "the block wall is not a far-pick fallback")
+	check_false(_has_issue(result["issues"] as Array, DetailsSolver.ISSUE_ATTACHMENT_FALLBACK),
+		"no fallback issue on the block wall")
+
+
+func test_a_far_pick_reports_a_fallback() -> void:
+	var context := _context([_story(&"story_1", 0.0, Rect2(0.0, 0.0, 8.0, 6.0))])
+	var porch := ExteriorDetails.make_placement(&"porch", &"story_1", &"slab", Vector2(4.0, 20.0))
+	check_true(porch != null, "a distant pick is still a placement")
+	if porch == null:
+		return
+	var result := ExteriorDetails.evaluate(porch, context)
+	check_eq(StringName(str(result["anchor"]["status"])), &"fallback", "a pick 14 m from the wall is not exact")
+	check_eq(StringName(str(result["anchor"]["fallback"])), &"far_pick", "the fallback is named")
+	check_true(_has_issue(result["issues"] as Array, DetailsSolver.ISSUE_ATTACHMENT_FALLBACK), "the far pick is reported")
+	check_true(bool(result["usable"]), "a far pick is advisory, not blocking")
+
+
+## `ok` and `usable` share one contract: no blocking issue. A blocked detail is
+## never buildable and never charged (review C1).
+func test_a_blocked_detail_is_not_ok_and_carries_no_geometry() -> void:
+	var context := _context([
+		_story(&"story_1", 0.0, Rect2(0.0, 0.0, 8.0, 6.0)),
+		_story(&"story_2", FLOOR, Rect2(0.0, 0.0, 8.0, 6.0)),
+	])
+	var balcony := ExteriorDetails.make_placement(&"balcony", &"story_2", &"wall", Vector2(4.0, 6.0))
+	check_true(balcony != null, "a balcony placement is made")
+	if balcony == null:
+		return
+	balcony.width = 2.4
+	balcony.depth = 3.0
+	var result := ExteriorDetails.evaluate(balcony, context)
+	check_false(bool(result["ok"]), "a blocked detail is not ok")
+	check_false(bool(result["usable"]), "a blocked detail is not usable")
+	check_true(bool(result["blocking"]), "the refusal is blocking")
+	check_eq((result["parts"] as Array).size(), 0, "a blocked detail carries no parts")
+	check_eq((result["rails"] as Array).size(), 0, "a blocked detail carries no rails")
+	check_eq((result["walk_surfaces"] as Array).size(), 0, "a blocked detail publishes no walk surface")
+	check_eq((result["footprint"] as PackedVector2Array).size(), 0, "a blocked detail has no footprint")
+	check_eq(int(result["cost_cents"]), 0, "a blocked detail is not charged")
+	check_eq((result["cost_items"] as Array).size(), 0, "a blocked detail has no cost lines")
+	check_true((result["quantities"] as Dictionary).is_empty(), "a blocked detail has no quantities")
+	check_true(_has_issue(result["issues"] as Array, DetailsSolver.ISSUE_IMPOSSIBLE_SPAN), "the reason is kept")
+	check_eq(_mesh_triangle_count(ExteriorDetails.build_mesh(result)), 0, "a blocked detail builds an empty mesh")
+	var bucket := ExteriorDetails.assemble_bucket([balcony], context)
+	check_false(bool(bucket["ok"]), "a bucket with a blocked detail is not ok")
+	check_false(bool(bucket["usable"]), "a bucket with a blocked detail is not usable")
+	check_eq(int(bucket["cost_cents"]), 0, "the bucket does not charge for it")
+
+
 # --- fixtures ----------------------------------------------------------------
 
 
@@ -641,8 +850,27 @@ func _story(story_id: StringName, elevation: float, rect: Rect2) -> Dictionary:
 	}
 
 
+## A 20 x 20 block with a 10 x 10 courtyard, published the way ExteriorAssembly
+## does: the courtyard is a separate CW hole loop, not part of exterior_loops.
+func _story_with_courtyard() -> Dictionary:
+	var story := _story(&"story_1", 0.0, Rect2(0.0, 0.0, 20.0, 20.0))
+	story["courtyard_loops"] = [PackedVector2Array([
+		Vector2(5, 5), Vector2(5, 15), Vector2(15, 15), Vector2(15, 5),
+	])]
+	return story
+
+
 func _context(stories: Array, terrain: float = 0.0) -> Dictionary:
 	return ExteriorDetails.context_from_stories(stories, terrain)
+
+
+func _mesh_triangle_count(mesh: ArrayMesh) -> int:
+	var total := 0
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		total += indices.size() / 3
+	return total
 
 
 func _with_run(context: Dictionary, run: float) -> Dictionary:

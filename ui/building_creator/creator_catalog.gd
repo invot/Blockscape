@@ -114,12 +114,11 @@ static func entries_for(catalog: Variant, tab_id: StringName) -> Array[Dictionar
 	return []
 
 
-## Normalized tool rows: id, label, icon, available, hint, swatch. Unknown shapes
-## are skipped, a bare id string is accepted, and every field has a safe default.
-##
-## `swatch` is {} unless the row names a swatch colour; then it carries the
-## colour, trim colour, pattern id, pattern module in metres, metallic and
-## roughness, and the tile draws that material instead of the row's icon.
+## Normalized tool rows: id, label, icon, available, hint, plus every extra key
+## the producer sent (family, controls, swatches, swatch, slots, …). Extras are
+## kept verbatim so the HUD can render a descriptor without a second channel.
+## Unknown shapes are skipped, a bare id string is accepted, and every base field
+## has a safe default.
 static func normalize(value: Variant) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for raw in _as_rows(value):
@@ -179,9 +178,10 @@ static func _normalize_row(raw: Variant) -> Dictionary:
 	var icon := &""
 	var available := true
 	var hint := ""
-	var swatch: Dictionary = {}
+	var out: Dictionary = {}
 	if raw is Dictionary:
-		var row: Dictionary = raw
+		var row: Dictionary = (raw as Dictionary).duplicate(true)
+		out = row
 		tool_id = StringName(str(row.get("id", row.get("tool_id", &""))).strip_edges())
 		label = str(row.get("label", row.get("name", ""))).strip_edges()
 		icon = StringName(str(row.get("icon", "")).strip_edges())
@@ -190,21 +190,103 @@ static func _normalize_row(raw: Variant) -> Dictionary:
 		elif row.has("disabled"):
 			available = not bool(row.get("disabled", false))
 		hint = str(row.get("hint", row.get("description", ""))).strip_edges()
-		swatch = swatch_of(row)
 	elif raw is String or raw is StringName:
 		tool_id = StringName(str(raw).strip_edges())
 	if tool_id == &"":
 		return {}
 	if label.is_empty():
 		label = humanize(tool_id)
-	return {
-		"id": tool_id,
-		"label": label,
-		"icon": icon,
-		"available": available,
-		"hint": hint,
-		"swatch": swatch,
-	}
+	out["id"] = tool_id
+	out["label"] = label
+	out["icon"] = icon
+	out["available"] = available
+	out["hint"] = hint
+	# The tile draws the parsed material; the raw hex stays beside it because the
+	# tool strip's finish chips read the hex string. A row that is already
+	# normalized (the HUD merges two catalogs, then reads a tab) must survive a
+	# second pass, so a material dictionary passes through unchanged.
+	var raw_swatch: Variant = out.get("swatch", null)
+	var material: Dictionary = {}
+	if raw_swatch is Dictionary:
+		material = (raw_swatch as Dictionary).duplicate(true)
+	else:
+		material = swatch_of(out)
+	var hex := str(out.get("swatch_hex", ""))
+	if not material.is_empty():
+		var field: Variant = material.get("color", null)
+		if field is Color:
+			hex = "#" + (field as Color).to_html(false)
+	out["swatch"] = material
+	out["swatch_hex"] = hex
+	return out
+
+
+## The row for one tool inside one tab, or {} when the tab does not own it.
+static func entry_for(catalog: Variant, tab_id: StringName, tool_id: StringName) -> Dictionary:
+	if tool_id == &"":
+		return {}
+	for row in entries_for(catalog, tab_id):
+		if StringName(str(row.get("id", &""))) == tool_id:
+			return row
+	return {}
+
+
+## The row for one tool in the tab that owns it: {tab, row}, or {}.
+## A tab switch keeps the armed tool, so the title and strip must resolve the
+## descriptor from the tool's own tab, never from whichever tab is on screen.
+static func entry_with_tab(catalog: Variant, tool_id: StringName) -> Dictionary:
+	if tool_id == &"":
+		return {}
+	for tab_id in TAB_IDS:
+		var row := entry_for(catalog, tab_id, tool_id)
+		if not row.is_empty():
+			return {"tab": tab_id, "row": row}
+	return {}
+
+
+## The item families a tab publishes, in first-seen order. Empty when the
+## producer sends flat rows; the HUD then hides its family filter.
+static func families(entries: Array[Dictionary]) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for row in entries:
+		var family := StringName(str(row.get("family", &"")))
+		if family != &"" and not out.has(family):
+			out.append(family)
+	return out
+
+
+## Rows for one family. An empty family is the "All" filter and returns the list.
+static func filter_family(entries: Array[Dictionary], family: StringName) -> Array[Dictionary]:
+	if family == &"":
+		return entries
+	var out: Array[Dictionary] = []
+	for row in entries:
+		if StringName(str(row.get("family", &""))) == family:
+			out.append(row)
+	return out
+
+
+## A quantity with its unit, for the context panel. Strings pass through; a
+## number gains the tab's unit so the player never reads a bare figure.
+static func format_quantity(value: Variant, unit: String = "") -> String:
+	if value is int or value is float:
+		var number := float(value)
+		if unit.is_empty():
+			return str(int(value)) if value is int else "%.2f" % number
+		match unit:
+			"m", "m²", "m2":
+				return "%.2f %s" % [number, "m²" if unit == "m2" else unit]
+			"deg", "°":
+				return "%.0f°" % number
+			"stories", "count", "items":
+				return "%d %s" % [int(roundf(number)), unit]
+			"ratio":
+				return "%.0f%%" % (number * 100.0)
+		return "%.2f %s" % [number, unit]
+	var text := str(value).strip_edges()
+	if unit.is_empty() or text.ends_with(unit):
+		return text
+	return "%s %s" % [text, unit]
 
 
 ## The material a finish row shows on its tile, or {} when the row has no
@@ -230,6 +312,14 @@ static func swatch_of(row: Dictionary) -> Dictionary:
 		# The slot a paint colour recolours (CreatorPalette.painted_swatch).
 		"paint_slot": StringName(str(row.get("paint_slot", "wall_field")).strip_edges()),
 	}
+
+
+## True when a normalized row carries a material, whatever form `swatch` took.
+static func has_swatch(row: Dictionary) -> bool:
+	var material: Variant = row.get("swatch", {})
+	if material is Dictionary:
+		return not (material as Dictionary).is_empty()
+	return _is_color(material)
 
 
 static func _is_color(value: Variant) -> bool:

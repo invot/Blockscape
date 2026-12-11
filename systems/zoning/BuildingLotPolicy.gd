@@ -60,6 +60,8 @@ const CODE_ZONE_MISMATCH := &"zone_mismatch"
 const CODE_HEIGHT_LIMIT := &"height_limit"
 const CODE_NO_SITE_ACCESS := &"no_site_access"
 const CODE_DRIVEWAY_UNREACHABLE := &"driveway_unreachable"
+## A boundary edit that leaves less land than a lot must have.
+const CODE_LOT_TOO_SMALL := &"lot_too_small"
 
 ## Player-readable fallbacks. Manual placement may pass its existing refusal text to
 ## make_issue() instead, so BC2.1 keeps the words players already know.
@@ -77,6 +79,7 @@ const REASONS := {
 	CODE_HEIGHT_LIMIT: "The building is above the height limit.",
 	CODE_NO_SITE_ACCESS: "No road access to the site.",
 	CODE_DRIVEWAY_UNREACHABLE: "The driveway cannot reach both the site and a road.",
+	CODE_LOT_TOO_SMALL: "The lot would be too small.",
 }
 
 const KEY_RULES := "rules"
@@ -85,6 +88,7 @@ const KEY_HEIGHT_M := "height_m"
 const KEY_ROADS := "roads"
 const KEY_NEIGHBORS := "neighbors"
 const KEY_DRIVEWAY := "driveway"
+const KEY_BUILDINGS := "buildings"
 const KEY_ACKNOWLEDGED := "acknowledged"
 const KEY_IGNORE_IDS := "ignore_ids"
 const KEY_EXPECTED_REVISION := "expected_parcel_revision"
@@ -459,6 +463,14 @@ class LotPolicyService extends RefCounted:
 	) -> Dictionary:
 		return BuildingLotPolicy.evaluate_for_growth(shell_polygons, site_polygon, parcel, request)
 
+	## Boundary edits (BC4.4) use the same policy, through the same seam.
+	func evaluate_boundary(
+		proposed_polygon: PackedVector2Array,
+		parcel: ZoneParcel,
+		request: Dictionary = {}
+	) -> Dictionary:
+		return BuildingLotPolicy.evaluate_boundary(proposed_polygon, parcel, request)
+
 	func zone_allows_use(zone_value: int, use_tag: StringName) -> bool:
 		return BuildingLotPolicy.zone_allows_use(zone_value, use_tag)
 
@@ -495,6 +507,143 @@ static func legacy_reason_code(reason_id: StringName) -> StringName:
 			return CODE_ZONE_MISMATCH
 	return &""
 
+
+
+## Evaluate one proposed lot outline (a boundary move or reshape). Same issue shape
+## and codes as evaluate(), no price and no mutation. Blocking means the lot would be
+## unusable or would take another owner's land; advisory means a placement concern
+## the player may override (a building left outside its lot, lost frontage).
+## `buildings` holds the lot's own association ({id, polygon}); `neighbors` holds
+## every other lot or building near the proposal.
+static func evaluate_boundary(
+	proposed_polygon: PackedVector2Array,
+	parcel: ZoneParcel,
+	request: Dictionary = {}
+) -> Dictionary:
+	var issues: Array[Dictionary] = []
+	var target := parcel.id if parcel != null else &""
+	var rules := _rules_from(request)
+	var candidate := PackedVector2Array()
+	if proposed_polygon.size() >= 3 and Geom2D.is_simple(proposed_polygon) and ZoneGeom.area(proposed_polygon) > OVERLAP_AREA_EPSILON:
+		candidate = Geom2D.to_ccw(proposed_polygon)
+	else:
+		_add_issue(issues, CODE_INVALID_GEOMETRY, SEVERITY_BLOCKING, "The lot outline is not a valid closed shape.", target, &"parcel")
+
+	if parcel == null:
+		_add_issue(issues, CODE_STALE_TARGET, SEVERITY_BLOCKING, "", &"", &"parcel")
+	elif request.has(KEY_EXPECTED_REVISION) and request.has(KEY_PARCEL_REVISION):
+		if int(request.get(KEY_EXPECTED_REVISION)) != int(request.get(KEY_PARCEL_REVISION)):
+			_add_issue(issues, CODE_STALE_TARGET, SEVERITY_BLOCKING, "The lot changed since this edit was staged.", target, &"parcel")
+
+	if not candidate.is_empty():
+		if ZoneGeom.area(candidate) < ZoneGeom.MIN_LOT_AREA:
+			_add_issue(
+				issues,
+				CODE_LOT_TOO_SMALL,
+				SEVERITY_BLOCKING,
+				"The lot would be smaller than %d m²." % int(ZoneGeom.MIN_LOT_AREA),
+				target,
+				&"parcel"
+			)
+		for point in candidate:
+			if not _in_rect(point, GridManager.DISTRICT_BOUNDS, DISTRICT_TOLERANCE_M):
+				_add_issue(issues, CODE_OUTSIDE_DISTRICT, SEVERITY_BLOCKING, "", target, &"district")
+				break
+
+	var roads := _dictionary_array(request.get(KEY_ROADS, []))
+	var has_road_snapshot := request.has(KEY_ROADS)
+	var road_bands: Array[PackedVector2Array] = []
+	for edge in roads:
+		var segment_id := StringName(str(edge.get("segment_id", "")))
+		var band := _road_band(edge, float(rules.get(RULE_ROAD_HALF_WIDTH_M, DEFAULT_ROAD_HALF_WIDTH_M)))
+		if band.is_empty():
+			continue
+		road_bands.append(band)
+		if not candidate.is_empty() and ZoneGeom.overlaps(candidate, band):
+			_add_issue(issues, CODE_OVERLAPS_ROAD, SEVERITY_BLOCKING, "", segment_id, &"road")
+
+	var neighbors := _dictionary_array(request.get(KEY_NEIGHBORS, []))
+	var ignore_ids := _string_name_set(request.get(KEY_IGNORE_IDS, []))
+	var neighbor_parcels: Array[PackedVector2Array] = []
+	for neighbor in neighbors:
+		var neighbor_id := StringName(str(neighbor.get("id", "")))
+		if neighbor_id == &"" or neighbor_id == target or ignore_ids.has(neighbor_id):
+			continue
+		var polygon_value: Variant = neighbor.get("polygon", PackedVector2Array())
+		if not (polygon_value is PackedVector2Array):
+			continue
+		var polygon: PackedVector2Array = polygon_value
+		if polygon.size() < 3 or not Geom2D.is_simple(polygon):
+			continue
+		var kind := StringName(str(neighbor.get("kind", "parcel")))
+		if kind == &"parcel":
+			neighbor_parcels.append(polygon)
+			if not candidate.is_empty() and ZoneGeom.overlaps(candidate, polygon):
+				_add_issue(issues, CODE_OVERLAPS_NEIGHBOR_PARCEL, SEVERITY_BLOCKING, "", neighbor_id, &"parcel")
+		elif kind == &"building":
+			if not candidate.is_empty() and ZoneGeom.overlaps(candidate, polygon):
+				_add_issue(issues, CODE_OVERLAPS_NEIGHBOR_BUILDING, SEVERITY_BLOCKING, "", neighbor_id, &"building")
+
+	# The lot's own buildings stay where they are. A shell left outside the new lot
+	# is an overridable warning; a shell pushed over a neighbour or onto asphalt is
+	# physical and blocks the whole edit.
+	if not candidate.is_empty():
+		for row in _dictionary_array(request.get(KEY_BUILDINGS, [])):
+			var building_id := StringName(str(row.get("id", "")))
+			var footprint_value: Variant = row.get("polygon", PackedVector2Array())
+			if not (footprint_value is PackedVector2Array):
+				continue
+			var footprint: PackedVector2Array = footprint_value
+			if footprint.size() < 3 or not Geom2D.is_simple(footprint):
+				continue
+			if not _contained(footprint, candidate):
+				_add_issue(issues, CODE_OUTSIDE_PARCEL, SEVERITY_ADVISORY, "The building is outside the redrawn lot.", building_id, &"building")
+			for other in neighbor_parcels:
+				if ZoneGeom.overlaps(footprint, other):
+					_add_issue(issues, CODE_OVERLAPS_NEIGHBOR_PARCEL, SEVERITY_BLOCKING, "", building_id, &"building")
+					break
+			for band in road_bands:
+				if ZoneGeom.overlaps(footprint, band):
+					_add_issue(issues, CODE_OVERLAPS_ROAD, SEVERITY_BLOCKING, "", building_id, &"building")
+					break
+
+	if has_road_snapshot and not candidate.is_empty():
+		var access_distance := maxf(float(rules.get(RULE_ACCESS_DISTANCE_M, DEFAULT_ACCESS_DISTANCE_M)), 0.0)
+		if _nearest_road_distance(candidate, roads) > access_distance:
+			_add_issue(
+				issues,
+				CODE_NO_SITE_ACCESS,
+				SEVERITY_ADVISORY,
+				"No road frontage within %.0f m of the redrawn lot." % access_distance,
+				target,
+				&"parcel"
+			)
+
+	var acknowledged := _string_name_set(request.get(KEY_ACKNOWLEDGED, []))
+	var blocking: Array[Dictionary] = []
+	var advisory: Array[Dictionary] = []
+	var unacknowledged: Array[Dictionary] = []
+	var codes: Array[StringName] = []
+	for issue in issues:
+		var code: StringName = issue.get("code", &"")
+		codes.append(code)
+		if StringName(issue.get("severity", SEVERITY_ADVISORY)) == SEVERITY_BLOCKING:
+			blocking.append(issue)
+		else:
+			advisory.append(issue)
+			if not acknowledged.has(code):
+				unacknowledged.append(issue)
+	return {
+		"ok": blocking.is_empty(),
+		"can_apply": blocking.is_empty() and unacknowledged.is_empty(),
+		"strict_eligible": issues.is_empty(),
+		"issues": issues,
+		"blocking": blocking,
+		"advisory": advisory,
+		"unacknowledged": unacknowledged,
+		"codes": codes,
+		"target": target,
+	}
 
 # --- checks -----------------------------------------------------------------
 

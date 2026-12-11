@@ -14,7 +14,9 @@ func _ready() -> void:
 	_setup_world()
 	_add_example(&"hip", _rect(10.0, 6.0), Vector3(-8.0, 0.0, -4.0), Color(0.36, 0.42, 0.52))
 	_add_example(&"shed", _rect(10.0, 6.0), Vector3(4.0, 0.0, -4.0), Color(0.52, 0.36, 0.30))
-	_add_example(&"dome", _circle(4.0, 16), Vector3(-8.0, 0.0, 6.0), Color(0.30, 0.46, 0.40))
+	# The dome sits on the trapezoid the review used: the outer ring must meet the
+	# eave at all four corners, not start 2.27 m up at the two short-edge corners.
+	_add_example(&"dome", _trapezoid(), Vector3(-8.0, 0.0, 6.0), Color(0.30, 0.46, 0.40))
 	_add_example(&"barrel", _rect(10.0, 6.0), Vector3(4.0, 0.0, 6.0), Color(0.46, 0.40, 0.30))
 
 
@@ -111,12 +113,10 @@ func _rect(width: float, depth: float) -> PackedVector2Array:
 	])
 
 
-func _circle(radius: float, sides: int) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	for i in sides:
-		var angle := TAU * float(i) / float(sides)
-		points.append(Vector2(cos(angle), sin(angle)) * radius)
-	return points
+func _trapezoid() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(0, 0), Vector2(10, 0), Vector2(8, 5), Vector2(2, 5),
+	])
 
 
 func _bounds(poly: PackedVector2Array) -> Rect2:

@@ -6,6 +6,11 @@ extends ToolBase
 ## command does, inside execute(), so undo refunds exactly (contract §4).
 ## Frontage queries RoadService through the facade and degrades to a single toast
 ## when there is no road lane yet — the Wave 1 zero-road case.
+##
+## Post-draw editing (BC4.4): Move and Reshape select the lot under the pointer and
+## stage a ParcelBoundaryEdit. The live polygon changes only on release, as one
+## command; Esc/cancel drops the stage. Reshape grabs the nearest corner or edge
+## midpoint; an edge keeps its length and slides.
 
 signal preview_changed(polygon: PackedVector2Array, valid: bool)
 signal hovered_changed(parcel_id: StringName)
@@ -14,9 +19,9 @@ signal hovered_changed(parcel_id: StringName)
 ## (SelectionService), so the tool never talks to selection itself.
 signal selection_requested(parcel_id: StringName)
 
-enum Mode { MARQUEE, POLYGON, FRONTAGE, ERASE }
+enum Mode { MARQUEE, POLYGON, FRONTAGE, ERASE, MOVE, RESHAPE }
 
-const MODE_OPTIONS := ["Marquee", "Polygon", "Frontage", "Erase"]
+const MODE_OPTIONS := ["Marquee", "Polygon", "Frontage", "Erase", "Move", "Reshape"]
 ## One authority each: the lot floor and the vertex tolerance live in their owners.
 const MIN_LOT_AREA := ZoneGeom.MIN_LOT_AREA
 const MIN_VERTEX_SPACING := ZoneParcel.MIN_VERTEX_SPACING
@@ -29,6 +34,11 @@ const ROAD_QUERY_RADIUS := 80.0
 ## across the widest street (the default profile is ~15.8 m, i.e. ~8 m a side).
 const ROAD_QUERY_MARGIN := 30.0
 const MIN_RECT_SIDE := 0.5
+## Corner/edge handle reach, in metres.
+const HANDLE_RADIUS := 1.25
+const EDIT_KIND_WHOLE := &"whole"
+const EDIT_KIND_VERTEX := &"vertex"
+const EDIT_KIND_EDGE := &"edge"
 
 var manager: ParcelManager = null
 ## Injected by tests; defaults to the RoadService autoload.
@@ -49,6 +59,16 @@ var _has_cursor: bool = false
 var _vertices: PackedVector2Array = PackedVector2Array()
 var _frontage: PackedVector2Array = PackedVector2Array()
 var _hovered_id: StringName = &""
+## Staged boundary edit. `_edit_before` is the live outline at press time; the live
+## parcel is not touched until the plan commits.
+var _edit_id: StringName = &""
+var _edit_before: PackedVector2Array = PackedVector2Array()
+var _edit_polygon: PackedVector2Array = PackedVector2Array()
+var _edit_kind: StringName = &""
+var _edit_index: int = -1
+var _edit_anchor: Vector2 = Vector2.ZERO
+var _edit_revision: int = -1
+var _edit_plan: ParcelBoundaryEdit = null
 
 
 func _init() -> void:
@@ -75,6 +95,7 @@ func set_option(id: StringName, value: Variant) -> void:
 		&"mode":
 			var next := _option_index(value, MODE_OPTIONS, int(mode))
 			if next != int(mode):
+				_clear_edit()
 				_clear_draft()
 				mode = next as Mode
 				_emit_preview()
@@ -123,6 +144,8 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 
 ## Same numbers the command will charge: one fee function, two consumers.
 func get_cost_preview() -> Dictionary:
+	if _is_edit_mode():
+		return _edit_cost_preview()
 	var shape := get_preview_polygon()
 	if mode == Mode.ERASE:
 		var affected := _parcels_in(shape)
@@ -154,6 +177,8 @@ func get_cost_preview() -> Dictionary:
 
 
 func commit() -> bool:
+	if _is_edit_mode():
+		return _commit_edit()
 	match mode:
 		Mode.MARQUEE, Mode.ERASE:
 			var raw := _rect_from(_anchor, _cursor)
@@ -178,12 +203,14 @@ func commit() -> bool:
 
 
 func cancel() -> void:
+	_clear_edit()
 	_clear_draft()
 
 
 ## ToolService calls this when another tool takes over. A draft and its outline must
 ## not survive the switch, and the hover must not linger on the next tool's canvas.
 func deactivate() -> void:
+	_clear_edit()
 	_clear_draft()
 	_has_cursor = false
 	_emit_hover()
@@ -198,6 +225,8 @@ func is_armed() -> bool:
 # --- preview ----------------------------------------------------------------
 
 func get_preview_polygon() -> PackedVector2Array:
+	if _is_edit_mode():
+		return _edit_polygon.duplicate() if _dragging else PackedVector2Array()
 	match mode:
 		Mode.MARQUEE, Mode.ERASE:
 			if not _dragging:
@@ -216,6 +245,8 @@ func get_preview_polygon() -> PackedVector2Array:
 
 
 func is_preview_valid() -> bool:
+	if _is_edit_mode():
+		return _dragging and _edit_plan != null and _edit_plan.is_valid()
 	var shape := get_preview_polygon()
 	if mode == Mode.ERASE:
 		if shape.size() < 3:
@@ -246,6 +277,9 @@ func remove_last_vertex() -> bool:
 func _on_press(event: InputEventMouseButton, ground_hit: Dictionary) -> bool:
 	if not _read_hit(ground_hit):
 		return false
+	# Every gesture records its screen origin here: Marquee and the edit modes both
+	# need a pixel test on release to tell a click from a drag.
+	_press_screen = event.position
 
 	match mode:
 		Mode.MARQUEE, Mode.ERASE:
@@ -268,10 +302,14 @@ func _on_press(event: InputEventMouseButton, ground_hit: Dictionary) -> bool:
 			return true
 		Mode.FRONTAGE:
 			return _create_frontage(_cursor)
+		Mode.MOVE, Mode.RESHAPE:
+			return _on_edit_press()
 	return false
 
 
 func _on_release(ground_hit: Dictionary, screen_position: Vector2) -> bool:
+	if _is_edit_mode():
+		return _on_edit_release(ground_hit, screen_position)
 	if not _dragging:
 		return false
 	# The release carries the stroke's final ground point; without this a pointer-up
@@ -315,6 +353,11 @@ func _read_hit(ground_hit: Dictionary) -> bool:
 
 
 func _refresh_draft() -> void:
+	if _is_edit_mode():
+		if _dragging:
+			_refresh_edit()
+		_emit_hover()
+		return
 	if mode == Mode.FRONTAGE and _has_cursor:
 		_frontage = _build_frontage(_cursor)
 	elif mode != Mode.FRONTAGE:
@@ -465,6 +508,267 @@ func _frontage_setback(edge: Dictionary) -> float:
 	var from_segment := _segment_width(edge, &"get_sidewalk_width")
 	return from_segment if from_segment >= 0.0 else setback
 
+
+
+# --- boundary editing (Move / Reshape) --------------------------------------
+
+func _is_edit_mode() -> bool:
+	return mode == Mode.MOVE or mode == Mode.RESHAPE
+
+
+## Click semantics in the edit modes: pick the lot under the pointer (or keep the
+## selected one), then arm one handle. A click with no lot clears the selection.
+func _on_edit_press() -> bool:
+	var registry := _manager()
+	if registry == null:
+		return false
+	var target := _edit_target(registry)
+	var picked := registry.parcel_at(_cursor)
+	if picked == null and target != null and _near_outline(target.get_polygon(), _cursor):
+		picked = target
+	if picked == null:
+		_clear_edit()
+		selection_requested.emit(&"")
+		return true
+	# Every gesture starts from the live outline: an undo can put the lot back while
+	# this tool still holds the previous target.
+	var switched := target == null or target.id != picked.id
+	_edit_id = picked.id
+	_edit_before = picked.get_polygon()
+	_edit_revision = registry.get_revision()
+	if switched:
+		selection_requested.emit(picked.id)
+	if mode == Mode.MOVE:
+		_start_edit_drag(EDIT_KIND_WHOLE, -1)
+		return true
+	var handle := _handle_at(_cursor)
+	if handle.is_empty():
+		# The click selected the lot; nothing is under a handle yet.
+		_emit_preview()
+		return true
+	_start_edit_drag(StringName(handle.get("kind", EDIT_KIND_VERTEX)), int(handle.get("index", -1)))
+	return true
+
+
+## A handle can sit on the boundary, where Geometry2D.is_point_in_polygon() is
+## allowed to answer false. Treat the outline itself as part of the lot.
+func _near_outline(polygon: PackedVector2Array, point: Vector2) -> bool:
+	if polygon.size() < 3:
+		return false
+	if Geom2D.point_in_polygon(point, polygon):
+		return true
+	for index in polygon.size():
+		var closest := Geometry2D.get_closest_point_to_segment(
+			point, polygon[index], polygon[(index + 1) % polygon.size()]
+		)
+		if point.distance_to(closest) <= HANDLE_RADIUS:
+			return true
+	return false
+
+
+## The lot this tool edits: its own target while it still exists, else the current
+## SelectionService target (the HUD can pick a lot for the tool).
+func _edit_target(registry: ParcelManager) -> ZoneParcel:
+	if _edit_id != &"":
+		var current := registry.get_parcel(_edit_id)
+		if current != null:
+			return current
+	var selected := SelectionService.get_selected()
+	if selected is ZoneParcel:
+		var parcel := selected as ZoneParcel
+		if registry.get_parcel(parcel.id) != null:
+			_edit_id = parcel.id
+			_edit_before = parcel.get_polygon()
+			_edit_revision = registry.get_revision()
+			return parcel
+	return null
+
+
+## Nearest corner wins, then the nearest edge midpoint. Both use one radius, so a
+## 20 m lot never has two handles fighting over the pointer.
+func _handle_at(point: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var best_distance := HANDLE_RADIUS
+	for index in _edit_before.size():
+		var distance := point.distance_to(_edit_before[index])
+		if distance <= best_distance:
+			best_distance = distance
+			best = {"kind": EDIT_KIND_VERTEX, "index": index}
+	if not best.is_empty():
+		return best
+	var count := _edit_before.size()
+	for index in count:
+		var midpoint := (_edit_before[index] + _edit_before[(index + 1) % count]) * 0.5
+		var distance := point.distance_to(midpoint)
+		if distance <= best_distance:
+			best_distance = distance
+			best = {"kind": EDIT_KIND_EDGE, "index": index}
+	return best
+
+
+func _start_edit_drag(kind: StringName, index: int) -> void:
+	_dragging = true
+	_edit_kind = kind
+	_edit_index = index
+	_edit_anchor = _cursor
+	_edit_polygon = _edit_before.duplicate()
+	_edit_plan = _prepare_plan(_edit_polygon)
+	_emit_preview()
+
+
+## Stage the dragged outline. The live parcel is not written here; only the preview
+## and the plan change, so a cancel leaves the polygon intact.
+func _refresh_edit() -> void:
+	var proposed := _edit_before.duplicate()
+	match _edit_kind:
+		EDIT_KIND_WHOLE:
+			var delta := _clamp_translation(_edit_before, _cursor - _edit_anchor)
+			for index in proposed.size():
+				proposed[index] += delta
+		EDIT_KIND_VERTEX:
+			if _edit_index >= 0 and _edit_index < proposed.size():
+				var corner := GridManager.clamp_to_bounds(_cursor)
+				var previous := proposed[(_edit_index + proposed.size() - 1) % proposed.size()]
+				var next := proposed[(_edit_index + 1) % proposed.size()]
+				if corner.distance_to(previous) > MIN_VERTEX_SPACING and corner.distance_to(next) > MIN_VERTEX_SPACING:
+					proposed[_edit_index] = corner
+		EDIT_KIND_EDGE:
+			var count := proposed.size()
+			if _edit_index >= 0 and _edit_index < count:
+				var other := (_edit_index + 1) % count
+				var pair := PackedVector2Array([proposed[_edit_index], proposed[other]])
+				var delta := _clamp_translation(pair, _cursor - _edit_anchor)
+				proposed[_edit_index] += delta
+				proposed[other] += delta
+	_edit_polygon = proposed
+	_edit_plan = _prepare_plan(proposed)
+	_emit_preview()
+
+
+func _prepare_plan(proposed: PackedVector2Array) -> ParcelBoundaryEdit:
+	var registry := _manager()
+	if registry == null or _edit_id == &"":
+		return null
+	return ParcelBoundaryEdit.prepare(
+		registry,
+		_edit_id,
+		proposed,
+		{
+			"kind": ParcelBoundaryEdit.KIND_MOVE if _edit_kind == EDIT_KIND_WHOLE else _edit_kind,
+			"road_service": _road_service(),
+			"allow_advisories": true,
+			"expected_revision": _edit_revision,
+		}
+	)
+
+
+## Clamp one rigid translation so every vertex stays inside the district. The shape
+## is never distorted by a per-vertex clamp.
+func _clamp_translation(polygon: PackedVector2Array, delta: Vector2) -> Vector2:
+	if polygon.is_empty():
+		return Vector2.ZERO
+	var bounds := GridManager.get_bounds()
+	var min_point := polygon[0]
+	var max_point := polygon[0]
+	for point in polygon:
+		min_point.x = minf(min_point.x, point.x)
+		min_point.y = minf(min_point.y, point.y)
+		max_point.x = maxf(max_point.x, point.x)
+		max_point.y = maxf(max_point.y, point.y)
+	return Vector2(
+		clampf(delta.x, bounds.position.x - min_point.x, bounds.end.x - max_point.x),
+		clampf(delta.y, bounds.position.y - min_point.y, bounds.end.y - max_point.y)
+	)
+
+
+func _on_edit_release(ground_hit: Dictionary, screen_position: Vector2) -> bool:
+	if not _dragging:
+		return false
+	# The release carries the final ground point; without this the last motion wins
+	# and the outline can commit one frame behind the pointer.
+	_read_hit(ground_hit)
+	_refresh_edit()
+	# A click selects; it must not write. Pressing a lot in Move starts the drag so
+	# the preview is live, and without this a press-and-release would push a
+	# zero-delta command and bump the revision for a selection.
+	if _press_screen.distance_to(screen_position) <= CLICK_DRAG_PIXELS:
+		_reset_edit_stroke()
+		return true
+	_commit_edit()
+	return true
+
+
+func _commit_edit() -> bool:
+	if _edit_plan == null:
+		_reset_edit_stroke()
+		return false
+	if not _edit_plan.is_valid():
+		EventBus.toast.emit(1, _edit_reason())
+		_reset_edit_stroke()
+		return false
+	var plan := _edit_plan
+	_reset_edit_stroke()
+	if not CommandStack.commit(plan.to_command()):
+		return false
+	_edit_before = plan.get_after_polygon()
+	_edit_revision = _manager_revision()
+	return true
+
+
+func _edit_cost_preview() -> Dictionary:
+	var label := "Select a lot"
+	var valid := false
+	var reason := ""
+	if _dragging and _edit_plan != null:
+		match _edit_kind:
+			EDIT_KIND_WHOLE:
+				label = "Move lot · %.0f m²" % _edit_plan.get_after_area()
+			EDIT_KIND_EDGE:
+				label = "Reshape edge · %.0f m²" % _edit_plan.get_after_area()
+			_:
+				label = "Reshape corner · %.0f m²" % _edit_plan.get_after_area()
+		valid = _edit_plan.is_valid()
+		reason = _edit_reason()
+	elif _edit_id != &"":
+		label = "Drag the lot, a corner, or an edge to reshape it"
+	return {
+		"items": [{"label": label, "cents": 0}],
+		"total_cents": 0,
+		"affordable": true,
+		"valid": valid,
+		"reason": reason,
+	}
+
+
+func _edit_reason() -> String:
+	if _edit_plan != null:
+		var reason := _edit_plan.get_reason()
+		if not reason.is_empty():
+			return reason
+	return "Redraw this lot."
+
+
+func _manager_revision() -> int:
+	var registry := _manager()
+	return registry.get_revision() if registry != null else -1
+
+
+## Drop the drag but keep the selected lot, so a refused release leaves the lot
+## selected and its polygon untouched.
+func _reset_edit_stroke() -> void:
+	_dragging = false
+	_edit_kind = &""
+	_edit_index = -1
+	_edit_polygon = PackedVector2Array()
+	_edit_plan = null
+	_emit_preview()
+
+
+func _clear_edit() -> void:
+	_edit_id = &""
+	_edit_before = PackedVector2Array()
+	_edit_revision = -1
+	_reset_edit_stroke()
 
 # --- world queries ----------------------------------------------------------
 

@@ -1,0 +1,20 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/brick_albedo.png" id="1_fth0r"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/brick_normal.png" id="2_6d0aj"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/brick_roughness.png" id="3_vdfu2"]
+
+[resource]
+resource_name = "Masonry brick"
+albedo_texture = ExtResource("1_fth0r")
+roughness_texture = ExtResource("3_vdfu2")
+roughness_texture_channel = 4
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_6d0aj")
+uv1_scale = Vector3(2, 2, 2)
+metadata/finish_id = "masonry_brick"
+metadata/style_id = "creator_terrace"
+metadata/slot = "wall_field"
+metadata/uv_per_m = 2.0
+metadata/origin = "blockscape_original"

@@ -17,11 +17,20 @@ var grading_cents := 0
 var demolition_cents := 0
 var replaced: Array[BuildingInstance] = []
 var terrain: Node = null
+## The destination lot and the advisories the player acknowledged for it (BC5.1).
+## Empty on the legacy path, which then behaves exactly as before.
+var lot_id: StringName = &""
+var from_parcel_id: StringName = &""
+var acknowledged: Array[StringName] = []
+var lot_gate: Dictionary = {}
 
 ## The pre-move transform, captured once in _init so a redo cannot overwrite it with
 ## the destination.
 var _origin := Transform3D.IDENTITY
 var _origin_seed := 0
+## Whether the shell was protected on the lot it leaves. Undo must not grant a
+## lock the player never had.
+var _origin_protected := true
 var _moved := false
 var _grading_token: Variant = null
 
@@ -29,7 +38,8 @@ var _grading_token: Variant = null
 func _init(
 	p_registry: BuildingRegistry,
 	p_instance: BuildingInstance,
-	p_placement: Dictionary
+	p_placement: Dictionary,
+	p_gate: Dictionary = {}
 ) -> void:
 	var cost: Dictionary = p_placement.get("cost", {})
 	grading_cents = int(cost.get("grading_cents", 0))
@@ -46,9 +56,21 @@ func _init(
 	registry = p_registry
 	instance = p_instance
 	target_transform = p_placement.get("transform", Transform3D.IDENTITY)
+	lot_gate = p_gate.duplicate(true) if p_gate is Dictionary else {}
+	lot_id = StringName(str(p_placement.get("parcel_id", lot_gate.get("parcel_id", ""))))
+	from_parcel_id = StringName(str(p_placement.get("from_parcel_id", "")))
+	var acknowledgement: Variant = p_placement.get("acknowledged", lot_gate.get("acknowledged", []))
+	if acknowledgement is Array:
+		for code in acknowledgement as Array:
+			var name := StringName(str(code))
+			if name != &"" and not acknowledged.has(name):
+				acknowledged.append(name)
 	if instance != null:
 		_origin = instance.transform
 		_origin_seed = instance.variation_seed
+		if from_parcel_id == &"":
+			from_parcel_id = instance.parcel_id
+		_origin_protected = _is_protected_on(from_parcel_id, instance.id)
 	terrain = TerrainService
 	super(&"relocate_building", -total_cents)
 
@@ -61,6 +83,8 @@ func execute() -> bool:
 		return false
 	if not instance.is_valid():
 		EventBus.toast.emit(2, "That shell is not valid and cannot be moved.")
+		return false
+	if not _lot_gate_ok():
 		return false
 	var name := _name_of()
 	if not EconomyManager.can_afford(total_cents):
@@ -84,6 +108,7 @@ func execute() -> bool:
 		EconomyManager.credit(total_cents, "Relocation refund")
 		EventBus.toast.emit(1, "That spot cannot take the building.")
 		return false
+	_move_association(true)
 	_moved = true
 	return true
 
@@ -95,6 +120,7 @@ func undo() -> bool:
 		push_error("RelocateBuildingCommand.undo(): %s left the registry." % instance.id)
 		return false
 	instance.variation_seed = _origin_seed
+	_move_association(false)
 	for blocker in replaced:
 		registry.restore(blocker)
 	_revert_grading()
@@ -129,6 +155,88 @@ func _name_of() -> String:
 	if instance != null and instance.blueprint != null:
 		return instance.blueprint.name
 	return "building"
+
+
+## The lot association follows the shell. A manual move assigns the destination lot
+## (protected) and releases the old one; undo reverses both. The manager's own rule
+## keeps the lock while another protected manual building remains.
+func _move_association(forward: bool) -> void:
+	if instance == null:
+		return
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels == null:
+		return
+	if forward:
+		if lot_id != &"" and parcels.has_method("assign_building"):
+			parcels.call("assign_building", lot_id, instance.id, true)
+		if from_parcel_id != &"" and from_parcel_id != lot_id and parcels.has_method("release_building"):
+			parcels.call("release_building", from_parcel_id, instance.id)
+		instance.parcel_id = lot_id
+	else:
+		if lot_id != &"" and lot_id != from_parcel_id and parcels.has_method("release_building"):
+			parcels.call("release_building", lot_id, instance.id)
+		if from_parcel_id != &"" and parcels.has_method("assign_building"):
+			parcels.call("assign_building", from_parcel_id, instance.id, _origin_protected)
+		instance.parcel_id = from_parcel_id
+
+
+## Read the origin lot's protection for this shell before the move. A missing lot
+## or manager is "protected", which is the old behaviour.
+func _is_protected_on(lot_id: StringName, building_id: StringName) -> bool:
+	if lot_id == &"":
+		return true
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels == null or not parcels.has_method("get_parcel"):
+		return true
+	var parcel: Variant = parcels.call("get_parcel", lot_id)
+	if parcel == null or not (parcel is Object):
+		return true
+	var object: Object = parcel
+	if not object.has_method("get_protected_building_ids"):
+		return true
+	var ids: Variant = object.call("get_protected_building_ids")
+	return ids is Array and (ids as Array).has(building_id)
+
+
+## The ordinary relocation path's lot gate: the staged gate must allow the move and
+## a live re-check must not find a new blocking issue. No lot and no gate keeps the
+## pre-Wave-5 behaviour exactly.
+func _lot_gate_ok() -> bool:
+	if lot_gate.is_empty() and lot_id == &"":
+		return true
+	if not lot_gate.is_empty() and not bool(lot_gate.get("can_apply", false)):
+		EventBus.toast.emit(1, _gate_reason(lot_gate, "This move has warnings to acknowledge."))
+		return false
+	if lot_id == &"" or instance == null or instance.blueprint == null:
+		return true
+	var placer := BuildingPlacer.new(registry)
+	var live := placer.gate_footprint(
+		instance.blueprint,
+		instance.get_footprint_world(),
+		lot_id,
+		acknowledged,
+		{"ignore_id": instance.id}
+	)
+	if not bool(live.get("ok", true)):
+		EventBus.toast.emit(2, _gate_reason(live, "The lot does not allow this move."))
+		return false
+	if not bool(live.get("can_apply", true)):
+		EventBus.toast.emit(1, _gate_reason(live, "This move has warnings to acknowledge."))
+		return false
+	return true
+
+
+static func _gate_reason(gate: Dictionary, fallback: String) -> String:
+	for key in ["blocking", "unacknowledged", "issues"]:
+		var rows: Variant = gate.get(key, null)
+		if rows is Array:
+			for raw in rows as Array:
+				if raw is Dictionary:
+					var text := str((raw as Dictionary).get("reason", ""))
+					if not text.is_empty():
+						return text
+	var direct := str(gate.get("reason", ""))
+	return direct if not direct.is_empty() else fallback
 
 
 func _apply_grading() -> void:

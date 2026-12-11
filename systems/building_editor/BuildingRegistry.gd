@@ -73,6 +73,18 @@ func restore(instance: BuildingInstance) -> bool:
 
 ## Remove and return the instance so an undo can put the same object back.
 func remove(id: StringName) -> BuildingInstance:
+	return _erase(id, true)
+
+
+## Remove without announcing a demolition. A composite transaction owns its
+## notifications: it detaches what it replaces, and publishes building_removed once
+## the whole edit has committed (BC5.1). An undo path uses restore() to put the
+## same object back silently.
+func detach(id: StringName) -> BuildingInstance:
+	return _erase(id, false)
+
+
+func _erase(id: StringName, announce: bool) -> BuildingInstance:
 	if not _instances.has(id):
 		return null
 	var instance: BuildingInstance = _instances[id]
@@ -84,8 +96,42 @@ func remove(id: StringName) -> BuildingInstance:
 		node.free()
 	_nodes.erase(id)
 	_revision += 1
-	EventBus.building_removed.emit(id)
+	if announce:
+		EventBus.building_removed.emit(id)
 	return instance
+
+
+## Swap the shell on a placed instance without touching its id, order or money.
+## The display node is rebuilt from the new blueprint and the spatial index is
+## refilled at the new bounds. Nothing is announced: the owning command publishes
+## once the commit succeeded. Used by ApplyLotEditCommand's revision path and its
+## undo.
+func replace_blueprint(id: StringName, blueprint: BuildingBlueprint, transform: Transform3D) -> bool:
+	if not _instances.has(id):
+		return false
+	if blueprint == null or not blueprint.validate():
+		return false
+	var instance: BuildingInstance = _instances[id]
+	if instance == null:
+		return false
+	_remove_from_index(id)
+	instance.blueprint = blueprint
+	instance.blueprint_id = blueprint.id
+	instance.transform = transform
+	instance.id = id
+	instance.revision += 1
+	var bounds := instance.get_aabb()
+	_aabbs[id] = bounds
+	_index_insert(id, bounds)
+	var node: Node = _nodes.get(id)
+	if node != null and is_instance_valid(node):
+		node.free()
+	_nodes.erase(id)
+	var created := _create_display(instance)
+	if created != null:
+		_nodes[id] = created
+	_revision += 1
+	return true
 
 
 ## Move a placed instance to a new transform without touching its id, order or
@@ -99,6 +145,7 @@ func move(id: StringName, transform: Transform3D) -> bool:
 		return false
 	_remove_from_index(id)
 	instance.transform = transform
+	instance.revision += 1
 	var bounds := instance.get_aabb()
 	_aabbs[id] = bounds
 	_index_insert(id, bounds)

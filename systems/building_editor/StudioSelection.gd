@@ -333,7 +333,10 @@ static func describe(draft: ExteriorDraft, selection: Dictionary) -> Dictionary:
 				"tone": 0,
 			})
 			rows.append({"label": "Story", "value": _story_label(draft, story_id), "tone": 0})
-			return {"kind": &"block", "id": object_id, "story_id": story_id, "label": "Block", "rows": rows}
+			return _with_anchor_actions(draft, story_id, {
+				"kind": &"block", "id": object_id, "story_id": story_id,
+				"label": "Block", "rows": rows,
+			})
 		&"component":
 			var component := draft.get_component(story_id, object_id)
 			if component.is_empty():
@@ -356,22 +359,77 @@ static func describe(draft: ExteriorDraft, selection: Dictionary) -> Dictionary:
 				"tone": 0,
 			})
 			rows.append({"label": "Story", "value": _story_label(draft, story_id), "tone": 0})
-			return {
+			return _with_anchor_actions(draft, story_id, {
 				"kind": &"component",
 				"id": object_id,
 				"story_id": story_id,
 				"label": _component_label(StringName(component["kind"])),
 				"rows": rows,
-			}
+			})
 		&"story":
-			return {
+			return _with_anchor_actions(draft, story_id, {
 				"kind": &"story",
 				"id": object_id,
 				"story_id": story_id,
 				"label": _story_label(draft, story_id),
 				"rows": [],
-			}
+			})
 	return {}
+
+
+## A block, run or story selection is also the place a blocked opening surfaces:
+## the assembly knows the anchor split even though the stored row still says
+## `placed`. The note and its two recovery actions travel with the selection, so
+## the context panel can offer them without a second data channel.
+##
+## `remove_anchor:<opening_id>` names its target in the action id. The HUD sends
+## an action id back with the selected object, not an action-specific payload, so
+## an id that carries the opening keeps a multi-opening story unambiguous.
+static func _with_anchor_actions(
+	draft: ExteriorDraft, story_id: StringName, selection: Dictionary
+) -> Dictionary:
+	var story := draft.get_story(story_id)
+	if story.is_empty():
+		return selection
+	var evaluation := FacadeModule.evaluate(story, [], {
+		"base_y": draft.get_story_elevation(story_id),
+		"thickness": ExteriorDraft.WALL_THICKNESS,
+	})
+	var detached: Array[Dictionary] = []
+	var openings: Dictionary = evaluation.get("openings", {})
+	for raw in openings.get("descriptors", []) as Array:
+		if not (raw is Dictionary):
+			continue
+		var descriptor: Dictionary = raw
+		if StringName(str(descriptor.get("status", &""))) == FacadeOpenings.STATE_DETACHED:
+			detached.append(descriptor.duplicate(true))
+	if detached.is_empty():
+		return selection
+	var reason := str(detached[0].get("reason", "")).strip_edges()
+	selection["anchor_blocked"] = true
+	selection["anchor_reason"] = reason if not reason.is_empty() \
+		else "the wall that held it moved or split"
+	var actions: Array[Dictionary] = []
+	actions.append({
+		"id": &"reattach_anchor",
+		"label": "Reattach anchor" if detached.size() == 1 else "Reattach anchors",
+		"hint": "Fit every opening that still has a wall.",
+	})
+	for descriptor in detached:
+		var opening_id := StringName(str(descriptor.get("opening_id", &"")))
+		if String(opening_id).is_empty():
+			continue
+		var opening_label := str(descriptor.get("label", "Opening")).strip_edges()
+		if opening_label.is_empty():
+			opening_label = "Opening"
+		actions.append({
+			"id": StringName("remove_anchor:%s" % String(opening_id)),
+			"label": "Remove %s" % opening_label.to_lower(),
+			"hint": str(descriptor.get("reason", "Remove this opening from the story.")),
+			"tone": 3,
+		})
+	selection["actions"] = actions
+	return selection
 
 
 static func _component_label(kind: StringName) -> String:

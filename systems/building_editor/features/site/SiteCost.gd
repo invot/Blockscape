@@ -175,10 +175,13 @@ static func _add_paving(lines: Dictionary, area: float) -> void:
 	_add(lines, &"paving", _cents(area, PAVING_PER_M2), area)
 
 
+## A quantity is snapped to 0.1 mm² before it is priced. Rotating or translating a
+## plan leaves a float area unchanged in maths but noisy in the last bits; the
+## snap keeps the quote in exact cents across equivalent plans.
 static func _cents(quantity: float, rate: int) -> int:
 	if quantity <= 0.0:
 		return 0
-	return roundi(quantity * float(rate))
+	return roundi(snappedf(quantity, 0.0001) * float(rate))
 
 
 static func _add(lines: Dictionary, cost_id: StringName, cents: int, quantity: float) -> void:

@@ -1,0 +1,21 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/panel_albedo.png" id="1_hii6r"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/panel_normal.png" id="2_2hfsg"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/panel_roughness.png" id="3_8p1h3"]
+
+[resource]
+resource_name = "Corrugated metal"
+albedo_texture = ExtResource("1_hii6r")
+metallic = 0.7
+roughness_texture = ExtResource("3_8p1h3")
+roughness_texture_channel = 4
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_2hfsg")
+uv1_scale = Vector3(3, 3, 3)
+metadata/finish_id = "metal_corrugated"
+metadata/style_id = "creator_storefront"
+metadata/slot = "wall_field"
+metadata/uv_per_m = 3.0
+metadata/origin = "blockscape_original"

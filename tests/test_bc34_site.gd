@@ -1262,3 +1262,141 @@ func test_preview_mesh_winding_matches_godot_front_faces() -> void:
 				wall_triangles += 1
 	check_true(up_triangles > 0, "the preview has up-facing pads and roofs")
 	check_true(wall_triangles > 0, "the preview has vertical garage walls")
+
+
+# --- wave 3 fix pass: real parking polygons and the access aisle --------------
+
+
+func test_angled_row_publishes_its_real_occupied_polygons() -> void:
+	var row := _parking_item(&"angled_row", Vector2.ZERO, 45, 4, 1)
+	var preview := _preview(_plan_with([row]))
+	var entry := _item(preview, &"angled_row")
+	var local: Dictionary = entry["local"]
+	var details: Dictionary = local["details"]
+	var occupied: Array = details["occupied"]
+	check_eq(occupied.size(), 6, "four stalls, one access aisle and the drive aisle")
+	var occupied_area := 0.0
+	for raw_loop in occupied:
+		occupied_area += SiteGeom.area(SiteGeom.as_points(raw_loop))
+	var footprint := SiteGeom.as_points(local["footprint"])
+	check_almost(SiteGeom.area(footprint), occupied_area, 0.02,
+		"the footprint is the union of the real pavement")
+	var proxy := SiteGeom.bounds(_loop_points(occupied))
+	check_true(proxy.get_area() - SiteGeom.area(footprint) > 5.0,
+		"a rectangular proxy would overstate the angled row")
+	var probe := PackedVector2Array([
+		Vector2(proxy.position.x, 1.8),
+		Vector2(proxy.position.x + 0.4, 1.8),
+		Vector2(proxy.position.x + 0.4, 2.2),
+		Vector2(proxy.position.x, 2.2),
+	])
+	check_true(SiteGeom.overlap_area(probe, SiteGeom.rect_polygon(proxy)) > 0.1,
+		"the probe sits inside the old rectangular proxy")
+	for raw_loop in occupied:
+		check_almost(SiteGeom.overlap_area(probe, SiteGeom.as_points(raw_loop)), 0.0, 0.0001,
+			"the probe does not touch the real pavement")
+
+	# The validator reads the real loops, not the bounding rectangle.
+	var real := PackedVector2Array([Vector2(0, 0), Vector2(4, 0), Vector2(4, 4), Vector2(0, 4)])
+	var fake_parking := {
+		"item_id": &"fake_park",
+		"kind": &"parking",
+		"world": {
+			"footprint": PackedVector2Array([
+				Vector2(0, 0), Vector2(20, 0), Vector2(20, 10), Vector2(0, 10),
+			]),
+			"pads": [real],
+			"details": {"occupied": [real], "aisle_m": 6.0, "angle_deg": 45},
+			"quantities": {"accessible": 0},
+		},
+	}
+	var fake_garage := {
+		"item_id": &"fake_garage",
+		"kind": &"garage",
+		"world": {
+			"footprint": PackedVector2Array([
+				Vector2(12, 0), Vector2(20, 0), Vector2(20, 6), Vector2(12, 6),
+			]),
+			"pads": [],
+			"details": {"apron_depth_m": 7.5, "mount": "detached"},
+			"quantities": {},
+		},
+	}
+	var issues := SiteValidation.evaluate(SitePlan.blank(), [fake_parking, fake_garage], {}, {})
+	check_false(_codes_of(issues).has(&"site_overlap"),
+		"a corner inside the bounding proxy is not an overlap")
+	fake_parking["world"]["details"]["occupied"] = [PackedVector2Array([
+		Vector2(12, 1), Vector2(18, 1), Vector2(18, 5), Vector2(12, 5),
+	])]
+	issues = SiteValidation.evaluate(SitePlan.blank(), [fake_parking, fake_garage], {}, {})
+	check_true(_codes_of(issues).has(&"site_overlap"),
+		"the real occupied loop is what the overlap test reads")
+
+
+func test_accessible_aisle_must_stay_obstruction_free() -> void:
+	var row := _parking_item(&"aisle_row", Vector2.ZERO, 90, 2, 1)
+	var seed := _preview(_plan_with([row]))
+	var entry := _item(seed, &"aisle_row")
+	var details: Dictionary = (entry["local"] as Dictionary)["details"]
+	var access_rows: Array = details["access_aisles"]
+	check_eq(access_rows.size(), 1, "the row publishes its access aisle")
+	var access := SiteGeom.as_points((access_rows[0] as Dictionary)["polygon"])
+	var blocked := _preview(_plan_with([row, _fixture(&"bollard", &"aisle_block",
+		SiteGeom.centroid(access))]))
+	check_true(_has_code(blocked, &"access_aisle_obstructed"),
+		"a bollard in the accessible aisle is refused")
+	check_eq(_severity(blocked, &"access_aisle_obstructed"), SEVERITY_BLOCKING,
+		"the obstruction blocks the commit")
+	check_true(bool(blocked["blocking"]), "the blocked plan does not pass")
+
+	var stalls: Array = details["stalls"]
+	var stall_polygon := SiteGeom.as_points((stalls[1] as Dictionary)["polygon"])
+	var clear := _preview(_plan_with([row, _fixture(&"bollard", &"stall_pin",
+		SiteGeom.centroid(stall_polygon))]))
+	check_false(_has_code(clear, &"access_aisle_obstructed"),
+		"a bollard in a normal stall is not in the access aisle")
+
+
+func test_normalized_plan_is_detached_and_quote_cents_are_stable() -> void:
+	var plan := SitePlan.normalize({
+		"title": "detach",
+		"items": [
+			_garage_item(&"detach_garage", {"side_load": false}),
+			_parking_item(&"detach_park", Vector2(0, 12), 45, 4, 1),
+		],
+	})
+	var copy := SitePlan.normalize(plan)
+	var source_item: Dictionary = (plan["items"] as Array)[0]
+	source_item["controls"]["bays"] = 1
+	source_item["position"] = Vector2(9, 9)
+	(source_item["points"] as PackedVector2Array).append(Vector2(1, 1))
+	var copy_item: Dictionary = (copy["items"] as Array)[0]
+	check_eq(int(copy_item["controls"]["bays"]), 3, "normalize detaches the control values")
+	check_true((copy_item["position"] as Vector2) == Vector2.ZERO, "normalize detaches the position")
+	check_true((copy_item["points"] as PackedVector2Array).is_empty(), "normalize detaches the points")
+	copy_item["controls"]["bays"] = 2
+	check_eq(int(source_item["controls"]["bays"]), 1, "the normalized copy does not write back")
+
+	var project := SitePlan.normalize({
+		"title": "quote",
+		"items": [
+			_garage_item(&"quote_garage", {"side_load": false}),
+			_parking_item(&"quote_park", Vector2(0, 12), 45, 4, 1),
+			_driveway_item(),
+		],
+	})
+	var base := int(_preview(project, {"lot": _lot()})["cost"]["total_cents"])
+	check_true(base > 0, "the fixture quotes money")
+	check_eq(int(_preview(project, {"lot": _lot()})["cost"]["total_cents"]), base,
+		"a repeated quote is identical")
+	var round_trip := SitePlan.from_dict(SitePlan.to_dict(project))
+	check_eq(int(_preview(round_trip, {"lot": _lot()})["cost"]["total_cents"]), base,
+		"a serialized plan quotes the same cents")
+	check_eq(SitePlan.fingerprint(round_trip), SitePlan.fingerprint(project),
+		"the round trip keeps the whole plan value")
+	var moved := SitePlan.translate(project, Vector2(6, -4))
+	check_eq(int(_preview(moved, {"lot": _lot()})["cost"]["total_cents"]), base,
+		"a translated plan quotes the same cents")
+	var turned := SitePlan.rotate(project, TAU)
+	check_eq(int(_preview(turned, {"lot": _lot()})["cost"]["total_cents"]), base,
+		"a full turn quotes the same cents")

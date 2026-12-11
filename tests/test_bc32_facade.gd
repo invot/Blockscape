@@ -58,6 +58,27 @@ func _wall_story(a: Vector2, b: Vector2, height: float = 2.8) -> Dictionary:
 	}
 
 
+## A block shell with a wall component drawn along its south edge. The wall can be
+## drawn in either direction, which is the reversed-wall case.
+func _walled_story(rect: Rect2, a: Vector2, b: Vector2, height: float = 2.8) -> Dictionary:
+	return {
+		"story_id": "story_walled",
+		"height": height,
+		# The wall id sorts before the block id, so the coincident run belongs to
+		# the wall and the stored anchor names it.
+		"blocks": [{"block_id": "zblock_shell", "rect": rect}],
+		"components": [{
+			"component_id": "comp_wall",
+			"kind": "wall",
+			"a": a,
+			"b": b,
+			"height": height,
+			"thickness": 0.2,
+		}],
+		"features": {"openings": [], "finishes": []},
+	}
+
+
 func _anchor(source: String = "block_shell", side: int = 0, t: float = 0.5,
 		face: StringName = &"outward", kind: String = "block") -> Dictionary:
 	return {"source": source, "source_kind": kind, "side": side, "t": t, "face": face}
@@ -876,3 +897,255 @@ func test_module_composes_and_describes() -> void:
 	check_false(bool(invalid["valid"]), "the preview reports the overlap before the click")
 	check_eq(StringName(str(invalid["reason_code"])), FacadeOpenings.CODE_OVERLAP,
 		"the preview carries the same reason code the commit would use")
+
+
+# --- wave 3 fix pass: reversed walls and malformed anchors -------------------
+
+
+func _descriptor_code(evaluation: Dictionary, opening_id: StringName) -> StringName:
+	return StringName(str(_descriptor(evaluation, opening_id).get("reason_code", &"")))
+
+
+func test_reversed_wall_keeps_the_opening_in_place() -> void:
+	# A free-standing wall redrawn end-for-end under the same id: the window must
+	# not move and must stay on the same physical face.
+	var free_forward := _wall_story(Vector2(0, 6), Vector2(6, 6))
+	var free_placed := _place(free_forward, "window", 0.25, -1, {}, "comp_wall", "wall")
+	check_true(bool(free_placed["ok"]), "the window is placed on the free-standing wall")
+	free_forward = _store(free_forward, free_placed)
+	var free_id := StringName(str(FacadeOpenings.read(free_forward)[0]["opening_id"]))
+	var free_before := _descriptor(FacadeOpenings.evaluate(free_forward), free_id)
+	var free_reversed := _wall_story(Vector2(6, 6), Vector2(0, 6))
+	free_reversed = FacadeOpenings.with_rows(free_reversed, FacadeOpenings.read(free_forward))
+	var free_after := _descriptor(FacadeOpenings.evaluate(free_reversed), free_id)
+	check_eq(StringName(str(free_after["status"])), FacadeOpenings.STATE_PLACED,
+		"the redrawn wall keeps the window placed")
+	check_almost(float((free_after["cut"]["centre"] as Vector3).distance_to(
+		free_before["cut"]["centre"] as Vector3)), 0.0, 0.001,
+		"the redrawn wall keeps the world position")
+	check_almost(float((free_after["cut"]["normal"] as Vector3).dot(
+		free_before["cut"]["normal"] as Vector3)), 1.0, 0.001,
+		"the redrawn wall keeps the physical face")
+
+	# The review's curve case: the same arc drawn from the other end. An extra run
+	# has no story row, so its own drawing direction is the only frame there is.
+	var curve_forward: Array = [{"source_id": "curve_arc", "a": Vector2(0, 0),
+		"b": Vector2(6, 0), "bulge": 0.2, "height": 3.0}]
+	var curve_reversed: Array = [{"source_id": "curve_arc", "a": Vector2(6, 0),
+		"b": Vector2(0, 0), "bulge": -0.2, "height": 3.0}]
+	var curve_story := {"story_id": "curve", "height": 3.0, "blocks": [], "components": [],
+		"features": {"openings": [], "finishes": []}}
+	var curve_added := FacadeOpenings.add(curve_story, {"kind": "window", "width": 1.0,
+		"height": 1.2, "sill": 1.0, "anchor": {"source": "curve_arc", "source_kind": "curve",
+		"side": -1, "t": 4.0 / 6.0, "face": "outward"}}, curve_forward)
+	check_true(bool(curve_added["ok"]), "the window is placed on the curve")
+	var curve_stored := FacadeOpenings.with_rows(curve_story,
+		curve_added["rows"] as Array[Dictionary])
+	var curve_id := StringName(str(FacadeOpenings.read(curve_stored)[0]["opening_id"]))
+	var curve_before := _descriptor(FacadeOpenings.evaluate(curve_stored, curve_forward), curve_id)
+	var curve_after := _descriptor(FacadeOpenings.evaluate(curve_stored, curve_reversed), curve_id)
+	check_eq(StringName(str(curve_after["status"])), FacadeOpenings.STATE_PLACED,
+		"the redrawn curve keeps the window placed")
+	check_almost(float((curve_after["cut"]["centre"] as Vector3).distance_to(
+		curve_before["cut"]["centre"] as Vector3)), 0.0, 0.001,
+		"the redrawn curve keeps the world position")
+	check_almost(float((curve_after["cut"]["normal"] as Vector3).dot(
+		curve_before["cut"]["normal"] as Vector3)), 1.0, 0.001,
+		"the redrawn curve keeps the physical face")
+
+	# The same on a wall drawn along a block edge, before and after a split.
+	var forward := _walled_story(Rect2(0, 0, 6, 4), Vector2(0, 0), Vector2(6, 0))
+	var placed := _place(forward, "window", 0.25, -1, {}, "comp_wall", "wall")
+	check_true(bool(placed["ok"]), "the window is placed on the forward wall")
+	forward = _store(forward, placed)
+	var opening_id := StringName(str(FacadeOpenings.read(forward)[0]["opening_id"]))
+	check_eq(str(FacadeOpenings.read(forward)[0]["anchor"]["source"]), "comp_wall",
+		"the opening anchors to the wall, not to the block behind it")
+	var before := _descriptor(FacadeOpenings.evaluate(forward), opening_id)
+	check_eq(StringName(str(before["status"])), FacadeOpenings.STATE_PLACED, "the forward window is placed")
+	var centre: Vector3 = before["cut"]["centre"]
+	var normal: Vector3 = before["cut"]["normal"]
+	check_almost(centre.x, 1.5, 0.001, "the forward window sits 1.5 m from the first end")
+	check_almost(normal.z, -1.0, 0.001, "the forward window faces the -z side")
+
+	var reversed := _walled_story(Rect2(0, 0, 6, 4), Vector2(6, 0), Vector2(0, 0))
+	reversed = FacadeOpenings.with_rows(reversed, FacadeOpenings.read(forward))
+	var reversed_eval := FacadeOpenings.evaluate(reversed)
+	var after := _descriptor(reversed_eval, opening_id)
+	check_eq(StringName(str(after["status"])), FacadeOpenings.STATE_PLACED,
+		"the reversed wall keeps the window placed")
+	check_almost(float((after["cut"]["centre"] as Vector3).distance_to(centre)), 0.0, 0.001,
+		"the reversed wall keeps the world position")
+	check_almost(float((after["cut"]["normal"] as Vector3).dot(normal)), 1.0, 0.001,
+		"the reversed wall keeps the physical face")
+	check_eq(StringName(str(after["outcome"])), FacadeRuns.OUTCOME_KEPT,
+		"a reversed wall does not report the opening as moved")
+
+	# A face paint follows the same rule.
+	var painted := FacadeFinishes.paint(forward, {
+		"slot": &"wall_field",
+		"finish_id": &"stucco_fine",
+		"scope": &"face",
+		"anchor": _anchor("comp_wall", -1, 0.5, &"outward", "wall"),
+	})
+	check_true(bool(painted["ok"]), "the face paint is accepted")
+	forward = FacadeFinishes.with_rows(forward, painted["rows"])
+	var reversed_painted := _walled_story(Rect2(0, 0, 6, 4), Vector2(6, 0), Vector2(0, 0))
+	reversed_painted = FacadeOpenings.with_rows(reversed_painted, FacadeOpenings.read(forward))
+	reversed_painted = FacadeFinishes.with_rows(reversed_painted, FacadeFinishes.read(forward))
+	var forward_finish := FacadeFinishes.resolve(forward)
+	var reversed_finish := FacadeFinishes.resolve(reversed_painted)
+	check_false(bool(reversed_finish["blocking"]), "the reversed wall still resolves the paint")
+	check_eq(int(reversed_finish["cost_cents"]), int(forward_finish["cost_cents"]),
+		"the paint bills the same cents on the reversed wall")
+	var painted_face := &""
+	var painted_run: Dictionary = {}
+	for raw in reversed_finish["faces"] as Array:
+		var row: Dictionary = raw
+		if StringName(str(row["finish_id"])) != &"stucco_fine":
+			continue
+		if StringName(str(row["source"])) != &"face":
+			continue
+		painted_face = StringName(str(row["face"]))
+		painted_run = FacadeRuns.run_by_id(reversed_finish["runs"] as Array[Dictionary],
+			StringName(str(row["run_id"])))
+		break
+	check_false(painted_face.is_empty(), "the face paint lands on a face")
+	check_false(painted_run.is_empty(), "the painted run is published")
+	var painted_normal := FacadeRuns.face_normal(painted_run, float(painted_run["length"]) * 0.5, painted_face)
+	check_almost(painted_normal.dot(Vector2(normal.x, normal.z)), 1.0, 0.001,
+		"the paint keeps the same physical side")
+
+	# A crossing block splits both walls; the window stays on the same spot.
+	var crossed_forward := forward.duplicate(true)
+	(crossed_forward["blocks"] as Array).append({"block_id": "block_cross", "rect": Rect2(3, -1, 2, 2)})
+	var crossed_reversed := reversed_painted.duplicate(true)
+	(crossed_reversed["blocks"] as Array).append({"block_id": "block_cross", "rect": Rect2(3, -1, 2, 2)})
+	var forward_split := _descriptor(FacadeOpenings.evaluate(crossed_forward), opening_id)
+	var reversed_split := _descriptor(FacadeOpenings.evaluate(crossed_reversed), opening_id)
+	check_eq(StringName(str(forward_split["outcome"])), FacadeRuns.OUTCOME_SPLIT,
+		"the forward wall reports the split")
+	check_eq(StringName(str(reversed_split["outcome"])), FacadeRuns.OUTCOME_SPLIT,
+		"the reversed wall reports the split")
+	check_almost(float((reversed_split["cut"]["centre"] as Vector3).distance_to(
+		forward_split["cut"]["centre"] as Vector3)), 0.0, 0.001,
+		"the split leaves the window in the same world position")
+	check_almost(float((reversed_split["cut"]["normal"] as Vector3).dot(
+		forward_split["cut"]["normal"] as Vector3)), 1.0, 0.001,
+		"the split keeps the same physical face")
+
+
+	# A free-standing wall rebuilt with a new id, drawn in the other order, still
+	# binds the window to the same world point on the same face.
+	var rebuilt_from := _wall_story(Vector2(6, 6), Vector2(0, 6))
+	var rebuilt_placed := _place(rebuilt_from, "window", 0.25, -1, {}, "comp_wall", "wall")
+	check_true(bool(rebuilt_placed["ok"]), "the window is placed on the redrawn wall")
+	rebuilt_from = _store(rebuilt_from, rebuilt_placed)
+	var rebuilt_id := StringName(str(FacadeOpenings.read(rebuilt_from)[0]["opening_id"]))
+	var rebuilt_before := _descriptor(FacadeOpenings.evaluate(rebuilt_from), rebuilt_id)
+	var rebuilt := rebuilt_from.duplicate(true)
+	var rebuilt_wall: Dictionary = (rebuilt["components"] as Array)[0]
+	rebuilt_wall["component_id"] = "comp_rebuilt"
+	rebuilt_wall["a"] = Vector2(0, 6)
+	rebuilt_wall["b"] = Vector2(6, 6)
+	var rebound := FacadeOpenings.reattach(rebuilt)
+	var rebound_outcome: Dictionary = (rebound["outcomes"] as Array)[0]
+	check_eq(StringName(str(rebound_outcome["outcome"])), FacadeRuns.OUTCOME_REBOUND,
+		"a rebuilt wall in the other order rebinds the window")
+	check_eq(StringName(str(rebound_outcome["state"])), FacadeOpenings.STATE_PLACED,
+		"the rebound window is placed")
+	var rebound_story := FacadeOpenings.with_rows(rebuilt, rebound["rows"] as Array[Dictionary])
+	var rebound_descriptor := _descriptor(FacadeOpenings.evaluate(rebound_story), rebuilt_id)
+	check_almost(float((rebound_descriptor["cut"]["centre"] as Vector3).distance_to(
+		rebuilt_before["cut"]["centre"] as Vector3)), 0.0, 0.001,
+		"the rebound keeps the world position")
+	check_almost(float((rebound_descriptor["cut"]["normal"] as Vector3).dot(
+		rebuilt_before["cut"]["normal"] as Vector3)), 1.0, 0.001,
+		"the rebound keeps the physical face")
+
+
+func test_malformed_anchor_fields_are_classified_without_a_crash() -> void:
+	var story := _story(Rect2(0, 0, 12, 4))
+	var good := _place(story, "window", 0.25)
+	check_true(bool(good["ok"]), "the seed window is placed")
+	story = _store(story, good)
+	var good_id := StringName(str(FacadeOpenings.read(story)[0]["opening_id"]))
+	var painted := FacadeFinishes.paint(story, {
+		"slot": &"wall_field",
+		"finish_id": &"stucco_fine",
+		"scope": &"story",
+	})
+	check_true(bool(painted["ok"]), "the story paint is stored")
+	story = FacadeFinishes.with_rows(story, painted["rows"])
+
+	var valid_rows: Array = [
+		{"opening_id": "name_side", "kind": "window",
+			"anchor": {"source": "block_shell", "source_kind": "block", "side": "south",
+				"t": 0.75, "face": "outward"}},
+		{"opening_id": "bad_witness", "kind": "window",
+			"anchor": {"source": "block_shell", "source_kind": "block", "side": 0, "t": 0.9,
+				"face": "outward", "witness": "oops"}},
+	]
+	var bad_rows: Array = [
+		{"opening_id": "bad_side", "kind": "window",
+			"anchor": {"source": "block_shell", "source_kind": "block", "side": "up",
+				"t": 0.6, "face": "outward"}},
+		{"opening_id": "bad_side_value", "kind": "window",
+			"anchor": {"source": "block_shell", "source_kind": "block", "side": {"x": 1},
+				"t": 0.6, "face": "outward"}},
+		{"opening_id": "bad_t", "kind": "window",
+			"anchor": {"source": "block_shell", "source_kind": "block", "side": 0,
+				"t": "half", "face": "outward"}},
+		{"opening_id": "bad_face", "kind": "window",
+			"anchor": {"source": "block_shell", "source_kind": "block", "side": 0,
+				"t": 0.6, "face": "sideways"}},
+		{"opening_id": "bad_kind", "kind": "window",
+			"anchor": {"source": "block_shell", "source_kind": "tower", "side": 0,
+				"t": 0.6, "face": "outward"}},
+		{"opening_id": "no_anchor", "kind": "window", "anchor": "nowhere"},
+	]
+	var control := story.duplicate(true)
+	(control["features"]["openings"] as Array).append_array(valid_rows.duplicate(true))
+	var full := story.duplicate(true)
+	(full["features"]["openings"] as Array).append_array(valid_rows.duplicate(true))
+	(full["features"]["openings"] as Array).append_array(bad_rows.duplicate(true))
+
+	var evaluation := FacadeOpenings.evaluate(full)
+	check_eq(StringName(str(_descriptor(evaluation, good_id)["status"])),
+		FacadeOpenings.STATE_PLACED, "the valid window is still placed")
+	check_almost(float(_descriptor(evaluation, good_id)["cut"]["centre"].x), 3.0, 0.001,
+		"the valid window keeps its cut")
+
+	var side_named := _descriptor(evaluation, &"name_side")
+	check_eq(StringName(str(side_named["status"])), FacadeOpenings.STATE_PLACED,
+		"a named side is accepted")
+	check_almost(float(side_named["cut"]["centre"].x), 9.0, 0.001, "south maps to side 0")
+	var repaired := _descriptor(evaluation, &"bad_witness")
+	check_eq(StringName(str(repaired["status"])), FacadeOpenings.STATE_PLACED,
+		"an unreadable witness is dropped, not fatal")
+	var repaired_codes := _issue_codes(repaired["issues"] as Array)
+	check_true(repaired_codes.has(FacadeRuns.CODE_ANCHOR_BAD_WITNESS),
+		"the dropped witness is reported as advice")
+
+	var expected := {
+		"bad_side": FacadeRuns.CODE_ANCHOR_BAD_SIDE,
+		"bad_side_value": FacadeRuns.CODE_ANCHOR_BAD_SIDE,
+		"bad_t": FacadeRuns.CODE_ANCHOR_BAD_T,
+		"bad_face": FacadeRuns.CODE_ANCHOR_BAD_FACE,
+		"bad_kind": FacadeRuns.CODE_ANCHOR_BAD_KIND,
+		"no_anchor": FacadeRuns.CODE_ANCHOR_EMPTY,
+	}
+	for opening_id in expected.keys():
+		var descriptor := _descriptor(evaluation, StringName(opening_id))
+		check_eq(StringName(str(descriptor["status"])), FacadeOpenings.STATE_DETACHED,
+			"%s is detached" % opening_id)
+		check_eq(_descriptor_code(evaluation, StringName(opening_id)), StringName(expected[opening_id]),
+			"%s carries its own code" % opening_id)
+
+	var control_paint := FacadeFinishes.resolve(control)
+	var full_paint := FacadeFinishes.resolve(full)
+	check_false(bool(full_paint["blocking"]), "the paint still resolves cleanly")
+	check_eq(int(full_paint["cost_cents"]), int(control_paint["cost_cents"]),
+		"malformed anchors do not poison the paint invoice")
+	check_eq((full_paint["faces"] as Array).size(), (control_paint["faces"] as Array).size(),
+		"the malformed rows add no paint face")

@@ -25,6 +25,9 @@ extends RefCounted
 
 const EPSILON := 0.0001
 const DECK_THICKNESS := 0.16
+## A pick farther than this from the nearest wall is a fallback, not an exact hit,
+## so a stray pick cannot report that it landed on a wall it never touched.
+const EDGE_SNAP_LIMIT := 1.5
 
 const MIN_RISE := 0.15
 const MAX_STEPS_PER_FLIGHT := 18
@@ -87,8 +90,11 @@ const SIDES: Array[float] = [-1.0, 1.0]
 # --- public ------------------------------------------------------------------
 
 
-## Solve one placement. Always returns a result dictionary; a refusal carries
-## `ok: false`, a blocking issue and empty geometry rather than a partial value.
+## Solve one placement. Always returns a result dictionary. `ok` and `usable`
+## mean the same thing: no blocking issue. A blocked result keeps its anchor,
+## issues and offered connection options so the Studio can explain the refusal,
+## but carries no parts, walk surfaces, quantities or cost. A refused placement
+## (an unknown descriptor) returns the same shape with an empty anchor.
 static func evaluate(placement: DetailPlacement, context: Dictionary) -> Dictionary:
 	var descriptor := DetailsCatalog.descriptor(placement.descriptor_id)
 	if descriptor == null:
@@ -417,6 +423,7 @@ static func _resolve_anchor(
 				anchor["status"] = &"fallback"
 				anchor["fallback"] = &"slab_edge"
 				anchor["reason"] = "The wall anchor is missing."
+			_mark_far_pick(anchor, wall_edge, issues, placement)
 			return _anchor_from_edge(anchor, wall_edge, &"wall", placement)
 		_add_issue(issues, ISSUE_ATTACHMENT_FALLBACK, SEVERITY_ADVISORY,
 			"No wall or slab edge is available; the detail stands on the terrain.", placement.id)
@@ -441,6 +448,7 @@ static func _resolve_anchor(
 		empty_edge["status"] = &"fallback"
 		empty_edge["fallback"] = &"terrain"
 		return empty_edge
+	_mark_far_pick(anchor, edge, issues, placement)
 	var kind := &"story" if requested == DetailPlacement.ANCHOR_STORY else &"slab"
 	return _anchor_from_edge(anchor, edge, kind, placement)
 
@@ -532,12 +540,16 @@ static func _story_centroid(story: Dictionary) -> Vector2:
 ## plus every standalone wall run as an open edge. Deterministic order.
 static func _edge_candidates(story: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var envelope := 0
 	var loops: Variant = story.get("exterior_loops", [])
 	if loops is Array:
 		for raw in loops as Array:
 			if raw is PackedVector2Array and (raw as PackedVector2Array).size() >= 3:
 				out.append({"closed": true, "points": Geom2D.to_ccw(raw as PackedVector2Array)})
-	if out.is_empty():
+				envelope += 1
+	# A story with no envelope yet publishes its block rectangles instead. The test is
+	# about the envelope alone: a courtyard below must not hide the outer wall.
+	if envelope == 0:
 		var blocks: Variant = story.get("blocks", [])
 		if blocks is Array:
 			for raw in blocks as Array:
@@ -551,6 +563,24 @@ static func _edge_candidates(story: Dictionary) -> Array[Dictionary]:
 						"points": loop,
 						"source_id": str((raw as Dictionary).get("block_id", "")),
 					})
+	# A courtyard is a CW hole loop (ExteriorShapeKernel:157,188). It stays CW so the
+	# closed-loop normal points away from the solid, into the courtyard: that is the
+	# side a porch, awning or balcony must grow to.
+	var courtyards: Variant = story.get("courtyard_loops", [])
+	if courtyards is Array:
+		var courtyard_index := 0
+		for raw in courtyards as Array:
+			if not (raw is PackedVector2Array):
+				continue
+			var hole: PackedVector2Array = raw as PackedVector2Array
+			if hole.size() < 3:
+				continue
+			out.append({
+				"closed": true,
+				"points": _cw_loop(hole),
+				"source_id": "courtyard_%d" % courtyard_index,
+			})
+			courtyard_index += 1
 	var components: Variant = story.get("components", [])
 	if components is Array:
 		for raw in components as Array:
@@ -633,6 +663,37 @@ static func _find_wall(story: Dictionary, source_id: StringName) -> Dictionary:
 			continue
 		return {"a": a, "b": b}
 	return {}
+
+
+## A courtyard loop in plan space is clockwise. Keep it that way (a CCW source is
+## reversed), because `_nearest_edge` derives a closed loop's normal as
+## (tangent.y, -tangent.x): CW gives the direction into the courtyard.
+static func _cw_loop(poly: PackedVector2Array) -> PackedVector2Array:
+	var out := poly.duplicate()
+	if Geom2D.signed_area(out) > 0.0:
+		out.reverse()
+	return out
+
+
+## A pick beyond EDGE_SNAP_LIMIT is an honest fallback, never an exact hit.
+static func _mark_far_pick(
+	anchor: Dictionary,
+	edge: Dictionary,
+	issues: Array[Dictionary],
+	placement: DetailPlacement
+) -> void:
+	var distance := float(edge.get("distance", 0.0))
+	if distance <= EDGE_SNAP_LIMIT + EPSILON:
+		return
+	var reason := "The nearest wall is %.1f m from the pick; the detail is attached to it." % distance
+	# Keep an earlier cause (for example a missing named wall) and its named fallback;
+	# add the distance instead of replacing them.
+	var existing := str(anchor.get("reason", "")).strip_edges()
+	anchor["reason"] = reason if existing.is_empty() else "%s %s" % [existing, reason]
+	anchor["status"] = &"fallback"
+	if String(anchor.get("fallback", "")).is_empty():
+		anchor["fallback"] = &"far_pick"
+	_add_issue(issues, ISSUE_ATTACHMENT_FALLBACK, SEVERITY_ADVISORY, reason, placement.id)
 
 
 static func _rect_loop(rect: Rect2) -> PackedVector2Array:
@@ -1772,8 +1833,15 @@ static func _result(
 	var walk_y := float(layout.get("walk_y", float(anchor.get("elevation", 0.0))))
 	var quantities := _as_dict(layout.get("quantities", {}))
 	var materials := _as_dict(layout.get("materials", {}))
+	if blocking:
+		# One contract for a refusal: no geometry and no charge, so a caller that
+		# gates on `ok` or merges the parts can never build or bill a blocked detail.
+		footprint = PackedVector2Array()
+		quantities.clear()
+		cost_items.clear()
+		total = 0
 	return {
-		"ok": true,
+		"ok": not blocking,
 		"usable": not blocking,
 		"blocking": blocking,
 		"placement_id": p.id,
@@ -1784,12 +1852,12 @@ static func _result(
 		"anchor": anchor,
 		"walk_y": walk_y,
 		"footprint": footprint,
-		"rails": _as_rows(layout.get("rails", [])),
-		"columns": _as_rows(layout.get("columns", [])),
-		"parts": _as_rows(layout.get("parts", [])),
+		"rails": [] if blocking else _as_rows(layout.get("rails", [])),
+		"columns": [] if blocking else _as_rows(layout.get("columns", [])),
+		"parts": [] if blocking else _as_rows(layout.get("parts", [])),
 		"connections": _as_rows(layout.get("connections", [])),
-		"chosen_connection": _as_row(layout.get("chosen_connection", {})),
-		"walk_surfaces": _as_rows(layout.get("walk_surfaces", [])),
+		"chosen_connection": {} if blocking else _as_row(layout.get("chosen_connection", {})),
+		"walk_surfaces": [] if blocking else _as_rows(layout.get("walk_surfaces", [])),
 		"issues": issues,
 		"quantities": quantities,
 		"cost_items": cost_items,

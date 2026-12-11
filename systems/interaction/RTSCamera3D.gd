@@ -44,10 +44,10 @@ func _process(delta: float) -> void:
 	# A modal owns the pointer and the keyboard; the world camera must not drift behind it.
 	if GameState.play_state == GameState.PlayState.MODAL:
 		return
-	# Typing in a HUD search field must not pan the world. Damping still settles.
-	# Nor may a surface that took the world viewport's input (the Building Studio):
-	# the keys polled here bypass input events, so the camera checks it itself.
-	if not _text_input_has_focus() and not _viewport_input_disabled():
+	# A full-screen editor (the Building Studio) disables the world viewport's
+	# input; WASD must not pan the district behind it. Damping still settles.
+	# Typing in a HUD search field must not pan the world either.
+	if not _district_input_blocked() and not _text_input_has_focus():
 		_poll_pan(delta)
 	var blend := 1.0 - exp(-DAMPING * delta)
 	_focus = _focus.lerp(_target_focus, blend)
@@ -142,6 +142,15 @@ func _mouse_in_world() -> bool:
 	return sub.gui_get_hovered_control() == null
 
 
+## The Studio covers the district and sets `gui_disable_input` on the world
+## SubViewport (BuildingRoot.is_district_input_blocked()). No service lookup is
+## needed: the camera reads the state of its own viewport, and clearing the flag
+## on close restores panning with no saved camera state.
+func _district_input_blocked() -> bool:
+	var viewport := get_viewport()
+	return viewport is SubViewport and (viewport as SubViewport).gui_disable_input
+
+
 ## True when the pointer is over a HUD panel rather than the world container.
 func _hud_owns_pointer() -> bool:
 	var tree := get_tree()
@@ -163,11 +172,6 @@ func _text_input_has_focus() -> bool:
 		return false
 	var focus := tree.root.gui_get_focus_owner()
 	return focus is LineEdit or focus is TextEdit
-
-
-func _viewport_input_disabled() -> bool:
-	var viewport := get_viewport()
-	return viewport != null and viewport.gui_disable_input
 
 
 func _drag_pan(relative: Vector2) -> void:

@@ -1,8 +1,8 @@
 class_name BuildingShellBuilder
 extends RefCounted
-## Turns a blueprint into one ArrayMesh: slabs, wall boxes and the roof, one
-## surface per material, centred on the footprint centroid so the instance
-## transform means "the middle of the building".
+## Turns a blueprint into one ArrayMesh: slabs, wall boxes, the roof and the
+## resolved authoring features, one surface per material, centred on the footprint
+## centroid so the instance transform means "the middle of the building".
 ##
 ## The mesh is shared by every instance of a blueprint (contract: one mesh per
 ## blueprint type); only the MeshInstance3D transform differs.
@@ -19,10 +19,15 @@ static func build_mesh(blueprint: BuildingBlueprint, materials: Dictionary = {})
 	return surfaces.commit(set)
 
 
+
 static func append_shell(blueprint: BuildingBlueprint, surfaces: MeshSurfaceSet) -> void:
 	if blueprint == null or blueprint.floors.is_empty():
 		return
 	var origin := blueprint.footprint_centroid()
+	var authored := blueprint.has_authoring()
+	var views: Array[Dictionary] = []
+	if authored:
+		views = ExteriorAssembly.authoring_story_views(blueprint)
 	for i in blueprint.floors.size():
 		var floor := blueprint.floors[i]
 		if floor == null:
@@ -30,10 +35,27 @@ static func append_shell(blueprint: BuildingBlueprint, surfaces: MeshSurfaceSet)
 		var base := blueprint.floor_base_y(i)
 		var slab := blueprint.get_floor_slab(i)
 		if slab.size() >= 3:
-			_append_slab(slab, origin, base, surfaces)
+			if authored and i < views.size():
+				ExteriorAssembly.append_slab_with_holes(
+					surfaces, slab, _loops(views[i].get("courtyard_loops", [])), base, origin
+				)
+			else:
+				_append_slab(slab, origin, base, surfaces)
 		WallMeshBuilder.append_floor(floor, surfaces, base, origin)
-	RoofGenerator.append_roof(blueprint, surfaces, origin)
+	if authored:
+		ExteriorAssembly.append_authoring_features(blueprint, surfaces, origin)
+		ExteriorAssembly.append_authoring_roof(blueprint, surfaces, origin)
+	else:
+		RoofGenerator.append_roof(blueprint, surfaces, origin)
 
+
+static func _loops(value: Variant) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if value is Array:
+		for raw in value as Array:
+			if raw is PackedVector2Array and (raw as PackedVector2Array).size() >= 3:
+				out.append(raw as PackedVector2Array)
+	return out
 
 ## Line surface on the Y = 0.06 plane in blueprint-local space. The ghost owns the
 ## transform and the colour.
