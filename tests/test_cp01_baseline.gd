@@ -61,9 +61,9 @@ func test_planner_service_keys_resolve_after_boot() -> void:
 
 
 func test_p_is_not_bound_to_anything_else() -> void:
-	check_false(
+	check_true(
 		GameState.is_authoring_mode(GameState.Mode.COMMUNITY),
-		"Community mode is not an authoring mode"
+		"Community is an authoring mode since HUD v2"
 	)
 	check_true(GameState.is_authoring_mode(GameState.Mode.BUILD), "Build is an authoring mode")
 	check_true(

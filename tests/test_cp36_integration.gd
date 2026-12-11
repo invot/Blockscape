@@ -89,6 +89,11 @@ func _closed_session() -> CommunityPlannerSession:
 		_click(session, corner.x, corner.y)
 	_click(session, CORNERS[3].x, CORNERS[3].y)
 	_click(session, CORNERS[3].x, CORNERS[3].y)
+	# HUD v2 step gate: Streets and later need one accepted entry.
+	session.apply_edit(
+		{"kind": &"set_entries", "entries": [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]},
+		"Entry"
+	)
 	_evaluate(session)
 	return session
 
@@ -420,6 +425,7 @@ func test_pending_sections_change_only_the_evaluator_scratch() -> void:
 		"curve_t": 0.5, "bulge_h": 0.0,
 	}
 	var record := {"kind": &"set_edges", "edges": moved, "entries": []}
+	var depth_before := session.undo_depth()
 	session.preview_edit(record)
 	var live := session.build_preview_snapshot()
 	live["preview_edit"] = record
@@ -433,7 +439,7 @@ func test_pending_sections_change_only_the_evaluator_scratch() -> void:
 	check_eq((snapshot["edges"] as Array)[0], (edges as Array)[0], "the caller's snapshot is untouched")
 	check_eq(int(preview.get("revision", 0)), int(live.get("revision", 0)), "the revision does not move")
 	check_eq(session.get_plan().edges.size(), 4, "the plan itself did not change")
-	check_eq(session.undo_depth(), 1, "a preview records no history")
+	check_eq(session.undo_depth(), depth_before, "a preview records no history")
 
 	var zone_record := {
 		"kind": &"set_zone", "key": &"zone_1", "category": 0,
@@ -483,6 +489,10 @@ func test_main_arms_with_p_and_routes_area_keys() -> void:
 	check_eq(root.session.get_plan().edges.size(), 4, "a drawn area lands through the real root")
 	check_eq(root.session.undo_depth(), 1, "it is one undo")
 	# The root's key route reaches the active tool: on Lots a bracket is a step key.
+	root.session.apply_edit(
+		{"kind": &"set_entries", "entries": [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]},
+		"Entry"
+	)
 	root.session.request_planner_action(&"select_step", {"step": &"lots"})
 	check_true(root.handle_input(_key_event(KEY_BRACKETRIGHT)), "a step key is routed through the root")
 	# Esc walks the cascade out: gesture -> step ... -> discard offer -> close.

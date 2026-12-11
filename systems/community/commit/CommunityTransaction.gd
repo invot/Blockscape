@@ -649,11 +649,18 @@ static func upsert_zoning_community(lots: Object, plan: CommunityPlan) -> Dictio
 	var polygon := _clean_ring(WorldSnapshot.plan_polygon(plan))
 	var made := StringName(str(lots.call("add_community", polygon, plan.name, plan.id)))
 	if made == &"":
-		var simp := Geometry2D.simplify_polygon(polygon, 0.05)
-		print("CP6.1 DEBUG failed points=%d simp=%d simp_clip=%d raw_ix=%d" % [
-			polygon.size(), simp.size(), ZoneGeom.clip_to_rect(simp, GridManager.get_bounds()).size(),
-			Geometry2D.intersect_polygons(Geom2D.to_ccw(polygon), ZoneGeom.rect_polygon(GridManager.get_bounds())).size(),
-		])
+		# `add_community()` clips through Godot's polygon boolean, which can return nothing for a
+		# long arc-sampled ring that already lies wholly inside the district. Then there is
+		# nothing to clip: append the exact ring instead of losing the community row.
+		if _inside_rect(polygon, GridManager.get_bounds()) and absf(Geom2D.signed_area(polygon)) >= 25.0:
+			var index := int(out["index"])
+			if index < 0:
+				index = int(lots.call("get_community_count"))
+			var label := plan.name if not plan.name.is_empty() else "Community"
+			var row := {"id": plan.id, "name": label, "polygon": Geom2D.to_ccw(polygon)}
+			if bool(lots.call("insert_community", index, row)):
+				made = plan.id
+	if made == &"":
 		_restore_community_row(lots, out)
 		out["ok"] = false
 	return out
@@ -662,6 +669,15 @@ static func upsert_zoning_community(lots: Object, plan: CommunityPlan) -> Dictio
 ## Arc-sampled boundary rings repeat a vertex at a station, and Godot's polygon clip
 ## returns nothing for a ring with a zero-length edge. Drop those repeats (and a closing
 ## duplicate) before the row is clipped to the district.
+static func _inside_rect(points: PackedVector2Array, rect: Rect2) -> bool:
+	if points.size() < 3:
+		return false
+	for point in points:
+		if not rect.has_point(point):
+			return false
+	return true
+
+
 static func _clean_ring(points: PackedVector2Array) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for point in points:
@@ -669,7 +685,16 @@ static func _clean_ring(points: PackedVector2Array) -> PackedVector2Array:
 			out.append(point)
 	while out.size() > 1 and out[0].distance_squared_to(out[out.size() - 1]) <= 0.000001:
 		out.remove_at(out.size() - 1)
-	return out
+	# Arc sampling emits a vertex every ~0.7 m. `ParcelManager.load_state()` passes the stored
+	# ring back through `add_community()`'s clipper; a 300-vertex ring can lose its pieces to
+	# rounding there. A 2 m step keeps the outline within a few centimetres and reloads exactly.
+	if out.size() <= 96:
+		return out
+	var spaced := PackedVector2Array()
+	for point in out:
+		if spaced.is_empty() or spaced[spaced.size() - 1].distance_squared_to(point) >= 4.0:
+			spaced.append(point)
+	return spaced if spaced.size() >= 3 else out
 
 
 ## Undo `upsert_zoning_community()`: remove the current row and put the captured one

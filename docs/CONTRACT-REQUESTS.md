@@ -903,3 +903,29 @@ Rules for the integrator:
 - **Blocks:** nothing.
 - **Blast radius:** planner data/session and the planner commands; lane Z's manager methods are
   called as already published, not changed.
+
+### CR-075 — Modes, keys and the community-first step gate (HUD v2 §8.1)
+- **Requested by:** integrator (HV0.1)
+- **Status:** resolved (integrator, HUD v2 Wave 0)
+- **Why:** HUD v2 makes Build the first mode and Community an authoring mode; Data stops being a
+  mode, `1`-`4` become Build/Community/Terrain/Settings, the lot tool becomes a Community tool, and
+  the planner may not reach Streets (or any later step) before an entry is accepted. `GameState`,
+  the input map and the planner session are frozen, so the change comes through this file.
+- **Proposed signature:** `GameState.MODE_ORDER = [BUILD, COMMUNITY, LANDSCAPE, SETTINGS]`;
+  `set_mode(DATA)` and a loaded `mode == DATA` land on COMMUNITY; `is_authoring_mode()` is true for
+  BUILD, COMMUNITY and LANDSCAPE; InputMap `mode_build` = `1`, `mode_community` = `2`,
+  `mode_landscape` = `3`, `mode_settings` = `4`, and `mode_data` keeps its action with no events;
+  an additive `CommunityPlannerSession.get_preset_catalog() -> Array[Dictionary]` returning
+  `{id, label, description, preview: PackedVector2Array}` in `PresetLibrary` order.
+- **Resolution:** implemented in `core/GameState.gd`, `project.godot` [input],
+  `systems/interaction/InteractionController.gd`, `systems/community/CommunityRoot.gd`,
+  `systems/zoning/ParcelRoot.gd`, `systems/community/CommunityPlannerSession.gd` and
+  `ui/flyout/flyout_content.gd`. Player and agent documentation: `skills/11` §8, `skills/12` §3,
+  `CONTROLS.md`, `docs/community-planner/PLAYER-GUIDE.md`. `GameState.Mode` keeps its numbers, so a
+  save written before HUD v2 still loads. Evidence: `tests/test_hv01_modes.gd`. The `skills/01`
+  contract version bump lands with the wave-end integration commit, because that file is outside
+  this prompt's write grant.
+- **Blocks:** nothing.
+- **Blast radius:** `core/` and `project.godot` (integrator); lane I (interaction shortcuts), lane Z
+  (lot tool mode), lane P (P rule, step gate, preset catalog), lane H (the flyout tile in Wave 0;
+  the full HUD rewrite follows in Wave 1).

@@ -208,8 +208,14 @@ func test_project_settings() -> void:
 func test_input_map_actions_exist() -> void:
 	for action in INPUT_ACTIONS:
 		check_true(InputMap.has_action(action), "action %s exists" % action)
-		if InputMap.has_action(action):
-			check_true(not InputMap.action_get_events(action).is_empty(), "%s has a binding" % action)
+		if not InputMap.has_action(action):
+			continue
+		if action == "mode_data":
+			# HUD v2 (PROPOSAL.md §8.1): Data left the mode order. The action keeps its
+			# name so an old binding cannot push an error, and it has no events.
+			check_eq(InputMap.action_get_events(action).size(), 0, "mode_data has no binding")
+			continue
+		check_true(not InputMap.action_get_events(action).is_empty(), "%s has a binding" % action)
 
 
 func test_input_keycodes() -> void:
@@ -799,7 +805,9 @@ func test_core_stateful_services_have_save_hooks() -> void:
 	check_eq(GameClock.get_speed_index(), 2, "resume speed survives save/load")
 	GameClock.reset(0)
 
-	GameState.set_mode(GameState.Mode.DATA)
+	# HUD v2 (PROPOSAL.md §8.1): DATA left the mode order, so a save that stored it
+	# opens in Community; SETTINGS is a real mode and round-trips.
+	GameState.set_mode(GameState.Mode.SETTINGS)
 	GameState.set_population(1234)
 	GameState.set_scenario(&"harbour")
 	var state := GameState.save_state()
@@ -808,9 +816,11 @@ func test_core_stateful_services_have_save_hooks() -> void:
 	GameState.set_scenario(&"sandbox")
 	check_eq(GameState.get_save_version(), 1, "state save version")
 	check_eq(GameState.load_state(state), OK, "state load")
-	check_eq(GameState.mode, GameState.Mode.DATA, "mode restored")
+	check_eq(GameState.mode, GameState.Mode.SETTINGS, "mode restored")
 	check_eq(GameState.population, 1234, "population restored")
 	check_eq(String(GameState.scenario_id), "harbour", "scenario restored")
+	check_eq(GameState.load_state({"mode": GameState.Mode.DATA}), OK, "an old DATA save loads")
+	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "a saved DATA mode lands on Community")
 	check_eq(GameState.load_state({}), OK, "state tolerates a missing section")
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 

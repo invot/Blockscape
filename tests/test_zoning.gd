@@ -1324,7 +1324,7 @@ func test_hover_and_selection_use_the_real_services() -> void:
 	_dispose(root)
 
 
-func test_the_input_bridge_activates_the_tool_only_in_build_mode() -> void:
+func test_the_input_bridge_activates_the_tool_only_in_community_mode() -> void:
 	_begin()
 	var packed := load("res://systems/zoning/ParcelRoot.tscn") as PackedScene
 	var root := packed.instantiate()
@@ -1336,14 +1336,14 @@ func test_the_input_bridge_activates_the_tool_only_in_build_mode() -> void:
 	key.physical_keycode = KEY_L
 	key.pressed = true
 
-	GameState.set_mode(GameState.Mode.BUILD)
-	root._unhandled_input(key)
-	check_eq(ToolService.get_active_tool(), tool, "L activates the lots tool in build mode")
-
-	ToolService.deactivate()
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 	root._unhandled_input(key)
-	check_eq(ToolService.get_active_tool(), null, "the same key does nothing outside build mode")
+	check_eq(ToolService.get_active_tool(), tool, "L activates the lots tool in Community mode")
+
+	ToolService.deactivate()
+	GameState.set_mode(GameState.Mode.BUILD)
+	root._unhandled_input(key)
+	check_eq(ToolService.get_active_tool(), null, "the same key does nothing outside Community mode")
 
 	GameState.set_mode(previous)
 	_dispose(root)
@@ -1357,7 +1357,7 @@ func test_the_bridge_draws_and_hovers_without_a_camera() -> void:
 	var manager := root.get_node("%ParcelManager") as ParcelManager
 	var overlay := root.get_node("%ZoneOverlay") as ZoneOverlayMesh
 	var previous := GameState.mode
-	GameState.set_mode(GameState.Mode.BUILD)
+	GameState.set_mode(GameState.Mode.COMMUNITY)
 	var hits := {
 		Vector2(100, 100): Vector3(0.0, 0.0, 0.0),
 		Vector2(200, 200): Vector3(20.0, 0.0, 20.0),
@@ -1390,7 +1390,7 @@ func test_the_bridge_draws_and_hovers_without_a_camera() -> void:
 	_dispose(root)
 
 
-func test_the_build_sheet_entry_arms_the_lots_tool() -> void:
+func test_the_catalog_entry_arms_the_lots_tool() -> void:
 	_begin()
 	var packed := load("res://systems/zoning/ParcelRoot.tscn") as PackedScene
 	var root := packed.instantiate()
@@ -1398,23 +1398,23 @@ func test_the_build_sheet_entry_arms_the_lots_tool() -> void:
 	var tool := root.get_node("%ParcelTool") as ParcelTool
 	var previous := GameState.mode
 
-	# The Build sheet's Lots tile reaches this root as EventBus.action_requested; the
-	# HUD composes the same id from FlyoutContent.TOOL_ACTION_PREFIX.
-	GameState.set_mode(GameState.Mode.BUILD)
-	EventBus.action_requested.emit(ParcelRoot.TOOL_ACTION, null)
-	check_eq(ToolService.get_active_tool(), tool, "the Build sheet's Lots entry arms the tool")
-
-	ToolService.deactivate()
+	# The Community > Communities Lots tile reaches this root as EventBus.action_requested;
+	# the HUD composes the same id from FlyoutContent.TOOL_ACTION_PREFIX.
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 	EventBus.action_requested.emit(ParcelRoot.TOOL_ACTION, null)
-	check_eq(ToolService.get_active_tool(), null, "and never arms it outside Build mode")
+	check_eq(ToolService.get_active_tool(), tool, "the catalog's Lots entry arms the tool")
+
+	ToolService.deactivate()
+	GameState.set_mode(GameState.Mode.BUILD)
+	EventBus.action_requested.emit(ParcelRoot.TOOL_ACTION, null)
+	check_eq(ToolService.get_active_tool(), null, "and never arms it outside Community mode")
 
 	check_eq(ParcelRoot.TOOL_ACTION, &"tool:parcel", "the id the HUD has to send")
 	GameState.set_mode(previous)
 	_dispose(root)
 
 
-func test_leaving_build_mode_drops_the_tool_and_its_highlight() -> void:
+func test_leaving_community_mode_drops_the_tool_and_its_highlight() -> void:
 	_begin()
 	var packed := load("res://systems/zoning/ParcelRoot.tscn") as PackedScene
 	var root := packed.instantiate()
@@ -1426,13 +1426,13 @@ func test_leaving_build_mode_drops_the_tool_and_its_highlight() -> void:
 	overlay._process(0.2)
 
 	var previous := GameState.mode
-	GameState.set_mode(GameState.Mode.BUILD)
+	GameState.set_mode(GameState.Mode.COMMUNITY)
 	check_true(ToolService.activate_tool(tool), "the lots tool is active")
 	tool.handle_pointer(InputEventMouseMotion.new(), _hit(10.0, 10.0))
-	check_eq(String(overlay.hovered_id), "lot_mode", "hovering while in build mode")
+	check_eq(String(overlay.hovered_id), "lot_mode", "hovering while in Community mode")
 
-	GameState.set_mode(GameState.Mode.COMMUNITY)
-	check_eq(ToolService.get_active_tool(), null, "leaving build mode deactivates the tool")
+	GameState.set_mode(GameState.Mode.LANDSCAPE)
+	check_eq(ToolService.get_active_tool(), null, "leaving Community mode deactivates the tool")
 	check_eq(String(overlay.hovered_id), "", "and clears the hover highlight")
 	GameState.set_mode(previous)
 	_dispose(root)

@@ -56,11 +56,20 @@ Anything else is read-only. A path you need but do not own is a contract request
 | `&"community_planner"` | `tool_id`, opened by `P` in Community mode | P, CP2.1 |
 
 `P` is Community-only. `RoadTool` also reads `P`, but only through `RoadRoot`'s input gate, which
-requires the road tool to be active **and** an authoring mode (Build or Landscape). Community is not
-an authoring mode, so the two never fire together; leaving an authoring mode also deactivates the
-tool, via `InteractionController._on_ui_mode_changed()` in the normal path and the same mode gate in
+requires the road tool to be active **and** an authoring mode. Community is an authoring mode since
+HUD v2, so the two are separated by the active tool: `CommunityRoot` leaves `P` to the road tool
+when `ToolService.get_active_tool().tool_id == &"road"` and opens the planner otherwise
+(PROPOSAL.md §8.1). Leaving an authoring mode still deactivates the tool, via
+`InteractionController._on_ui_mode_changed()` in the normal path and the same mode gate in
 `RoadRoot`'s no-controller fallback. The binding lives inside `CommunityRoot`, like `ParcelRoot`'s
 `L`; `project.godot` does not change.
+
+**Step gate (HUD v2, PROPOSAL.md §8.1).** Area is always enabled; Access opens once the boundary is
+closed; every later step and Review open once it is closed **and** at least one entry is accepted.
+The refusal for the entry case is exactly "Pick at least one entry point first.", and the
+snapshot's per-step `enabled` flag reports the same rule. The Esc cascade steps backwards with the
+gate bypassed (`_set_step(id, emit, force = true)`), so an undo that drops the last entry cannot
+strand the player on Streets.
 
 ## 4. Seams
 
@@ -71,7 +80,7 @@ tool, via `InteractionController._on_ui_mode_changed()` in the normal path and t
 | Streets | CP1.3 | `StreetSynth.generate(boundary, entries, params, existing) -> Dictionary` |
 | Lots | CP1.4 | `BlockExtractor.extract(...)`, `LotTiler.tile(...)`, `LotTiler.check_coverage(...)` |
 | Zones | CP2.5 | `ZoneCarver.carve(...)`, `ZoneLayouts.layout(...)` |
-| Session | CP2.1 | `get_planner_snapshot()`, `request_planner_action(action, payload) -> bool`, `signal planner_state_changed`; Wave 3 adds `handle_key(event) -> bool`, `replace_overrides(rows, label)` and the snapshot keys `step_options`, `access_suggestions`, `context_actions` (v5, CR-069); v6 adds the snapshot keys `area_closed`, `entry_accepted`, `pattern_chosen`, `site` and the methods `get_site_metadata()`, `open_revision(source)`, `is_revision()`, `get_revision_base()`, `adopted_segment_ids(source)` (CR-071–CR-073) |
+| Session | CP2.1 | `get_planner_snapshot()`, `request_planner_action(action, payload) -> bool`, `signal planner_state_changed`; HV0.1 adds `get_preset_catalog() -> Array[Dictionary]` (`{id, label, description, preview: PackedVector2Array}`, PresetLibrary order, PROPOSAL.md §8.1); Wave 3 adds `handle_key(event) -> bool`, `replace_overrides(rows, label)` and the snapshot keys `step_options`, `access_suggestions`, `context_actions` (v5, CR-069); v6 adds the snapshot keys `area_closed`, `entry_accepted`, `pattern_chosen`, `site` and the methods `get_site_metadata()`, `open_revision(source)`, `is_revision()`, `get_revision_base()`, `adopted_segment_ids(source)` (CR-071–CR-073) |
 | Site metadata | CP4.2/CP5.1 | `get_site_metadata() -> Dictionary`; optional snapshot `site` (`boundary`, `neighbours`, `adoption`, `links`, `pairs`, `entries`, `ok`, `issues`); generator `params.adopted_edges`, `entries[].pair_id`. Absent when there is no neighbour/road/entry. `EntryNode.pair_id` persists the pairing (v7, CR-074; old saves load it empty) |
 | Revision | CP5.1 | `open_revision(source) -> bool`, `is_revision() -> bool`, `get_revision_base() -> CommunityPlan`, `adopted_segment_ids(source) -> Array[StringName]`; `commit` routes to `CommunityReviseCommand` |
 | HUD host | CP1.5 | `bind_session(session) -> bool`, `unbind_session()` |

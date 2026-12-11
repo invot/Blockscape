@@ -5,9 +5,9 @@ extends RefCounted
 ## only system contact is through WorldRead (services/facades, never imports).
 ##
 ## Wave 0.1 content:
-##   Build      Roads, Buildings, Studio, Lots, Bulldoze, Lot rules, Detailing + the
-##              road-profile sheet (Studio launches the builder; Lots arms its tool)
-##   Community  parcel-derived zone groupings, Terraform, Finances/Local laws/HOA
+##   Build      Buildings, Studio, Bulldoze, Lot rules (Studio launches the builder)
+##   Community  parcel-derived zone groupings, Terraform, Finances/Local laws/HOA;
+##              Communities carries the planner and the Lots tile (HV0.1)
 ##              (ADR-018: no subdivision/shopping-centre/amenity entity layer)
 ##   Data       overlay toggles from OverlayCatalog, disabled until a provider registers;
 ##              a Budget tab that opens the monthly report (CR-042)
@@ -117,7 +117,6 @@ static func build_tabs(context: Dictionary) -> Array:
 	var tools_rows: Array = [
 		_tile(&"buildings", "Buildings", &"ti-building-community", ConfigSchemas.buildings(building_types)),
 		_tile(&"studio", "Studio", &"ti-building-cottage", {}, "Open the building studio", launch_action_id(&"edit_shell")),
-		_tool_tile(&"lots_tool", "Lots", &"ti-square", &"parcel", "Draw, select and erase parcels"),
 		_tool_tile(&"bulldoze", "Bulldoze", &"ti-bulldozer", &"demolish", "Remove roads, lots and buildings; drag to clear a row"),
 		_tile(&"lots", "Lot rules", &"ti-crop", ConfigSchemas.lot_tools()),
 		_stat(
@@ -285,6 +284,8 @@ static func community_tabs(context: Dictionary) -> Array:
 			"Draw an area; streets and lots fill in"
 		),
 		_tool_tile(&"community_zone", "Zone community", &"ti-home-2", &"community", "Drag an area: lots and buildings may only go inside a community"),
+		# HV0.1: lots are a Community-scale tool (PROPOSAL.md §8.1), moved here from Build.
+		_tool_tile(&"lots_tool", "Lots", &"ti-square", &"parcel", "Draw, select and erase parcels"),
 		_stat("Communities", "%d" % community_count),
 	]
 	if community_count <= 0:

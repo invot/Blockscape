@@ -82,19 +82,17 @@ func test_game_clock_pause_and_cycle() -> void:
 
 
 func test_game_state_cycles_modes_and_clamps_population() -> void:
-	GameState.set_mode(GameState.Mode.COMMUNITY)
-	check_eq(GameState.get_mode_name(), &"community", "community is the first mode")
-	# Tab follows the bar: Community, Landscape, Build, Data, Settings.
+	GameState.set_mode(GameState.Mode.BUILD)
+	check_eq(GameState.get_mode_name(), &"build", "build is the first mode")
+	# Tab follows the bar (HUD v2, PROPOSAL.md §8.1): Build, Community, Landscape, Settings.
+	GameState.cycle_mode()
+	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "build cycles to community")
 	GameState.cycle_mode()
 	check_eq(GameState.mode, GameState.Mode.LANDSCAPE, "community cycles to landscape")
 	GameState.cycle_mode()
-	check_eq(GameState.mode, GameState.Mode.BUILD, "landscape cycles to build")
+	check_eq(GameState.mode, GameState.Mode.SETTINGS, "landscape cycles to settings")
 	GameState.cycle_mode()
-	check_eq(GameState.mode, GameState.Mode.DATA, "build cycles to data")
-	GameState.cycle_mode()
-	check_eq(GameState.mode, GameState.Mode.SETTINGS, "data cycles to settings")
-	GameState.cycle_mode()
-	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "settings cycles back to community")
+	check_eq(GameState.mode, GameState.Mode.BUILD, "settings cycles back to build")
 	check_eq(GameState.get_mode_name(GameState.Mode.SETTINGS), &"settings", "the name for an explicit mode")
 	check_eq(GameState.get_mode_name(99), &"community", "an unknown mode names community")
 	GameState.set_mode(99)

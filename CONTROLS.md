@@ -21,13 +21,14 @@ The camera stays inside the district plus 40 m and never goes below the terrain.
 
 | Input | Action |
 |---|---|
-| `1` | Community mode |
-| `2` | Build mode |
-| `3` | Data mode |
-| `4` | Settings mode (an addition to the `skills/11` §8 map) |
-| `5` | Landscape mode: terrain, roads and props |
-| `Tab` | Cycle through Community, Landscape, Build, Data, Settings |
+| `1` | Build mode: buildings, driveways and sidewalks |
+| `2` | Community mode: plan a community, then draw its streets and lots |
+| `3` | Terrain mode: ground, open-land roads, plants and fences |
+| `4` | Settings |
+| `Tab` | Cycle through Build, Community, Terrain, Settings |
 | `B` | Build mode |
+
+Data is no longer a mode.
 
 ## Editing
 
@@ -71,7 +72,7 @@ until you close the Studio.
 The top bar repeats `F`, `T` and `O` as buttons. The selected block shows its resize handles,
 and a selected run shows its two ends.
 
-## Roads (Landscape > Roads)
+## Roads (Terrain > Roads)
 
 Pick a thumbnail (road type and width), then press on the map, drag, and release to lay the
 segment. A click, move, click also works. The ends snap to existing roads: onto a junction
@@ -80,18 +81,19 @@ node, or onto any point of a road you release over, which makes a T junction.
 ## Communities
 
 Lots and buildings may only go inside a zoned community. Zone one in Community >
-Communities: drag a rectangle. Roads and paths can go anywhere. A community that still holds
-lots cannot be removed.
+Communities: drag a rectangle, then draw its lots with the **Lots** tile. Roads and paths can go
+anywhere. A community that still holds lots cannot be removed.
 
 | Input | Action |
 |---|---|
-| `P` | Open the Community Planner on the area you want to plan. Community mode only. |
+| `P` | Open the Community Planner on the area you want to plan. Community mode only. While the Road tool is active, `P` cycles the road profile instead. |
 
 ## Community Planner
 
-Open the planner from Community mode (`1`) with the **Plan community** tile, or press `P`. It
-works as one tool, and a step rail shows six steps. You may jump between any steps once the
-boundary is closed.
+Open the planner from Community mode (`2`) with the **Plan community** tile, or press `P`. It
+works as one tool, and a step rail shows six steps. The **Area** step is always open, **Access**
+opens when you close the boundary, and every later step and **Review** open once you accept at
+least one entry point.
 
 Planner keys apply only while the planner tool is active. They never shadow the camera keys
 (`W A S D Q E F`, middle and right drag, wheel) or the global map above.
@@ -128,8 +130,8 @@ never block the map, and **Skip tips** hides them for the session.
   including the planner, ignore them; the planner constrains angles with `Ctrl` instead.
 - `Esc` never puts the planner tool away: it walks the cascade above, and the last rung closes the
   planner (a modified plan stays a draft).
-- `P` opens the Community Planner in Community mode. While the Road tool is active in Landscape or
-  Build mode, `P` cycles the road profile instead.
+- `P` opens the Community Planner in Community mode. While the Road tool is active there or in
+  Terrain mode, `P` cycles the road profile instead.
 - `Ctrl+Z` does nothing while a drag is live. Undoing mid-stroke would corrupt the command's
   before/after snapshot.
 - `Esc` during a drag leaves nothing half-built and charges nothing.

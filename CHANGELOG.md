@@ -5,6 +5,13 @@ before that folder existed, so they come from `docs/02-PROMPT-PACK.md` §4–5 a
 The project follows waves 0 to 6, not semantic releases. The code in the tree is version 0.4 content
 plus hardening.
 
+## HUD v2 Wave 0 — 2026-12-11 — Modes, keys and the community-first gate
+
+- HV0.1: the modes are Build, Community, Terrain and Settings (`1`-`4`, `Tab`). Data leaves the
+  mode order, and a save that stored it opens in Community. The lot tool and the Lots tile move to
+  Community > Communities. `P` belongs to the road tool while it is active, and the planner opens
+  Access after the outline and every later step after the first entry point.
+
 ## Wave 6 — 2026-12-09 — Hardening and documentation
 
 - Added the documentation set: this README, `CONTROLS.md`, `CHANGELOG.md`, and the asset credit

@@ -135,10 +135,13 @@ will charge — computed by the same function, not a parallel one.
 
 | Key | Action |
 |---|---|
-| `1` / `2` / `3` | Community / Build / Data |
-| `Tab` | cycle modes |
-| `B` | Build mode + last build tab |
-| `P` | **Community mode only**: open the Community Planner (`&"community_planner"`). Handled inside `CommunityRoot`, like `ParcelRoot`'s `L`, so `project.godot` is unchanged |
+| `1` | Build mode |
+| `2` | Community mode |
+| `3` | Terrain (internal `landscape`): ground, open-land roads, plants, fences |
+| `4` | Settings |
+| `Tab` | cycle modes: Build, Community, Terrain, Settings |
+| `B` | Build mode |
+| `P` | **Community mode only**: open the Community Planner (`&"community_planner"`). Handled inside `CommunityRoot`, like `ParcelRoot`'s `L`, so `project.godot` binds no `P`. The road tool keeps `P` while it is active (below) |
 | `Esc` | cancel stroke -> deactivate tool -> close flyout |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | undo / redo |
 | `Del` | demolish selection (with confirm) |
@@ -153,11 +156,12 @@ undoing mid-stroke corrupts the command's before/after snapshot.
 
 `P` has two meanings that never meet. `RoadTool.KEY_PROFILE` cycles the road profile, but only
 through `RoadRoot._unhandled_input()`, which requires the road tool to be active **and**
-`GameState.is_authoring_mode()` (Build or Landscape). Any mode change also drops the active tool:
-`InteractionController._on_ui_mode_changed()` deactivates it when the new mode is not an authoring
-mode, and `RoadRoot`'s self-contained fallback (no `&"interaction"` service) refuses the same input
-on the same condition. Community mode is not an authoring mode, so `P` there belongs to the
-planner. No InputMap action binds `P`.
+`GameState.is_authoring_mode()`. Since HUD v2 that covers Build, Community and Terrain, so the two
+meanings are separated by the **tool**, not the mode: `CommunityRoot` leaves `P` alone when
+`ToolService.get_active_tool().tool_id == &"road"` and opens the planner otherwise. Any mode change
+also drops the active tool when the new mode is not an authoring mode
+(`InteractionController._on_ui_mode_changed()`, and the same gate in `RoadRoot`'s no-controller
+fallback). No InputMap action binds `P`.
 
 ## 9. Tools this pack builds
 

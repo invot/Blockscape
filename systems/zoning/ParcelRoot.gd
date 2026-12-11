@@ -13,8 +13,8 @@ extends Node3D
 ## always go through SelectionService, so the HUD inspector and the overlay agree and
 ## P2.1 only has to replace the input half.
 ##
-## Reaching the tool: the Build sheet's Lots tile asks for `tool:parcel` on
-## EventBus.action_requested, and `L` is the keyboard shortcut. Both land in
+## Reaching the tool: the Community > Communities sheet's Lots tile asks for
+## `tool:parcel` on EventBus.action_requested, and `L` is the keyboard shortcut. Both land in
 ## _arm_lot_tool, and P2.1's toolbar replaces the tile when it arrives.
 
 const FALLBACK_MAX_DISTANCE := 4000.0
@@ -205,10 +205,11 @@ func _sync_from_selection() -> void:
 	overlay.set_selected(_parcel_id_of(SelectionService.get_selected()))
 
 
-## Lots are authored in Build mode only; leaving it must drop the tool, or its draft
-## and hover outline stay on screen with nothing able to clear them.
+## Lots are authored in Community mode only (HUD v2, PROPOSAL.md §8.1); leaving it
+## must drop the tool, or its draft and hover outline stay on screen with nothing
+## able to clear them.
 func _on_ui_mode_changed(_mode: StringName) -> void:
-	if GameState.mode != GameState.Mode.BUILD and ToolService.get_active_tool() == lot_tool:
+	if GameState.mode != GameState.Mode.COMMUNITY and ToolService.get_active_tool() == lot_tool:
 		ToolService.deactivate()
 	# Communities are zoned in Community mode only.
 	if GameState.mode != GameState.Mode.COMMUNITY and community_tool != null \
@@ -235,7 +236,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if ServiceLocator.get_service(&"interaction") != null:
 		return
-	if GameState.mode != GameState.Mode.BUILD:
+	if GameState.mode != GameState.Mode.COMMUNITY:
 		return
 	if _select_lot_tool(event):
 		return
@@ -276,10 +277,10 @@ func _select_lot_tool(event: InputEvent) -> bool:
 	return true
 
 
-## Arm the Lots tool where lots may be authored. The key and the Build sheet share
-## this, so both paths answer the Build-mode gate the same way.
+## Arm the Lots tool where lots may be authored. The key and the catalog tile share
+## this, so both paths answer the Community-mode gate the same way.
 func _arm_lot_tool() -> void:
-	if GameState.mode != GameState.Mode.BUILD:
+	if GameState.mode != GameState.Mode.COMMUNITY:
 		return
 	if ToolService.get_active_tool() != lot_tool:
 		ToolService.activate_tool(lot_tool)

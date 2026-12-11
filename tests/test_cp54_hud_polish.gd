@@ -268,9 +268,14 @@ func test_tips_follow_the_real_session_milestones() -> void:
 	)
 	check_eq(tips.get_tip_id(), &"accept_entry", "the published area flag advances the tip")
 
-	check_true(
+	check_false(
 		session.request_planner_action(&"select_step", {"step": &"streets"}),
-		"Streets opens on the real session"
+		"Streets refuses while no entry is accepted"
+	)
+	check_eq(
+		session.get_last_refusal(),
+		"Pick at least one entry point first.",
+		"the real session publishes the exact entry refusal"
 	)
 	check_false(
 		session.get_planner_snapshot()["steps"][1]["done"],
@@ -279,7 +284,14 @@ func test_tips_follow_the_real_session_milestones() -> void:
 	check_eq(
 		tips.get_tip_id(),
 		&"accept_entry",
-		"moving past Access does not claim an accepted entry"
+		"a refused Streets press does not claim an accepted entry"
+	)
+	check_true(
+		session.apply_edit(
+			{"kind": &"set_entries", "entries": [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]},
+			"Entry"
+		),
+		"an entry is accepted on the real session"
 	)
 	check_true(
 		session.request_planner_action(&"select_pattern", {"pattern": &"curving"}),
@@ -287,12 +299,12 @@ func test_tips_follow_the_real_session_milestones() -> void:
 	)
 	check_true(
 		session.request_planner_action(&"select_step", {"step": &"lots"}),
-		"Lots opens on the real session"
+		"Lots opens on the real session once the entry is accepted"
 	)
-	check_eq(
+	check_ne(
 		tips.get_tip_id(),
 		&"accept_entry",
-		"moving past Streets does not retire the tip without an accepted entry"
+		"the accepted entry retires the tip"
 	)
 
 	# Skip persists across a host rebuild inside this app session.

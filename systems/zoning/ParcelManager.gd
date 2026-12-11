@@ -848,7 +848,18 @@ func load_state(state: Dictionary) -> Error:
 			var polygon: Variant = (raw as Dictionary).get("polygon", PackedVector2Array())
 			if polygon is PackedVector2Array:
 				var loaded_id := StringName(str((raw as Dictionary).get("id", "")))
-				add_community(polygon, str((raw as Dictionary).get("name", "")), loaded_id)
+				var made := add_community(polygon, str((raw as Dictionary).get("name", "")), loaded_id)
+				if made == &"" and (polygon as PackedVector2Array).size() >= 3:
+					# A saved row is already trusted and clipped. `add_community()` runs it through
+					# Godot's clipper again, which can drop a long arc-sampled ring and silently lose
+					# the row on reload; keep the saved ring exactly instead.
+					if loaded_id == &"":
+						loaded_id = Ids.next(&"community")
+					insert_community(_communities.size(), {
+						"id": loaded_id,
+						"name": str((raw as Dictionary).get("name", "")),
+						"polygon": Geom2D.to_ccw(polygon as PackedVector2Array),
+					})
 				if loaded_id != &"":
 					Ids.observe(loaded_id)
 	for row in rows:

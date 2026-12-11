@@ -5,9 +5,11 @@ deterministic maths on your machine — no AI, no network, and the seed is alway
 
 ## Before you start
 
-- Open **Community mode** (`1`), then the **Plan community** tile, or press `P`.
-- The step rail shows six steps: **Area, Access, Streets, Lots, Gaps & Alleys, Zones**. Once the
-  boundary is closed you can jump between any of them. **Review** is the commit surface.
+- Open **Community mode** (`2`), then the **Plan community** tile, or press `P`.
+- The step rail shows six steps: **Area, Access, Streets, Lots, Gaps & Alleys, Zones**. **Review**
+  is the commit surface. A community starts with its outline and then its entries: **Access** opens
+  when you close the outline, and every later step and **Review** open once you accept at least one
+  entry point.
 - First-run tips name the first three moves: draw an area, accept an entry, pick a pattern.
   **Skip tips** hides them for the session; they never block the map.
 - **Nothing costs money until Commit.** The quote pill at the top shows the running integer-cent

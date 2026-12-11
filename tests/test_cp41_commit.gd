@@ -689,6 +689,11 @@ func test_session_gate_refusal_and_fix_routing() -> void:
 	var alley_only := _lot()
 	alley_only["frontage_stretches"] = [{"edge_key": &"g:v", "kind": &"alley", "length_m": 10.0}]
 	pipeline.evaluation = _evaluation({"lots": [alley_only]})
+	# HUD v2 step gate: Review needs one accepted entry on the plan.
+	session.apply_edit(
+		{"kind": &"set_entries", "entries": [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]},
+		"Entry"
+	)
 	session.request_planner_action(&"select_step", {"step": &"review"})
 	check_true(session.request_planner_action(&"commit", {}), "an advisory does not block commit")
 	check_true(session.request_planner_action(&"fix_issue", {
@@ -719,6 +724,8 @@ func test_session_commit_requires_the_matching_quote_revision() -> void:
 	pipeline.evaluation = _evaluation()
 	session.set_pipeline(pipeline)
 	session.set_active(true)
+	# HUD v2 step gate: Review needs one accepted entry.
+	check_true(session.apply_edit({"kind": &"set_entries", "entries": [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]}, "Entry"), "an entry is accepted")
 
 	check_true(session.request_planner_action(&"commit", {}), "commit opens the confirm")
 	var confirm := session.get_commit_confirm()

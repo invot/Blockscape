@@ -174,7 +174,8 @@ func test_v2_fixture_file_loads_as_written() -> void:
 	check_eq(SaveService.load_from(path), OK, "the v2 file loads")
 	check_eq(GameClock.get_tick(), 60, "the clock is applied")
 	check_eq(EconomyManager.get_balance_cents(), 1_234_567, "the balance is applied")
-	check_eq(GameState.mode, GameState.Mode.DATA, "the mode is applied")
+	# HUD v2 (PROPOSAL.md §8.1): a save that stored DATA opens in Community.
+	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "a saved DATA mode opens in Community")
 	check_eq(GameState.district_name, "New Town", "the name is applied")
 	check_eq(GameState.population, 42, "the population is applied")
 	var on_disk := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as SaveGame

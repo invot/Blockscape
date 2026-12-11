@@ -112,7 +112,9 @@ func test_live_root_registers_its_services_and_saves() -> void:
 
 # --- steps ------------------------------------------------------------------
 
-func test_steps_are_gated_until_the_boundary_closes() -> void:
+## HUD v2 (PROPOSAL.md §8.1): Area always; Access once the boundary is closed; every
+## later step and Review once it is closed and at least one entry is accepted.
+func test_steps_are_gated_until_the_boundary_closes_and_an_entry_is_accepted() -> void:
 	var session := _make_session(_open_plan())
 	var steps: Array = session.get_planner_snapshot()["steps"]
 	for entry in steps:
@@ -123,20 +125,50 @@ func test_steps_are_gated_until_the_boundary_closes() -> void:
 			"only Area is enabled before the boundary closes (%s)" % id
 		)
 	check_false(session.request_planner_action(&"select_step", {"step": &"streets"}), "a gated step refuses")
+	check_eq(session.get_last_refusal(), "Close the area first.", "the open-boundary refusal")
 	check_eq(session.get_step(), &"area", "the step did not move")
 
 	session.load_plan(_square_plan().to_snapshot())
 	steps = session.get_planner_snapshot()["steps"]
 	var enabled := 0
 	for entry in steps:
-		if bool((entry as Dictionary)["enabled"]):
+		var id := StringName(str((entry as Dictionary)["id"]))
+		var wanted := id == &"area" or id == &"access"
+		check_eq(
+			bool((entry as Dictionary)["enabled"]),
+			wanted,
+			"a closed boundary enables Area and Access only (%s)" % id
+		)
+		if wanted:
 			enabled += 1
-	check_eq(enabled, steps.size(), "every step is enabled after the boundary closes")
+	check_eq(enabled, 2, "two steps are enabled on a closed boundary")
+
+	check_false(session.request_planner_action(&"select_step", {"step": &"streets"}), "Streets waits for an entry")
+	check_eq(
+		session.get_last_refusal(),
+		"Pick at least one entry point first.",
+		"the entry refusal text is exact"
+	)
+	check_false(session.request_planner_action(&"select_step", {"step": &"review"}), "Review waits too")
+	check_true(session.request_planner_action(&"select_step", {"step": &"access"}), "Access opens")
+	check_true(
+		session.apply_edit(
+			{"kind": &"set_entries", "entries": [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]},
+			"Entry"
+		),
+		"one entry is accepted"
+	)
+	var opened := 0
+	for entry in session.get_planner_snapshot()["steps"]:
+		if bool((entry as Dictionary)["enabled"]):
+			opened += 1
+	check_eq(opened, 6, "every step is enabled after one entry")
+
 	session.clear_modules()
 	var streets := FakeModule.new()
 	streets.step_id = &"streets"
 	session.register_module(streets)
-	check_true(session.request_planner_action(&"select_step", {"step": &"streets"}), "a closed boundary opens Streets")
+	check_true(session.request_planner_action(&"select_step", {"step": &"streets"}), "a closed boundary with an entry opens Streets")
 	check_eq(session.get_step(), &"streets", "the session moved to Streets")
 	check_eq(streets.activations, 1, "the module registered for Streets was activated")
 	check_true(session.request_planner_action(&"select_step", {"step": &"lots"}), "Lots is reachable")
@@ -208,6 +240,8 @@ func test_unknown_or_malformed_intents_return_false() -> void:
 
 func test_escape_cascade_is_gesture_then_step_then_discard() -> void:
 	var session := _make_session(_square_plan())
+	# HUD v2 step gate: Streets needs one accepted entry.
+	check_true(session.apply_edit({"kind": &"set_entries", "entries": [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]}, "Entry"), "an entry is accepted")
 	session.request_planner_action(&"set_param", {"key": &"curviness", "value": 0.5})
 	check_true(session.request_planner_action(&"select_step", {"step": &"streets"}), "Streets opens")
 	session.preview_edit({"kind": &"set_lot_garage", "lot_key": &"b/l", "garage": &"front"})
@@ -537,6 +571,14 @@ func test_escape_runs_the_cascade_through_real_scene_tree_events() -> void:
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 	check_true(root.handle_input(_key_p()), "P opens the planner")
 	check_true(root.session.load_plan(_square_plan().to_snapshot()), "a closed fixture plan loads")
+	# HUD v2 step gate: Streets needs one accepted entry.
+	check_true(
+		root.session.apply_edit(
+			{"kind": &"set_entries", "entries": [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]},
+			"Entry"
+		),
+		"an entry is accepted"
+	)
 	check_true(root.session.request_planner_action(&"select_step", {"step": &"streets"}), "Streets opens")
 
 	_push_escape(main)

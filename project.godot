@@ -116,15 +116,15 @@ pause={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":32)]
 }
-mode_community={
+mode_build={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":49)]
 }
-mode_build={
+mode_community={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":50)]
 }
-mode_data={
+mode_landscape={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":51)]
 }
@@ -132,9 +132,9 @@ mode_settings={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":52)]
 }
-mode_landscape={
+mode_data={
 "deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":53)]
+"events": []
 }
 mode_cycle={
 "deadzone": 0.5,

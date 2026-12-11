@@ -443,7 +443,8 @@ func test_session_applies_edges_and_entry_reanchor_as_one_undo() -> void:
 
 
 func test_session_applies_a_drawn_zone_and_undo_restores_it() -> void:
-	var session := _live_session(_plan_snapshot(_square_rows()))
+	# HUD v2 step gate: a closed boundary with one accepted entry opens Zones.
+	var session := _live_session(_plan_snapshot(_square_rows(), [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]))
 	check_true(session.request_planner_action(&"select_step", {"step": &"zones"}), "the zones step opens")
 	for corner in [Vector2(20.0, 20.0), Vector2(40.0, 20.0), Vector2(40.0, 40.0), Vector2(20.0, 40.0)]:
 		_click(session, corner.x, corner.y)
@@ -473,7 +474,7 @@ func test_session_drags_and_removes_a_zone() -> void:
 		),
 		"params": CustomZonePlan.default_params(CustomZonePlan.Category.PARK),
 	}
-	var session := _live_session(_plan_snapshot(_square_rows(), [], [zone_row]))
+	var session := _live_session(_plan_snapshot(_square_rows(), [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}], [zone_row]))
 	check_true(session.request_planner_action(&"select_step", {"step": &"zones"}), "the zones step opens")
 	_click(session, 20.0, 20.0)
 	_move(session, 25.0, 25.0)

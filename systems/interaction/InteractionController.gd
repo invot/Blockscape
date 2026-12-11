@@ -202,24 +202,28 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 	if key.is_action_pressed("ui_cancel"):
 		_escape()
 		return true
-	if key.is_action_pressed("mode_community"):
-		GameState.set_mode(GameState.Mode.COMMUNITY)
-		_consume()
-		return true
+	# HUD v2 (PROPOSAL.md §8.1): 1 Build, 2 Community, 3 Terrain (internal landscape),
+	# 4 Settings. Data left the mode order and its action has no events; the branch
+	# stays harmless for a caller that still sends it, and GameState lands it on
+	# Community. `has_action` keeps a project without the action from pushing an error.
 	if key.is_action_pressed("mode_build"):
 		GameState.set_mode(GameState.Mode.BUILD)
 		_consume()
 		return true
-	if key.is_action_pressed("mode_data"):
-		GameState.set_mode(GameState.Mode.DATA)
+	if key.is_action_pressed("mode_community"):
+		GameState.set_mode(GameState.Mode.COMMUNITY)
+		_consume()
+		return true
+	if InputMap.has_action(&"mode_landscape") and key.is_action_pressed("mode_landscape"):
+		GameState.set_mode(GameState.Mode.LANDSCAPE)
 		_consume()
 		return true
 	if key.is_action_pressed("mode_settings"):
 		GameState.set_mode(GameState.Mode.SETTINGS)
 		_consume()
 		return true
-	if InputMap.has_action(&"mode_landscape") and key.is_action_pressed("mode_landscape"):
-		GameState.set_mode(GameState.Mode.LANDSCAPE)
+	if InputMap.has_action(&"mode_data") and key.is_action_pressed("mode_data"):
+		GameState.set_mode(GameState.Mode.DATA)
 		_consume()
 		return true
 	if key.is_action_pressed("mode_cycle"):
@@ -277,9 +281,9 @@ func _escape() -> void:
 
 
 func _on_ui_mode_changed(_mode: StringName) -> void:
-	# Lots, roads and buildings are authored in Build mode only. Leaving the mode must
-	# drop the tool, or its draft and ghost would stay on screen with nothing to clear
-	# them (the same rule ParcelRoot applies to its own tool).
+	# Authoring tools belong to Build, Community and Landscape (PROPOSAL.md §8.1).
+	# Leaving them must drop the tool, or its draft and ghost would stay on screen with
+	# nothing to clear them (the same rule ParcelRoot applies to its own tool).
 	if not GameState.is_authoring_mode(GameState.mode):
 		if ToolService.get_active_tool() != null:
 			ToolService.deactivate()

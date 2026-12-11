@@ -10,7 +10,7 @@ extends Node3D
 ##   SaveService provider `&"communities"`  -> registry
 ##
 ## It arms the planner on `EventBus.action_requested` `tool:community_planner` and on
-## `P` in Community mode only (skills/12 §3), binds the HUD host from
+## `P` in Community mode unless the road tool is active (skills/12 §3), binds the HUD host from
 ## `&"community_planner_hud"` when lane H has mounted one, and tolerates its absence.
 ## Leaving Community mode deactivates the tool; a modified plan is kept as a draft in
 ## the registry, so work is never lost silently.
@@ -21,6 +21,9 @@ extends Node3D
 
 const FALLBACK_MAX_DISTANCE := 4000.0
 const TOOL_KEY := KEY_P
+## PROPOSAL.md §8.1: with the road tool active in Community, `P` is that tool's own
+## profile cycle (`RoadTool.KEY_PROFILE`), so the planner leaves the key alone.
+const ROAD_TOOL_ID := &"road"
 const TOOL_ACTION := &"tool:community_planner"
 ## CP5.1: the community overview's actions. The flyout carries the id inside the action
 ## (`edit_community:community_3`, CR-A's `prefix:value` fallback); an inspect target or
@@ -383,6 +386,10 @@ func _select_planner_tool(event: InputEvent) -> bool:
 		return false
 	# Another mode keeps `P` for itself; only Community mode consumes it.
 	if GameState.mode != GameState.Mode.COMMUNITY:
+		return false
+	# The road tool owns `P` while it is the active tool: RoadRoot cycles the profile.
+	var active := ToolService.get_active_tool()
+	if active != null and active.tool_id == ROAD_TOOL_ID:
 		return false
 	arm()
 	_consume()

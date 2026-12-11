@@ -8,7 +8,9 @@ extends RefCounted
 ## `planner_state_changed` signal; the tool forwards pointer and option calls here.
 ##
 ## Rules this file keeps:
-## - Steps other than Area are disabled until the boundary is closed.
+## - Step gate (HUD v2, PROPOSAL.md §8.1): Area is always enabled; Access once the
+##   boundary is closed; every later step and Review once it is closed and at least
+##   one entry is accepted.
 ## - `apply_edit()` is the ONLY plan writer: `PlanRecords.validate()` first, then one
 ##   `PlanHistory` entry per completed gesture. `preview_edit()` mutates nothing and
 ##   records nothing; it submits a snapshot carrying the pending record.
@@ -42,6 +44,8 @@ const STEP_AREA := &"area"
 const STEP_REVIEW := &"review"
 ## The step a freshly loaded, already-closed plan opens on.
 const STEP_AFTER_AREA := &"access"
+## HV0.1 step gate (PROPOSAL.md §8.1): the refusal for a step that needs an entry.
+const ENTRY_REFUSAL := "Pick at least one entry point first."
 ## The six authoring steps (PlannerStepRail's list); Review is the commit surface,
 ## reachable with `select_step` but not rendered as an authoring step.
 const STEPS := [
@@ -287,13 +291,14 @@ func get_preview_result() -> Dictionary:
 func get_planner_snapshot() -> Dictionary:
 	_ensure_plan()
 	var closed := plan.is_closed()
+	var has_entry := not plan.entries.is_empty()
 	var steps: Array[Dictionary] = []
 	for entry in STEPS:
 		var id := StringName(str(entry["id"]))
 		steps.append({
 			"id": id,
 			"label": str(entry["label"]),
-			"enabled": _step_enabled(id, closed),
+			"enabled": _step_enabled(id, has_entry),
 			"done": id == STEP_AREA and closed,
 		})
 	return {
@@ -315,7 +320,7 @@ func get_planner_snapshot() -> Dictionary:
 		# and a reopened plan report the truth). `area_closed` is the boundary being
 		# closed, `entry_accepted` an entry on it, `pattern_chosen` an explicit pick.
 		"area_closed": closed,
-		"entry_accepted": not plan.entries.is_empty(),
+		"entry_accepted": has_entry,
 		"pattern_chosen": _pattern_chosen,
 		# CP4.2: snapped neighbour, external link and adoption metadata (plain data).
 		"site": get_site_metadata(),
@@ -740,6 +745,63 @@ func _presets_view() -> Array:
 	return out
 
 
+## HV0.1 (PROPOSAL.md §8.1): every PresetLibrary preset as a HUD row, in library
+## order. `preview` is one polyline — the preset's longest street centreline on the
+## library's canonical fixture — because the frozen row shape carries one
+## `PackedVector2Array`; it is empty when the library cannot build a thumbnail.
+func get_preset_catalog() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var library := _load_presets()
+	if library == null:
+		return out
+	var rows: Variant = _call_preset(library, "catalog")
+	if not (rows is Array):
+		# A library with only the row list still fills the catalog.
+		rows = _presets_view()
+	if not (rows is Array):
+		return out
+	for raw in rows as Array:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		var id := StringName(str(row.get("id", &"")))
+		if id == &"":
+			continue
+		out.append({
+			"id": id,
+			"label": str(row.get("label", id)),
+			"description": str(row.get("description", "")),
+			"preview": _preset_preview(library, id),
+		})
+	return out
+
+
+## The one polyline a preset card draws: its longest street centreline from the
+## library's cached thumbnail, empty when the library has no thumbnail seam.
+func _preset_preview(library: Object, id: StringName) -> PackedVector2Array:
+	var thumb: Variant = _call_preset(library, "thumbnail", [id])
+	if not (thumb is Dictionary):
+		return PackedVector2Array()
+	var streets: Variant = (thumb as Dictionary).get("streets", [])
+	if not (streets is Array):
+		return PackedVector2Array()
+	var best := PackedVector2Array()
+	var best_length := -1.0
+	for raw in streets as Array:
+		if not (raw is PackedVector2Array):
+			continue
+		var points: PackedVector2Array = raw
+		if points.size() < 2:
+			continue
+		var length := 0.0
+		for index in range(1, points.size()):
+			length += points[index - 1].distance_to(points[index])
+		if length > best_length:
+			best_length = length
+			best = points
+	return best
+
+
 func _apply_preset(id: StringName) -> bool:
 	var library := _load_presets()
 	if library == null:
@@ -939,11 +1001,11 @@ func cancel() -> StringName:
 	if cancel_gesture():
 		return &"gesture"
 	if step == STEP_REVIEW:
-		_set_step(_last_authoring_step())
+		_set_step(_last_authoring_step(), true, true)
 		return &"step"
 	var index := _step_index(step)
 	if index > 0:
-		_set_step(StringName(str(STEPS[index - 1]["id"])))
+		_set_step(StringName(str(STEPS[index - 1]["id"])), true, true)
 		return &"step"
 	# Area with nothing left to step back to: offer once, then close on the next Esc.
 	if dirty and not _discard_offered:
@@ -1506,15 +1568,30 @@ func _last_authoring_step() -> StringName:
 	return StringName(str(STEPS[STEPS.size() - 1]["id"]))
 
 
-func _step_enabled(id: StringName, closed: bool) -> bool:
-	return id == STEP_AREA or closed
+## HV0.1 (PROPOSAL.md §8.1): Area always; Access once the boundary is closed;
+## every later step and Review once it is closed and an entry is accepted. `closed`
+## is implied by any non-Area step reaching here, so the caller passes the entry flag.
+func _step_enabled(id: StringName, has_entry: bool) -> bool:
+	if id == STEP_AREA:
+		return true
+	if not is_boundary_closed():
+		return false
+	if id == STEP_AFTER_AREA:
+		return true
+	return has_entry
 
 
-func _set_step(id: StringName, emit_change: bool = true) -> bool:
+## Move the session to a step. `force` is the Esc cascade's backward walk: leaving a
+## step must work even when the plan no longer satisfies the gate (an undo can drop
+## the last entry while Streets is open), or the player would be stuck there.
+func _set_step(id: StringName, emit_change: bool = true, force: bool = false) -> bool:
 	if not _is_step_known(id):
 		return _refuse("Unknown step '%s'." % id)
-	if id != STEP_AREA and not is_boundary_closed():
-		return _refuse("Close the area first.")
+	if not force and id != STEP_AREA:
+		if not is_boundary_closed():
+			return _refuse("Close the area first.")
+		if not _step_enabled(id, plan != null and not plan.entries.is_empty()):
+			return _refuse(ENTRY_REFUSAL)
 	if id == step:
 		return true
 	_deactivate_module()
