@@ -1,0 +1,362 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+CP41P: ok   the live &"community_planner" session exists on normal Main
+CP41P: ok   the live &"community_planner_hud" host exists on normal Main
+CP41P: ok   the registry and the parcel manager exist
+CP41P: ok   the planner armed in Community mode
+CP41P: ok   the HUD host built the real planner HUD
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1623)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _on_session_changed (res://ui/community/community_planner_hud_host.gd:264)
+       [6] load_plan (res://systems/community/CommunityPlannerSession.gd:981)
+       [7] _load_plan (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:124)
+       [8] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:75)
+CP41P: ok   the probe plan loads into the real session
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+SCRIPT ERROR: Invalid operands 'Dictionary' and 'bool' in operator '=='.
+   at: CommunityPlannerHud._is_falsey (res://ui/community/community_planner_hud.gd:2180)
+   GDScript backtrace (most recent call first):
+       [0] _is_falsey (res://ui/community/community_planner_hud.gd:2180)
+       [1] _add_issue_row (res://ui/community/community_planner_hud.gd:1659)
+       [2] _sync_issues (res://ui/community/community_planner_hud.gd:1628)
+       [3] apply_snapshot (res://ui/community/community_planner_hud.gd:265)
+       [4] refresh (res://ui/community/community_planner_hud_host.gd:173)
+       [5] _snapshot (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:170)
+       [6] _on_frame (res://agent-runs/community-planner/wave-4/CP4.1.probe.gd:77)
+CP41P: ok   the session publishes a snapshot
+CP41P: can_commit=true issues=66 blocking=[] counts={ "lots": 73, "homes": 73, "gaps": 0, "alley_m": 0.0, "street_m": 749.751913070679, "path_m": 0.0, "area_m2": 19200.0, "commons": 13, "blocks": 6, "junctions": 5 }
+CP41P: ok   the live gates clear the plan for commit
+CP41P: ok   no blocking gate on the fixture plan
+CP41P: ok   the HUD exposes its Commit button
+CP41P: ok   the Commit button is enabled
+CP41P: ok   pressing Commit opens the confirmation
+CP41P: confirm total=7055803 balance_after=12944197 revision=3
+CP41P: ok   the confirmation carries an int-cent quote
+CP41P: ok   the HUD's commit modal is open
+CP41P: modal advisories to acknowledge: 30
+CP41P: ok   the modal lists the plan's advisories
+CP41P: ok   the modal's Commit button is disabled until the advisories are acknowledged
+CP41P: ok   the modal's Commit button enables once every advisory is acknowledged
+CP41P: commit-confirm: screenshot res://agent-runs/community-planner/wave-4/CP4.1.commit-confirm.png (exit 0)
+CP41P: ok   the HUD exposes the modal's confirmation button
+CP41P: ok   exactly one community is committed
+CP41P: ok   the committed plan has an id
+CP41P: ok   the stored plan is a closed plan
+CP41P: ok   the planner closed after the commit
+CP41P: ok   the success toast says 'Community built: N lots' (got 'Community built: 61 lots')
+CP41P: ok   the treasury was charged exactly the quote (20000000 -> 12944197)
+CP41P: ok   streets were built (34 segments)
+CP41P: ok   road nodes were built (54 nodes)
+CP41P: ok   the community owns its lots (61)
+CP41P: ok   the community is one undo entry
+CP41P: built: 34 segments 54 nodes 61 lots; segments=["seg_1", "seg_2", "seg_3", "seg_4", "seg_5", "seg_6", "seg_7", "seg_8", "seg_9", "seg_a", "seg_b", "seg_c", "seg_d", "seg_e", "seg_f", "seg_g", "seg_h", "seg_i", "seg_j", "seg_k", "seg_l", "seg_m", "seg_n", "seg_o", "seg_p", "seg_q", "seg_r", "seg_s", "seg_t", "seg_u", "seg_v", "seg_w", "seg_x", "seg_y"]
+CP41P: committed: screenshot res://agent-runs/community-planner/wave-4/CP4.1.committed.png (exit 0)
+CP41P: ok   CommandStack.undo() reverses the community
+CP41P: ok   undo restores the treasury (12944197 -> 20000000)
+CP41P: ok   undo removes every road segment
+CP41P: ok   undo removes every road node
+CP41P: ok   undo removes every community lot
+CP41P: ok   undo removes the community from the registry
+CP41P: ok   CommandStack.redo() rebuilds the community
+CP41P: ok   redo charges the same quote
+CP41P: ok   redo reproduces the same segment ids
+CP41P: ok   redo reproduces the same node ids
+CP41P: ok   redo reproduces the same parcel ids
+CP41P: ok   redo leaves one undo entry
+CP41P: RESULT PASS

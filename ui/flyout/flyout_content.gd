@@ -74,6 +74,7 @@ static func current_context() -> Dictionary:
 		"road_picker": WorldRead.road_picker_variants(),
 		"road_picked": WorldRead.road_picked_variant(),
 		"community_count": WorldRead.community_count(),
+		"community_overviews": CommunityOverview.rows(),
 		"road_segment_count": WorldRead.road_segments().size(),
 		"building_count": WorldRead.building_count(),
 		"building_types": WorldRead.building_types(),
@@ -288,11 +289,87 @@ static func community_tabs(context: Dictionary) -> Array:
 	]
 	if community_count <= 0:
 		community_rows.append(_note("No communities yet. Roads and paths can go anywhere; lots and buildings need a community."))
+	# CP4.4: one card per committed plan and one per kept draft. The planner's own
+	# registry is separate from the zoning communities counted above, so both are shown.
+	community_rows.append_array(_community_overview_rows(context))
 	return [
 		{"id": &"district", "label": "District", "rows": district_rows},
 		{"id": &"communities", "label": "Communities", "rows": community_rows},
 		{"id": &"zones", "label": "Zones", "rows": _zone_rows(context)},
 	]
+
+
+## CP4.4: Edit/Delete on a committed plan and Resume on a kept draft. The flyout
+## signal carries only an action id (frozen), so the community travels in the id — the
+## same `prefix:value` convention `music_track:` already uses — and HUDRoot's `launch:`
+## relay forwards it unchanged. `community_action_parts()` recovers both halves.
+const COMMUNITY_EDIT := &"edit_community"
+const COMMUNITY_DELETE := &"delete_community"
+const COMMUNITY_RESUME := &"resume_draft"
+
+
+static func community_action_id(action: StringName, community_id: StringName) -> StringName:
+	return StringName("%s:%s" % [String(action), String(community_id)])
+
+
+static func community_action_parts(bus_action: StringName) -> Dictionary:
+	var text := String(bus_action)
+	var index := text.find(":")
+	if index <= 0 or index >= text.length() - 1:
+		return {}
+	return {
+		"action": StringName(text.substr(0, index)),
+		"community_id": StringName(text.substr(index + 1)),
+	}
+
+
+static func _community_overview_rows(context: Dictionary) -> Array:
+	var rows: Array = []
+	var entries: Variant = context.get("community_overviews", [])
+	if not (entries is Array) or (entries as Array).is_empty():
+		return rows
+	var committed: Array = []
+	var drafts: Array = []
+	for entry in entries as Array:
+		if not entry is Dictionary:
+			continue
+		if bool((entry as Dictionary).get("is_draft", false)):
+			drafts.append(entry)
+		else:
+			committed.append(entry)
+	for entry in committed:
+		rows.append(_community_card(entry, false))
+	for entry in drafts:
+		rows.append(_community_card(entry, true))
+	return rows
+
+
+static func _community_card(entry: Dictionary, is_draft: bool) -> Dictionary:
+	var id := StringName(str(entry.get("id", &"")))
+	var name := str(entry.get("name", id))
+	var actions: Array = []
+	if is_draft:
+		actions.append({
+			"id": launch_action_id(community_action_id(COMMUNITY_RESUME, id)),
+			"label": "Resume",
+			"primary": true,
+		})
+	else:
+		actions.append({
+			"id": launch_action_id(community_action_id(COMMUNITY_EDIT, id)),
+			"label": "Edit",
+		})
+		actions.append({
+			"id": launch_action_id(community_action_id(COMMUNITY_DELETE, id)),
+			"label": "Delete",
+		})
+	return {
+		"kind": &"card",
+		"id": id,
+		"title": name if not is_draft else "%s (draft)" % name,
+		"description": str(entry.get("summary", "")),
+		"actions": actions,
+	}
 
 
 static func _zone_rows(context: Dictionary) -> Array:

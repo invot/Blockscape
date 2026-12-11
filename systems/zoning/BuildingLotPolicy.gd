@@ -27,6 +27,7 @@ extends RefCounted
 ##                           overlaps_neighbor_building, overlaps_neighbor_parcel
 ##   parcel polygon/zone .... outside_parcel, setback_overhang, site_outside_parcel,
 ##                           zone_mismatch, stale_target
+##   parcel garage/access ... garage_access (the door does not face the access)
 ##   use_tag/height_m ....... zone_mismatch, height_limit
 ##   rules .................. setback_overhang, height_limit, no_site_access,
 ##                           site_outside_parcel, overlaps_road (fallback width),
@@ -62,6 +63,10 @@ const CODE_NO_SITE_ACCESS := &"no_site_access"
 const CODE_DRIVEWAY_UNREACHABLE := &"driveway_unreachable"
 ## A boundary edit that leaves less land than a lot must have.
 const CODE_LOT_TOO_SMALL := &"lot_too_small"
+## CP4.3: a lot that backs onto an alley grows a house whose garage faces it. The
+## rule is advisory for a manual placement (acknowledgeable) and a strict filter for
+## growth, where strict_eligible treats every issue as a refusal.
+const CODE_GARAGE_ACCESS := &"garage_access"
 
 ## Player-readable fallbacks. Manual placement may pass its existing refusal text to
 ## make_issue() instead, so BC2.1 keeps the words players already know.
@@ -80,6 +85,7 @@ const REASONS := {
 	CODE_NO_SITE_ACCESS: "No road access to the site.",
 	CODE_DRIVEWAY_UNREACHABLE: "The driveway cannot reach both the site and a road.",
 	CODE_LOT_TOO_SMALL: "The lot would be too small.",
+	CODE_GARAGE_ACCESS: "The garage does not face the lot's access.",
 }
 
 const KEY_RULES := "rules"
@@ -93,6 +99,9 @@ const KEY_ACKNOWLEDGED := "acknowledged"
 const KEY_IGNORE_IDS := "ignore_ids"
 const KEY_EXPECTED_REVISION := "expected_parcel_revision"
 const KEY_PARCEL_REVISION := "parcel_revision"
+## An explicit world-space garage door direction. Optional: when it is absent the
+## rule reads the proposal's own hardscape instead (the apron sits outside the door).
+const KEY_GARAGE_DIR := "garage_dir"
 
 ## Rule keys, merged over default_rules().
 const RULE_SETBACK_M := "setback_m"
@@ -300,6 +309,15 @@ static func evaluate(
 			target,
 			&"parcel"
 		)
+
+	# Garage access (CP4.3, DESIGN.md §6.4.8). The lot says which street its garage
+	# must face; the proposal's hardscape says where the door actually opens. Nothing
+	# is judged without both, so a legacy parcel or a garage-less design is untouched.
+	var garage_issue := LotAccessOrientation.check_placement(
+		parcel, shells, site, request.get(KEY_GARAGE_DIR, null)
+	)
+	if not garage_issue.is_empty():
+		issues.append(garage_issue)
 
 	# Ordinary access is advisory guidance. A caller that supplies no road snapshot
 	# owns access elsewhere, so its absence is not a warning.

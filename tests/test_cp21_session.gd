@@ -196,11 +196,14 @@ func test_unknown_or_malformed_intents_return_false() -> void:
 	check_false(session.request_planner_action(&"set_param", {"key": &"nope", "value": 1.0}), "an unknown param refuses")
 	check_false(session.request_planner_action(&"context_action", {"action": &"merge"}), "context_action without a key refuses")
 	check_false(session.request_planner_action(&"set_name", {"name": 4}), "set_name with a non-string refuses")
-	check_false(session.request_planner_action(&"commit", {}), "commit is refused until CP4.1")
+	# CP4.1 landed: the fake pipeline returns no boundary, so the topology gate refuses
+	# the commit and no confirmation is opened.
+	check_false(session.request_planner_action(&"commit", {}), "a plan without a preview boundary refuses commit")
 	check_true(
-		session.get_last_refusal().contains("CP4.1"),
-		"the commit refusal names the arrival wave"
+		not session.get_last_refusal().is_empty(),
+		"the commit refusal explains the blocking gate"
 	)
+	check_eq(session.get_commit_confirm().size(), 0, "a refused commit opens no confirmation")
 
 
 func test_escape_cascade_is_gesture_then_step_then_discard() -> void:

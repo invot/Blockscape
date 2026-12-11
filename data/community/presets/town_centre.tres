@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="PlanParams" format=3]
+
+[ext_resource type="Script" path="res://data/community/PlanParams.gd" id="1_ym4xs"]
+
+[resource]
+script = ExtResource("1_ym4xs")
+pattern = &"mixed"
+lot_width_m = 14.0
+lot_depth_m = 30.0
+curviness = 0.3
+rear_alleys = true
+garage = &"rear_alley"
+greenway = false

@@ -23,6 +23,10 @@ signal planner_state_changed
 const SERVICE_KEY := &"community_planner"
 const ROAD_BATCH_KEY := &"road_batch"
 const PIPELINE_PATH := "res://systems/community/pipeline/PreviewPipeline.gd"
+## CP4.1's commit files (same lane, this wave).
+const COMMIT_PATH := "res://systems/community/commit/CommunityCommitCommand.gd"
+## CP4.5 lands in parallel; the library is loaded by path when it exists.
+const PRESET_LIBRARY_PATH := "res://systems/community/generation/PresetLibrary.gd"
 
 ## Modules load by path so Wave 3 files need no session edit (skills/12 §4).
 const EDIT_MODULE_PATHS: Array[String] = [
@@ -143,6 +147,15 @@ var _terrain_grid_data: Dictionary = {}
 var _terrain_rect := Rect2()
 var _terrain_service_revision := -1
 
+## CP4.1: the quote the player is confirming, and the prepared write behind it.
+var _commit_confirm: Dictionary = {}
+var _prepared_commit: Dictionary = {}
+var _last_commit_refusal: String = ""
+var _preset_library: Object = null
+var _preset_loaded := false
+var _gate_revision := -1
+var _gate_issues_cache: Array = []
+
 
 ## Attach the registry drafts go to, build the empty plan, then load every module and
 ## the preview pipeline that exists at this revision.
@@ -249,13 +262,13 @@ func get_planner_snapshot() -> Dictionary:
 		"hint": str(STEP_HINTS.get(step, "")),
 		"can_undo": can_undo(),
 		"can_redo": can_redo(),
-		"can_commit": false,
+		"can_commit": can_commit(),
 		"dirty": dirty,
 		"is_revision": plan.is_committed,
 		"seed": plan.params.seed,
 		"name": plan.name,
-		"presets": [],
-		"commit_confirm": {},
+		"presets": _presets_view(),
+		"commit_confirm": _commit_confirm.duplicate(true),
 	}
 
 
@@ -282,6 +295,254 @@ func get_cost_preview() -> Dictionary:
 		"valid": true,
 		"reason": "",
 	}
+
+
+## The Commit button opens the confirm only for an open, closed plan whose current
+## preview raises no blocking issue (DESIGN.md §9: advisories never block).
+func can_commit() -> bool:
+	if not active or not is_boundary_closed() or _preview_result.is_empty():
+		return false
+	return not ValidationGates.has_blocking(_issues())
+
+
+func get_commit_confirm() -> Dictionary:
+	return _commit_confirm.duplicate(true)
+
+
+func get_last_commit_refusal() -> String:
+	return _last_commit_refusal
+
+
+# --- commit (CP4.1) ---------------------------------------------------------
+
+## Build the confirm card. `prepare()` runs the four gates and takes the evaluator's
+## quote, so the number in the modal is the number `execute()` charges.
+func _open_commit_confirm() -> bool:
+	_last_commit_refusal = ""
+	if not active:
+		return _refuse("The planner is not open.")
+	if not is_boundary_closed():
+		return _refuse("Close the area before committing.")
+	var prepared := _prepare_commit()
+	if prepared.is_empty() or not bool(prepared.get("ok", false)):
+		var reason := str(prepared.get("reason", "The plan cannot be committed yet."))
+		_commit_confirm = {}
+		_prepared_commit = {}
+		_last_commit_refusal = reason
+		EventBus.toast.emit(2, "Commit refused: %s" % reason)
+		planner_state_changed.emit()
+		return false
+	_prepared_commit = prepared
+	var quote: Dictionary = prepared.get("quote", {}) if prepared.get("quote", {}) is Dictionary else {}
+	var issues: Array = prepared.get("issues", []) if prepared.get("issues", []) is Array else []
+	var total := int(quote.get("total_cents", 0))
+	var items: Variant = quote.get("items", [])
+	var counts: Variant = prepared.get("counts", {})
+	_commit_confirm = {
+		"items": (items as Array).duplicate(true) if items is Array else [],
+		"total_cents": total,
+		"balance_after_cents": EconomyManager.get_balance_cents() - total,
+		"advisories": ValidationGates.advisories(issues),
+		"blocking": ValidationGates.blocking(issues),
+		"quote_revision": int(quote.get("revision", revision)),
+		"counts": (counts as Dictionary).duplicate(true) if counts is Dictionary else {},
+	}
+	_set_step(STEP_REVIEW)
+	planner_state_changed.emit()
+	return true
+
+
+## The session's prepare seam. The command calls it again only when the world moved.
+func _prepare_commit() -> Dictionary:
+	if plan == null:
+		return {}
+	var evaluation := evaluate_preview_now()
+	if evaluation.is_empty():
+		return {"ok": false, "reason": "The preview has not finished evaluating."}
+	return CommunityTransaction.prepare(plan, evaluation, _commit_world())
+
+
+## The `WorldSnapshot` dictionary the gates read, plus this plan's own parameters and
+## its already-committed parcels (a revision must not overlap itself).
+func _commit_world() -> Dictionary:
+	var world := WorldSnapshot.build(_plan_bounds())
+	world["bounds"] = WorldSnapshot.WORLD_BOUNDS
+	world["plan_id"] = plan.id if plan != null else &""
+	if plan != null and plan.params != null:
+		world["lot_width_m"] = plan.params.lot_width_m
+		world["lot_depth_m"] = plan.params.lot_depth_m
+	return world
+
+
+## Confirmation must name the quote the player reviewed. A stale or missing
+## `quote_revision` is refused and the modal has to be opened again.
+func _confirm_commit(payload: Dictionary) -> bool:
+	_last_commit_refusal = ""
+	if not active:
+		return _refuse("The planner is not open.")
+	if _commit_confirm.is_empty():
+		return _refuse("Press Commit to review the quote first.")
+	var expected := int(_commit_confirm.get("quote_revision", -1))
+	var given: Variant = payload.get("quote_revision", null)
+	if not (given is int or given is float) or int(given) != expected:
+		_commit_confirm = {}
+		_last_commit_refusal = "The confirmation does not match the current quote."
+		EventBus.toast.emit(1, "The quote changed. Review it and confirm again.")
+		_refresh_preview()
+		planner_state_changed.emit()
+		return false
+	var command := CommunityCommitCommand.new()
+	command.plan = plan
+	command.prepared = _prepared_commit
+	command.prepare_callable = Callable(self, "_prepare_commit")
+	command.registry = registry
+	if not CommandStack.commit(command):
+		_last_commit_refusal = command.get_last_refusal()
+		_commit_confirm = {}
+		planner_state_changed.emit()
+		return false
+	var counts: Variant = _commit_confirm.get("counts", {})
+	var built := int((counts as Dictionary).get("lots", 0)) if counts is Dictionary else 0
+	plan.is_committed = true
+	plan.is_draft = false
+	dirty = false
+	_history.clear()
+	_commit_confirm = {}
+	_prepared_commit = {}
+	active = false
+	_gesture_open = false
+	_gesture_before = {}
+	_preview_record = {}
+	_set_step(STEP_AREA, false)
+	_refresh_preview()
+	EventBus.toast.emit(0, "Community built: %d lots" % built)
+	planner_state_changed.emit()
+	return true
+
+
+## A one-click fix from the issue card. The descriptor comes from `ValidationGates`;
+## an issue with no fix (or a fix the current step cannot satisfy) is a clean refusal.
+func _fix_issue(code: StringName, target_key: StringName) -> bool:
+	var rows: Array = _issues()
+	if not _prepared_commit.is_empty() and _prepared_commit.get("issues", []) is Array:
+		rows = _prepared_commit.get("issues", [])
+	var issue: Dictionary = {}
+	for raw in rows:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		if StringName(str(row.get("code", &""))) != code:
+			continue
+		if target_key != &"" and StringName(str(row.get("target_key", &""))) != target_key:
+			continue
+		issue = row
+		break
+	if issue.is_empty():
+		return _refuse("That issue no longer exists.")
+	var fix: Variant = issue.get("fix", {})
+	if not (fix is Dictionary) or (fix as Dictionary).is_empty():
+		return _refuse("That issue has no one-click fix.")
+	var action := StringName(str((fix as Dictionary).get("action", &"")))
+	match action:
+		&"select_step":
+			return _set_step(StringName(str((fix as Dictionary).get("step", step))))
+		&"select_item":
+			if not _set_step(StringName(str((fix as Dictionary).get("step", step)))):
+				return false
+			var item := StringName(str((fix as Dictionary).get("key", issue.get("target_key", &""))))
+			if item == &"":
+				return _refuse("That issue names no item to select.")
+			selection = {"kind": &"item", "key": item, "label": String(item)}
+			planner_state_changed.emit()
+			return true
+		&"reset_overrides":
+			return replace_overrides([])
+	return _refuse("That issue has no one-click fix.")
+
+
+# --- presets (CP4.5 seam) ---------------------------------------------------
+
+## `res://systems/community/generation/PresetLibrary.gd` when CP4.5 has landed. It is
+## loaded by path, so the session never takes a compile-time dependency on a file that
+## may not exist; a missing library simply publishes an empty `presets` list.
+func _load_presets() -> Object:
+	if _preset_loaded:
+		return _preset_library
+	_preset_loaded = true
+	if not ResourceLoader.exists(PRESET_LIBRARY_PATH):
+		return null
+	var script := load(PRESET_LIBRARY_PATH) as GDScript
+	if script == null:
+		return null
+	# CP4.5's library is static. Keep the script resource itself (callable through
+	# `call`) and fall back to an instance for a library authored with instance methods.
+	_preset_library = script
+	return _preset_library
+
+
+## Call a preset-library function whether it is static (CP4.5) or an instance method.
+func _call_preset(library: Object, method: String, args: Array = []) -> Variant:
+	if library.has_method(method):
+		return library.callv(method, args)
+	if library is GDScript and (library as GDScript).can_instantiate():
+		var instance: Variant = (library as GDScript).new()
+		if instance != null and instance.has_method(method):
+			return instance.callv(method, args)
+	return null
+
+
+func _presets_view() -> Array:
+	var out: Array = []
+	var library := _load_presets()
+	if library == null:
+		return out
+	var rows: Variant = null
+	for method in ["presets", "get_presets", "list_presets"]:
+		rows = _call_preset(library, method)
+		if rows is Array:
+			break
+	if not (rows is Array):
+		return out
+	for raw in rows as Array:
+		if raw is Dictionary:
+			out.append((raw as Dictionary).duplicate(true))
+	return out
+
+
+func _apply_preset(id: StringName) -> bool:
+	var library := _load_presets()
+	if library == null:
+		return _refuse("No presets are installed yet.")
+	# CR-CP4.5-a: a preset applied to a drawn plan is a merge, not a replacement. CP4.5's
+	# `apply_to_plan(plan, id)` writes only the preset's parameters and appends zones whose
+	# keys are not already present, leaving the boundary, entries, authored zones, overrides
+	# and manual pins untouched. The history entry makes the whole preset one undo. With no
+	# drawn plan (or fewer than three edges) the canonical starting snapshot is loaded.
+	if plan != null and plan.edges.size() >= 3:
+		var before := plan.to_snapshot()
+		var merged: Variant = _call_preset(library, "apply_to_plan", [plan, id])
+		if merged is Dictionary and bool((merged as Dictionary).get("ok", false)):
+			_history.push(before)
+			dirty = true
+			active = true
+			_refresh_preview()
+			planner_state_changed.emit()
+			return true
+		if merged is Dictionary:
+			return _refuse(str((merged as Dictionary).get("reason", "Unknown preset '%s'." % id)))
+	var snapshot: Variant = null
+	for method in ["plan_snapshot", "to_plan_snapshot", "plan_for", "get_plan"]:
+		snapshot = _call_preset(library, method, [id])
+		if snapshot is Dictionary and not (snapshot as Dictionary).is_empty():
+			break
+	if not (snapshot is Dictionary) or (snapshot as Dictionary).is_empty():
+		return _refuse("Unknown preset '%s'." % id)
+	if not load_plan(snapshot):
+		return false
+	dirty = true
+	active = true
+	planner_state_changed.emit()
+	return true
 
 
 # --- intents ----------------------------------------------------------------
@@ -319,17 +580,23 @@ func request_planner_action(action: StringName, payload: Dictionary) -> bool:
 			return undo()
 		&"redo":
 			return redo()
-		&"commit", &"confirm_commit":
-			return _refuse("Commit arrives in CP4.1")
+		&"commit":
+			return _open_commit_confirm()
+		&"confirm_commit":
+			return _confirm_commit(payload)
 		&"discard":
 			_discard_plan()
 			return true
 		&"request_close":
 			return request_close()
 		&"keep_draft":
-			_keep_draft()
-			planner_state_changed.emit()
-			return true
+			# An accepted keep is a close: the draft is stored and the session goes inactive
+			# through the ordinary close path (CP4.4 hides the planner on this signal). A
+			# refused keep (nothing to save, no registry) leaves the planner open.
+			if not _keep_draft():
+				planner_state_changed.emit()
+				return false
+			return request_close()
 		&"context_action":
 			var context_action := _payload_name(payload, "action")
 			var context_key := _payload_name(payload, "key")
@@ -341,9 +608,10 @@ func request_planner_action(action: StringName, payload: Dictionary) -> bool:
 				return _refuse("The %s step has no context actions." % step)
 			return _active_module.handle_context_action(context_action, context_key)
 		&"fix_issue":
-			if _payload_name(payload, "code") == &"":
+			var issue_code := _payload_name(payload, "code")
+			if issue_code == &"":
 				return _refuse("fix_issue needs 'code'.")
-			return _refuse("Issue fixes arrive with the commit gates.")
+			return _fix_issue(issue_code, _payload_name(payload, "target_key"))
 		&"reset_all":
 			return _reset_all()
 		&"focus_item":
@@ -361,7 +629,12 @@ func request_planner_action(action: StringName, payload: Dictionary) -> bool:
 				return _refuse("set_name cannot be empty.")
 			return _rename(new_name)
 		&"apply_preset":
-			return _refuse("No presets are defined yet.")
+			var preset_id := _payload_name(payload, "id")
+			if preset_id == &"":
+				preset_id = _payload_name(payload, "preset")
+			if preset_id == &"":
+				return _refuse("apply_preset needs an 'id'.")
+			return _apply_preset(preset_id)
 		&"load_plan":
 			var source: Variant = payload.get("plan")
 			if not source is Dictionary:
@@ -634,6 +907,8 @@ func evaluate_preview_now() -> Dictionary:
 	var result: Variant = _pipeline.call("evaluate_now", build_preview_snapshot())
 	if result is Dictionary:
 		_preview_result = result
+		# The gates read this result, so their cached answer is stale now.
+		_gate_revision = -1
 	return _preview_result
 
 
@@ -1428,9 +1703,26 @@ func _counts() -> Dictionary:
 	return counts
 
 
+## Preview advisories plus the CP4.1 commit gates, so the review card and `can_commit`
+## read one authoritative list (DESIGN.md §9, §11). The gates are cached per preview
+## revision: coverage is O(lots²) and must not run once per snapshot key.
 func _issues() -> Array:
+	var out: Array = []
 	var reported: Variant = _preview_result.get("issues")
-	return reported if reported is Array else []
+	if reported is Array:
+		out = (reported as Array).duplicate(true)
+	out.append_array(_gate_issues())
+	return out
+
+
+func _gate_issues() -> Array:
+	if plan == null or not plan.is_closed() or _preview_result.is_empty():
+		return []
+	if revision == _gate_revision:
+		return _gate_issues_cache
+	_gate_revision = revision
+	_gate_issues_cache = ValidationGates.run(_preview_result, _commit_world())
+	return _gate_issues_cache
 
 
 func _profile_table() -> Dictionary:

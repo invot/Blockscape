@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="PlanParams" format=3]
+
+[ext_resource type="Script" path="res://data/community/PlanParams.gd" id="1_6sg30"]
+
+[resource]
+script = ExtResource("1_6sg30")
+block_length_m = 60.0
+lot_width_m = 9.1
+lot_depth_m = 20.0
+curviness = 0.0
+rear_alleys = true
+garage = &"rear_alley"
+greenway = false

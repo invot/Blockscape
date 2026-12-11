@@ -50,6 +50,13 @@ static func build(graph: StreetGraph, ctx: Dictionary, params: Dictionary) -> vo
 			index += 1
 			side = -side
 			continue
+		# A court that would run along an adopted road is skipped: the court must branch off the
+		# spine, never sit on the road outside (CP4.2).
+		if not StreetSynth.clear_of_existing(ctx, PackedVector2Array([point, centre]), half_width):
+			travelled += spacing
+			index += 1
+			side = -side
+			continue
 		var bulb_radius := clampf(clearance - half_width - 1.0, MIN_BULB_RADIUS_M, radius)
 		var bulb_keys := graph.add_bulb(centre, bulb_radius, "courts:%d:bulb" % index, &"local",
 			profile_id, half_width, 8)

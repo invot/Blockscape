@@ -11,6 +11,10 @@ extends ToolBase
 ## stage a ParcelBoundaryEdit. The live polygon changes only on release, as one
 ## command; Esc/cancel drops the stage. Reshape grabs the nearest corner or edge
 ## midpoint; an edge keeps its length and slides.
+##
+## A community lot belongs to the Community Planner (CP4.3): reshaping or erasing it
+## here would desync the committed plan, so the tool refuses, names the community and
+## asks for `edit_community` instead.
 
 signal preview_changed(polygon: PackedVector2Array, valid: bool)
 signal hovered_changed(parcel_id: StringName)
@@ -151,16 +155,26 @@ func get_cost_preview() -> Dictionary:
 		var affected := _parcels_in(shape)
 		var refund := 0
 		var erase_area := 0.0
+		var editable := 0
+		var planner_lots := 0
 		for parcel in affected:
+			# A planner lot is refused on commit, so it must not advertise a refund the
+			# player will never get: the preview shows the same numbers the command does.
+			if parcel.is_community_lot():
+				planner_lots += 1
+				continue
+			editable += 1
 			erase_area += parcel.get_area()
 			refund += ZoneCommand.quote_fee_cents(int(parcel.zone), parcel.get_area())
-		return {
-			"items": [
-				{"label": "Erase %d lot(s) · %.0f m²" % [affected.size(), erase_area], "cents": refund},
-			],
-			"total_cents": refund,
-			"affordable": true,
-		}
+		var items: Array[Dictionary] = [
+			{"label": "Erase %d lot(s) · %.0f m²" % [editable, erase_area], "cents": refund},
+		]
+		if planner_lots > 0:
+			items.append({
+				"label": "%d community lot(s) stay with the planner" % planner_lots,
+				"cents": 0,
+			})
+		return {"items": items, "total_cents": refund, "affordable": true}
 	# Quote the land the command will actually zone: the marquee after clipping to the
 	# district and subtracting existing lots and road bands. Using the raw shape quoted
 	# asphalt and taken lot area the command never charges for.
@@ -451,6 +465,11 @@ func _erase_in_polygon(shape: PackedVector2Array) -> bool:
 	if affected.is_empty():
 		EventBus.toast.emit(0, "No lots there.")
 		return false
+	# All or nothing: one community lot under the marquee refuses the whole erase, so
+	# the planner's lots never disappear half-erased.
+	for parcel in affected:
+		if _refuse_community_lot(parcel):
+			return false
 	return CommandStack.commit(ZoneCommand.erase(registry, affected))
 
 
@@ -537,6 +556,9 @@ func _on_edit_press() -> bool:
 	if picked == null:
 		_clear_edit()
 		selection_requested.emit(&"")
+		return true
+	if _refuse_community_lot(picked):
+		_clear_edit()
 		return true
 	# Every gesture starts from the live outline: an undo can put the lot back while
 	# this tool still holds the previous target.
@@ -707,6 +729,12 @@ func _on_edit_release(ground_hit: Dictionary, screen_position: Vector2) -> bool:
 
 
 func _commit_edit() -> bool:
+	if _edit_id != &"":
+		var registry := _manager()
+		var target: ZoneParcel = registry.get_parcel(_edit_id) if registry != null else null
+		if _refuse_community_lot(target):
+			_reset_edit_stroke()
+			return false
 	if _edit_plan == null:
 		_reset_edit_stroke()
 		return false
@@ -759,6 +787,31 @@ func _edit_reason() -> String:
 func _manager_revision() -> int:
 	var registry := _manager()
 	return registry.get_revision() if registry != null else -1
+
+
+## A community lot is the planner's. Refuse the edit, name the community and hand the
+## request to the planner; the lot itself is never touched.
+##
+## Payload note: `EventBus.action_requested` types its second argument as `Object`, so
+## the DESIGN §11 `{community_id}` dictionary cannot pass through it. The emitting
+## parcel carries the same id and is a valid Object until the contract is widened.
+func _refuse_community_lot(parcel: ZoneParcel) -> bool:
+	if parcel == null or not parcel.is_community_lot():
+		return false
+	EventBus.toast.emit(1, "Part of %s. Edit it in the planner" % _community_label(parcel))
+	EventBus.action_requested.emit(&"edit_community", parcel)
+	return true
+
+
+func _community_label(parcel: ZoneParcel) -> String:
+	var registry := _manager()
+	if registry != null and registry.has_method("get_community"):
+		var info: Variant = registry.call("get_community", parcel.community_id)
+		if info is Dictionary:
+			var label := str((info as Dictionary).get("name", ""))
+			if not label.is_empty():
+				return label
+	return "a community"
 
 
 ## Drop the drag but keep the selected lot, so a refused release leaves the lot

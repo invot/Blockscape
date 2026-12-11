@@ -55,6 +55,11 @@ var _live_state: Dictionary = {}
 ## Revisions around the last successful apply, for the commit record (CP4.1).
 var before_revision: int = -1
 var after_revision: int = -1
+## Set by `apply_deferred()` / `reapply_deferred()`: the graph is live but
+## `road_network_changed` has not been emitted yet. `publish()` emits it,
+## `cancel_publish()` drops it and puts the emission switch back.
+var _publish_pending := false
+var _publish_was_enabled := true
 
 
 func _init(network: RoadNetwork = null, library: RoadProfileLibrary = null) -> void:
@@ -152,6 +157,19 @@ func plan(edges: Array[Dictionary]) -> Dictionary:
 ## before/after state and emits one coalesced road_network_changed. On any failure
 ## the graph is restored to before_state and the result names failed_key.
 func apply(edges: Array[Dictionary]) -> Dictionary:
+	return _apply(edges, false)
+
+
+## `apply()` with publication deferred: the roads are live, but no
+## `road_network_changed` is emitted and the emission switch stays off until the caller
+## calls `publish()` (success) or `cancel_publish()` (after a rollback). CP4.1 uses this
+## so a listener's first signal arrives once the lots, registry and treasury are written.
+## A refused batch still restores the graph and the counters and emits nothing.
+func apply_deferred(edges: Array[Dictionary]) -> Dictionary:
+	return _apply(edges, true)
+
+
+func _apply(edges: Array[Dictionary], defer_publish: bool) -> Dictionary:
 	var network := _network
 	if network == null:
 		return _apply_failure("No road network is registered.", &"")
@@ -223,8 +241,12 @@ func apply(edges: Array[Dictionary]) -> Dictionary:
 		key_to_node_ids[key] = _nodes_at(
 			network, anchors.get(key, {}) as Dictionary
 		)
-	network.set_emissions_enabled(was_enabled)
-	network.notify_network_changed()
+	if defer_publish:
+		_publish_pending = true
+		_publish_was_enabled = was_enabled
+	else:
+		network.set_emissions_enabled(was_enabled)
+		network.notify_network_changed()
 	before_revision = before_rev
 	after_revision = network.get_revision()
 	_live_state = after_state.duplicate(true)
@@ -260,14 +282,50 @@ func revert(before_state: Dictionary) -> bool:
 ## nothing important is re-derived, so the segment and node ids are the same ones.
 ## Same allocator and stale-snapshot rules as revert().
 func reapply(after_state: Dictionary) -> bool:
+	return _reapply(after_state, false)
+
+
+## `reapply()` with publication deferred, the redo half of `apply_deferred()`.
+func reapply_deferred(after_state: Dictionary) -> bool:
+	return _reapply(after_state, true)
+
+
+func _reapply(after_state: Dictionary, defer_publish: bool) -> bool:
 	var network := _network
 	if network == null or after_state.is_empty():
 		return false
 	if not _matches_live_state(network):
 		return false
+	if defer_publish:
+		_publish_pending = true
+		_publish_was_enabled = network.set_emissions_enabled(false)
 	network.apply_state(after_state)
 	_live_state = after_state.duplicate(true)
 	return true
+
+
+## Emit the one coalesced `road_network_changed` a deferred apply owes its listeners
+## and put the emission switch back where the caller left it. A no-op when nothing is
+## pending, so a caller can publish unconditionally.
+func publish() -> void:
+	if not _publish_pending:
+		return
+	_publish_pending = false
+	if _network == null:
+		return
+	_network.set_emissions_enabled(_publish_was_enabled)
+	_network.notify_network_changed()
+
+
+## Drop a deferred publication after a rollback: the graph is already back to its
+## before-state, so no listener may be told anything happened. Restores the switch.
+func cancel_publish() -> void:
+	if not _publish_pending:
+		return
+	_publish_pending = false
+	if _network != null:
+		_network.set_emissions_enabled(_publish_was_enabled)
+
 
 
 ## True while the graph still holds what this planner (or the caller) last left live.

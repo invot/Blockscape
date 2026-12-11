@@ -43,6 +43,13 @@ var _dragging := false
 var _press_x := 0.0
 var _last_hit: Dictionary = {}
 var _ack_key := ""
+## CP4.3: whether the player owns the angle. R, the fine keys, a drag, the rotation
+## slider and a relocation all set it. While it is false the ghost is untouched and
+## adopts each community lot's default as the pointer moves; once it is true the
+## angle is the player's and nothing re-applies a default — not another lot, not the
+## empty ground between two lots. Activation and deactivation never reset it, exactly
+## as they never reset `rotation_rad`.
+var _player_rotation := false
 
 
 func _init(
@@ -83,6 +90,7 @@ func begin_relocate(instance: BuildingInstance) -> bool:
 		return false
 	blueprint = instance.blueprint
 	rotation_rad = instance.transform.basis.get_euler().y
+	_player_rotation = true
 	relocating_id = instance.id
 	placement = {}
 	_pressed = false
@@ -126,6 +134,7 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			if absf(motion.position.x - _press_x) >= DRAG_THRESHOLD_PX:
 				_dragging = true
 			if _dragging:
+				_player_rotation = true
 				rotation_rad = wrapf(
 					rotation_rad + deg_to_rad(motion.relative.x * DRAG_DEGREES_PER_PIXEL),
 					-PI,
@@ -189,6 +198,7 @@ func set_option(id: StringName, value: Variant) -> void:
 		&"snap_mode":
 			_snap_enabled = str(value) == "Snap to grid"
 		&"rotation":
+			_player_rotation = true
 			rotation_rad = deg_to_rad(clampf(float(value), -180.0, 180.0))
 		&"replace_existing":
 			_replace_existing = bool(value)
@@ -268,10 +278,13 @@ func _handle_key(event: InputEventKey) -> bool:
 		return false
 	match event.physical_keycode:
 		KEY_R:
+			_player_rotation = true
 			rotation_rad = GridManager.snap_angle(rotation_rad + deg_to_rad(ROTATION_STEP_DEG))
 		KEY_COMMA:
+			_player_rotation = true
 			rotation_rad = wrapf(rotation_rad - deg_to_rad(FINE_STEP_DEG), -PI, PI)
 		KEY_PERIOD:
+			_player_rotation = true
 			rotation_rad = wrapf(rotation_rad + deg_to_rad(FINE_STEP_DEG), -PI, PI)
 		KEY_ENTER, KEY_KP_ENTER:
 			return commit()
@@ -292,6 +305,7 @@ func _refresh(ground_hit: Dictionary) -> void:
 	var position: Vector3 = ground_hit.get("position", Vector3.ZERO)
 	var anchor_xz := Vector2(position.x, position.z)
 	var target_lot := _target_lot(anchor_xz)
+	_apply_default_rotation(target_lot)
 	var request := _quote_request(anchor_xz, target_lot)
 	# An acknowledgement applies to one proposal. A different anchor, rotation,
 	# building, lot or curb plan drops it before the quote is asked to honour it.
@@ -334,6 +348,7 @@ func _refresh(ground_hit: Dictionary) -> void:
 		"parcel_id": quote.get("parcel_id", target_lot),
 		"acknowledged": quote.get("acknowledged", []),
 		"affordable": bool(quote.get("affordable", false)),
+		"orientation": _orientation(target_lot),
 	}
 	if ghost != null and is_instance_valid(ghost):
 		ghost.update(placement)
@@ -385,6 +400,41 @@ static func _proposal_key(request: Dictionary) -> String:
 		plan_revision,
 		1 if bool(request.get("replace_existing", false)) else 0,
 	]
+
+
+## CP4.3: an untouched ghost adopts the community lot's default rotation. Once the
+## player has turned the building (or armed a relocation, which keeps the instance's
+## own angle), the angle is theirs: crossing lots or empty ground never re-defaults
+## it. Ordinary lots never change the angle either.
+func _apply_default_rotation(target_lot: StringName) -> void:
+	if _player_rotation or relocating_id != &"" or target_lot == &"":
+		return
+	var parcel := _parcel(target_lot)
+	if parcel == null or not parcel.is_community_lot():
+		return
+	var orientation := BuildingPlacer.orientation_for(blueprint, parcel)
+	if bool(orientation.get("ok", false)):
+		rotation_rad = float(orientation.get("rotation_y", rotation_rad))
+
+
+## The advisory record the HUD can show: the oriented garage side, whether the angle
+## still matches and the issues. The lot policy raises the same `garage_access`
+## advisory through the quote, so the reason line already carries it.
+func _orientation(target_lot: StringName) -> Dictionary:
+	if target_lot == &"":
+		return {}
+	var parcel := _parcel(target_lot)
+	if parcel == null:
+		return {}
+	return LotAccessOrientation.evaluate(parcel, blueprint, rotation_rad)
+
+
+func _parcel(parcel_id: StringName) -> ZoneParcel:
+	var parcels := ServiceLocator.get_service(&"parcels")
+	if parcels == null or not parcels.has_method("get_parcel"):
+		return null
+	var found: Variant = parcels.call("get_parcel", parcel_id)
+	return found as ZoneParcel if found is ZoneParcel else null
 
 
 ## The lot the pointer is over, unless a caller pinned one. An empty answer is a

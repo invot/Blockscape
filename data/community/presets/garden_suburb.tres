@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="PlanParams" format=3]
+
+[ext_resource type="Script" path="res://data/community/PlanParams.gd" id="1_ho6bf"]
+
+[resource]
+script = ExtResource("1_ho6bf")
+pattern = &"curving"
+seed = 4
+lot_width_m = 18.0
+lot_depth_m = 24.0

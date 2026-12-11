@@ -58,6 +58,9 @@ const BOUNDARY_WEIGHT := 3.0
 ## (`route(..., prefer_parks = true)`, i.e. the greenway) pay it; with no `zone_polygons` the
 ## table is identical to the plain one, so every default plan is unchanged byte for byte.
 const PARK_COST_FACTOR := 0.45
+## Extra routing cost for a cell inside an adopted road's right-of-way. A route crosses the
+## road quickly instead of running along it, so a new street joins or crosses it, never overlays it.
+const EXISTING_BAND_WEIGHT := 12.0
 const LOOP_MIN_AREA_M2 := 15000.0
 const BULB_RADIUS_M := 12.6
 const LOOP_HALF_ALONG_M := 40.0
@@ -83,14 +86,42 @@ static func generate(
 		return graph.to_dict()
 
 	var resolved := resolve_params(params)
+	var adopted := _adopted_rows(resolved, existing)
+	var fixed := _is_fixed(adopted)
 	var ctx := build_context(poly, resolved, entries)
-	_add_existing(graph, existing, poly, resolved)
+	# Every road is a band the patterns stay clear of, so a grid row is never laid 4 m down the
+	# middle of an existing street. Routing keeps its Wave 1 field for a plain `existing` row: a
+	# road that was not adopted must not move a collector route.
+	ctx["existing_edges"] = existing_bands(adopted) if not adopted.is_empty() else []
 	var entry_nodes := _add_entries(graph, ctx, poly, resolved)
+	_add_entry_pairs(graph, ctx, resolved)
 	_add_collector(graph, ctx, resolved, entry_nodes)
 	_add_pattern(graph, ctx, resolved)
 	PathSynth.build(graph, ctx, resolved)
+	_remove_existing_duplicates(graph, ctx)
 	_finalise(graph, poly, ctx, resolved)
+	# A road is fixed world geometry (CP4.2): it joins the finished plan and cleanup never moves
+	# one of its nodes. `_join_existing` only ever merges a generated junction *into* a road
+	# node, so a road keeps its own id, width and centreline to the millimetre.
+	_join_existing(graph, adopted, poly, ctx, resolved)
 	return graph.to_dict()
+
+
+## True when any row marks the road fixed (`ExistingRoadAdoption` sets `protected`).
+static func _is_fixed(rows: Array) -> bool:
+	for raw in rows:
+		if raw is Dictionary and bool((raw as Dictionary).get("protected", false)):
+			return true
+	return false
+
+
+## Adoption rows win over raw world rows: `ExistingRoadAdoption.collect()` has already clipped
+## each span to the corridor that touches the area, so feeding both would adopt one road twice.
+static func _adopted_rows(params: Dictionary, existing: Array) -> Array:
+	var raw: Variant = params.get("adopted_edges", [])
+	if raw is Array and not (raw as Array).is_empty():
+		return raw as Array
+	return existing
 
 
 ## Parameters with defaults applied. Profile half widths are merged one key at a time so a caller
@@ -195,13 +226,23 @@ static func _add_existing(graph: StreetGraph, existing: Array, poly: PackedVecto
 		var source_points: PackedVector2Array = row.get("points", PackedVector2Array())
 		if source_points.size() < 2:
 			continue
-		# A road that leaves a concave boundary and re-enters is several separate spans, never one
-		# chord across the outside gap (DESIGN §5.3: existing roads are adopted, not invented).
-		var spans := _clip_polyline_spans(source_points, poly)
+		# Adoption rows (CP4.2) are already clipped to the corridor that touches the area,
+		# including a road that runs along the boundary from outside. Re-clipping them to the
+		# boundary would delete exactly that road, so a preclipped row passes through as one
+		# span and its `span_index` keeps the per-segment key suffix.
+		var preclipped := bool(row.get("preclipped", false))
+		var span_base := maxi(int(row.get("span_index", 0)), 0)
+		var spans: Array[PackedVector2Array] = []
+		if preclipped:
+			spans.append(source_points)
+		else:
+			# A road that leaves a concave boundary and re-enters is several separate spans,
+			# never one chord across the outside gap (DESIGN §5.3: adopted, not invented).
+			spans = _clip_polyline_spans(source_points, poly)
 		if spans.is_empty():
 			graph.add_issue(&"existing_road_outside", &"advisory", "Existing road is outside the boundary.", segment_id)
 			continue
-		if spans.size() > 1:
+		if not preclipped and spans.size() > 1:
 			graph.add_issue(
 				&"existing_road_split", &"advisory",
 				"Existing road leaves the boundary and re-enters: clipped into %d pieces." % spans.size(),
@@ -214,8 +255,9 @@ static func _add_existing(graph: StreetGraph, existing: Array, poly: PackedVecto
 			if span.size() < 2:
 				continue
 			var bulge := RoadDraftMath.fit_bulge(span)
-			# Span 0 keeps the plain keys, so a road that never leaves the shape is unchanged.
-			var suffix := "" if span_index == 0 else ":%d" % span_index
+			var key_index := span_base + span_index
+			# Suffix 0 keeps the plain keys, so a road that never leaves the shape is unchanged.
+			var suffix := "" if key_index == 0 else ":%d" % key_index
 			var a_key := graph.add_node(span[0], &"junction", StringName("n:existing:%s%s:0" % [segment_id, suffix]))
 			var b_key := graph.add_node(
 				span[span.size() - 1], &"junction", StringName("n:existing:%s%s:1" % [segment_id, suffix])
@@ -252,21 +294,69 @@ static func _add_entries(graph: StreetGraph, ctx: Dictionary, poly: PackedVector
 			"pos": pos,
 			"mode": StringName(str(row.get("mode", &"road"))),
 			"inward": inward.normalized(),
+			"pair_id": StringName(str(row.get("pair_id", &""))),
 			"raw": row,
 		}
 	ctx["entry_nodes"] = nodes_by_id
 	return nodes_by_id
 
 
+## Two entries that face each other across a shared boundary become one through street.
+## `NeighbourSnap.pair_entries()` supplies the shared `pair_id`; the edge is a single short
+## `local` street between the two entry nodes, so neither side ends in a cul-de-sac at the line.
+static func _add_entry_pairs(graph: StreetGraph, ctx: Dictionary, params: Dictionary) -> void:
+	var entry_nodes: Dictionary = ctx.get("entry_nodes", {})
+	if entry_nodes.is_empty():
+		return
+	var groups: Dictionary = {}
+	for entry_id in entry_nodes.keys():
+		var entry: Dictionary = entry_nodes[entry_id]
+		var pair_id: StringName = entry.get("pair_id", &"")
+		if pair_id == &"":
+			continue
+		var rows: Array = groups.get(pair_id, [])
+		rows.append(entry)
+		groups[pair_id] = rows
+	var pair_ids: Array[StringName] = []
+	for raw_id in groups.keys():
+		pair_ids.append(raw_id as StringName)
+	pair_ids.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	var half_width := float(ctx["local_half_width"])
+	for pair_id in pair_ids:
+		var rows: Array = groups[pair_id]
+		if rows.size() != 2:
+			continue
+		var left: Dictionary = rows[0]
+		var right: Dictionary = rows[1]
+		if graph.add_edge(
+			StringName("g:pair:%s" % pair_id), left["key"], right["key"], &"local",
+			params["local_profile"], half_width
+		) == &"":
+			graph.add_issue(&"street_paired_entry", &"advisory", "The paired entries could not be joined.", pair_id)
+
+
 # --- collector -----------------------------------------------------------------------------
 
 
 static func _add_collector(graph: StreetGraph, ctx: Dictionary, params: Dictionary, entry_nodes: Dictionary) -> void:
-	var road_entries: Array[Dictionary] = []
+	# One terminal per paired entry: the pair edge is already the through street, so a second
+	# trunk from the far side of the same pair would only double it.
+	var singles: Array[Dictionary] = []
+	var by_pair: Dictionary = {}
 	for entry_id in entry_nodes.keys():
 		var entry: Dictionary = entry_nodes[entry_id]
-		if entry["mode"] == &"road":
-			road_entries.append(entry)
+		if entry["mode"] != &"road":
+			continue
+		var pair_id: StringName = entry.get("pair_id", &"")
+		if pair_id == &"":
+			singles.append(entry)
+			continue
+		var current: Dictionary = by_pair.get(pair_id, {})
+		if current.is_empty() or String(entry["key"]) < String(current["key"]):
+			by_pair[pair_id] = entry
+	var road_entries: Array[Dictionary] = singles
+	for pair_id in by_pair.keys():
+		road_entries.append(by_pair[pair_id])
 	road_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return String(a["key"]) < String(b["key"])
 	)
@@ -294,7 +384,9 @@ static func _mst_collector(
 	for entry in road_entries:
 		points.append(entry["pos"])
 		labels.append(str(entry["key"]))
-	points.append(clamp_to_inset(ctx, ctx["centroid"]))
+	# The centroid is a routing terminal, never a road junction: on an adopted road it would
+	# leave the road at a shallow angle and add a junction to a road nobody is connecting to.
+	points.append(clamp_to_inset(ctx, _clear_terminal(ctx, ctx["centroid"])))
 	labels.append("c")
 	for pair in _prim_mst(points):
 		var left: int = pair[0]
@@ -473,6 +565,379 @@ static func _finalise(graph: StreetGraph, poly: PackedVector2Array, ctx: Diction
 			break
 	graph.refresh_kinds()
 	graph.clamp_points_inside(poly)
+
+
+## Drop a generated street that runs along an adopted road instead of meeting it. Two roads
+## within each other's right-of-way and roughly parallel are one road drawn twice; a crossing
+## counts only a few metres of the band, so a real junction survives. Entry connectors and the
+## existing edges themselves are never removed, and a newly isolated node goes with its edge.
+static func _remove_existing_duplicates(graph: StreetGraph, ctx: Dictionary) -> void:
+	var existing_rows: Array = ctx.get("existing_edges", [])
+	if existing_rows.is_empty():
+		return
+	var keys: Array[StringName] = []
+	for raw_key in graph.edges.keys():
+		keys.append(raw_key as StringName)
+	keys.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	for key in keys:
+		if not graph.edges.has(key):
+			continue
+		var edge: Dictionary = graph.edges[key]
+		if edge["source"] == &"existing" or _touches_entry(graph, edge):
+			continue
+		var ratio := street_overlap_ratio(edge["points"], existing_rows, float(edge["half_width"]))
+		if ratio <= 0.5:
+			continue
+		graph.edges.erase(key)
+		graph.add_issue(&"street_on_existing", &"advisory", "Removed a street that duplicated an existing road.", key)
+		for endpoint in [edge["a"], edge["b"]]:
+			var node_key: StringName = endpoint
+			if graph.nodes.has(node_key) and graph.degree(node_key) == 0 \
+					and graph.nodes[node_key]["kind"] != &"entry":
+				graph.nodes.erase(node_key)
+
+
+## Adopted roads join the finished plan: crossings become real junctions, an isolated road
+## group gets one connector that respects the 45° rule, and a branch that would meet a road
+## under 45° is pruned while the road itself stays exactly where the world put it.
+static func _join_existing(
+	graph: StreetGraph,
+	rows: Array,
+	poly: PackedVector2Array,
+	ctx: Dictionary,
+	params: Dictionary
+) -> void:
+	if rows.is_empty():
+		return
+	_add_existing(graph, rows, poly, params)
+	graph.split_crossings()
+	_straighten_shallow_arms(graph)
+	graph.refresh_kinds()
+	# Connect, prune, then connect again: pruning a branch that met the road under 45° can
+	# split the plan, and a connector the previous pass added may itself run along the road
+	# (the duplicate pass removes it). Both are bounded and deterministic.
+	var profile: StringName = params["local_profile"]
+	var half_width := float(ctx["local_half_width"])
+	# Every road row, adopted or plain, is a band to stay clear of here — the pattern-side
+	# guard only runs for adopted rows to keep Wave 1's plans byte-identical.
+	var band_ctx := {"existing_edges": existing_bands(rows)}
+	for attempt in 4:
+		graph.connect_components(&"local", profile, half_width)
+		_straighten_shallow_arms(graph)
+		graph.prune_acute_junctions(StreetGraph.MIN_JOIN_ANGLE_DEG)
+		_enforce_spacing_around_roads(graph, StreetGraph.MIN_INTERSECTION_SPACING_M)
+		_remove_existing_duplicates(graph, band_ctx)
+		graph.refresh_kinds()
+		if graph.is_fully_connected() and graph.acute_junctions().is_empty():
+			break
+	graph.refresh_kinds()
+	_clear_resolved_acute_issues(graph)
+
+
+## An acute junction reported by a cleanup pass that a later pass repaired is no longer true, so
+## the plan must not publish it. Only cleared when the finished graph has no acute junction left.
+static func _clear_resolved_acute_issues(graph: StreetGraph) -> void:
+	if not graph.acute_junctions().is_empty():
+		return
+	for node_key in graph.nodes.keys():
+		if _road_node(graph, node_key as StringName) \
+				and _min_arm_angle(graph, node_key as StringName) < StreetGraph.MIN_JOIN_ANGLE_DEG - 0.05:
+			return
+	graph.issues = graph.issues.filter(func(issue: Dictionary) -> bool:
+		return StringName(str(issue["code"])) != &"street_acute_junction"
+	)
+
+
+## A road split in two at a shallow crossing leaves a junction whose only prunable arm is the
+## street that crossed it — pruning one arm would be a dead end — so cleanup cannot repair the
+## angle. A curved approach can still leave the road at a legal angle as a straight chord, so
+## flatten the shallow arm and keep the chord only when it actually improves the junction.
+static func _straighten_shallow_arms(graph: StreetGraph) -> bool:
+	var changed := false
+	var keys: Array[StringName] = []
+	for raw_key in graph.nodes.keys():
+		keys.append(raw_key as StringName)
+	keys.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	for node_key in keys:
+		if not graph.nodes.has(node_key) or not _road_node(graph, node_key):
+			continue
+		if _min_arm_angle(graph, node_key) >= StreetGraph.MIN_JOIN_ANGLE_DEG - 0.05:
+			continue
+		if _flatten_shallow_arm(graph, node_key):
+			changed = true
+	return changed
+
+
+## Smallest pairwise departure angle at `node_key`: 2.5 m along each edge from the node (so a
+## fillet's tangent counts) and edge to edge over the node positions (`StreetGraph.acute_junctions`
+## measures the chords). The stricter of the two is what the plan is held to.
+static func _min_arm_angle(graph: StreetGraph, node_key: StringName) -> float:
+	var tangents: Array[Vector2] = []
+	var chords: Array[Vector2] = []
+	var origin := graph.node_pos(node_key)
+	for edge_key in graph.incident(node_key):
+		var edge: Dictionary = graph.edges[edge_key]
+		var direction := _departure(graph, edge, node_key)
+		if direction.length_squared() > 0.0:
+			tangents.append(direction)
+		var other: StringName = edge["b"] if edge["a"] == node_key else edge["a"]
+		var chord := graph.node_pos(other) - origin
+		if chord.length_squared() > 0.0001:
+			chords.append(chord.normalized())
+	return minf(_min_pairwise(tangents), _min_pairwise(chords))
+
+
+static func _min_pairwise(directions: Array[Vector2]) -> float:
+	var worst := 180.0
+	for i in directions.size():
+		for j in range(i + 1, directions.size()):
+			worst = minf(worst, rad_to_deg(acos(clampf(directions[i].dot(directions[j]), -1.0, 1.0))))
+	return worst
+
+
+static func _departure(graph: StreetGraph, edge: Dictionary, node_key: StringName) -> Vector2:
+	var points: PackedVector2Array = edge["points"]
+	if points.size() < 2:
+		return Vector2.ZERO
+	var from_start: bool = edge["a"] == node_key
+	var origin := points[0] if from_start else points[points.size() - 1]
+	var probe := origin
+	var walked := 0.0
+	if from_start:
+		for i in range(1, points.size()):
+			walked += points[i - 1].distance_to(points[i])
+			probe = points[i]
+			if walked >= 2.5:
+				break
+	else:
+		for i in range(points.size() - 2, -1, -1):
+			walked += points[i].distance_to(points[i + 1])
+			probe = points[i]
+			if walked >= 2.5:
+				break
+	var direction := probe - origin
+	return direction.normalized() if direction.length_squared() > 0.0001 else Vector2.ZERO
+
+
+static func _flatten_shallow_arm(graph: StreetGraph, node_key: StringName) -> bool:
+	var before := _min_arm_angle(graph, node_key)
+	for edge_key in graph.incident(node_key):
+		var edge: Dictionary = graph.edges[edge_key]
+		if StringName(str(edge["source"])) == &"existing":
+			continue
+		var other: StringName = edge["b"] if edge["a"] == node_key else edge["a"]
+		if graph.node_pos(other).distance_to(graph.node_pos(node_key)) < 1.0:
+			continue
+		var saved_points: PackedVector2Array = edge["points"]
+		var saved_curve: bool = edge["is_curve"]
+		var saved_bulge: float = edge["bulge"]
+		var points := RoadDraftMath.sample_draft_2d(
+			graph.node_pos(node_key), graph.node_pos(other), false, 0.0
+		)
+		if edge["a"] != node_key:
+			points.reverse()
+		edge["points"] = points
+		edge["is_curve"] = false
+		edge["bulge"] = 0.0
+		if _min_arm_angle(graph, node_key) > before + 0.01:
+			return true
+		edge["points"] = saved_points
+		edge["is_curve"] = saved_curve
+		edge["bulge"] = saved_bulge
+	return false
+
+
+## `enforce_spacing` merges two junctions joined by a short edge by moving every edge of the
+## loser onto the survivor — and if the loser is a road node, the road moves. Here the survivor
+## is always the road node: the generated junction is folded into the road and its streets are
+## re-sampled from the road's own position, so the road never shifts and the plan still obeys
+## the spacing rule.
+static func _enforce_spacing_around_roads(graph: StreetGraph, spacing: float) -> void:
+	for attempt in 16:
+		var pair := _short_junction_pair(graph, spacing)
+		if pair.is_empty():
+			return
+		var a: StringName = pair[0]
+		var b: StringName = pair[1]
+		if not graph.nodes.has(a) or not graph.nodes.has(b):
+			continue
+		var a_road := _road_node(graph, a)
+		var b_road := _road_node(graph, b)
+		if a_road and b_road:
+			# Two roads 30 m apart are two roads; a road is never folded into another.
+			return
+		if b_road:
+			_merge_generated_into(graph, a, b)
+		elif a_road:
+			_merge_generated_into(graph, b, a)
+		else:
+			graph.merge_two_nodes(a, b)
+
+
+## The first junction pair joined by a short generated edge, sorted so the choice is stable.
+static func _short_junction_pair(graph: StreetGraph, spacing: float) -> Array[StringName]:
+	var out: Array[StringName] = []
+	var keys: Array[StringName] = []
+	for raw_key in graph.nodes.keys():
+		keys.append(raw_key as StringName)
+	keys.sort_custom(func(a: StringName, b: StringName) -> bool: return String(a) < String(b))
+	for key in keys:
+		if graph.degree(key) < 3:
+			continue
+		for edge_key in graph.incident(key):
+			var edge: Dictionary = graph.edges[edge_key]
+			# A road segment between two junctions is world geometry, not a spacing defect.
+			if StringName(str(edge["source"])) == &"existing":
+				continue
+			var other: StringName = edge["b"] if edge["a"] == key else edge["a"]
+			if graph.degree(other) < 3:
+				continue
+			if graph.edge_length(edge_key) >= spacing:
+				continue
+			out.append(key)
+			out.append(other)
+			return out
+	return out
+
+
+## True when any edge at `key` is published world geometry.
+static func _road_node(graph: StreetGraph, key: StringName) -> bool:
+	for edge_key in graph.incident(key):
+		if StringName(str(graph.edges[edge_key]["source"])) == &"existing":
+			return true
+	return false
+
+
+## Fold `victim` into `survivor`, which keeps its position: the square-and-compass version of
+## `StreetGraph.merge_two_nodes` used when the survivor must not move. Generated edges are
+## re-sampled from the survivor, existing edges keep their published points.
+static func _merge_generated_into(graph: StreetGraph, victim: StringName, survivor: StringName) -> void:
+	if victim == survivor or not graph.nodes.has(victim) or not graph.nodes.has(survivor):
+		return
+	var survivor_pos := graph.node_pos(survivor)
+	var touched: Array[StringName] = graph.incident(victim)
+	for edge_key in touched:
+		if not graph.edges.has(edge_key):
+			continue
+		var edge: Dictionary = graph.edges[edge_key]
+		var other: StringName = edge["b"] if edge["a"] == victim else edge["a"]
+		if other == survivor:
+			graph.edges.erase(edge_key)
+			continue
+		var victim_is_a: bool = edge["a"] == victim
+		if victim_is_a:
+			edge["a"] = survivor
+		else:
+			edge["b"] = survivor
+		if StringName(str(edge["source"])) != &"existing":
+			var other_pos := graph.node_pos(other)
+			var points := RoadDraftMath.sample_draft_2d(
+				survivor_pos, other_pos, bool(edge["is_curve"]), float(edge["bulge"])
+			)
+			if not victim_is_a:
+				points.reverse()
+			edge["points"] = points
+	# Two parallel edges between the merged pair collapse to one; a road wins over a street.
+	var seen: Dictionary = {}
+	var incident_keys: Array[StringName] = graph.incident(survivor)
+	incident_keys.sort_custom(func(x: StringName, y: StringName) -> bool:
+		var x_road := StringName(str(graph.edges[x]["source"])) == &"existing"
+		var y_road := StringName(str(graph.edges[y]["source"])) == &"existing"
+		if x_road != y_road:
+			return x_road
+		return String(x) < String(y)
+	)
+	for edge_key in incident_keys:
+		var edge: Dictionary = graph.edges[edge_key]
+		var pair := "%s|%s" % [edge["a"], edge["b"]]
+		if seen.has(pair):
+			graph.edges.erase(edge_key)
+			continue
+		seen[pair] = true
+	graph.nodes.erase(victim)
+
+
+## The adopted roads a pattern stays clear of, as `{key, points, half_width}` rows. Built from
+## the rows themselves because the graph does not hold them yet when patterns run.
+static func existing_bands(rows: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for raw in rows:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		var points: PackedVector2Array = row.get("points", PackedVector2Array())
+		if points.size() < 2:
+			continue
+		out.append({
+			"key": StringName(str(row.get("segment_id", &""))),
+			"points": points,
+			"half_width": float(row.get("half_width", 6.0)),
+		})
+	return out
+
+
+## Fraction of `points` that runs *alongside* an existing road: inside the wider right-of-way
+## and within 45° of that road's direction. A perpendicular crossing contributes only the few
+## metres of the band it crosses; a duplicate street contributes nearly all of its length.
+static func street_overlap_ratio(
+	points: PackedVector2Array,
+	existing_rows: Array,
+	half_width: float
+) -> float:
+	if points.size() < 2 or existing_rows.is_empty():
+		return 0.0
+	var total := RoadDraftMath.polyline_length(points)
+	if total < 0.001:
+		return 0.0
+	var overlapped := 0.0
+	for i in range(0, points.size() - 1):
+		var a := points[i]
+		var b := points[i + 1]
+		var span := a.distance_to(b)
+		if span < 0.0001:
+			continue
+		var midpoint := (a + b) * 0.5
+		var direction := (b - a) / span
+		for raw in existing_rows:
+			if not (raw is Dictionary):
+				continue
+			var row: Dictionary = raw
+			var existing_points: PackedVector2Array = row.get("points", PackedVector2Array())
+			if existing_points.size() < 2:
+				continue
+			var reach := maxf(float(row.get("half_width", 6.0)), half_width) * 0.9
+			var closest := StreetGraph.project_on_polyline(midpoint, existing_points)
+			if float(closest["distance"]) >= reach:
+				continue
+			var at := mini(int(closest["index"]), existing_points.size() - 2)
+			var tangent := existing_points[at + 1] - existing_points[at]
+			if tangent.length_squared() < 0.000001:
+				continue
+			if absf(direction.dot(tangent.normalized())) < 0.70710678:
+				continue
+			overlapped += span
+			break
+	return overlapped / total
+
+
+## True when a street may be laid here without duplicating an adopted road.
+static func clear_of_existing(
+	ctx: Dictionary,
+	points: PackedVector2Array,
+	half_width: float,
+	max_ratio: float = 0.5
+) -> bool:
+	var existing_rows: Array = ctx.get("existing_edges", [])
+	return street_overlap_ratio(points, existing_rows, half_width) <= max_ratio
+
+
+## The inside pieces of a polyline, cut exactly at the polygon boundary. Public so
+## `ExistingRoadAdoption` adopts roads with the same clipper the generator uses.
+static func clip_spans(
+	points: PackedVector2Array,
+	poly: PackedVector2Array
+) -> Array[PackedVector2Array]:
+	return _clip_polyline_spans(points, poly)
 
 
 # --- routing -------------------------------------------------------------------------------
@@ -675,6 +1140,8 @@ static func _ensure_grid(ctx: Dictionary) -> void:
 	var park_cost := PackedFloat32Array()
 	park_cost.resize(size)
 	var parks: Array = ctx.get("park_polygons", [])
+	var existing_rows: Array = ctx.get("existing_edges", [])
+	var local_half := float(ctx["local_half_width"])
 	if size <= MAX_ASTAR_CELLS:
 		for iy in ny:
 			for ix in nx:
@@ -686,6 +1153,8 @@ static func _ensure_grid(ctx: Dictionary) -> void:
 				var penalty := clampf((BOUNDARY_COMFORT_M - clearance) / BOUNDARY_COMFORT_M, 0.0, 1.0)
 				walk[index] = 1
 				cost[index] = 1.0 + penalty * BOUNDARY_WEIGHT
+				if not existing_rows.is_empty() and _inside_existing_band(pos, existing_rows, local_half):
+					cost[index] += EXISTING_BAND_WEIGHT
 				# A park is where a greenway belongs, so the boundary-comfort penalty does not apply
 				# there: a park cell costs the park factor flat. Outside a park the two fields are
 				# identical, which is why a plan with no zones routes exactly as before.
@@ -703,6 +1172,55 @@ static func _ensure_grid(ctx: Dictionary) -> void:
 
 static func _in_any_park(point: Vector2, parks: Array) -> bool:
 	return _park_index(point, parks) >= 0
+
+
+static func _inside_existing_band(point: Vector2, rows: Array, half_width: float) -> bool:
+	for raw in rows:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		var points: PackedVector2Array = row.get("points", PackedVector2Array())
+		if points.size() < 2:
+			continue
+		var reach := float(row.get("half_width", 6.0)) + half_width * 0.5
+		if float(StreetGraph.project_on_polyline(point, points)["distance"]) < reach:
+			return true
+	return false
+
+
+## Move a routing terminal clear of an adopted road's band, on the side it already sits. A
+## terminal left on the road forces the first leg to leave at a shallow, illegal angle.
+static func _clear_terminal(ctx: Dictionary, point: Vector2) -> Vector2:
+	var existing_rows: Array = ctx.get("existing_edges", [])
+	if existing_rows.is_empty():
+		return point
+	var half_width := float(ctx["local_half_width"])
+	var nearest: Dictionary = {}
+	var nearest_distance := INF
+	for raw in existing_rows:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		var points: PackedVector2Array = row.get("points", PackedVector2Array())
+		if points.size() < 2:
+			continue
+		var hit := StreetGraph.project_on_polyline(point, points)
+		var distance := float(hit["distance"])
+		var reach := float(row.get("half_width", 6.0)) + half_width + 1.0
+		if distance >= reach or distance >= nearest_distance:
+			continue
+		var at := mini(int(hit["index"]), points.size() - 2)
+		var tangent := points[at + 1] - points[at]
+		if tangent.length_squared() < 0.000001:
+			continue
+		nearest_distance = distance
+		nearest = {"point": hit["point"], "reach": reach, "normal": Vector2(-tangent.y, tangent.x).normalized()}
+	if nearest.is_empty():
+		return point
+	var normal: Vector2 = nearest["normal"]
+	var projected: Vector2 = nearest["point"]
+	var side := 1.0 if (point - projected).dot(normal) >= 0.0 else -1.0
+	return clamp_to_inset(ctx, projected + normal * side * float(nearest["reach"]))
 
 
 static func _cell_pos(grid: Dictionary, index: int) -> Vector2:
@@ -943,6 +1461,13 @@ static func _as_vector3(value: Variant) -> Vector3:
 static func _half_width_for(params: Dictionary, profile_id: StringName) -> float:
 	var widths: Dictionary = params["profile_half_widths"]
 	return float(widths.get(profile_id, 6.0))
+
+
+static func _touches_entry(graph: StreetGraph, edge: Dictionary) -> bool:
+	for endpoint in [edge["a"], edge["b"]]:
+		if graph.nodes.has(endpoint) and graph.nodes[endpoint]["kind"] == &"entry":
+			return true
+	return false
 
 
 static func _centroid(poly: PackedVector2Array) -> Vector2:

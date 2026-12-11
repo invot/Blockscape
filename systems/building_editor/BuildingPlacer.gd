@@ -242,6 +242,13 @@ func sample(
 	return out
 
 
+## CP4.3: the rotation a community lot gives a fresh ghost — front to the frontage,
+## garage door to the alley or the side street. One owner (LotAccessOrientation) so
+## the tool, the lot policy and automatic growth cannot disagree.
+static func orientation_for(blueprint: BuildingBlueprint, parcel: ZoneParcel) -> Dictionary:
+	return LotAccessOrientation.orient(parcel, blueprint)
+
+
 ## Blueprint-space footprint moved so its centroid is the origin. Public so a
 ## quote, a ghost and a command all derive the same polygon.
 static func local_footprint(blueprint: BuildingBlueprint) -> PackedVector2Array:

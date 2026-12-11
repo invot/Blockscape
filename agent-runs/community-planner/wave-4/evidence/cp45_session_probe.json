@@ -1,0 +1,188 @@
+{
+  "applied": [
+    {
+      "active": true,
+      "boundary_area_m2": 19200.0,
+      "id": "garden_suburb",
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 4,
+        "setbacks_front_m": 7.59999990463257,
+        "setbacks_m": "(7.6, 1.5, 6.1)",
+        "setbacks_rear_m": 6.09999990463257,
+        "setbacks_side_m": 1.5
+      },
+      "seed": 4,
+      "signature": "pattern=curving;block_length_m=120.0;lot_width_m=18.0;lot_depth_m=24.0;curviness=0.35;rear_alleys=false;garage=front;greenway=true;seed=4;zones=0;area=19200",
+      "zones": 0
+    },
+    {
+      "active": true,
+      "boundary_area_m2": 19200.0,
+      "id": "alley_grid",
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": false,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 20.0,
+        "lot_width_m": 12.0,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_front_m": 7.59999990463257,
+        "setbacks_m": "(7.6, 1.5, 6.1)",
+        "setbacks_rear_m": 6.09999990463257,
+        "setbacks_side_m": 1.5
+      },
+      "seed": 1,
+      "signature": "pattern=grid;block_length_m=120.0;lot_width_m=12.0;lot_depth_m=20.0;curviness=0.0;rear_alleys=true;garage=rear_alley;greenway=false;seed=1;zones=0;area=19200",
+      "zones": 0
+    },
+    {
+      "active": true,
+      "boundary_area_m2": 19200.0,
+      "id": "courts",
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.2,
+        "garage": "side_turn",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 33.5,
+        "lot_width_m": 24.0,
+        "pattern": "courts",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 1,
+        "setbacks_front_m": 7.59999990463257,
+        "setbacks_m": "(7.6, 1.5, 6.1)",
+        "setbacks_rear_m": 6.09999990463257,
+        "setbacks_side_m": 1.5
+      },
+      "seed": 1,
+      "signature": "pattern=courts;block_length_m=120.0;lot_width_m=24.0;lot_depth_m=33.5;curviness=0.2;rear_alleys=false;garage=side_turn;greenway=true;seed=1;zones=0;area=19200",
+      "zones": 0
+    },
+    {
+      "active": true,
+      "boundary_area_m2": 19200.0,
+      "id": "town_centre",
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.3,
+        "garage": "rear_alley",
+        "greenway": false,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 30.0,
+        "lot_width_m": 14.0,
+        "pattern": "mixed",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_front_m": 7.59999990463257,
+        "setbacks_m": "(7.6, 1.5, 6.1)",
+        "setbacks_rear_m": 6.09999990463257,
+        "setbacks_side_m": 1.5
+      },
+      "seed": 1,
+      "signature": "pattern=mixed;block_length_m=120.0;lot_width_m=14.0;lot_depth_m=30.0;curviness=0.3;rear_alleys=true;garage=rear_alley;greenway=false;seed=1;zones=2;area=19200",
+      "zones": 2
+    },
+    {
+      "active": true,
+      "boundary_area_m2": 19200.0,
+      "id": "row_streets",
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 60.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": false,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 20.0,
+        "lot_width_m": 9.1,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_front_m": 7.59999990463257,
+        "setbacks_m": "(7.6, 1.5, 6.1)",
+        "setbacks_rear_m": 6.09999990463257,
+        "setbacks_side_m": 1.5
+      },
+      "seed": 1,
+      "signature": "pattern=grid;block_length_m=60.0;lot_width_m=9.1;lot_depth_m=20.0;curviness=0.0;rear_alleys=true;garage=rear_alley;greenway=false;seed=1;zones=0;area=19200",
+      "zones": 0
+    }
+  ],
+  "engine": "4.8-beta3 (official)",
+  "failures": [],
+  "presets": [
+    {
+      "description": "Curving streets, 18 m frontages and a greenway spine. No rear alleys.",
+      "id": "garden_suburb",
+      "label": "Garden Suburb",
+      "lots": 105,
+      "streets": 18,
+      "thumbnail_signature": "7708dff6"
+    },
+    {
+      "description": "Straight grid, 12 m lots, a rear alley behind every block and rear-loaded garages.",
+      "id": "alley_grid",
+      "label": "Alley Grid",
+      "lots": 130,
+      "streets": 12,
+      "thumbnail_signature": "5e0884a5"
+    },
+    {
+      "description": "Branching courts with wide pie lots and side-turn garages on the corners.",
+      "id": "courts",
+      "label": "Courts",
+      "lots": 58,
+      "streets": 22,
+      "thumbnail_signature": "7aed62e8"
+    },
+    {
+      "description": "Mixed core with a commercial high street and a central park at its heart.",
+      "id": "town_centre",
+      "label": "Town Centre",
+      "lots": 91,
+      "streets": 12,
+      "thumbnail_signature": "440013c4"
+    },
+    {
+      "description": "Short grid blocks with 9.1 m row-house lots, rear alleys and rear garages.",
+      "id": "row_streets",
+      "label": "Row Streets",
+      "lots": 152,
+      "streets": 12,
+      "thumbnail_signature": "3d86e4e8"
+    }
+  ]
+}

@@ -57,6 +57,8 @@ const REASON_BAD_RESULT := &"bad_result"
 const REASON_UNCONFIRMED := &"unconfirmed"
 const REASON_PLACEMENT_REFUSED := &"placement_refused"
 const REASON_ROAD_STALE := &"road_stale"
+## CP4.3: the plan's candidate rotation does not put the garage on the lot's access.
+const REASON_GARAGE_ACCESS := &"garage_access"
 
 var _manager: ParcelManager = null
 var _connected := false
@@ -185,6 +187,7 @@ func _run_cycle(provider: Object, facade: Object, pool: DistrictBuildingPool) ->
 		context["roads"] = roads
 	var road_state := _road_state(roads)
 	var plan := DistrictBuildingGrowthPolicy.plan_for_district(_manager, context)
+	plan = _seed_plan_rotations(plan, pool, context)
 	var summary := {
 		"ok": false,
 		"status": STATUS_IDLE,
@@ -284,6 +287,154 @@ func _run_cycle(provider: Object, facade: Object, pool: DistrictBuildingPool) ->
 	return summary
 
 
+## CP4.3 — seed each refused lot's orientation candidates with the rotation the lot
+## itself requires, so growth places a garage-on-the-alley house instead of refusing
+## the lot. A step the policy refused because of `garage_access` is re-planned alone
+## with `rotations_deg` seeded by the lot-facing angle(s); every other step (no garage
+## intent, a non-planner lot, another refusal, or the per-cycle cap) is returned
+## untouched. The policy stays the one filter — this only offers it the right angle.
+##
+## A design's own authored garage rotation is preserved: the seed is derived from the
+## lot's frontage/access and both BC3.4 mounts (front-load and side-load), never by
+## rewriting the blueprint.
+func _seed_plan_rotations(
+	plan: Dictionary,
+	pool: DistrictBuildingPool,
+	context: Dictionary
+) -> Dictionary:
+	if pool == null:
+		return plan
+	var steps_value: Variant = plan.get("steps", [])
+	if not (steps_value is Array):
+		return plan
+	var limit := maxi(int(context.get("limit", MAX_PLACEMENTS_PER_CYCLE)), 0)
+	var steps: Array = []
+	var chosen := 0
+	var seeded := 0
+	for raw in steps_value as Array:
+		if not (raw is Dictionary):
+			steps.append(raw)
+			continue
+		var step: Dictionary = raw
+		if StringName(str(step.get("reason", &""))) == DistrictBuildingGrowthPolicy.REASON_CHOSEN:
+			chosen += 1
+			steps.append(step)
+			continue
+		if limit > 0 and chosen >= limit:
+			steps.append(step)
+			continue
+		var replacement := _oriented_step(step, pool, context)
+		if replacement.is_empty():
+			steps.append(step)
+			continue
+		chosen += 1
+		seeded += 1
+		steps.append(replacement)
+	if seeded == 0:
+		return plan
+	var out := plan.duplicate(false)
+	out["steps"] = steps
+	out["chosen"] = chosen
+	out["ok"] = chosen > 0
+	if chosen > 0:
+		out["status"] = DistrictBuildingGrowthPolicy.STATUS_PLANNED
+	return out
+
+
+## One lot re-planned at the angles it requires. Empty when the lot is not a
+## garage-access refusal or the required rotations place nothing.
+func _oriented_step(
+	step: Dictionary,
+	pool: DistrictBuildingPool,
+	context: Dictionary
+) -> Dictionary:
+	if _manager == null or not _refused_by_orientation(step):
+		return {}
+	var parcel := _manager.get_parcel(StringName(str(step.get("parcel_id", ""))))
+	if parcel == null:
+		return {}
+	var rotations := _required_rotations(parcel)
+	if rotations.is_empty():
+		return {}
+	var lot_context := context.duplicate(true)
+	lot_context[DistrictBuildingGrowthPolicy.CONTEXT_ROTATIONS] = rotations
+	var lot_plan := DistrictBuildingGrowthPolicy.plan(pool, [parcel], lot_context)
+	var rows: Variant = lot_plan.get("steps", [])
+	if not (rows is Array):
+		return {}
+	for raw in rows as Array:
+		if raw is Dictionary and StringName(str((raw as Dictionary).get("reason", &""))) == DistrictBuildingGrowthPolicy.REASON_CHOSEN:
+			return raw
+	return {}
+
+
+## True only for a step the policy refused because of the garage-access rule. Any
+## other refusal is left for the policy to explain, unchanged.
+func _refused_by_orientation(step: Dictionary) -> bool:
+	if StringName(str(step.get("reason", &""))) != DistrictBuildingGrowthPolicy.REASON_NO_FIT:
+		return false
+	var strict: Variant = step.get("strict", {})
+	if not (strict is Dictionary):
+		return false
+	var codes: Variant = (strict as Dictionary).get("codes", [])
+	if not (codes is Array):
+		return false
+	for code in codes as Array:
+		if StringName(str(code)) == LotAccessOrientation.CODE_GARAGE_ACCESS:
+			return true
+	return false
+
+
+## Plan-space rotation degrees that turn a design's garage door to the lot's access.
+## `rear_alley` and `side_turn` try both BC3.4 mounts (front-load opens on +Z,
+## side-load on +X); a `front` lot only turns the building's front to the street, so
+## a side-loaded garage stays a mismatch and is never smuggled onto a front lot.
+## Empty for a lot with no garage intent, which is what keeps drawn lots untouched.
+func _required_rotations(parcel: ZoneParcel) -> Array[float]:
+	var out: Array[float] = []
+	if parcel == null or StringName(parcel.garage) == &"":
+		return out
+	var want := LotAccessOrientation.required_direction(parcel)
+	if want == Vector2.ZERO:
+		return out
+	var locals: Array[Vector2] = []
+	match StringName(parcel.garage):
+		LotAccessOrientation.GARAGE_REAR_ALLEY, LotAccessOrientation.GARAGE_SIDE_TURN:
+			locals = [LotAccessOrientation.DOOR_FRONT_LOCAL, LotAccessOrientation.DOOR_SIDE_LOCAL]
+		_:
+			locals = [LotAccessOrientation.FRONT_LOCAL]
+	for local in locals:
+		var angle := wrapf(rad_to_deg(atan2(want.y, want.x) - atan2(local.y, local.x)), -180.0, 180.0)
+		var duplicate := false
+		for existing in out:
+			if absf(existing - angle) < 0.001:
+				duplicate = true
+				break
+		if not duplicate:
+			out.append(angle)
+	return out
+
+
+## The garage/access re-check (CP4.3). The planned rotation is a plan-space angle;
+## the orientation helper takes Godot's yaw, which is its negative for growth
+## (DistrictBuildingGrowthPolicy.placement_transform_for states the same sign).
+func _orientation_problem(parcel: ZoneParcel, request: Dictionary) -> String:
+	if parcel == null or StringName(parcel.garage) == &"":
+		return ""
+	var blueprint_value: Variant = request.get("blueprint", null)
+	if not (blueprint_value is BuildingBlueprint):
+		return ""
+	var blueprint: BuildingBlueprint = blueprint_value
+	var rotation_deg := float(request.get("rotation_deg", 0.0))
+	var orientation := LotAccessOrientation.evaluate(parcel, blueprint, deg_to_rad(-rotation_deg))
+	if bool(orientation.get("matches", true)):
+		return ""
+	for raw in orientation.get("issues", []) as Array:
+		if raw is Dictionary and StringName((raw as Dictionary).get("code", &"")) == LotAccessOrientation.CODE_GARAGE_ACCESS:
+			return str((raw as Dictionary).get("reason", "The garage does not face the lot's access."))
+	return "The garage does not face the lot's access."
+
+
 ## Re-check the lot immediately before the facade runs. A lot that changed since
 ## the plan is skipped, never placed on a stale revision.
 func _execute_request(request: Dictionary, facade: Object) -> Dictionary:
@@ -302,6 +453,12 @@ func _execute_request(request: Dictionary, facade: Object) -> Dictionary:
 		return _skip_result(request, REASON_REPEAT_FAILURE, "This candidate failed before; waiting for a change.")
 	if not _roads_match(request):
 		return _skip_result(request, REASON_ROAD_STALE, "The road network changed after the plan.")
+	# CP4.3: route the staged candidate's orientation through the one owner before the
+	# facade sees it. A lot with no garage intent, or a design without a garage, has
+	# nothing to check and keeps its planned rotation.
+	var orientation_problem := _orientation_problem(parcel, request)
+	if not orientation_problem.is_empty():
+		return _skip_result(request, REASON_GARAGE_ACCESS, orientation_problem)
 	var result_value: Variant = facade.call("place_growth", request)
 	if not (result_value is Dictionary):
 		return _failure_result(request, REASON_BAD_RESULT, "The placement endpoint returned no result.")

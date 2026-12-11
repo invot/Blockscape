@@ -1,0 +1,1240 @@
+{
+  "cases": [
+    {
+      "area_error_ratio": 0.216669,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.216669,
+          "block": "block_2289ac25/alley_a",
+          "lots": 11,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 1,
+              "area_m2": 53.018,
+              "b": 8
+            },
+            {
+              "a": 1,
+              "area_m2": 53.018,
+              "b": 10
+            },
+            {
+              "a": 8,
+              "area_m2": 53.018,
+              "b": 10
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "A",
+      "id": "grid_depth_18",
+      "lots": 150,
+      "overlap_pairs": 3,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 18.0,
+        "lot_width_m": 12.0,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "street grid connectivity on the canonical fixture"
+    },
+    {
+      "area_error_ratio": 0.002699,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [],
+      "coverage_ok": true,
+      "finding": "A",
+      "id": "grid_depth_20",
+      "lots": 130,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 20.0,
+        "lot_width_m": 12.0,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "street grid connectivity on the canonical fixture"
+    },
+    {
+      "area_error_ratio": 0.023646,
+      "blocking": [],
+      "blocks": 6,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.009948,
+          "block": "block_1c28e069/alley_a",
+          "lots": 44,
+          "outside": 0,
+          "overlaps": [],
+          "untyped_patched": 0
+        },
+        {
+          "area_error_ratio": 0.011278,
+          "block": "block_1c28e069/alley_b",
+          "lots": 36,
+          "outside": 0,
+          "overlaps": [],
+          "untyped_patched": 0
+        },
+        {
+          "area_error_ratio": 0.023646,
+          "block": "block_640faafb",
+          "lots": 10,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 2,
+              "area_m2": 2.476,
+              "b": 8
+            },
+            {
+              "a": 2,
+              "area_m2": 2.476,
+              "b": 9
+            },
+            {
+              "a": 8,
+              "area_m2": 2.476,
+              "b": 9
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "A",
+      "id": "grid_depth_22",
+      "lots": 113,
+      "overlap_pairs": 3,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 22.0,
+        "lot_width_m": 12.0,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "street grid connectivity on the canonical fixture"
+    },
+    {
+      "area_error_ratio": 0.001956,
+      "blocking": [],
+      "blocks": 5,
+      "coverage_failures": [],
+      "coverage_ok": true,
+      "finding": "A",
+      "id": "grid_depth_24",
+      "lots": 100,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 12.0,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "street grid connectivity on the canonical fixture"
+    },
+    {
+      "area_error_ratio": 0.140727,
+      "blocking": [],
+      "blocks": 4,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.050567,
+          "block": "block_5eff159f",
+          "lots": 83,
+          "outside": 1,
+          "overlaps": [
+            {
+              "a": 11,
+              "area_m2": 172.317,
+              "b": 74
+            },
+            {
+              "a": 11,
+              "area_m2": 172.317,
+              "b": 81
+            },
+            {
+              "a": 18,
+              "area_m2": 188.37,
+              "b": 79
+            },
+            {
+              "a": 18,
+              "area_m2": 188.37,
+              "b": 80
+            },
+            {
+              "a": 74,
+              "area_m2": 172.317,
+              "b": 81
+            },
+            {
+              "a": 79,
+              "area_m2": 188.37,
+              "b": 80
+            }
+          ],
+          "untyped_patched": 0
+        },
+        {
+          "area_error_ratio": 0.140727,
+          "block": "block_727619de",
+          "lots": 10,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 5,
+              "area_m2": 6.755,
+              "b": 8
+            },
+            {
+              "a": 5,
+              "area_m2": 6.755,
+              "b": 9
+            },
+            {
+              "a": 6,
+              "area_m2": 26.978,
+              "b": 8
+            },
+            {
+              "a": 8,
+              "area_m2": 6.755,
+              "b": 9
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "A",
+      "id": "grid_depth_26",
+      "lots": 107,
+      "overlap_pairs": 10,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 26.0,
+        "lot_width_m": 12.0,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "street grid connectivity on the canonical fixture"
+    },
+    {
+      "area_error_ratio": 0.005705,
+      "blocking": [
+        {
+          "code": "street_disconnected",
+          "reason": "Street groups could not be joined without an acute junction.",
+          "severity": "blocking"
+        },
+        {
+          "code": "street_disconnected",
+          "reason": "Street groups could not be joined without an acute junction.",
+          "severity": "blocking"
+        },
+        {
+          "code": "street_disconnected",
+          "reason": "Street groups could not be joined without an acute junction.",
+          "severity": "blocking"
+        },
+        {
+          "code": "street_disconnected",
+          "reason": "Street groups could not be joined without an acute junction.",
+          "severity": "blocking"
+        },
+        {
+          "code": "streets_disconnected",
+          "reason": "This street is not connected to any road entry.",
+          "severity": "blocking"
+        },
+        {
+          "code": "streets_disconnected",
+          "reason": "This street is not connected to any road entry.",
+          "severity": "blocking"
+        }
+      ],
+      "blocks": 3,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.005705,
+          "block": "block_cb43c866",
+          "lots": 72,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 12,
+              "area_m2": 46.831,
+              "b": 70
+            },
+            {
+              "a": 12,
+              "area_m2": 46.831,
+              "b": 71
+            },
+            {
+              "a": 70,
+              "area_m2": 46.831,
+              "b": 71
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "A",
+      "id": "grid_depth_30",
+      "lots": 86,
+      "overlap_pairs": 3,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 30.0,
+        "lot_width_m": 12.0,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "street grid connectivity on the canonical fixture"
+    },
+    {
+      "area_error_ratio": 0.001901,
+      "blocking": [],
+      "blocks": 6,
+      "coverage_failures": [],
+      "coverage_ok": true,
+      "finding": "B",
+      "id": "curving_seed_1",
+      "lots": 97,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.351343,
+      "blocking": [],
+      "blocks": 8,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.351343,
+          "block": "block_3b766b9e",
+          "lots": 9,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 2,
+              "area_m2": 37.85,
+              "b": 6
+            },
+            {
+              "a": 2,
+              "area_m2": 37.85,
+              "b": 7
+            },
+            {
+              "a": 6,
+              "area_m2": 37.85,
+              "b": 7
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "B",
+      "id": "curving_seed_2",
+      "lots": 111,
+      "overlap_pairs": 3,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 2,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.004794,
+      "blocking": [],
+      "blocks": 6,
+      "coverage_failures": [],
+      "coverage_ok": true,
+      "finding": "B",
+      "id": "curving_seed_3",
+      "lots": 95,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 3,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.001449,
+      "blocking": [],
+      "blocks": 8,
+      "coverage_failures": [],
+      "coverage_ok": true,
+      "finding": "B",
+      "id": "curving_seed_4",
+      "lots": 105,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 4,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.001536,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [],
+      "coverage_ok": true,
+      "finding": "B",
+      "id": "curving_seed_5",
+      "lots": 99,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 5,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.840355,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.840355,
+          "block": "block_85fb74d0",
+          "lots": 10,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 1,
+              "area_m2": 90.23,
+              "b": 7
+            },
+            {
+              "a": 1,
+              "area_m2": 90.23,
+              "b": 9
+            },
+            {
+              "a": 2,
+              "area_m2": 136.737,
+              "b": 7
+            },
+            {
+              "a": 2,
+              "area_m2": 136.737,
+              "b": 8
+            },
+            {
+              "a": 7,
+              "area_m2": 136.737,
+              "b": 8
+            },
+            {
+              "a": 7,
+              "area_m2": 90.23,
+              "b": 9
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "B",
+      "id": "curving_seed_6",
+      "lots": 103,
+      "overlap_pairs": 6,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 6,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 1.150048,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 1.150048,
+          "block": "block_f0d8e74e",
+          "lots": 12,
+          "outside": 6,
+          "overlaps": [],
+          "untyped_patched": 0
+        },
+        {
+          "area_error_ratio": 0.869021,
+          "block": "block_f0d8e74e",
+          "lots": 12,
+          "outside": 6,
+          "overlaps": [],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "B",
+      "id": "curving_seed_7",
+      "lots": 101,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 7,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.023297,
+      "blocking": [],
+      "blocks": 6,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.023297,
+          "block": "block_f54dddef",
+          "lots": 35,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 5,
+              "area_m2": 80.932,
+              "b": 32
+            },
+            {
+              "a": 5,
+              "area_m2": 80.932,
+              "b": 33
+            },
+            {
+              "a": 32,
+              "area_m2": 80.932,
+              "b": 33
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "B",
+      "id": "curving_seed_8",
+      "lots": 99,
+      "overlap_pairs": 3,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 8,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.700126,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.700126,
+          "block": "block_85fb74d0",
+          "lots": 11,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 0,
+              "area_m2": 16.594,
+              "b": 7
+            },
+            {
+              "a": 0,
+              "area_m2": 16.594,
+              "b": 10
+            },
+            {
+              "a": 1,
+              "area_m2": 139.081,
+              "b": 7
+            },
+            {
+              "a": 1,
+              "area_m2": 139.081,
+              "b": 9
+            },
+            {
+              "a": 2,
+              "area_m2": 38.96,
+              "b": 7
+            },
+            {
+              "a": 2,
+              "area_m2": 38.96,
+              "b": 8
+            },
+            {
+              "a": 7,
+              "area_m2": 38.96,
+              "b": 8
+            },
+            {
+              "a": 7,
+              "area_m2": 139.081,
+              "b": 9
+            },
+            {
+              "a": 7,
+              "area_m2": 16.594,
+              "b": 10
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "B",
+      "id": "curving_seed_9",
+      "lots": 108,
+      "overlap_pairs": 9,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 9,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.02574,
+      "blocking": [],
+      "blocks": 6,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.02574,
+          "block": "block_6acb9b57",
+          "lots": 33,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 5,
+              "area_m2": 89.306,
+              "b": 31
+            },
+            {
+              "a": 5,
+              "area_m2": 89.306,
+              "b": 32
+            },
+            {
+              "a": 31,
+              "area_m2": 89.306,
+              "b": 32
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "B",
+      "id": "curving_seed_10",
+      "lots": 95,
+      "overlap_pairs": 3,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 10,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.036727,
+      "blocking": [],
+      "blocks": 6,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.036727,
+          "block": "block_1b102030",
+          "lots": 32,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 5,
+              "area_m2": 128.689,
+              "b": 30
+            },
+            {
+              "a": 5,
+              "area_m2": 128.689,
+              "b": 31
+            },
+            {
+              "a": 30,
+              "area_m2": 128.689,
+              "b": 31
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "B",
+      "id": "curving_seed_11",
+      "lots": 95,
+      "overlap_pairs": 3,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 11,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.001322,
+      "blocking": [],
+      "blocks": 8,
+      "coverage_failures": [],
+      "coverage_ok": true,
+      "finding": "B",
+      "id": "curving_seed_12",
+      "lots": 108,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.35,
+        "garage": "front",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 24.0,
+        "lot_width_m": 18.0,
+        "pattern": "curving",
+        "perimeter_street": false,
+        "rear_alleys": false,
+        "seed": 12,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "lot coverage on the canonical fixture for one seed"
+    },
+    {
+      "area_error_ratio": 0.216669,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.216669,
+          "block": "block_2289ac25/alley_a",
+          "lots": 11,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 1,
+              "area_m2": 53.018,
+              "b": 8
+            },
+            {
+              "a": 1,
+              "area_m2": 53.018,
+              "b": 10
+            },
+            {
+              "a": 8,
+              "area_m2": 53.018,
+              "b": 10
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "C",
+      "id": "alley_grid_depth_18",
+      "lots": 150,
+      "overlap_pairs": 3,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 18.0,
+        "lot_width_m": 12.0,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "alley half-blocks tile: coverage of a split block on the canonical fixture"
+    },
+    {
+      "area_error_ratio": 0.002699,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [],
+      "coverage_ok": true,
+      "finding": "C",
+      "id": "alley_grid_depth_20",
+      "lots": 130,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 120.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 20.0,
+        "lot_width_m": 12.0,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "alley half-blocks tile: coverage of a split block on the canonical fixture"
+    },
+    {
+      "area_error_ratio": 0.21667,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [
+        {
+          "area_error_ratio": 0.21667,
+          "block": "block_2289ac25/alley_a",
+          "lots": 12,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 1,
+              "area_m2": 53.018,
+              "b": 9
+            },
+            {
+              "a": 1,
+              "area_m2": 53.018,
+              "b": 11
+            },
+            {
+              "a": 9,
+              "area_m2": 53.018,
+              "b": 11
+            }
+          ],
+          "untyped_patched": 0
+        },
+        {
+          "area_error_ratio": 0.055805,
+          "block": "block_e88eb28a",
+          "lots": 9,
+          "outside": 0,
+          "overlaps": [
+            {
+              "a": 7,
+              "area_m2": 20.012,
+              "b": 8
+            }
+          ],
+          "untyped_patched": 0
+        }
+      ],
+      "coverage_ok": false,
+      "finding": "C",
+      "id": "row_streets_depth_18",
+      "lots": 176,
+      "overlap_pairs": 4,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 60.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 18.0,
+        "lot_width_m": 9.1,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "alley half-blocks tile: coverage of a split block on the canonical fixture"
+    },
+    {
+      "area_error_ratio": 0.000737,
+      "blocking": [],
+      "blocks": 7,
+      "coverage_failures": [],
+      "coverage_ok": true,
+      "finding": "C",
+      "id": "row_streets_depth_20",
+      "lots": 152,
+      "overlap_pairs": 0,
+      "params": {
+        "alley_profile": "alley",
+        "block_length_m": 60.0,
+        "collector_profile": "avenue",
+        "curviness": 0.0,
+        "garage": "rear_alley",
+        "greenway": true,
+        "grid_angle_deg": -1.0,
+        "local_profile": "street",
+        "lot_depth_m": 20.0,
+        "lot_width_m": 9.1,
+        "pattern": "grid",
+        "perimeter_street": false,
+        "rear_alleys": true,
+        "seed": 1,
+        "setbacks_m": [
+          7.59999990463257,
+          1.5,
+          6.09999990463257
+        ]
+      },
+      "what": "alley half-blocks tile: coverage of a split block on the canonical fixture"
+    }
+  ],
+  "engine": "4.8-beta3 (official)",
+  "findings": {
+    "A": {
+      "claim": "blocking street_disconnected above ~22 m lot depth",
+      "failing_cases": 4,
+      "owner": "lane P - StreetSynth (grid fill / _finalise)",
+      "total_cases": 6
+    },
+    "B": {
+      "claim": "coverage fails for some seeds of an otherwise clean layout",
+      "failing_cases": 7,
+      "owner": "lane P - LotTiler coverage invariant",
+      "total_cases": 12
+    },
+    "C": {
+      "claim": "an alley half at 18 m depth leaves ~22 % untyped with overlapping lots",
+      "failing_cases": 2,
+      "owner": "lane P - AlleyCarver split + LotTiler coverage (tiny alley halves)",
+      "preset_note": "alley_grid and row_streets were re-authored to 20 m depth, which tiles cleanly",
+      "total_cases": 4
+    }
+  },
+  "fixture": {
+    "boundary": "160 x 120 m rectangle centred on the origin, CCW",
+    "entries": [
+      {
+        "edge_index": 0,
+        "id": "e1",
+        "mode": 0,
+        "t_along_edge": 0.25
+      },
+      {
+        "edge_index": 2,
+        "id": "e2",
+        "mode": 0,
+        "t_along_edge": 0.35
+      }
+    ],
+    "id": "canonical_160x120",
+    "source": "PresetLibrary.canonical_snapshot(params, zones) -> PlanEvaluator.evaluate()"
+  },
+  "probe": "cp45_repro",
+  "reproduce": "\"$(bash scripts/godot.sh)\" --headless --path . -s res://agent-runs/community-planner/wave-4/evidence/cp45_repro.gd"
+}

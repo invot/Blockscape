@@ -27,8 +27,9 @@ const SERVICE_KEY := &"community_planner_hud"
 const HUD_LAYER := 10
 const REQUIRED_METHODS: Array[StringName] = [&"get_planner_snapshot", &"request_planner_action"]
 const STATE_SIGNAL := &"planner_state_changed"
-## A session that accepted one of these is over; hide the host at once.
-const ENDING_ACTIONS: Array[StringName] = [&"discard"]
+## A session that accepted one of these is over; hide the host at once. `keep_draft`
+## is the close flow's middle choice (CP4.4): the plan is kept and the planner closes.
+const ENDING_ACTIONS: Array[StringName] = [&"discard", &"keep_draft"]
 
 var _hud: CommunityPlannerHud = null
 var _session: Object = null
@@ -190,6 +191,15 @@ func submit(action: StringName, payload: Dictionary = {}) -> bool:
 	var ok := accepted is bool and bool(accepted)
 	var hud := _ensure_hud()
 	if not ok:
+		# A refused commit is only a changed quote when the revision or the advisory set
+		# really moved (DESIGN §8). A hard refusal at the same revision keeps its reason.
+		if action == &"confirm_commit":
+			var sent_revision := hud.get_pending_quote_revision()
+			var sent_advisories := hud.get_commit_advisory_signature()
+			refresh()
+			if not hud.show_commit_refused(sent_revision, sent_advisories):
+				hud.set_status(_session_refusal_text(), 2)
+			return false
 		hud.set_status(_refusal_text(action), 2)
 		refresh()
 		return false
@@ -203,9 +213,21 @@ func submit(action: StringName, payload: Dictionary = {}) -> bool:
 
 ## A refused `set_param` is a step option the session has not published yet (CR-A);
 ## say so instead of pretending it worked.
+## The session's own words for a refusal, when it publishes them (`get_last_refusal()`),
+## so a hard failure says why instead of a generic line.
+func _session_refusal_text() -> String:
+	if _session != null and is_instance_valid(_session) and _session.has_method("get_last_refusal"):
+		var reason := str(_session.call("get_last_refusal")).strip_edges()
+		if not reason.is_empty():
+			return reason
+	return "Commit was refused. Nothing has changed."
+
+
 func _refusal_text(action: StringName) -> String:
 	if action == &"set_param":
 		return "That setting is not available yet."
+	if action == &"confirm_commit":
+		return "The plan's cost changed."
 	return "That action is not available right now."
 
 

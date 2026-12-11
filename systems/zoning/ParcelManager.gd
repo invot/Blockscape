@@ -321,6 +321,48 @@ func remove_parcel(id: StringName) -> bool:
 ## each lot then emits its own parcel_added / parcel_changed in argument order, the
 ## overlay debouncing them into one rebuild.
 func register_batch(parcels: Array[ZoneParcel]) -> bool:
+	if not _stage_batch(parcels):
+		return false
+	var announced: Array[StringName] = []
+	for parcel in parcels:
+		announced.append(parcel.id)
+	_announce_batch_ids(announced)
+	return true
+
+
+## Stage a planner batch **without announcing it**: every row, revision and index flag
+## lands exactly as `register_batch()` leaves them, and the call emits no
+## `parcel_added` / `parcel_changed` at all. CP4.1's commit needs this so its lots are
+## already registered when the treasury signal fires; the caller then publishes with
+## `announce_batch()` once the whole community is written. A refused staging emits
+## nothing either, so a rollback leaves no listener to correct.
+func register_batch_deferred(parcels: Array[ZoneParcel]) -> bool:
+	return _stage_batch(parcels)
+
+
+## Publish a staged batch: one `parcel_added` and one `EventBus.parcel_changed` per id,
+## in argument order. Ids that are not registered are skipped, so a caller can publish
+## the batch it staged even after a partial rollback without inventing signals.
+func announce_batch(ids: Array[StringName]) -> void:
+	var announced: Array[StringName] = []
+	for id in ids:
+		if _parcels.has(id):
+			announced.append(id)
+	_announce_batch_ids(announced)
+
+
+## Announce already-staged rows in argument order. The revisions were bumped by
+## `_stage_batch()`; this only publishes.
+func _announce_batch_ids(ids: Array[StringName]) -> void:
+	for id in ids:
+		parcel_added.emit(id)
+		EventBus.parcel_changed.emit(id)
+
+
+## Validate and stage every row plus its revision. No signal, no announcement: the
+## caller owns publication. Shared by `register_batch()` and
+## `register_batch_deferred()` so both keep the same all-or-nothing guarantee.
+func _stage_batch(parcels: Array[ZoneParcel]) -> bool:
 	if parcels.is_empty():
 		return true
 	var outlines: Array[PackedVector2Array] = []
@@ -358,12 +400,6 @@ func register_batch(parcels: Array[ZoneParcel]) -> bool:
 		_revision += 1
 		_parcel_revisions[parcel.id] = int(_parcel_revisions.get(parcel.id, 0)) + 1
 	_index_dirty = true
-	var announced: Array[StringName] = []
-	for parcel in parcels:
-		announced.append(parcel.id)
-	for id in announced:
-		parcel_added.emit(id)
-		EventBus.parcel_changed.emit(id)
 	return true
 
 
@@ -373,6 +409,28 @@ func register_batch(parcels: Array[ZoneParcel]) -> bool:
 ## gives the parallel indices, so `insert_parcel_at(index, parcel)` restores order
 ## exactly. Each lot emits its own parcel_removed / EventBus.parcel_removed.
 func remove_batch(ids: Array[StringName]) -> Array[ZoneParcel]:
+	var removed := _take_batch(ids)
+	var announced: Array[StringName] = []
+	for parcel in removed:
+		if parcel != null:
+			announced.append(parcel.id)
+	for id in announced:
+		parcel_removed.emit(id)
+		EventBus.parcel_removed.emit(id)
+	return removed
+
+
+## Remove a staged batch **without announcing it**, for a commit that is rolling back
+## before it ever published the reservation. Removes exactly what `remove_batch()`
+## removes, in the same order, and emits nothing: a listener that never saw the add must
+## not be told about the removal.
+func remove_batch_deferred(ids: Array[StringName]) -> Array[ZoneParcel]:
+	return _take_batch(ids)
+
+
+## Validate, erase and stage the revision for every id. Shared by `remove_batch()` and
+## `remove_batch_deferred()`; neither publishes here.
+func _take_batch(ids: Array[StringName]) -> Array[ZoneParcel]:
 	var removed: Array[ZoneParcel] = []
 	_last_removed_indices.clear()
 	if ids.is_empty():
@@ -393,9 +451,6 @@ func remove_batch(ids: Array[StringName]) -> Array[ZoneParcel]:
 		_ids.erase(id)
 	_index_dirty = true
 	_revision += 1
-	for id in wanted:
-		parcel_removed.emit(id)
-		EventBus.parcel_removed.emit(id)
 	return removed
 
 

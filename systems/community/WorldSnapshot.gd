@@ -10,6 +10,8 @@ extends RefCounted
 
 ## The district's world bounds (skills/01 §8); used when the rect is degenerate.
 const WORLD_BOUNDS := Rect2(-200.0, -200.0, 400.0, 400.0)
+## `EntryNode.Mode` order, so entries publish the same names StreetSynth reads.
+const ENTRY_MODE_NAMES: Array[StringName] = [&"road", &"bike", &"walk"]
 
 
 ## `rect` is the area of interest (normally the plan bounds). Result keys:
@@ -18,9 +20,11 @@ const WORLD_BOUNDS := Rect2(-200.0, -200.0, 400.0, 400.0)
 ##   community_polygons Array[PackedVector2Array]
 ##   community_vertices PackedVector2Array   (every vertex, for 1.5 m snapping)
 ##   community_edges    Array[Dictionary] {community_id, start, end, curve_t, bulge_h}
+##   community_entries  Array[Dictionary] {community_id, id, mode, pos, inward} (CP4.2 pairing)
 ##   parcel_polygons    Array[PackedVector2Array]
 ##   parcel_ids         Array[StringName]    (parallel to parcel_polygons)
 ##   road_edges         Array[Dictionary]    (RoadService.query_edges_in_rect rows)
+##   road_nodes         Array[Dictionary]    {node_id, pos} (RoadService.get_nodes, CP4.2 join)
 ## Nothing here is a live reference; the caller may hand it to a worker thread.
 static func build(rect: Rect2) -> Dictionary:
 	var bounds := rect if rect.has_area() else WORLD_BOUNDS
@@ -30,13 +34,16 @@ static func build(rect: Rect2) -> Dictionary:
 		"community_polygons": [] as Array[PackedVector2Array],
 		"community_vertices": PackedVector2Array(),
 		"community_edges": [] as Array[Dictionary],
+		"community_entries": [] as Array[Dictionary],
 		"parcel_polygons": [] as Array[PackedVector2Array],
 		"parcel_ids": [] as Array[StringName],
 		"road_edges": [] as Array[Dictionary],
+		"road_nodes": [] as Array[Dictionary],
 	}
 	_collect_communities(bounds, out)
 	_collect_parcels(bounds, out)
 	_collect_roads(bounds, out)
+	_collect_road_nodes(bounds, out)
 	return out
 
 
@@ -70,11 +77,13 @@ static func _collect_communities(rect: Rect2, out: Dictionary) -> void:
 	var polygons: Array[PackedVector2Array] = []
 	var vertices := PackedVector2Array()
 	var edges: Array[Dictionary] = []
+	var entries: Array[Dictionary] = []
 	for raw_plan in plans as Array:
 		var plan := raw_plan as CommunityPlan
 		if plan == null:
 			continue
-		var polygon := ArcEdgeMath.boundary_polygon(edge_rows(plan))
+		var plan_rows := edge_rows(plan)
+		var polygon := ArcEdgeMath.boundary_polygon(plan_rows)
 		if polygon.size() < 3:
 			continue
 		var plan_bounds := _polygon_bounds(polygon)
@@ -91,13 +100,28 @@ static func _collect_communities(rect: Rect2, out: Dictionary) -> void:
 				"community_id": plan.id,
 				"start": edge.start,
 				"end": edge.end,
-				"curve_t": edge.curve_t,
+			"curve_t": edge.curve_t,
 				"bulge_h": edge.bulge_h,
+			})
+		# CP4.2: `NeighbourSnap.pair_entries()` needs the neighbours' entries as plain data.
+		var centre := _average(polygon)
+		for entry in plan.entries:
+			if entry == null:
+				continue
+			var pos := ArcEdgeMath.param_to_point(plan_rows, entry.edge_index, entry.t_along_edge)
+			var inward := centre - pos
+			entries.append({
+				"community_id": plan.id,
+				"id": entry.id,
+				"mode": ENTRY_MODE_NAMES[clampi(int(entry.mode), 0, ENTRY_MODE_NAMES.size() - 1)],
+				"pos": pos,
+				"inward": inward.normalized() if inward.length_squared() > 0.01 else Vector2.ZERO,
 			})
 	out["communities"] = communities
 	out["community_polygons"] = polygons
 	out["community_vertices"] = vertices
 	out["community_edges"] = edges
+	out["community_entries"] = entries
 
 
 static func _collect_parcels(rect: Rect2, out: Dictionary) -> void:
@@ -121,6 +145,32 @@ static func _collect_parcels(rect: Rect2, out: Dictionary) -> void:
 	out["parcel_ids"] = ids
 
 
+## Road junction nodes as plain data, so `ExternalLinker` can tell a join (the entry lands on
+## an existing node) from a T (it needs one inserted). Rows are duck-typed: `RoadNode` is lane
+## R's Resource and community files never import it.
+static func _collect_road_nodes(rect: Rect2, out: Dictionary) -> void:
+	var rows: Array[Dictionary] = []
+	if RoadService.is_ready():
+		for raw in RoadService.get_nodes():
+			if raw == null:
+				continue
+			var node_id := StringName(str(raw.get("id")))
+			if node_id == &"":
+				continue
+			var position: Variant = raw.get("position")
+			var pos := Vector2.ZERO
+			if position is Vector3:
+				var point: Vector3 = position
+				pos = Vector2(point.x, point.z)
+			if not rect.has_point(pos):
+				continue
+			rows.append({"node_id": node_id, "pos": pos})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return String(a["node_id"]) < String(b["node_id"])
+	)
+	out["road_nodes"] = rows
+
+
 static func _collect_roads(rect: Rect2, out: Dictionary) -> void:
 	var rows: Array[Dictionary] = []
 	if RoadService.is_ready():
@@ -128,6 +178,15 @@ static func _collect_roads(rect: Rect2, out: Dictionary) -> void:
 			if row is Dictionary:
 				rows.append((row as Dictionary).duplicate(true))
 	out["road_edges"] = rows
+
+
+static func _average(polygon: PackedVector2Array) -> Vector2:
+	if polygon.is_empty():
+		return Vector2.ZERO
+	var sum := Vector2.ZERO
+	for point in polygon:
+		sum += point
+	return sum / float(polygon.size())
 
 
 static func _polygon_bounds(polygon: PackedVector2Array) -> Rect2:
