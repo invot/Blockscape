@@ -13,7 +13,7 @@ const LOG := "res://agent-runs/community-planner/wave-5/W5-FAIL-DIAG.probe.log"
 const WORLD_RECT := Rect2(-2000.0, -2000.0, 4000.0, 4000.0)
 const FUZZ_SEED := 0x5A55EED
 const PATTERNS: Array[StringName] = [&"grid", &"curving", &"courts", &"mixed"]
-const CASES := [1, 3, 19, 61, 68, 112, 129]
+const CASES := [1, 3, 19, 31, 61, 68, 76, 112, 129]
 
 
 func _initialize() -> void:
@@ -42,8 +42,19 @@ func _scan(index: int, pattern: StringName, alleys: bool) -> void:
 				rows.append(lot)
 		if rows.is_empty():
 			continue
+		if String(key).begins_with("remnant"):
+			# The remnant invariant: every row a remnant emits is `commons`, whatever the
+			# final pass did to it. Checked on the actual rows, not the emitter's intent.
+			var kinds := {}
+			for raw_lot in rows:
+				var kind := StringName(str((raw_lot as Dictionary).get("kind", &"")))
+				kinds[kind] = int(kinds.get(kind, 0)) + 1
+			_note("REMNANT case %d %s alleys=%s block %s rows=%d kinds=%s" % [
+				index, pattern, alleys, key, rows.size(), str(kinds)])
 		var coverage := LotTiler.check_coverage(block, rows)
-		if bool(coverage.get("ok", true)):
+		# `check_coverage()` reports an overlap above 0.05 m²; the QA sweep reports above
+		# 0.01 m², so case 3 is forced through even while the oracle calls it ok.
+		if bool(coverage.get("ok", true)) and not (index == 3 and pattern == &"courts"):
 			continue
 		_report(index, pattern, alleys, key, block, rows, coverage)
 

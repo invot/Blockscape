@@ -228,6 +228,10 @@ pinned key `block_b15f463f` is not in the current block set, and no block fails.
 
 ## 8. Rebaseline values (proposed, not applied)
 
+> **Superseded by `CP53-REBASELINE-PREP.report.md`.** The tiler changed at 13:04 (frozen hash
+> `a8a83b78…`); the hashes below are from the 12:10 tree and are stale. The refresh holds the
+> pin edit because `mixed_400` now fails Gate 4 on `block_94a3b180`.
+
 If the seeded gate is accepted, the pins would become:
 
 ```

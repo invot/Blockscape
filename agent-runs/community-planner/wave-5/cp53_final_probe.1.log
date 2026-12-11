@@ -1,0 +1,406 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+AUDIT fixture=grid_150 sig=107977-b764fd76-201626ce old_sig=111826-bd3bcab8-79589cf2 sig_stable=true stage_diff= old_lots=53 old_blocks=4
+COUNTS fixture=grid_150 lots=48 homes=48 gaps=0 commons=70 blocks=3 street_m=303.98 alley_m=0.00 path_m=0.00 area_m2=22500.00 junctions=2
+DELTA fixture=grid_150 lots=-5 blocks=-1 sig_changed=true
+INPUT fixture=grid_150 boundary_pts=600 boundary_m2=22500.00 entries=2 zones=0
+INPUT fixture=grid_150 params=[pattern=grid, seed=1, lot_width_m=9.1, lot_depth_m=33.5, block_length_m=90.0, curviness=0.35, rear_alleys=false]
+INPUT fixture=grid_150 entries=[entry_0/edge0/t0.35/mode0, entry_1/edge1/t0.55/mode0]
+INPUT fixture=grid_150 zones=[]
+WARM fixture=grid_150 sig_eq=true sig_vs_repeat=true tile_calls=0 reused=3 graph_reused=true
+BLOCK fixture=grid_150 key=block_880207a0 remnant=false area=12679.61 holes=0 hole_m2=0.00 items=72 homes=26 gaps=0 commons=46 item_m2=12679.18 commons_m2=6951.42 gate=true err=0.00003 outside=0 overlaps=0 untyped=0
+BLOCK fixture=grid_150 key=block_f77396ec remnant=false area=5497.33 holes=0 hole_m2=0.00 items=45 homes=22 gaps=0 commons=23 item_m2=5496.95 commons_m2=1847.98 gate=true err=0.00007 outside=0 overlaps=0 untyped=0
+BLOCK fixture=grid_150 key=remnant_34ee5efd remnant=true area=17.84 holes=0 hole_m2=0.00 items=1 homes=0 gaps=0 commons=1 item_m2=17.84 commons_m2=17.84 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+GATE4 fixture=grid_150 failing=0 keys=[] pinned_old_key_present=false
+AREA fixture=grid_150 boundary=22500.00 block_outer=18194.78 hole=0.00 usable=18194.78 residual=4305.22 usable_plus_residual_plus_holes=22500.00
+AREA fixture=grid_150 zone_excluded=0.00 reserve_sampled=4347.00 reserve_zone=0.00 reserve_road=4347.00 reserve_other=0.00 cells=483 step=3.0
+CONNECT fixture=grid_150 graph_components=1 sizes=[10] isolated_nodes=0 entries=2 entries_main=2 entry_rows=[n:entry:entry_0/comp0/deg1, n:entry:entry_1/comp0/deg1]
+CONNECT fixture=grid_150 homes=48 served=48 unserved=0 unserved_keys=[] alley_access=0 rear_alley=0 frontage_blocks=2 remnant_blocks=1
+PROBE fixture_done=grid_150
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1358)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [6] tile (res://systems/community/generation/LotTiler.gd:313)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [9] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [7] tile (res://systems/community/generation/LotTiler.gd:313)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:711)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [7] tile (res://systems/community/generation/LotTiler.gd:313)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _cover_parts (res://systems/community/generation/LotTiler.gd:960)
+       [4] _residual_parts (res://systems/community/generation/LotTiler.gd:1032)
+       [5] _cover_residue (res://systems/community/generation/LotTiler.gd:915)
+       [6] _finalize_items (res://systems/community/generation/LotTiler.gd:871)
+       [7] _append_core (res://systems/community/generation/LotTiler.gd:714)
+       [8] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [9] tile (res://systems/community/generation/LotTiler.gd:313)
+       [10] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [11] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [12] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [7] tile (res://systems/community/generation/LotTiler.gd:313)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1497)
+       [4] _leftover_parts (res://systems/community/generation/LotTiler.gd:1323)
+       [5] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [6] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [7] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [8] tile (res://systems/community/generation/LotTiler.gd:313)
+       [9] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [10] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [11] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1497)
+       [4] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1498)
+       [5] _leftover_parts (res://systems/community/generation/LotTiler.gd:1323)
+       [6] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [7] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [8] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [9] tile (res://systems/community/generation/LotTiler.gd:313)
+       [10] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [11] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [12] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:711)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [7] tile (res://systems/community/generation/LotTiler.gd:313)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1497)
+       [4] _leftover_parts (res://systems/community/generation/LotTiler.gd:1323)
+       [5] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [6] _append_core (res://systems/community/generation/LotTiler.gd:711)
+       [7] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [8] tile (res://systems/community/generation/LotTiler.gd:313)
+       [9] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [10] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [11] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1497)
+       [4] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1498)
+       [5] _leftover_parts (res://systems/community/generation/LotTiler.gd:1323)
+       [6] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [7] _append_core (res://systems/community/generation/LotTiler.gd:711)
+       [8] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [9] tile (res://systems/community/generation/LotTiler.gd:313)
+       [10] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [11] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [12] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _cover_parts (res://systems/community/generation/LotTiler.gd:960)
+       [4] _residual_parts (res://systems/community/generation/LotTiler.gd:1032)
+       [5] _cover_residue (res://systems/community/generation/LotTiler.gd:915)
+       [6] _finalize_items (res://systems/community/generation/LotTiler.gd:871)
+       [7] _append_core (res://systems/community/generation/LotTiler.gd:714)
+       [8] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [9] tile (res://systems/community/generation/LotTiler.gd:313)
+       [10] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [11] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:47)
+       [12] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1358)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [6] tile (res://systems/community/generation/LotTiler.gd:313)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [9] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [7] tile (res://systems/community/generation/LotTiler.gd:313)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:711)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [7] tile (res://systems/community/generation/LotTiler.gd:313)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _cover_parts (res://systems/community/generation/LotTiler.gd:960)
+       [4] _residual_parts (res://systems/community/generation/LotTiler.gd:1032)
+       [5] _cover_residue (res://systems/community/generation/LotTiler.gd:915)
+       [6] _finalize_items (res://systems/community/generation/LotTiler.gd:871)
+       [7] _append_core (res://systems/community/generation/LotTiler.gd:714)
+       [8] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [9] tile (res://systems/community/generation/LotTiler.gd:313)
+       [10] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [11] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [12] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [7] tile (res://systems/community/generation/LotTiler.gd:313)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1497)
+       [4] _leftover_parts (res://systems/community/generation/LotTiler.gd:1323)
+       [5] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [6] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [7] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [8] tile (res://systems/community/generation/LotTiler.gd:313)
+       [9] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [10] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [11] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1497)
+       [4] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1498)
+       [5] _leftover_parts (res://systems/community/generation/LotTiler.gd:1323)
+       [6] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [7] _append_core (res://systems/community/generation/LotTiler.gd:706)
+       [8] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [9] tile (res://systems/community/generation/LotTiler.gd:313)
+       [10] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [11] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [12] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1315)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:711)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [7] tile (res://systems/community/generation/LotTiler.gd:313)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1497)
+       [4] _leftover_parts (res://systems/community/generation/LotTiler.gd:1323)
+       [5] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [6] _append_core (res://systems/community/generation/LotTiler.gd:711)
+       [7] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [8] tile (res://systems/community/generation/LotTiler.gd:313)
+       [9] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [10] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [11] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1497)
+       [4] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1498)
+       [5] _leftover_parts (res://systems/community/generation/LotTiler.gd:1323)
+       [6] _emit_leftover (res://systems/community/generation/LotTiler.gd:1218)
+       [7] _append_core (res://systems/community/generation/LotTiler.gd:711)
+       [8] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [9] tile (res://systems/community/generation/LotTiler.gd:313)
+       [10] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [11] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [12] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1426)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1383)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1360)
+       [3] _cover_parts (res://systems/community/generation/LotTiler.gd:960)
+       [4] _residual_parts (res://systems/community/generation/LotTiler.gd:1032)
+       [5] _cover_residue (res://systems/community/generation/LotTiler.gd:915)
+       [6] _finalize_items (res://systems/community/generation/LotTiler.gd:871)
+       [7] _append_core (res://systems/community/generation/LotTiler.gd:714)
+       [8] tile_with_stations (res://systems/community/generation/LotTiler.gd:460)
+       [9] tile (res://systems/community/generation/LotTiler.gd:313)
+       [10] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [11] _run (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:48)
+       [12] _initialize (res://agent-runs/community-planner/wave-5/CP53-GOLDEN-AUDIT.probe.gd:39)
+AUDIT fixture=mixed_400 sig=959278-2ad4489a-6a9a2cf4 old_sig=1185655-95c76c02-a160d976 sig_stable=true stage_diff= old_lots=754 old_blocks=54
+COUNTS fixture=mixed_400 lots=535 homes=535 gaps=41 commons=373 blocks=27 street_m=4766.66 alley_m=58.14 path_m=0.00 area_m2=160000.00 junctions=27
+DELTA fixture=mixed_400 lots=-219 blocks=-27 sig_changed=true
+INPUT fixture=mixed_400 boundary_pts=1600 boundary_m2=160000.00 entries=3 zones=2
+INPUT fixture=mixed_400 params=[pattern=mixed, seed=7, lot_width_m=12.0, lot_depth_m=20.0, block_length_m=120.0, curviness=0.45, rear_alleys=true]
+INPUT fixture=mixed_400 entries=[entry_0/edge0/t0.35/mode0, entry_1/edge1/t0.55/mode0, entry_2/edge2/t0.75/mode0]
+INPUT fixture=mixed_400 zones=[zone_park/2/4200.00, zone_shops/1/5400.00]
+WARM fixture=mixed_400 sig_eq=true sig_vs_repeat=true tile_calls=0 reused=27 graph_reused=true
+BLOCK fixture=mixed_400 key=block_0a2e8e40 remnant=false area=4837.67 holes=0 hole_m2=0.00 items=40 homes=27 gaps=3 commons=10 item_m2=4837.46 commons_m2=189.38 gate=true err=0.00004 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_19d8977d remnant=false area=776.53 holes=0 hole_m2=0.00 items=13 homes=7 gaps=0 commons=6 item_m2=776.30 commons_m2=62.36 gate=true err=0.00029 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_1f63dc81 remnant=false area=3313.26 holes=0 hole_m2=0.00 items=31 homes=12 gaps=7 commons=12 item_m2=3313.26 commons_m2=219.03 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_20ad6960 remnant=false area=7890.79 holes=0 hole_m2=0.00 items=75 homes=42 gaps=0 commons=33 item_m2=7890.60 commons_m2=824.75 gate=true err=0.00002 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_2d2d5a18 remnant=false area=12646.34 holes=0 hole_m2=0.00 items=106 homes=45 gaps=0 commons=61 item_m2=12645.03 commons_m2=6505.07 gate=true err=0.00010 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_31149304 remnant=false area=667.22 holes=0 hole_m2=0.00 items=16 homes=9 gaps=0 commons=7 item_m2=667.22 commons_m2=188.99 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_447ab01e remnant=false area=404.46 holes=0 hole_m2=0.00 items=7 homes=5 gaps=0 commons=2 item_m2=404.46 commons_m2=25.69 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_50858e14 remnant=false area=6365.12 holes=0 hole_m2=0.00 items=51 homes=35 gaps=0 commons=16 item_m2=6364.88 commons_m2=398.01 gate=true err=0.00004 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_69ab0c74 remnant=false area=2172.44 holes=0 hole_m2=0.00 items=20 homes=14 gaps=0 commons=6 item_m2=2172.25 commons_m2=32.53 gate=true err=0.00009 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_79182e39 remnant=false area=700.00 holes=0 hole_m2=0.00 items=12 homes=11 gaps=0 commons=1 item_m2=699.99 commons_m2=32.98 gate=true err=0.00001 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_93857617 remnant=false area=4380.87 holes=0 hole_m2=0.00 items=46 homes=18 gaps=0 commons=28 item_m2=4380.67 commons_m2=2370.73 gate=true err=0.00005 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_94a3b180 remnant=false area=814.31 holes=0 hole_m2=0.00 items=17 homes=10 gaps=0 commons=7 item_m2=814.31 commons_m2=76.70 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_95c65343 remnant=false area=4534.14 holes=0 hole_m2=0.00 items=43 homes=19 gaps=0 commons=24 item_m2=4534.03 commons_m2=2462.54 gate=true err=0.00002 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_9686861c/alley_a remnant=false area=820.07 holes=0 hole_m2=0.00 items=10 homes=9 gaps=0 commons=1 item_m2=820.07 commons_m2=8.12 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_9686861c/alley_b remnant=false area=934.43 holes=0 hole_m2=0.00 items=12 homes=9 gaps=0 commons=3 item_m2=934.43 commons_m2=56.28 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_a113e056 remnant=false area=2832.72 holes=0 hole_m2=0.00 items=30 homes=27 gaps=0 commons=3 item_m2=2832.50 commons_m2=60.01 gate=true err=0.00008 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_a4dd90e6 remnant=false area=1323.52 holes=0 hole_m2=0.00 items=15 homes=11 gaps=0 commons=4 item_m2=1323.49 commons_m2=53.65 gate=true err=0.00002 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_a883e82f remnant=false area=14254.82 holes=1 hole_m2=735.52 items=121 homes=58 gaps=21 commons=42 item_m2=13519.17 commons_m2=1168.50 gate=true err=0.00001 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_c8cafb47 remnant=false area=707.50 holes=0 hole_m2=0.00 items=13 homes=12 gaps=0 commons=1 item_m2=707.50 commons_m2=21.91 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_c930c0e8 remnant=false area=16174.21 holes=0 hole_m2=0.00 items=156 homes=83 gaps=0 commons=73 item_m2=16173.64 commons_m2=5150.31 gate=true err=0.00004 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_d175120c remnant=false area=2478.51 holes=0 hole_m2=0.00 items=26 homes=14 gaps=4 commons=8 item_m2=2478.51 commons_m2=206.61 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_d4254362 remnant=false area=3883.83 holes=0 hole_m2=0.00 items=33 homes=22 gaps=0 commons=11 item_m2=3883.50 commons_m2=191.66 gate=true err=0.00009 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_d8193934 remnant=false area=2334.77 holes=0 hole_m2=0.00 items=24 homes=14 gaps=6 commons=4 item_m2=2334.46 commons_m2=11.97 gate=true err=0.00014 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_eba5e162 remnant=false area=1533.18 holes=0 hole_m2=0.00 items=11 homes=10 gaps=0 commons=1 item_m2=1533.18 commons_m2=4.15 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=block_f3e7fe72 remnant=false area=1223.56 holes=0 hole_m2=0.00 items=19 homes=12 gaps=0 commons=7 item_m2=1223.17 commons_m2=132.45 gate=true err=0.00032 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=remnant_6c3e9b8e remnant=true area=118.03 holes=0 hole_m2=0.00 items=1 homes=0 gaps=0 commons=1 item_m2=118.03 commons_m2=118.03 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=mixed_400 key=remnant_e4f7d0bc remnant=true area=1.27 holes=0 hole_m2=0.00 items=1 homes=0 gaps=0 commons=1 item_m2=1.27 commons_m2=1.27 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+GATE4 fixture=mixed_400 failing=0 keys=[] pinned_old_key_present=false
+AREA fixture=mixed_400 boundary=160000.00 block_outer=98123.57 hole=735.52 usable=97388.05 residual=61876.43 usable_plus_residual_plus_holes=160000.00
+AREA fixture=mixed_400 zone_excluded=9600.00 reserve_sampled=62631.00 reserve_zone=9720.00 reserve_road=52911.00 reserve_other=0.00 cells=6959 step=3.0
+CONNECT fixture=mixed_400 other_component=1 size=2 nodes=[a:block_9686861c:a/, a:block_9686861c:b/] edges=[a:block_9686861c/alley]
+CONNECT fixture=mixed_400 graph_components=2 sizes=[113, 2] isolated_nodes=0 entries=3 entries_main=3 entry_rows=[n:entry:entry_0/comp0/deg1, n:entry:entry_1/comp0/deg1, n:entry:entry_2/comp0/deg1]
+CONNECT fixture=mixed_400 homes=535 served=535 unserved=0 unserved_keys=[] alley_access=16 rear_alley=16 frontage_blocks=25 remnant_blocks=2
+PROBE fixture_done=mixed_400
+AUDIT fixture=courts sig=99899-865755fe-813269ca old_sig=79787-47e3e95f-437d2a27 sig_stable=true stage_diff= old_lots=27 old_blocks=2
+COUNTS fixture=courts lots=30 homes=30 gaps=0 commons=50 blocks=4 street_m=359.27 alley_m=0.00 path_m=0.00 area_m2=19200.00 junctions=3
+DELTA fixture=courts lots=+3 blocks=+2 sig_changed=true
+INPUT fixture=courts boundary_pts=560 boundary_m2=19200.00 entries=2 zones=0
+INPUT fixture=courts params=[pattern=courts, seed=1, lot_width_m=24.0, lot_depth_m=33.5, block_length_m=120.0, curviness=0.2, rear_alleys=false]
+INPUT fixture=courts entries=[entry_1/edge0/t0.25/mode0, entry_2/edge2/t0.35/mode0]
+INPUT fixture=courts zones=[]
+WARM fixture=courts sig_eq=true sig_vs_repeat=true tile_calls=0 reused=4 graph_reused=true
+BLOCK fixture=courts key=block_7270388b remnant=false area=7879.27 holes=0 hole_m2=0.00 items=41 homes=18 gaps=0 commons=23 item_m2=7879.11 commons_m2=3445.56 gate=true err=0.00002 outside=0 overlaps=0 untyped=0
+BLOCK fixture=courts key=block_e87a6fe3 remnant=false area=5968.47 holes=0 hole_m2=0.00 items=37 homes=12 gaps=0 commons=25 item_m2=5967.98 commons_m2=2967.92 gate=true err=0.00008 outside=0 overlaps=0 untyped=0
+BLOCK fixture=courts key=remnant_95cb20d9 remnant=true area=97.63 holes=0 hole_m2=0.00 items=1 homes=0 gaps=0 commons=1 item_m2=97.63 commons_m2=97.63 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+BLOCK fixture=courts key=remnant_e295c727 remnant=true area=49.66 holes=0 hole_m2=0.00 items=1 homes=0 gaps=0 commons=1 item_m2=49.66 commons_m2=49.66 gate=true err=0.00000 outside=0 overlaps=0 untyped=0
+GATE4 fixture=courts failing=0 keys=[] pinned_old_key_present=false
+AREA fixture=courts boundary=19200.00 block_outer=13995.02 hole=0.00 usable=13995.02 residual=5204.98 usable_plus_residual_plus_holes=19200.00
+AREA fixture=courts zone_excluded=0.00 reserve_sampled=5157.00 reserve_zone=0.00 reserve_road=5157.00 reserve_other=0.00 cells=573 step=3.0
+CONNECT fixture=courts graph_components=1 sizes=[22] isolated_nodes=0 entries=2 entries_main=2 entry_rows=[n:entry:entry_1/comp0/deg1, n:entry:entry_2/comp0/deg1]
+CONNECT fixture=courts homes=30 served=30 unserved=0 unserved_keys=[] alley_access=0 rear_alley=0 frontage_blocks=2 remnant_blocks=2
+PROBE fixture_done=courts
+PROBE DONE fixtures=3

@@ -26,18 +26,30 @@ extends "res://tests/TestCase.gd"
 ##      and a sliver is only absorbed into a neighbour when it does not overlap it.
 ## The performance claim is unaffected and is asserted separately below (cold == warm ==
 ## lot edit == drag == param change, on all three fixtures).
-const GRID_150_SIGNATURE := "111826-bd3bcab8-79589cf2"
-const MIXED_400_SIGNATURE := "1185655-95c76c02-a160d976"
-const COURTS_SIGNATURE := "79787-47e3e95f-437d2a27"
+##
+## Re-recorded a third time by CP53-REBASELINE-PREP / W5-KERNEL-FREEZE, on frozen
+## `LotTiler.gd` md5 `7fe128019767272d75a66bcb51718291`. That kernel fixed the tiling cycle
+## (`_land_pieces` -> `_residual_parts` -> `_buildable_region`) and the self-touching union
+## that left one `mixed_400` block 5.51 m2 short, so the block stage's item set moved again:
+##   * grid_150 and courts: hash only - same blocks, same lot counts, same block areas.
+##   * mixed_400: hash and membership - the repaired `block_94a3b180` emits 17 items instead
+##     of 16 and now covers its block exactly (err 0.000000, Gate 4 clean on all 27 blocks),
+##     and neighbouring frontage blocks gained residual commons items (commons 327 -> 373).
+## Lot, home, block and gap counts are unchanged on all three fixtures; measured twice in
+## separate processes with identical results.
+const GRID_150_SIGNATURE := "107977-b764fd76-201626ce"
+const MIXED_400_SIGNATURE := "959278-2ad4489a-6a9a2cf4"
+const COURTS_SIGNATURE := "99899-865755fe-813269ca"
 const FIXTURES: Array[String] = ["grid_150", "mixed_400", "courts"]
 
-## The plan's shape as of the review-fix. Blocks and the street graph did not move; the lot
-## counts are the post-demotion numbers, and `test_lots_without_street_access_are_typed_commons`
+## The plan's shape on the frozen kernel, re-recorded by CP53-REBASELINE-PREP and measured
+## twice. The lot counts are the post-demotion numbers, and
+## `test_lots_without_street_access_are_typed_commons`
 ## is what keeps them honest (no dropped area, no unserved lot).
 const PLAN_SHAPE := {
-	"grid_150": {"lots": 53, "blocks": 4},
-	"mixed_400": {"lots": 754, "blocks": 54},
-	"courts": {"lots": 27, "blocks": 2},
+	"grid_150": {"lots": 48, "blocks": 3},
+	"mixed_400": {"lots": 535, "blocks": 27},
+	"courts": {"lots": 30, "blocks": 4},
 }
 
 ## Fixtures are expensive (the 400 m plan is ~2.6 s cold) and deterministic, so the file
@@ -314,18 +326,11 @@ func test_items_partition_each_blocks_buildable_area() -> void:
 		print("COVERAGE %s: %d of %d blocks fail, worst %.4f, %d overlap pairs" % [
 			name, failures.size(), (result.get("blocks", []) as Array).size(), worst, overlap_pairs,
 		])
-		if name == "mixed_400":
-			# Pinned residual, routed in the report: one 791.7 m² block whose leftover still
-			# overlaps a lot by ~11 m² (1.46 % area error). It came down from 22 failing
-			# blocks to 3 and now to this one. A new key or a second failure is a regression.
-			var expected: Array[String] = ["block_b15f463f"]
-			var keys: Array[String] = []
-			for row in failures:
-				keys.append(String(row).split(" ")[0])
-			keys.sort()
-			check_eq(keys, expected, "mixed_400: only the three pinned blocks fail Gate 4")
-		else:
-			check_eq(failures.size(), 0, "%s: every block's items partition it %s" % [name, failures])
+		# No tolerated residual any more. The 791.7 m² block that used to be pinned as
+		# `block_b15f463f` is gone (re-keyed, then repaired), and on the frozen kernel the
+		# self-touching union that under-covered `block_94a3b180` no longer does, so every
+		# block of every fixture must partition its buildable area exactly.
+		check_eq(failures.size(), 0, "%s: every block's items partition it %s" % [name, failures])
 
 
 # --- golden determinism --------------------------------------------------------------------

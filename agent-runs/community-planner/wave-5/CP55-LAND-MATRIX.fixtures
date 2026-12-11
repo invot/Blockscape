@@ -54,3 +54,7 @@ case=201 rng_seed=96315540 pattern=grid alleys=0 checks=coverage,overlaps failur
 case=201 rng_seed=96315540 pattern=grid alleys=1 checks=coverage,overlaps failures=3
 case=226 rng_seed=96513515 pattern=mixed alleys=0 checks=coverage,overlaps failures=3
 case=226 rng_seed=96513515 pattern=mixed alleys=1 checks=coverage,overlaps failures=3
+case=162 rng_seed=96006699 pattern=mixed alleys=0 checks=overlaps failures=1
+case=162 rng_seed=96006699 pattern=mixed alleys=1 checks=overlaps failures=1
+# Rows added after the full gate seed: case 162 mixed (both alley settings) was the one remaining
+# base overlap, `block_0ef01fb2/commons_96` x `commons_98` = 0.0361 m2. Both rows replay clean now.

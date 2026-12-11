@@ -1,213 +1,11 @@
 start
-== case 1 mixed alleys=false block block_debf4c33 err=0.00056 items=95 block_area=1030.892
-   block n=218 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (-27.5033, -37.8305), S: (58.74021, 72.25397)]
-   [0] block_debf4c33/lot_0 commons area=21.4346 n=3 simple=true s0=0.000 s1=15.252 inside=21.4346 holes=0.0000 out=0.0000 front= issues=0
-   [1] block_debf4c33/lot_1 commons area=41.8442 n=13 simple=true s0=15.252 s1=30.504 inside=41.8442 holes=0.0000 out=0.0000 front= issues=0
-   [2] block_debf4c33/lot_2 commons area=22.2288 n=6 simple=true s0=30.504 s1=45.756 inside=22.2288 holes=0.0000 out=0.0000 front= issues=0
-   [3] block_debf4c33/lot_3 lot area=6.4177 n=5 simple=true s0=45.756 s1=54.280 inside=6.4177 holes=0.0000 out=0.0000 front=g:bulb:trunk:0 issues=0
-   [4] block_debf4c33/lot_4 lot area=3.7268 n=5 simple=true s0=54.280 s1=59.334 inside=3.7268 holes=0.0000 out=0.0000 front=g:curving:ring:0:0 issues=0
-   [5] block_debf4c33/lot_5 lot area=16.8601 n=6 simple=true s0=59.334 s1=74.283 inside=16.8601 holes=0.0000 out=0.0000 front=g:bulb:6 issues=0
-   [6] block_debf4c33/lot_6 lot area=3.8737 n=9 simple=true s0=74.283 s1=87.080 inside=3.8737 holes=0.0000 out=0.0000 front=g:curving:ring:0:0 issues=0
-   [7] block_debf4c33/lot_7 lot area=12.6944 n=7 simple=true s0=87.080 s1=99.877 inside=12.6944 holes=0.0000 out=0.0000 front=g:curving:ring:0:0 issues=0
-   [8] block_debf4c33/lot_8 lot area=35.2480 n=10 simple=true s0=99.877 s1=112.916 inside=35.2481 holes=0.0000 out=0.0000 front=g:link:1 issues=0
-   [9] block_debf4c33/lot_9 lot area=12.2391 n=5 simple=true s0=112.916 s1=125.956 inside=12.2391 holes=0.0000 out=0.0000 front=g:link:1 issues=0
-   [10] block_debf4c33/lot_10 lot area=10.0518 n=5 simple=true s0=125.956 s1=135.896 inside=10.0518 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
-   [11] block_debf4c33/lot_11 lot area=7.1755 n=4 simple=true s0=135.896 s1=137.415 inside=7.1755 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
-   [12] block_debf4c33/lot_12 lot area=43.4952 n=8 simple=true s0=137.415 s1=154.196 inside=43.4952 holes=0.0000 out=0.0000 front=g:bulb:3 issues=0
-   [13] block_debf4c33/lot_13 lot area=36.6456 n=8 simple=true s0=154.196 s1=171.837 inside=36.6456 holes=0.0000 out=0.0000 front=g:bulb:2:b issues=0
-   [14] block_debf4c33/lot_14 lot area=23.8395 n=10 simple=true s0=171.837 s1=179.853 inside=23.8395 holes=0.0000 out=0.0000 front=g:bulb:1:b issues=0
-   [15] block_debf4c33/lot_15 lot area=36.0342 n=9 simple=true s0=179.853 s1=201.013 inside=36.0342 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
-   [16] block_debf4c33/lot_16 lot area=23.8053 n=7 simple=true s0=201.013 s1=210.915 inside=23.8053 holes=0.0000 out=0.0000 front=g:bulb:trunk:0 issues=0
-   [17] block_debf4c33/lot_17 commons area=15.0714 n=6 simple=true s0=210.915 s1=226.406 inside=15.0714 holes=0.0000 out=0.0000 front= issues=0
-   [18] block_debf4c33/lot_18 commons area=10.2556 n=6 simple=true s0=226.406 s1=241.897 inside=10.2556 holes=0.0000 out=0.0000 front= issues=0
-   [19] block_debf4c33/lot_19 commons area=29.1021 n=9 simple=true s0=241.897 s1=257.388 inside=29.1021 holes=0.0000 out=0.0000 front= issues=0
-   [20] block_debf4c33/lot_20 commons area=15.8170 n=6 simple=true s0=257.388 s1=272.879 inside=15.8170 holes=0.0000 out=0.0000 front= issues=0
-   [21] block_debf4c33/lot_21 commons area=20.3798 n=6 simple=true s0=272.879 s1=288.370 inside=20.3798 holes=0.0000 out=0.0000 front= issues=0
-   [22] block_debf4c33/lot_22 commons area=31.7834 n=5 simple=true s0=288.370 s1=303.861 inside=31.7834 holes=0.0000 out=0.0000 front= issues=0
-   [23] block_debf4c33/lot_23 commons area=14.9986 n=6 simple=true s0=303.861 s1=319.351 inside=14.9986 holes=0.0000 out=0.0000 front= issues=0
-   [24] block_debf4c33/lot_24 commons area=10.8552 n=6 simple=true s0=319.351 s1=334.842 inside=10.8552 holes=0.0000 out=0.0000 front= issues=0
-   [25] block_debf4c33/lot_25 commons area=7.1445 n=8 simple=true s0=334.842 s1=350.333 inside=7.1445 holes=0.0000 out=0.0000 front= issues=0
-   [26] block_debf4c33/commons_26 commons area=9.1078 n=7 simple=true s0=0.000 s1=0.000 inside=9.1078 holes=0.0000 out=0.0000 front= issues=1
-   [27] block_debf4c33/commons_27 commons area=1.0200 n=5 simple=true s0=0.000 s1=0.000 inside=1.0200 holes=0.0000 out=0.0000 front= issues=1
-   [28] block_debf4c33/commons_28 commons area=3.9522 n=6 simple=true s0=0.000 s1=0.000 inside=3.9522 holes=0.0000 out=0.0000 front= issues=1
-   [29] block_debf4c33/commons_29 commons area=8.5728 n=5 simple=true s0=0.000 s1=0.000 inside=8.5728 holes=0.0000 out=0.0000 front= issues=1
-   [30] block_debf4c33/commons_30 commons area=3.0050 n=4 simple=true s0=0.000 s1=0.000 inside=3.0050 holes=0.0000 out=0.0000 front= issues=1
-   [31] block_debf4c33/commons_31 commons area=13.5452 n=4 simple=true s0=0.000 s1=0.000 inside=13.5452 holes=0.0000 out=0.0000 front= issues=1
-   [32] block_debf4c33/commons_32 commons area=16.1948 n=5 simple=true s0=0.000 s1=0.000 inside=16.1948 holes=0.0000 out=0.0000 front= issues=1
-   [33] block_debf4c33/commons_33 commons area=6.5255 n=4 simple=true s0=0.000 s1=0.000 inside=6.5255 holes=0.0000 out=0.0000 front= issues=1
-   [34] block_debf4c33/commons_34 commons area=9.2029 n=4 simple=true s0=0.000 s1=0.000 inside=9.2029 holes=0.0000 out=0.0000 front= issues=1
-   [35] block_debf4c33/commons_35 commons area=4.4108 n=4 simple=true s0=0.000 s1=0.000 inside=4.4108 holes=0.0000 out=0.0000 front= issues=1
-   [36] block_debf4c33/commons_36 commons area=14.3667 n=5 simple=true s0=0.000 s1=0.000 inside=14.3667 holes=0.0000 out=0.0000 front= issues=1
-   [37] block_debf4c33/commons_37 commons area=4.3112 n=5 simple=true s0=0.000 s1=0.000 inside=4.3112 holes=0.0000 out=0.0000 front= issues=1
-   [38] block_debf4c33/commons_38 commons area=10.5537 n=7 simple=true s0=0.000 s1=0.000 inside=10.5537 holes=0.0000 out=0.0000 front= issues=1
-   [39] block_debf4c33/commons_39 commons area=3.4933 n=5 simple=true s0=0.000 s1=0.000 inside=3.4933 holes=0.0000 out=0.0000 front= issues=1
-   [40] block_debf4c33/commons_40 commons area=13.1309 n=7 simple=true s0=0.000 s1=0.000 inside=13.1309 holes=0.0000 out=0.0000 front= issues=1
-   [41] block_debf4c33/commons_41 commons area=17.4296 n=6 simple=true s0=0.000 s1=0.000 inside=17.4296 holes=0.0000 out=0.0000 front= issues=1
-   [42] block_debf4c33/commons_42 commons area=8.1080 n=4 simple=true s0=0.000 s1=0.000 inside=8.1080 holes=0.0000 out=0.0000 front= issues=1
-   [43] block_debf4c33/commons_43 commons area=2.3226 n=3 simple=true s0=0.000 s1=0.000 inside=2.3226 holes=0.0000 out=0.0000 front= issues=1
-   [44] block_debf4c33/commons_44 commons area=16.3612 n=4 simple=true s0=0.000 s1=0.000 inside=16.3612 holes=0.0000 out=0.0000 front= issues=1
-   [45] block_debf4c33/commons_45 commons area=9.6385 n=6 simple=true s0=0.000 s1=0.000 inside=9.6385 holes=0.0000 out=0.0000 front= issues=1
-   [46] block_debf4c33/commons_46 commons area=6.7821 n=4 simple=true s0=0.000 s1=0.000 inside=6.7821 holes=0.0000 out=0.0000 front= issues=1
-   [47] block_debf4c33/commons_47 commons area=6.9791 n=5 simple=true s0=0.000 s1=0.000 inside=6.9791 holes=0.0000 out=0.0000 front= issues=1
-   [48] block_debf4c33/commons_48 commons area=7.9667 n=4 simple=true s0=0.000 s1=0.000 inside=7.9667 holes=0.0000 out=0.0000 front= issues=1
-   [49] block_debf4c33/commons_49 commons area=6.6390 n=4 simple=true s0=0.000 s1=0.000 inside=6.6390 holes=0.0000 out=0.0000 front= issues=1
-   [50] block_debf4c33/commons_50 commons area=3.3269 n=4 simple=true s0=0.000 s1=0.000 inside=3.3269 holes=0.0000 out=0.0000 front= issues=1
-   [51] block_debf4c33/commons_51 commons area=3.3269 n=4 simple=true s0=0.000 s1=0.000 inside=3.3269 holes=0.0000 out=0.0000 front= issues=1
-   [52] block_debf4c33/commons_52 commons area=3.3269 n=4 simple=true s0=0.000 s1=0.000 inside=3.3269 holes=0.0000 out=0.0000 front= issues=1
-   [53] block_debf4c33/commons_53 commons area=3.3269 n=4 simple=true s0=0.000 s1=0.000 inside=3.3269 holes=0.0000 out=0.0000 front= issues=1
-   [54] block_debf4c33/commons_54 commons area=3.3270 n=4 simple=true s0=0.000 s1=0.000 inside=3.3270 holes=0.0000 out=0.0000 front= issues=1
-   [55] block_debf4c33/commons_55 commons area=5.4100 n=5 simple=true s0=0.000 s1=0.000 inside=5.4100 holes=0.0000 out=0.0000 front= issues=1
-   [56] block_debf4c33/commons_56 commons area=5.2792 n=5 simple=true s0=0.000 s1=0.000 inside=5.2792 holes=0.0000 out=0.0000 front= issues=1
-   [57] block_debf4c33/commons_57 commons area=6.0356 n=5 simple=true s0=0.000 s1=0.000 inside=6.0356 holes=0.0000 out=0.0000 front= issues=1
-   [58] block_debf4c33/commons_58 commons area=11.3952 n=8 simple=true s0=0.000 s1=0.000 inside=11.3952 holes=0.0000 out=0.0001 front= issues=1
-   [59] block_debf4c33/commons_59 commons area=4.0797 n=3 simple=true s0=0.000 s1=0.000 inside=4.0797 holes=0.0000 out=0.0000 front= issues=1
-   [60] block_debf4c33/commons_60 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [61] block_debf4c33/commons_61 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [62] block_debf4c33/commons_62 commons area=4.0796 n=4 simple=true s0=0.000 s1=0.000 inside=4.0796 holes=0.0000 out=0.0000 front= issues=1
-   [63] block_debf4c33/commons_63 commons area=1.3839 n=4 simple=true s0=0.000 s1=0.000 inside=1.3839 holes=0.0000 out=0.0000 front= issues=1
-   [64] block_debf4c33/commons_64 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [65] block_debf4c33/commons_65 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [66] block_debf4c33/commons_66 commons area=4.0797 n=3 simple=true s0=0.000 s1=0.000 inside=4.0797 holes=0.0000 out=0.0000 front= issues=1
-   [67] block_debf4c33/commons_67 commons area=8.1594 n=3 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [68] block_debf4c33/commons_68 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [69] block_debf4c33/commons_69 commons area=4.0797 n=3 simple=true s0=0.000 s1=0.000 inside=4.0797 holes=0.0000 out=0.0000 front= issues=1
-   [70] block_debf4c33/commons_70 commons area=5.5191 n=4 simple=true s0=0.000 s1=0.000 inside=5.5191 holes=0.0000 out=0.0000 front= issues=1
-   [71] block_debf4c33/commons_71 commons area=8.8832 n=5 simple=true s0=0.000 s1=0.000 inside=8.8832 holes=0.0000 out=0.0000 front= issues=1
-   [72] block_debf4c33/commons_72 commons area=8.1795 n=5 simple=true s0=0.000 s1=0.000 inside=8.1795 holes=0.0000 out=0.0000 front= issues=1
-   [73] block_debf4c33/commons_73 commons area=6.4869 n=4 simple=true s0=0.000 s1=0.000 inside=6.4869 holes=0.0000 out=0.0000 front= issues=1
-   [74] block_debf4c33/commons_74 commons area=5.2852 n=4 simple=true s0=0.000 s1=0.000 inside=5.2852 holes=0.0000 out=0.0000 front= issues=1
-   [75] block_debf4c33/commons_75 commons area=7.9125 n=3 simple=true s0=0.000 s1=0.000 inside=7.9125 holes=0.0000 out=0.0000 front= issues=1
-   [76] block_debf4c33/commons_76 commons area=2.3850 n=3 simple=true s0=0.000 s1=0.000 inside=2.3850 holes=0.0000 out=0.0000 front= issues=1
-   [77] block_debf4c33/commons_77 commons area=19.1987 n=5 simple=true s0=0.000 s1=0.000 inside=19.1987 holes=0.0000 out=0.0000 front= issues=1
-   [78] block_debf4c33/commons_78 commons area=7.1325 n=4 simple=true s0=0.000 s1=0.000 inside=7.1325 holes=0.0000 out=0.0000 front= issues=1
-   [79] block_debf4c33/commons_79 commons area=7.1250 n=6 simple=true s0=0.000 s1=0.000 inside=7.1250 holes=0.0000 out=0.0000 front= issues=1
-   [80] block_debf4c33/commons_80 commons area=9.7526 n=4 simple=true s0=0.000 s1=0.000 inside=9.7526 holes=0.0000 out=0.0000 front= issues=1
-   [81] block_debf4c33/commons_81 commons area=9.7526 n=4 simple=true s0=0.000 s1=0.000 inside=9.7526 holes=0.0000 out=0.0000 front= issues=1
-   [82] block_debf4c33/commons_82 commons area=9.7526 n=4 simple=true s0=0.000 s1=0.000 inside=9.7526 holes=0.0000 out=0.0000 front= issues=1
-   [83] block_debf4c33/commons_83 commons area=9.7526 n=4 simple=true s0=0.000 s1=0.000 inside=9.7526 holes=0.0000 out=0.0000 front= issues=1
-   [84] block_debf4c33/commons_84 commons area=13.6475 n=5 simple=true s0=0.000 s1=0.000 inside=13.6475 holes=0.0000 out=0.0000 front= issues=1
-   [85] block_debf4c33/commons_85 commons area=26.1233 n=5 simple=true s0=0.000 s1=0.000 inside=26.1233 holes=0.0000 out=0.0000 front= issues=1
-   [86] block_debf4c33/commons_86 commons area=11.4123 n=4 simple=true s0=0.000 s1=0.000 inside=11.4123 holes=0.0000 out=0.0000 front= issues=1
-   [87] block_debf4c33/commons_87 commons area=2.1620 n=4 simple=true s0=0.000 s1=0.000 inside=2.1620 holes=0.0000 out=0.0000 front= issues=1
-   [88] block_debf4c33/commons_88 commons area=11.5043 n=11 simple=true s0=0.000 s1=0.000 inside=11.5043 holes=0.0000 out=0.0000 front= issues=1
-   [89] block_debf4c33/commons_89 commons area=9.4418 n=3 simple=true s0=0.000 s1=0.000 inside=9.4418 holes=0.0000 out=0.0000 front= issues=1
-   [90] block_debf4c33/commons_90 commons area=1.8539 n=6 simple=true s0=0.000 s1=0.000 inside=1.8539 holes=0.0000 out=0.0000 front= issues=1
-   [91] block_debf4c33/commons_91 commons area=1.4909 n=3 simple=true s0=0.000 s1=0.000 inside=1.4909 holes=0.0000 out=0.0000 front= issues=1
-   [92] block_debf4c33/commons_92 commons area=0.8027 n=3 simple=true s0=0.000 s1=0.000 inside=0.8027 holes=0.0000 out=0.0000 front= issues=1
-   [93] block_debf4c33/commons_93 commons area=2.4236 n=3 simple=true s0=0.000 s1=0.000 inside=2.4236 holes=0.0000 out=0.0000 front= issues=1
-   [94] block_debf4c33/commons_94 commons area=4.2792 n=11 simple=true s0=0.000 s1=0.000 inside=4.2792 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=1030.3153 buildable=1030.8916 diff=-0.5763 ratio=0.00056
-   OVERLAP block_debf4c33/lot_4(lot) x block_debf4c33/commons_91(commons) reported=0.8027 signed=0.8027 abs=0.8027 parts=[0.8027/3]
-      a n=5 simple=true area=3.7268 s0/s1=54.280/59.334 | b n=3 simple=true area=1.4909 s0/s1=0.000/0.000 | stored area_m2 a=3.7268 b=1.4909
-   OVERLAP block_debf4c33/lot_4(lot) x block_debf4c33/commons_92(commons) reported=0.8027 signed=0.8027 abs=0.8027 parts=[0.8027/3]
-      a n=5 simple=true area=3.7268 s0/s1=54.280/59.334 | b n=3 simple=true area=0.8027 s0/s1=0.000/0.000 | stored area_m2 a=3.7268 b=0.8027
-   OVERLAP block_debf4c33/commons_91(commons) x block_debf4c33/commons_92(commons) reported=0.8027 signed=0.8027 abs=0.8027 parts=[0.8027/3]
-      a n=3 simple=true area=1.4909 s0/s1=0.000/0.000 | b n=3 simple=true area=0.8027 s0/s1=0.000/0.000 | stored area_m2 a=1.4909 b=0.8027
-== case 1 mixed alleys=true block block_debf4c33 err=0.00056 items=95 block_area=1030.892
-   block n=218 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (-27.5033, -37.8305), S: (58.74021, 72.25397)]
-   [0] block_debf4c33/lot_0 commons area=21.4346 n=3 simple=true s0=0.000 s1=15.252 inside=21.4346 holes=0.0000 out=0.0000 front= issues=0
-   [1] block_debf4c33/lot_1 commons area=41.8442 n=13 simple=true s0=15.252 s1=30.504 inside=41.8442 holes=0.0000 out=0.0000 front= issues=0
-   [2] block_debf4c33/lot_2 commons area=22.2288 n=6 simple=true s0=30.504 s1=45.756 inside=22.2288 holes=0.0000 out=0.0000 front= issues=0
-   [3] block_debf4c33/lot_3 lot area=6.4177 n=5 simple=true s0=45.756 s1=54.280 inside=6.4177 holes=0.0000 out=0.0000 front=g:bulb:trunk:0 issues=0
-   [4] block_debf4c33/lot_4 lot area=3.7268 n=5 simple=true s0=54.280 s1=59.334 inside=3.7268 holes=0.0000 out=0.0000 front=g:curving:ring:0:0 issues=0
-   [5] block_debf4c33/lot_5 lot area=16.8601 n=6 simple=true s0=59.334 s1=74.283 inside=16.8601 holes=0.0000 out=0.0000 front=g:bulb:6 issues=0
-   [6] block_debf4c33/lot_6 lot area=3.8737 n=9 simple=true s0=74.283 s1=87.080 inside=3.8737 holes=0.0000 out=0.0000 front=g:curving:ring:0:0 issues=0
-   [7] block_debf4c33/lot_7 lot area=12.6944 n=7 simple=true s0=87.080 s1=99.877 inside=12.6944 holes=0.0000 out=0.0000 front=g:curving:ring:0:0 issues=0
-   [8] block_debf4c33/lot_8 lot area=35.2480 n=10 simple=true s0=99.877 s1=112.916 inside=35.2481 holes=0.0000 out=0.0000 front=g:link:1 issues=0
-   [9] block_debf4c33/lot_9 lot area=12.2391 n=5 simple=true s0=112.916 s1=125.956 inside=12.2391 holes=0.0000 out=0.0000 front=g:link:1 issues=0
-   [10] block_debf4c33/lot_10 lot area=10.0518 n=5 simple=true s0=125.956 s1=135.896 inside=10.0518 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
-   [11] block_debf4c33/lot_11 lot area=7.1755 n=4 simple=true s0=135.896 s1=137.415 inside=7.1755 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
-   [12] block_debf4c33/lot_12 lot area=43.4952 n=8 simple=true s0=137.415 s1=154.196 inside=43.4952 holes=0.0000 out=0.0000 front=g:bulb:3 issues=0
-   [13] block_debf4c33/lot_13 lot area=36.6456 n=8 simple=true s0=154.196 s1=171.837 inside=36.6456 holes=0.0000 out=0.0000 front=g:bulb:2:b issues=0
-   [14] block_debf4c33/lot_14 lot area=23.8395 n=10 simple=true s0=171.837 s1=179.853 inside=23.8395 holes=0.0000 out=0.0000 front=g:bulb:1:b issues=0
-   [15] block_debf4c33/lot_15 lot area=36.0342 n=9 simple=true s0=179.853 s1=201.013 inside=36.0342 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
-   [16] block_debf4c33/lot_16 lot area=23.8053 n=7 simple=true s0=201.013 s1=210.915 inside=23.8053 holes=0.0000 out=0.0000 front=g:bulb:trunk:0 issues=0
-   [17] block_debf4c33/lot_17 commons area=15.0714 n=6 simple=true s0=210.915 s1=226.406 inside=15.0714 holes=0.0000 out=0.0000 front= issues=0
-   [18] block_debf4c33/lot_18 commons area=10.2556 n=6 simple=true s0=226.406 s1=241.897 inside=10.2556 holes=0.0000 out=0.0000 front= issues=0
-   [19] block_debf4c33/lot_19 commons area=29.1021 n=9 simple=true s0=241.897 s1=257.388 inside=29.1021 holes=0.0000 out=0.0000 front= issues=0
-   [20] block_debf4c33/lot_20 commons area=15.8170 n=6 simple=true s0=257.388 s1=272.879 inside=15.8170 holes=0.0000 out=0.0000 front= issues=0
-   [21] block_debf4c33/lot_21 commons area=20.3798 n=6 simple=true s0=272.879 s1=288.370 inside=20.3798 holes=0.0000 out=0.0000 front= issues=0
-   [22] block_debf4c33/lot_22 commons area=31.7834 n=5 simple=true s0=288.370 s1=303.861 inside=31.7834 holes=0.0000 out=0.0000 front= issues=0
-   [23] block_debf4c33/lot_23 commons area=14.9986 n=6 simple=true s0=303.861 s1=319.351 inside=14.9986 holes=0.0000 out=0.0000 front= issues=0
-   [24] block_debf4c33/lot_24 commons area=10.8552 n=6 simple=true s0=319.351 s1=334.842 inside=10.8552 holes=0.0000 out=0.0000 front= issues=0
-   [25] block_debf4c33/lot_25 commons area=7.1445 n=8 simple=true s0=334.842 s1=350.333 inside=7.1445 holes=0.0000 out=0.0000 front= issues=0
-   [26] block_debf4c33/commons_26 commons area=9.1078 n=7 simple=true s0=0.000 s1=0.000 inside=9.1078 holes=0.0000 out=0.0000 front= issues=1
-   [27] block_debf4c33/commons_27 commons area=1.0200 n=5 simple=true s0=0.000 s1=0.000 inside=1.0200 holes=0.0000 out=0.0000 front= issues=1
-   [28] block_debf4c33/commons_28 commons area=3.9522 n=6 simple=true s0=0.000 s1=0.000 inside=3.9522 holes=0.0000 out=0.0000 front= issues=1
-   [29] block_debf4c33/commons_29 commons area=8.5728 n=5 simple=true s0=0.000 s1=0.000 inside=8.5728 holes=0.0000 out=0.0000 front= issues=1
-   [30] block_debf4c33/commons_30 commons area=3.0050 n=4 simple=true s0=0.000 s1=0.000 inside=3.0050 holes=0.0000 out=0.0000 front= issues=1
-   [31] block_debf4c33/commons_31 commons area=13.5452 n=4 simple=true s0=0.000 s1=0.000 inside=13.5452 holes=0.0000 out=0.0000 front= issues=1
-   [32] block_debf4c33/commons_32 commons area=16.1948 n=5 simple=true s0=0.000 s1=0.000 inside=16.1948 holes=0.0000 out=0.0000 front= issues=1
-   [33] block_debf4c33/commons_33 commons area=6.5255 n=4 simple=true s0=0.000 s1=0.000 inside=6.5255 holes=0.0000 out=0.0000 front= issues=1
-   [34] block_debf4c33/commons_34 commons area=9.2029 n=4 simple=true s0=0.000 s1=0.000 inside=9.2029 holes=0.0000 out=0.0000 front= issues=1
-   [35] block_debf4c33/commons_35 commons area=4.4108 n=4 simple=true s0=0.000 s1=0.000 inside=4.4108 holes=0.0000 out=0.0000 front= issues=1
-   [36] block_debf4c33/commons_36 commons area=14.3667 n=5 simple=true s0=0.000 s1=0.000 inside=14.3667 holes=0.0000 out=0.0000 front= issues=1
-   [37] block_debf4c33/commons_37 commons area=4.3112 n=5 simple=true s0=0.000 s1=0.000 inside=4.3112 holes=0.0000 out=0.0000 front= issues=1
-   [38] block_debf4c33/commons_38 commons area=10.5537 n=7 simple=true s0=0.000 s1=0.000 inside=10.5537 holes=0.0000 out=0.0000 front= issues=1
-   [39] block_debf4c33/commons_39 commons area=3.4933 n=5 simple=true s0=0.000 s1=0.000 inside=3.4933 holes=0.0000 out=0.0000 front= issues=1
-   [40] block_debf4c33/commons_40 commons area=13.1309 n=7 simple=true s0=0.000 s1=0.000 inside=13.1309 holes=0.0000 out=0.0000 front= issues=1
-   [41] block_debf4c33/commons_41 commons area=17.4296 n=6 simple=true s0=0.000 s1=0.000 inside=17.4296 holes=0.0000 out=0.0000 front= issues=1
-   [42] block_debf4c33/commons_42 commons area=8.1080 n=4 simple=true s0=0.000 s1=0.000 inside=8.1080 holes=0.0000 out=0.0000 front= issues=1
-   [43] block_debf4c33/commons_43 commons area=2.3226 n=3 simple=true s0=0.000 s1=0.000 inside=2.3226 holes=0.0000 out=0.0000 front= issues=1
-   [44] block_debf4c33/commons_44 commons area=16.3612 n=4 simple=true s0=0.000 s1=0.000 inside=16.3612 holes=0.0000 out=0.0000 front= issues=1
-   [45] block_debf4c33/commons_45 commons area=9.6385 n=6 simple=true s0=0.000 s1=0.000 inside=9.6385 holes=0.0000 out=0.0000 front= issues=1
-   [46] block_debf4c33/commons_46 commons area=6.7821 n=4 simple=true s0=0.000 s1=0.000 inside=6.7821 holes=0.0000 out=0.0000 front= issues=1
-   [47] block_debf4c33/commons_47 commons area=6.9791 n=5 simple=true s0=0.000 s1=0.000 inside=6.9791 holes=0.0000 out=0.0000 front= issues=1
-   [48] block_debf4c33/commons_48 commons area=7.9667 n=4 simple=true s0=0.000 s1=0.000 inside=7.9667 holes=0.0000 out=0.0000 front= issues=1
-   [49] block_debf4c33/commons_49 commons area=6.6390 n=4 simple=true s0=0.000 s1=0.000 inside=6.6390 holes=0.0000 out=0.0000 front= issues=1
-   [50] block_debf4c33/commons_50 commons area=3.3269 n=4 simple=true s0=0.000 s1=0.000 inside=3.3269 holes=0.0000 out=0.0000 front= issues=1
-   [51] block_debf4c33/commons_51 commons area=3.3269 n=4 simple=true s0=0.000 s1=0.000 inside=3.3269 holes=0.0000 out=0.0000 front= issues=1
-   [52] block_debf4c33/commons_52 commons area=3.3269 n=4 simple=true s0=0.000 s1=0.000 inside=3.3269 holes=0.0000 out=0.0000 front= issues=1
-   [53] block_debf4c33/commons_53 commons area=3.3269 n=4 simple=true s0=0.000 s1=0.000 inside=3.3269 holes=0.0000 out=0.0000 front= issues=1
-   [54] block_debf4c33/commons_54 commons area=3.3270 n=4 simple=true s0=0.000 s1=0.000 inside=3.3270 holes=0.0000 out=0.0000 front= issues=1
-   [55] block_debf4c33/commons_55 commons area=5.4100 n=5 simple=true s0=0.000 s1=0.000 inside=5.4100 holes=0.0000 out=0.0000 front= issues=1
-   [56] block_debf4c33/commons_56 commons area=5.2792 n=5 simple=true s0=0.000 s1=0.000 inside=5.2792 holes=0.0000 out=0.0000 front= issues=1
-   [57] block_debf4c33/commons_57 commons area=6.0356 n=5 simple=true s0=0.000 s1=0.000 inside=6.0356 holes=0.0000 out=0.0000 front= issues=1
-   [58] block_debf4c33/commons_58 commons area=11.3952 n=8 simple=true s0=0.000 s1=0.000 inside=11.3952 holes=0.0000 out=0.0001 front= issues=1
-   [59] block_debf4c33/commons_59 commons area=4.0797 n=3 simple=true s0=0.000 s1=0.000 inside=4.0797 holes=0.0000 out=0.0000 front= issues=1
-   [60] block_debf4c33/commons_60 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [61] block_debf4c33/commons_61 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [62] block_debf4c33/commons_62 commons area=4.0796 n=4 simple=true s0=0.000 s1=0.000 inside=4.0796 holes=0.0000 out=0.0000 front= issues=1
-   [63] block_debf4c33/commons_63 commons area=1.3839 n=4 simple=true s0=0.000 s1=0.000 inside=1.3839 holes=0.0000 out=0.0000 front= issues=1
-   [64] block_debf4c33/commons_64 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [65] block_debf4c33/commons_65 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [66] block_debf4c33/commons_66 commons area=4.0797 n=3 simple=true s0=0.000 s1=0.000 inside=4.0797 holes=0.0000 out=0.0000 front= issues=1
-   [67] block_debf4c33/commons_67 commons area=8.1594 n=3 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [68] block_debf4c33/commons_68 commons area=8.1594 n=4 simple=true s0=0.000 s1=0.000 inside=8.1594 holes=0.0000 out=0.0000 front= issues=1
-   [69] block_debf4c33/commons_69 commons area=4.0797 n=3 simple=true s0=0.000 s1=0.000 inside=4.0797 holes=0.0000 out=0.0000 front= issues=1
-   [70] block_debf4c33/commons_70 commons area=5.5191 n=4 simple=true s0=0.000 s1=0.000 inside=5.5191 holes=0.0000 out=0.0000 front= issues=1
-   [71] block_debf4c33/commons_71 commons area=8.8832 n=5 simple=true s0=0.000 s1=0.000 inside=8.8832 holes=0.0000 out=0.0000 front= issues=1
-   [72] block_debf4c33/commons_72 commons area=8.1795 n=5 simple=true s0=0.000 s1=0.000 inside=8.1795 holes=0.0000 out=0.0000 front= issues=1
-   [73] block_debf4c33/commons_73 commons area=6.4869 n=4 simple=true s0=0.000 s1=0.000 inside=6.4869 holes=0.0000 out=0.0000 front= issues=1
-   [74] block_debf4c33/commons_74 commons area=5.2852 n=4 simple=true s0=0.000 s1=0.000 inside=5.2852 holes=0.0000 out=0.0000 front= issues=1
-   [75] block_debf4c33/commons_75 commons area=7.9125 n=3 simple=true s0=0.000 s1=0.000 inside=7.9125 holes=0.0000 out=0.0000 front= issues=1
-   [76] block_debf4c33/commons_76 commons area=2.3850 n=3 simple=true s0=0.000 s1=0.000 inside=2.3850 holes=0.0000 out=0.0000 front= issues=1
-   [77] block_debf4c33/commons_77 commons area=19.1987 n=5 simple=true s0=0.000 s1=0.000 inside=19.1987 holes=0.0000 out=0.0000 front= issues=1
-   [78] block_debf4c33/commons_78 commons area=7.1325 n=4 simple=true s0=0.000 s1=0.000 inside=7.1325 holes=0.0000 out=0.0000 front= issues=1
-   [79] block_debf4c33/commons_79 commons area=7.1250 n=6 simple=true s0=0.000 s1=0.000 inside=7.1250 holes=0.0000 out=0.0000 front= issues=1
-   [80] block_debf4c33/commons_80 commons area=9.7526 n=4 simple=true s0=0.000 s1=0.000 inside=9.7526 holes=0.0000 out=0.0000 front= issues=1
-   [81] block_debf4c33/commons_81 commons area=9.7526 n=4 simple=true s0=0.000 s1=0.000 inside=9.7526 holes=0.0000 out=0.0000 front= issues=1
-   [82] block_debf4c33/commons_82 commons area=9.7526 n=4 simple=true s0=0.000 s1=0.000 inside=9.7526 holes=0.0000 out=0.0000 front= issues=1
-   [83] block_debf4c33/commons_83 commons area=9.7526 n=4 simple=true s0=0.000 s1=0.000 inside=9.7526 holes=0.0000 out=0.0000 front= issues=1
-   [84] block_debf4c33/commons_84 commons area=13.6475 n=5 simple=true s0=0.000 s1=0.000 inside=13.6475 holes=0.0000 out=0.0000 front= issues=1
-   [85] block_debf4c33/commons_85 commons area=26.1233 n=5 simple=true s0=0.000 s1=0.000 inside=26.1233 holes=0.0000 out=0.0000 front= issues=1
-   [86] block_debf4c33/commons_86 commons area=11.4123 n=4 simple=true s0=0.000 s1=0.000 inside=11.4123 holes=0.0000 out=0.0000 front= issues=1
-   [87] block_debf4c33/commons_87 commons area=2.1620 n=4 simple=true s0=0.000 s1=0.000 inside=2.1620 holes=0.0000 out=0.0000 front= issues=1
-   [88] block_debf4c33/commons_88 commons area=11.5043 n=11 simple=true s0=0.000 s1=0.000 inside=11.5043 holes=0.0000 out=0.0000 front= issues=1
-   [89] block_debf4c33/commons_89 commons area=9.4418 n=3 simple=true s0=0.000 s1=0.000 inside=9.4418 holes=0.0000 out=0.0000 front= issues=1
-   [90] block_debf4c33/commons_90 commons area=1.8539 n=6 simple=true s0=0.000 s1=0.000 inside=1.8539 holes=0.0000 out=0.0000 front= issues=1
-   [91] block_debf4c33/commons_91 commons area=1.4909 n=3 simple=true s0=0.000 s1=0.000 inside=1.4909 holes=0.0000 out=0.0000 front= issues=1
-   [92] block_debf4c33/commons_92 commons area=0.8027 n=3 simple=true s0=0.000 s1=0.000 inside=0.8027 holes=0.0000 out=0.0000 front= issues=1
-   [93] block_debf4c33/commons_93 commons area=2.4236 n=3 simple=true s0=0.000 s1=0.000 inside=2.4236 holes=0.0000 out=0.0000 front= issues=1
-   [94] block_debf4c33/commons_94 commons area=4.2792 n=11 simple=true s0=0.000 s1=0.000 inside=4.2792 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=1030.3153 buildable=1030.8916 diff=-0.5763 ratio=0.00056
-   OVERLAP block_debf4c33/lot_4(lot) x block_debf4c33/commons_91(commons) reported=0.8027 signed=0.8027 abs=0.8027 parts=[0.8027/3]
-      a n=5 simple=true area=3.7268 s0/s1=54.280/59.334 | b n=3 simple=true area=1.4909 s0/s1=0.000/0.000 | stored area_m2 a=3.7268 b=1.4909
-   OVERLAP block_debf4c33/lot_4(lot) x block_debf4c33/commons_92(commons) reported=0.8027 signed=0.8027 abs=0.8027 parts=[0.8027/3]
-      a n=5 simple=true area=3.7268 s0/s1=54.280/59.334 | b n=3 simple=true area=0.8027 s0/s1=0.000/0.000 | stored area_m2 a=3.7268 b=0.8027
-   OVERLAP block_debf4c33/commons_91(commons) x block_debf4c33/commons_92(commons) reported=0.8027 signed=0.8027 abs=0.8027 parts=[0.8027/3]
-      a n=3 simple=true area=1.4909 s0/s1=0.000/0.000 | b n=3 simple=true area=0.8027 s0/s1=0.000/0.000 | stored area_m2 a=1.4909 b=0.8027
-== case 3 courts alleys=false block block_2ac50503 err=0.00716 items=28 block_area=1586.649
+REMNANT case 1 grid alleys=false block remnant_64b45e1c rows=1 kinds={ &"commons": 1 }
+REMNANT case 1 grid alleys=true block remnant_64b45e1c rows=1 kinds={ &"commons": 1 }
+REMNANT case 1 courts alleys=false block remnant_c589ae2f rows=1 kinds={ &"commons": 1 }
+REMNANT case 1 courts alleys=true block remnant_c589ae2f rows=1 kinds={ &"commons": 1 }
+REMNANT case 3 curving alleys=false block remnant_fa58436c rows=1 kinds={ &"commons": 1 }
+REMNANT case 3 curving alleys=true block remnant_fa58436c rows=1 kinds={ &"commons": 1 }
+== case 3 courts alleys=false block block_2ac50503 err=0.00008 items=30 block_area=1586.649
    block n=205 simple=true holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (-30.46935, -36.41734), S: (68.55322, 71.14663)]
    [0] block_2ac50503/lot_0 commons area=126.7993 n=24 simple=true s0=0.000 s1=16.684 inside=126.7993 holes=0.0000 out=0.0000 front= issues=0
    [1] block_2ac50503/lot_1 commons area=126.7992 n=31 simple=true s0=16.684 s1=33.368 inside=126.7992 holes=0.0000 out=0.0000 front= issues=0
@@ -237,10 +35,15 @@ start
    [25] block_2ac50503/commons_25 commons area=17.9998 n=10 simple=true s0=0.000 s1=0.000 inside=17.9998 holes=0.0000 out=0.0000 front= issues=1
    [26] block_2ac50503/commons_26 commons area=9.3954 n=8 simple=true s0=0.000 s1=0.000 inside=9.3954 holes=0.0000 out=0.0000 front= issues=1
    [27] block_2ac50503/commons_27 commons area=39.8615 n=13 simple=true s0=0.000 s1=0.000 inside=39.8615 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=1575.2960 buildable=1586.6488 diff=-11.3527 ratio=0.00716
-   UNTYPED 11.1839 uncovered n=20 simple=true bounds=[P: (-12.85325, 22.62361), S: (8.997879, 11.45949)]
-      samples=5 inside_items=0 by=[]
-== case 3 courts alleys=true block block_2ac50503 err=0.00716 items=28 block_area=1586.649
+   [28] block_2ac50503/commons_28 commons area=11.1022 n=16 simple=true s0=0.000 s1=0.000 inside=11.1022 holes=0.0000 out=0.0000 front= issues=1
+   [29] block_2ac50503/commons_29 commons area=0.1221 n=5 simple=true s0=0.000 s1=0.000 inside=0.1221 holes=0.0000 out=0.0000 front= issues=1
+   typed_sum=1586.5203 buildable=1586.6488 diff=-0.1285 ratio=0.00008
+REMNANT case 3 courts alleys=false block remnant_624fb924 rows=1 kinds={ &"commons": 1 }
+== case 3 courts alleys=false block remnant_624fb924 err=0.00000 items=1 block_area=8.922
+   block n=8 simple=true holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (-0.173203, -4.62397), S: (3.552155, 3.552155)]
+   [0] remnant_624fb924/commons_0 commons area=8.9221 n=8 simple=true s0=0.000 s1=0.000 inside=8.9221 holes=0.0000 out=0.0000 front= issues=1
+   typed_sum=8.9221 buildable=8.9221 diff=0.0000 ratio=0.00000
+== case 3 courts alleys=true block block_2ac50503 err=0.00008 items=30 block_area=1586.649
    block n=205 simple=true holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (-30.46935, -36.41734), S: (68.55322, 71.14663)]
    [0] block_2ac50503/lot_0 commons area=126.7993 n=24 simple=true s0=0.000 s1=16.684 inside=126.7993 holes=0.0000 out=0.0000 front= issues=0
    [1] block_2ac50503/lot_1 commons area=126.7992 n=31 simple=true s0=16.684 s1=33.368 inside=126.7992 holes=0.0000 out=0.0000 front= issues=0
@@ -270,207 +73,326 @@ start
    [25] block_2ac50503/commons_25 commons area=17.9998 n=10 simple=true s0=0.000 s1=0.000 inside=17.9998 holes=0.0000 out=0.0000 front= issues=1
    [26] block_2ac50503/commons_26 commons area=9.3954 n=8 simple=true s0=0.000 s1=0.000 inside=9.3954 holes=0.0000 out=0.0000 front= issues=1
    [27] block_2ac50503/commons_27 commons area=39.8615 n=13 simple=true s0=0.000 s1=0.000 inside=39.8615 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=1575.2960 buildable=1586.6488 diff=-11.3527 ratio=0.00716
-   UNTYPED 11.1839 uncovered n=20 simple=true bounds=[P: (-12.85325, 22.62361), S: (8.997879, 11.45949)]
-      samples=5 inside_items=0 by=[]
-== case 112 grid alleys=false block remnant_da1e4f05 err=0.00808 items=22 block_area=73.022
-   block n=44 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (4.162636, -4.190903), S: (21.39896, 12.58028)]
-   [0] remnant_da1e4f05/commons_0 commons area=7.9919 n=4 simple=true s0=0.000 s1=0.000 inside=7.9919 holes=0.0000 out=0.0000 front= issues=1
-   [1] remnant_da1e4f05/commons_1 commons area=3.3056 n=5 simple=true s0=0.000 s1=0.000 inside=3.3056 holes=0.0000 out=0.0000 front= issues=1
-   [2] remnant_da1e4f05/commons_2 commons area=1.3308 n=3 simple=true s0=0.000 s1=0.000 inside=1.3308 holes=0.0000 out=0.0000 front= issues=1
-   [3] remnant_da1e4f05/commons_3 commons area=1.3971 n=3 simple=true s0=0.000 s1=0.000 inside=1.3971 holes=0.0000 out=0.0000 front= issues=1
-   [4] remnant_da1e4f05/commons_4 commons area=1.4501 n=3 simple=true s0=0.000 s1=0.000 inside=1.4501 holes=0.0000 out=0.0000 front= issues=1
-   [5] remnant_da1e4f05/commons_5 commons area=1.4898 n=3 simple=true s0=0.000 s1=0.000 inside=1.4898 holes=0.0000 out=0.0000 front= issues=1
-   [6] remnant_da1e4f05/commons_6 commons area=1.5161 n=3 simple=true s0=0.000 s1=0.000 inside=1.5161 holes=0.0000 out=0.0000 front= issues=1
-   [7] remnant_da1e4f05/commons_7 commons area=1.5291 n=3 simple=true s0=0.000 s1=0.000 inside=1.5291 holes=0.0000 out=0.0000 front= issues=1
-   [8] remnant_da1e4f05/commons_8 commons area=1.5287 n=3 simple=true s0=0.000 s1=0.000 inside=1.5287 holes=0.0000 out=0.0000 front= issues=1
-   [9] remnant_da1e4f05/commons_9 commons area=9.4651 n=5 simple=true s0=0.000 s1=0.000 inside=9.4651 holes=0.0000 out=0.0000 front= issues=1
-   [10] remnant_da1e4f05/commons_10 commons area=0.7694 n=4 simple=true s0=0.000 s1=0.000 inside=0.7694 holes=0.0000 out=0.0000 front= issues=1
-   [11] remnant_da1e4f05/commons_11 commons area=8.0402 n=4 simple=true s0=0.000 s1=0.000 inside=8.0402 holes=0.0000 out=0.0000 front= issues=1
-   [12] remnant_da1e4f05/commons_12 commons area=2.4608 n=3 simple=true s0=0.000 s1=0.000 inside=2.4608 holes=0.0000 out=0.0000 front= issues=1
-   [13] remnant_da1e4f05/commons_13 commons area=9.6229 n=6 simple=true s0=0.000 s1=0.000 inside=9.6229 holes=0.0000 out=0.0000 front= issues=1
-   [14] remnant_da1e4f05/commons_14 commons area=4.1281 n=4 simple=true s0=0.000 s1=0.000 inside=4.1281 holes=0.0000 out=0.0000 front= issues=1
-   [15] remnant_da1e4f05/commons_15 commons area=3.6387 n=4 simple=true s0=0.000 s1=0.000 inside=3.6387 holes=0.0000 out=0.0000 front= issues=1
-   [16] remnant_da1e4f05/commons_16 commons area=4.6519 n=4 simple=true s0=0.000 s1=0.000 inside=4.6519 holes=0.0000 out=0.0000 front= issues=1
-   [17] remnant_da1e4f05/commons_17 commons area=1.2326 n=3 simple=true s0=0.000 s1=0.000 inside=1.2326 holes=0.0000 out=0.0000 front= issues=1
-   [18] remnant_da1e4f05/commons_18 commons area=2.2850 n=4 simple=true s0=0.000 s1=0.000 inside=2.2850 holes=0.0000 out=0.0000 front= issues=1
-   [19] remnant_da1e4f05/commons_19 commons area=2.7154 n=4 simple=true s0=0.000 s1=0.000 inside=2.7154 holes=0.0000 out=0.0000 front= issues=1
-   [20] remnant_da1e4f05/commons_20 commons area=1.2925 n=4 simple=true s0=0.000 s1=0.000 inside=1.2925 holes=0.0000 out=0.0000 front= issues=1
-   [21] remnant_da1e4f05/commons_21 commons area=0.5903 n=5 simple=true s0=0.000 s1=0.000 inside=0.5903 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=72.4319 buildable=73.0223 diff=-0.5904 ratio=0.00808
-== case 112 grid alleys=true block remnant_da1e4f05 err=0.00808 items=22 block_area=73.022
-   block n=44 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (4.162636, -4.190903), S: (21.39896, 12.58028)]
-   [0] remnant_da1e4f05/commons_0 commons area=7.9919 n=4 simple=true s0=0.000 s1=0.000 inside=7.9919 holes=0.0000 out=0.0000 front= issues=1
-   [1] remnant_da1e4f05/commons_1 commons area=3.3056 n=5 simple=true s0=0.000 s1=0.000 inside=3.3056 holes=0.0000 out=0.0000 front= issues=1
-   [2] remnant_da1e4f05/commons_2 commons area=1.3308 n=3 simple=true s0=0.000 s1=0.000 inside=1.3308 holes=0.0000 out=0.0000 front= issues=1
-   [3] remnant_da1e4f05/commons_3 commons area=1.3971 n=3 simple=true s0=0.000 s1=0.000 inside=1.3971 holes=0.0000 out=0.0000 front= issues=1
-   [4] remnant_da1e4f05/commons_4 commons area=1.4501 n=3 simple=true s0=0.000 s1=0.000 inside=1.4501 holes=0.0000 out=0.0000 front= issues=1
-   [5] remnant_da1e4f05/commons_5 commons area=1.4898 n=3 simple=true s0=0.000 s1=0.000 inside=1.4898 holes=0.0000 out=0.0000 front= issues=1
-   [6] remnant_da1e4f05/commons_6 commons area=1.5161 n=3 simple=true s0=0.000 s1=0.000 inside=1.5161 holes=0.0000 out=0.0000 front= issues=1
-   [7] remnant_da1e4f05/commons_7 commons area=1.5291 n=3 simple=true s0=0.000 s1=0.000 inside=1.5291 holes=0.0000 out=0.0000 front= issues=1
-   [8] remnant_da1e4f05/commons_8 commons area=1.5287 n=3 simple=true s0=0.000 s1=0.000 inside=1.5287 holes=0.0000 out=0.0000 front= issues=1
-   [9] remnant_da1e4f05/commons_9 commons area=9.4651 n=5 simple=true s0=0.000 s1=0.000 inside=9.4651 holes=0.0000 out=0.0000 front= issues=1
-   [10] remnant_da1e4f05/commons_10 commons area=0.7694 n=4 simple=true s0=0.000 s1=0.000 inside=0.7694 holes=0.0000 out=0.0000 front= issues=1
-   [11] remnant_da1e4f05/commons_11 commons area=8.0402 n=4 simple=true s0=0.000 s1=0.000 inside=8.0402 holes=0.0000 out=0.0000 front= issues=1
-   [12] remnant_da1e4f05/commons_12 commons area=2.4608 n=3 simple=true s0=0.000 s1=0.000 inside=2.4608 holes=0.0000 out=0.0000 front= issues=1
-   [13] remnant_da1e4f05/commons_13 commons area=9.6229 n=6 simple=true s0=0.000 s1=0.000 inside=9.6229 holes=0.0000 out=0.0000 front= issues=1
-   [14] remnant_da1e4f05/commons_14 commons area=4.1281 n=4 simple=true s0=0.000 s1=0.000 inside=4.1281 holes=0.0000 out=0.0000 front= issues=1
-   [15] remnant_da1e4f05/commons_15 commons area=3.6387 n=4 simple=true s0=0.000 s1=0.000 inside=3.6387 holes=0.0000 out=0.0000 front= issues=1
-   [16] remnant_da1e4f05/commons_16 commons area=4.6519 n=4 simple=true s0=0.000 s1=0.000 inside=4.6519 holes=0.0000 out=0.0000 front= issues=1
-   [17] remnant_da1e4f05/commons_17 commons area=1.2326 n=3 simple=true s0=0.000 s1=0.000 inside=1.2326 holes=0.0000 out=0.0000 front= issues=1
-   [18] remnant_da1e4f05/commons_18 commons area=2.2850 n=4 simple=true s0=0.000 s1=0.000 inside=2.2850 holes=0.0000 out=0.0000 front= issues=1
-   [19] remnant_da1e4f05/commons_19 commons area=2.7154 n=4 simple=true s0=0.000 s1=0.000 inside=2.7154 holes=0.0000 out=0.0000 front= issues=1
-   [20] remnant_da1e4f05/commons_20 commons area=1.2925 n=4 simple=true s0=0.000 s1=0.000 inside=1.2925 holes=0.0000 out=0.0000 front= issues=1
-   [21] remnant_da1e4f05/commons_21 commons area=0.5903 n=5 simple=true s0=0.000 s1=0.000 inside=0.5903 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=72.4319 buildable=73.0223 diff=-0.5904 ratio=0.00808
-== case 112 curving alleys=false block remnant_da1e4f05 err=0.00808 items=22 block_area=73.022
-   block n=44 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (4.162636, -4.190903), S: (21.39896, 12.58028)]
-   [0] remnant_da1e4f05/commons_0 commons area=7.9919 n=4 simple=true s0=0.000 s1=0.000 inside=7.9919 holes=0.0000 out=0.0000 front= issues=1
-   [1] remnant_da1e4f05/commons_1 commons area=3.3056 n=5 simple=true s0=0.000 s1=0.000 inside=3.3056 holes=0.0000 out=0.0000 front= issues=1
-   [2] remnant_da1e4f05/commons_2 commons area=1.3308 n=3 simple=true s0=0.000 s1=0.000 inside=1.3308 holes=0.0000 out=0.0000 front= issues=1
-   [3] remnant_da1e4f05/commons_3 commons area=1.3971 n=3 simple=true s0=0.000 s1=0.000 inside=1.3971 holes=0.0000 out=0.0000 front= issues=1
-   [4] remnant_da1e4f05/commons_4 commons area=1.4501 n=3 simple=true s0=0.000 s1=0.000 inside=1.4501 holes=0.0000 out=0.0000 front= issues=1
-   [5] remnant_da1e4f05/commons_5 commons area=1.4898 n=3 simple=true s0=0.000 s1=0.000 inside=1.4898 holes=0.0000 out=0.0000 front= issues=1
-   [6] remnant_da1e4f05/commons_6 commons area=1.5161 n=3 simple=true s0=0.000 s1=0.000 inside=1.5161 holes=0.0000 out=0.0000 front= issues=1
-   [7] remnant_da1e4f05/commons_7 commons area=1.5291 n=3 simple=true s0=0.000 s1=0.000 inside=1.5291 holes=0.0000 out=0.0000 front= issues=1
-   [8] remnant_da1e4f05/commons_8 commons area=1.5287 n=3 simple=true s0=0.000 s1=0.000 inside=1.5287 holes=0.0000 out=0.0000 front= issues=1
-   [9] remnant_da1e4f05/commons_9 commons area=9.4651 n=5 simple=true s0=0.000 s1=0.000 inside=9.4651 holes=0.0000 out=0.0000 front= issues=1
-   [10] remnant_da1e4f05/commons_10 commons area=0.7694 n=4 simple=true s0=0.000 s1=0.000 inside=0.7694 holes=0.0000 out=0.0000 front= issues=1
-   [11] remnant_da1e4f05/commons_11 commons area=8.0402 n=4 simple=true s0=0.000 s1=0.000 inside=8.0402 holes=0.0000 out=0.0000 front= issues=1
-   [12] remnant_da1e4f05/commons_12 commons area=2.4608 n=3 simple=true s0=0.000 s1=0.000 inside=2.4608 holes=0.0000 out=0.0000 front= issues=1
-   [13] remnant_da1e4f05/commons_13 commons area=9.6229 n=6 simple=true s0=0.000 s1=0.000 inside=9.6229 holes=0.0000 out=0.0000 front= issues=1
-   [14] remnant_da1e4f05/commons_14 commons area=4.1281 n=4 simple=true s0=0.000 s1=0.000 inside=4.1281 holes=0.0000 out=0.0000 front= issues=1
-   [15] remnant_da1e4f05/commons_15 commons area=3.6387 n=4 simple=true s0=0.000 s1=0.000 inside=3.6387 holes=0.0000 out=0.0000 front= issues=1
-   [16] remnant_da1e4f05/commons_16 commons area=4.6519 n=4 simple=true s0=0.000 s1=0.000 inside=4.6519 holes=0.0000 out=0.0000 front= issues=1
-   [17] remnant_da1e4f05/commons_17 commons area=1.2326 n=3 simple=true s0=0.000 s1=0.000 inside=1.2326 holes=0.0000 out=0.0000 front= issues=1
-   [18] remnant_da1e4f05/commons_18 commons area=2.2850 n=4 simple=true s0=0.000 s1=0.000 inside=2.2850 holes=0.0000 out=0.0000 front= issues=1
-   [19] remnant_da1e4f05/commons_19 commons area=2.7154 n=4 simple=true s0=0.000 s1=0.000 inside=2.7154 holes=0.0000 out=0.0000 front= issues=1
-   [20] remnant_da1e4f05/commons_20 commons area=1.2925 n=4 simple=true s0=0.000 s1=0.000 inside=1.2925 holes=0.0000 out=0.0000 front= issues=1
-   [21] remnant_da1e4f05/commons_21 commons area=0.5903 n=5 simple=true s0=0.000 s1=0.000 inside=0.5903 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=72.4319 buildable=73.0223 diff=-0.5904 ratio=0.00808
-== case 112 curving alleys=true block remnant_da1e4f05 err=0.00808 items=22 block_area=73.022
-   block n=44 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (4.162636, -4.190903), S: (21.39896, 12.58028)]
-   [0] remnant_da1e4f05/commons_0 commons area=7.9919 n=4 simple=true s0=0.000 s1=0.000 inside=7.9919 holes=0.0000 out=0.0000 front= issues=1
-   [1] remnant_da1e4f05/commons_1 commons area=3.3056 n=5 simple=true s0=0.000 s1=0.000 inside=3.3056 holes=0.0000 out=0.0000 front= issues=1
-   [2] remnant_da1e4f05/commons_2 commons area=1.3308 n=3 simple=true s0=0.000 s1=0.000 inside=1.3308 holes=0.0000 out=0.0000 front= issues=1
-   [3] remnant_da1e4f05/commons_3 commons area=1.3971 n=3 simple=true s0=0.000 s1=0.000 inside=1.3971 holes=0.0000 out=0.0000 front= issues=1
-   [4] remnant_da1e4f05/commons_4 commons area=1.4501 n=3 simple=true s0=0.000 s1=0.000 inside=1.4501 holes=0.0000 out=0.0000 front= issues=1
-   [5] remnant_da1e4f05/commons_5 commons area=1.4898 n=3 simple=true s0=0.000 s1=0.000 inside=1.4898 holes=0.0000 out=0.0000 front= issues=1
-   [6] remnant_da1e4f05/commons_6 commons area=1.5161 n=3 simple=true s0=0.000 s1=0.000 inside=1.5161 holes=0.0000 out=0.0000 front= issues=1
-   [7] remnant_da1e4f05/commons_7 commons area=1.5291 n=3 simple=true s0=0.000 s1=0.000 inside=1.5291 holes=0.0000 out=0.0000 front= issues=1
-   [8] remnant_da1e4f05/commons_8 commons area=1.5287 n=3 simple=true s0=0.000 s1=0.000 inside=1.5287 holes=0.0000 out=0.0000 front= issues=1
-   [9] remnant_da1e4f05/commons_9 commons area=9.4651 n=5 simple=true s0=0.000 s1=0.000 inside=9.4651 holes=0.0000 out=0.0000 front= issues=1
-   [10] remnant_da1e4f05/commons_10 commons area=0.7694 n=4 simple=true s0=0.000 s1=0.000 inside=0.7694 holes=0.0000 out=0.0000 front= issues=1
-   [11] remnant_da1e4f05/commons_11 commons area=8.0402 n=4 simple=true s0=0.000 s1=0.000 inside=8.0402 holes=0.0000 out=0.0000 front= issues=1
-   [12] remnant_da1e4f05/commons_12 commons area=2.4608 n=3 simple=true s0=0.000 s1=0.000 inside=2.4608 holes=0.0000 out=0.0000 front= issues=1
-   [13] remnant_da1e4f05/commons_13 commons area=9.6229 n=6 simple=true s0=0.000 s1=0.000 inside=9.6229 holes=0.0000 out=0.0000 front= issues=1
-   [14] remnant_da1e4f05/commons_14 commons area=4.1281 n=4 simple=true s0=0.000 s1=0.000 inside=4.1281 holes=0.0000 out=0.0000 front= issues=1
-   [15] remnant_da1e4f05/commons_15 commons area=3.6387 n=4 simple=true s0=0.000 s1=0.000 inside=3.6387 holes=0.0000 out=0.0000 front= issues=1
-   [16] remnant_da1e4f05/commons_16 commons area=4.6519 n=4 simple=true s0=0.000 s1=0.000 inside=4.6519 holes=0.0000 out=0.0000 front= issues=1
-   [17] remnant_da1e4f05/commons_17 commons area=1.2326 n=3 simple=true s0=0.000 s1=0.000 inside=1.2326 holes=0.0000 out=0.0000 front= issues=1
-   [18] remnant_da1e4f05/commons_18 commons area=2.2850 n=4 simple=true s0=0.000 s1=0.000 inside=2.2850 holes=0.0000 out=0.0000 front= issues=1
-   [19] remnant_da1e4f05/commons_19 commons area=2.7154 n=4 simple=true s0=0.000 s1=0.000 inside=2.7154 holes=0.0000 out=0.0000 front= issues=1
-   [20] remnant_da1e4f05/commons_20 commons area=1.2925 n=4 simple=true s0=0.000 s1=0.000 inside=1.2925 holes=0.0000 out=0.0000 front= issues=1
-   [21] remnant_da1e4f05/commons_21 commons area=0.5903 n=5 simple=true s0=0.000 s1=0.000 inside=0.5903 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=72.4319 buildable=73.0223 diff=-0.5904 ratio=0.00808
-== case 112 courts alleys=false block remnant_da1e4f05 err=0.00808 items=22 block_area=73.022
-   block n=44 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (4.162636, -4.190903), S: (21.39896, 12.58028)]
-   [0] remnant_da1e4f05/commons_0 commons area=7.9919 n=4 simple=true s0=0.000 s1=0.000 inside=7.9919 holes=0.0000 out=0.0000 front= issues=1
-   [1] remnant_da1e4f05/commons_1 commons area=3.3056 n=5 simple=true s0=0.000 s1=0.000 inside=3.3056 holes=0.0000 out=0.0000 front= issues=1
-   [2] remnant_da1e4f05/commons_2 commons area=1.3308 n=3 simple=true s0=0.000 s1=0.000 inside=1.3308 holes=0.0000 out=0.0000 front= issues=1
-   [3] remnant_da1e4f05/commons_3 commons area=1.3971 n=3 simple=true s0=0.000 s1=0.000 inside=1.3971 holes=0.0000 out=0.0000 front= issues=1
-   [4] remnant_da1e4f05/commons_4 commons area=1.4501 n=3 simple=true s0=0.000 s1=0.000 inside=1.4501 holes=0.0000 out=0.0000 front= issues=1
-   [5] remnant_da1e4f05/commons_5 commons area=1.4898 n=3 simple=true s0=0.000 s1=0.000 inside=1.4898 holes=0.0000 out=0.0000 front= issues=1
-   [6] remnant_da1e4f05/commons_6 commons area=1.5161 n=3 simple=true s0=0.000 s1=0.000 inside=1.5161 holes=0.0000 out=0.0000 front= issues=1
-   [7] remnant_da1e4f05/commons_7 commons area=1.5291 n=3 simple=true s0=0.000 s1=0.000 inside=1.5291 holes=0.0000 out=0.0000 front= issues=1
-   [8] remnant_da1e4f05/commons_8 commons area=1.5287 n=3 simple=true s0=0.000 s1=0.000 inside=1.5287 holes=0.0000 out=0.0000 front= issues=1
-   [9] remnant_da1e4f05/commons_9 commons area=9.4651 n=5 simple=true s0=0.000 s1=0.000 inside=9.4651 holes=0.0000 out=0.0000 front= issues=1
-   [10] remnant_da1e4f05/commons_10 commons area=0.7694 n=4 simple=true s0=0.000 s1=0.000 inside=0.7694 holes=0.0000 out=0.0000 front= issues=1
-   [11] remnant_da1e4f05/commons_11 commons area=8.0402 n=4 simple=true s0=0.000 s1=0.000 inside=8.0402 holes=0.0000 out=0.0000 front= issues=1
-   [12] remnant_da1e4f05/commons_12 commons area=2.4608 n=3 simple=true s0=0.000 s1=0.000 inside=2.4608 holes=0.0000 out=0.0000 front= issues=1
-   [13] remnant_da1e4f05/commons_13 commons area=9.6229 n=6 simple=true s0=0.000 s1=0.000 inside=9.6229 holes=0.0000 out=0.0000 front= issues=1
-   [14] remnant_da1e4f05/commons_14 commons area=4.1281 n=4 simple=true s0=0.000 s1=0.000 inside=4.1281 holes=0.0000 out=0.0000 front= issues=1
-   [15] remnant_da1e4f05/commons_15 commons area=3.6387 n=4 simple=true s0=0.000 s1=0.000 inside=3.6387 holes=0.0000 out=0.0000 front= issues=1
-   [16] remnant_da1e4f05/commons_16 commons area=4.6519 n=4 simple=true s0=0.000 s1=0.000 inside=4.6519 holes=0.0000 out=0.0000 front= issues=1
-   [17] remnant_da1e4f05/commons_17 commons area=1.2326 n=3 simple=true s0=0.000 s1=0.000 inside=1.2326 holes=0.0000 out=0.0000 front= issues=1
-   [18] remnant_da1e4f05/commons_18 commons area=2.2850 n=4 simple=true s0=0.000 s1=0.000 inside=2.2850 holes=0.0000 out=0.0000 front= issues=1
-   [19] remnant_da1e4f05/commons_19 commons area=2.7154 n=4 simple=true s0=0.000 s1=0.000 inside=2.7154 holes=0.0000 out=0.0000 front= issues=1
-   [20] remnant_da1e4f05/commons_20 commons area=1.2925 n=4 simple=true s0=0.000 s1=0.000 inside=1.2925 holes=0.0000 out=0.0000 front= issues=1
-   [21] remnant_da1e4f05/commons_21 commons area=0.5903 n=5 simple=true s0=0.000 s1=0.000 inside=0.5903 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=72.4319 buildable=73.0223 diff=-0.5904 ratio=0.00808
-== case 112 courts alleys=true block remnant_da1e4f05 err=0.00808 items=22 block_area=73.022
-   block n=44 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (4.162636, -4.190903), S: (21.39896, 12.58028)]
-   [0] remnant_da1e4f05/commons_0 commons area=7.9919 n=4 simple=true s0=0.000 s1=0.000 inside=7.9919 holes=0.0000 out=0.0000 front= issues=1
-   [1] remnant_da1e4f05/commons_1 commons area=3.3056 n=5 simple=true s0=0.000 s1=0.000 inside=3.3056 holes=0.0000 out=0.0000 front= issues=1
-   [2] remnant_da1e4f05/commons_2 commons area=1.3308 n=3 simple=true s0=0.000 s1=0.000 inside=1.3308 holes=0.0000 out=0.0000 front= issues=1
-   [3] remnant_da1e4f05/commons_3 commons area=1.3971 n=3 simple=true s0=0.000 s1=0.000 inside=1.3971 holes=0.0000 out=0.0000 front= issues=1
-   [4] remnant_da1e4f05/commons_4 commons area=1.4501 n=3 simple=true s0=0.000 s1=0.000 inside=1.4501 holes=0.0000 out=0.0000 front= issues=1
-   [5] remnant_da1e4f05/commons_5 commons area=1.4898 n=3 simple=true s0=0.000 s1=0.000 inside=1.4898 holes=0.0000 out=0.0000 front= issues=1
-   [6] remnant_da1e4f05/commons_6 commons area=1.5161 n=3 simple=true s0=0.000 s1=0.000 inside=1.5161 holes=0.0000 out=0.0000 front= issues=1
-   [7] remnant_da1e4f05/commons_7 commons area=1.5291 n=3 simple=true s0=0.000 s1=0.000 inside=1.5291 holes=0.0000 out=0.0000 front= issues=1
-   [8] remnant_da1e4f05/commons_8 commons area=1.5287 n=3 simple=true s0=0.000 s1=0.000 inside=1.5287 holes=0.0000 out=0.0000 front= issues=1
-   [9] remnant_da1e4f05/commons_9 commons area=9.4651 n=5 simple=true s0=0.000 s1=0.000 inside=9.4651 holes=0.0000 out=0.0000 front= issues=1
-   [10] remnant_da1e4f05/commons_10 commons area=0.7694 n=4 simple=true s0=0.000 s1=0.000 inside=0.7694 holes=0.0000 out=0.0000 front= issues=1
-   [11] remnant_da1e4f05/commons_11 commons area=8.0402 n=4 simple=true s0=0.000 s1=0.000 inside=8.0402 holes=0.0000 out=0.0000 front= issues=1
-   [12] remnant_da1e4f05/commons_12 commons area=2.4608 n=3 simple=true s0=0.000 s1=0.000 inside=2.4608 holes=0.0000 out=0.0000 front= issues=1
-   [13] remnant_da1e4f05/commons_13 commons area=9.6229 n=6 simple=true s0=0.000 s1=0.000 inside=9.6229 holes=0.0000 out=0.0000 front= issues=1
-   [14] remnant_da1e4f05/commons_14 commons area=4.1281 n=4 simple=true s0=0.000 s1=0.000 inside=4.1281 holes=0.0000 out=0.0000 front= issues=1
-   [15] remnant_da1e4f05/commons_15 commons area=3.6387 n=4 simple=true s0=0.000 s1=0.000 inside=3.6387 holes=0.0000 out=0.0000 front= issues=1
-   [16] remnant_da1e4f05/commons_16 commons area=4.6519 n=4 simple=true s0=0.000 s1=0.000 inside=4.6519 holes=0.0000 out=0.0000 front= issues=1
-   [17] remnant_da1e4f05/commons_17 commons area=1.2326 n=3 simple=true s0=0.000 s1=0.000 inside=1.2326 holes=0.0000 out=0.0000 front= issues=1
-   [18] remnant_da1e4f05/commons_18 commons area=2.2850 n=4 simple=true s0=0.000 s1=0.000 inside=2.2850 holes=0.0000 out=0.0000 front= issues=1
-   [19] remnant_da1e4f05/commons_19 commons area=2.7154 n=4 simple=true s0=0.000 s1=0.000 inside=2.7154 holes=0.0000 out=0.0000 front= issues=1
-   [20] remnant_da1e4f05/commons_20 commons area=1.2925 n=4 simple=true s0=0.000 s1=0.000 inside=1.2925 holes=0.0000 out=0.0000 front= issues=1
-   [21] remnant_da1e4f05/commons_21 commons area=0.5903 n=5 simple=true s0=0.000 s1=0.000 inside=0.5903 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=72.4319 buildable=73.0223 diff=-0.5904 ratio=0.00808
-== case 112 mixed alleys=false block remnant_da1e4f05 err=0.00808 items=22 block_area=73.022
-   block n=44 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (4.162636, -4.190903), S: (21.39896, 12.58028)]
-   [0] remnant_da1e4f05/commons_0 commons area=7.9919 n=4 simple=true s0=0.000 s1=0.000 inside=7.9919 holes=0.0000 out=0.0000 front= issues=1
-   [1] remnant_da1e4f05/commons_1 commons area=3.3056 n=5 simple=true s0=0.000 s1=0.000 inside=3.3056 holes=0.0000 out=0.0000 front= issues=1
-   [2] remnant_da1e4f05/commons_2 commons area=1.3308 n=3 simple=true s0=0.000 s1=0.000 inside=1.3308 holes=0.0000 out=0.0000 front= issues=1
-   [3] remnant_da1e4f05/commons_3 commons area=1.3971 n=3 simple=true s0=0.000 s1=0.000 inside=1.3971 holes=0.0000 out=0.0000 front= issues=1
-   [4] remnant_da1e4f05/commons_4 commons area=1.4501 n=3 simple=true s0=0.000 s1=0.000 inside=1.4501 holes=0.0000 out=0.0000 front= issues=1
-   [5] remnant_da1e4f05/commons_5 commons area=1.4898 n=3 simple=true s0=0.000 s1=0.000 inside=1.4898 holes=0.0000 out=0.0000 front= issues=1
-   [6] remnant_da1e4f05/commons_6 commons area=1.5161 n=3 simple=true s0=0.000 s1=0.000 inside=1.5161 holes=0.0000 out=0.0000 front= issues=1
-   [7] remnant_da1e4f05/commons_7 commons area=1.5291 n=3 simple=true s0=0.000 s1=0.000 inside=1.5291 holes=0.0000 out=0.0000 front= issues=1
-   [8] remnant_da1e4f05/commons_8 commons area=1.5287 n=3 simple=true s0=0.000 s1=0.000 inside=1.5287 holes=0.0000 out=0.0000 front= issues=1
-   [9] remnant_da1e4f05/commons_9 commons area=9.4651 n=5 simple=true s0=0.000 s1=0.000 inside=9.4651 holes=0.0000 out=0.0000 front= issues=1
-   [10] remnant_da1e4f05/commons_10 commons area=0.7694 n=4 simple=true s0=0.000 s1=0.000 inside=0.7694 holes=0.0000 out=0.0000 front= issues=1
-   [11] remnant_da1e4f05/commons_11 commons area=8.0402 n=4 simple=true s0=0.000 s1=0.000 inside=8.0402 holes=0.0000 out=0.0000 front= issues=1
-   [12] remnant_da1e4f05/commons_12 commons area=2.4608 n=3 simple=true s0=0.000 s1=0.000 inside=2.4608 holes=0.0000 out=0.0000 front= issues=1
-   [13] remnant_da1e4f05/commons_13 commons area=9.6229 n=6 simple=true s0=0.000 s1=0.000 inside=9.6229 holes=0.0000 out=0.0000 front= issues=1
-   [14] remnant_da1e4f05/commons_14 commons area=4.1281 n=4 simple=true s0=0.000 s1=0.000 inside=4.1281 holes=0.0000 out=0.0000 front= issues=1
-   [15] remnant_da1e4f05/commons_15 commons area=3.6387 n=4 simple=true s0=0.000 s1=0.000 inside=3.6387 holes=0.0000 out=0.0000 front= issues=1
-   [16] remnant_da1e4f05/commons_16 commons area=4.6519 n=4 simple=true s0=0.000 s1=0.000 inside=4.6519 holes=0.0000 out=0.0000 front= issues=1
-   [17] remnant_da1e4f05/commons_17 commons area=1.2326 n=3 simple=true s0=0.000 s1=0.000 inside=1.2326 holes=0.0000 out=0.0000 front= issues=1
-   [18] remnant_da1e4f05/commons_18 commons area=2.2850 n=4 simple=true s0=0.000 s1=0.000 inside=2.2850 holes=0.0000 out=0.0000 front= issues=1
-   [19] remnant_da1e4f05/commons_19 commons area=2.7154 n=4 simple=true s0=0.000 s1=0.000 inside=2.7154 holes=0.0000 out=0.0000 front= issues=1
-   [20] remnant_da1e4f05/commons_20 commons area=1.2925 n=4 simple=true s0=0.000 s1=0.000 inside=1.2925 holes=0.0000 out=0.0000 front= issues=1
-   [21] remnant_da1e4f05/commons_21 commons area=0.5903 n=5 simple=true s0=0.000 s1=0.000 inside=0.5903 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=72.4319 buildable=73.0223 diff=-0.5904 ratio=0.00808
-== case 112 mixed alleys=true block remnant_da1e4f05 err=0.00808 items=22 block_area=73.022
-   block n=44 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (4.162636, -4.190903), S: (21.39896, 12.58028)]
-   [0] remnant_da1e4f05/commons_0 commons area=7.9919 n=4 simple=true s0=0.000 s1=0.000 inside=7.9919 holes=0.0000 out=0.0000 front= issues=1
-   [1] remnant_da1e4f05/commons_1 commons area=3.3056 n=5 simple=true s0=0.000 s1=0.000 inside=3.3056 holes=0.0000 out=0.0000 front= issues=1
-   [2] remnant_da1e4f05/commons_2 commons area=1.3308 n=3 simple=true s0=0.000 s1=0.000 inside=1.3308 holes=0.0000 out=0.0000 front= issues=1
-   [3] remnant_da1e4f05/commons_3 commons area=1.3971 n=3 simple=true s0=0.000 s1=0.000 inside=1.3971 holes=0.0000 out=0.0000 front= issues=1
-   [4] remnant_da1e4f05/commons_4 commons area=1.4501 n=3 simple=true s0=0.000 s1=0.000 inside=1.4501 holes=0.0000 out=0.0000 front= issues=1
-   [5] remnant_da1e4f05/commons_5 commons area=1.4898 n=3 simple=true s0=0.000 s1=0.000 inside=1.4898 holes=0.0000 out=0.0000 front= issues=1
-   [6] remnant_da1e4f05/commons_6 commons area=1.5161 n=3 simple=true s0=0.000 s1=0.000 inside=1.5161 holes=0.0000 out=0.0000 front= issues=1
-   [7] remnant_da1e4f05/commons_7 commons area=1.5291 n=3 simple=true s0=0.000 s1=0.000 inside=1.5291 holes=0.0000 out=0.0000 front= issues=1
-   [8] remnant_da1e4f05/commons_8 commons area=1.5287 n=3 simple=true s0=0.000 s1=0.000 inside=1.5287 holes=0.0000 out=0.0000 front= issues=1
-   [9] remnant_da1e4f05/commons_9 commons area=9.4651 n=5 simple=true s0=0.000 s1=0.000 inside=9.4651 holes=0.0000 out=0.0000 front= issues=1
-   [10] remnant_da1e4f05/commons_10 commons area=0.7694 n=4 simple=true s0=0.000 s1=0.000 inside=0.7694 holes=0.0000 out=0.0000 front= issues=1
-   [11] remnant_da1e4f05/commons_11 commons area=8.0402 n=4 simple=true s0=0.000 s1=0.000 inside=8.0402 holes=0.0000 out=0.0000 front= issues=1
-   [12] remnant_da1e4f05/commons_12 commons area=2.4608 n=3 simple=true s0=0.000 s1=0.000 inside=2.4608 holes=0.0000 out=0.0000 front= issues=1
-   [13] remnant_da1e4f05/commons_13 commons area=9.6229 n=6 simple=true s0=0.000 s1=0.000 inside=9.6229 holes=0.0000 out=0.0000 front= issues=1
-   [14] remnant_da1e4f05/commons_14 commons area=4.1281 n=4 simple=true s0=0.000 s1=0.000 inside=4.1281 holes=0.0000 out=0.0000 front= issues=1
-   [15] remnant_da1e4f05/commons_15 commons area=3.6387 n=4 simple=true s0=0.000 s1=0.000 inside=3.6387 holes=0.0000 out=0.0000 front= issues=1
-   [16] remnant_da1e4f05/commons_16 commons area=4.6519 n=4 simple=true s0=0.000 s1=0.000 inside=4.6519 holes=0.0000 out=0.0000 front= issues=1
-   [17] remnant_da1e4f05/commons_17 commons area=1.2326 n=3 simple=true s0=0.000 s1=0.000 inside=1.2326 holes=0.0000 out=0.0000 front= issues=1
-   [18] remnant_da1e4f05/commons_18 commons area=2.2850 n=4 simple=true s0=0.000 s1=0.000 inside=2.2850 holes=0.0000 out=0.0000 front= issues=1
-   [19] remnant_da1e4f05/commons_19 commons area=2.7154 n=4 simple=true s0=0.000 s1=0.000 inside=2.7154 holes=0.0000 out=0.0000 front= issues=1
-   [20] remnant_da1e4f05/commons_20 commons area=1.2925 n=4 simple=true s0=0.000 s1=0.000 inside=1.2925 holes=0.0000 out=0.0000 front= issues=1
-   [21] remnant_da1e4f05/commons_21 commons area=0.5903 n=5 simple=true s0=0.000 s1=0.000 inside=0.5903 holes=0.0000 out=0.0000 front= issues=1
-   typed_sum=72.4319 buildable=73.0223 diff=-0.5904 ratio=0.00808
+   [28] block_2ac50503/commons_28 commons area=11.1022 n=16 simple=true s0=0.000 s1=0.000 inside=11.1022 holes=0.0000 out=0.0000 front= issues=1
+   [29] block_2ac50503/commons_29 commons area=0.1221 n=5 simple=true s0=0.000 s1=0.000 inside=0.1221 holes=0.0000 out=0.0000 front= issues=1
+   typed_sum=1586.5203 buildable=1586.6488 diff=-0.1285 ratio=0.00008
+REMNANT case 3 courts alleys=true block remnant_624fb924 rows=1 kinds={ &"commons": 1 }
+== case 3 courts alleys=true block remnant_624fb924 err=0.00000 items=1 block_area=8.922
+   block n=8 simple=true holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (-0.173203, -4.62397), S: (3.552155, 3.552155)]
+   [0] remnant_624fb924/commons_0 commons area=8.9221 n=8 simple=true s0=0.000 s1=0.000 inside=8.9221 holes=0.0000 out=0.0000 front= issues=1
+   typed_sum=8.9221 buildable=8.9221 diff=0.0000 ratio=0.00000
+REMNANT case 19 curving alleys=false block remnant_1f1992c5 rows=1 kinds={ &"commons": 1 }
+REMNANT case 19 curving alleys=false block remnant_d0fbd4d4 rows=1 kinds={ &"commons": 1 }
+REMNANT case 19 curving alleys=true block remnant_1f1992c5 rows=1 kinds={ &"commons": 1 }
+REMNANT case 19 curving alleys=true block remnant_d0fbd4d4 rows=1 kinds={ &"commons": 1 }
+REMNANT case 19 courts alleys=false block remnant_99503e62 rows=1 kinds={ &"commons": 1 }
+REMNANT case 19 courts alleys=true block remnant_99503e62 rows=1 kinds={ &"commons": 1 }
+REMNANT case 19 mixed alleys=false block remnant_7ce26656 rows=1 kinds={ &"commons": 1 }
+REMNANT case 19 mixed alleys=true block remnant_7ce26656 rows=1 kinds={ &"commons": 1 }
+== case 31 grid alleys=false block block_3bde6ab7 err=0.00040 items=128 block_area=1821.155
+   block n=259 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (-40.46646, -33.14571), S: (82.01179, 74.56654)]
+   [0] block_3bde6ab7/lot_0 commons area=21.1301 n=9 simple=true s0=0.000 s1=14.111 inside=21.1301 holes=0.0000 out=0.0000 front= issues=0
+   [1] block_3bde6ab7/lot_1 commons area=102.2531 n=14 simple=true s0=14.111 s1=28.221 inside=102.2531 holes=0.0000 out=0.0000 front= issues=0
+   [2] block_3bde6ab7/lot_2 commons area=14.4707 n=5 simple=true s0=28.221 s1=42.332 inside=14.4707 holes=0.0000 out=0.0000 front= issues=0
+   [3] block_3bde6ab7/lot_3 commons area=33.2934 n=11 simple=true s0=42.332 s1=56.442 inside=33.2934 holes=0.0000 out=0.0000 front= issues=0
+   [4] block_3bde6ab7/lot_4 commons area=27.1873 n=7 simple=true s0=56.442 s1=70.553 inside=27.1873 holes=0.0000 out=0.0000 front= issues=0
+   [5] block_3bde6ab7/lot_5 lot area=9.2075 n=9 simple=true s0=70.553 s1=73.177 inside=9.2075 holes=0.0000 out=0.0000 front=g:link:0 issues=0
+   [6] block_3bde6ab7/lot_6 lot area=4.4648 n=4 simple=true s0=73.177 s1=78.456 inside=4.4648 holes=0.0000 out=0.0000 front=g:link:1 issues=0
+   [7] block_3bde6ab7/lot_7 lot area=28.9078 n=10 simple=true s0=78.456 s1=95.639 inside=28.9078 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
+   [8] block_3bde6ab7/lot_8 lot area=30.2000 n=5 simple=true s0=95.639 s1=102.664 inside=30.2000 holes=0.0000 out=0.0000 front=g:bulb:7 issues=0
+   [9] block_3bde6ab7/lot_9 lot area=26.4400 n=6 simple=true s0=102.664 s1=117.700 inside=26.4400 holes=0.0000 out=0.0000 front=g:bulb:6 issues=0
+   [10] block_3bde6ab7/lot_10 lot area=28.4693 n=16 simple=true s0=117.700 s1=130.590 inside=28.4693 holes=0.0000 out=0.0000 front=g:grid:c0:c0 issues=0
+   [11] block_3bde6ab7/lot_11 lot area=20.6231 n=3 simple=true s0=130.590 s1=143.479 inside=20.6231 holes=0.0000 out=0.0000 front=g:grid:c0:c0 issues=0
+   [12] block_3bde6ab7/lot_12 lot area=91.6444 n=13 simple=true s0=143.479 s1=173.879 inside=91.6444 holes=0.0000 out=0.0000 front=g:grid:c0:c0 issues=0
+   [13] block_3bde6ab7/lot_13 lot area=23.0585 n=7 simple=true s0=173.879 s1=186.302 inside=23.0585 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
+   [14] block_3bde6ab7/lot_14 lot area=34.4260 n=6 simple=true s0=186.302 s1=198.725 inside=34.4260 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
+   [15] block_3bde6ab7/lot_15 lot area=48.9918 n=7 simple=true s0=198.725 s1=209.249 inside=48.9918 holes=0.0000 out=0.0000 front=g:bulb:3 issues=0
+   [16] block_3bde6ab7/lot_16 lot area=20.0533 n=10 simple=true s0=209.249 s1=217.153 inside=20.0533 holes=0.0000 out=0.0000 front=g:bulb:2:b issues=0
+   [17] block_3bde6ab7/lot_17 lot area=53.4237 n=10 simple=true s0=217.153 s1=228.577 inside=53.4237 holes=0.0000 out=0.0000 front=g:grid:c0:c0:b issues=0
+   [18] block_3bde6ab7/lot_18 lot area=12.3762 n=6 simple=true s0=228.577 s1=240.000 inside=12.3762 holes=0.0000 out=0.0000 front=g:grid:c0:c0:b issues=0
+   [19] block_3bde6ab7/lot_19 lot area=9.7678 n=4 simple=true s0=240.000 s1=255.879 inside=9.7678 holes=0.0000 out=0.0000 front=g:link:0 issues=0
+   [20] block_3bde6ab7/lot_20 lot area=2.1321 n=7 simple=true s0=255.879 s1=271.758 inside=2.1321 holes=0.0000 out=0.0000 front=g:link:0 issues=0
+   [21] block_3bde6ab7/lot_21 commons area=8.3925 n=5 simple=true s0=271.758 s1=286.267 inside=8.3925 holes=0.0000 out=0.0000 front= issues=0
+   [22] block_3bde6ab7/lot_22 commons area=9.5132 n=6 simple=true s0=286.267 s1=300.776 inside=9.5132 holes=0.0000 out=0.0000 front= issues=0
+   [23] block_3bde6ab7/lot_23 commons area=15.8132 n=7 simple=true s0=300.776 s1=315.285 inside=15.8132 holes=0.0000 out=0.0000 front= issues=0
+   [24] block_3bde6ab7/lot_24 commons area=15.3621 n=7 simple=true s0=315.285 s1=329.794 inside=15.3621 holes=0.0000 out=0.0000 front= issues=0
+   [25] block_3bde6ab7/lot_25 commons area=28.8685 n=7 simple=true s0=329.794 s1=344.303 inside=28.8685 holes=0.0000 out=0.0000 front= issues=0
+   [26] block_3bde6ab7/lot_26 commons area=31.5123 n=6 simple=true s0=344.303 s1=358.812 inside=31.5123 holes=0.0000 out=0.0000 front= issues=0
+   [27] block_3bde6ab7/lot_27 commons area=17.1842 n=6 simple=true s0=358.812 s1=373.320 inside=17.1842 holes=0.0000 out=0.0000 front= issues=0
+   [28] block_3bde6ab7/lot_28 commons area=18.6209 n=7 simple=true s0=373.320 s1=387.829 inside=18.6209 holes=0.0000 out=0.0000 front= issues=0
+   [29] block_3bde6ab7/lot_29 commons area=38.1157 n=7 simple=true s0=387.829 s1=402.338 inside=38.1157 holes=0.0000 out=0.0000 front= issues=0
+   [30] block_3bde6ab7/lot_30 commons area=12.5218 n=5 simple=true s0=402.338 s1=416.847 inside=12.5218 holes=0.0000 out=0.0000 front= issues=0
+   [31] block_3bde6ab7/commons_31 commons area=5.5441 n=4 simple=true s0=0.000 s1=0.000 inside=5.5441 holes=0.0000 out=0.0000 front= issues=1
+   [32] block_3bde6ab7/commons_32 commons area=9.6922 n=6 simple=true s0=0.000 s1=0.000 inside=9.6922 holes=0.0000 out=0.0000 front= issues=1
+   [33] block_3bde6ab7/commons_33 commons area=1.0925 n=4 simple=true s0=0.000 s1=0.000 inside=1.0925 holes=0.0000 out=0.0000 front= issues=1
+   [34] block_3bde6ab7/commons_34 commons area=9.6923 n=4 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [35] block_3bde6ab7/commons_35 commons area=9.6922 n=6 simple=true s0=0.000 s1=0.000 inside=9.6922 holes=0.0000 out=0.0000 front= issues=1
+   [36] block_3bde6ab7/commons_36 commons area=2.5163 n=5 simple=true s0=0.000 s1=0.000 inside=2.5163 holes=0.0000 out=0.0000 front= issues=1
+   [37] block_3bde6ab7/commons_37 commons area=2.9666 n=3 simple=true s0=0.000 s1=0.000 inside=2.9666 holes=0.0000 out=0.0000 front= issues=1
+   [38] block_3bde6ab7/commons_38 commons area=2.0325 n=3 simple=true s0=0.000 s1=0.000 inside=2.0325 holes=0.0000 out=0.0000 front= issues=1
+   [39] block_3bde6ab7/commons_39 commons area=9.6923 n=4 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [40] block_3bde6ab7/commons_40 commons area=9.6923 n=4 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [41] block_3bde6ab7/commons_41 commons area=9.6922 n=4 simple=true s0=0.000 s1=0.000 inside=9.6922 holes=0.0000 out=0.0000 front= issues=1
+   [42] block_3bde6ab7/commons_42 commons area=9.6923 n=4 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [43] block_3bde6ab7/commons_43 commons area=9.6923 n=5 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [44] block_3bde6ab7/commons_44 commons area=2.3661 n=7 simple=true s0=0.000 s1=0.000 inside=2.3661 holes=0.0000 out=0.0000 front= issues=1
+   [45] block_3bde6ab7/commons_45 commons area=4.8831 n=5 simple=true s0=0.000 s1=0.000 inside=4.8831 holes=0.0000 out=0.0000 front= issues=1
+   [46] block_3bde6ab7/commons_46 commons area=7.3247 n=5 simple=true s0=0.000 s1=0.000 inside=7.3247 holes=0.0000 out=0.0000 front= issues=1
+   [47] block_3bde6ab7/commons_47 commons area=2.4416 n=3 simple=true s0=0.000 s1=0.000 inside=2.4416 holes=0.0000 out=0.0000 front= issues=1
+   [48] block_3bde6ab7/commons_48 commons area=8.6953 n=6 simple=true s0=0.000 s1=0.000 inside=8.6953 holes=0.0000 out=0.0000 front= issues=1
+   [49] block_3bde6ab7/commons_49 commons area=1.9952 n=3 simple=true s0=0.000 s1=0.000 inside=1.9952 holes=0.0000 out=0.0000 front= issues=1
+   [50] block_3bde6ab7/commons_50 commons area=9.0796 n=6 simple=true s0=0.000 s1=0.000 inside=9.0796 holes=0.0000 out=0.0000 front= issues=1
+   [51] block_3bde6ab7/commons_51 commons area=6.6869 n=7 simple=true s0=0.000 s1=0.000 inside=6.6869 holes=0.0000 out=0.0000 front= issues=1
+   [52] block_3bde6ab7/commons_52 commons area=5.9809 n=4 simple=true s0=0.000 s1=0.000 inside=5.9809 holes=0.0000 out=0.0000 front= issues=1
+   [53] block_3bde6ab7/commons_53 commons area=7.8738 n=5 simple=true s0=0.000 s1=0.000 inside=7.8738 holes=0.0000 out=0.0000 front= issues=1
+   [54] block_3bde6ab7/commons_54 commons area=8.3076 n=4 simple=true s0=0.000 s1=0.000 inside=8.3076 holes=0.0000 out=0.0000 front= issues=1
+   [55] block_3bde6ab7/commons_55 commons area=3.1002 n=3 simple=true s0=0.000 s1=0.000 inside=3.1002 holes=0.0000 out=0.0000 front= issues=1
+   [56] block_3bde6ab7/commons_56 commons area=17.7970 n=7 simple=true s0=0.000 s1=0.000 inside=17.7970 holes=0.0000 out=0.0000 front= issues=1
+   [57] block_3bde6ab7/commons_57 commons area=20.2444 n=6 simple=true s0=0.000 s1=0.000 inside=20.2444 holes=0.0000 out=0.0000 front= issues=1
+   [58] block_3bde6ab7/commons_58 commons area=6.4892 n=3 simple=true s0=0.000 s1=0.000 inside=6.4892 holes=0.0000 out=0.0000 front= issues=1
+   [59] block_3bde6ab7/commons_59 commons area=26.0751 n=5 simple=true s0=0.000 s1=0.000 inside=26.0751 holes=0.0000 out=0.0000 front= issues=1
+   [60] block_3bde6ab7/commons_60 commons area=31.6321 n=6 simple=true s0=0.000 s1=0.000 inside=31.6321 holes=0.0000 out=0.0000 front= issues=1
+   [61] block_3bde6ab7/commons_61 commons area=29.1527 n=7 simple=true s0=0.000 s1=0.000 inside=29.1527 holes=0.0000 out=0.0000 front= issues=1
+   [62] block_3bde6ab7/commons_62 commons area=22.5094 n=6 simple=true s0=0.000 s1=0.000 inside=22.5094 holes=0.0000 out=0.0000 front= issues=1
+   [63] block_3bde6ab7/commons_63 commons area=5.6963 n=4 simple=true s0=0.000 s1=0.000 inside=5.6963 holes=0.0000 out=0.0000 front= issues=1
+   [64] block_3bde6ab7/commons_64 commons area=61.5285 n=12 simple=true s0=0.000 s1=0.000 inside=61.5285 holes=0.0000 out=0.0000 front= issues=1
+   [65] block_3bde6ab7/commons_65 commons area=6.6446 n=6 simple=true s0=0.000 s1=0.000 inside=6.6446 holes=0.0000 out=0.0000 front= issues=1
+   [66] block_3bde6ab7/commons_66 commons area=5.0151 n=3 simple=true s0=0.000 s1=0.000 inside=5.0151 holes=0.0000 out=0.0000 front= issues=1
+   [67] block_3bde6ab7/commons_67 commons area=2.9343 n=3 simple=true s0=0.000 s1=0.000 inside=2.9343 holes=0.0000 out=0.0000 front= issues=1
+   [68] block_3bde6ab7/commons_68 commons area=12.5375 n=5 simple=true s0=0.000 s1=0.000 inside=12.5375 holes=0.0000 out=0.0000 front= issues=1
+   [69] block_3bde6ab7/commons_69 commons area=13.1030 n=5 simple=true s0=0.000 s1=0.000 inside=13.1030 holes=0.0000 out=0.0000 front= issues=1
+   [70] block_3bde6ab7/commons_70 commons area=11.4475 n=4 simple=true s0=0.000 s1=0.000 inside=11.4475 holes=0.0000 out=0.0000 front= issues=1
+   [71] block_3bde6ab7/commons_71 commons area=2.8367 n=4 simple=true s0=0.000 s1=0.000 inside=2.8367 holes=0.0000 out=0.0000 front= issues=1
+   [72] block_3bde6ab7/commons_72 commons area=17.2650 n=10 simple=true s0=0.000 s1=0.000 inside=17.2650 holes=0.0000 out=0.0000 front= issues=1
+   [73] block_3bde6ab7/commons_73 commons area=17.7400 n=4 simple=true s0=0.000 s1=0.000 inside=17.7400 holes=0.0000 out=0.0000 front= issues=1
+   [74] block_3bde6ab7/commons_74 commons area=23.7122 n=5 simple=true s0=0.000 s1=0.000 inside=23.7122 holes=0.0000 out=0.0000 front= issues=1
+   [75] block_3bde6ab7/commons_75 commons area=17.2438 n=7 simple=true s0=0.000 s1=0.000 inside=17.2438 holes=0.0000 out=0.0000 front= issues=1
+   [76] block_3bde6ab7/commons_76 commons area=6.5421 n=6 simple=true s0=0.000 s1=0.000 inside=6.5421 holes=0.0000 out=0.0000 front= issues=1
+   [77] block_3bde6ab7/commons_77 commons area=20.3368 n=4 simple=true s0=0.000 s1=0.000 inside=20.3368 holes=0.0000 out=0.0000 front= issues=1
+   [78] block_3bde6ab7/commons_78 commons area=3.3173 n=3 simple=true s0=0.000 s1=0.000 inside=3.3173 holes=0.0000 out=0.0000 front= issues=1
+   [79] block_3bde6ab7/commons_79 commons area=7.7714 n=5 simple=true s0=0.000 s1=0.000 inside=7.7714 holes=0.0000 out=0.0000 front= issues=1
+   [80] block_3bde6ab7/commons_80 commons area=5.9698 n=4 simple=true s0=0.000 s1=0.000 inside=5.9698 holes=0.0000 out=0.0000 front= issues=1
+   [81] block_3bde6ab7/commons_81 commons area=16.4674 n=4 simple=true s0=0.000 s1=0.000 inside=16.4674 holes=0.0000 out=0.0000 front= issues=1
+   [82] block_3bde6ab7/commons_82 commons area=19.0623 n=5 simple=true s0=0.000 s1=0.000 inside=19.0623 holes=0.0000 out=0.0000 front= issues=1
+   [83] block_3bde6ab7/commons_83 commons area=3.6994 n=3 simple=true s0=0.000 s1=0.000 inside=3.6994 holes=0.0000 out=0.0000 front= issues=1
+   [84] block_3bde6ab7/commons_84 commons area=14.4314 n=5 simple=true s0=0.000 s1=0.000 inside=14.4314 holes=0.0000 out=0.0000 front= issues=1
+   [85] block_3bde6ab7/commons_85 commons area=7.5229 n=4 simple=true s0=0.000 s1=0.000 inside=7.5229 holes=0.0000 out=0.0000 front= issues=1
+   [86] block_3bde6ab7/commons_86 commons area=0.6324 n=4 simple=true s0=0.000 s1=0.000 inside=0.6324 holes=0.0000 out=0.0000 front= issues=1
+   [87] block_3bde6ab7/commons_87 commons area=14.5597 n=3 simple=true s0=0.000 s1=0.000 inside=14.5597 holes=0.0000 out=0.0000 front= issues=1
+   [88] block_3bde6ab7/commons_88 commons area=21.8397 n=7 simple=true s0=0.000 s1=0.000 inside=21.8397 holes=0.0000 out=0.0000 front= issues=1
+   [89] block_3bde6ab7/commons_89 commons area=9.7022 n=4 simple=true s0=0.000 s1=0.000 inside=9.7022 holes=0.0000 out=0.0000 front= issues=1
+   [90] block_3bde6ab7/commons_90 commons area=6.4681 n=4 simple=true s0=0.000 s1=0.000 inside=6.4681 holes=0.0000 out=0.0000 front= issues=1
+   [91] block_3bde6ab7/commons_91 commons area=9.7023 n=5 simple=true s0=0.000 s1=0.000 inside=9.7023 holes=0.0000 out=0.0000 front= issues=1
+   [92] block_3bde6ab7/commons_92 commons area=6.4681 n=4 simple=true s0=0.000 s1=0.000 inside=6.4681 holes=0.0000 out=0.0000 front= issues=1
+   [93] block_3bde6ab7/commons_93 commons area=5.6392 n=4 simple=true s0=0.000 s1=0.000 inside=5.6392 holes=0.0000 out=0.0000 front= issues=1
+   [94] block_3bde6ab7/commons_94 commons area=9.9106 n=5 simple=true s0=0.000 s1=0.000 inside=9.9106 holes=0.0000 out=0.0000 front= issues=1
+   [95] block_3bde6ab7/commons_95 commons area=13.7318 n=7 simple=true s0=0.000 s1=0.000 inside=13.7318 holes=0.0000 out=0.0000 front= issues=1
+   [96] block_3bde6ab7/commons_96 commons area=7.9802 n=5 simple=true s0=0.000 s1=0.000 inside=7.9802 holes=0.0000 out=0.0000 front= issues=1
+   [97] block_3bde6ab7/commons_97 commons area=7.8066 n=5 simple=true s0=0.000 s1=0.000 inside=7.8066 holes=0.0000 out=0.0000 front= issues=1
+   [98] block_3bde6ab7/commons_98 commons area=8.3945 n=5 simple=true s0=0.000 s1=0.000 inside=8.3945 holes=0.0000 out=0.0000 front= issues=1
+   [99] block_3bde6ab7/commons_99 commons area=9.5964 n=5 simple=true s0=0.000 s1=0.000 inside=9.5964 holes=0.0000 out=0.0000 front= issues=1
+   [100] block_3bde6ab7/commons_100 commons area=6.0246 n=4 simple=true s0=0.000 s1=0.000 inside=6.0246 holes=0.0000 out=0.0000 front= issues=1
+   [101] block_3bde6ab7/commons_101 commons area=16.4779 n=6 simple=true s0=0.000 s1=0.000 inside=16.4779 holes=0.0000 out=0.0000 front= issues=1
+   [102] block_3bde6ab7/commons_102 commons area=2.4196 n=5 simple=true s0=0.000 s1=0.000 inside=2.4196 holes=0.0000 out=0.0000 front= issues=1
+   [103] block_3bde6ab7/commons_103 commons area=5.7552 n=4 simple=true s0=0.000 s1=0.000 inside=5.7552 holes=0.0000 out=0.0000 front= issues=1
+   [104] block_3bde6ab7/commons_104 commons area=3.7594 n=3 simple=true s0=0.000 s1=0.000 inside=3.7594 holes=0.0000 out=0.0000 front= issues=1
+   [105] block_3bde6ab7/commons_105 commons area=2.6751 n=5 simple=true s0=0.000 s1=0.000 inside=2.6751 holes=0.0000 out=0.0000 front= issues=1
+   [106] block_3bde6ab7/commons_106 commons area=7.3007 n=4 simple=true s0=0.000 s1=0.000 inside=7.3006 holes=0.0000 out=0.0000 front= issues=1
+   [107] block_3bde6ab7/commons_107 commons area=13.9091 n=5 simple=true s0=0.000 s1=0.000 inside=13.9091 holes=0.0000 out=0.0000 front= issues=1
+   [108] block_3bde6ab7/commons_108 commons area=7.3339 n=4 simple=true s0=0.000 s1=0.000 inside=7.3339 holes=0.0000 out=0.0000 front= issues=1
+   [109] block_3bde6ab7/commons_109 commons area=18.6976 n=5 simple=true s0=0.000 s1=0.000 inside=18.6976 holes=0.0000 out=0.0000 front= issues=1
+   [110] block_3bde6ab7/commons_110 commons area=16.1668 n=5 simple=true s0=0.000 s1=0.000 inside=16.1668 holes=0.0000 out=0.0000 front= issues=1
+   [111] block_3bde6ab7/commons_111 commons area=7.6383 n=3 simple=true s0=0.000 s1=0.000 inside=7.6383 holes=0.0000 out=0.0000 front= issues=1
+   [112] block_3bde6ab7/commons_112 commons area=15.2767 n=4 simple=true s0=0.000 s1=0.000 inside=15.2767 holes=0.0000 out=0.0000 front= issues=1
+   [113] block_3bde6ab7/commons_113 commons area=7.6383 n=3 simple=true s0=0.000 s1=0.000 inside=7.6383 holes=0.0000 out=0.0000 front= issues=1
+   [114] block_3bde6ab7/commons_114 commons area=15.6150 n=5 simple=true s0=0.000 s1=0.000 inside=15.6150 holes=0.0000 out=0.0000 front= issues=1
+   [115] block_3bde6ab7/commons_115 commons area=34.5689 n=5 simple=true s0=0.000 s1=0.000 inside=34.5689 holes=0.0000 out=0.0000 front= issues=1
+   [116] block_3bde6ab7/commons_116 commons area=16.8798 n=4 simple=true s0=0.000 s1=0.000 inside=16.8798 holes=0.0000 out=0.0000 front= issues=1
+   [117] block_3bde6ab7/commons_117 commons area=16.8798 n=4 simple=true s0=0.000 s1=0.000 inside=16.8798 holes=0.0000 out=0.0000 front= issues=1
+   [118] block_3bde6ab7/commons_118 commons area=2.6303 n=4 simple=true s0=0.000 s1=0.000 inside=2.6303 holes=0.0000 out=0.0000 front= issues=1
+   [119] block_3bde6ab7/commons_119 commons area=2.6303 n=4 simple=true s0=0.000 s1=0.000 inside=2.6303 holes=0.0000 out=0.0000 front= issues=1
+   [120] block_3bde6ab7/commons_120 commons area=2.6303 n=4 simple=true s0=0.000 s1=0.000 inside=2.6303 holes=0.0000 out=0.0000 front= issues=1
+   [121] block_3bde6ab7/commons_121 commons area=2.6303 n=4 simple=true s0=0.000 s1=0.000 inside=2.6303 holes=0.0000 out=0.0000 front= issues=1
+   [122] block_3bde6ab7/commons_122 commons area=3.9455 n=5 simple=true s0=0.000 s1=0.000 inside=3.9455 holes=0.0000 out=0.0000 front= issues=1
+   [123] block_3bde6ab7/commons_123 commons area=2.1920 n=5 simple=true s0=0.000 s1=0.000 inside=2.1920 holes=0.0000 out=0.0000 front= issues=1
+   [124] block_3bde6ab7/commons_124 commons area=0.2073 n=3 simple=true s0=0.000 s1=0.000 inside=0.2073 holes=0.0000 out=0.0000 front= issues=1
+   [125] block_3bde6ab7/commons_125 commons area=0.0409 n=3 simple=true s0=0.000 s1=0.000 inside=0.0409 holes=0.0000 out=0.0000 front= issues=1
+   [126] block_3bde6ab7/commons_126 commons area=0.0660 n=3 simple=true s0=0.000 s1=0.000 inside=0.0660 holes=0.0000 out=0.0000 front= issues=1
+   [127] block_3bde6ab7/commons_127 commons area=0.4384 n=3 simple=true s0=0.000 s1=0.000 inside=0.4384 holes=0.0000 out=0.0000 front= issues=1
+   typed_sum=1820.4351 buildable=1821.1553 diff=-0.7202 ratio=0.00040
+   UNTYPED 5.0441 uncovered n=7 simple=true bounds=[P: (-1.211586, 31.80269), S: (15.88792, 3.666504)]
+      samples=7 inside_items=7 by=[block_3bde6ab7/commons_38, block_3bde6ab7/commons_37]
+== case 31 grid alleys=true block block_3bde6ab7 err=0.00040 items=128 block_area=1821.155
+   block n=259 simple=false holes=0 remnant=false alley=false loop_len=-1.00 bounds=[P: (-40.46646, -33.14571), S: (82.01179, 74.56654)]
+   [0] block_3bde6ab7/lot_0 commons area=21.1301 n=9 simple=true s0=0.000 s1=14.111 inside=21.1301 holes=0.0000 out=0.0000 front= issues=0
+   [1] block_3bde6ab7/lot_1 commons area=102.2531 n=14 simple=true s0=14.111 s1=28.221 inside=102.2531 holes=0.0000 out=0.0000 front= issues=0
+   [2] block_3bde6ab7/lot_2 commons area=14.4707 n=5 simple=true s0=28.221 s1=42.332 inside=14.4707 holes=0.0000 out=0.0000 front= issues=0
+   [3] block_3bde6ab7/lot_3 commons area=33.2934 n=11 simple=true s0=42.332 s1=56.442 inside=33.2934 holes=0.0000 out=0.0000 front= issues=0
+   [4] block_3bde6ab7/lot_4 commons area=27.1873 n=7 simple=true s0=56.442 s1=70.553 inside=27.1873 holes=0.0000 out=0.0000 front= issues=0
+   [5] block_3bde6ab7/lot_5 lot area=9.2075 n=9 simple=true s0=70.553 s1=73.177 inside=9.2075 holes=0.0000 out=0.0000 front=g:link:0 issues=0
+   [6] block_3bde6ab7/lot_6 lot area=4.4648 n=4 simple=true s0=73.177 s1=78.456 inside=4.4648 holes=0.0000 out=0.0000 front=g:link:1 issues=0
+   [7] block_3bde6ab7/lot_7 lot area=28.9078 n=10 simple=true s0=78.456 s1=95.639 inside=28.9078 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
+   [8] block_3bde6ab7/lot_8 lot area=30.2000 n=5 simple=true s0=95.639 s1=102.664 inside=30.2000 holes=0.0000 out=0.0000 front=g:bulb:7 issues=0
+   [9] block_3bde6ab7/lot_9 lot area=26.4400 n=6 simple=true s0=102.664 s1=117.700 inside=26.4400 holes=0.0000 out=0.0000 front=g:bulb:6 issues=0
+   [10] block_3bde6ab7/lot_10 lot area=28.4693 n=16 simple=true s0=117.700 s1=130.590 inside=28.4693 holes=0.0000 out=0.0000 front=g:grid:c0:c0 issues=0
+   [11] block_3bde6ab7/lot_11 lot area=20.6231 n=3 simple=true s0=130.590 s1=143.479 inside=20.6231 holes=0.0000 out=0.0000 front=g:grid:c0:c0 issues=0
+   [12] block_3bde6ab7/lot_12 lot area=91.6444 n=13 simple=true s0=143.479 s1=173.879 inside=91.6444 holes=0.0000 out=0.0000 front=g:grid:c0:c0 issues=0
+   [13] block_3bde6ab7/lot_13 lot area=23.0585 n=7 simple=true s0=173.879 s1=186.302 inside=23.0585 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
+   [14] block_3bde6ab7/lot_14 lot area=34.4260 n=6 simple=true s0=186.302 s1=198.725 inside=34.4260 holes=0.0000 out=0.0000 front=g:grid:r0:r0 issues=0
+   [15] block_3bde6ab7/lot_15 lot area=48.9918 n=7 simple=true s0=198.725 s1=209.249 inside=48.9918 holes=0.0000 out=0.0000 front=g:bulb:3 issues=0
+   [16] block_3bde6ab7/lot_16 lot area=20.0533 n=10 simple=true s0=209.249 s1=217.153 inside=20.0533 holes=0.0000 out=0.0000 front=g:bulb:2:b issues=0
+   [17] block_3bde6ab7/lot_17 lot area=53.4237 n=10 simple=true s0=217.153 s1=228.577 inside=53.4237 holes=0.0000 out=0.0000 front=g:grid:c0:c0:b issues=0
+   [18] block_3bde6ab7/lot_18 lot area=12.3762 n=6 simple=true s0=228.577 s1=240.000 inside=12.3762 holes=0.0000 out=0.0000 front=g:grid:c0:c0:b issues=0
+   [19] block_3bde6ab7/lot_19 lot area=9.7678 n=4 simple=true s0=240.000 s1=255.879 inside=9.7678 holes=0.0000 out=0.0000 front=g:link:0 issues=0
+   [20] block_3bde6ab7/lot_20 lot area=2.1321 n=7 simple=true s0=255.879 s1=271.758 inside=2.1321 holes=0.0000 out=0.0000 front=g:link:0 issues=0
+   [21] block_3bde6ab7/lot_21 commons area=8.3925 n=5 simple=true s0=271.758 s1=286.267 inside=8.3925 holes=0.0000 out=0.0000 front= issues=0
+   [22] block_3bde6ab7/lot_22 commons area=9.5132 n=6 simple=true s0=286.267 s1=300.776 inside=9.5132 holes=0.0000 out=0.0000 front= issues=0
+   [23] block_3bde6ab7/lot_23 commons area=15.8132 n=7 simple=true s0=300.776 s1=315.285 inside=15.8132 holes=0.0000 out=0.0000 front= issues=0
+   [24] block_3bde6ab7/lot_24 commons area=15.3621 n=7 simple=true s0=315.285 s1=329.794 inside=15.3621 holes=0.0000 out=0.0000 front= issues=0
+   [25] block_3bde6ab7/lot_25 commons area=28.8685 n=7 simple=true s0=329.794 s1=344.303 inside=28.8685 holes=0.0000 out=0.0000 front= issues=0
+   [26] block_3bde6ab7/lot_26 commons area=31.5123 n=6 simple=true s0=344.303 s1=358.812 inside=31.5123 holes=0.0000 out=0.0000 front= issues=0
+   [27] block_3bde6ab7/lot_27 commons area=17.1842 n=6 simple=true s0=358.812 s1=373.320 inside=17.1842 holes=0.0000 out=0.0000 front= issues=0
+   [28] block_3bde6ab7/lot_28 commons area=18.6209 n=7 simple=true s0=373.320 s1=387.829 inside=18.6209 holes=0.0000 out=0.0000 front= issues=0
+   [29] block_3bde6ab7/lot_29 commons area=38.1157 n=7 simple=true s0=387.829 s1=402.338 inside=38.1157 holes=0.0000 out=0.0000 front= issues=0
+   [30] block_3bde6ab7/lot_30 commons area=12.5218 n=5 simple=true s0=402.338 s1=416.847 inside=12.5218 holes=0.0000 out=0.0000 front= issues=0
+   [31] block_3bde6ab7/commons_31 commons area=5.5441 n=4 simple=true s0=0.000 s1=0.000 inside=5.5441 holes=0.0000 out=0.0000 front= issues=1
+   [32] block_3bde6ab7/commons_32 commons area=9.6922 n=6 simple=true s0=0.000 s1=0.000 inside=9.6922 holes=0.0000 out=0.0000 front= issues=1
+   [33] block_3bde6ab7/commons_33 commons area=1.0925 n=4 simple=true s0=0.000 s1=0.000 inside=1.0925 holes=0.0000 out=0.0000 front= issues=1
+   [34] block_3bde6ab7/commons_34 commons area=9.6923 n=4 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [35] block_3bde6ab7/commons_35 commons area=9.6922 n=6 simple=true s0=0.000 s1=0.000 inside=9.6922 holes=0.0000 out=0.0000 front= issues=1
+   [36] block_3bde6ab7/commons_36 commons area=2.5163 n=5 simple=true s0=0.000 s1=0.000 inside=2.5163 holes=0.0000 out=0.0000 front= issues=1
+   [37] block_3bde6ab7/commons_37 commons area=2.9666 n=3 simple=true s0=0.000 s1=0.000 inside=2.9666 holes=0.0000 out=0.0000 front= issues=1
+   [38] block_3bde6ab7/commons_38 commons area=2.0325 n=3 simple=true s0=0.000 s1=0.000 inside=2.0325 holes=0.0000 out=0.0000 front= issues=1
+   [39] block_3bde6ab7/commons_39 commons area=9.6923 n=4 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [40] block_3bde6ab7/commons_40 commons area=9.6923 n=4 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [41] block_3bde6ab7/commons_41 commons area=9.6922 n=4 simple=true s0=0.000 s1=0.000 inside=9.6922 holes=0.0000 out=0.0000 front= issues=1
+   [42] block_3bde6ab7/commons_42 commons area=9.6923 n=4 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [43] block_3bde6ab7/commons_43 commons area=9.6923 n=5 simple=true s0=0.000 s1=0.000 inside=9.6923 holes=0.0000 out=0.0000 front= issues=1
+   [44] block_3bde6ab7/commons_44 commons area=2.3661 n=7 simple=true s0=0.000 s1=0.000 inside=2.3661 holes=0.0000 out=0.0000 front= issues=1
+   [45] block_3bde6ab7/commons_45 commons area=4.8831 n=5 simple=true s0=0.000 s1=0.000 inside=4.8831 holes=0.0000 out=0.0000 front= issues=1
+   [46] block_3bde6ab7/commons_46 commons area=7.3247 n=5 simple=true s0=0.000 s1=0.000 inside=7.3247 holes=0.0000 out=0.0000 front= issues=1
+   [47] block_3bde6ab7/commons_47 commons area=2.4416 n=3 simple=true s0=0.000 s1=0.000 inside=2.4416 holes=0.0000 out=0.0000 front= issues=1
+   [48] block_3bde6ab7/commons_48 commons area=8.6953 n=6 simple=true s0=0.000 s1=0.000 inside=8.6953 holes=0.0000 out=0.0000 front= issues=1
+   [49] block_3bde6ab7/commons_49 commons area=1.9952 n=3 simple=true s0=0.000 s1=0.000 inside=1.9952 holes=0.0000 out=0.0000 front= issues=1
+   [50] block_3bde6ab7/commons_50 commons area=9.0796 n=6 simple=true s0=0.000 s1=0.000 inside=9.0796 holes=0.0000 out=0.0000 front= issues=1
+   [51] block_3bde6ab7/commons_51 commons area=6.6869 n=7 simple=true s0=0.000 s1=0.000 inside=6.6869 holes=0.0000 out=0.0000 front= issues=1
+   [52] block_3bde6ab7/commons_52 commons area=5.9809 n=4 simple=true s0=0.000 s1=0.000 inside=5.9809 holes=0.0000 out=0.0000 front= issues=1
+   [53] block_3bde6ab7/commons_53 commons area=7.8738 n=5 simple=true s0=0.000 s1=0.000 inside=7.8738 holes=0.0000 out=0.0000 front= issues=1
+   [54] block_3bde6ab7/commons_54 commons area=8.3076 n=4 simple=true s0=0.000 s1=0.000 inside=8.3076 holes=0.0000 out=0.0000 front= issues=1
+   [55] block_3bde6ab7/commons_55 commons area=3.1002 n=3 simple=true s0=0.000 s1=0.000 inside=3.1002 holes=0.0000 out=0.0000 front= issues=1
+   [56] block_3bde6ab7/commons_56 commons area=17.7970 n=7 simple=true s0=0.000 s1=0.000 inside=17.7970 holes=0.0000 out=0.0000 front= issues=1
+   [57] block_3bde6ab7/commons_57 commons area=20.2444 n=6 simple=true s0=0.000 s1=0.000 inside=20.2444 holes=0.0000 out=0.0000 front= issues=1
+   [58] block_3bde6ab7/commons_58 commons area=6.4892 n=3 simple=true s0=0.000 s1=0.000 inside=6.4892 holes=0.0000 out=0.0000 front= issues=1
+   [59] block_3bde6ab7/commons_59 commons area=26.0751 n=5 simple=true s0=0.000 s1=0.000 inside=26.0751 holes=0.0000 out=0.0000 front= issues=1
+   [60] block_3bde6ab7/commons_60 commons area=31.6321 n=6 simple=true s0=0.000 s1=0.000 inside=31.6321 holes=0.0000 out=0.0000 front= issues=1
+   [61] block_3bde6ab7/commons_61 commons area=29.1527 n=7 simple=true s0=0.000 s1=0.000 inside=29.1527 holes=0.0000 out=0.0000 front= issues=1
+   [62] block_3bde6ab7/commons_62 commons area=22.5094 n=6 simple=true s0=0.000 s1=0.000 inside=22.5094 holes=0.0000 out=0.0000 front= issues=1
+   [63] block_3bde6ab7/commons_63 commons area=5.6963 n=4 simple=true s0=0.000 s1=0.000 inside=5.6963 holes=0.0000 out=0.0000 front= issues=1
+   [64] block_3bde6ab7/commons_64 commons area=61.5285 n=12 simple=true s0=0.000 s1=0.000 inside=61.5285 holes=0.0000 out=0.0000 front= issues=1
+   [65] block_3bde6ab7/commons_65 commons area=6.6446 n=6 simple=true s0=0.000 s1=0.000 inside=6.6446 holes=0.0000 out=0.0000 front= issues=1
+   [66] block_3bde6ab7/commons_66 commons area=5.0151 n=3 simple=true s0=0.000 s1=0.000 inside=5.0151 holes=0.0000 out=0.0000 front= issues=1
+   [67] block_3bde6ab7/commons_67 commons area=2.9343 n=3 simple=true s0=0.000 s1=0.000 inside=2.9343 holes=0.0000 out=0.0000 front= issues=1
+   [68] block_3bde6ab7/commons_68 commons area=12.5375 n=5 simple=true s0=0.000 s1=0.000 inside=12.5375 holes=0.0000 out=0.0000 front= issues=1
+   [69] block_3bde6ab7/commons_69 commons area=13.1030 n=5 simple=true s0=0.000 s1=0.000 inside=13.1030 holes=0.0000 out=0.0000 front= issues=1
+   [70] block_3bde6ab7/commons_70 commons area=11.4475 n=4 simple=true s0=0.000 s1=0.000 inside=11.4475 holes=0.0000 out=0.0000 front= issues=1
+   [71] block_3bde6ab7/commons_71 commons area=2.8367 n=4 simple=true s0=0.000 s1=0.000 inside=2.8367 holes=0.0000 out=0.0000 front= issues=1
+   [72] block_3bde6ab7/commons_72 commons area=17.2650 n=10 simple=true s0=0.000 s1=0.000 inside=17.2650 holes=0.0000 out=0.0000 front= issues=1
+   [73] block_3bde6ab7/commons_73 commons area=17.7400 n=4 simple=true s0=0.000 s1=0.000 inside=17.7400 holes=0.0000 out=0.0000 front= issues=1
+   [74] block_3bde6ab7/commons_74 commons area=23.7122 n=5 simple=true s0=0.000 s1=0.000 inside=23.7122 holes=0.0000 out=0.0000 front= issues=1
+   [75] block_3bde6ab7/commons_75 commons area=17.2438 n=7 simple=true s0=0.000 s1=0.000 inside=17.2438 holes=0.0000 out=0.0000 front= issues=1
+   [76] block_3bde6ab7/commons_76 commons area=6.5421 n=6 simple=true s0=0.000 s1=0.000 inside=6.5421 holes=0.0000 out=0.0000 front= issues=1
+   [77] block_3bde6ab7/commons_77 commons area=20.3368 n=4 simple=true s0=0.000 s1=0.000 inside=20.3368 holes=0.0000 out=0.0000 front= issues=1
+   [78] block_3bde6ab7/commons_78 commons area=3.3173 n=3 simple=true s0=0.000 s1=0.000 inside=3.3173 holes=0.0000 out=0.0000 front= issues=1
+   [79] block_3bde6ab7/commons_79 commons area=7.7714 n=5 simple=true s0=0.000 s1=0.000 inside=7.7714 holes=0.0000 out=0.0000 front= issues=1
+   [80] block_3bde6ab7/commons_80 commons area=5.9698 n=4 simple=true s0=0.000 s1=0.000 inside=5.9698 holes=0.0000 out=0.0000 front= issues=1
+   [81] block_3bde6ab7/commons_81 commons area=16.4674 n=4 simple=true s0=0.000 s1=0.000 inside=16.4674 holes=0.0000 out=0.0000 front= issues=1
+   [82] block_3bde6ab7/commons_82 commons area=19.0623 n=5 simple=true s0=0.000 s1=0.000 inside=19.0623 holes=0.0000 out=0.0000 front= issues=1
+   [83] block_3bde6ab7/commons_83 commons area=3.6994 n=3 simple=true s0=0.000 s1=0.000 inside=3.6994 holes=0.0000 out=0.0000 front= issues=1
+   [84] block_3bde6ab7/commons_84 commons area=14.4314 n=5 simple=true s0=0.000 s1=0.000 inside=14.4314 holes=0.0000 out=0.0000 front= issues=1
+   [85] block_3bde6ab7/commons_85 commons area=7.5229 n=4 simple=true s0=0.000 s1=0.000 inside=7.5229 holes=0.0000 out=0.0000 front= issues=1
+   [86] block_3bde6ab7/commons_86 commons area=0.6324 n=4 simple=true s0=0.000 s1=0.000 inside=0.6324 holes=0.0000 out=0.0000 front= issues=1
+   [87] block_3bde6ab7/commons_87 commons area=14.5597 n=3 simple=true s0=0.000 s1=0.000 inside=14.5597 holes=0.0000 out=0.0000 front= issues=1
+   [88] block_3bde6ab7/commons_88 commons area=21.8397 n=7 simple=true s0=0.000 s1=0.000 inside=21.8397 holes=0.0000 out=0.0000 front= issues=1
+   [89] block_3bde6ab7/commons_89 commons area=9.7022 n=4 simple=true s0=0.000 s1=0.000 inside=9.7022 holes=0.0000 out=0.0000 front= issues=1
+   [90] block_3bde6ab7/commons_90 commons area=6.4681 n=4 simple=true s0=0.000 s1=0.000 inside=6.4681 holes=0.0000 out=0.0000 front= issues=1
+   [91] block_3bde6ab7/commons_91 commons area=9.7023 n=5 simple=true s0=0.000 s1=0.000 inside=9.7023 holes=0.0000 out=0.0000 front= issues=1
+   [92] block_3bde6ab7/commons_92 commons area=6.4681 n=4 simple=true s0=0.000 s1=0.000 inside=6.4681 holes=0.0000 out=0.0000 front= issues=1
+   [93] block_3bde6ab7/commons_93 commons area=5.6392 n=4 simple=true s0=0.000 s1=0.000 inside=5.6392 holes=0.0000 out=0.0000 front= issues=1
+   [94] block_3bde6ab7/commons_94 commons area=9.9106 n=5 simple=true s0=0.000 s1=0.000 inside=9.9106 holes=0.0000 out=0.0000 front= issues=1
+   [95] block_3bde6ab7/commons_95 commons area=13.7318 n=7 simple=true s0=0.000 s1=0.000 inside=13.7318 holes=0.0000 out=0.0000 front= issues=1
+   [96] block_3bde6ab7/commons_96 commons area=7.9802 n=5 simple=true s0=0.000 s1=0.000 inside=7.9802 holes=0.0000 out=0.0000 front= issues=1
+   [97] block_3bde6ab7/commons_97 commons area=7.8066 n=5 simple=true s0=0.000 s1=0.000 inside=7.8066 holes=0.0000 out=0.0000 front= issues=1
+   [98] block_3bde6ab7/commons_98 commons area=8.3945 n=5 simple=true s0=0.000 s1=0.000 inside=8.3945 holes=0.0000 out=0.0000 front= issues=1
+   [99] block_3bde6ab7/commons_99 commons area=9.5964 n=5 simple=true s0=0.000 s1=0.000 inside=9.5964 holes=0.0000 out=0.0000 front= issues=1
+   [100] block_3bde6ab7/commons_100 commons area=6.0246 n=4 simple=true s0=0.000 s1=0.000 inside=6.0246 holes=0.0000 out=0.0000 front= issues=1
+   [101] block_3bde6ab7/commons_101 commons area=16.4779 n=6 simple=true s0=0.000 s1=0.000 inside=16.4779 holes=0.0000 out=0.0000 front= issues=1
+   [102] block_3bde6ab7/commons_102 commons area=2.4196 n=5 simple=true s0=0.000 s1=0.000 inside=2.4196 holes=0.0000 out=0.0000 front= issues=1
+   [103] block_3bde6ab7/commons_103 commons area=5.7552 n=4 simple=true s0=0.000 s1=0.000 inside=5.7552 holes=0.0000 out=0.0000 front= issues=1
+   [104] block_3bde6ab7/commons_104 commons area=3.7594 n=3 simple=true s0=0.000 s1=0.000 inside=3.7594 holes=0.0000 out=0.0000 front= issues=1
+   [105] block_3bde6ab7/commons_105 commons area=2.6751 n=5 simple=true s0=0.000 s1=0.000 inside=2.6751 holes=0.0000 out=0.0000 front= issues=1
+   [106] block_3bde6ab7/commons_106 commons area=7.3007 n=4 simple=true s0=0.000 s1=0.000 inside=7.3006 holes=0.0000 out=0.0000 front= issues=1
+   [107] block_3bde6ab7/commons_107 commons area=13.9091 n=5 simple=true s0=0.000 s1=0.000 inside=13.9091 holes=0.0000 out=0.0000 front= issues=1
+   [108] block_3bde6ab7/commons_108 commons area=7.3339 n=4 simple=true s0=0.000 s1=0.000 inside=7.3339 holes=0.0000 out=0.0000 front= issues=1
+   [109] block_3bde6ab7/commons_109 commons area=18.6976 n=5 simple=true s0=0.000 s1=0.000 inside=18.6976 holes=0.0000 out=0.0000 front= issues=1
+   [110] block_3bde6ab7/commons_110 commons area=16.1668 n=5 simple=true s0=0.000 s1=0.000 inside=16.1668 holes=0.0000 out=0.0000 front= issues=1
+   [111] block_3bde6ab7/commons_111 commons area=7.6383 n=3 simple=true s0=0.000 s1=0.000 inside=7.6383 holes=0.0000 out=0.0000 front= issues=1
+   [112] block_3bde6ab7/commons_112 commons area=15.2767 n=4 simple=true s0=0.000 s1=0.000 inside=15.2767 holes=0.0000 out=0.0000 front= issues=1
+   [113] block_3bde6ab7/commons_113 commons area=7.6383 n=3 simple=true s0=0.000 s1=0.000 inside=7.6383 holes=0.0000 out=0.0000 front= issues=1
+   [114] block_3bde6ab7/commons_114 commons area=15.6150 n=5 simple=true s0=0.000 s1=0.000 inside=15.6150 holes=0.0000 out=0.0000 front= issues=1
+   [115] block_3bde6ab7/commons_115 commons area=34.5689 n=5 simple=true s0=0.000 s1=0.000 inside=34.5689 holes=0.0000 out=0.0000 front= issues=1
+   [116] block_3bde6ab7/commons_116 commons area=16.8798 n=4 simple=true s0=0.000 s1=0.000 inside=16.8798 holes=0.0000 out=0.0000 front= issues=1
+   [117] block_3bde6ab7/commons_117 commons area=16.8798 n=4 simple=true s0=0.000 s1=0.000 inside=16.8798 holes=0.0000 out=0.0000 front= issues=1
+   [118] block_3bde6ab7/commons_118 commons area=2.6303 n=4 simple=true s0=0.000 s1=0.000 inside=2.6303 holes=0.0000 out=0.0000 front= issues=1
+   [119] block_3bde6ab7/commons_119 commons area=2.6303 n=4 simple=true s0=0.000 s1=0.000 inside=2.6303 holes=0.0000 out=0.0000 front= issues=1
+   [120] block_3bde6ab7/commons_120 commons area=2.6303 n=4 simple=true s0=0.000 s1=0.000 inside=2.6303 holes=0.0000 out=0.0000 front= issues=1
+   [121] block_3bde6ab7/commons_121 commons area=2.6303 n=4 simple=true s0=0.000 s1=0.000 inside=2.6303 holes=0.0000 out=0.0000 front= issues=1
+   [122] block_3bde6ab7/commons_122 commons area=3.9455 n=5 simple=true s0=0.000 s1=0.000 inside=3.9455 holes=0.0000 out=0.0000 front= issues=1
+   [123] block_3bde6ab7/commons_123 commons area=2.1920 n=5 simple=true s0=0.000 s1=0.000 inside=2.1920 holes=0.0000 out=0.0000 front= issues=1
+   [124] block_3bde6ab7/commons_124 commons area=0.2073 n=3 simple=true s0=0.000 s1=0.000 inside=0.2073 holes=0.0000 out=0.0000 front= issues=1
+   [125] block_3bde6ab7/commons_125 commons area=0.0409 n=3 simple=true s0=0.000 s1=0.000 inside=0.0409 holes=0.0000 out=0.0000 front= issues=1
+   [126] block_3bde6ab7/commons_126 commons area=0.0660 n=3 simple=true s0=0.000 s1=0.000 inside=0.0660 holes=0.0000 out=0.0000 front= issues=1
+   [127] block_3bde6ab7/commons_127 commons area=0.4384 n=3 simple=true s0=0.000 s1=0.000 inside=0.4384 holes=0.0000 out=0.0000 front= issues=1
+   typed_sum=1820.4351 buildable=1821.1553 diff=-0.7202 ratio=0.00040
+   UNTYPED 5.0441 uncovered n=7 simple=true bounds=[P: (-1.211586, 31.80269), S: (15.88792, 3.666504)]
+      samples=7 inside_items=7 by=[block_3bde6ab7/commons_38, block_3bde6ab7/commons_37]
+REMNANT case 31 curving alleys=false block remnant_cd1b075d rows=1 kinds={ &"commons": 1 }
+REMNANT case 31 curving alleys=true block remnant_cd1b075d rows=1 kinds={ &"commons": 1 }
+REMNANT case 31 mixed alleys=false block remnant_d246fc7a rows=1 kinds={ &"commons": 1 }
+REMNANT case 31 mixed alleys=true block remnant_d246fc7a rows=1 kinds={ &"commons": 1 }
+REMNANT case 68 curving alleys=false block remnant_b902b5ec rows=1 kinds={ &"commons": 1 }
+REMNANT case 68 curving alleys=true block remnant_b902b5ec rows=1 kinds={ &"commons": 1 }
+REMNANT case 68 courts alleys=false block remnant_b6f55cdd rows=1 kinds={ &"commons": 1 }
+REMNANT case 68 courts alleys=true block remnant_b6f55cdd rows=1 kinds={ &"commons": 1 }
+REMNANT case 76 courts alleys=false block remnant_543ee7ab rows=1 kinds={ &"commons": 1 }
+REMNANT case 76 courts alleys=true block remnant_543ee7ab rows=1 kinds={ &"commons": 1 }
+REMNANT case 76 mixed alleys=false block remnant_06dbba58 rows=1 kinds={ &"commons": 1 }
+REMNANT case 76 mixed alleys=true block remnant_06dbba58 rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 grid alleys=false block remnant_57a00a9c rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 grid alleys=false block remnant_ac82ab99 rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 grid alleys=false block remnant_da1e4f05 rows=24 kinds={ &"commons": 24 }
+REMNANT case 112 grid alleys=true block remnant_57a00a9c rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 grid alleys=true block remnant_ac82ab99 rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 grid alleys=true block remnant_da1e4f05 rows=24 kinds={ &"commons": 24 }
+REMNANT case 112 curving alleys=false block remnant_57a00a9c rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 curving alleys=false block remnant_ac82ab99 rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 curving alleys=false block remnant_da1e4f05 rows=24 kinds={ &"commons": 24 }
+REMNANT case 112 curving alleys=true block remnant_57a00a9c rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 curving alleys=true block remnant_ac82ab99 rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 curving alleys=true block remnant_da1e4f05 rows=24 kinds={ &"commons": 24 }
+REMNANT case 112 courts alleys=false block remnant_57a00a9c rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 courts alleys=false block remnant_ac82ab99 rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 courts alleys=false block remnant_da1e4f05 rows=24 kinds={ &"commons": 24 }
+REMNANT case 112 courts alleys=true block remnant_57a00a9c rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 courts alleys=true block remnant_ac82ab99 rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 courts alleys=true block remnant_da1e4f05 rows=24 kinds={ &"commons": 24 }
+REMNANT case 112 mixed alleys=false block remnant_57a00a9c rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 mixed alleys=false block remnant_ac82ab99 rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 mixed alleys=false block remnant_da1e4f05 rows=24 kinds={ &"commons": 24 }
+REMNANT case 112 mixed alleys=true block remnant_57a00a9c rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 mixed alleys=true block remnant_ac82ab99 rows=1 kinds={ &"commons": 1 }
+REMNANT case 112 mixed alleys=true block remnant_da1e4f05 rows=24 kinds={ &"commons": 24 }
+REMNANT case 129 curving alleys=false block remnant_0c38fd42 rows=1 kinds={ &"commons": 1 }
+REMNANT case 129 curving alleys=true block remnant_0c38fd42 rows=1 kinds={ &"commons": 1 }
+REMNANT case 129 courts alleys=false block remnant_ef9af5ac rows=1 kinds={ &"commons": 1 }
+REMNANT case 129 courts alleys=true block remnant_ef9af5ac rows=1 kinds={ &"commons": 1 }
 done

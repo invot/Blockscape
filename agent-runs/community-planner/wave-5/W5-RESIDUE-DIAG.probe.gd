@@ -57,13 +57,39 @@ func _initialize() -> void:
 			remaining.size(), ", ".join(PackedStringArray(remaining_text))])
 		var covered: Array[PackedVector2Array] = LotTiler._cover_parts(remaining, holes)
 		print("cover_parts=%d" % covered.size())
-		for piece in covered:
-			var isolated: Array[PackedVector2Array] = LotTiler._isolate(piece, items, 3)
-			var isolate_text: Array[String] = []
-			for part in isolated:
-				isolate_text.append("%.4f" % Geom2D.signed_area(part))
-			print("  piece %.4f -> isolate [%s]" % [
-				Geom2D.signed_area(piece), ", ".join(PackedStringArray(isolate_text))])
+		var gap := PackedVector2Array()
+		for raw_lot in lots:
+			var lot: Dictionary = raw_lot
+			if String(str(lot.get("key", &""))) == "block_2ac50503/commons_28":
+				gap = FrontageLoop.polygon_of(lot.get("polygon", PackedVector2Array()))
+		for raw_lot in lots:
+			var lot: Dictionary = raw_lot
+			if String(str(lot.get("block_key", &""))) != "block_2ac50503":
+				continue
+			if String(str(lot.get("key", &""))) != "block_2ac50503/lot_15":
+				continue
+			var other := FrontageLoop.polygon_of(lot.get("polygon", PackedVector2Array()))
+			var hit := 0.0
+			for part in Geometry2D.intersect_polygons(gap, other):
+				hit += absf(Geom2D.signed_area(part))
+			var subtracted: Array[PackedVector2Array] = LotTiler._subtract_pieces([gap], [other], false)
+			var left := 0.0
+			for part in subtracted:
+				left += absf(Geom2D.signed_area(part))
+			print("gap=%.4f lot15: intersect=%.4f subtract_left=%.4f parts=%d" % [
+				absf(Geom2D.signed_area(gap)), hit, left, subtracted.size()])
+			var trimmed: Array[PackedVector2Array] = [gap]
+			for sliver in Geometry2D.intersect_polygons(gap, other):
+				if absf(Geom2D.signed_area(sliver)) > 0.000001:
+					trimmed = LotTiler._subtract_pieces(trimmed, [sliver], false)
+			var area_left := 0.0
+			var after := 0.0
+			for part in trimmed:
+				area_left += absf(Geom2D.signed_area(part))
+				for piece2 in Geometry2D.intersect_polygons(part, other):
+					after += absf(Geom2D.signed_area(piece2))
+			print("sliver trim: parts=%d area=%.4f reintersect=%.4f" % [
+				trimmed.size(), area_left, after])
 		quit()
 		return
 	print("block not found")
