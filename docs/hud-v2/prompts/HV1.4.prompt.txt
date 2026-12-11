@@ -1,0 +1,64 @@
+Blockscape · HUD v2 Wave 1 · HV1.4
+Lane: I
+Task: Tool strip support, retire the floating cursor toolbar, dock the tool options bar
+Working directory: D:\projects\Blockscape
+Requires: HV0.1
+Other tasks in this wave: HV1.1 HUD regions; HV1.2 outline tools; HV1.3 sliver lots and grouped advisories; HV1.5 planner labels and lot preview
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/hud-v2/PROPOSAL.md before editing. PROPOSAL.md §8 is the contract for this pack: names,
+signatures and keys there are frozen. 
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label (PROPOSAL.md §1).
+
+Write grant: systems/interaction/** (not InteractionController.gd's mode-shortcut block), ui/ToolOptionsBar.tscn, ui/CursorToolbar.tscn; tests/test_hv14_tools.gd; tests/test_interaction.gd where it asserts the cursor toolbar or the bar's old position
+Report paths: agent-runs/hud-v2/wave-1/HV1.4.report.md and agent-runs/hud-v2/wave-1/HV1.4.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PROPOSAL.md §8 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+The top tool strip (HV1.1) replaces the floating cursor toolbar. Make the tools behind it work
+everywhere they should, and dock the tool options bar to the new layout.
+
+- Stop mounting CursorToolbar. Keep the class if anything still references it, and say so in the
+  report.
+- tool:select, tool:eyedropper and tool:demolish activate in every authoring mode (Build, Community,
+  Terrain/landscape). Demolish keeps its own confirm rules. Esc still cancels the stroke, then puts the
+  tool away.
+- ToolOptionsBar docks above HUDRoot.get_tool_bar_anchor() when the HUD has that method (HV1.1 adds
+  it this wave), spanning the anchor's width, and falls back to today's placement when it does not.
+  Re-dock on viewport resize and on drawer open/close (poll the anchor cheaply or listen for the HUD's
+  resize; do not import ui/).
+- Nothing in this task changes key bindings.
+
+Tests in tests/test_hv14_tools.gd: the cursor toolbar is not mounted; each of the three tools
+activates in each of the three authoring modes through EventBus.action_requested; with a fake HUD that
+exposes get_tool_bar_anchor the bar docks above it, and without one it uses the old placement.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh hv14_tools
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: no floating toolbar follows the pointer; Select, Sample and Bulldoze from the top strip work in Build, Community and Terrain; the tool options bar sits above the open drawer and above the bottom panel when the drawer is closed.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/hud-v2/wave-1/ as HV1.4.<what>.png.
+
+Write the report to agent-runs/hud-v2/wave-1/HV1.4.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/hud-v2/wave-1/HV1.4.done.
+Use PASS only for a completed implementation with passing headless gates.

@@ -1,0 +1,71 @@
+Blockscape · HUD v2 Wave 1 · HV1.3
+Lane: P · lots and commit
+Task: Merge sliver lots, group advisories, and drop internal ids from issue text
+Working directory: D:\projects\Blockscape
+Requires: HV0.1
+Other tasks in this wave: HV1.1 HUD regions; HV1.2 outline tools; HV1.4 tool strip support; HV1.5 planner labels and lot preview
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/hud-v2/PROPOSAL.md before editing. PROPOSAL.md §8 is the contract for this pack: names,
+signatures and keys there are frozen. Also read skills/12-community-planner.md, docs/community-planner/DESIGN.md §6.4-§6.6, §9 and §11, and look at agent-runs/community-planner/wave-4/CP4.1.commit-confirm.png.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label (PROPOSAL.md §1).
+
+Write grant: systems/community/generation/LotTiler.gd, systems/community/generation/LotReflow.gd, systems/community/generation/StreetGraph.gd (issue text only), systems/community/pipeline/PlanEvaluator.gd, systems/community/pipeline/PlanGolden.gd and its golden data, systems/community/pipeline/StreetOverrides.gd (issue text only), systems/community/commit/ValidationGates.gd, systems/community/CommunityPlannerSession.gd (commit_confirm only); tests/test_hv13_commit_quality.gd; tests/test_cp14_lot_tiling.gd, tests/test_cp41_commit.gd, tests/test_cp53_perf.gd, tests/test_cp55_invariants.gd, tests/test_cp55_repro.gd where they assert lot counts, goldens or issue text this task changes
+Report paths: agent-runs/hud-v2/wave-1/HV1.3.report.md and agent-runs/hud-v2/wave-1/HV1.3.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PROPOSAL.md §8 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Make the commit review readable, per PROPOSAL.md §4 items 1-3 and §8.5.
+
+- Sliver lots: after tiling and after every re-flow, a lot that is not manual and not pinned and is
+  under its zone's minimum area or minimum width merges into its neighbour on the same frontage
+  (prefer the smaller neighbour; never across a gap, alley or street). Repeat until stable. Lots stay
+  gap-free and edge to edge (the CP1.4 invariants), and the result stays deterministic. Manual and
+  pinned lots are never merged; they still raise advisories.
+- Issues gain group (StringName), group_label (a player sentence such as "Lots below the minimum
+  size") and focus (Vector2, plan space). Keep code, severity, reason and target_key.
+- No reason text contains an internal id (block_…, lot_…, or any key built by core/ids.gd). Say "A
+  lot", "This street" or similar.
+- Housekeeping notes (for example "Pruned a branch under 45°") are emitted once per evaluation with a
+  count, severity info, not advisory. ValidationGates never treats info as blocking or advisory.
+- commit_confirm gains advisory_groups: [{group, label, count, focus: Array[Vector2]}], sorted by count
+  descending. Keep the flat advisories key for compatibility.
+- Goldens: rebaseline PlanGolden only for lot-count changes caused by the merge. In the report, list
+  each golden that changed with old and new lot counts, and confirm no golden changed for any other
+  reason.
+
+Tests in tests/test_hv13_commit_quality.gd: a fixture that used to make 1 m², 5 m² and 34 m² lots now
+makes none, stays gap-free and keeps the same total frontage; a pinned sliver is kept and raises one
+advisory; no issue reason in the CP55 fixture matrix matches the regex (block|lot)_[0-9a-f]; the
+pruned-branch note appears once with a count and as info; advisory_groups groups and counts
+correctly; determinism (same seed, same lots) still holds.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh hv13_commit_quality
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: generate the CP41 probe plan and open Review: the confirm lists grouped advisories with counts and no internal ids.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/hud-v2/wave-1/ as HV1.3.<what>.png.
+
+Write the report to agent-runs/hud-v2/wave-1/HV1.3.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/hud-v2/wave-1/HV1.3.done.
+Use PASS only for a completed implementation with passing headless gates.

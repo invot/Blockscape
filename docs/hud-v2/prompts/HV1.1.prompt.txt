@@ -1,0 +1,100 @@
+Blockscape · HUD v2 Wave 1 · HV1.1
+Lane: H
+Task: HUD regions: view panel, tool strip, money and time, bottom panel, status and notifications
+Working directory: D:\projects\Blockscape
+Requires: HV0.1
+Other tasks in this wave: HV1.2 outline tools; HV1.3 sliver lots and grouped advisories; HV1.4 tool strip support and cursor toolbar retirement; HV1.5 planner labels and lot preview
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/hud-v2/PROPOSAL.md before editing. PROPOSAL.md §8 is the contract for this pack: names,
+signatures and keys there are frozen. Look at the screenshots in agent-runs/community-planner/wave-4/ and wave-5/ to see today's HUD.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label (PROPOSAL.md §1).
+
+Write grant: ui/HUDRoot.gd, ui/HUDRoot.tscn; ui/chrome/** except ui/chrome/flyout_drawer.gd; new files ui/chrome/view_panel.gd, ui/chrome/money_panel.gd, ui/chrome/tool_strip.gd; ui/minimap/**; ui/vitals/**; ui/overlays/**; ui/theme/tokens.gd, ui/theme/theme_builder.gd; ui/format.gd; ui/scenario/ScenarioHud.gd (its visibility only); tests/test_hv11_regions.gd; and these legacy tests: tests/test_hud.gd, tests/test_hud_chrome.gd, tests/test_hud_binding.gd, tests/test_inspector.gd, tests/test_music.gd, tests/test_perf.gd, tests/test_bc13_camera.gd, tests/test_review_fixes.gd, tests/test_save.gd, tests/test_cp15_hud.gd, tests/test_cp35_hud_panels.gd, tests/test_cp44_hud_review.gd, tests/test_cp54_hud_polish.gd, tests/test_bc63_hud_workflows.gd, tests/test_bc14_hud.gd, tests/test_cp61_release.gd (update a legacy test only where it asserts the layout or behaviour this task deliberately changes; say which assertion changed and why in the report)
+Report paths: agent-runs/hud-v2/wave-1/HV1.1.report.md and agent-runs/hud-v2/wave-1/HV1.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PROPOSAL.md §8 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Build the screen regions of PROPOSAL.md §1 and §8.2. Wave 2 rewrites the drawer's contents; this
+task only moves and reshapes the chrome around it.
+
+Layout (all sizes at 100 % UI scale; put the numbers in ui/theme/tokens.gd):
+- Bottom panel, docked to the bottom edge, height 156. Left block, docked bottom-left: MiniMapModule
+  (map only, 140 x 140, radius 14) and right of it ModeSwitcherModule as a vertical column of four
+  buttons (icon + label, about 120 wide, 34 tall, gap 4): Build, Community, Terrain, Settings, built
+  from GameState.MODE_ORDER. The label for &"landscape" is "Terrain" everywhere in ui/. Right block,
+  docked bottom-right: VitalsModule as meters only (the five vertical pip columns with icons beneath,
+  as today; values stay in tooltips; whole map; no trends; no treasury, delta or date any more).
+- Catalog area: the rect between the left and right blocks, same height. Expose get_catalog_rect().
+  The existing FlyoutDrawer is placed in it with its existing size/position API (do not edit
+  flyout_drawer.gd). When the drawer is closed, the catalog area is empty world: the left and right
+  blocks are two separate docked panels.
+- ViewPanel (new), docked top-left: breadcrumb (district name, and "› <community name>" when the HUD
+  selection is a community); the district name opens the existing overview modal (the old chip's
+  overview_requested path); an overlay dropdown button showing the active overlay's label or "No
+  overlay" that opens the existing OverlayPicker docked under the panel; the legend chip; and the
+  camera/view buttons that used to sit on the minimap. DistrictStatusChip is retired (keep the file if
+  tests or other lanes still reference the class; stop mounting it).
+- ToolStrip (new), docked top-centre: Select, Sample, Bulldoze (send tool:select, tool:eyedropper,
+  tool:demolish on EventBus.action_requested, the same channel the cursor toolbar used; highlight the
+  active one from EventBus.tool_activated/tool_deactivated), a divider, Undo, Redo, the grid toggle and
+  the grid-increment button with its popover. It replaces UtilityBar (retire it the same way). The
+  strip hides while the community planner is bound (the planner has its own history buttons until
+  Wave 3).
+- MoneyPanel (new), docked top-right: treasury in whole § (add a whole-units formatter to
+  ui/format.gd; the bar must never show cents), monthly net with sign and colour, a pending line
+  (set_pending(cents, label) / clear_pending() / get_pending_text(), hidden when clear), then date,
+  time, play/pause and speed (moved from the minimap). Clicking the treasury sends the same
+  launch:economy_report action the Data > Budget tile sends today. A small "Budget" button opens the
+  existing finances config sheet (ConfigSchemas.finances()) through the HUD's one config path.
+- ToastStack: right edge, stacking upward from just above the right block, width 320, at most three.
+- Scenario card: shown only while a scenario is running (not in sandbox).
+- HUDRoot.get_tool_bar_anchor() -> Rect2: the catalog rect when the drawer is open, else the bottom
+  panel's top edge across the catalog span. HV1.4 docks the tool options bar above it.
+- Accessors per §8.2: get_money_panel(), get_tool_strip(), get_view_panel(), get_catalog_rect().
+- Data mode: no button, no drawer. The Data drawer's overlays now live in the ViewPanel and its budget
+  in the MoneyPanel.
+- The community planner keeps its own panels this wave; update its inset so nothing overlaps the new
+  bottom panel, ViewPanel or MoneyPanel.
+
+Keep every glass rule from skills/07 (docked corners square, world-facing corner rounded, blur
+fallback). HUDRoot.mouse_filter stays IGNORE; clicks between panels still reach the camera.
+
+Tests in tests/test_hv11_regions.gd: the regions exist and dock to their corners at 1280x720,
+1920x1080 and 2560x1440 without overlapping each other; four mode buttons in MODE_ORDER, labelled
+Build, Community, Terrain, Settings, no Data; the money panel formats whole §, shows and clears
+pending, and its treasury click sends launch:economy_report; play/pause and speed reach GameClock;
+the tool strip sends the three tool actions and drives undo/redo/grid; the overlay dropdown opens the
+picker and reflects the active overlay; toasts stack upward on the right, capped at three; the
+scenario card is hidden in sandbox; get_tool_bar_anchor follows the drawer; clicks in the gaps reach
+the world.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh hv11_regions
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: 1280x720, 1920x1080 and 2560x1440: every region docked, nothing overlapping, the drawer opening in the catalog area, toasts on the right, the planner opened with P still usable.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/hud-v2/wave-1/ as HV1.1.<what>.png.
+
+Write the report to agent-runs/hud-v2/wave-1/HV1.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/hud-v2/wave-1/HV1.1.done.
+Use PASS only for a completed implementation with passing headless gates.

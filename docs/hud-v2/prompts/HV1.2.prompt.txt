@@ -1,0 +1,73 @@
+Blockscape · HUD v2 Wave 1 · HV1.2
+Lane: P · area editing
+Task: Polygon, rectangle and circle outline tools, and the catalog's planner entry actions
+Working directory: D:\projects\Blockscape
+Requires: HV0.1
+Other tasks in this wave: HV1.1 HUD regions; HV1.3 sliver lots and grouped advisories; HV1.4 tool strip support; HV1.5 planner labels and lot preview
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/hud-v2/PROPOSAL.md before editing. PROPOSAL.md §8 is the contract for this pack: names,
+signatures and keys there are frozen. Also read skills/12-community-planner.md and docs/community-planner/DESIGN.md §3, §5 and §11.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label (PROPOSAL.md §1).
+
+Write grant: systems/community/editing/AreaEditModule.gd, systems/community/editing/PolygonDrawController.gd, new systems/community/editing/ShapeDrawController.gd, systems/community/CommunityRoot.gd; tests/test_hv12_outline_tools.gd; tests/test_cp31_area_edit.gd where it asserts behaviour this task changes
+Report paths: agent-runs/hud-v2/wave-1/HV1.2.report.md and agent-runs/hud-v2/wave-1/HV1.2.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PROPOSAL.md §8 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Give the planner's Area step three outline tools, per PROPOSAL.md §2 ("Outline tools") and §8.4.
+
+- The area module publishes a step option area_shape with values polygon, rectangle and circle
+  (default polygon), through the existing step-option path the session already forwards. Changing it
+  mid-gesture cancels the gesture.
+- Polygon: today's behaviour, unchanged.
+- Rectangle: press, drag corner to corner, release. Ctrl makes a square. The result is four vertices,
+  CCW per Geom2D.signed_area, straight edges.
+- Circle: press at the centre, drag to the radius, release. The result is four vertices at 0, 90, 180
+  and 270 degrees, each edge with curve_t = 0.5 and bulge_h = r * (1 - cos 45°), outward. Prove in a
+  test that the sampled boundary stays within 1 % of the true circle radius.
+- Both gestures show a live rubber band, go through the same snapping (DESIGN §5.3) and clamping
+  (§5.2) as the polygon, refuse with the same reasons (overlap, world bounds), produce exactly one
+  planner history entry, and leave a closed boundary whose vertices can be dragged and whose edges
+  can be bent like any polygon's. Esc or right-click mid-drag leaves nothing.
+- A drag shorter than the module's minimum size is ignored, not an error.
+- CommunityRoot answers EventBus.action_requested: planner:new:polygon|rectangle|circle (switch to
+  Community mode if needed, open the planner on a fresh draft with that area_shape armed),
+  planner:preset:<id> (fresh draft; the preset is applied once the boundary closes, through the
+  existing apply-preset intent) and planner:open:<community_id> (the existing revise/draft entry).
+  Unknown ids are ignored. These are the only new behaviours in CommunityRoot.
+
+Tests in tests/test_hv12_outline_tools.gd: each shape through real pointer events on a fake ground;
+CCW winding; the circle's radius error; Ctrl square; snapping to a neighbouring community edge;
+clamping refusal; one history entry and undo restores the empty area; vertex drag and edge bend work
+on a rectangle and on a circle; Esc mid-drag; each planner:* action opens the right draft.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh hv12_outline_tools
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: open the planner, draw a rectangle, a Ctrl-square and a circle; drag a vertex and bend an edge on each; accept an entry.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/hud-v2/wave-1/ as HV1.2.<what>.png.
+
+Write the report to agent-runs/hud-v2/wave-1/HV1.2.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/hud-v2/wave-1/HV1.2.done.
+Use PASS only for a completed implementation with passing headless gates.

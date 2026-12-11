@@ -1,0 +1,88 @@
+Blockscape · HUD v2 Wave 0 · HV0.1
+Lane: Integrator · serial (core, plus named one-rule edits in I, Z and P)
+Task: Mode order, keys, Community as an authoring mode, and the community-first step gate
+Working directory: D:\projects\Blockscape
+Requires: A clean checkout with green gates (tag hud-v2-wave-0-start)
+Other tasks in this wave: none (serial)
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/hud-v2/PROPOSAL.md before editing. PROPOSAL.md §8 is the contract for this pack: names,
+signatures and keys there are frozen. Also read skills/12-community-planner.md and docs/community-planner/DESIGN.md §3.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label (PROPOSAL.md §1).
+
+Write grant: core/GameState.gd; project.godot (the [input] section only); systems/interaction/InteractionController.gd (the mode-shortcut block only); systems/community/CommunityRoot.gd (the P-key rule only); systems/zoning/ParcelRoot.gd (mode checks only); systems/community/CommunityPlannerSession.gd (step gating and get_preset_catalog only); ui/flyout/flyout_content.gd (move the Lots tile only); skills/11-tools-and-input.md (§8), skills/12-community-planner.md, CONTROLS.md, docs/community-planner/PLAYER-GUIDE.md, docs/CONTRACT-REQUESTS.md, CHANGELOG.md; tests/test_hv01_modes.gd; tests/test_interaction.gd, tests/test_hud_chrome.gd, tests/test_hud_binding.gd, tests/test_zoning.gd and tests/test_cp*.gd where they assert the old mode order, keys, Build-only lot tool or the old step gate
+Report paths: agent-runs/hud-v2/wave-0/HV0.1.report.md and agent-runs/hud-v2/wave-0/HV0.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PROPOSAL.md §8 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Make the core and system-side mode rules of PROPOSAL.md §8.1 true, so Wave 1 can build the new
+HUD against them. This is a small, careful change in several lanes; touch only the named rules.
+
+1. core/GameState.gd
+   - MODE_ORDER = [Mode.BUILD, Mode.COMMUNITY, Mode.LANDSCAPE, Mode.SETTINGS]. Keep the enum exactly
+     as it is (append-only; DATA stays so saved numbers keep their meaning).
+   - set_mode(DATA) lands on COMMUNITY. The load path (the clampi on "mode") does the same, so an
+     old save that stored DATA opens in Community.
+   - is_authoring_mode(m) is true for BUILD, COMMUNITY and LANDSCAPE. Update its doc comment.
+   - cycle_mode() cycles MODE_ORDER only.
+2. project.godot [input]: mode_build = key 1, mode_community = key 2, mode_landscape = key 3,
+   mode_settings = key 4. Keep the mode_data action with no events. B stays mode_build_last. Do not
+   touch any other section.
+3. systems/interaction/InteractionController.gd: the mode shortcuts keep working with the new keys.
+   mode_data has no events, so leave its branch harmless (no error when the action has no events).
+4. systems/community/CommunityRoot.gd: P in Community mode opens the planner unless the active tool's
+   id is &"road"; then P belongs to the road tool (RoadRoot cycles the profile). Nothing else here.
+5. systems/zoning/ParcelRoot.gd: the lot tool (L and the drawer tile) works in Community mode instead
+   of Build mode. It still refuses outside a community exactly as today. Leaving Community mode
+   deactivates it. The old zoning CommunityTool rules stay as they are.
+6. systems/community/CommunityPlannerSession.gd:
+   - Step gate per §8.1: area always; access once the boundary is closed; every later step and review
+     once the boundary is closed and at least one entry is accepted. The refusal text for the second
+     case is exactly "Pick at least one entry point first." Reflect it in the snapshot's per-step
+     "enabled" flag.
+   - Add get_preset_catalog() -> Array[Dictionary] returning {id, label, description, preview:
+     PackedVector2Array} for every PresetLibrary preset, in library order. Reuse PresetLibrary; add
+     nothing to it.
+7. ui/flyout/flyout_content.gd: move the Lots tool tile (lots_tool) from the Build tab to the
+   Community > Communities tab, unchanged otherwise. Wave 2 rewrites this file; keep the edit tiny.
+8. Docs: skills/11 §8 key map (1 Build, 2 Community, 3 Terrain (internal landscape), 4 Settings, Tab,
+   B, the P rule), CONTROLS.md (same, player wording), skills/12 (the step gate), PLAYER-GUIDE.md (one
+   line: a community starts with its outline and then its entries), a resolved entry in
+   docs/CONTRACT-REQUESTS.md that records §8.1, and a CHANGELOG.md line.
+
+Tests in tests/test_hv01_modes.gd: the order and Tab cycle; keys 1-4 (send real InputEventKey through
+the controller); DATA and a saved DATA mode land on Community; is_authoring_mode for all five; P with
+the road tool active in Community does not open the planner and does with no tool; the lot tool
+activates in Community and is dropped on leaving it; the step gate with no entry refuses with the exact
+text and opens once one entry is accepted; get_preset_catalog matches PresetLibrary ids in order.
+Update legacy tests only where they assert the old rules, and list each changed assertion.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh hv01_modes
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: keys 1-4 select Build, Community, Landscape, Settings in that order; Tab cycles four modes; in Community the planner cannot reach Streets before an entry is accepted; P cycles the road profile while the road tool is active in Community.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/hud-v2/wave-0/ as HV0.1.<what>.png.
+
+Write the report to agent-runs/hud-v2/wave-0/HV0.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/hud-v2/wave-0/HV0.1.done.
+Use PASS only for a completed implementation with passing headless gates.

@@ -1,0 +1,61 @@
+Blockscape · HUD v2 Wave 4 · HV4.1
+Lane: Integrator · serial
+Task: Release HUD v2: invariants, docs and the windowed walkthrough
+Working directory: D:\projects\Blockscape
+Requires: HV3.1 integrated
+Other tasks in this wave: none (serial)
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/hud-v2/PROPOSAL.md before editing. PROPOSAL.md §8 is the contract for this pack: names,
+signatures and keys there are frozen. Read every report in agent-runs/hud-v2/.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label (PROPOSAL.md §1).
+
+Write grant: tests/test_hv41_release.gd; skills/07-hud-pearl-glass.md (§3 layout tree and §1 geometry rows that changed); CONTROLS.md; docs/community-planner/PLAYER-GUIDE.md; docs/hud-v2/PROPOSAL.md (status line only); CHANGELOG.md; docs/CONTRACT-REQUESTS.md
+Report paths: agent-runs/hud-v2/wave-4/HV4.1.report.md and agent-runs/hud-v2/wave-4/HV4.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PROPOSAL.md §8 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Prove HUD v2 end to end and bring the docs in line. Write no product code; report bugs to the
+owning prompt id.
+
+- tests/test_hv41_release.gd: across all modes and three contexts (empty sandbox, one community with
+  no lots, a populated district), assert no repeated label at any two levels of the catalog, no
+  single-child level drawn, gating messages present when gated, and every region docked without
+  overlap at three resolutions.
+- Walkthrough, windowed, at 1920x1080, saving a screenshot per step: new sandbox (only Community >
+  Plan live); Plan > New > Rectangle, accept an entry, generate, commit; Plan > New > Circle beside it,
+  snapped; Build > Buildings place one building on a lot; Terrain > Roads link the two communities;
+  Terrain > Shape raise a hill; Settings > Game save, reload, and confirm the HUD, communities and money
+  are identical.
+- Docs: skills/07 §3 layout tree and the changed geometry rows; CONTROLS.md and PLAYER-GUIDE.md to the
+  final behaviour; CHANGELOG.md; mark PROPOSAL.md "Status: built" with the date.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh hv41_release
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: the walkthrough above, with screenshots.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/hud-v2/wave-4/ as HV4.1.<what>.png.
+
+Write the report to agent-runs/hud-v2/wave-4/HV4.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/hud-v2/wave-4/HV4.1.done.
+Use PASS only for a completed implementation with passing headless gates.

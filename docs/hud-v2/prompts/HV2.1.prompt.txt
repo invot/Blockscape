@@ -1,0 +1,82 @@
+Blockscape · HUD v2 Wave 2 · HV2.1
+Lane: H
+Task: The column catalog: content tree, collapse rule and community-first gating
+Working directory: D:\projects\Blockscape
+Requires: Wave 1 (HV1.1-HV1.5) integrated
+Other tasks in this wave: none (serial)
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/hud-v2/PROPOSAL.md before editing. PROPOSAL.md §8 is the contract for this pack: names,
+signatures and keys there are frozen. Read the Wave 1 reports in agent-runs/hud-v2/wave-1/ for the handoffs.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label (PROPOSAL.md §1).
+
+Write grant: ui/chrome/flyout_drawer.gd; ui/flyout/**; ui/config/**; new files under ui/widgets/; ui/HUDRoot.gd (the drawer context and the set_panel_rect call only); tests/test_hv21_catalog.gd; and these legacy tests: tests/test_hud.gd, tests/test_hud_chrome.gd, tests/test_hud_binding.gd, tests/test_inspector.gd, tests/test_music.gd, tests/test_perf.gd, tests/test_bc13_camera.gd, tests/test_review_fixes.gd, tests/test_save.gd, tests/test_cp15_hud.gd, tests/test_cp35_hud_panels.gd, tests/test_cp44_hud_review.gd, tests/test_cp54_hud_polish.gd, tests/test_bc63_hud_workflows.gd, tests/test_bc14_hud.gd, tests/test_cp61_release.gd (update a legacy test only where it asserts the layout or behaviour this task deliberately changes; say which assertion changed and why in the report)
+Report paths: agent-runs/hud-v2/wave-2/HV2.1.report.md and agent-runs/hud-v2/wave-2/HV2.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PROPOSAL.md §8 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Turn the drawer into the Sims 4 style column catalog of PROPOSAL.md §1, §2 and §8.3.
+
+- FlyoutDrawer keeps its class, signals, open_with, close and is_open. Add set_panel_rect(rect),
+  set_override(content), clear_override() and has_override(). HUDRoot calls set_panel_rect with
+  get_catalog_rect().
+- Columns, left to right inside the catalog rect: category column, sub-category column (only when the
+  category has subs), item area (search pill on top, then thumbnails as tiles with picture or icon,
+  name and price where there is one; horizontal scroll). The mode column is HUDRoot's, not the drawer's.
+- Content is FlyoutContent.tree_for(mode, context) per §8.3, for every mode, exactly as the §2 tables
+  say:
+  Build: Buildings (Residential, Commercial, Civic, My designs; "New design" opens the Studio), Props.
+  Community: Plan (New: Polygon, Rectangle, Circle; Presets from the session's get_preset_catalog via
+  context; Drafts), Communities, Streets (the road picker; Streets, Alleys, Paths), Lots (Draw, Erase,
+  Lot rules), Zones, Services (the utility tool), Rules (Local laws, HOA rules, Allowed pool).
+  Terrain: Shape (the terrain brush), Roads (the road picker on open land), Water (one line: "Water is
+  coming in a later update."), Plants (tree).
+  Settings: Game, Graphics, Sound, Music, Difficulty, Controls (read-only key map), each straight to
+  its cards.
+  Do not show Build > Access or Terrain > Fences: their systems do not exist yet.
+- The collapse rule is enforced by the renderer for any data: a level with one child is not drawn,
+  and no label equals its parent's label. Write it once, test it with synthetic trees.
+- Gating per §8.3 and PROPOSAL.md §2 "Community first": with community_count <= 0, every Community
+  category except Plan and the whole of Build render disabled, each with its reason as the tooltip,
+  and the item area shows the one-line message and a button whose action is catalog:goto:community/plan
+  (switch mode and select Plan). Build's message changes to "Make a lot first" once a community exists
+  and no lot does. Terrain is never gated.
+- Items keep today's action ids (tool:<id>, road_pick:, prop_pick:, launch:, config rows), plus the
+  planner:* actions from §8.3. Nothing in systems/ changes.
+- Expose CatalogColumn (ui/flyout/catalog_column.gd) for the planner in Wave 3.
+
+Tests in tests/test_hv21_catalog.gd: every mode's tree against the §2 tables; the collapse rule on
+synthetic trees (single child, repeated label, empty category); no label repeats its parent anywhere in
+any mode's tree for both an empty and a populated context; gating with zero communities, with one
+community and no lots, and with lots; the goto CTA; search filters the item area; each item sends its
+action; Settings shows no sub-category column.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh hv21_catalog
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: new sandbox: only Community > Plan is live, Build explains itself; draw a circle community, add an entry, commit; Community and Build unlock; Settings > Game shows Save, Load and Quit with no second Game level.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/hud-v2/wave-2/ as HV2.1.<what>.png.
+
+Write the report to agent-runs/hud-v2/wave-2/HV2.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/hud-v2/wave-2/HV2.1.done.
+Use PASS only for a completed implementation with passing headless gates.

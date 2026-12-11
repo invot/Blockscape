@@ -1,0 +1,72 @@
+Blockscape · HUD v2 Wave 3 · HV3.1
+Lane: H
+Task: The planner inside the columns, the pending quote and the grouped commit review
+Working directory: D:\projects\Blockscape
+Requires: HV2.1 integrated
+Other tasks in this wave: none (serial)
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/hud-v2/PROPOSAL.md before editing. PROPOSAL.md §8 is the contract for this pack: names,
+signatures and keys there are frozen. Also read skills/12-community-planner.md, DESIGN.md §3 and §11, and the reports in agent-runs/hud-v2/wave-1/ and wave-2/.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label (PROPOSAL.md §1).
+
+Write grant: ui/community/**; ui/HUDRoot.gd (planner binding and inset only); tests/test_hv31_planner_columns.gd; and these legacy tests: tests/test_hud.gd, tests/test_hud_chrome.gd, tests/test_hud_binding.gd, tests/test_inspector.gd, tests/test_music.gd, tests/test_perf.gd, tests/test_bc13_camera.gd, tests/test_review_fixes.gd, tests/test_save.gd, tests/test_cp15_hud.gd, tests/test_cp35_hud_panels.gd, tests/test_cp44_hud_review.gd, tests/test_cp54_hud_polish.gd, tests/test_bc63_hud_workflows.gd, tests/test_bc14_hud.gd, tests/test_cp61_release.gd (update a legacy test only where it asserts the layout or behaviour this task deliberately changes; say which assertion changed and why in the report)
+Report paths: agent-runs/hud-v2/wave-3/HV3.1.report.md and agent-runs/hud-v2/wave-3/HV3.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PROPOSAL.md §8 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Move the planner into the catalog, per PROPOSAL.md §3.
+
+- While the planner is bound, the community planner HUD mounts its content into the catalog with
+  FlyoutDrawer.set_override, using CatalogColumn: the category column lists the steps (Area, Access,
+  Streets, Lots, Gaps and Alleys, Zones, Review) with a check on completed steps and disabled steps
+  showing the session's reason; the sub-category column shows the step's tools (Area: Polygon,
+  Rectangle, Circle from the area_shape step option; Streets: the four patterns and Draw; Lots: Brush,
+  Line, Merge, Split, Freeform), collapsed when a step has one tool; the item area shows that tool's
+  thumbnails, cards and sliders, with the counts (lots, homes, street, alley, area) as its header line.
+- The floating step rail, the top-centre quote card and the full-width review sheet go away.
+- The quote goes to MoneyPanel.set_pending(total_cents, "Plan") and clears when the planner closes or
+  commits.
+- Review is a card docked on the right, above the status block: blocking issues, advisory groups from
+  commit_confirm.advisory_groups (label and count, one acknowledge tick per group, a "Show me" button
+  that frames the group's focus points), the quote breakdown and Commit. The confirm modal lists groups,
+  never one row per advisory, and never internal ids.
+- The planner's own undo/redo stay available (the ToolStrip stays hidden while bound, as in HV1.1),
+  and every planner keyboard rule in CONTROLS.md still holds.
+- Closing the planner clears the override and restores the catalog for the current mode.
+
+Tests in tests/test_hv31_planner_columns.gd: binding sets the override and unbinding clears it; steps
+render with checks and disabled reasons; the Area tools send set_step_option area_shape; pending money
+follows the quote and clears on close; the review card groups advisories, one tick per group enables
+Commit, "Show me" frames focus points; no internal id appears anywhere in the planner HUD text for the
+CP55 fixtures; layout holds at 1280x720, 1920x1080 and 2560x1440.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh hv31_planner_columns
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: the full flow: Community > Plan > New > Circle, entries, generate, adjust, Review on the right, Commit; the money panel shows Pending during planning and the new balance after.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/hud-v2/wave-3/ as HV3.1.<what>.png.
+
+Write the report to agent-runs/hud-v2/wave-3/HV3.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/hud-v2/wave-3/HV3.1.done.
+Use PASS only for a completed implementation with passing headless gates.
