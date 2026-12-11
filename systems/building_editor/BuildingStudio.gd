@@ -33,6 +33,7 @@ const GRID_STEP := 1.0
 const HALF_GRID_MAX_DISTANCE := 32.0
 const HALF_DASH := 0.12
 const GROUND_SIZE := 3000.0
+const GRASS_SHADER_PATH := "res://systems/building_editor/studio_grass.gdshader"
 const GROUND_COLOR := Color(0.30, 0.45, 0.22)
 const GRID_LINE := Color(1.0, 1.0, 1.0, 0.42)
 const GRID_MAJOR := Color(1.0, 1.0, 1.0, 0.75)
@@ -3157,10 +3158,17 @@ func _ensure_ground(world: Node) -> void:
 	plane.size = Vector2(GROUND_SIZE, GROUND_SIZE)
 	ground.mesh = plane
 	ground.position = Vector3(0.0, -0.02, 0.0)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = GROUND_COLOR
-	material.roughness = 1.0
-	ground.material_override = material
+	# Procedural lawn (blades, clumps, patches); flat colour if the shader is missing.
+	var grass_shader := load(GRASS_SHADER_PATH) as Shader
+	if grass_shader != null:
+		var grass := ShaderMaterial.new()
+		grass.shader = grass_shader
+		ground.material_override = grass
+	else:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = GROUND_COLOR
+		material.roughness = 1.0
+		ground.material_override = material
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(ground)
 	if studio_camera != null:
