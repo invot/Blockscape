@@ -1,0 +1,331 @@
+APPDATA=C:\Users\invot\AppData\Local\Temp\bc6-final-run10-1796965973-840\appdata
+slot_root=/tmp/bc6-final-run10-1796965973-840
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+BC6R boot engine=4.8-beta3 (official)
+BC6R PASS real window is 1280 x 720
+BC6R PASS the 1600 x 900 canvas is stretched into the 1280 x 720 window
+BC6R PASS Main, HUD, flyout and camera are live
+BC6R NOTE boot mode=community speed=1 funds=300000000 parcels=0 buildings=0
+BC6R PASS the Build mode button exists
+BC6R PASS the Build mode button switched the district to build
+BC6R PASS the Build flyout opened from the mode change
+BC6R PASS the Lots tile is visible on the Build sheet
+BC6R PASS the Lots tile armed the real ParcelTool
+BC6R PASS the Build sheet closed when the tool armed
+BC6R PASS the Lots options bar exposes the Zone select
+BC6R PASS the Zone select offers Commercial
+BC6R PASS two lots were drawn by the Lots tool pointer path: 2
+BC6R PASS lot P is a Residential lot
+BC6R PASS lot Q is a Commercial lot from the visible Zone select
+BC6R NOTE drawn lots P=parcel_1 Q=parcel_2
+BC6R PASS zoning the lots posted a real fee
+BC6R PASS each drawn lot is its own undo entry: 2
+BC6R NOTE shot 01.build-lots-1280x720.png size=(1280, 720) error=0
+BC6R PASS the inspector selection is non-empty
+BC6R PASS a world click on lot P selected it through the inspector path
+BC6R PASS the Inspector card is showing the lot
+BC6R PASS the Inspector offers the live-lot entry: Edit Lot in Studio
+BC6R PASS a click on bare ground cleared the inspected lot
+BC6R PASS the Build sheet is open for the next control
+BC6R PASS the Studio tile is visible on the Build sheet
+BC6R PASS the Studio opened from the real Studio tile
+BC6R PASS the Studio has a session
+BC6R PASS the Build sheet Studio tile opened the blank Studio, not a live lot
+BC6R PASS the Studio paused the district clock
+BC6R PASS the creator HUD bound the Studio session
+BC6R PASS a blank Studio cannot save before it has a shell
+BC6R PASS a real Studio block gesture produced a saveable shell
+BC6R PASS the HUD Save to Library control is visible
+BC6R PASS Save to Library on the blank Studio: control has a real screen rect
+BC6R PASS Save to Library wrote a user design
+BC6R PASS the saved blank shell is a user design: bp_1
+BC6R PASS the saved blank shell carries a template record: tmpl_1
+BC6R PASS the saved user design reopens by id
+BC6R PASS the Templates tab button exists
+BC6R PASS Templates tab: control has a real screen rect
+BC6R PASS the Templates surface is connected to the library
+BC6R PASS the Templates surface lists the stock templates and the saved design: 6
+BC6R PASS the saved design has a browse button (tmpl_1)
+BC6R PASS saved design browse button: control has a real screen rect
+BC6R PASS picking the saved design reopened its shell
+BC6R PASS the Templates Save control remains reachable
+BC6R NOTE shot 02.studio-saved-pick-1280x720.png size=(1280, 720) error=0
+BC6R PASS the blank Studio offers an enabled Save & Place
+BC6R PASS Save & Place: control has a real screen rect
+BC6R PASS Save & Place closed the Studio
+BC6R PASS the creator HUD unbound after Save & Place
+BC6R PASS the saved design armed the real placement tool
+BC6R PASS the district camera returned after Save & Place
+BC6R PASS the district clock returned after Save & Place
+BC6R PASS the district tool state is coherent after the Studio
+BC6R NOTE place tool after click: placement=true
+BC6R PASS the placement click built exactly one design: 1
+BC6R PASS the placement is one district undo entry
+BC6R PASS the placed shell is linked to lot P
+BC6R PASS the placed shell is the saved user design
+BC6R PASS a manual placement is protected on its lot
+BC6R PASS the placement posted a real charge
+BC6R NOTE shot 03.blank-studio-placed-1280x720.png size=(1280, 720) error=0
+BC6R PASS the inspector selection is non-empty
+BC6R PASS a world click selected the protected building
+BC6R PASS the Inspector entry says Edit Building on Lot
+BC6R PASS Edit Building on Lot: control has a real screen rect
+BC6R PASS the Inspector opened a live lot session
+BC6R PASS the protected building opened as a revision, not new construction
+BC6R PASS the live context is bound to the protected building
+BC6R PASS the creator HUD bound the live lot context
+BC6R PASS the live lot froze the district clock
+BC6R NOTE live tabs=[&"structure", &"roofs", &"openings", &"finishes", &"details", &"site", &"templates"] bound group/style/scope=/
+BC6R PASS the live draft has a real wall to paint
+BC6R PASS the active story exposes a real wall run: 4
+BC6R NOTE wall run midpoint=(0.0, -4.0) length=10.00 normal=(0.0, -1.0) click=(0.0, -4.6) select=(0.0, -3.85)
+BC6R NOTE wall preselection pick={ "kind": &"handle", "id": &"block_1", "handle": 4, "distance": 0.15000009536743 } selection={ "kind": &"block", "id": &"block_1", "story_id": &"story_1" }
+BC6R PASS a real wall face is selected before the material control: block
+BC6R PASS the Finishes tab button exists
+BC6R PASS Finishes tab for the wall paint: control has a real screen rect
+BC6R NOTE finishes strip before a finish tool: 0
+BC6R PASS the Finishes catalog shows a real material tile: stucco_fine
+BC6R PASS finish tool stucco_fine: control has a real screen rect
+BC6R NOTE finishes tab swatches=[&"stucco_fine", &"stucco_coarse", &"siding_lap", &"siding_board_batten", &"masonry_brick", &"masonry_block", &"timber_board", &"concrete_panel", &"metal_corrugated", &"curtain_glass", &"curtain_glass_tinted"] state=Ready hint=Fine stucco — stucco · 2.00 m pattern · $9.00/m²
+BC6R PASS the Finishes tab renders at least two material swatches: 11
+BC6R PASS the stucco_coarse material swatch is visible
+BC6R PASS finish swatch stucco_coarse: control has a real screen rect
+BC6R PASS the pressed swatch is the chosen finish: stucco_coarse
+BC6R PASS the swatch armed the real paint tool: stucco_coarse
+BC6R NOTE live wall click at=(1032.386, 544.7201) plan=(0.0, -4.6)
+BC6R NOTE wall paint point=(0.0, -4.0) chosen=stucco_coarse rows=[{ "paint_id": "paint_3", "slot": "wall_field", "finish_id": "stucco_coarse", "scope": "face", "anchor": { "source": "block_1", "source_kind": "block", "side": 0, "t": 0.525, "face": "outward", "offset_m": 5.25, "witness": { "start": [-5.0, -4.0], "end": [5.0, -4.0], "length": 10.0, "source_dir": [1.0, 0.0] } }, "face": "outward" }] toasts=["Saved Untitled exterior and its template to the library."]
+BC6R PASS a real wall face accepted the chosen material
+BC6R PASS the finish committed exactly one paint record: 0 -> 1
+BC6R PASS the paint record names stucco_coarse at scope face
+BC6R PASS the live draft reports dirty before Apply
+BC6R PASS drafting did not change the city shell
+BC6R PASS drafting spent nothing
+BC6R NOTE shot 04.live-wall-paint-1280x720.png size=(1280, 720) error=0
+BC6R PASS Apply the protected building revision: control has a real screen rect
+BC6R PASS Apply closed the live session
+BC6R PASS the creator HUD unbound after Apply
+BC6R PASS the same protected building survived the revision
+BC6R PASS the applied revision changed the shell
+BC6R PASS the building revision moved on the edit
+BC6R PASS the applied building carries the chosen finish stucco_coarse
+BC6R PASS the protected edit is one district undo entry
+BC6R PASS the protected edit posted its charge
+BC6R PASS the camera returned after the protected edit
+BC6R PASS the clock returned after the protected edit
+BC6R PASS the district tool returned after the protected edit
+BC6R PASS the district takes input again after Apply
+BC6R PASS the building stays protected after the edit
+BC6R NOTE shot 05.protected-edit-applied-1280x720.png size=(1280, 720) error=0
+BC6R PASS district Undo: control has a real screen rect
+BC6R PASS one Undo removed the edit
+BC6R PASS one Undo restored the exact shell
+BC6R PASS one Undo removed the painted finish from the shell
+BC6R PASS one Undo refunded the exact charge
+BC6R PASS district Redo the painted edit: control has a real screen rect
+BC6R PASS Redo carried the finish back in the same undo entry
+BC6R PASS district Undo the redone paint: control has a real screen rect
+BC6R PASS the replayed undo entry returned the shell to its baseline
+BC6R PASS the inspector selection is non-empty
+BC6R PASS Edit Building on Lot again: control has a real screen rect
+BC6R PASS the building reopened live
+BC6R PASS the live block shows its Move building control
+BC6R PASS Move building: control has a real screen rect
+BC6R PASS Move building armed the staged relocate
+BC6R PASS the staged move is a relocate quote
+BC6R PASS a move does not rebuy the shell
+BC6R PASS the live block shows its Lot boundary control
+BC6R PASS Lot boundary: control has a real screen rect
+BC6R PASS Lot boundary armed the staged outline
+BC6R PASS the pointer drag staged a new lot outline
+BC6R PASS the quote prices the boundary with the move
+BC6R PASS staging moved no live lot line
+BC6R PASS staging moved no live shell
+BC6R NOTE shot 06.boundary-and-move-staged-1280x720.png size=(1280, 720) error=0
+BC6R PASS Apply the combined move and boundary: control has a real screen rect
+BC6R PASS the combined move and boundary applied and closed
+BC6R PASS the shell moved to the staged destination
+BC6R PASS the lot outline grew on Apply
+BC6R PASS move + boundary = one district undo entry
+BC6R PASS move + boundary posted its charge
+BC6R PASS the camera returned after move + boundary
+BC6R PASS the clock returned after move + boundary
+BC6R PASS the district tool returned after move + boundary
+BC6R PASS district Undo the move + boundary: control has a real screen rect
+BC6R PASS one Undo restored the shell origin
+BC6R PASS one Undo restored the exact lot polygon
+BC6R PASS one Undo refunded the move + boundary
+BC6R NOTE shot 07.boundary-move-undone-1280x720.png size=(1280, 720) error=0
+BC6R PASS the inspector selection is non-empty
+BC6R PASS the empty commercial lot was selected
+BC6R PASS Edit Lot in Studio: control has a real screen rect
+BC6R PASS the empty lot opened as new construction
+BC6R PASS Templates tab in the live lot: control has a real screen rect
+BC6R PASS the stock Corner Store template is browsable
+BC6R PASS open the Corner Store template: control has a real screen rect
+BC6R PASS the exact store elevation button exists
+BC6R PASS select var_store_brick_custom: control has a real screen rect
+BC6R PASS the exact store colorway button exists
+BC6R PASS select cw_store_metal: control has a real screen rect
+BC6R PASS the session kept the chosen elevation: var_store_brick_custom
+BC6R PASS the session kept the chosen colorway: cw_store_metal
+BC6R PASS the session tracks the stock template id
+BC6R NOTE shot 08.empty-lot-stock-pick-1280x720.png size=(1280, 720) error=0
+BC6R PASS the Templates Save control is reachable in the live lot
+BC6R PASS Save changes to the user library: control has a real screen rect
+BC6R PASS saving forked a user design away from the stock id: bp_g
+BC6R PASS the user store design reopens by id
+BC6R PASS the save kept the selected elevation and colorway
+BC6R PASS Accept the live warnings: control has a real screen rect
+BC6R NOTE acknowledged the visible advisory control
+BC6R PASS Apply the store to the commercial lot: control has a real screen rect
+BC6R PASS the store apply closed the live session
+BC6R PASS the store was built once: 2 buildings
+BC6R PASS the store apply is one undo entry
+BC6R PASS the store is linked to the commercial lot
+BC6R PASS the district holds the saved user design
+BC6R PASS the placed store retained its elevation: var_store_brick_custom
+BC6R PASS the placed store retained its colorway: cw_store_metal
+BC6R PASS the placed store retained its template handle
+BC6R PASS the store apply was charged
+BC6R NOTE shot 10.store-applied-1280x720.png size=(1280, 720) error=0
+BC6R PASS Undo the store: control has a real screen rect
+BC6R PASS one Undo removed the store from the lot
+BC6R PASS one Undo refunded the store
+BC6R PASS Redo the store: control has a real screen rect
+BC6R PASS Redo restored the store for persistence
+BC6R PASS the inspector selection is non-empty
+BC6R PASS Edit Building on Lot for the revision check: control has a real screen rect
+BC6R PASS the applied store reopened live for the revision check
+BC6R PASS the live draft has a real wall to paint
+BC6R PASS the active story exposes a real wall run: 4
+BC6R NOTE wall run midpoint=(0.0, -7.0) length=16.00 normal=(0.0, -1.0) click=(0.0, -7.6) select=(0.0, -6.85)
+BC6R NOTE wall preselection pick={ "kind": &"handle", "id": &"block_shop", "handle": 4, "distance": 0.15000009536743 } selection={ "kind": &"block", "id": &"block_shop", "story_id": &"story_shop" }
+BC6R PASS a real wall face is selected before the material control: block
+BC6R PASS the Finishes tab button exists
+BC6R PASS Finishes tab for the wall paint: control has a real screen rect
+BC6R NOTE finishes strip before a finish tool: 0
+BC6R PASS the Finishes catalog shows a real material tile: stucco_fine
+BC6R PASS finish tool stucco_fine: control has a real screen rect
+BC6R NOTE finishes tab swatches=[&"stucco_fine", &"stucco_coarse", &"siding_lap", &"siding_board_batten", &"masonry_brick", &"masonry_block", &"timber_board", &"concrete_panel", &"metal_corrugated", &"curtain_glass", &"curtain_glass_tinted"] state=Ready hint=Fine stucco — stucco · 2.00 m pattern · $9.00/m²
+BC6R PASS the Finishes tab renders at least two material swatches: 11
+BC6R PASS the stucco_coarse material swatch is visible
+BC6R PASS finish swatch stucco_coarse: control has a real screen rect
+BC6R PASS the pressed swatch is the chosen finish: stucco_coarse
+BC6R PASS the swatch armed the real paint tool: stucco_coarse
+BC6R NOTE live wall click at=(771.4586, 336.5835) plan=(0.0, -7.6)
+BC6R NOTE wall paint point=(0.0, -7.0) chosen=stucco_coarse rows=[{ "paint_id": "paint_story_shop_wall_field", "slot": "wall_field", "finish_id": "metal_corrugated", "scope": "perimeter", "anchor": {  }, "face": "outward" }, { "paint_id": "paint_story_shop_wall_base", "slot": "wall_base", "finish_id": "concrete_panel", "scope": "perimeter", "anchor": {  }, "face": "outward" }, { "paint_id": "paint_story_shop_trim", "slot": "trim", "finish_id": "concrete_panel", "scope": "perimeter", "anchor": {  }, "face": "outward" }, { "paint_id": "paint_6", "slot": "wall_field", "finish_id": "stucco_coarse", "scope": "face", "anchor": { "source": "block_shop", "source_kind": "block", "side": 0, "t": 0.625, "face": "outward", "offset_m": 10.0, "witness": { "start": [-8.0, -7.0], "end": [8.0, -7.0], "length": 16.0, "source_dir": [1.0, 0.0] } }, "face": "outward" }] toasts=["Saved Untitled exterior and its template to the library.", "Lot edit applied. Undo restores the building and the lot.", "Lot edit applied. Undo restores the building and the lot.", "This template ships with the game. Save a copy to change it.", "This template ships with the game. Save a copy to change it.", "Saved Corner Store and Drive-Through and its template to the library.", "Lot edit applied. Undo restores the building and the lot."]
+BC6R PASS the revision draft holds a real wall paint
+BC6R PASS Accept the live warnings: control has a real screen rect
+BC6R NOTE acknowledged the visible advisory control
+BC6R NOTE revision draft quote revision=1119420489 charge=0 noop=false status=Ready to apply.
+BC6R PASS the painted revision is a real quote, not a no-op
+BC6R NOTE revision change before Apply: status=Quote is stale: the lot changed since this quote button=Review the quote disabled=false charge=§ 0
+BC6R PASS the displayed quote names the target-lot change before the player applies: Quote is stale: the lot changed since this quote
+BC6R PASS the Apply control reflects the changed quote before a press: Review the quote
+BC6R NOTE shot 09.revision-change-before-apply-1280x720.png size=(1280, 720) error=0
+BC6R PASS Apply across the revision change: control has a real screen rect
+BC6R PASS the refusal asks for one explicit new price: Confirm new price
+BC6R NOTE refreshed quote revision=40435498 charge=0
+BC6R NOTE shot 09b.revision-price-confirm-1280x720.png size=(1280, 720) error=0
+BC6R PASS the review press wrote no city change
+BC6R PASS Confirm the new price: control has a real screen rect
+BC6R PASS the revision edit added no building
+BC6R PASS the revision edit is one undo entry
+BC6R PASS the player can review the target-lot change and still apply
+BC6R PASS the target-lot revision moved
+BC6R PASS the inspector selection is non-empty
+BC6R PASS Edit Building on Lot for Escape: control has a real screen rect
+BC6R PASS the occupied store reopened live
+BC6R NOTE placed store live: template=tmpl_4 variant=var_store_brick_custom colorway=cw_store_metal record_empty=false
+BC6R NOTE placed store live selected={ "variant_id": "var_store_brick_custom", "colorway_id": "cw_store_metal" }
+BC6R PASS the immediate reopen keeps the store template handle: tmpl_4
+BC6R PASS the immediate reopen keeps the chosen elevation: var_store_brick_custom
+BC6R PASS the immediate reopen keeps the chosen colorway: cw_store_metal
+BC6R PASS the immediate reopen shell carries its elevation record: var_store_brick_custom
+BC6R PASS the immediate reopen shell carries its colorway record: cw_store_metal
+BC6R PASS the live draft has a real wall to paint
+BC6R PASS the active story exposes a real wall run: 4
+BC6R NOTE wall run midpoint=(0.0, -7.0) length=16.00 normal=(0.0, -1.0) click=(0.0, -7.6) select=(0.0, -6.85)
+BC6R NOTE wall preselection pick={ "kind": &"handle", "id": &"block_shop", "handle": 4, "distance": 0.15000009536743 } selection={ "kind": &"block", "id": &"block_shop", "story_id": &"story_shop" }
+BC6R PASS a real wall face is selected before the material control: block
+BC6R PASS the Finishes tab button exists
+BC6R PASS Finishes tab for the wall paint: control has a real screen rect
+BC6R NOTE finishes strip before a finish tool: 0
+BC6R PASS the Finishes catalog shows a real material tile: stucco_fine
+BC6R PASS finish tool stucco_fine: control has a real screen rect
+BC6R NOTE finishes tab swatches=[&"stucco_fine", &"stucco_coarse", &"siding_lap", &"siding_board_batten", &"masonry_brick", &"masonry_block", &"timber_board", &"concrete_panel", &"metal_corrugated", &"curtain_glass", &"curtain_glass_tinted"] state=Ready hint=Fine stucco — stucco · 2.00 m pattern · $9.00/m²
+BC6R PASS the Finishes tab renders at least two material swatches: 11
+BC6R PASS the stucco_coarse material swatch is visible
+BC6R PASS finish swatch stucco_coarse: control has a real screen rect
+BC6R PASS the pressed swatch is the chosen finish: stucco_coarse
+BC6R PASS the swatch armed the real paint tool: stucco_coarse
+BC6R NOTE live wall click at=(771.4586, 336.5835) plan=(0.0, -7.6)
+BC6R NOTE wall paint point=(0.0, -7.0) chosen=stucco_coarse rows=[{ "paint_id": "paint_story_shop_wall_field", "slot": "wall_field", "finish_id": "metal_corrugated", "scope": "perimeter", "anchor": {  }, "face": "outward" }, { "paint_id": "paint_story_shop_wall_base", "slot": "wall_base", "finish_id": "concrete_panel", "scope": "perimeter", "anchor": {  }, "face": "outward" }, { "paint_id": "paint_story_shop_trim", "slot": "trim", "finish_id": "concrete_panel", "scope": "perimeter", "anchor": {  }, "face": "outward" }, { "paint_id": "paint_6", "slot": "wall_field", "finish_id": "stucco_coarse", "scope": "face", "anchor": { "source": "block_shop", "source_kind": "block", "side": 0, "t": 0.625, "face": "outward", "offset_m": 10.0, "witness": { "start": [-8.0, -7.0], "end": [8.0, -7.0], "length": 16.0, "source_dir": [1.0, 0.0] } }, "face": "outward" }, { "paint_id": "paint_9", "slot": "wall_field", "finish_id": "stucco_coarse", "scope": "face", "anchor": { "source": "block_shop", "source_kind": "block", "side": 0, "t": 0.625, "face": "outward", "offset_m": 10.0, "witness": { "start": [-8.0, -7.0], "end": [8.0, -7.0], "length": 16.0, "source_dir": [1.0, 0.0] } }, "face": "outward" }] toasts=["Saved Untitled exterior and its template to the library.", "Lot edit applied. Undo restores the building and the lot.", "Lot edit applied. Undo restores the building and the lot.", "This template ships with the game. Save a copy to change it.", "This template ships with the game. Save a copy to change it.", "Saved Corner Store and Drive-Through and its template to the library.", "Lot edit applied. Undo restores the building and the lot.", "The lot changed. Review the new quote, then apply again.", "Lot edit applied. Undo restores the building and the lot."]
+BC6R PASS the Escape draft holds a real wall paint
+BC6R PASS the live draft is dirty before Escape
+BC6R PASS Studio close with a dirty draft: control has a real screen rect
+BC6R PASS closing a dirty draft opened the Discard changes guard
+BC6R PASS the guard offers Discard and Keep editing
+BC6R NOTE shot 11.discard-guard-1280x720.png size=(1280, 720) error=0
+BC6R PASS Escape closed the discard guard
+BC6R PASS Escape kept the dirty live session open
+BC6R PASS Escape kept the dirty draft
+BC6R PASS Escape changed no city building
+BC6R PASS Escape spent nothing
+BC6R PASS Escape pushed no undo
+BC6R PASS Studio close again: control has a real screen rect
+BC6R PASS the discard guard reopened
+BC6R PASS Discard closed the live session
+BC6R PASS Discard left the city untouched
+BC6R PASS Discard spent nothing
+BC6R PASS Discard pushed no undo
+BC6R PASS the camera returned after the Escape journey
+BC6R PASS the clock returned after the Escape journey
+BC6R PASS the district tool returned after the Escape journey
+BC6R PASS the Build sheet is open for the next control
+BC6R PASS Studio tile for the user template pick: control has a real screen rect
+BC6R PASS Templates tab for the user design: control has a real screen rect
+BC6R NOTE user store row={ "template_id": &"tmpl_4", "blueprint_id": &"bp_g", "name": "Corner Store and Drive-Through", "style_id": &"creator_storefront", "stock_only": false, "variant_count": 2, "colorway_count": 3, "variants": [{ "variant_id": &"var_store_render", "name": "Render parapet", "style_id": &"creator_storefront_render", "roof": &"PARAPET", "facade": &"render", "layout": &"shared", "attachment_count": 0 }, { "variant_id": &"var_store_brick_custom", "name": "Brick canopy, custom elevations", "style_id": &"creator_storefront_brick", "roof": &"PARAPET", "facade": &"concrete", "layout": &"custom", "attachment_count": 0 }], "colorways": [{ "colorway_id": &"cw_store_brick", "name": "Brick and cream", "slot_count": 5 }, { "colorway_id": &"cw_store_render", "name": "Pale render", "slot_count": 5 }, { "colorway_id": &"cw_store_metal", "name": "Metal canopy", "slot_count": 5 }], "selected": { "variant_id": &"var_store_brick_custom", "colorway_id": &"cw_store_metal" } }
+BC6R PASS the saved user store is listed in the Templates surface
+BC6R PASS pick the saved user store from Templates: control has a real screen rect
+BC6R PASS the user store pick reopened the saved design
+BC6R PASS the user store pick retained its elevation
+BC6R PASS the user store pick retained its colorway
+BC6R NOTE shot 12.user-template-pick-1280x720.png size=(1280, 720) error=0
+BC6R PASS close the blank Studio: control has a real screen rect
+BC6R PASS the user-template Studio closed
+BC6R PASS reference fixture stock_corner_storefront added off-lot
+BC6R PASS reference fixture stock_terrace_porch added off-lot
+BC6R PASS reference fixture stock_highstreet_tower added off-lot
+BC6R PASS SaveService wrote the district slot (0)
+BC6R PASS the save file exists on disk
+BC6R NOTE shot 13.district-saved-1280x720.png size=(1280, 720) error=0
+BC6R NOTE saved building ids=["bp_1", "bp_g", "stock_corner_storefront", "stock_terrace_porch", "stock_highstreet_tower"]
+BC6R PASS the save references the exact id stock_terrace_porch
+BC6R PASS stock_terrace_porch loads from the library
+BC6R PASS stock_terrace_porch resolves to a template
+BC6R PASS the save references the exact id stock_corner_storefront
+BC6R PASS stock_corner_storefront loads from the library
+BC6R PASS stock_corner_storefront resolves to a template
+BC6R PASS the save references the exact id stock_highstreet_tower
+BC6R PASS stock_highstreet_tower loads from the library
+BC6R PASS stock_highstreet_tower resolves to a template
+BC6R PASS the same process reloaded the district slot (0)
+BC6R PASS the loaded district restored its buildings: 5
+BC6R PASS all three stock ids are present after load: ["bp_1", "bp_g", "stock_corner_storefront", "stock_terrace_porch", "stock_highstreet_tower"]
+BC6R PASS post-load resolve tmpl_corner_storefront is ok
+BC6R PASS post-load resolve tmpl_terrace_porch is ok
+BC6R PASS post-load resolve tmpl_highstreet_tower is ok
+BC6R PASS the user store design survives the save/load
+BC6R PASS post-load user store elevation=var_store_brick_custom
+BC6R PASS post-load user store colorway=cw_store_metal
+BC6R PASS the reloaded district holds the placed user store
+BC6R NOTE reloaded placed store selected={ "variant_id": "var_store_brick_custom", "colorway_id": "cw_store_metal" }
+BC6R PASS the reloaded placed store keeps its elevation: var_store_brick_custom
+BC6R PASS the reloaded placed store keeps its colorway: cw_store_metal
+BC6R NOTE final funds=267137431 undo=0 parcels=2 buildings=5
+BC6R NOTE shot 14.after-reload-1280x720.png size=(1280, 720) error=0
+BC6R RESULT checks=275 failures=0 toasts=["Saved Untitled exterior and its template to the library.", "Lot edit applied. Undo restores the building and the lot.", "Lot edit applied. Undo restores the building and the lot.", "This template ships with the game. Save a copy to change it.", "This template ships with the game. Save a copy to change it.", "Saved Corner Store and Drive-Through and its template to the library.", "Lot edit applied. Undo restores the building and the lot.", "The lot changed. Review the new quote, then apply again.", "Lot edit applied. Undo restores the building and the lot."]
+JOURNEY_EXIT=0

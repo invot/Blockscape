@@ -1,0 +1,40 @@
+APPDATA=C:\Users\invot\AppData\Local\Temp\bc6-final-run2-1796965055-591\appdata
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+BC6RR PASS fresh process window is 1280 x 720
+BC6RR FAIL the journey save slot is on disk
+BC6RR FAIL a fresh process loaded the district slot (7)
+BC6RR FAIL the loaded district has both lots
+BC6RR FAIL the loaded district has all five buildings: 0
+BC6RR NOTE fresh building ids=[] funds=25000000
+BC6RR FAIL the loaded district references the exact id stock_terrace_porch
+BC6RR PASS stock_terrace_porch reopens with its shell
+BC6RR FAIL stock_terrace_porch has a live placed instance with a shell
+BC6RR PASS stock_terrace_porch still carries its template stamp
+BC6RR FAIL the loaded district references the exact id stock_corner_storefront
+BC6RR PASS stock_corner_storefront reopens with its shell
+BC6RR FAIL stock_corner_storefront has a live placed instance with a shell
+BC6RR PASS stock_corner_storefront still carries its template stamp
+BC6RR FAIL the loaded district references the exact id stock_highstreet_tower
+BC6RR PASS stock_highstreet_tower reopens with its shell
+BC6RR FAIL stock_highstreet_tower has a live placed instance with a shell
+BC6RR PASS stock_highstreet_tower still carries its template stamp
+BC6RR PASS the stock template tmpl_terrace_porch resolves after reload
+BC6RR PASS the stock template tmpl_terrace_porch resolves to a blueprint
+BC6RR PASS the stock template tmpl_corner_storefront resolves after reload
+BC6RR PASS the stock template tmpl_corner_storefront resolves to a blueprint
+BC6RR PASS the stock template tmpl_highstreet_tower resolves after reload
+BC6RR PASS the stock template tmpl_highstreet_tower resolves to a blueprint
+BC6RR NOTE fresh user store row={ "template_id": &"tmpl_4", "blueprint_id": &"bp_e", "name": "Corner Store and Drive-Through", "style_id": &"creator_storefront", "stock_only": false, "variant_count": 2, "colorway_count": 3, "variants": [{ "variant_id": &"var_store_render", "name": "Render parapet", "style_id": &"creator_storefront_render", "roof": &"PARAPET", "facade": &"render", "layout": &"shared", "attachment_count": 0 }, { "variant_id": &"var_store_brick_custom", "name": "Brick canopy, custom elevations", "style_id": &"creator_storefront_brick", "roof": &"PARAPET", "facade": &"concrete", "layout": &"custom", "attachment_count": 0 }], "colorways": [{ "colorway_id": &"cw_store_brick", "name": "Brick and cream", "slot_count": 5 }, { "colorway_id": &"cw_store_render", "name": "Pale render", "slot_count": 5 }, { "colorway_id": &"cw_store_metal", "name": "Metal canopy", "slot_count": 5 }], "selected": { "variant_id": &"var_store_brick_custom", "colorway_id": &"cw_store_metal" } }
+BC6RR PASS the user store design is listed after reload
+BC6RR PASS the user store design reopens by id
+BC6RR FAIL the loaded district holds the placed user store
+BC6RR PASS the fresh process has the Build mode button
+BC6RR PASS the fresh process entered Build from the mode button
+BC6RR PASS the active Build button can close its sheet
+BC6RR PASS the Build sheet closed from its own mode button
+BC6RR PASS no district tool intercepts the selection click
+BC6RR PASS fresh-process recovery probe finished
+BC6RR RESULT checks=32 failures=11
+RECOVER_EXIT=1

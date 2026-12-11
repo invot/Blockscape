@@ -1,30 +1,33 @@
 == BC6 final replay — source pin and drift ==
-Thu Dec 10 23:08:57 CST 2026
+Thu Dec 10 23:16:07 CST 2026
 
 gate: PASS written 2026-12-10 22:54:25
+gate sha256: c26de83abdc9496cd1301470918ec39ecca1cf389ef0ae1c6504da1800d1c431
 
-review manifest comparison (BC6.review-evidence/producer.sha256.txt):
+review manifest comparison:
 CHANGED systems/building_editor/BuildingStudio.gd
-  review 67837782a2177f5a0dc1348a80a1e90531fcbd4e07667462134b0869bda8786c
-  now    48408d1c47f3b12a9596e49ffc99255fcc3c1d04c055a94a8ac5e8517562b1fd
 CHANGED ui/building_creator/building_creator_hud.gd
-  review ef490c11154b25010355dbdbf219894fb84936cbae3dc577e14f980278f5c793
-  now    7d0736ad4f6138e68f15c335d3676f0fe41f7541800aae63fa2d539a2b1060a6
 same    ui/building_creator/creator_live_block.gd
 same    ui/building_creator/creator_templates_panel.gd
 same    ui/inspector/inspector_card.gd
 same    systems/building_editor/BuildingRoot.gd
-same    systems/building_editor/PlaceBuildingTool.gd
+CHANGED systems/building_editor/PlaceBuildingTool.gd
 same    ui/building_pool/building_pool_host.gd
 same    ui/building_pool/building_pool_panel.gd
 
-not in the review manifest:
+live-lot path not in the review manifest:
 5c5e681f4329aa7f85622b5418dff6a455e065c88d23eb8c83adc633e11a0b5d *systems/building_editor/StudioLotContext.gd
+d9b9ce554debdada9d1d8436b7ea69aa3ef3bc0079f6a15daa4db589a468550e *systems/building_editor/ApplyLotEditCommand.gd
+c55613e79c443b80623b84ad160a00a49ff4485919be01acbb26a13cbebbae7c *systems/building_editor/LiveLotQuote.gd
+b040a0578464c095f9ba4929ed99de6efb87f920bd6195795cb581986922779a *systems/building_editor/BuildingPlacer.gd
+d58fa3bd1f94accef46d1fd2b4c2300714969499cd68b40b29f659d504b16397 *systems/building_editor/BuildingRegistry.gd
+bec527bee69934f72d3d4e67b7f9011c3160bc8e0af4e06a5303bfe1f91204ff *systems/building_editor/BlueprintLibrary.gd
+b7ac5f330a084b033530633b24df9548036069211cd0f1fe9a61d6ccd18f1628 *systems/zoning/ParcelRoot.gd
 
-mtimes of the repaired tree:
+mtimes:
 -rw-r--r-- 1 invot 197609 123416 2026-12-10 22:46:47.781275700 -0600 systems/building_editor/BuildingStudio.gd
+-rw-r--r-- 1 invot 197609  15782 2026-12-10 23:10:04.469167200 -0600 systems/building_editor/PlaceBuildingTool.gd
 -rw-r--r-- 1 invot 197609  24595 2026-12-10 23:00:53.422288700 -0600 systems/building_editor/StudioLotContext.gd
 -rw-r--r-- 1 invot 197609  88250 2026-12-10 23:00:53.730305500 -0600 ui/building_creator/building_creator_hud.gd
 
-final run: journey 2026-12-10 23:06-23:07, recovery 23:07:39; post-run hashes in producer.final.sha256.txt
-the two 23:00:53 writes landed before the run and did not change during or after it
+final run: journey 2026-12-10 23:14-23:15, recovery 23:15; producer.final.sha256.txt re-hashed before and after the run: all 16 identical

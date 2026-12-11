@@ -1,0 +1,11 @@
+== BC6 gate — final PASS capture ==
+Thu Dec 10 23:15:55 CST 2026
+
+$ cat agent-runs/building-creator/wave-6/BC6.1.live-repair.done
+PASS
+
+$ stat
+agent-runs/building-creator/wave-6/BC6.1.live-repair.done size=5 mtime=2026-12-10 22:54:25.505344400 -0600
+
+$ sha256sum
+c26de83abdc9496cd1301470918ec39ecca1cf389ef0ae1c6504da1800d1c431 *agent-runs/building-creator/wave-6/BC6.1.live-repair.done
