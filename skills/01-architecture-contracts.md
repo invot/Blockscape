@@ -1,4 +1,9 @@
-# 01 — Architecture & Cross-Lane Contracts (v3, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v4, FROZEN)
+
+> v4 is a documentation-only bump for the Community Planner pack: four ServiceLocator keys
+> (`&"communities"`, `&"community_planner"`, `&"community_planner_hud"`, `&"road_batch"`), the
+> `CommunityRoot.tscn` lane root and §14's planner seam. Additive only — no frozen name, parameter
+> or return type was renamed or removed since v3.
 
 > v3 is a documentation-only bump for the Building Creator pack: two ServiceLocator keys
 > (`&"building_creator_hud"`, `&"lot_policy"`) and §13's creator seam. Additive only — no frozen
@@ -445,6 +450,10 @@ Never build an id inline; `HistoryCanvas`-style collisions break save/load.
 | `&"economy"` | `EconomyService` | Wave 5 |
 | `&"lot_policy"` | `BuildingLotPolicy.LotPolicyService` (Zoning root, CR-052) | Creator W3 |
 | `&"building_creator_hud"` | `BuildingCreatorHudHost` (CR-051) | Creator W1 |
+| `&"communities"` | `CommunityRegistry` (lane P, CR-064) | Planner W2 |
+| `&"community_planner"` | the planner session (lane P, CR-064) | Planner W2 |
+| `&"community_planner_hud"` | the planner HUD host (lane H, CR-064) | Planner W1 |
+| `&"road_batch"` | lane R's batch planner, registered by `RoadRoot` (CR-064) | Planner W2 |
 
 Registration happens in `Main._ready()` (or the service's own `_ready` with `ServiceLocator.register`)
 and **unregistration in `_exit_tree()`**. Tests register fakes under the same keys.
@@ -472,9 +481,10 @@ exists (`systems/terrain/TerrainRoot.tscn`, `systems/roads/RoadRoot.tscn`, `syst
 `systems/building_editor/BuildingRoot.tscn`, `systems/interaction/InteractionRoot.tscn`,
 `systems/sim/AgentRoot.tscn`, and from Wave 3 `systems/utilities/UtilityRoot.tscn`,
 `systems/metrics/MetricsRoot.tscn`, `systems/mobility/MobilityRoot.tscn` — CR-026; from Wave 5 `systems/scenarios/ScenarioRoot.tscn`,
-`systems/economy/EconomyRoot.tscn` — CR-040). No lane edits `Main.tscn`; adding a root means showing up in a list
-that is already there. The list is `Main.LANE_ROOTS` in the order above — 11 paths, verified
-against `scenes/Main.gd` at v2.
+`systems/economy/EconomyRoot.tscn` — CR-040; and from Community Planner Wave 2
+`systems/community/CommunityRoot.tscn` — CR-063). No lane edits `Main.tscn`; adding a root means showing up in a list
+that is already there. The list is `Main.LANE_ROOTS` in the order above — 12 paths, verified
+against `scenes/Main.gd` at v4.
 
 The world lives in a `SubViewport` for three reasons: the glass shader needs a texture to blur,
 render resolution stays independent of the 2D UI scale, and a fixed-size render target makes
@@ -630,3 +640,62 @@ extends the implementation without changing this signature.
 - **CR-055** — `MeshSurfaceSet` stores the opposite winding to Godot's front face (CR-009); BC4.2
   owns the fix and the three local builders retire afterwards.
 - Template, variant and colorway storage (BC4.3) is not frozen until it ships.
+
+## 14. Community Planner seam (additive, CR-065 / CR-067)
+
+New lane **P (Planner)**. `skills/12-community-planner.md` is its operating manual;
+`docs/community-planner/DESIGN.md` §10–§12 is the detailed contract.
+
+### 14.1 Reserved keys and root
+
+| Name | Kind | Owner |
+|---|---|---|
+| `&"communities"` | `ServiceLocator` service and save provider id (`CommunityRegistry`) | P (CP2.1) |
+| `&"community_planner"` | `ServiceLocator` key for the planner session | P (CP2.1) |
+| `&"community_planner_hud"` | `ServiceLocator` key for the HUD host | H (CP1.5) |
+| `&"road_batch"` | `ServiceLocator` key for lane R's batch planner, registered by `RoadRoot` | R (CP2.3) |
+| `res://systems/community/CommunityRoot.tscn` | last `Main.LANE_ROOTS` entry | P (CP2.1) |
+
+### 14.2 Session and HUD surface
+
+```gdscript
+func get_planner_snapshot() -> Dictionary
+func request_planner_action(action: StringName, payload: Dictionary) -> bool
+signal planner_state_changed
+
+func bind_session(session: Object) -> bool     # HUD host
+func unbind_session() -> void
+```
+
+Snapshot and intent keys are in DESIGN.md §11. An unknown action or malformed payload returns
+`false`; the HUD re-reads the snapshot.
+
+### 14.3 Pre-approved additive seams (Waves 2–5, CR-067)
+
+Lane R, the `&"road_batch"` service plus the `&"alley"` road profile:
+
+```gdscript
+func profile_table() -> Dictionary
+func sample_draft_2d(a: Vector2, b: Vector2, is_curve: bool, bulge: float) -> PackedVector2Array
+func plan(edges: Array[Dictionary]) -> Dictionary   # {ok, reason, failed_key, charge_cents, per_edge_cents}
+func apply(edges: Array[Dictionary]) -> Dictionary  # {ok, reason, before_state, after_state, key_to_segment_ids, key_to_node_ids}
+func revert(before_state: Dictionary) -> bool
+func reapply(after_state: Dictionary) -> bool
+```
+
+Lane Z, additive `ZoneParcel` fields `community_id`, `lot_key`, `frontage_dir`, `access_dir`,
+`garage`, `setbacks_m`, `pinned`, plus:
+
+```gdscript
+func register_batch(parcels: Array[ZoneParcel]) -> bool
+func remove_batch(ids: Array[StringName]) -> Array[ZoneParcel]
+func community_parcels(community_id: StringName) -> Array[ZoneParcel]
+```
+
+`EventBus.action_requested` ids: `tool:community_planner`, `edit_community`, `delete_community`.
+
+**Existing zoning communities do not move.** `ParcelManager` keeps owning them (CR-062: the optional
+`communities` key inside its `&"parcels"` save section, and `add_community` / `get_communities` /
+`community_at` unchanged). `CommunityRegistry` owns committed *planner plans* under the separate
+`&"communities"` provider id; a plan references a zoning community through the additive
+`ZoneParcel.community_id`. No existing API, save key or id changes.

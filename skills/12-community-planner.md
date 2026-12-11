@@ -1,0 +1,132 @@
+# 12 — Community Planner
+
+Owner lane: **P (Planner)**. Detail and algorithms: `docs/community-planner/DESIGN.md`; the original
+spec is background only. The planner is one authored session: the player draws an area, deterministic
+local maths fills it with streets and lots, the player adjusts anything, then commits once. No AI,
+no network, no randomness without a visible seed.
+
+## 1. Paths (skills/10 §1)
+
+| Path | Owner |
+|---|---|
+| `data/community/**` | P (CP1.1) |
+| `systems/community/geometry/**` | P |
+| `systems/community/generation/**` | P |
+| `systems/community/editing/**` | P |
+| `systems/community/pipeline/**`, `systems/community/preview/**` | P |
+| `systems/community/site/**` | P |
+| `systems/community/commit/**` | P |
+| `systems/community/*.gd`, `CommunityRoot.tscn` | P (CP2.1) |
+| `ui/community/**` | **H** (CP1.5) |
+| `systems/roads/**` additions | R (CP2.3) |
+| `systems/zoning/**`, `data/ZoneParcel.gd` additions | Z (CP2.4, CP4.3) |
+
+Anything else is read-only. A path you need but do not own is a contract request, not an edit.
+
+## 2. Invariants agents keep breaking
+
+1. **Plan polygons are CCW in `(x, z)`.** Use `Geom2D.signed_area()` / `Geom2D.to_ccw()`; never
+   hand-roll a winding test (`skills/03` §2).
+2. **Stable keys vs `Ids.next()` ids.** Generated items carry deterministic plan keys that survive
+   regeneration (`block_3/lot_2`). Committed entities get an `Ids.next()` id once, at commit, and
+   save it. Never derive either from a position or a loop index.
+3. **Money is `int` cents.** No floats, no JSON round-trip. The quote and the commit use one function.
+4. **One commit is one command.** The planner opens a `CommandStack` group or commits one
+   `EditorCommand`; it never commits from inside `execute()`/`undo()` (`is_executing` refuses it).
+   All cost lives in `execute()`.
+5. **No scene or service access from a worker thread.** The generator is pure: polygons and
+   dictionaries in, dictionaries out. `PreviewPipeline` runs it on `WorkerThreadPool` with a revision
+   token; `ServiceLocator`, `EventBus` and nodes are main-thread only.
+6. **Coverage invariant.** Lots tile every frontage edge to edge (`LotTiler.check_coverage()`); a
+   short remainder re-flows into neighbours instead of becoming a sliver.
+7. **Junctions are 45° or more.** Generation is valid by construction, edits project to the angle
+   envelope, Gate 3 verifies and blocks.
+8. **Tolerate a missing seam.** `ServiceLocator.get_service()` returns `null` in early waves and in
+   tests; degrade, never crash.
+
+## 3. Reserved names (contract §9, §14)
+
+| Name | Kind | Owner |
+|---|---|---|
+| `&"communities"` | `ServiceLocator` service and save provider id (`CommunityRegistry`) | P, CP2.1 |
+| `&"community_planner"` | planner session | P, CP2.1 |
+| `&"community_planner_hud"` | HUD host | H, CP1.5 |
+| `&"road_batch"` | lane R batch planner, registered by `RoadRoot` | R, CP2.3 |
+| `res://systems/community/CommunityRoot.tscn` | last `Main.LANE_ROOTS` entry | P, CP2.1 |
+| `&"community_planner"` | `tool_id`, opened by `P` in Community mode | P, CP2.1 |
+
+`P` is Community-only. `RoadTool` also reads `P`, but only through `RoadRoot`'s input gate, which
+requires the road tool to be active **and** an authoring mode (Build or Landscape). Community is not
+an authoring mode, so the two never fire together; leaving an authoring mode also deactivates the
+tool, via `InteractionController._on_ui_mode_changed()` in the normal path and the same mode gate in
+`RoadRoot`'s no-controller fallback. The binding lives inside `CommunityRoot`, like `ParcelRoot`'s
+`L`; `project.godot` does not change.
+
+## 4. Seams
+
+| Seam | Producer | Signature |
+|---|---|---|
+| Plan data | CP1.1 | `CommunityPlan.to_snapshot() -> Dictionary`, `CommunityPlan.from_snapshot(d) -> CommunityPlan` |
+| Arc kernel | CP1.2 | `ArcEdgeMath.sample_edge(...)`, `clamp_bulge(...)`, `boundary_polygon(...)`, `snap_point(...)` |
+| Streets | CP1.3 | `StreetSynth.generate(boundary, entries, params, existing) -> Dictionary` |
+| Lots | CP1.4 | `BlockExtractor.extract(...)`, `LotTiler.tile(...)`, `LotTiler.check_coverage(...)` |
+| Zones | CP2.5 | `ZoneCarver.carve(...)`, `ZoneLayouts.layout(...)` |
+| Session | CP2.1 | `get_planner_snapshot()`, `request_planner_action(action, payload) -> bool`, `signal planner_state_changed` |
+| HUD host | CP1.5 | `bind_session(session) -> bool`, `unbind_session()` |
+| Editing | CP2.1 + Wave 3 | `PlanEditModule` (§5); session loads `EDIT_MODULE_PATHS`, skipping missing files |
+| Preview | CP2.2 | `PreviewPipeline.submit/evaluate_now/get_latest`, `signal result_ready(revision, result)`; `PlanEvaluator.evaluate(snapshot, previous)` |
+| Road batch | CP2.3 | `&"road_batch"`: `profile_table`, `sample_draft_2d`, `plan`, `apply`, `revert`, `reapply`; profile `&"alley"` |
+| Parcel batch | CP2.4 | `ParcelManager.register_batch`, `remove_batch`, `community_parcels`; additive `ZoneParcel` fields |
+
+Existing zoning communities stay in `ParcelManager` (`&"parcels"` save section, optional
+`communities` key, CR-062). `CommunityRegistry` persists committed *plans* under the separate
+`&"communities"` provider id and links to a zoning community through `ZoneParcel.community_id`.
+
+## 5. `PlanEditModule`
+
+```gdscript
+func get_module_id() -> StringName
+func get_step() -> StringName
+func activate(ctx: Object) -> void
+func deactivate() -> void
+func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool
+func get_hover() -> Dictionary          # {key, kind, handle, cursor_hint, guides}
+func get_option_specs() -> Array[ToolOption]
+func set_option(id: StringName, value: Variant) -> void
+func cancel() -> void
+```
+
+Modules change the plan only through `ctx.apply_edit(record, label)` (one history entry per
+gesture) and `ctx.preview_edit(record)` (live, no history). A module never touches `CommandStack`,
+`RoadService` or `ParcelManager` directly.
+
+## 6. Tests
+
+```bash
+scripts/check.sh
+scripts/test.sh cp01_baseline
+scripts/test.sh community
+scripts/test.sh architecture
+scripts/test.sh
+```
+
+### Naming and discovery
+
+Every planner test is a **flat** file `tests/test_cp<nn>_<topic>.gd` plus its generated `.uid`:
+`test_cp01_baseline.gd`, `test_cp21_session.gd`, `test_cp61_release.gd`. `tests/run_tests.gd`
+discovers only `tests/test_*.gd` at the top level and does not recurse, so a test under
+`tests/community/` never runs — a green run there proves nothing. `test_cp*.gd` is lane P's prefix
+only (`skills/10` §1); other lanes keep theirs, so parallel waves cannot collide on a filename.
+
+Test the maths and the state machine, never pixels: winding via `Geom2D.signed_area`, cost to the
+cent, save -> load -> save equality, coverage, 45° junctions, deterministic regeneration from the
+same seed. Planner commits are checked with `CommandStack`: one entry, one refund.
+
+## 7. Verify
+
+```bash
+scripts/check.sh && scripts/test.sh && scripts/test.sh architecture
+```
+
+Windowed: in Community mode press `P`, draw an area, watch the preview, commit, then undo once and
+confirm the treasury, roads and parcels all return to their prior state.

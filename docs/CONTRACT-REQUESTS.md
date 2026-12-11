@@ -729,3 +729,58 @@ Rules for the integrator:
 - **Requested by:** the user's UX bug list of 2026-12-10, applied by the integrator.
 - **Status:** resolved (integrator, additive).
 - **Resolution:** `GameState.Mode.LANDSCAPE` is appended (value 4), so saved and tested mode numbers keep their meaning; `GameState.MODE_ORDER` holds the bar and Tab order and `GameState.is_authoring_mode()` replaces the BUILD-only tool gates. Input action `mode_landscape` (key 5) is added. `Main.tscn` stays the main scene: a windowed start with no launch request redirects to `scenes/TitleScreen.tscn`, and `LaunchOptions` carries the choice back; tests and probes that instantiate Main see no change. `ParcelManager` gains zoned communities (optional `communities` save key, `communities_changed` signal, `enforce_communities`, which Main turns on for played districts). `RoadService.get_picker_variants()` publishes the road thumbnail rows; `road_pick:<id>` and `prop_pick:<id>` are new action ids. `RoadTool.get_option_specs()` now lists only mode, snap and angle (the test is updated); `set_option()` still accepts every cross-section id.
+
+### CR-063 — Community Planner lane root in `Main.LANE_ROOTS`
+- **Requested by:** integrator (CP0.1, Community Planner Wave 0)
+- **Status:** resolved (integrator, CP0.1)
+- **Why:** the planner session needs a lane root like every other system, and `Main` is the one writer of the fixed list.
+- **Proposed signature:** `const LANE_ROOTS := [..., "res://systems/community/CommunityRoot.tscn"]`
+- **Resolution:** the path is appended after the two Wave 5 roots (CP2.1 creates the scene). `Main.install_lane_root()` already skips a missing file quietly: `_instantiate_optional()` tests `ResourceLoader.exists()` before loading and returns `null` without a warning. No code change was needed for the skip.
+- **Fallback used meanwhile:** none needed; the entry is inert until CP2.1.
+- **Blocks:** CP2.1 mounts the session and HUD on this root.
+- **Blast radius:** `scenes/Main.gd` and the lane-root expectation in `tests/test_scene.gd`.
+
+### CR-064 — ServiceLocator keys for the Community Planner
+- **Requested by:** integrator (CP0.1)
+- **Status:** resolved (integrator, CP0.1)
+- **Why:** five parallel lanes need the shared names fixed before any planner code exists.
+- **Proposed signature:** `ServiceLocator.register(&"communities", registry)`, `register(&"community_planner", session)`, `register(&"community_planner_hud", host)`, `register(&"road_batch", batch)`
+- **Resolution:** contract §9 reserves `&"communities"` (`CommunityRegistry`), `&"community_planner"` (the planner session), `&"community_planner_hud"` (the HUD host) and `&"road_batch"` (lane R's batch planner, registered by `RoadRoot`). All four are absent at boot in CP0.1 and are registered by their owners; `ServiceLocator.get_service()` already tolerates a missing key.
+- **Blocks:** CP1.5, CP2.1, CP2.3.
+- **Blast radius:** none in code; documentation names only.
+
+### CR-065 — Lane P ownership and the Community Planner path table
+- **Requested by:** integrator (CP0.1)
+- **Status:** resolved (integrator, CP0.1)
+- **Why:** Waves 1–5 run five-wide and need exactly one owner per path.
+- **Resolution:** skills/10 §1 gains lane P with the DESIGN.md §10 path table: `data/community/**`, `systems/community/geometry/**`, `generation/**`, `editing/**`, `pipeline/**`, `preview/**`, `site/**`, `commit/**`, the session files and `CommunityRoot.tscn`. `ui/community/**` belongs to lane H, not P. Additions under `systems/roads/**` stay with R and under `systems/zoning/**` with Z. The operating manual is `skills/12-community-planner.md`.
+- **Blocks:** every planner wave.
+- **Blast radius:** documentation only; no existing lane loses a path.
+
+### CR-066 — `P` opens the Community Planner in Community mode
+- **Requested by:** integrator (CP0.1)
+- **Status:** resolved (integrator, CP0.1)
+- **Why:** the planner needs a keyboard entry and `P` is outside the frozen map.
+- **Resolution:** `tool_id &"community_planner"` is reserved in skills/11 §9. `P` is added to the skills/11 §8 map and CONTROLS.md as a Community-mode-only binding handled inside `CommunityRoot`, like `ParcelRoot`'s `L`, so `project.godot` does not change. No InputMap action binds `P`, and `KEY_P` appears in no other script. `RoadTool.KEY_PROFILE` keeps `P` for profile cycling but is reachable only through `RoadRoot`'s input gate, which requires the road tool to be active **and** `GameState.is_authoring_mode()`; Community mode is not an authoring mode, so the two meanings cannot fire in the same mode. Any mode change that leaves an authoring mode also deactivates the active tool (`InteractionController._on_ui_mode_changed()`), so a road tool armed with `P` cannot survive into Community mode; `RoadRoot`'s no-controller fallback refuses the same input on the same condition. No production input change was needed for this reservation.
+- **Verification:** `tests/test_cp01_baseline.gd` asserts no InputMap action uses `P`, `KEY_P` appears only in the road tool (and later `CommunityRoot`), and Community is not an authoring mode.
+- **Blocks:** CP2.1 (the handler), CP2.2.
+
+### CR-067 — Pre-approved additive Community Planner Wave 2 seams
+- **Requested by:** integrator (CP0.1)
+- **Status:** resolved (integrator, pre-approved for Waves 2–5)
+- **Why:** a five-wide wave must not stop for a mid-wave contract request.
+- **Resolution:** the additions below are approved exactly as `docs/community-planner/DESIGN.md` §10 and §12 state them. They are additive, no existing signature changes, and each owner keeps its lane (contract §14).
+  - Lane R: the `&"road_batch"` surface `profile_table()`, `sample_draft_2d(a, b, is_curve, bulge)`, `plan(edges)`, `apply(edges)`, `revert(before_state)`, `reapply(after_state)`, plus the `&"alley"` road profile.
+  - Lane Z: additive `ZoneParcel` fields `community_id`, `lot_key`, `frontage_dir`, `access_dir`, `garage`, `setbacks_m`, `pinned`; `ParcelManager.register_batch(parcels)`, `remove_batch(ids)`, `community_parcels(community_id)`, the first two atomic.
+  - Save provider id `&"communities"` (`CommunityRegistry`). Zoning communities keep their home: `ParcelManager` continues to save them in its own `&"parcels"` provider under the optional `communities` key (CR-062); no existing API or save key moves.
+  - `EventBus.action_requested` ids `tool:community_planner`, `edit_community`, `delete_community`.
+- **Fallback used meanwhile:** readers tolerate a missing key and a null service.
+- **Blocks:** CP2.1, CP2.3, CP2.4.
+- **Blast radius:** lanes R and Z additions only; the `EventBus` signal itself is unchanged.
+
+### CR-068 — Contract v4, additive only
+- **Requested by:** integrator (CP0.1)
+- **Status:** resolved (integrator, CP0.1)
+- **Why:** the contract was already v3 when CP0.1 ran, and the names above need a version marker.
+- **Resolution:** skills/01 is now v4. Every change since v3 is an addition: four ServiceLocator keys, the `CommunityRoot.tscn` lane root and §14's planner seam. No frozen name, parameter or return type was renamed or removed.
+- **Blocks:** nothing.

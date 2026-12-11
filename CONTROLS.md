@@ -83,6 +83,10 @@ Lots and buildings may only go inside a zoned community. Zone one in Community >
 Communities: drag a rectangle. Roads and paths can go anywhere. A community that still holds
 lots cannot be removed.
 
+| Input | Action |
+|---|---|
+| `P` | Open the Community Planner on the area you want to plan. Community mode only. |
+
 ## Building Studio grid and paint
 
 - Solid lines are whole metres; dashed lines are half metres. The half-metre lines, and
@@ -94,6 +98,8 @@ lots cannot be removed.
 
 - `R`, `,` and `.` rotate the building ghost only while the building tool is active. Other tools
   ignore them.
+- `P` opens the Community Planner in Community mode. While the Road tool is active in Landscape or
+  Build mode, `P` cycles the road profile instead.
 - `Ctrl+Z` does nothing while a drag is live. Undoing mid-stroke would corrupt the command's
   before/after snapshot.
 - `Esc` during a drag leaves nothing half-built and charges nothing.

@@ -178,6 +178,7 @@ This repo builds a Godot 4.8 game. Detail lives in `skills/`, never here, so thi
 | **the frozen API — read before any edit** | `skills/01-architecture-contracts.md` |
 | lane ownership and wave protocol | `skills/10-agent-lanes-and-handoffs.md` |
 | testing and what "done" means | `skills/08-testing-and-verification.md` |
+| community planner paths, invariants and seams | `skills/12-community-planner.md` |
 | the plan and the prompts | `docs/00-STRATEGY.md`, `docs/02-PROMPT-PACK.md` |
 
 Hard rules in this repo:

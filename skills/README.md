@@ -23,6 +23,7 @@ reporting done.
 | 09 | [Assets & Pipeline](09-assets-and-pipeline.md) | `assets/`, imports, CC0 sourcing, licensing ledger |
 | 10 | [Agent Lanes & Handoffs](10-agent-lanes-and-handoffs.md) | the start and end of every parallel wave |
 | 11 | [Tools & Input](11-tools-and-input.md) | `systems/interaction/`, placement, cursors, ghosts, raycasts |
+| 12 | [Community Planner](12-community-planner.md) | `systems/community/`, `data/community/`, plan geometry, seams |
 
 ## How skills stay small
 

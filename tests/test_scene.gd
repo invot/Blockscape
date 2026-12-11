@@ -250,6 +250,7 @@ func test_lane_root_list_matches_contract() -> void:
 		"res://systems/mobility/MobilityRoot.tscn",
 		"res://systems/scenarios/ScenarioRoot.tscn",
 		"res://systems/economy/EconomyRoot.tscn",
+		"res://systems/community/CommunityRoot.tscn",
 	]
 	check_eq(Main.LANE_ROOTS, expected, "lane root list matches contract §10")
 	for path in Main.LANE_ROOTS:

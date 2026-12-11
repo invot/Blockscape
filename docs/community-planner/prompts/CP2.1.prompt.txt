@@ -13,7 +13,7 @@ Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement i
 using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
 Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
 
-Write grant: systems/community/CommunityRoot.gd; systems/community/CommunityRoot.tscn; systems/community/CommunityPlannerSession.gd; systems/community/CommunityPlannerTool.gd; systems/community/PlanHistory.gd; systems/community/CommunityRegistry.gd; systems/community/WorldSnapshot.gd; systems/community/editing/PlanEditModule.gd; tests/test_cp21_session.gd
+Write grant: systems/community/CommunityRoot.gd; systems/community/CommunityRoot.tscn; systems/community/CommunityPlannerSession.gd; systems/community/CommunityPlannerTool.gd; systems/community/PlanHistory.gd; systems/community/CommunityRegistry.gd; systems/community/WorldSnapshot.gd; systems/community/editing/PlanEditModule.gd; tests/test_cp21_session.gd; tests/test_cp01_baseline.gd (the CP0.1 assertions invalidated by the live root only)
 Report paths: agent-runs/community-planner/wave-2/CP2.1.report.md and agent-runs/community-planner/wave-2/CP2.1.done
 Work only inside this grant, including UID/import sidecars generated for the named files.
 Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
@@ -31,6 +31,16 @@ inventing new ones.
   &"communities". Arms the tool on EventBus.action_requested tool:community_planner and on key P in
   Community mode only. Binds the HUD host from &"community_planner_hud" when present; tolerate null.
   When leaving Community mode with a dirty plan, keep it as a draft (never lose work silently).
+- Live-root registration handoff (CP0.1): this is the wave where Main.LANE_ROOTS[11] stops being a
+  reserved string and boots a real node, so CP0.1's "keys unregistered at boot" and "missing scene
+  is tolerated" assertions go inert here. Assert only what this lane owns: &"communities" and
+  &"community_planner" resolve after boot, SaveService has provider &"communities", the reserved
+  scene loads and lands as the last lane root, and freeing the root unregisters in _exit_tree.
+  Wave 2 runs in parallel, so &"community_planner_hud" (CP1.5) and &"road_batch" (CP2.3) may be
+  legitimately absent here: do not assert on them or treat null as a failure; each is tested in its
+  own prompt. Update exactly the invalidated assertions in tests/test_cp01_baseline.gd to that
+  contract, add the same coverage to tests/test_cp21_session.gd, and delete nothing else from either
+  file.
 - CommunityPlannerTool (ToolBase, tool_id &"community_planner"): forwards handle_pointer to the
   session, and forwards get_option_specs, set_option and get_cost_preview (quote total). cancel()
   maps to the Esc cascade.
@@ -59,7 +69,7 @@ inventing new ones.
   query_edges_in_rect); world bounds. Each missing service yields empty data.
 - PlanEditModule.gd: the interface in DESIGN.md §11 as a base class with no-op methods.
 
-Tests with fake modules and a fake pipeline: step gating before and after closing; apply_edit makes
+Tests with fake modules and a fake pipeline: live-root registration as described above; step gating before and after closing; apply_edit makes
 one history entry and undo/redo restore the exact snapshot; preview_edit makes none; Ctrl+Z
 mid-gesture is ignored; unknown or malformed intents return false; Esc cascade order; the registry
 and a draft round-trip through save_state/load_state; the tool arms by action and by P only in

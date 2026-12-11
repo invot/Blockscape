@@ -26,6 +26,8 @@ const LANE_ROOTS := [
 	# Wave 5 lane roots (integrator addition, CR-040).
 	"res://systems/scenarios/ScenarioRoot.tscn",
 	"res://systems/economy/EconomyRoot.tscn",
+	# Community Planner lane root (CP2.1 creates the scene; CR-063). Missing is normal.
+	"res://systems/community/CommunityRoot.tscn",
 ]
 
 const WORLD_BOUNDARY_HALF := 200.0

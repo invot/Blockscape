@@ -31,13 +31,27 @@ Integrate, close the remaining gaps and prove the four release scenarios.
 2. Resolve any open CRs serially and bump skills/01 if a signature was added.
 3. tests/test_cp61_release.gd: headless versions of release scenarios 1-4 using the real roots in a
    test tree. Assert treasury, road ids, parcel ids, registry and garages at every step.
-4. Windowed: run all four scenarios through the normal UI (Community mode, P, the flyout tile), then
-   save, reload and compare the plan, quote and parcels. Record exactly what you saw.
-5. Update skills/12-community-planner.md with anything agents got wrong during the pack, and add a
+4. Two-owner save acceptance, inside tests/test_cp61_release.gd: commit a plan, then run
+   save -> load -> save across both providers - CommunityRegistry under &"communities" and the
+   zoning communities under ParcelManager's optional communities key inside &"parcels" (CR-062).
+   Compare the two provider payloads (each provider's own dictionary, from save_state), not the
+   whole file or its bytes: SaveService stamps the envelope's created_at with wall-clock time
+   (SaveService.gd:118), so two identical saves legitimately differ there and a byte-identical
+   requirement would flake across a second boundary. Ignore created_at and compare the payloads.
+   Assert both providers come back populated after load, committed ids are the same Ids.next() ids
+   before and after (none re-issued, none dropped), and no duplicate community, plan or parcel
+   appears in either provider. Also assert the empty case: a save with no community plans still
+   loads under both providers without inventing entries.
+5. Windowed: run all four scenarios through the normal UI (Community mode, P, the flyout tile), then
+   save, reload and compare the plan, quote and parcels, and save again after the reload to confirm
+   the reloaded district is the one you saw (the envelope's created_at will differ; compare the
+   content, not the file). Record exactly what you saw.
+6. Update skills/12-community-planner.md with anything agents got wrong during the pack, and add a
    CHANGELOG entry.
 
-Accept when all gates pass, tests/test_cp61_release.gd passes, and the four windowed scenarios pass
-or each failure is listed with its owner and a follow-up prompt.
+Accept when all gates pass, tests/test_cp61_release.gd passes including the two-provider
+save -> load -> save round-trip with stable ids and no duplicates, and the four windowed scenarios
+pass or each failure is listed with its owner and a follow-up prompt.
 
 Run from the repo root:
   bash scripts/check.sh

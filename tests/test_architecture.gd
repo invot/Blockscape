@@ -41,6 +41,16 @@ func test_data_is_pure() -> void:
 		check_false(text.contains("res://ui/"), "%s references res://ui/" % path)
 
 
+## `_files_under()` recurses through `_collect()`. Prove it reaches one known nested
+## fixture by name. Do not constrain every JSON under data/: a scenario, fixture or
+## lookup table elsewhere is legitimate and must not fail the architecture gate.
+func test_directory_scan_recurses_into_subfolders() -> void:
+	var probe := "res://data/scenarios/retail_boulevard_mall.json"
+	check_true(FileAccess.file_exists(probe), "the nested recursion probe exists: %s" % probe)
+	var scanned := _files_under("res://data", [".json"])
+	check_true(scanned.has(probe), "the data/ scan includes the nested probe: %s" % probe)
+
+
 func test_autoloads_exist_and_match_contract() -> void:
 	var contract := _contract_autoloads()
 	check_eq(contract.size(), 13, "contract §2 lists 13 autoloads")

@@ -21,10 +21,12 @@ character.
 | Mobility | `V` | `systems/mobility/` | core, facades |
 | Simulation | `S1` `S2` `S3` | `systems/sim/tier_a/` + `SimService.gd` (S1) · `systems/sim/tier_b/` (S2) · `systems/sim/sentiment/` (S3) · `data/AgentProfile.gd`, `data/Household.gd`, `data/ScheduleTable.gd`, `ui/CitizenCard.tscn` | core, facades |
 | Assets | `A` | `assets/**` (except fonts/icons), `assets/CREDITS.md` | — |
+| Planner | `P` | `data/community/**`, `systems/community/**` (geometry, generation, editing, pipeline, preview, site, commit and the session files — see `skills/12`), `tests/test_cp*.gd` | core, data, facades via `ServiceLocator` |
 
 Exceptions to `H`'s ownership of `ui/**`, all assigned in the prompt that writes them:
 `ui/ToolOptionsBar.tscn` + `ui/CursorToolbar.tscn` (lane `I`, P2.1), `ui/CitizenCard.tscn` (lane
-`S3`, P4.3), `ui/scenario/**` (P5.1), `ui/economy/**` (P5.2). Everything else under `ui/` is `H`'s.
+`S3`, P4.3), `ui/scenario/**` (P5.1), `ui/economy/**` (P5.2), `ui/community/**` (lane `H`, CP1.5).
+Everything else under `ui/` is `H`'s.
 
 `data/` is shared by design: a data file belongs to the lane whose system consumes it, and each
 prompt's Writes line names it. A **new** shared Resource that no prompt names needs a

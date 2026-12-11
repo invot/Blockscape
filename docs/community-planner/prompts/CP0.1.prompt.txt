@@ -15,7 +15,7 @@ Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.sign
 This is a serial integrator task: no other Community Planner or Building Creator task runs
 while it does. You may edit docs/CONTRACT-REQUESTS.md and the shared files in your grant.
 
-Write grant: scenes/Main.gd (LANE_ROOTS only); skills/01-architecture-contracts.md; skills/10-agent-lanes-and-handoffs.md; skills/11-tools-and-input.md; skills/12-community-planner.md (new); skills/README.md; AGENTS.md (§9 table only); CONTROLS.md; docs/CONTRACT-REQUESTS.md; tests/test_architecture.gd; tests/test_cp01_baseline.gd
+Write grant: scenes/Main.gd (LANE_ROOTS only); skills/01-architecture-contracts.md; skills/10-agent-lanes-and-handoffs.md; skills/11-tools-and-input.md; skills/12-community-planner.md (new); skills/README.md; AGENTS.md (§9 table only); CONTROLS.md; docs/CONTRACT-REQUESTS.md; tests/test_architecture.gd; tests/test_cp01_baseline.gd; tests/test_scene.gd (its hardcoded LANE_ROOTS expectation only)
 Report paths: agent-runs/community-planner/wave-0/CP0.1.report.md and agent-runs/community-planner/wave-0/CP0.1.done
 Work only inside this grant, including UID/import sidecars generated for the named files.
 Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
@@ -33,7 +33,9 @@ safe to run five-wide by reserving every shared name before any planner code exi
    each resolved, and apply them in this same pass:
    a. Main.LANE_ROOTS gains "res://systems/community/CommunityRoot.tscn" after the Wave 5 roots.
       Confirm Main.install_lane_root skips a missing file without an error (it must, the file lands
-      in CP2.1). If it does not, make it skip quietly and say so.
+      in CP2.1). If it does not, make it skip quietly and say so. tests/test_scene.gd hardcodes the
+      lane-root list, so update its expectation to the 12th entry; that one line is the whole edit
+      allowed there, no ownership claim and no other assertion touched.
    b. ServiceLocator keys in skills/01 §9: &"communities" (CommunityRegistry), &"community_planner"
       (the planner session), &"community_planner_hud" (HUD host), &"road_batch" (lane R batch
       planner).

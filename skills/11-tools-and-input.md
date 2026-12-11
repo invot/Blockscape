@@ -138,6 +138,7 @@ will charge — computed by the same function, not a parallel one.
 | `1` / `2` / `3` | Community / Build / Data |
 | `Tab` | cycle modes |
 | `B` | Build mode + last build tab |
+| `P` | **Community mode only**: open the Community Planner (`&"community_planner"`). Handled inside `CommunityRoot`, like `ParcelRoot`'s `L`, so `project.godot` is unchanged |
 | `Esc` | cancel stroke -> deactivate tool -> close flyout |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | undo / redo |
 | `Del` | demolish selection (with confirm) |
@@ -149,6 +150,14 @@ will charge — computed by the same function, not a parallel one.
 
 `Ctrl+Z` is disabled while a stroke is live (`ToolService.get_active_tool()` has an armed drag) —
 undoing mid-stroke corrupts the command's before/after snapshot.
+
+`P` has two meanings that never meet. `RoadTool.KEY_PROFILE` cycles the road profile, but only
+through `RoadRoot._unhandled_input()`, which requires the road tool to be active **and**
+`GameState.is_authoring_mode()` (Build or Landscape). Any mode change also drops the active tool:
+`InteractionController._on_ui_mode_changed()` deactivates it when the new mode is not an authoring
+mode, and `RoadRoot`'s self-contained fallback (no `&"interaction"` service) refuses the same input
+on the same condition. Community mode is not an authoring mode, so `P` there belongs to the
+planner. No InputMap action binds `P`.
 
 ## 9. Tools this pack builds
 
@@ -162,6 +171,7 @@ undoing mid-stroke corrupts the command's before/after snapshot.
 | Demolish | I | `&"demolish"` |
 | Paint/material | I (0.4) | `&"paint"` |
 | Select/inspect | I | `&"select"` |
+| Community planner | P | `&"community_planner"` |
 
 ## 10. Tests (`tests/test_interaction.gd`)
 
