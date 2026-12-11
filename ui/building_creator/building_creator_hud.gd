@@ -381,14 +381,14 @@ func catalog_fit_height(width: float) -> float:
 	_ensure_built()
 	var inner := maxf(width - 32.0, 1.0)
 	var height := 24.0 # margin, top and bottom
-	height += _catalog_title.get_combined_minimum_size().y + 8.0
+	# Header: the title, the tab pills and the collapse button share one line.
+	var tabs_width := maxf(inner - 96.0 - 16.0 - 26.0 - 24.0, 120.0)
+	height += maxf(maxf(_catalog_title.get_combined_minimum_size().y, 26.0), _flow_height(_tab_row, tabs_width)) + 8.0
 	if _catalog_collapsed:
-		height += _flow_height(_tab_row, inner) + 8.0
 		height += 1.0 + 8.0 # rule
 		height = maxf(height, _catalog_panel.get_combined_minimum_size().y)
-		return clampf(height, 96.0, CATALOG_HEIGHT)
+		return clampf(height, 72.0, CATALOG_HEIGHT)
 	height += _text_height(_tab_hint, inner) + 8.0
-	height += _flow_height(_tab_row, inner) + 8.0
 	if _family_row.visible:
 		height += _flow_height(_family_row, inner) + 8.0
 	height += 1.0 + 8.0 # rule
@@ -405,7 +405,7 @@ func catalog_fit_height(width: float) -> float:
 	else:
 		var count := maxi(_tool_tiles.size(), 1)
 		var rows := ceili(float(count) / float(maxi(_tool_grid.columns, 1)))
-		height += float(rows) * _tile_height() + float(rows - 1) * TILE_GAP + 4.0
+		height += float(rows) * _tile_height() + float(rows - 1) * TILE_GAP + 10.0
 	# Never below what the panel itself needs, or Godot grows it past the bottom edge.
 	height = maxf(height, _catalog_panel.get_combined_minimum_size().y)
 	return clampf(height, 150.0, CATALOG_HEIGHT)
@@ -983,13 +983,21 @@ func _build_catalog_panel() -> void:
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.add_theme_constant_override("separation", 8)
 	column.add_child(head)
-	head.add_child(_section("CATALOG"))
-	var head_spacer := Control.new()
-	head_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(head_spacer)
+	# The district drawer's header: the title, then the tab pills on the same line.
+	head.add_child(_tinted_icon(&"ti-building-cottage", 16.0, Tokens.INK_700))
 	_catalog_title = _label("Structure", &"DisplayLabel", Tokens.FS_LABEL, Tokens.TEXT_900)
+	_catalog_title.custom_minimum_size.x = 96.0
 	head.add_child(_catalog_title)
+
+	_tab_row = HFlowContainer.new()
+	_tab_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tab_row.add_theme_constant_override("h_separation", 4)
+	_tab_row.add_theme_constant_override("v_separation", 4)
+	_tab_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tab_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_tab_row)
+	_build_tabs()
+
 	_catalog_collapse = _icon_button(
 		head, EXPAND_ICON, "Collapse the catalog", _on_catalog_collapse_pressed
 	)
@@ -997,14 +1005,6 @@ func _build_catalog_panel() -> void:
 
 	_tab_hint = _wrapped_label("", &"NumericLabel", Tokens.FS_TINY, TEXT_SMALL, 720.0)
 	column.add_child(_tab_hint)
-
-	_tab_row = HFlowContainer.new()
-	_tab_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tab_row.add_theme_constant_override("h_separation", 6)
-	_tab_row.add_theme_constant_override("v_separation", 6)
-	_tab_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	column.add_child(_tab_row)
-	_build_tabs()
 
 	# The family label sits inside the chip row: a caption line above it cost 17 px
 	# of a 300 px catalog and pushed the tile grid off a 720 px laptop. The label
