@@ -1,7 +1,7 @@
 class_name RoadProfileLibrary
 extends RefCounted
-## The profile list the RoadTool offers: six built-ins (street, avenue, boulevard,
-## lane, walkway, bike) plus anything saved under user://profiles/ (P1.2 §5b/5c).
+## The profile list the RoadTool offers: seven built-ins (street, avenue, boulevard,
+## lane, walkway, bike, alley) plus anything saved under user://profiles/ (P1.2 §5b/5c).
 ##
 ## Built-ins are constructed in code, not shipped as .tres: they are tuning constants
 ## with a price, and a test asserts their width sums, so code keeps them honest.
@@ -56,6 +56,13 @@ static func builtin_profiles() -> Array[RoadProfile]:
 		RoadProfile.Parking.NONE, RoadProfile.Parking.NONE,
 		RoadProfile.Median.NONE, 0.0
 	))
+	# CP2.3: one shared 5.6 m carriageway, no sidewalks, no parking, no centre paint.
+	out.append(_make(
+		&"alley", "Alley", RoadProfile.Kind.ALLEY,
+		1, 1, 2.8, 0.0, 0.0,
+		RoadProfile.Parking.NONE, RoadProfile.Parking.NONE,
+		RoadProfile.Median.NONE, 0.0
+	))
 	return out
 
 
@@ -80,6 +87,7 @@ static func picker_variants() -> Array[Dictionary]:
 	rows.append(_variant(&"walkway_narrow", "Footpath", "Narrow", K.WALKWAY, 0, 0, 3.4, 1.0, 1.0, P.NONE, P.NONE, M.NONE, 0.0))
 	rows.append(_variant(&"walkway", "Footpath", "Wide", K.WALKWAY, 0, 0, 3.4, 1.6, 1.6, P.NONE, P.NONE, M.NONE, 0.0))
 	rows.append(_variant(&"bike", "Bike path", "Standard", K.BIKE, 0, 0, 3.4, 1.2, 1.2, P.NONE, P.NONE, M.NONE, 0.0))
+	rows.append(_variant(&"alley", "Alley", "Shared", K.ALLEY, 1, 1, 2.8, 0.0, 0.0, P.NONE, P.NONE, M.NONE, 0.0))
 	return rows
 
 

@@ -146,8 +146,12 @@ func test_stepping_the_rail_sends_select_step() -> void:
 	var shortcut := InputEventAction.new()
 	shortcut.action = &"ui_cancel"
 	shortcut.pressed = true
-	check_true(hud.handle_shortcut(shortcut), "Esc is consumed while bound")
-	check_eq(fake.requests.back()["action"], &"request_close", "Esc asks the session to close")
+	# CP2.1 review-fix: plain Esc is the session's cascade (gesture -> step -> discard
+	# offer -> close), routed by the world; the HUD only consumes it when its own
+	# context menu or modal is open, and `request_close` stays the public close.
+	var before_close := fake.requests.size()
+	check_false(hud.handle_shortcut(shortcut), "plain Esc is left to the world cascade")
+	check_eq(fake.requests.size(), before_close, "plain Esc sends no HUD intent")
 	_free_host()
 
 

@@ -11,7 +11,8 @@ extends Resource
 ## direction; the mesh builder's right vector is tangent x UP, so a band at a larger
 ## offset sits on the right of the road.
 
-enum Kind { STREET, WALKWAY, BIKE }
+## ALLEY is appended: a shared carriageway with no sidewalk, parking, median or paint (CP2.3).
+enum Kind { STREET, WALKWAY, BIKE, ALLEY }
 enum Parking { NONE, PARALLEL, ANGLED }
 enum Median { NONE, PAINTED, RAISED, PLANTED }
 enum Surface { ASPHALT, SIDEWALK, MARKINGS }
@@ -74,7 +75,8 @@ static func median_floor(median: Median) -> float:
 
 
 func is_path() -> bool:
-	return kind != Kind.STREET
+	# An alley is a drivable carriageway, not a ribbon: it keeps the street band table.
+	return kind != Kind.STREET and kind != Kind.ALLEY
 
 
 ## Lane-less ribbons carry their whole width on the two sidewalk fields.
@@ -149,7 +151,8 @@ func get_asphalt_span() -> PackedFloat32Array:
 ## (get_divider_offsets), which is what keeps per-lane geometry out of the mesh.
 func get_marking_bands() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if is_path():
+	# An alley shares its carriageway and carries no paint: no edge lines, no centre pair.
+	if is_path() or kind == Kind.ALLEY:
 		return out
 	var span := get_asphalt_span()
 	if span.is_empty():
@@ -173,7 +176,7 @@ func get_marking_bands() -> Array[Dictionary]:
 ## dashed line at each one from UV2 — no per-lane geometry. Max 7 (uniform array 8).
 func get_divider_offsets() -> PackedFloat32Array:
 	var out := PackedFloat32Array()
-	if is_path():
+	if is_path() or kind == Kind.ALLEY:
 		return out
 	for band in get_bands():
 		var band_kind: StringName = band["kind"]

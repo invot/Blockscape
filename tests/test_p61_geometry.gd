@@ -394,8 +394,9 @@ func test_road_profile_sanitise_clamps_and_copy_is_independent() -> void:
 
 func test_road_profile_library_order_and_lookup() -> void:
 	var library := RoadProfileLibrary.new(false)
-	check_eq(library.get_profiles().size(), 6, "six built-in profiles")
-	check_eq(library.get_labels().size(), 6, "one label each")
+	# Seven since CP2.3 appended the alley; the per-profile loop below still covers every one.
+	check_eq(library.get_profiles().size(), 7, "seven built-in profiles (CP2.3 adds the alley)")
+	check_eq(library.get_labels().size(), 7, "one label each")
 	check_eq(library.index_of_id(&"street"), 0, "street is first")
 	check_eq(library.index_of_id(&"nope"), -1, "an unknown id is -1")
 	check_eq(library.get_at(0).profile_id, &"street", "index 0 is the street")

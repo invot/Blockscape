@@ -1,0 +1,37 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+CP24W: Lots tile found: id=lots_tool visible=true
+CP24W: ok   the Lots tile armed a tool
+CP24W: active tool id=parcel label=Lots
+CP24W: ok   the armed tool is the Lots (parcel) tool
+CP24W: ok   the Lots tool publishes options
+CP24W: mode option=["Marquee", "Polygon", "Frontage", "Erase", "Move", "Reshape"]
+CP24W: ok   Move/Reshape modes are still offered
+CP24W: ok   the live &"parcels" service exists on normal Main
+CP24W: ok   the live zone overlay exists on normal Main
+CP24W: ok   the live HUD root exists
+CP24W: ok   ZoneParcel loads at run time
+CP24W: ok   the ordinary smoke lot registers
+CP24W: ok   the planned smoke lot registers
+CP24W: overlay surfaces=2
+CP24W: ok   ordinary: the HUD InspectorCard exists
+CP24W: ok   ordinary: the inspector is showing
+CP24W: ok   ordinary: the inspector targets the selected lot
+CP24W: ordinary: title='Residential lot' badge='PARCEL' rows=3
+CP24W: ordinary: rows=["Zone=Residential", "Area=432 m²", "Density=Low"]
+CP24W: ok   ordinary: three frozen rows (zone, area, density)
+CP24W: ok   ordinary: no Community row
+CP24W: ok   ordinary: no Garage row
+CP24W: ordinary: screenshot res://agent-runs/community-planner/wave-2/CP2.4.windowed-ordinary.png (exit 0)
+CP24W: ok   planned: the HUD InspectorCard exists
+CP24W: ok   planned: the inspector is showing
+CP24W: ok   planned: the inspector targets the selected lot
+CP24W: planned: title='Residential lot' badge='PARCEL' rows=5
+CP24W: planned: rows=["Zone=Residential", "Area=432 m²", "Density=Low", "Community=community_1f", "Garage=Rear Alley"]
+CP24W: ok   planned: the Community row is rendered
+CP24W: ok   planned: the Garage row is rendered
+CP24W: ok   planned: no invented protection row
+CP24W: community: screenshot res://agent-runs/community-planner/wave-2/CP2.4.windowed-community.png (exit 0)
+CP24W: final overlay surfaces=2
+CP24W: RESULT PASS

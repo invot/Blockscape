@@ -860,7 +860,8 @@ func test_road_profile_catalog_comes_from_the_live_library() -> void:
 	check_eq(
 		(context["road_profile_catalog"] as Array).size(), expected, "the live context carries the catalogue"
 	)
-	check_eq((context["road_picker"] as Array).size(), 12, "the live context carries the twelve road thumbnails")
+	# Thirteen since CP2.3 appended the Alley variant to the library's picker rows.
+	check_eq((context["road_picker"] as Array).size(), 13, "the live context carries the thirteen road thumbnails")
 	var schema: Dictionary = ConfigSchemas.road_profile(&"", context["road_profile_catalog"] as Array)
 	var options: Array = (schema["fields"] as Array)[0]["options"]
 	check_eq(options.size(), expected, "the Roads sheet offers the whole library")

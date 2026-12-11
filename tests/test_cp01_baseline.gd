@@ -27,30 +27,37 @@ func test_install_lane_root_skips_a_missing_scene_quietly() -> void:
 	check_false(ResourceLoader.exists(ABSENT_ROOT), "the absent probe path really is missing")
 	check_false(main.install_lane_root(ABSENT_ROOT), "a missing scene returns false, not an error")
 	check_true(main.get_node_or_null("%World/__cp01_absent_root") == null, "nothing is mounted")
-	if not ResourceLoader.exists(COMMUNITY_ROOT):
-		check_false(
-			main.install_lane_root(COMMUNITY_ROOT),
-			"the reserved planner root is skipped until CP2.1 writes the scene"
-		)
+	# CP2.1 lands the reserved scene in Wave 2, so Main mounts it at boot instead of
+	# skipping it. Its services are asserted in test_cp21_session.gd.
+	check_true(ResourceLoader.exists(COMMUNITY_ROOT), "the reserved planner root exists")
+	check_true(
+		main.get_node_or_null("%World/CommunityRoot") is CommunityRoot,
+		"Main mounted the planner root from the reserved path"
+	)
 	main.free()
 
 
-func test_planner_service_keys_are_unregistered_at_boot() -> void:
-	# CP0.1's tree has no CommunityRoot.tscn, so no owner has registered yet. Once
-	# CP2.1 lands, its own tests own the registration assertions.
-	if ResourceLoader.exists(COMMUNITY_ROOT):
-		return
-	# Lane roots register in _ready(), so ServiceLocator means nothing until the real shell is
-	# mounted. Asserting on a bare root would pass even if Main never booted.
+func test_planner_service_keys_resolve_after_boot() -> void:
+	# CP2.1 is the wave where LANE_ROOTS[11] boots a real node, so the CP0.1
+	# "keys unregistered at boot" probe is replaced by this lane's contract: the two
+	# keys it owns resolve, the save provider is registered, and freeing the root
+	# unregisters both. &"community_planner_hud" (CP1.5) and &"road_batch" (CP2.3)
+	# run in parallel and may legitimately be absent; this test never asserts on them.
 	var main := _spawn_main()
 	if main == null:
 		return
 	check_true(main.is_inside_tree(), "Main is mounted while the keys are checked")
-	for key in PLANNER_KEYS:
-		check_false(
-			ServiceLocator.has_service(key), "%s is not registered while Main is mounted" % key
+	for key in [&"communities", &"community_planner"]:
+		check_true(
+			ServiceLocator.has_service(key), "%s resolves while Main is mounted" % key
 		)
+	check_true(SaveService.has_provider(&"communities"), "SaveService has the communities provider")
 	main.free()
+	for key in [&"communities", &"community_planner"]:
+		check_false(
+			ServiceLocator.has_service(key), "%s is unregistered when the root is freed" % key
+		)
+	check_false(SaveService.has_provider(&"communities"), "the save provider is unregistered with the root")
 
 
 func test_p_is_not_bound_to_anything_else() -> void:

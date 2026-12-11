@@ -31,6 +31,8 @@ var _segments: Dictionary = {} ## StringName -> RoadSegment
 var _cells: Dictionary = {} ## Vector2i -> Array[StringName]
 var _revision: int = 0
 var _bumps_suspended := false
+## A dry-run copy (CP2.3) must not wake RoadRoot's mesh rebuild or any other listener.
+var _emits_enabled := true
 
 
 # --- reads ------------------------------------------------------------------
@@ -489,6 +491,33 @@ func load_state(state: Dictionary) -> Error:
 ## Deep snapshot with primitives, Packed*Arrays and nested dictionaries only (no
 ## Resource or Object references). Ids are preserved so undo and save/load restore
 ## exactly what was there.
+## Suppress or restore road_network_changed for a batched or dry-run edit. Returns the
+## previous value so a caller can put it back. Used by RoadBatchPlanner (CP2.3) so a
+## six-edge batch rebuilds the meshes once, and a scratch copy never emits at all.
+func set_emissions_enabled(enabled: bool) -> bool:
+	var previous := _emits_enabled
+	_emits_enabled = enabled
+	return previous
+
+
+func are_emissions_enabled() -> bool:
+	return _emits_enabled
+
+
+## One coalesced road_network_changed after a batched apply.
+func notify_network_changed() -> void:
+	_bump()
+
+
+## A detached copy with the same graph for a dry run (CP2.3): no EventBus emissions.
+## The caller owns the returned node and must free() it.
+func duplicate_for_dry_run() -> RoadNetwork:
+	var copy := RoadNetwork.new()
+	copy.set_emissions_enabled(false)
+	copy.apply_state(capture_state())
+	return copy
+
+
 func capture_state() -> Dictionary:
 	var nodes: Array[Dictionary] = []
 	for node in get_nodes():
@@ -572,8 +601,11 @@ func _reset() -> void:
 func _bump() -> void:
 	if _bumps_suspended:
 		return
+	# The revision is the graph's change counter and always advances with an edit; only the
+	# EventBus emission is optional (a dry-run copy or a batched apply).
 	_revision += 1
-	EventBus.road_network_changed.emit()
+	if _emits_enabled:
+		EventBus.road_network_changed.emit()
 
 
 func _add_node_raw(position: Vector3, forced_id: StringName = &"") -> RoadNode:
@@ -792,32 +824,35 @@ func _closest_on_segment(segment: RoadSegment, xz: Vector2) -> Dictionary:
 	return best
 
 
-func _build_draft(start: Vector3, end: Vector3, is_curve: bool, bulge: float) -> PackedVector3Array:
-	var out := PackedVector3Array()
+## Plan-space copy of the placement draft (contract §14.3): ONE formula, two callers.
+## Straight is exactly two points. A curve is a cubic Bezier whose controls sit `bulge`
+## off the chord at 1/3 and 2/3, clamped to 60 % of the chord, sampled every 2 m with at
+## least 4 steps. `RoadDraftMath` in lane P mirrors it; CP2.3's parity test compares them.
+static func sample_draft_2d(a: Vector2, b: Vector2, is_curve: bool, bulge: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
 	if not is_curve:
-		out.append(start)
-		out.append(end)
+		out.append(a)
+		out.append(b)
 		return out
-	var chord := end - start
-	var flat := Vector3(chord.x, 0.0, chord.z)
-	var length := flat.length()
+	var chord := b - a
+	var length := chord.length()
 	if length < 0.001:
-		out.append(start)
-		out.append(end)
+		out.append(a)
+		out.append(b)
 		return out
-	var direction := flat / length
-	bulge = clampf(bulge, -length * MAX_CURVE_BULGE_RATIO, length * MAX_CURVE_BULGE_RATIO)
-	var normal := Vector3(-direction.z, 0.0, direction.x)
-	var control_a := start + chord / 3.0 + normal * bulge
-	var control_b := start + chord * (2.0 / 3.0) + normal * bulge
+	var direction := chord / length
+	var clamped := clampf(bulge, -length * MAX_CURVE_BULGE_RATIO, length * MAX_CURVE_BULGE_RATIO)
+	var normal := Vector2(-direction.y, direction.x)
+	var control_a := a + chord / 3.0 + normal * clamped
+	var control_b := a + chord * (2.0 / 3.0) + normal * clamped
 	var steps := maxi(4, int(ceil(length / DRAFT_SAMPLE_M)))
 	for i in steps + 1:
 		var t := float(i) / float(steps)
-		out.append(_cubic_bezier(start, control_a, control_b, end, t))
+		out.append(_cubic_bezier_2d(a, control_a, control_b, b, t))
 	return out
 
 
-func _cubic_bezier(a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: float) -> Vector3:
+static func _cubic_bezier_2d(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: float) -> Vector2:
 	var inverse := 1.0 - t
 	return (
 		a * (inverse * inverse * inverse)
@@ -825,6 +860,20 @@ func _cubic_bezier(a: Vector3, b: Vector3, c: Vector3, d: Vector3, t: float) -> 
 		+ c * (3.0 * inverse * t * t)
 		+ d * (t * t * t)
 	)
+
+
+## The 3D draft is `sample_draft_2d` lifted onto the straight start->end grade, so the
+## plan view and the built centreline cannot drift apart.
+func _build_draft(start: Vector3, end: Vector3, is_curve: bool, bulge: float) -> PackedVector3Array:
+	var flat := sample_draft_2d(
+		Vector2(start.x, start.z), Vector2(end.x, end.z), is_curve, bulge
+	)
+	var out := PackedVector3Array()
+	var last := flat.size() - 1
+	for i in flat.size():
+		var t := 0.0 if last <= 0 else float(i) / float(last)
+		out.append(Vector3(flat[i].x, lerpf(start.y, end.y, t), flat[i].y))
+	return out
 
 
 ## A branch that starts or ends on another road's *span* must clear the same 45° rule as a branch

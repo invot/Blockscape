@@ -16,6 +16,11 @@ extends Resource
 ## protected building releases the lock (DESIGN.md "Studio, live lots, and placement").
 ## Both survive save/load, and a v1 save with none of these keys loads unprotected
 ## with the `legacy` provenance (ParcelManager owns the versioned default).
+##
+## Community plan fields (CP2.4, docs/community-planner/DESIGN.md §12): a lot the
+## planner committed names the zoning community it belongs to and the stable plan
+## key it was generated from. Every default means "not a community lot" and is what
+## an older save loads, so zoning needs no knowledge of the planner (CR-062/CR-067).
 
 enum Zone { RESIDENTIAL, COMMERCIAL, CIVIC, INDUSTRIAL, PARK }
 
@@ -47,6 +52,22 @@ const PROVENANCE_LEGACY := &"legacy"     ## v1 save with no recorded origin
 ## The subset of building_ids that belongs to a manual placement. This is what keeps
 ## the lock alive while another manual building is still on the lot.
 @export var protected_building_ids: Array[StringName] = []
+## The zoning community this lot belongs to (a ParcelManager community id). Empty
+## for every lot the Lots tool draws: zoning does not depend on the planner.
+@export var community_id: StringName = &""
+## The planner's stable plan key (`block_3/lot_2`), kept across regeneration. Never
+## an entity id and never derived from a position (skills/12 §2.2).
+@export var lot_key: StringName = &""
+## Outward frontage normal in plan space (x, z); zero when the lot has no frontage.
+@export var frontage_dir: Vector2 = Vector2.ZERO
+## The direction a garage door or rear access faces; zero when unspecified.
+@export var access_dir: Vector2 = Vector2.ZERO
+## `&"front"`, `&"rear_alley"`, `&"side_turn"`, or empty for "unspecified".
+@export var garage: StringName = &""
+## `Vector3(front, side, rear)` in metres; zero when the lot carries no setbacks.
+@export var setbacks_m: Vector3 = Vector3.ZERO
+## A manually pinned planner lot: regeneration re-flows around it, never over it.
+@export var pinned: bool = false
 
 
 static func zone_name(zone_value: int) -> String:
@@ -193,6 +214,12 @@ func get_protected_building_ids() -> Array[StringName]:
 	return out
 
 
+## True when the planner generated this lot. The overlay styles these differently
+## and the Lots tool leaves them to the planner; nothing else changes.
+func is_community_lot() -> bool:
+	return community_id != &""
+
+
 ## An independent copy: commands snapshot the whole parcel, so later edits to the
 ## live one can never leak into an undo record.
 func duplicate_parcel() -> ZoneParcel:
@@ -207,6 +234,13 @@ func duplicate_parcel() -> ZoneParcel:
 	copy.provenance = provenance
 	copy.building_ids.assign(building_ids)
 	copy.protected_building_ids.assign(protected_building_ids)
+	copy.community_id = community_id
+	copy.lot_key = lot_key
+	copy.frontage_dir = frontage_dir
+	copy.access_dir = access_dir
+	copy.garage = garage
+	copy.setbacks_m = setbacks_m
+	copy.pinned = pinned
 	return copy
 
 
@@ -237,6 +271,12 @@ func get_inspect_rows() -> Array[Dictionary]:
 		rows.append({"label": "Protection", "value": "Protected", "tone": 2})
 	if provenance != PROVENANCE_DRAWN:
 		rows.append({"label": "Origin", "value": String(provenance).capitalize(), "tone": 0})
+	# CP2.4: planner rows appear only when the lot carries them, so an ordinary
+	# parcel's card is unchanged (test_zoning pins its three rows).
+	if community_id != &"":
+		rows.append({"label": "Community", "value": String(community_id), "tone": 0})
+	if garage != &"":
+		rows.append({"label": "Garage", "value": String(garage).capitalize(), "tone": 0})
 	return rows
 
 

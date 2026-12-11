@@ -21,6 +21,11 @@ const HEIGHT_OFFSET := 0.06
 const OUTLINE_OFFSET := 0.02
 const BASE_ALPHA := 0.16
 const HIGHLIGHT_ALPHA := 0.42
+## CP2.4: planner-committed community lots are the blueprint layer, so they read as
+## a fainter wash inside a fine hairline instead of competing with ordinary zoning.
+## The line primitive is 1 px in Godot 4 either way; "finer" is the dimmer colour.
+const COMMUNITY_ALPHA := 0.09
+const COMMUNITY_OUTLINE := Color(0.85, 0.92, 1.0, 0.20)
 const REBUILD_DEBOUNCE_SEC := 0.15
 ## Fill edges are split until they are at most this long, and the sub-triangles keep
 ## halving down to MAX_FILL_DEPTH so a hill inside one lot cannot poke through.
@@ -233,6 +238,10 @@ func _append_parcel(parcel: ZoneParcel, vertices: PackedVector3Array, colors: Pa
 		_append_outline(polygon, OUTLINE_SELECTED, line_vertices, line_colors)
 	elif parcel.id == hovered_id:
 		_append_outline(polygon, OUTLINE_HOVER, line_vertices, line_colors)
+	elif parcel.is_community_lot():
+		# A community lot always carries its fine hairline, so the planner's blueprint
+		# stays legible when nothing is hovered. Still one mesh, one line surface.
+		_append_outline(polygon, COMMUNITY_OUTLINE, line_vertices, line_colors)
 
 
 ## The tool preview gets its own tiny mesh: dragging then allocates four
@@ -257,8 +266,11 @@ func _rebuild_preview() -> void:
 ## Terrain-following fill geometry for one parcel, cached until its polygon or zone
 ## changes. Colours come in both alpha variants so a highlight is an array copy.
 func _geometry_for(parcel: ZoneParcel, polygon: PackedVector2Array) -> Dictionary:
+	var community := parcel.is_community_lot()
 	var cached: Dictionary = _geometry_cache.get(parcel.id, {})
-	if cached.has("polygon") and cached["polygon"] == polygon and int(cached.get("zone", -1)) == int(parcel.zone):
+	if cached.has("polygon") and cached["polygon"] == polygon \
+			and int(cached.get("zone", -1)) == int(parcel.zone) \
+			and bool(cached.get("community", false)) == community:
 		return cached
 
 	var triangles := Geom2D.triangulate(polygon)
@@ -275,7 +287,8 @@ func _geometry_for(parcel: ZoneParcel, polygon: PackedVector2Array) -> Dictionar
 	var highlight_colors := PackedColorArray()
 	base_colors.resize(vertices.size())
 	highlight_colors.resize(vertices.size())
-	var idle := Color(zone_colour, BASE_ALPHA)
+	var idle_alpha := COMMUNITY_ALPHA if community else BASE_ALPHA
+	var idle := Color(zone_colour, idle_alpha)
 	var hot := Color(zone_colour, HIGHLIGHT_ALPHA)
 	for i in vertices.size():
 		base_colors[i] = idle
@@ -284,6 +297,7 @@ func _geometry_for(parcel: ZoneParcel, polygon: PackedVector2Array) -> Dictionar
 	var entry := {
 		"polygon": polygon.duplicate(),
 		"zone": int(parcel.zone),
+		"community": community,
 		"vertices": vertices,
 		"indices": indices,
 		"base_colors": base_colors,

@@ -237,8 +237,11 @@ func handle_shortcut(event: InputEvent) -> bool:
 		if is_modal_open():
 			_close_modal()
 			return true
-		intent.emit(&"request_close", {})
-		return true
+		# Plain Esc is not the HUD's: leave it unhandled so the world routes it to the
+		# session cascade (gesture -> step -> discard offer -> close). Only an open
+		# context menu or modal above consumes it first. `request_close` stays the
+		# public close intent (DESIGN §11); no `cancel` intent is added.
+		return false
 	if event.is_action_pressed(&"undo", false, true):
 		if _can_undo():
 			intent.emit(&"undo", {})

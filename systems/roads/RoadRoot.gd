@@ -42,6 +42,8 @@ const FALLBACK_MAX_DISTANCE := 2000.0
 @onready var road_tool: RoadTool = %RoadTool
 
 var library: RoadProfileLibrary = null
+## CP2.3: lane P's planner reaches the batch builder through ServiceLocator `&"road_batch"`.
+var road_batch: RoadBatchPlanner = null
 
 var _shader: Shader = null
 var _asphalt_cache: Dictionary = {}
@@ -67,6 +69,8 @@ func _ready() -> void:
 	library = RoadProfileLibrary.new()
 	road_tool.setup(network, preview, library)
 	RoadService.set_network(network)
+	road_batch = RoadBatchPlanner.new(network, library)
+	ServiceLocator.register(RoadBatchPlanner.SERVICE_KEY, road_batch)
 	if not RoadService.curb_plans_changed.is_connected(_on_curb_plans_changed):
 		RoadService.curb_plans_changed.connect(_on_curb_plans_changed)
 	if not RoadService.curb_mesh_dirty.is_connected(_on_curb_mesh_dirty):
@@ -99,6 +103,8 @@ func _exit_tree() -> void:
 		EventBus.action_requested.disconnect(_on_action_requested)
 	if ToolService.get_active_tool() == road_tool:
 		ToolService.deactivate()
+	ServiceLocator.unregister(RoadBatchPlanner.SERVICE_KEY, road_batch)
+	road_batch = null
 	if RoadService.get_network() == network:
 		RoadService.set_network(null)
 

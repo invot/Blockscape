@@ -50,6 +50,9 @@ var _parcel_revisions: Dictionary = {} ## StringName -> int
 ## announces each changed lot once on commit, or announces nothing on rollback.
 var _batch_depth: int = 0
 var _batch_touched: Array[StringName] = []
+## Original registration index of each parcel remove_batch() returned, parallel to
+## that call's result, so an undo can insert in the right order without rescanning.
+var _last_removed_indices: Array[int] = []
 ## District Allowed Building Pool, restored by load_state() and edited by BC6.3.
 var _building_pool: DistrictBuildingPool = DistrictBuildingPool.new()
 ## Zoned communities (user decision 2026-12-10): every lot and every building must
@@ -251,22 +254,45 @@ func insert_parcel_at(index: int, parcel: ZoneParcel) -> bool:
 	return _register(index, parcel)
 
 
-## Tail every insert path shares: uniqueness, area floor, order, index, signals.
+## Tail every single insert path shares: one staged row, then its revision and
+## signals. register_batch() uses the same two halves, so a batch is fully staged
+## before its first listener runs.
 func _register(index: int, parcel: ZoneParcel) -> bool:
+	if not _stage_parcel(index, parcel):
+		return false
+	_announce_registered(parcel.id)
+	return true
+
+
+## Insert one row (uniqueness, area floor, order, index dirty) without bumping the
+## revision or publishing anything.
+func _stage_parcel(index: int, parcel: ZoneParcel) -> bool:
 	if _parcels.has(parcel.id):
 		push_warning("ParcelManager: id '%s' already exists; parcel rejected." % parcel.id)
 		return false
 	if parcel.get_area() <= MIN_AREA_EPSILON:
 		return false
-
 	_ids.insert(clampi(index, 0, _ids.size()), parcel.id)
 	_parcels[parcel.id] = parcel
 	_index_dirty = true
-	_revision += 1
-	_parcel_revisions[parcel.id] = int(_parcel_revisions.get(parcel.id, 0)) + 1
-	parcel_added.emit(parcel.id)
-	EventBus.parcel_changed.emit(parcel.id)
 	return true
+
+
+## Drop a staged row again. Only the unreachable batch-rollback path needs it, so it
+## publishes nothing and leaves the revision alone (none was bumped for this row).
+func _unstage_parcel(id: StringName) -> void:
+	_parcels.erase(id)
+	_ids.erase(id)
+	_index_dirty = true
+
+
+## Bump one staged row's revision and announce it: parcel_added, then the bus
+## signal, exactly the order single-parcel callers have always seen.
+func _announce_registered(id: StringName) -> void:
+	_revision += 1
+	_parcel_revisions[id] = int(_parcel_revisions.get(id, 0)) + 1
+	parcel_added.emit(id)
+	EventBus.parcel_changed.emit(id)
 
 
 func remove_parcel(id: StringName) -> bool:
@@ -279,6 +305,119 @@ func remove_parcel(id: StringName) -> bool:
 	parcel_removed.emit(id)
 	EventBus.parcel_removed.emit(id)
 	return true
+
+
+# --- planner batches (CP2.4, CR-067) ----------------------------------------
+
+## Register a planner's lots in one atomic step. Every parcel is validated first —
+## non-null, non-empty id, polygon simple and above the area floor — and the call
+## returns false without touching the registry when any of them fails, so a refused
+## commit leaves no partial district behind. Given ids are kept verbatim (never
+## re-issued; the caller commits `Ids.next()` ids once, skills/12 §2.2) and rows land
+## in argument order at the tail. The spatial index is marked dirty once for the whole
+## batch and rebuilds lazily on the next query. Every row and every revision is staged
+## before the first signal, so a listener in the first parcel_added / parcel_changed
+## already sees the complete batch (count, order, revision and a full spatial index);
+## each lot then emits its own parcel_added / parcel_changed in argument order, the
+## overlay debouncing them into one rebuild.
+func register_batch(parcels: Array[ZoneParcel]) -> bool:
+	if parcels.is_empty():
+		return true
+	var outlines: Array[PackedVector2Array] = []
+	var seen: Dictionary = {}
+	for parcel in parcels:
+		if parcel == null or parcel.id == &"":
+			push_warning("ParcelManager.register_batch(): a parcel has no id; batch refused.")
+			return false
+		if _parcels.has(parcel.id) or seen.has(parcel.id):
+			push_warning("ParcelManager.register_batch(): id '%s' is not unique; batch refused." % parcel.id)
+			return false
+		var clean := ZoneParcel.canonical_outline(parcel.get_polygon(), 0.0)
+		if clean.is_empty() or ZoneGeom.area(clean) <= MIN_AREA_EPSILON:
+			push_warning("ParcelManager.register_batch(): parcel '%s' has no usable outline; batch refused." % parcel.id)
+			return false
+		seen[parcel.id] = true
+		outlines.append(clean)
+
+	for i in parcels.size():
+		var parcel := parcels[i]
+		parcel.assign_polygon(outlines[i], 0.0)
+		if _stage_parcel(_ids.size(), parcel):
+			continue
+		# Unreachable after the validation above; if it ever fires, undo the rows this
+		# call already staged so the promise "all or nothing" still holds.
+		for j in i:
+			_unstage_parcel(parcels[j].id)
+		push_error("ParcelManager.register_batch(): '%s' failed after validation; batch rolled back." % parcel.id)
+		return false
+
+	# Every row is in the registry; stage the revisions too before the first signal, so
+	# a listener that reads get_revision() or queries the index sees the finished batch
+	# instead of a half-applied one. The index rebuilds once, on the first query.
+	for parcel in parcels:
+		_revision += 1
+		_parcel_revisions[parcel.id] = int(_parcel_revisions.get(parcel.id, 0)) + 1
+	_index_dirty = true
+	var announced: Array[StringName] = []
+	for parcel in parcels:
+		announced.append(parcel.id)
+	for id in announced:
+		parcel_added.emit(id)
+		EventBus.parcel_changed.emit(id)
+	return true
+
+
+## Remove several lots in one atomic step and return them so undo can put them back.
+## Every id must exist exactly once or nothing is removed and the result is empty.
+## Returned parcels follow original registration order; get_last_removed_indices()
+## gives the parallel indices, so `insert_parcel_at(index, parcel)` restores order
+## exactly. Each lot emits its own parcel_removed / EventBus.parcel_removed.
+func remove_batch(ids: Array[StringName]) -> Array[ZoneParcel]:
+	var removed: Array[ZoneParcel] = []
+	_last_removed_indices.clear()
+	if ids.is_empty():
+		return removed
+	var wanted: Array[StringName] = []
+	var seen: Dictionary = {}
+	for id in ids:
+		if seen.has(id) or not _parcels.has(id):
+			return removed
+		seen[id] = true
+		wanted.append(id)
+	wanted.sort_custom(func(a: StringName, b: StringName) -> bool: return _ids.find(a) < _ids.find(b))
+	for id in wanted:
+		removed.append(get_parcel(id))
+		_last_removed_indices.append(_ids.find(id))
+	for id in wanted:
+		_parcels.erase(id)
+		_ids.erase(id)
+	_index_dirty = true
+	_revision += 1
+	for id in wanted:
+		parcel_removed.emit(id)
+		EventBus.parcel_removed.emit(id)
+	return removed
+
+
+## The registration indices of the parcels the last remove_batch() returned, in the
+## same order. Empty when that call was refused or removed nothing.
+func get_last_removed_indices() -> Array[int]:
+	var out: Array[int] = []
+	out.assign(_last_removed_indices)
+	return out
+
+
+## Lots that belong to one zoning community, in registration order. An empty id is
+## never a community, so it returns nothing (ordinary lots stay with the Lots tool).
+func community_parcels(community_id: StringName) -> Array[ZoneParcel]:
+	var out: Array[ZoneParcel] = []
+	if community_id == &"":
+		return out
+	for id in _ids:
+		var parcel := get_parcel(id)
+		if parcel != null and parcel.community_id == community_id:
+			out.append(parcel)
+	return out
 
 
 ## Notify listeners (overlay, HUD) that an existing parcel changed. The manager owns
@@ -387,6 +526,7 @@ func clear() -> void:
 	_index_dirty = false
 	_revision += 1
 	_parcel_revisions.clear()
+	_last_removed_indices.clear()
 	if not _communities.is_empty():
 		_communities.clear()
 		_community_revision += 1
@@ -579,6 +719,8 @@ func save_state() -> Dictionary:
 		var protected_ids: Array = []
 		for building_id in parcel.protected_building_ids:
 			protected_ids.append(String(building_id))
+		# CP2.4 plan fields. Defaults are written too: a v2 reader defaults a missing
+		# key, so this stays additive and needs no version bump (skills/01 §5b).
 		rows.append({
 			"id": String(parcel.id),
 			"polygon": parcel.get_polygon(),
@@ -589,6 +731,13 @@ func save_state() -> Dictionary:
 			"provenance": String(parcel.provenance),
 			"building_ids": building_ids,
 			"protected_building_ids": protected_ids,
+			"community_id": String(parcel.community_id),
+			"lot_key": String(parcel.lot_key),
+			"frontage_dir": parcel.frontage_dir,
+			"access_dir": parcel.access_dir,
+			"garage": String(parcel.garage),
+			"setbacks_m": parcel.setbacks_m,
+			"pinned": parcel.pinned,
 		})
 	var section := {"save_version": SAVE_VERSION, "parcels": rows}
 	# BC5.3: an optional key. Written only when the district has a pool or a seed,
@@ -655,6 +804,15 @@ func load_state(state: Dictionary) -> Error:
 		parcel.provenance = _loaded_provenance(entry, version)
 		parcel.building_ids.assign(_loaded_ids(entry.get("building_ids", [])))
 		parcel.protected_building_ids.assign(_loaded_ids(entry.get("protected_building_ids", [])))
+		# CP2.4 plan fields. An older save has none of these keys; the defaults keep
+		# the lot an ordinary, unpinned, community-free parcel.
+		parcel.community_id = _loaded_string_name(entry.get("community_id", &""))
+		parcel.lot_key = _loaded_string_name(entry.get("lot_key", &""))
+		parcel.frontage_dir = _loaded_vector2(entry.get("frontage_dir", Vector2.ZERO))
+		parcel.access_dir = _loaded_vector2(entry.get("access_dir", Vector2.ZERO))
+		parcel.garage = _loaded_string_name(entry.get("garage", &""))
+		parcel.setbacks_m = _loaded_vector3(entry.get("setbacks_m", Vector3.ZERO))
+		parcel.pinned = bool(entry.get("pinned", false))
 		# A protected id must also be associated, and a protected building keeps the
 		# lock alive even if a hand-edited file forgot the flag.
 		for building_id in parcel.protected_building_ids.duplicate():
@@ -671,6 +829,24 @@ func load_state(state: Dictionary) -> Error:
 
 ## A v1 row has no provenance key: its origin is unknown, not `drawn`, so BC5.3 can
 ## tell an old lot from one the player drew in this build.
+## A StringName key from a save row; anything else loads as the "unset" id, so one
+## malformed field never fails the whole load (contract §5b).
+func _loaded_string_name(value: Variant) -> StringName:
+	if value is StringName:
+		return value
+	if value is String:
+		return StringName(value)
+	return &""
+
+
+func _loaded_vector2(value: Variant) -> Vector2:
+	return value if value is Vector2 else Vector2.ZERO
+
+
+func _loaded_vector3(value: Variant) -> Vector3:
+	return value if value is Vector3 else Vector3.ZERO
+
+
 func _loaded_provenance(entry: Dictionary, version: int) -> StringName:
 	if entry.has("provenance"):
 		return StringName(str(entry.get("provenance")))

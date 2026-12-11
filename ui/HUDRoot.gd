@@ -116,6 +116,15 @@ var _owns_building_creator_host := false
 ## before the Studio has ever opened. It is inert while closed.
 var _building_pool_host: BuildingPoolHost = null
 var _owns_building_pool_host := false
+## The Community Planner's own CanvasLayer (CP2.1 follow-up). Mounted once, outside
+## this CanvasLayer like the creator host, and fed by the planner session through
+## `CommunityPlannerHudHost.bind_session()`. The planner itself is reached only via
+## ServiceLocator; this root never imports `systems/`.
+var _community_planner_host: CommunityPlannerHudHost = null
+var _owns_community_planner_host := false
+## The drawer state to restore when the planner closes (CP1.5: it ghosts through
+## the pearl glass while the planner is open).
+var _planner_drawer_was_open := false
 
 
 func _enter_tree() -> void:
@@ -158,6 +167,7 @@ func _ready() -> void:
 	_build_economy_card()
 	_build_building_creator_host()
 	_build_building_pool_host()
+	_build_community_planner_host()
 	apply_layer_order()
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(GameState.get_mode_name())
@@ -180,6 +190,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	# local to the draft, and the district must not unwind behind an open Studio.
 	# This guard sits after the modal check so an open district sheet still closes.
 	if owns_history_shortcuts():
+		# The planner is the local history owner while it is open: Ctrl+Z/Ctrl+Shift+Z
+		# must reach its session, never the district stack behind it.
+		if _planner_bound():
+			var planner := _active_community_planner_host().get_session()
+			if planner != null and planner.has_method(&"request_planner_action"):
+				if event.is_action_pressed(&"undo", false, true):
+					planner.call(&"request_planner_action", &"undo", {})
+					get_viewport().set_input_as_handled()
+				elif event.is_action_pressed(&"redo", false, true):
+					planner.call(&"request_planner_action", &"redo", {})
+					get_viewport().set_input_as_handled()
 		return
 	# exact_match=true: Godot's loose action match lets Ctrl+Shift+Z satisfy "undo"
 	# as well, which would make redo undo instead. The stroke guard is skill 11 §8:
@@ -274,6 +295,25 @@ func get_building_creator_host() -> BuildingCreatorHudHost:
 	return _building_creator_host
 
 
+## The mounted Community Planner host, or null when it could not mount.
+func get_community_planner_host() -> CommunityPlannerHudHost:
+	return _active_community_planner_host()
+
+
+## Open the planner for a session. False when the host is missing or the session
+## does not expose the snapshot/intent surface; the host then stays inert.
+## CP2.1's CommunityRoot binds through the service key itself; this entry point
+## exists for the HUD lane, tests and future district cards.
+func open_community_planner(session: Object) -> bool:
+	var host := _active_community_planner_host()
+	if host == null:
+		return false
+	if not host.bind_session(session):
+		return false
+	_apply_planner_inset(host)
+	return true
+
+
 ## Open the creator for a session. False when the host is missing or the session
 ## does not expose the snapshot/intent surface (DESIGN.md "Studio input and HUD").
 func open_building_creator(session: Object) -> bool:
@@ -286,8 +326,64 @@ func open_building_creator(session: Object) -> bool:
 ## True while a creator session is bound, i.e. while the creator owns the undo and
 ## cancel shortcuts. The district's own history waits until the session closes.
 func owns_history_shortcuts() -> bool:
+	if _planner_bound():
+		return true
 	var host := _active_creator_host()
 	return host != null and host.is_bound()
+
+
+func _active_community_planner_host() -> CommunityPlannerHudHost:
+	if _community_planner_host != null and is_instance_valid(_community_planner_host):
+		return _community_planner_host
+	return CommunityPlannerHudHost.find_registered()
+
+
+func _planner_bound() -> bool:
+	var host := _active_community_planner_host()
+	return host != null and host.is_bound()
+
+
+## Mount the planner host once, beside the creator host and outside this
+## CanvasLayer, so the planner draws over the district chrome and survives a HUD
+## rebuild. Reuses a host another lane mounted first.
+func _build_community_planner_host() -> void:
+	var existing := CommunityPlannerHudHost.find_registered()
+	if existing != null:
+		_community_planner_host = existing
+	else:
+		_community_planner_host = CommunityPlannerHudHost.ensure(_building_creator_anchor())
+		_owns_community_planner_host = _community_planner_host != null
+	if _community_planner_host == null:
+		return
+	if not _community_planner_host.session_bound.is_connected(_on_planner_bound):
+		_community_planner_host.session_bound.connect(_on_planner_bound)
+	if not _community_planner_host.session_unbound.is_connected(_on_planner_unbound):
+		_community_planner_host.session_unbound.connect(_on_planner_unbound)
+
+
+## Dock the planner above the district bar. CP2.1 also sets this on bind; doing it
+## here keeps the inset correct when the drawer/chrome layout changes under it.
+func _apply_planner_inset(host: CommunityPlannerHudHost) -> void:
+	if host == null:
+		return
+	var hud := host.get_hud()
+	if hud != null:
+		hud.set_bottom_inset(BAR_HEIGHT)
+
+
+## The planner owns the screen while it is open: hide the district drawer so it
+## cannot ghost through the glass (CP1.5), and remember whether to restore it.
+func _on_planner_bound(_session: Object) -> void:
+	_planner_drawer_was_open = _flyout.is_open()
+	if _planner_drawer_was_open:
+		_flyout.close()
+	_apply_planner_inset(_active_community_planner_host())
+
+
+func _on_planner_unbound() -> void:
+	if _planner_drawer_was_open and not _planner_bound() and is_inside_tree():
+		_flyout.open_with(GameState.get_mode_name())
+	_planner_drawer_was_open = false
 
 
 func _active_creator_host() -> BuildingCreatorHudHost:
@@ -334,6 +430,14 @@ func _building_creator_anchor() -> Node:
 
 
 func _exit_tree() -> void:
+	if _community_planner_host != null and is_instance_valid(_community_planner_host):
+		if _community_planner_host.session_bound.is_connected(_on_planner_bound):
+			_community_planner_host.session_bound.disconnect(_on_planner_bound)
+		if _community_planner_host.session_unbound.is_connected(_on_planner_unbound):
+			_community_planner_host.session_unbound.disconnect(_on_planner_unbound)
+		if _owns_community_planner_host:
+			_community_planner_host.queue_free()
+	_community_planner_host = null
 	# The pool host listens to the creator host's `session_unbound`, so it goes first.
 	if _owns_building_pool_host and _building_pool_host != null and is_instance_valid(_building_pool_host):
 		_building_pool_host.queue_free()
@@ -792,12 +896,15 @@ func _on_increment_selected(value: float) -> void:
 
 func _on_mode_requested(mode: int) -> void:
 	if GameState.mode == mode:
+		# A toggle button flips itself on click; the mode is the source of truth.
+		get_mode_switcher().set_active(GameState.mode)
+		# The drawer stays hidden while the planner owns the screen.
+		if _planner_bound():
+			return
 		if _flyout.is_open():
 			_flyout.close()
 		else:
 			_flyout.open_with(GameState.get_mode_name())
-		# A toggle button flips itself on click; the mode is the source of truth.
-		get_mode_switcher().set_active(GameState.mode)
 		return
 	GameState.set_mode(mode)
 
@@ -811,7 +918,10 @@ func _text_field_has_focus() -> bool:
 
 func _on_ui_mode_changed(mode_name: StringName) -> void:
 	get_mode_switcher().set_active(GameState.mode)
-	_flyout.open_with(mode_name)
+	# A bound planner closes first (its owner deactivates on the mode signal), which
+	# restores the drawer itself; do not reopen it underneath the planner.
+	if not _planner_bound():
+		_flyout.open_with(mode_name)
 	_close_popover()
 	_sync_overlay_picker()
 	_relayout()
