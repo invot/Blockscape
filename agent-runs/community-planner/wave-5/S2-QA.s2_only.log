@@ -1,0 +1,91 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1119)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1051)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1008)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:920)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] test_release_scenario_two_alleys_and_garages (res://tests/test_cp55_invariants.gd:1205)
+       [9] _initialize (res://agent-runs/community-planner/wave-5/S2-QA.run_one.gd:32)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1119)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1051)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1008)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:920)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] test_release_scenario_two_alleys_and_garages (res://tests/test_cp55_invariants.gd:1205)
+       [9] _initialize (res://agent-runs/community-planner/wave-5/S2-QA.run_one.gd:32)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1119)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1076)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1053)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1008)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:920)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [7] tile (res://systems/community/generation/LotTiler.gd:300)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] test_release_scenario_two_alleys_and_garages (res://tests/test_cp55_invariants.gd:1205)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/S2-QA.run_one.gd:32)
+scenario 2 S2-R2: blocks=9 lots=100 alley_edges=[] alley_lots=0
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1119)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1051)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1008)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:920)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _commit (res://tests/test_cp55_invariants.gd:527)
+       [9] test_release_scenario_two_alleys_and_garages (res://tests/test_cp55_invariants.gd:1225)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/S2-QA.run_one.gd:32)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1119)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1051)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1008)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:920)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _commit (res://tests/test_cp55_invariants.gd:527)
+       [9] test_release_scenario_two_alleys_and_garages (res://tests/test_cp55_invariants.gd:1225)
+       [10] _initialize (res://agent-runs/community-planner/wave-5/S2-QA.run_one.gd:32)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1119)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1076)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1053)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1008)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:920)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [7] tile (res://systems/community/generation/LotTiler.gd:300)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _commit (res://tests/test_cp55_invariants.gd:527)
+       [10] test_release_scenario_two_alleys_and_garages (res://tests/test_cp55_invariants.gd:1225)
+       [11] _initialize (res://agent-runs/community-planner/wave-5/S2-QA.run_one.gd:32)
+  scenario 2 refusal: The avenue curve is 17 m; its minimum radius is 60 m.
+run_one test_release_scenario_two_alleys_and_garages: assertions=5 failures=3
+FAIL  :: scenario 2: two rear alleys carve as distinct alley edges (got 0)
+FAIL  :: scenario 2: at least one lot takes its access from an alley
+FAIL  :: the alley neighbourhood commits

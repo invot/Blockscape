@@ -1,0 +1,79 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+PLAY graph_edges=27 issues=["street_components_linked:Connected an isolated street group.", "alley_refused:endpoint_not_a_street", "alley_refused:no_opposing_frontages", "alley_refused:endpoint_not_a_street", "alley_refused:endpoint_not_a_street", "alley_refused:endpoint_not_a_street", "alley_refused:endpoint_not_a_street", "alley_refused:no_opposing_frontages", "alley_refused:no_opposing_frontages", "alley_refused:no_opposing_frontages", "alley_refused:endpoint_not_a_street", "block_too_deep:The block core is deeper than the maximum lot depth; add a cross street or keep it as commons.", "block_too_deep:The block core is deeper than the maximum lot depth; add a cross street or keep it as commons.", "block_too_deep:The block core is deeper than the maximum lot depth; add a cross street or keep it as commons.", "block_too_deep:The block core is deeper than the maximum lot depth; add a cross street or keep it as commons."]
+  edge m:edge:0 class=local half=6.0 pts=2 at=m:node:-1000_-360->m:node:-760_-360 poly=[(-100.0, -36.0), (-76.0, -36.0)]
+  edge m:edge:1 class=local half=6.0 pts=2 at=m:node:-760_-360->m:node:-40_-360 poly=[(-76.0, -36.0), (-4.0, -36.0)]
+  edge m:edge:10 class=local half=6.0 pts=2 at=m:node:40_360->m:node:760_360 poly=[(4.0, 36.0), (76.0, 36.0)]
+  edge m:edge:11 class=local half=6.0 pts=2 at=m:node:760_360->m:node:1000_360 poly=[(76.0, 36.0), (100.0, 36.0)]
+  edge m:edge:12 class=local half=6.0 pts=2 at=m:node:-760_-600->m:node:-760_-360 poly=[(-76.0, -60.0), (-76.0, -36.0)]
+  edge m:edge:13 class=local half=6.0 pts=2 at=m:node:-760_-360->m:node:-760_360 poly=[(-76.0, -36.0), (-76.0, 36.0)]
+  edge m:edge:14 class=local half=6.0 pts=2 at=m:node:-760_360->m:node:-760_600 poly=[(-76.0, 36.0), (-76.0, 60.0)]
+  edge m:edge:15 class=local half=6.0 pts=2 at=m:node:-40_-600->m:node:-40_-360 poly=[(-4.0, -60.0), (-4.0, -36.0)]
+  edge m:edge:16 class=local half=6.0 pts=2 at=m:node:-40_-360->m:node:-40_360 poly=[(-4.0, -36.0), (-4.0, 36.0)]
+  edge m:edge:17 class=local half=6.0 pts=2 at=m:node:-40_360->m:node:-40_600 poly=[(-4.0, 36.0), (-4.0, 60.0)]
+  edge m:edge:18 class=local half=6.0 pts=2 at=m:node:40_-600->m:node:40_-360 poly=[(4.0, -60.0), (4.0, -36.0)]
+  edge m:edge:19 class=local half=6.0 pts=2 at=m:node:40_-360->m:node:40_360 poly=[(4.0, -36.0), (4.0, 36.0)]
+  edge m:edge:2 class=local half=6.0 pts=2 at=m:node:-40_-360->m:node:0_-360 poly=[(-4.0, -36.0), (0.0, -36.0)]
+  edge m:edge:20 class=local half=6.0 pts=2 at=m:node:40_360->m:node:40_600 poly=[(4.0, 36.0), (4.0, 60.0)]
+  edge m:edge:21 class=local half=6.0 pts=2 at=m:node:760_-600->m:node:760_-360 poly=[(76.0, -60.0), (76.0, -36.0)]
+  edge m:edge:22 class=local half=6.0 pts=2 at=m:node:760_-360->m:node:760_360 poly=[(76.0, -36.0), (76.0, 36.0)]
+  edge m:edge:23 class=local half=6.0 pts=2 at=m:node:760_360->m:node:760_600 poly=[(76.0, 36.0), (76.0, 60.0)]
+  edge m:edge:24 class=local half=6.0 pts=2 at=n:entry:entry_0->m:node:0_-360 poly=[(0.0, -60.0), (0.0, -36.0)]
+  edge m:edge:3 class=local half=6.0 pts=2 at=m:node:0_-360->m:node:40_-360 poly=[(0.0, -36.0), (4.0, -36.0)]
+  edge m:edge:4 class=local half=6.0 pts=2 at=m:node:40_-360->m:node:760_-360 poly=[(4.0, -36.0), (76.0, -36.0)]
+  edge m:edge:5 class=local half=6.0 pts=2 at=m:node:760_-360->m:node:1000_-360 poly=[(76.0, -36.0), (100.0, -36.0)]
+  edge m:edge:6 class=local half=6.0 pts=2 at=m:node:-1000_360->m:node:-760_360 poly=[(-100.0, 36.0), (-76.0, 36.0)]
+  edge m:edge:7 class=local half=6.0 pts=2 at=m:node:-760_360->m:node:-40_360 poly=[(-76.0, 36.0), (-4.0, 36.0)]
+  edge m:edge:8 class=local half=6.0 pts=2 at=m:node:-40_360->m:node:0_360 poly=[(-4.0, 36.0), (0.0, 36.0)]
+  edge m:edge:9 class=local half=6.0 pts=2 at=m:node:0_360->m:node:40_360 poly=[(0.0, 36.0), (4.0, 36.0)]
+  edge a:block_c44e75e4 class=alley half=3.0 pts=16 at=a:block_c44e75e4:a->a:block_c44e75e4:b poly=[(70.0, 0.0), (66.0, 0.0), (62.0, 0.0), (58.0, 0.0), (54.0, 0.0), (50.0, 0.0), (46.0, 0.0), (42.0, 0.0), (38.0, 0.0), (34.0, 0.0), (30.0, 0.0), (26.0, 0.0), (22.0, 0.0), (18.0, 0.0), (14.0, 0.0), (10.0, 0.0)]
+  edge a:block_e8c8c3ba class=alley half=3.0 pts=16 at=a:block_e8c8c3ba:a->a:block_e8c8c3ba:b poly=[(-10.0, 0.0), (-14.0, 0.0), (-18.0, 0.0), (-22.0, 0.0), (-26.0, 0.0), (-30.0, 0.0), (-34.0, 0.0), (-38.0, 0.0), (-42.0, 0.0), (-46.0, 0.0), (-50.0, 0.0), (-54.0, 0.0), (-58.0, 0.0), (-62.0, 0.0), (-66.0, 0.0), (-70.0, 0.0)]
+  block_area block_049c685f = 1080.0 m2
+  block_area block_308b38ac = 324.0 m2
+  block_area block_37c2f1af = 1080.0 m2
+  block_area block_8e3cc59f = 1080.0 m2
+  block_area block_9cdbcd35 = 1080.0 m2
+  block_area block_c44e75e4/alley_a = 1620.0 m2
+  block_area block_c44e75e4/alley_b = 1620.0 m2
+  block_area block_cada24f9 = 1080.0 m2
+  block_area block_cde36e6d = 324.0 m2
+  block_area block_db6dead2 = 324.0 m2
+  block_area block_e868a94e = 324.0 m2
+  block_area block_e8c8c3ba/alley_a = 1620.0 m2
+  block_area block_e8c8c3ba/alley_b = 1620.0 m2
+  block_area block_fa91283c = 1080.0 m2
+PLAY blocks=14 lots=120 alley_edges=2 keys=["a:block_c44e75e4", "a:block_e8c8c3ba"]
+  block block_049c685f kinds=["street 18.0@m:edge:23", "boundary 60.0@", "street 18.0@m:edge:20", "street 60.0@m:edge:10"] carve_ok=false reason=endpoint_not_a_street halves=0 ends=endpoint_not_a_street join_chord=90.0/90.0 join_local=90.0/90.0
+  block block_308b38ac kinds=["street 18.0@m:edge:14", "boundary 36.0@", "street 18.0@m:edge:6"] carve_ok=false reason=no_opposing_frontages halves=0 ends=- join_chord=0.0/0.0 join_local=0.0/0.0
+  block block_37c2f1af kinds=["street 18.0@m:edge:17", "boundary 60.0@", "street 18.0@m:edge:14", "street 60.0@m:edge:7"] carve_ok=false reason=endpoint_not_a_street halves=0 ends=endpoint_not_a_street join_chord=90.0/90.0 join_local=90.0/90.0
+  block block_499b7c61 kinds=["alley 60.0@a:block_c44e75e4", "street 27.0@m:edge:19", "street 60.0@m:edge:4", "street 27.0@m:edge:22"] carve_ok=false reason=alley_too_shallow halves=0 ends=alley_sliver join_chord=90.0/90.0 join_local=90.0/90.0
+  block block_8e3cc59f kinds=["street 18.0@m:edge:15", "street 60.0@m:edge:1", "street 18.0@m:edge:12", "boundary 60.0@"] carve_ok=false reason=endpoint_not_a_street halves=0 ends=endpoint_not_a_street join_chord=90.0/90.0 join_local=90.0/90.0
+  block block_9cdbcd35 kinds=["street 18.0@m:edge:21", "street 60.0@m:edge:4", "street 18.0@m:edge:18", "boundary 60.0@"] carve_ok=false reason=endpoint_not_a_street halves=0 ends=endpoint_not_a_street join_chord=90.0/90.0 join_local=90.0/90.0
+  block block_a831ef12 kinds=["street 60.0@m:edge:10", "street 27.0@m:edge:19", "alley 60.0@a:block_c44e75e4", "street 27.0@m:edge:22"] carve_ok=false reason=alley_too_shallow halves=0 ends=alley_sliver join_chord=90.0/90.0 join_local=90.0/90.0
+  block block_b5a4c32f kinds=["alley 60.0@a:block_e8c8c3ba", "street 27.0@m:edge:13", "street 60.0@m:edge:1", "street 27.0@m:edge:16"] carve_ok=false reason=alley_too_shallow halves=0 ends=alley_sliver join_chord=90.0/90.0 join_local=90.0/90.0
+  block block_cada24f9 kinds=["street 60.0@m:edge:13", "street 18.0@m:edge:6", "boundary 60.0@", "street 18.0@m:edge:0"] carve_ok=false reason=endpoint_not_a_street halves=0 ends=endpoint_not_a_street join_chord=90.0/90.0 join_local=90.0/90.0
+  block block_cde36e6d kinds=["street 18.0@m:edge:5", "street 18.0@m:edge:21", "boundary 36.0@"] carve_ok=false reason=no_opposing_frontages halves=0 ends=- join_chord=0.0/0.0 join_local=0.0/0.0
+  block block_db6dead2 kinds=["street 18.0@m:edge:12", "street 18.0@m:edge:0", "boundary 36.0@"] carve_ok=false reason=no_opposing_frontages halves=0 ends=- join_chord=0.0/0.0 join_local=0.0/0.0
+  block block_dbdbe347 kinds=["street 60.0@m:edge:7", "street 27.0@m:edge:13", "alley 60.0@a:block_e8c8c3ba", "street 27.0@m:edge:16"] carve_ok=false reason=alley_too_shallow halves=0 ends=alley_sliver join_chord=90.0/90.0 join_local=90.0/90.0
+  block block_e868a94e kinds=["boundary 36.0@", "street 18.0@m:edge:23", "street 18.0@m:edge:11"] carve_ok=false reason=no_opposing_frontages halves=0 ends=- join_chord=0.0/0.0 join_local=0.0/0.0
+  block block_fa91283c kinds=["boundary 60.0@", "street 18.0@m:edge:11", "street 60.0@m:edge:22", "street 18.0@m:edge:5"] carve_ok=false reason=endpoint_not_a_street halves=0 ends=endpoint_not_a_street join_chord=90.0/90.0 join_local=90.0/90.0
+PLAY gate3: carved_blocks=["block_c44e75e4 90.0/90.0", "block_e8c8c3ba 90.0/90.0"] min_join=90.0 deg (floor 45)
+PLAY lots: total=120 alley_access=24 rear_alley=24 front=0 pinned=0 mismatches=0
+  block_c44e75e4/alley_a access=6 rear=6 front=0
+  block_c44e75e4/alley_b access=6 rear=6 front=0
+  block_e8c8c3ba/alley_a access=6 rear=6 front=0
+  block_e8c8c3ba/alley_b access=6 rear=6 front=0
+PLAY land: cover_bad=0 overlaps=0 outside=0.00 m2
+CONTROL inside_blocks=3
+  CONTROL-in block_b6ca70fb area=3600.0
+  CONTROL-in block_bbf520bf area=3600.0
+  CONTROL-in block_e90860f3 area=18000.0
+CONTROL single_blocks=1
+  CONTROL-single block_e90860f3 area=18000.0
+CONTROL blocks=1
+  CONTROL block_33e43996 area=8400.0 kinds=["street 120.0@s_top", "street 70.0@s_left", "street 120.0@s_bottom", "street 70.0@s_right"] carve_ok=true reason=
+CURVE apex=30 pts=28 bend=3.2 chord_vs_end=20.2/20.2 gate_ok=true code= joins chord=90.0/90.0 local=69.8/69.8 delta=-20.2/-20.2
+CURVE apex=45 pts=28 bend=7.7 chord_vs_end=28.0/28.0 gate_ok=true code= joins chord=90.0/90.0 local=62.0/62.0 delta=-28.0/-28.0
+CURVE apex=60 pts=28 bend=9.8 chord_vs_end=34.6/34.6 gate_ok=true code= joins chord=90.0/90.0 local=55.4/55.4 delta=-34.6/-34.6
+CURVE apex=75 pts=28 bend=14.6 chord_vs_end=40.3/40.3 gate_ok=true code= joins chord=90.0/90.0 local=49.7/49.7 delta=-40.3/-40.3
+CURVE apex=90 pts=28 bend=20.6 chord_vs_end=45.1/45.1 gate_ok=true code= joins chord=90.0/90.0 local=44.9/44.9 delta=-45.1/-45.1

@@ -1,0 +1,5 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+scenario 2 S2-PLAYABLE: blocks=14 lots=120 alley_edges=["a:block_c44e75e4", "a:block_e8c8c3ba"] alley_lots=24 angle=90.0
+scenario 2 S2-PLAYABLE: committed lots=84 rear_alley=24
+run_one test_release_scenario_two_alleys_and_garages: assertions=126 failures=0

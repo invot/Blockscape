@@ -1,0 +1,163 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1115)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1073)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1032)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:944)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _initialize (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:33)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1115)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1073)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1032)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:944)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _initialize (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:33)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1115)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1073)
+       [2] _cover_parts (res://systems/community/generation/LotTiler.gd:745)
+       [3] _residual_parts (res://systems/community/generation/LotTiler.gd:795)
+       [4] _cover_residue (res://systems/community/generation/LotTiler.gd:689)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:654)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [7] tile (res://systems/community/generation/LotTiler.gd:300)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _initialize (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:33)
+S2 blocks=9 lots=99 graph_edges=17 alley_edges=0 keys=[]
+  block block_20e0e4c3 alley_flag=true kinds=["street 0.1", "boundary 33.9", "street 28.8", "street 20.8", "street 18.1", "street 48.8"] pair=2/5 carve_ok=false reason=endpoint_not_a_street pre_gate=true ends=endpoint_not_a_street spine=9 bend=0.0 chord_vs_end=0.0/0.0
+    join_chord=87.5/24.5 join_local=87.5/24.5
+  block block_52da224c alley_flag=true kinds=["boundary 26.0", "street 35.2", "street 25.3", "street 22.5", "street 52.2", "boundary 146.0"] pair=- carve_ok=false reason=no_opposing_frontages pre_gate=false ends= spine=0 bend=0.0 chord_vs_end=0.0/0.0
+  block block_79e5eeda alley_flag=true kinds=["street 20.2", "street 26.4", "boundary 32.9", "street 40.8"] pair=1/3 carve_ok=false reason=endpoint_not_a_street pre_gate=true ends=endpoint_not_a_street spine=8 bend=0.1 chord_vs_end=0.0/0.0
+    join_chord=68.9/74.3 join_local=68.9/74.3
+  block block_854bd59f alley_flag=true kinds=["street 6.0", "street 30.9", "boundary 33.8", "street 20.8", "street 19.6", "street 12.7"] pair=1/3 carve_ok=false reason=endpoint_off_frontage pre_gate=false ends=endpoint_off_frontage spine=7 bend=0.0 chord_vs_end=0.0/0.0
+    join_chord=83.9/83.9 join_local=83.9/83.9
+  block block_b9fb6fb8 alley_flag=true kinds=["street 19.6", "street 17.7", "street 6.3", "street 12.6", "street 19.5"] pair=1/4 carve_ok=false reason=split_not_clean pre_gate=false ends=alley_sliver spine=6 bend=7.7 chord_vs_end=1.5/6.3
+    join_chord=60.1/60.2 join_local=61.6/53.9
+  block block_eae2d04a alley_flag=true kinds=["street 25.3", "street 18.9", "street 19.7", "street 21.0", "boundary 33.9"] pair=0/3 carve_ok=false reason=endpoint_off_frontage pre_gate=false ends=endpoint_off_frontage spine=7 bend=0.0 chord_vs_end=0.0/0.0
+    join_chord=86.8/68.7 join_local=86.8/68.7
+  block block_f7addc18 alley_flag=true kinds=["street 25.4", "street 33.6", "street 21.9", "street 29.7", "street 31.9", "boundary 172.0"] pair=- carve_ok=false reason=no_opposing_frontages pre_gate=false ends= spine=0 bend=0.0 chord_vs_end=0.0/0.0
+  block remnant_5d73a16c alley_flag=false kinds=["street 5.4", "street 6.2", "street 6.0"] pair=1/2 carve_ok=false reason=too_short pre_gate=false ends=too_short spine=5 bend=0.0 chord_vs_end=0.0/0.0
+    join_chord=87.1/27.2 join_local=87.1/27.2
+  block remnant_7c047f43 alley_flag=false kinds=["street 7.7", "street 11.2", "street 7.0", "street 21.0", "street 14.9"] pair=1/3 carve_ok=false reason=split_not_clean pre_gate=false ends=alley_sliver spine=5 bend=1.6 chord_vs_end=1.9/2.1
+    join_chord=68.0/67.0 join_local=69.9/64.9
+S2 carve: ok=0 refused=9 pre_gate_would_carve_but_refused=2
+S2 lots: frontage_on_alley=0 (garage rear_alley: 0) rear_on_alley=0 (garage != rear_alley or pinned: 0)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1115)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1073)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1032)
+       [3] check_coverage (res://systems/community/generation/LotTiler.gd:2076)
+       [4] _land (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:223)
+       [5] _report (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:159)
+       [6] _initialize (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:34)
+S2 land: cover_bad=1 overlaps=0 outside=0.00 m2
+CAND C1_180x120_2x2: blocks=11 lots=98 alley_edges=0 four_sided=5 pre_gate_would_carve=0 []
+  CAND C1_180x120_2x2 block_2b36b320 ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["street 31.1", "street 51.1", "boundary 82.0"]
+  CAND C1_180x120_2x2 block_4c8a51ff ok=false reason=endpoint_not_a_street pre_gate=false sides=3 kinds=["street 43.5", "street 14.4", "street 38.9", "boundary 17.8"]
+  CAND C1_180x120_2x2 block_5bb42e83 ok=false reason=split_not_clean pre_gate=false sides=5 kinds=["street 10.8", "street 9.3", "street 25.1", "street 17.9", "street 18.1"]
+  CAND C1_180x120_2x2 block_772e0e76 ok=false reason=endpoint_off_frontage pre_gate=false sides=8 kinds=["street 17.7", "street 31.5", "boundary 37.6", "street 25.2", "street 14.5", "street 8.6", "street 0.1", "street 14.5", "street 8.1"]
+  CAND C1_180x120_2x2 block_9be8ae00 ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["street 39.7", "street 45.8", "boundary 81.6"]
+  CAND C1_180x120_2x2 block_c387fa76 ok=false reason=endpoint_off_frontage pre_gate=false sides=6 kinds=["street 5.0", "street 38.1", "street 25.8", "boundary 82.0", "street 42.1", "street 28.2", "street 24.9"]
+  CAND C1_180x120_2x2 block_ce46d10f ok=false reason=endpoint_off_frontage pre_gate=false sides=5 kinds=["street 16.3", "street 36.3", "street 8.3", "street 33.2", "street 20.7", "boundary 37.6"]
+  CAND C1_180x120_2x2 block_ec5e2cdb ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["boundary 51.2", "street 20.0", "street 51.3", "boundary 30.6"]
+  CAND C1_180x120_2x2 remnant_a1722a61 ok=false reason=alley_join_too_sharp pre_gate=false sides=4 kinds=["street 9.8", "street 5.0", "street 13.9", "street 12.7"]
+  CAND C1_180x120_2x2 remnant_acb20045 ok=false reason=no_opposing_frontages pre_gate=false sides=1 kinds=["street 7.1"]
+  CAND C1_180x120_2x2 remnant_fba1f0d0 ok=false reason=alley_join_too_sharp pre_gate=false sides=3 kinds=["street 24.0", "street 13.3", "street 7.7"]
+CAND C2_180x120_cross: blocks=6 lots=91 alley_edges=0 four_sided=5 pre_gate_would_carve=1 []
+  CAND C2_180x120_cross block_090bb774 ok=false reason=endpoint_off_frontage pre_gate=true sides=6 kinds=["street 2.9", "street 40.3", "street 30.3", "street 52.9", "boundary 70.0", "street 53.1", "street 29.9"]
+  CAND C2_180x120_cross block_3dc842f8 ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["street 43.2", "boundary 87.3", "street 24.9"]
+  CAND C2_180x120_cross block_5c0421ff ok=false reason=no_opposing_frontages pre_gate=false sides=4 kinds=["boundary 35.0", "street 58.7", "street 35.7", "street 4.5", "street 21.2", "boundary 155.0"]
+  CAND C2_180x120_cross block_622d46ee ok=false reason=endpoint_off_frontage pre_gate=false sides=4 kinds=["street 1.5", "street 58.4", "boundary 89.0", "street 41.1", "street 19.3"]
+  CAND C2_180x120_cross block_9547eaf3 ok=false reason=endpoint_off_frontage pre_gate=false sides=5 kinds=["street 24.8", "street 23.9", "street 20.6", "street 53.2", "street 17.3", "boundary 70.0"]
+  CAND C2_180x120_cross remnant_a8f8de30 ok=false reason=alley_join_too_sharp pre_gate=false sides=4 kinds=["street 10.7", "street 12.3", "street 8.5", "street 0.1"]
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1115)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1073)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1032)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:944)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _candidate (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:60)
+       [9] _initialize (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:41)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1115)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1073)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:1032)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:944)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _candidate (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:60)
+       [9] _initialize (res://agent-runs/community-planner/wave-5/S2-ALLEY-CHECK.probe.gd:41)
+CAND C3_160x120_2x2: blocks=9 lots=96 alley_edges=0 four_sided=5 pre_gate_would_carve=0 []
+  CAND C3_160x120_2x2 block_2430fbca ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["boundary 48.4", "street 21.1", "street 49.1", "boundary 30.6"]
+  CAND C3_160x120_2x2 block_258eef6e ok=false reason=endpoint_not_a_street pre_gate=false sides=3 kinds=["street 25.5", "street 22.5", "street 48.3", "boundary 30.3"]
+  CAND C3_160x120_2x2 block_2f6b3b30 ok=false reason=endpoint_not_a_street pre_gate=false sides=4 kinds=["street 2.5", "street 16.9", "street 39.5", "boundary 18.1", "street 32.3"]
+  CAND C3_160x120_2x2 block_72df1b99 ok=false reason=endpoint_off_frontage pre_gate=false sides=4 kinds=["street 49.5", "street 17.5", "street 33.0", "street 18.2", "boundary 75.2"]
+  CAND C3_160x120_2x2 block_92d7ce1e ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["street 22.2", "boundary 75.0", "street 46.0"]
+  CAND C3_160x120_2x2 block_9be8ae00 ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["street 44.0", "street 31.0", "boundary 75.2"]
+  CAND C3_160x120_2x2 block_bb32322c ok=false reason=endpoint_off_frontage pre_gate=false sides=7 kinds=["street 2.0", "street 6.3", "street 25.1", "boundary 35.2", "street 29.9", "street 13.3", "street 12.6", "street 23.7"]
+  CAND C3_160x120_2x2 block_dfc32103 ok=false reason=alley_join_too_sharp pre_gate=false sides=7 kinds=["street 49.7", "street 9.5", "street 10.9", "street 7.7", "street 32.0", "street 21.1", "street 19.4"]
+  CAND C3_160x120_2x2 remnant_0c054ffe ok=false reason=alley_join_too_sharp pre_gate=false sides=4 kinds=["street 5.7", "street 6.1", "street 13.2", "street 13.2"]
+CAND C4_240x160_3x3: blocks=19 lots=195 alley_edges=0 four_sided=11 pre_gate_would_carve=1 []
+  CAND C4_240x160_3x3 block_0702dae4 ok=false reason=alley_join_too_sharp pre_gate=false sides=4 kinds=["street 22.4", "street 4.7", "street 14.0", "street 23.2"]
+  CAND C4_240x160_3x3 block_22bec920 ok=false reason=endpoint_not_a_street pre_gate=false sides=3 kinds=["street 37.1", "street 21.5", "street 44.6", "boundary 20.0"]
+  CAND C4_240x160_3x3 block_2a8cf46b ok=false reason=no_opposing_frontages pre_gate=false sides=3 kinds=["street 31.2", "street 9.6", "street 41.3", "boundary 80.0"]
+  CAND C4_240x160_3x3 block_35533614 ok=false reason=endpoint_off_frontage pre_gate=false sides=5 kinds=["street 14.2", "street 11.1", "street 25.1", "street 20.0", "street 16.2"]
+  CAND C4_240x160_3x3 block_3610386f ok=false reason=endpoint_off_frontage pre_gate=false sides=5 kinds=["street 53.1", "street 26.6", "street 22.6", "street 9.6", "street 28.1"]
+  CAND C4_240x160_3x3 block_4f2df2b2 ok=false reason=endpoint_not_a_street pre_gate=false sides=4 kinds=["street 9.7", "street 20.7", "street 21.7", "boundary 39.2", "street 38.1"]
+  CAND C4_240x160_3x3 block_67cc8480 ok=false reason=no_opposing_frontages pre_gate=false sides=3 kinds=["street 1.0", "boundary 79.4", "street 35.4", "street 36.4"]
+  CAND C4_240x160_3x3 block_76a57f0b ok=false reason=endpoint_off_frontage pre_gate=false sides=8 kinds=["street 55.8", "street 16.0", "street 8.3", "street 11.4", "street 7.4", "street 18.6", "street 9.7", "street 30.7"]
+  CAND C4_240x160_3x3 block_7aa4cbca ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["street 17.0", "boundary 83.7", "street 55.9"]
+  CAND C4_240x160_3x3 block_88de9cf9 ok=false reason=alley_too_shallow pre_gate=false sides=5 kinds=["street 15.1", "street 20.3", "street 36.6", "street 21.0", "street 18.4"]
+  CAND C4_240x160_3x3 block_8a568b2e ok=false reason=endpoint_off_frontage pre_gate=false sides=7 kinds=["street 20.0", "street 13.0", "street 37.8", "street 7.0", "street 31.2", "street 4.2", "street 68.8"]
+  CAND C4_240x160_3x3 block_af1a7541 ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["street 49.2", "street 30.9", "boundary 80.0"]
+  CAND C4_240x160_3x3 block_b05bc88c ok=false reason=endpoint_off_frontage pre_gate=false sides=6 kinds=["street 27.7", "street 25.5", "street 16.8", "boundary 44.0", "street 20.9", "street 16.8", "street 5.7"]
+  CAND C4_240x160_3x3 block_becb49ad ok=false reason=endpoint_not_a_street pre_gate=true sides=3 kinds=["street 45.2", "street 23.9", "street 14.8", "boundary 40.0"]
+  CAND C4_240x160_3x3 block_db5bc1b2 ok=false reason=endpoint_off_frontage pre_gate=false sides=6 kinds=["street 21.8", "street 20.6", "street 20.7", "boundary 48.0", "street 20.9", "street 6.3", "street 12.9"]
+  CAND C4_240x160_3x3 block_e4ac2f08 ok=false reason=endpoint_off_frontage pre_gate=false sides=10 kinds=["street 2.7", "street 13.7", "street 9.2", "street 2.8", "street 5.6", "street 27.3", "street 31.5", "street 5.7", "street 25.7", "street 59.7"]
+  CAND C4_240x160_3x3 remnant_66772a08 ok=false reason=endpoint_not_a_street pre_gate=false sides=2 kinds=["street 23.9", "street 13.9", "gap 19.8"]
+  CAND C4_240x160_3x3 remnant_80b83ef6 ok=false reason=split_not_clean pre_gate=false sides=5 kinds=["street 15.2", "street 17.0", "street 23.1", "street 4.0", "street 0.9"]
+  CAND C4_240x160_3x3 remnant_e2357481 ok=false reason=alley_join_too_sharp pre_gate=false sides=2 kinds=["street 14.0", "street 26.0"]
+CAND C5_180x120_2x2_nogreen: blocks=11 lots=98 alley_edges=0 four_sided=5 pre_gate_would_carve=0 []
+  CAND C5_180x120_2x2_nogreen block_2b36b320 ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["street 31.1", "street 51.1", "boundary 82.0"]
+  CAND C5_180x120_2x2_nogreen block_4c8a51ff ok=false reason=endpoint_not_a_street pre_gate=false sides=3 kinds=["street 43.5", "street 14.4", "street 38.9", "boundary 17.8"]
+  CAND C5_180x120_2x2_nogreen block_5bb42e83 ok=false reason=split_not_clean pre_gate=false sides=5 kinds=["street 10.8", "street 9.3", "street 25.1", "street 17.9", "street 18.1"]
+  CAND C5_180x120_2x2_nogreen block_772e0e76 ok=false reason=endpoint_off_frontage pre_gate=false sides=8 kinds=["street 17.7", "street 31.5", "boundary 37.6", "street 25.2", "street 14.5", "street 8.6", "street 0.1", "street 14.5", "street 8.1"]
+  CAND C5_180x120_2x2_nogreen block_9be8ae00 ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["street 39.7", "street 45.8", "boundary 81.6"]
+  CAND C5_180x120_2x2_nogreen block_c387fa76 ok=false reason=endpoint_off_frontage pre_gate=false sides=6 kinds=["street 5.0", "street 38.1", "street 25.8", "boundary 82.0", "street 42.1", "street 28.2", "street 24.9"]
+  CAND C5_180x120_2x2_nogreen block_ce46d10f ok=false reason=endpoint_off_frontage pre_gate=false sides=5 kinds=["street 16.3", "street 36.3", "street 8.3", "street 33.2", "street 20.7", "boundary 37.6"]
+  CAND C5_180x120_2x2_nogreen block_ec5e2cdb ok=false reason=no_opposing_frontages pre_gate=false sides=2 kinds=["boundary 51.2", "street 20.0", "street 51.3", "boundary 30.6"]
+  CAND C5_180x120_2x2_nogreen remnant_a1722a61 ok=false reason=alley_join_too_sharp pre_gate=false sides=4 kinds=["street 9.8", "street 5.0", "street 13.9", "street 12.7"]
+  CAND C5_180x120_2x2_nogreen remnant_acb20045 ok=false reason=no_opposing_frontages pre_gate=false sides=1 kinds=["street 7.1"]
+  CAND C5_180x120_2x2_nogreen remnant_fba1f0d0 ok=false reason=alley_join_too_sharp pre_gate=false sides=3 kinds=["street 24.0", "street 13.3", "street 7.7"]
+CAND C6_120x90_2x2_nogreen: blocks=6 lots=63 alley_edges=0 four_sided=4 pre_gate_would_carve=0 []
+  CAND C6_120x90_2x2_nogreen block_03380723 ok=false reason=endpoint_off_frontage pre_gate=false sides=6 kinds=["street 21.9", "street 39.3", "street 9.2", "boundary 51.4", "street 9.4", "street 25.3", "street 31.9"]
+  CAND C6_120x90_2x2_nogreen block_3678d304 ok=false reason=alley_too_shallow pre_gate=false sides=4 kinds=["street 25.1", "street 3.6", "street 20.0", "street 17.0"]
+  CAND C6_120x90_2x2_nogreen block_3a8294ae ok=false reason=endpoint_off_frontage pre_gate=false sides=5 kinds=["street 25.3", "street 9.4", "boundary 51.4", "street 9.2", "street 33.9", "street 25.1"]
+  CAND C6_120x90_2x2_nogreen block_539cc011 ok=false reason=endpoint_off_frontage pre_gate=false sides=5 kinds=["street 3.6", "street 31.9", "street 21.9", "street 19.7", "street 27.7"]
+  CAND C6_120x90_2x2_nogreen block_7ff07394 ok=false reason=no_opposing_frontages pre_gate=false sides=3 kinds=["street 28.5", "street 6.7", "boundary 51.4", "street 4.4"]
+  CAND C6_120x90_2x2_nogreen block_d98eeaea ok=false reason=no_opposing_frontages pre_gate=false sides=3 kinds=["street 6.7", "street 28.5", "street 4.4", "boundary 51.4"]

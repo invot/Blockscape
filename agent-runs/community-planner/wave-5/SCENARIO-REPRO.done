@@ -1,0 +1,4 @@
+FAIL
+S2: prepare refused, gate parcels, coverage_incomplete, block_a4a86021 "27.6 m² outside", alley=true with alley_edges=0 and 0 lots fronting a: (owner CP2.2)
+S3: prepare refused, gate parcels, coverage_incomplete, block_5bae3956 "31.7 m² outside" (owner CP2.2; Gate 3 held at 51.7°)
+stable snapshot: LotTiler b296551e, BlockExtractor 5dfc5906, PlanEvaluator b95655fa; cp55_repro 38 assertions / 8 failures, check.sh 0

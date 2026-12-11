@@ -19,10 +19,31 @@ const DEFAULT_MIN_DEPTH_M := 15.2
 const DEFAULT_SETBACKS := Vector3(7.6, 1.5, 6.1)
 const COVERAGE_TOLERANCE := 0.005
 const OVERLAP_TOLERANCE_M2 := 0.05
+## The largest overlap two EMITTED items may share. The independent QA gate reports any
+## overlap above 0.01 m², so emission keeps a 2x margin instead of borrowing the 0.05 m²
+## reporting tolerance of `check_coverage()`. This is an emission epsilon, never a test
+## tolerance: it only decides whether a candidate still has to be split before it becomes
+## an item. Measured before it: fuzz case 1 (`lot_11` x `commons_36`) 0.0483 m² and case 3
+## (`lot_15` x `commons_28`) 0.0343 m² through the merge branch, both above the QA gate.
+const EMIT_OVERLAP_M2 := 0.005
 const CORE_EPSILON_M2 := 0.5
+## The completion path's own floor. `CORE_EPSILON_M2` is the "small enough to ignore" area
+## for a *decision* (merge this sliver into a neighbour), not for typing: a block can be
+## 0.59 m² short in pieces of 0.2 m² each, and every stage that dropped those left an area
+## error with no untyped row to explain it (measured: fuzz case 112, `remnant_da1e4f05`,
+## err 0.0081 in every pattern while `check_coverage()` reported nothing uncovered).
+const RESIDUE_MIN_M2 := 0.01
 const CORE_MERGE_M2 := 2.0
+## CP5.3 review-fix: the hairline slit that frees an island from a leftover region, the
+## minimum y-distance between two slits (closer islands share one), and the split bound.
+const SLIT_HALF_M := 0.0005
+
+const SLIT_SPACING_M := 0.5
+const SPLIT_LIMIT := 64
 const STATION_EPSILON := 0.05
 const STRIP_STEP_M := 3.0
+## Two frontage stretches this close in length are a tie; a real street or alley wins it.
+const FRONTAGE_TIE_M := 0.001
 
 
 # --- parameters -------------------------------------------------------------
@@ -281,6 +302,8 @@ static func tile(block: Dictionary, params: Dictionary = {}, overrides: Array = 
 	# read, and the committed path and PlanEvaluator's `_block_params` agree.
 	var effective := block_params(block, params, overrides)
 	var p := resolve_params(effective)
+	if bool(block.get("remnant", false)):
+		return _remnant_items(block, p)
 	var stations := applied_stations(block, effective, overrides)
 	var freeform: Array[Dictionary] = []
 	for raw in overrides:
@@ -305,6 +328,34 @@ static func tile(block: Dictionary, params: Dictionary = {}, overrides: Array = 
 	return lots
 
 
+## A remnant block - a piece under `min_block_area_m2` - is typed, not tiled: one commons
+## item covering its buildable area, no frontage, no access, no lot. DESIGN §6.4 keeps
+## every remaining polygon typed, so the piece is visible instead of silently dropped.
+static func _remnant_items(block: Dictionary, p: Dictionary) -> Array[Dictionary]:
+	var block_key := StringName(str(block.get("key", &"")))
+	var polygon := block_polygon(block)
+	if polygon.size() < 3:
+		return []
+	# A remnant can carry a hole (a zone inside it). Emitting the outer would cover reserved
+	# land, so the remnant is emitted as one commons item per buildable part instead.
+	var lots: Array[Dictionary] = []
+	for piece in _subtract_pieces([polygon], block_holes(block), false):
+		if Geom2D.signed_area(piece) <= CORE_EPSILON_M2:
+			continue
+		var parts: Array[PackedVector2Array] = []
+		if Geom2D.is_simple(piece):
+			parts.append(piece)
+		else:
+			parts = _simple_parts(piece)
+		for part in parts:
+			_emit_commons(block_key, lots, part, p)
+	# A remnant is typed, not tiled, so it never reached `_append_core()`: without the same
+	# final pass a piece its split could not describe stayed untyped (measured: fuzz case 112,
+	# `remnant_da1e4f05` uncovered 0.59 m² in every pattern). The residue is emitted as
+	# commons, exactly, from the items that actually exist.
+	return _finalize_items(block_key, block, lots, p)
+
+
 static func tile_with_stations(
 	block: Dictionary,
 	params: Dictionary,
@@ -318,6 +369,7 @@ static func tile_with_stations(
 	var loop := loop_for(block, params)
 	var outer := block_polygon(block)
 	var holes := block_holes(block)
+	var region := _buildable_region(outer, holes)
 	var block_key := StringName(block.get("key", &"block"))
 	var length := float(loop.get("length", 0.0))
 	var lots: Array[Dictionary] = []
@@ -330,14 +382,23 @@ static func tile_with_stations(
 		var polygon := FrontageLoop.polygon_of(record.get("polygon", PackedVector2Array()))
 		if polygon.size() < 3:
 			continue
-		var pieces := _subtract_pieces([outer], holes, false)
+		var pieces := _subtract_pieces(region, holes, false)
 		pieces = _subtract_pieces(pieces, placed, false)
 		var cut := _intersect_with(polygon, pieces)
 		if cut.is_empty():
 			continue
-		var freeform_poly := _largest(cut)
+		var freeform_chosen := _simple_largest(cut)
+		var freeform_poly := _hole_free(freeform_chosen["polygon"], holes)
 		if absf(Geom2D.signed_area(freeform_poly)) <= CORE_EPSILON_M2:
 			continue
+		if _overlaps_placed(placed, freeform_poly):
+			var clear := _subtract_pieces([freeform_poly], _union_rings(placed), false)
+			if clear.is_empty():
+				continue
+			freeform_poly = _hole_free(_simple_largest(clear)["polygon"], holes)
+			if absf(Geom2D.signed_area(freeform_poly)) <= CORE_EPSILON_M2 \
+					or _overlaps_placed(placed, freeform_poly):
+				continue
 		var lot := _make_lot(
 			block_key,
 			loop,
@@ -368,20 +429,62 @@ static func tile_with_stations(
 		var strip := _strip(loop, s0, s1, p)
 		if strip.size() < 3:
 			continue
-		var pieces := _intersect_with(strip, [outer])
+		var pieces := _intersect_with(strip, region)
 		pieces = _subtract_pieces(pieces, holes, false)
 		pieces = _subtract_pieces(pieces, placed, false)
 		if pieces.is_empty():
 			continue
-		var polygon := _largest(pieces)
+		var chosen := _simple_largest(pieces)
+		var polygon := _hole_free(chosen["polygon"], holes)
 		if absf(Geom2D.signed_area(polygon)) <= CORE_EPSILON_M2:
 			continue
+		# The strip is subtracted against the placed rings, but Clipper can hand back a lobe
+		# that survives when the two share a nearly-coincident edge: measured on fuzz case 35,
+		# `lot_3` (a 4.115 m² triangle) sat wholly inside `lot_15` (11.138 m²). Normalize every
+		# candidate before it becomes an item - subtract the placed rings and keep only the
+		# clear remainder - so an item can never overlap a placed one, split choice or not.
+		if _overlaps_placed(placed, polygon):
+			var clear := _subtract_pieces([polygon], _union_rings(placed), false)
+			if clear.is_empty():
+				continue
+			polygon = _hole_free(_simple_largest(clear)["polygon"], holes)
+			if absf(Geom2D.signed_area(polygon)) <= CORE_EPSILON_M2 \
+					or _overlaps_placed(placed, polygon):
+				continue
 		var lot := _make_lot(block_key, loop, station, s0, s1, polygon, p, lots.size())
 		lot["kind"] = kind if kind != &"" else &"lot"
 		lots.append(lot)
 		placed.append(polygon)
 
+	_demote_unserved(lots)
 	return _append_core(block_key, block, loop, lots, p)
+
+
+static func _demote_unserved(lots: Array[Dictionary]) -> void:
+	for lot in lots:
+		if StringName(lot.get("kind", &"")) != &"lot":
+			continue
+		if _has_legal_access(lot):
+			continue
+		lot["kind"] = &"commons"
+		lot["role"] = &"commons"
+		lot["access_edge"] = &""
+		lot["frontage_edge"] = &""
+		lot["garage"] = &""
+
+
+## A lot is served when its own record names an access edge, or when any of its frontage
+## stretches names a real street or alley edge. A `boundary`, `zone` or `gap` stretch
+## carries an empty `edge_key` by construction (FrontageLoop.classify), so it cannot serve.
+static func _has_legal_access(lot: Dictionary) -> bool:
+	if StringName(lot.get("access_edge", &"")) != &"":
+		return true
+	if StringName(lot.get("frontage_edge", &"")) != &"":
+		return true
+	for raw in (lot.get("frontage_stretches", []) as Array):
+		if raw is Dictionary and StringName((raw as Dictionary).get("edge_key", &"")) != &"":
+			return true
+	return false
 
 
 static func _strip(loop: Dictionary, s0: float, s1: float, p: Dictionary) -> PackedVector2Array:
@@ -473,6 +576,7 @@ static func _make_lot(
 		spans = FrontageLoop.spans(loop, s0, s1)
 	var frontage_edge := StringName(station.get("edge_key", &""))
 	var best_span := 0.0
+	var best_rank := -1
 	var frontage_stretches: Array[Dictionary] = []
 	var corner := false
 	for raw in spans:
@@ -484,8 +588,16 @@ static func _make_lot(
 				"kind": StringName(span.get("kind", &"")),
 				"length_m": span_len,
 			})
-			if span_len > best_span:
+			# CP5.5: a corner lot's two frontages can be exactly as long as each other.
+			# Measured on repro cases 113 and 163: 15.2 m of `boundary` listed first and
+			# 15.2 m of `g:link:1` second; the strict `>` kept the boundary, so the lot kept
+			# an empty `frontage_edge` even though it fronts a real street. Length still
+			# decides; a real street or alley only breaks an exact tie (1 mm).
+			var rank := 0 if StringName(span.get("edge_key", &"")) == &"" else 1
+			if span_len > best_span + FRONTAGE_TIE_M \
+					or (absf(span_len - best_span) <= FRONTAGE_TIE_M and rank > best_rank):
 				best_span = span_len
+				best_rank = rank
 				frontage_edge = StringName(span.get("edge_key", frontage_edge))
 	var distinct_edges := {}
 	for entry in frontage_stretches:
@@ -500,9 +612,16 @@ static func _make_lot(
 	var garage := StringName(p.garage)
 	if alley_key != &"":
 		access_edge = alley_key
-		if not bool(station.get("garage_pinned", false)):
-			garage = &"rear_alley"
-	elif corner and StringName(p.garage) == &"side_turn":
+	# DESIGN §6.1/§6.4.8: `rear_alley` is FORCED on an alley lot unless the garage is pinned,
+	# and the access is resolved above (rear-alley proximity, then the lot's own frontage
+	# including the serving fallback). One assignment after the access is known: `side_turn`
+	# is a street-corner garage and `PlanParams.GARAGES` is front/rear_alley/side_turn only, so
+	# a corner's `side_turn` does not survive an alley access (S2-PLAYABLE: 24 lots with
+	# genuine alley access, 12 of them left on a front garage).
+	if not bool(station.get("garage_pinned", false)) \
+			and _serves_from_alley(loop, access_edge, frontage_stretches):
+		garage = &"rear_alley"
+	elif corner and garage == &"side_turn":
 		garage = &"side_turn"
 
 	var area := absf(Geom2D.signed_area(polygon))
@@ -539,6 +658,24 @@ static func _make_lot(
 	return lot
 
 
+## Whether the edge that serves this lot is an alley: the resolved access edge when it names
+## one, else the `frontage_stretches` fallback `_has_legal_access()` accepts.
+static func _serves_from_alley(
+	loop: Dictionary, access_edge: StringName, stretches: Array[Dictionary]
+) -> bool:
+	if access_edge != &"":
+		for raw in loop.get("stretches", []) as Array:
+			var stretch: Dictionary = raw
+			if StringName(stretch.get("edge_key", &"")) != access_edge:
+				continue
+			return StringName(stretch.get("kind", &"")) == FrontageLoop.KIND_ALLEY
+	for entry in stretches:
+		if StringName(entry.get("edge_key", &"")) != &"" \
+				and StringName(entry.get("kind", &"")) == FrontageLoop.KIND_ALLEY:
+			return true
+	return false
+
+
 static func _nearest_alley(loop: Dictionary, rear_point: Vector2, tolerance: float) -> StringName:
 	var best := tolerance
 	var best_key := &""
@@ -566,20 +703,433 @@ static func _append_core(
 	lots: Array[Dictionary],
 	p: Dictionary
 ) -> Array[Dictionary]:
+	_emit_leftover(block_key, block, lots, p)
+	# A merge can leave a sliver behind (measured: 0.594 m² on the garden_suburb preset),
+	# and the allocator must not leave area that `check_coverage()` will call uncovered.
+	# One more pass with the final item set closes it; when nothing is left the second pass
+	# finds no piece and costs one subtraction.
+	_emit_leftover(block_key, block, lots, p)
+	# Final pass: every item leaves as one simple ring, inside the block's land and clear of
+	# the items before it; whatever that trims away is emitted as commons exactly.
+	return _finalize_items(block_key, block, lots, p)
+
+
+## The rings an item is clipped against. A simple block ring is used as-is, so every clean
+## block keeps the exact clip sequence it had; a self-touching one is normalized first,
+## because clipping against it is not well defined: fuzz case 129's 162-vertex outer handed
+## back a strip that the next intersection with the same ring placed 0.52 m² outside it.
+static func _buildable_region(
+	outer: PackedVector2Array, holes: Array[PackedVector2Array]
+) -> Array[PackedVector2Array]:
+	if outer.size() < 3:
+		return []
+	if Geom2D.is_simple(outer):
+		return [outer]
+	return _land_pieces(outer, holes)
+
+
+## The block's buildable land as simple, disjoint rings, normalized once.
+##
+## Clipping against the raw block ring is only well defined while that ring is simple: fuzz
+## case 129's 162-vertex outer is not, and an item clipped against it was measured 0.52 m²
+## outside the same ring by the next intersection. The split parts are therefore what items
+## are clipped against, and anything the split cannot describe is recovered with the exact
+## residual `check_coverage()` uses, so the land always spans `outer - holes`.
+static func _land_pieces(
+	outer: PackedVector2Array, holes: Array[PackedVector2Array]
+) -> Array[PackedVector2Array]:
+	var land := _cover_parts(_subtract_pieces([outer], holes, false), holes)
+	var want := _region_area(outer, holes)
+	var have := 0.0
+	for piece in land:
+		have += absf(Geom2D.signed_area(piece))
+	if want - have > CORE_EPSILON_M2:
+		land.append_array(_residual_parts(outer, holes, land))
+	return land
+
+
+## The largest simple ring among `pieces`, splitting a non-simple one first.
+static func _largest_simple(pieces: Array[PackedVector2Array]) -> PackedVector2Array:
+	var best := PackedVector2Array()
+	var best_area := 0.0
+	for piece in pieces:
+		if piece.size() < 3:
+			continue
+		var parts: Array[PackedVector2Array] = []
+		if Geom2D.is_simple(piece):
+			parts.append(piece)
+		else:
+			parts = _simple_parts(piece)
+		for part in parts:
+			var area := absf(Geom2D.signed_area(part))
+			if area > best_area and Geom2D.is_simple(part):
+				best_area = area
+				best = part
+	return best
+
+
+## Emission boundary: an item leaves the tiler as ONE simple ring, inside the block's land
+## and clear of every item before it. What a repair trims away is not dropped - the exact
+## residue pass after it types it as commons, so the block stays fully typed.
+##
+## Measured before this pass: fuzz case 19 emitted `commons_26` (a 1.206 m² keyhole ring)
+## and `commons_28` (0.5164 m², exactly its inner loop), because `intersect_polygons()` on
+## the raw ring read the loop as covered while the subtraction read it as two tilted parts;
+## case 129's `lot_0` left its block by 0.52 m². Both are emission defects, so they are
+## repaired here rather than inside the check.
+static func _finalize_items(
+	block_key: StringName,
+	block: Dictionary,
+	lots: Array[Dictionary],
+	p: Dictionary
+) -> Array[Dictionary]:
+	var outer := block_polygon(block)
+	var holes := block_holes(block)
+	if outer.size() >= 3:
+		var land := _land_pieces(outer, holes)
+		if not land.is_empty():
+			var kept: Array[Dictionary] = []
+			var accepted: Array[PackedVector2Array] = []
+			# Parts of a non-simple ring that are not kept as the item itself. They are the
+			# item's own area, so they are typed as commons below instead of being dropped:
+			# dropping them is what left fuzz case 3 with 11.18 m² uncovered.
+			var extra: Array[PackedVector2Array] = []
+			for lot in lots:
+				var ring := FrontageLoop.polygon_of(lot.get("polygon", PackedVector2Array()))
+				var pinned := bool(lot.get("pinned", false))
+				if ring.size() < 3:
+					# An accepted record is never thrown away: a pinned item with no usable ring
+					# is kept as it is, so a user's edit cannot silently vanish from the plan.
+					if pinned:
+						kept.append(lot)
+					continue
+				var current := ring
+				var damaged := false
+				if not Geom2D.is_simple(current):
+					var parts := _simple_parts(current)
+					var largest := _largest_simple(parts)
+					if largest.is_empty():
+						damaged = true
+					else:
+						for part in parts:
+							if part != largest:
+								extra.append(part)
+						current = largest
+				if not damaged:
+					var outside := absf(Geom2D.signed_area(current)) \
+						- _intersection_area(current, land)
+					if outside > EMIT_OVERLAP_M2:
+						var clipped := _largest_simple(_intersect_with(current, land))
+						if clipped.is_empty():
+							damaged = true
+						else:
+							current = clipped
+				if not damaged and _overlaps_placed(accepted, current):
+					var clear := _largest_simple(
+						_subtract_pieces([current], _union_rings(accepted), false))
+					if clear.is_empty():
+						damaged = true
+					else:
+						current = clear
+				if damaged:
+					if not pinned:
+						continue
+					current = ring
+				if current != ring:
+					lot["polygon"] = Geom2D.to_ccw(current)
+					lot["area_m2"] = absf(Geom2D.signed_area(current))
+				accepted.append(Geom2D.to_ccw(current))
+				kept.append(lot)
+			lots = kept
+			if bool(block.get("remnant", false)):
+				# DESIGN §6.4: a remnant block is typed, never tiled - every row it emits is
+				# `commons`, through the same contained/disjoint path as any other item.
+				for lot in lots:
+					lot["kind"] = &"commons"
+					lot["role"] = &"commons"
+					lot["frontage_edge"] = &""
+					lot["access_edge"] = &""
+					lot["garage"] = &""
+			for part in extra:
+				for clear in _isolate(part, accepted, 2):
+					_emit_commons(block_key, lots, clear, p)
+	_cover_residue(block_key, block, lots, p)
+	return lots
+
+
+## Compare the buildable polygon with the polygons actually emitted and type every uncovered
+## simple part as commons.
+##
+## The absorb branch of `_emit_leftover` can grow a lot without covering the whole sliver it
+## took, and a piece can disappear between `_disjoint_parts` passes; both leave a block short
+## with no untyped row (`mixed_400` measured 7.28 %, 14.40 % and 4.79 % with outside 0 and
+## overlaps 0). This pass works from the emitted set instead of from the leftover pipeline,
+## so what is left is by construction disjoint from every item and inside the buildable land.
+static func _cover_residue(
+	block_key: StringName,
+	block: Dictionary,
+	lots: Array[Dictionary],
+	p: Dictionary
+) -> void:
+	var outer := block_polygon(block)
+	var holes := block_holes(block)
+	var buildable := _region_area(outer, holes)
+	if buildable <= CORE_EPSILON_M2:
+		return
+	var typed := 0.0
+	for lot in lots:
+		typed += absf(Geom2D.signed_area(FrontageLoop.polygon_of(lot["polygon"])))
+	# Cheap gate: the expensive union + subtraction only runs when the emitted area misses.
+	if absf(typed - buildable) <= maxf(CORE_EPSILON_M2, buildable * 0.0005):
+		return
+	for _guard in 3:
+		# Everything already in `lots` when the residual is cut is subtracted from it, so a
+		# piece can only clash with an item emitted EARLIER IN THIS PASS. Testing it against
+		# the pre-existing items as well contradicts the subtraction that produced it:
+		# measured on fuzz case 3, a real 11.18 m² gap was dropped by a phantom hit against a
+		# self-touching merged ring that did not cover it.
+		var base := lots.size()
+		var items: Array[PackedVector2Array] = []
+		for lot in lots:
+			var ring := FrontageLoop.polygon_of(lot["polygon"])
+			if ring.size() >= 3:
+				items.append(ring)
+		var pieces := _residual_parts(outer, holes, items)
+		if pieces.is_empty():
+			return
+		for piece in pieces:
+			# Last check against the CURRENT item set: a commons emitted earlier in this same
+			# pass is already in `lots` but was not in the snapshot the residual was cut from.
+			# Whatever the piece still touches is subtracted and only the clear remainder is
+			# emitted: an item ring that Clipper handed back non-simple can survive the
+			# residual subtraction, and a commons on top of a lot is a Gate 4 overlap. Dropping
+			# the whole piece was the earlier behaviour and it left `block_31149304` 192.03 m2
+			# untyped (its two residuals overlapped `lot_5` by 26.04 m2 and 21.94 m2).
+			var fresh: Array[PackedVector2Array] = []
+			for index in range(base, lots.size()):
+				var ring := FrontageLoop.polygon_of(lots[index]["polygon"])
+				if ring.size() >= 3:
+					fresh.append(ring)
+			if fresh.is_empty() or not _overlaps_placed(fresh, piece):
+				_emit_commons(block_key, lots, piece, p)
+				continue
+			for clear in _isolate(piece, fresh, 2):
+				_emit_commons(block_key, lots, clear, p)
+
+
+## Every uncovered piece as simple rings that also exclude the block's holes. Nothing is
+## dropped except pieces under the core epsilon; a keyhole ring is slit apart first, and a
+## hole inside a piece is opened with the same 1 mm corridor `_hole_free` uses, because a
+## `clip_polygons()` result keeps the subject filled and would hand the hole back as land.
+static func _cover_parts(
+	pieces: Array[PackedVector2Array], holes: Array[PackedVector2Array]
+) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for piece in pieces:
+		if Geom2D.signed_area(piece) <= RESIDUE_MIN_M2:
+			continue
+		var parts: Array[PackedVector2Array] = []
+		if Geom2D.is_simple(piece):
+			parts.append(piece)
+		else:
+			parts = _simple_parts(piece)
+		for part in parts:
+			var clipped := _hole_free(Geom2D.to_ccw(part), holes)
+			if clipped.size() >= 3 and absf(Geom2D.signed_area(clipped)) > RESIDUE_MIN_M2:
+				out.append(clipped)
+	return out
+
+
+## The buildable land that no item covers, without trusting `clip_polygons()` with a negative
+## subject. Items are subtracted one at a time from the POSITIVE rings: a negative result
+## means the item sat inside that ring, i.e. the area is covered, so it is dropped rather
+## than re-clipped (a re-clipped hole reads as land and hands back a phantom piece - measured
+## on mixed_400: completion commons overlapping lots by 143.97 m2 and 190.61 m2).
+static func _residual_parts(
+	outer: PackedVector2Array,
+	holes: Array[PackedVector2Array],
+	items: Array[PackedVector2Array]
+) -> Array[PackedVector2Array]:
+	# NOTE: not `_buildable_region()` here - it can call `_land_pieces()`, which calls this
+	# function to recover what the split could not describe, so that would recurse forever.
+	var positives: Array[PackedVector2Array] = [outer]
+	# An item fully inside the ring comes back as `[ring, -item]`: the positive is the ring
+	# with the item as a hole, and the negative is the item itself. Dropping the negative does
+	# NOT subtract the item - the ring keeps spanning it - so both are kept and the item is
+	# opened out of the ring afterwards with the same corridor `_hole_free` uses.
+	var removed: Array[PackedVector2Array] = []
+	# The items are subtracted as ONE merged region, exactly as `check_coverage()` measures
+	# what is uncovered. Item by item, a ring of items that encloses a gap leaves the gap
+	# inside a keyhole and the residual then reads as covered: measured on fuzz case 3
+	# (`block_2ac50503`), 11.18 m² of real land was never typed while the item-by-item
+	# residual reported 0.12 m².
+	var union := _union_rings(items)
+	for cutter in union:
+		var next: Array[PackedVector2Array] = []
+		for ring in positives:
+			for part in Geometry2D.clip_polygons(ring, cutter):
+				var cleaned := FrontageLoop.clean_ring(part)
+				if cleaned.size() < 3:
+					continue
+				var signed := Geom2D.signed_area(cleaned)
+				if signed > RESIDUE_MIN_M2:
+					next.append(cleaned)
+				elif signed < -RESIDUE_MIN_M2:
+					removed.append(Geom2D.to_ccw(cleaned))
+		positives = next
+		if positives.is_empty():
+			return []
+	var excluded: Array[PackedVector2Array] = []
+	excluded.append_array(holes)
+	excluded.append_array(removed)
+	var covered := _cover_parts(positives, excluded)
+	var out: Array[PackedVector2Array] = []
+	for piece in covered:
+		# Clearance is already proven by the loop above: whatever is still positive after
+		# every union ring has been subtracted is outside all of them, and `removed` puts the
+		# item twins back into `excluded`, so `_cover_parts()` opens them out of the piece. A
+		# second per-item isolation pass CONTRADICTS that subtraction whenever a merged ring
+		# is self-touching: measured on fuzz case 3, the real 11.18 m² gap was subtracted
+		# away against individual lots, none of which covered it.
+		out.append(piece)
+	return out
+
+
+## One item as simple cutters: a keyhole ring is split first, because clipping against a
+## non-simple ring is what leaves covered area behind.
+static func _cutters_of(item: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if item.size() < 3:
+		return out
+	if Geom2D.is_simple(item):
+		out.append(Geom2D.to_ccw(item))
+	else:
+		out.append_array(_simple_parts(item))
+	return out
+
+
+## Positive-only difference. A negative part is the cutter sitting inside the ring, i.e. that
+## area is already covered, and it is dropped instead of being clipped again as land.
+static func _subtract_clip(
+	pieces: Array[PackedVector2Array], cutter: PackedVector2Array
+) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for ring in pieces:
+		for part in Geometry2D.clip_polygons(ring, cutter):
+			var cleaned := FrontageLoop.clean_ring(part)
+			if cleaned.size() >= 3 and Geom2D.signed_area(cleaned) > CORE_EPSILON_M2:
+				out.append(cleaned)
+	return out
+
+
+## `piece` with every item it still touches subtracted, recursively. Returns only simple
+## rings that intersect no item, so a completion commons can never land on a lot.
+static func _isolate(
+	piece: PackedVector2Array, items: Array[PackedVector2Array], depth: int
+) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if depth < 0 or absf(Geom2D.signed_area(piece)) <= RESIDUE_MIN_M2:
+		return out
+	# Compare against the item's SIMPLE parts, not its raw ring: a self-intersecting item
+	# (`mixed_400/block_31149304/lot_8` measured simple=false) has no well-defined interior, so
+	# `intersect_polygons()` against it reports area where the ring does not actually cover,
+	# and the guard then rejected a residual that was in fact clear.
+	var hits: Array[PackedVector2Array] = []
+	for item in items:
+		for cutter in _cutters_of(item):
+			var area := 0.0
+			for part in Geometry2D.intersect_polygons(piece, cutter):
+				area += absf(Geom2D.signed_area(part))
+			# Strict on purpose: a residual that still touches an item by more than the
+			# emission margin is split, not emitted on top of it. The old 0.5 m² epsilon
+			# let a whole 0.5164 m² commons through on fuzz case 19.
+			if area > EMIT_OVERLAP_M2:
+				hits.append(cutter)
+				break
+	if hits.is_empty():
+		if Geom2D.is_simple(piece):
+			out.append(piece)
+		else:
+			out.append_array(_simple_parts(piece))
+		return out
+	var remaining: Array[PackedVector2Array] = [piece]
+	for hit in hits:
+		for cutter in _cutters_of(hit):
+			remaining = _subtract_clip(remaining, cutter)
+	for part in remaining:
+		out.append_array(_isolate(part, items, depth - 1))
+	return out
+
+
+## One typed commons item. The single place that builds the record, so the completion pass
+## and a remnant block cannot drift apart.
+static func _emit_commons(
+	block_key: StringName,
+	lots: Array[Dictionary],
+	piece: PackedVector2Array,
+	p: Dictionary
+) -> void:
+	var area := absf(Geom2D.signed_area(piece))
+	if area <= RESIDUE_MIN_M2:
+		return
+	var commons_key := StringName("%s/commons_%d" % [String(block_key), lots.size()])
+	var centroid := _centroid(piece)
+	var depth := 0.0
+	for point in piece:
+		depth = maxf(depth, point.distance_to(centroid))
+	lots.append({
+		"key": commons_key,
+		"block_key": block_key,
+		"kind": &"commons",
+		"polygon": Geom2D.to_ccw(piece),
+		"s0": 0.0,
+		"s1": 0.0,
+		"frontage_m": 0.0,
+		"depth_m": depth,
+		"area_m2": area,
+		"frontage_edge": &"",
+		"access_edge": &"",
+		"garage": &"",
+		"setbacks_m": p.setbacks_m,
+		"zone": int(p.zone),
+		"pinned": false,
+		"issues": [{
+			"code": &"block_too_deep",
+			"severity": &"advisory",
+			"reason": "Uncovered buildable area kept as commons so the block stays fully typed.",
+			"target_key": commons_key,
+			"suggested_cut": _suggested_cut(piece, centroid),
+		}],
+		"corner": false,
+		"frontage_stretches": [],
+		"anchor": {"edge_key": &"", "t": 0.0},
+	})
+
+
+static func _emit_leftover(
+	block_key: StringName,
+	block: Dictionary,
+	lots: Array[Dictionary],
+	p: Dictionary
+) -> void:
 	var outer := block_polygon(block)
 	var holes := block_holes(block)
 	var cutters: Array[PackedVector2Array] = []
 	for lot in lots:
-		cutters.append(FrontageLoop.polygon_of(lot["polygon"]))
-	var remaining := _subtract_pieces([outer], holes, false)
-	remaining = _subtract_pieces(remaining, cutters, false)
-	for piece in remaining:
-		var signed := Geom2D.signed_area(piece)
-		if signed <= CORE_EPSILON_M2:
-			continue
-		if _inside_hole(_centroid(piece), holes):
-			continue
-		var area := signed
+		var polygon := FrontageLoop.polygon_of(lot["polygon"])
+		if polygon.size() >= 3:
+			cutters.append(polygon)
+	var remaining := _subtract_pieces(_buildable_region(outer, holes), holes, false)
+	# CP5.3 follow-up: subtract the lots as ONE merged region, not as 30+ separate
+	# cutters. Lots share their divider edges exactly, and subtracting that many rings that
+	# touch the subject edge-on leaves self-touching residuals: measured on a 150 m grid
+	# block, `remaining` came back with a 1520 m² NON-SIMPLE piece that covered two lots
+	# and grew a `commons` item overlapping 12 lot pairs (items summed to 148 % of the
+	# block). The union has the same area as its parts and one clean boundary, so what is
+	# left over is disjoint from every lot by construction.
+	remaining = _subtract_pieces(remaining, _union_rings(cutters), false)
+	for piece in _leftover_parts(remaining, holes, cutters):
+		var area := Geom2D.signed_area(piece)
 		if area <= CORE_EPSILON_M2:
 			continue
 		if area <= CORE_MERGE_M2 and not lots.is_empty():
@@ -587,10 +1137,20 @@ static func _append_core(
 			if target >= 0:
 				var merged := Geometry2D.merge_polygons(FrontageLoop.polygon_of(lots[target]["polygon"]), piece)
 				if merged.size() == 1:
-					var polygon := Geom2D.to_ccw(FrontageLoop.clean_ring(merged[0]))
-					lots[target]["polygon"] = polygon
-					lots[target]["area_m2"] = absf(Geom2D.signed_area(polygon))
-					continue
+					var polygon := _hole_free(Geom2D.to_ccw(FrontageLoop.clean_ring(merged[0])), holes)
+					# A merge of two touching rings can hand back a ring that repeats a vertex.
+					# Storing it as a lot leaves an item whose `intersect_polygons()` reading and
+					# whose subtraction disagree (measured on fuzz case 3: a 35.43 m² lot ring
+					# whose split is 9.89 + 17.35 + 8.11 m²). An item is one simple ring, so the
+					# merged ring is split and only a simple result is stored.
+					if not Geom2D.is_simple(polygon):
+						polygon = _largest_simple([polygon])
+					if polygon.size() < 3:
+						polygon = PackedVector2Array()
+					if polygon.size() >= 3 and not _overlaps_other_lots(lots, target, polygon):
+						lots[target]["polygon"] = polygon
+						lots[target]["area_m2"] = absf(Geom2D.signed_area(polygon))
+						continue
 		var commons_key := StringName("%s/commons_%d" % [String(block_key), lots.size()])
 		var centroid := _centroid(piece)
 		var depth := 0.0
@@ -603,11 +1163,23 @@ static func _append_core(
 			"target_key": commons_key,
 			"suggested_cut": _suggested_cut(piece, centroid),
 		}
+		var commons_polygon := _hole_free(Geom2D.to_ccw(piece), holes)
+		if commons_polygon.size() < 3:
+			continue
+		# The split lots can hand back a keyhole lobe that is one of the placed lots; typing
+		# it as commons created an item exactly on top of a lot (alley_grid: 1 overlap).
+		var rings: Array[PackedVector2Array] = []
+		for lot in lots:
+			var ring := FrontageLoop.polygon_of(lot["polygon"])
+			if ring.size() >= 3:
+				rings.append(ring)
+		if _overlaps_placed(rings, commons_polygon):
+			continue
 		lots.append({
 			"key": commons_key,
 			"block_key": block_key,
 			"kind": &"commons",
-			"polygon": Geom2D.to_ccw(piece),
+			"polygon": commons_polygon,
 			"s0": 0.0,
 			"s1": 0.0,
 			"frontage_m": 0.0,
@@ -624,7 +1196,290 @@ static func _append_core(
 			"frontage_stretches": [],
 			"anchor": {"edge_key": &"", "t": 0.0},
 		})
-	return lots
+
+
+## CP5.3 review-fix: the leftover of a block, as simple rings that nothing else covers.
+##
+## Clipper returns a region that contains islands as a *keyhole* ring - a non-simple ring
+## that walks the outer boundary into each hole and back - and an item is one simple ring,
+## so a keyhole cannot be emitted. It also hands back positive twins: on the 400 m mixed
+## plan a block whose items already tile it came back with a 318 m² positive ring that was
+## exactly `lot_145`'s area, which was then emitted as `commons` on top of the lot (the
+## last three Gate 4 failures). Both are the same question - is this piece really
+## uncovered? - so a piece is kept only when its centroid is outside every hole and every
+## item, and a non-simple piece is split into simple convex parts with
+## `Geometry2D.decompose_polygon_in_convex()` (an existing engine helper: the parts are
+## simple, disjoint and sum to the ring's area). No schema change, no reserved area lost:
+## a genuinely uncovered core is kept whole, and only a piece that something already
+## covers is dropped.
+static func _leftover_parts(
+	pieces: Array[PackedVector2Array],
+	holes: Array[PackedVector2Array],
+	items: Array[PackedVector2Array]
+) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for piece in pieces:
+		if Geom2D.signed_area(piece) <= CORE_EPSILON_M2:
+			continue
+		var parts: Array[PackedVector2Array] = []
+		if Geom2D.is_simple(piece):
+			parts.append(piece)
+		else:
+			parts = _simple_parts(piece)
+		for part in parts:
+			# The buildable area is the block minus its holes: a piece that straddles a zone
+			# hole keeps the part outside it (that reserved area is still commons) instead
+			# of being dropped on a centroid test.
+			for buildable_part in _subtract_pieces([part], holes, false):
+				if absf(Geom2D.signed_area(buildable_part)) <= CORE_EPSILON_M2:
+					continue
+				out.append_array(_disjoint_parts(buildable_part, items, 2))
+	return out
+
+
+## Split a keyhole ring into simple, non-overlapping rings.
+##
+## `decompose_polygon_in_convex()` returns nothing for a self-touching ring (measured: the
+## 38 943 m² core of `block_250e5383/alley_a` came back with 0 parts), so the ring is first
+## split at its repeated vertices into the loops it is made of - the outer boundary and one
+## loop per island - and then each island is cut free of the outer boundary with a hairline
+## slit across the region. An annulus is not a simple ring, but an annulus with one slit is,
+## so what comes back is a set of simple rings whose areas sum to the original minus the
+## slits (1 mm wide: ~0.3 m² on a 300 m region, three orders of magnitude below the 0.5 %
+## coverage tolerance). Nothing is dropped here; the caller decides what is covered.
+static func _simple_parts(piece: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var islands: Array[PackedVector2Array] = []
+	var outer := PackedVector2Array()
+	for loop in _split_self_touching(piece):
+		var signed := Geom2D.signed_area(loop)
+		if signed > CORE_EPSILON_M2 and outer.is_empty():
+			outer = loop
+		elif signed < -CORE_EPSILON_M2:
+			islands.append(loop)
+		elif signed > CORE_EPSILON_M2:
+			# A second positive loop is a detached lobe: it is already simple.
+			out.append_array(_convex_parts(loop))
+	if outer.is_empty():
+		# No loop of the split was a usable boundary: the ring is self-intersecting rather
+		# than self-touching (`mixed_400/block_19d8977d`, 22 vertices, 56.55 m2).
+		return _clipper_parts(piece)
+	var pieces: Array[PackedVector2Array] = [outer]
+	if not islands.is_empty():
+		pieces = _slit_apart(outer, islands)
+	for part in pieces:
+		out.append_array(_convex_parts(part))
+	if out.is_empty():
+		return _clipper_parts(piece)
+	return out
+
+
+## Last resort for a ring neither the repeated-vertex split nor the island slits describe
+## (measured on `mixed_400/block_19d8977d`: a 22-vertex, 56.55 m2 residual came back empty
+## and the completion pass then left the block 7.28 % short with no untyped row). Clipper
+## normalizes its subject, so intersecting the ring with itself yields the simple rings of
+## its filled interior; that partition is exact, not a tolerance.
+static func _clipper_parts(piece: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if absf(Geom2D.signed_area(piece)) <= CORE_EPSILON_M2:
+		return out
+	var subject := Geom2D.to_ccw(piece)
+	# Union with itself (not `clip_polygons`, which SUBTRACTS the second polygon and would
+	# hand back nothing for `a - a`): Clipper's union normalizes a self-intersecting subject
+	# into the simple rings of its filled interior.
+	for raw_part in Geometry2D.merge_polygons(subject, subject):
+		var cleaned := FrontageLoop.clean_ring(raw_part)
+		if cleaned.size() < 3:
+			continue
+		if Geom2D.signed_area(cleaned) <= CORE_EPSILON_M2:
+			continue
+		var convex := _convex_parts(cleaned)
+		out.append_array(convex if not convex.is_empty() else [cleaned] as Array[PackedVector2Array])
+	return out
+
+
+## Cut every island free of `region` with a 1 mm horizontal slit at the island's centroid.
+## The slit spans the region's bounds, so one slit frees every island it crosses.
+static func _slit_apart(
+	region: PackedVector2Array, islands: Array[PackedVector2Array]
+) -> Array[PackedVector2Array]:
+	var bounds := _bounds(region)
+	var levels: Array[float] = []
+	for island in islands:
+		var y := _centroid(island).y
+		var known := false
+		for other in levels:
+			if absf(other - y) < SLIT_SPACING_M:
+				known = true
+				break
+		if not known:
+			levels.append(y)
+	var out: Array[PackedVector2Array] = [region]
+	for y in levels:
+		var slit := PackedVector2Array([
+			Vector2(bounds.position.x - 1.0, y - SLIT_HALF_M),
+			Vector2(bounds.end.x + 1.0, y - SLIT_HALF_M),
+			Vector2(bounds.end.x + 1.0, y + SLIT_HALF_M),
+			Vector2(bounds.position.x - 1.0, y + SLIT_HALF_M),
+		])
+		out = _subtract_pieces(out, [slit], false)
+	return out
+
+
+## The simple convex parts of a simple ring; the ring itself when it is already simple and
+## the decomposition refuses it.
+static func _convex_parts(ring: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var cleaned := FrontageLoop.clean_ring(ring)
+	if cleaned.size() < 3 or absf(Geom2D.signed_area(cleaned)) <= CORE_EPSILON_M2:
+		return out
+	if Geom2D.is_simple(cleaned):
+		out.append(Geom2D.to_ccw(cleaned))
+		return out
+	for part in Geometry2D.decompose_polygon_in_convex(cleaned):
+		var piece := FrontageLoop.clean_ring(part)
+		if piece.size() < 3 or not Geom2D.is_simple(piece):
+			continue
+		if absf(Geom2D.signed_area(piece)) <= CORE_EPSILON_M2:
+			continue
+		out.append(Geom2D.to_ccw(piece))
+	return out
+
+
+## Split a ring at its repeated vertices into the loops it is made of. The signed areas of
+## the loops sum to the ring's, so the split loses nothing; a loop that repeats a vertex
+## again is split again (bounded by `SPLIT_LIMIT`).
+static func _split_self_touching(ring: PackedVector2Array) -> Array[PackedVector2Array]:
+	var loops: Array[PackedVector2Array] = []
+	var pending := ring.duplicate()
+	var guard := 0
+	while pending.size() >= 3 and guard < SPLIT_LIMIT:
+		guard += 1
+		var seen := {}
+		var cut := -1
+		for i in pending.size():
+			var key := Vector2i(roundi(pending[i].x * 100.0), roundi(pending[i].y * 100.0))
+			if seen.has(key):
+				var start: int = seen[key]
+				var loop := PackedVector2Array()
+				for j in range(start, i):
+					loop.append(pending[j])
+				loops.append(FrontageLoop.clean_ring(loop))
+				var rest := PackedVector2Array()
+				for j in range(0, start):
+					rest.append(pending[j])
+				for j in range(i, pending.size()):
+					rest.append(pending[j])
+				pending = rest
+				cut = i
+				break
+			seen[key] = i
+		if cut < 0:
+			break
+	loops.append(FrontageLoop.clean_ring(pending))
+	return loops
+
+
+## A leftover piece minus the items it still touches. Clipper hands back positive twins of
+## the items (measured: a 318 m² ring that was exactly `lot_145`'s area, emitted as
+## `commons` on top of the lot), and a twin minus its lot is empty, so this both drops the
+## twin and guarantees the emitted commons never overlaps an item. `depth` bounds the
+## keyhole case: a piece that comes back non-simple is split and cleaned once more.
+static func _disjoint_parts(
+	piece: PackedVector2Array, items: Array[PackedVector2Array], depth: int
+) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if absf(Geom2D.signed_area(piece)) <= CORE_EPSILON_M2:
+		return out
+	var box := _bounds(piece)
+	var hits: Array[PackedVector2Array] = []
+	for item in items:
+		if box.intersects(_bounds(item)):
+			hits.append(item)
+	if hits.is_empty():
+		out.append(Geom2D.to_ccw(piece))
+		return out
+	if depth <= 0:
+		return out
+	for rest in _subtract_pieces([piece], hits, false):
+		if absf(Geom2D.signed_area(rest)) <= CORE_EPSILON_M2:
+			continue
+		if Geom2D.is_simple(rest):
+			out.append(Geom2D.to_ccw(rest))
+		else:
+			for part in _simple_parts(rest):
+				out.append_array(_disjoint_parts(part, items, depth - 1))
+	return out
+
+
+## The items of one block merged into as few *regions* as Clipper can produce, each one an
+## outer ring plus the holes it encloses.
+##
+## CP5.3 review-fix: the previous union kept only merges that came back as a single ring,
+## so any group of items that enclosed a hole stayed fragmented (measured: 190 items of
+## `block_250e5383/alley_a` merged into 26 rings). Subtracting 26 rings that touch the
+## subject edge-on is what left the 38 943 m² keyhole twin in the first place. A merge that
+## returns more than one ring is not a failure - the extra rings are the region's holes -
+## so they are kept with the outer ring and the subtraction below handles them exactly.
+static func _union_regions(rings: Array[PackedVector2Array]) -> Array[Dictionary]:
+	var regions: Array[Dictionary] = []
+	for ring in rings:
+		if ring.size() < 3:
+			continue
+		var pending := FrontageLoop.clean_ring(ring)
+		var absorbed := false
+		for i in regions.size():
+			var merged := Geometry2D.merge_polygons(regions[i]["outer"], pending)
+			if merged.is_empty():
+				continue
+			var holes: Array = regions[i]["holes"]
+			for k in range(1, merged.size()):
+				holes.append(FrontageLoop.clean_ring(merged[k]))
+			regions[i] = {"outer": FrontageLoop.clean_ring(merged[0]), "holes": holes}
+			absorbed = true
+			break
+		if not absorbed:
+			regions.append({"outer": pending, "holes": []})
+	return regions
+
+
+## `S - (outer - holes)` is `(S - outer) union (S intersect holes)`, and both halves are
+## disjoint, so each subtraction has exactly one cutter and no keyhole can form.
+static func _subtract_regions(
+	pieces: Array[PackedVector2Array], regions: Array[Dictionary]
+) -> Array[PackedVector2Array]:
+	var out := pieces
+	for region in regions:
+		var next: Array[PackedVector2Array] = []
+		for piece in out:
+			next.append_array(_subtract_pieces([piece], [region["outer"]], false))
+			for hole in (region["holes"] as Array):
+				next.append_array(_intersect_with(piece, [hole]))
+		out = next
+	return out
+
+
+## The lots of one block merged into as few disjoint rings as Clipper can produce. Two
+## lots that share a divider edge become one ring, which is exactly what makes the later
+## subtraction stable; disjoint lots stay separate rings and are subtracted in turn.
+static func _union_rings(rings: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for ring in rings:
+		if ring.size() < 3:
+			continue
+		var pending := ring
+		var absorbed := false
+		var index := 0
+		while index < out.size():
+			var merged := Geometry2D.merge_polygons(out[index], pending)
+			if merged.size() == 1:
+				out[index] = FrontageLoop.clean_ring(merged[0])
+				absorbed = true
+				break
+			index += 1
+		if not absorbed:
+			out.append(FrontageLoop.clean_ring(pending))
+	return out
 
 
 static func _suggested_cut(piece: PackedVector2Array, centroid: Vector2) -> PackedVector2Array:
@@ -645,6 +1500,22 @@ static func _inside_hole(point: Vector2, holes: Array[PackedVector2Array]) -> bo
 	for hole in holes:
 		if Geom2D.point_in_polygon(point, hole):
 			return true
+	return false
+
+
+static func _overlaps_other_lots(
+	lots: Array[Dictionary], skip: int, polygon: PackedVector2Array
+) -> bool:
+	var box := _bounds(polygon)
+	for i in lots.size():
+		if i == skip:
+			continue
+		var other := FrontageLoop.polygon_of(lots[i]["polygon"])
+		if other.size() < 3 or not box.intersects(_bounds(other)):
+			continue
+		for part in Geometry2D.intersect_polygons(polygon, other):
+			if absf(Geom2D.signed_area(part)) > EMIT_OVERLAP_M2:
+				return true
 	return false
 
 
@@ -676,7 +1547,11 @@ static func _centroid(polygon: PackedVector2Array) -> Vector2:
 
 static func _intersect_with(polygon: PackedVector2Array, subjects: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
+	var polygon_bounds := BlockExtractor.polygon_bounds(polygon)
 	for subject in subjects:
+		# Disjoint AABBs mean an empty intersection, so the clip can be skipped whole.
+		if not BlockExtractor.bounds_overlap(polygon_bounds, BlockExtractor.polygon_bounds(subject)):
+			continue
 		for result in Geometry2D.intersect_polygons(polygon, subject):
 			var cleaned := FrontageLoop.clean_ring(result)
 			if cleaned.size() >= 3 and absf(Geom2D.signed_area(cleaned)) > 0.01:
@@ -687,6 +1562,13 @@ static func _intersect_with(polygon: PackedVector2Array, subjects: Array[PackedV
 ## Subtract every cutter from every piece. Hole rings are kept (clockwise winding),
 ## because a caller that needs the region's true area sums signed areas: an outer plus
 ## its holes is the correct region, dropping a hole ring would leave a phantom patch.
+## CP5.3: the loop is O(lots²) polygon clips per block because `placed` grows one lot at
+## a time, but it is left intact, and measured: skipping a "disjoint" clip (AABB test)
+## moved every golden hash even though the shapes were identical, because
+## `clip_polygons()` re-starts the output ring at a different vertex and each later clip
+## re-rotates it again - the ring's start vertex depends on how MANY clips it has been
+## through. Identical output therefore requires the identical clip sequence. The speed
+## CP5.3 ships comes from not re-running this stage at all (graph, block and lot reuse).
 static func _subtract_pieces(
 	pieces: Array[PackedVector2Array],
 	cutters: Array[PackedVector2Array],
@@ -706,6 +1588,166 @@ static func _subtract_pieces(
 		if out.is_empty():
 			break
 	return out
+
+
+## The largest simple part of a piece set. Subtracting the placed lots can hand back a
+## keyhole ring - one non-simple ring that walks around a placed lot and back - and an item
+## polygon must be simple. The `split` flag tells the caller that the chosen part came out
+## of a keyhole, which is the only case where it can be a placed lot's island twin
+## (measured on the mixed repro: `lot_19`, 0.99 m², overlapped `lot_6` by 0.988 m²).
+static func _simple_largest(pieces: Array[PackedVector2Array]) -> Dictionary:
+	var polygon := _largest(pieces)
+	if polygon.size() < 3 or Geom2D.is_simple(polygon):
+		return {"polygon": polygon, "split": false}
+	var best := PackedVector2Array()
+	var best_area := 0.0
+	for part in _simple_parts(polygon):
+		var area := Geom2D.signed_area(part)
+		if area > best_area:
+			best_area = area
+			best = part
+	return {"polygon": best, "split": true}
+
+
+## True when `polygon` covers any already placed lot. Only called for a keyhole split, so
+## the O(placed) scan stays off the common path.
+static func _overlaps_placed(
+	placed: Array[PackedVector2Array], polygon: PackedVector2Array
+) -> bool:
+	var box := _bounds(polygon)
+	for other in placed:
+		if other.size() < 3 or not box.intersects(_bounds(other)):
+			continue
+		var area := 0.0
+		for piece in Geometry2D.intersect_polygons(polygon, other):
+			area += absf(Geom2D.signed_area(piece))
+		if area > EMIT_OVERLAP_M2:
+			return true
+	return false
+
+
+## The final item polygon, clipped against the block's holes one last time, AFTER every
+## transform that shaped it (strip clip, freeform intersection, sliver merge). An item is
+## one simple ring, so a hole inside it cannot be stored as a separate ring - the ring would
+## simply cover it. A hole that the ring wholly contains is connected to the ring's
+## boundary with a 1 mm corridor and the union is subtracted (`SLIT_HALF_M`, the same
+## hairline the leftover partition uses); a hole that straddles the edge is a plain
+## subtraction. Measured before this clip: `courts` had 5 items on reserved land and the
+## 140 x 100 m release scenario 27.6 m².
+static func _hole_free(
+	polygon: PackedVector2Array, holes: Array[PackedVector2Array]
+) -> PackedVector2Array:
+	var current := polygon
+	if current.size() < 3:
+		return current
+	for hole in holes:
+		if hole.size() < 3:
+			continue
+		var box := _bounds(current)
+		if not box.intersects(_bounds(hole)):
+			continue
+		var island := Geom2D.to_ccw(hole)
+		if _hole_covered(current, island):
+			current = _opened(current, island)
+			if _hole_covered(current, island):
+				# The corridor has to leave the ring through one of its sides; try the four
+				# axes before giving up, because the centroid's nearest point can be on a
+				# concave notch where the merged cutter does not stay one ring.
+				for hint in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+					var attempt := _opened(current, island, hint)
+					if not _hole_covered(attempt, island):
+						current = attempt
+						break
+		else:
+			var best := PackedVector2Array()
+			var best_area := 0.0
+			for part in Geometry2D.clip_polygons(current, island):
+				var cleaned := FrontageLoop.clean_ring(part)
+				var area := Geom2D.signed_area(cleaned)
+				if cleaned.size() < 3 or area <= 0.01:
+					continue
+				if area > best_area:
+					best_area = area
+					best = cleaned
+			if best.is_empty():
+				return PackedVector2Array()
+			current = best
+	return current
+
+
+## True when `outer` covers the whole hole. Area, not vertices: a hole that touches the
+## item's edge has a vertex ON that edge, and a vertex test then reads it as a straddling
+## hole and hands the ring back unchanged - which is exactly the case that covered the
+## 4.26 m² junction disc twice on the 140 x 100 m release scenario (8.51 m² outside).
+static func _hole_covered(outer: PackedVector2Array, hole: PackedVector2Array) -> bool:
+	var area := absf(Geom2D.signed_area(hole))
+	if area <= 0.0:
+		return false
+	var covered := 0.0
+	for piece in Geometry2D.intersect_polygons(outer, hole):
+		covered += absf(Geom2D.signed_area(piece))
+	return covered >= area - 0.01
+
+
+## `ring` minus `hole` as one simple ring: a corridor from the hole to the nearest boundary
+## point lets Clipper return a single C-shaped ring instead of an outer-plus-hole pair.
+static func _opened(
+	ring: PackedVector2Array,
+	hole: PackedVector2Array,
+	hint: Vector2 = Vector2.ZERO
+) -> PackedVector2Array:
+	var centre := _centroid(hole)
+	var start := centre
+	if not Geom2D.point_in_polygon(start, hole):
+		start = hole[0]
+	var target := centre
+	var best := INF
+	for i in ring.size():
+		var closest := Geometry2D.get_closest_point_to_segment(
+			start, ring[i], ring[(i + 1) % ring.size()])
+		var distance := start.distance_to(closest)
+		if distance < best:
+			best = distance
+			target = closest
+	var direction := (target - start)
+	if hint != Vector2.ZERO:
+		direction = hint
+		best = maxf(_bounds(ring).size.x, _bounds(ring).size.y) + 1.0
+		target = start + direction.normalized() * best
+	elif best <= 0.0 or best == INF:
+		# The hole already touches the boundary: cut outward from the ring's own centre
+		# instead, so the union still connects the hole to the outside.
+		direction = centre - _centroid(ring)
+		if direction.length_squared() <= 0.000001:
+			direction = Vector2.DOWN
+		best = maxf(_bounds(ring).size.x, _bounds(ring).size.y) + 1.0
+		target = start + direction.normalized() * best
+	if direction.length_squared() <= 0.000001:
+		return ring
+	direction = direction.normalized()
+	var normal := Vector2(-direction.y, direction.x) * SLIT_HALF_M
+	var reach := best + 1.0
+	var corridor := PackedVector2Array([
+		start + normal,
+		start + direction * reach + normal,
+		start + direction * reach - normal,
+		start - normal,
+	])
+	var merged := Geometry2D.merge_polygons(Geom2D.to_ccw(corridor), hole)
+	if merged.size() != 1:
+		return ring
+	var cutter := Geom2D.to_ccw(FrontageLoop.clean_ring(merged[0]))
+	var best_piece := PackedVector2Array()
+	var best_area := 0.0
+	for part in Geometry2D.clip_polygons(ring, cutter):
+		var cleaned := FrontageLoop.clean_ring(part)
+		var area := Geom2D.signed_area(cleaned)
+		if cleaned.size() < 3 or area <= 0.01:
+			continue
+		if area > best_area:
+			best_area = area
+			best_piece = cleaned
+	return best_piece if not best_piece.is_empty() else ring
 
 
 static func _largest(pieces: Array[PackedVector2Array]) -> PackedVector2Array:
@@ -1242,19 +2284,36 @@ static func check_coverage(block: Dictionary, lots: Array) -> Dictionary:
 		elif total - buildable > OVERLAP_TOLERANCE_M2:
 			outside.append({"index": i, "key": keys[i], "area_m2": total - buildable, "reason": &"outside_block"})
 
-	var remaining := _subtract_pieces([outer], holes, false)
-	remaining = _subtract_pieces(remaining, polygons, false)
-	for piece in remaining:
-		var signed := Geom2D.signed_area(piece)
-		# A clockwise ring is a hole in a covered piece, not uncovered area.
-		if signed <= CORE_EPSILON_M2:
+	# CP5.3 follow-up: subtract ONE merged region, not N separate rings. Subtracting a
+	# ring that lies inside the subject makes Godot return `[outer, hole]`, and the next
+	# subtraction then applies to both the outer twin (which still spans the hole) and the
+	# hole ring - so with 30+ items the leftover came back as the already-covered lots with
+	# their kinds lost. Measured on the 150 m grid: 2856 m² of "untyped" area that was in
+	# fact fully tiled, which made Gate 4 fail a correct plan.
+	var remaining := _subtract_pieces([outer], _union_rings(holes), false)
+	remaining = _subtract_pieces(remaining, _union_rings(polygons), false)
+	# CP5.3 review-fix: measure the leftover with the same partition the allocator uses.
+	# A raw subtraction hands back keyhole twins of the items, and reporting those as
+	# "untyped" failed a correctly tiled preset block (garden_suburb, err 0.0002, one
+	# phantom patch). `_leftover_parts()` drops the twins, splits keyholes and keeps only
+	# what nothing covers, so the measurement and the allocation agree by construction.
+	for piece in _leftover_parts(remaining, holes, polygons):
+		var piece_area := absf(Geom2D.signed_area(piece))
+		if piece_area <= CORE_EPSILON_M2:
 			continue
-		# Godot returns an interior hole as [outer, hole-ring]; the outer twin still
-		# spans the hole. The hole is not covered by a lot, but it is not block area
-		# either, so it must not be reported as an untyped patch.
-		if _inside_hole(_centroid(piece), holes):
+		# Independent membership test on the reported row itself: a piece that ONE item
+		# covers almost entirely is a boolean twin of that item, not uncovered land. The
+		# area sum can be exact while the row is phantom - fuzz case 42 reported 2.89 m² as
+		# uncovered with `area_error_ratio` 0.000, and every sample point of it lay inside
+		# `commons_25`; case 25 reported 0.70 m² twice, both inside `commons_24`.
+		var phantom := false
+		for polygon in polygons:
+			if _intersection_area(piece, [polygon]) >= piece_area * 0.99:
+				phantom = true
+				break
+		if phantom:
 			continue
-		untyped.append({"area_m2": signed, "polygon": piece, "reason": &"uncovered"})
+		untyped.append({"area_m2": piece_area, "polygon": piece, "reason": &"uncovered"})
 
 	return {
 		"ok": area_error <= COVERAGE_TOLERANCE \
@@ -1275,7 +2334,7 @@ static func _net_area_inside(
 	holes: Array[PackedVector2Array]
 ) -> float:
 	var pieces := _intersect_with(polygon, [outer])
-	pieces = _subtract_pieces(pieces, holes, false)
+	pieces = _subtract_pieces(pieces, _union_rings(holes), false)
 	var total := 0.0
 	for piece in pieces:
 		total += Geom2D.signed_area(piece)

@@ -1,0 +1,49 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+PROBE fixture=grid_150 moved_node=n:collector:entry_0-c:1:b from=(61.76318, 56.22476) to=(61.76318, 62.22476) delta=(0.0, 6.0)
+PROBE before block=block_880207a0 area=12679.61 points=59 holes=0 remnant=false lots=72 bounds=[P: (0.0, 0.0), S: (150.0, 150.0)]
+PROBE before block=block_f77396ec area=5497.33 points=45 holes=0 remnant=false lots=45 bounds=[P: (61.71043, 0.0), S: (88.28957, 74.103)]
+PROBE before block=remnant_34ee5efd area=17.84 points=4 holes=0 remnant=true lots=1 bounds=[P: (54.26203, 68.83844), S: (7.562393, 4.82798)]
+PROBE before blocks=3 area_total=18194.78
+PROBE warm_no_edit tile_calls=0 reused=3 sig_eq=true
+PROBE drag tile_calls=3 reused=0 graph_reused=false blocks=3
+PROBE retiled=["block_880207a0", "block_f77396ec", "remnant_66a14deb"]
+PROBE dirty=["block_880207a0", "block_f77396ec"]
+PROBE outsiders=1 ["remnant_66a14deb"]
+PROBE dirty_but_not_retiled=[]
+PROBE after block=block_880207a0 area=12673.67 points=62 holes=0 remnant=false lots=75 bounds=[P: (0.0, 0.0), S: (150.0, 150.0)]
+PROBE after block=block_f77396ec area=5565.92 points=48 holes=0 remnant=false lots=44 bounds=[P: (61.70348, 0.0), S: (88.29652, 74.103)]
+PROBE after block=remnant_66a14deb area=0.69 points=3 holes=0 remnant=true lots=1 bounds=[P: (57.36664, 72.77171), S: (1.761452, 0.807602)]
+PROBE after blocks=3 area_total=18240.28
+PROBE appeared=["remnant_66a14deb"] dropped=["remnant_34ee5efd"]
+---- AUDIT remnant_66a14deb ----
+AUDIT present_before=false present_after=true
+AUDIT ring before_points=0 after_points=3 bytes_equal=false set_equal=false rotation_only=false reversal_only=false area_before=0.000000 area_after=0.687463
+AUDIT first_point before=(0.0, 0.0) after=(59.12809, 73.57931) winding before=0.0 after=0.7
+AUDIT holes before=0 after=0 bytes_equal=true set_equal=true
+AUDIT class remnant_before=false remnant_after=true key_prefix=remnant source_block_key=
+AUDIT remnant_fingerprint centre=(58.26201, 73.29114) area=0.69 signature=58.3,73.3,0.7 recomputed=remnant_66a14deb matches=true
+AUDIT moved_node_incident_edges=["g:collector:entry_0-c:1", "g:collector:entry_0-c:2", "g:link:0"]
+AUDIT bounds=[P: (57.36664, 72.77171), S: (1.761452, 0.807602)] distance_to_moved_node=10.871
+AUDIT frontage_on_moved_junction=[] block_frontage=[]
+AUDIT items before=0 after=1 sum_area=0.0000->0.6875 same_keys=false same_polygons=false
+AUDIT items keys_only_before=[] keys_only_after=["remnant_66a14deb/commons_0"]
+PROBE warm_drag_again tile_calls=0 reused=3 sig_eq_prev=true sig_eq_fresh=true
+PROBE fresh_cold sig_eq_incremental=true first_diff=
+PROBE fresh_vs_incremental key=remnant_66a14deb present_both=true ring_bytes_equal=true holes_bytes_equal=true
+PROBE ring key=block_880207a0 fact=changed points=59->62 area=12679.6066->12673.6747 holes=0->0 dirty=true retiled=true
+PROBE frontage key=block_880207a0 edges=["g:collector:entry_0-c:0", "g:collector:entry_0-c:1", "g:link:0", "g:grid:r1:r0", "g:grid:c1:c0:b:b", "g:grid:r1:r0", "g:collector:c-entry_1:1", "", "g:collector:entry_0-c:0"] on_moved_junction=["g:collector:entry_0-c:1", "g:link:0"] centre=(64.27649, 72.34536) fingerprint=e:g:collector:entry_0-c:0,g:collector:entry_0-c:1,g:link:0,g:grid:r1:r0,g:grid:c1:c0:b:b,g:grid:r1:r0,g:collector:c-entry_1:1,,g:collector:entry_0-c:0
+PROBE ring key=block_f77396ec fact=changed points=45->48 area=5497.3301->5565.9189 holes=0->0 dirty=true retiled=true
+PROBE frontage key=block_f77396ec edges=["g:collector:c-entry_1:1", "g:grid:r1:r0", "g:collector:c-entry_1:0", "g:grid:c1:c0", "g:collector:c-entry_1:0", "g:collector:entry_0-c:2", "g:collector:entry_0-c:1", "g:collector:entry_0-c:0", ""] on_moved_junction=["g:collector:entry_0-c:2", "g:collector:entry_0-c:1"] centre=(80.7477, 43.38371) fingerprint=e:g:collector:c-entry_1:1,g:grid:r1:r0,g:collector:c-entry_1:0,g:grid:c1:c0,g:collector:c-entry_1:0,g:collector:entry_0-c:2,g:collector:entry_0-c:1,g:collector:entry_0-c:0,
+PROBE ring key=remnant_34ee5efd fact=dropped points=4->0 area=17.8397->0.0000 holes=0->0 dirty=false retiled=false
+PROBE frontage key=remnant_34ee5efd edges=[] on_moved_junction=[] centre=(0.0, 0.0) fingerprint=-
+PROBE ring key=remnant_66a14deb fact=new points=0->3 area=0.0000->0.6875 holes=0->0 dirty=false retiled=true
+PROBE frontage key=remnant_66a14deb edges=[] on_moved_junction=[] centre=(58.26201, 73.29114) fingerprint=58.3,73.3,0.7
+FRACTURE new=remnant_66a14deb area=0.6875 inside_old=remnant_34ee5efd kept=0.6875
+FRACTURE old=remnant_34ee5efd area=17.8397 kept_in_new=0.6875 absorbed_by_blocks=0.0000 residual=17.1523
+FRACTURE old_centre=(59.03981, 72.33727) old_fingerprint=59.0,72.3,17.8 new_fingerprint=58.3,73.3,0.7
+FRACTURE edge=g:collector:entry_0-c:1 half_width=10.000 centroid_distance=11.607 (before 17.422) beyond_band=1.607
+FRACTURE edge=g:collector:entry_0-c:2 half_width=10.000 centroid_distance=10.394 (before 12.695) beyond_band=0.394
+FRACTURE edge=g:link:0 half_width=6.000 centroid_distance=6.385 (before 8.874) beyond_band=0.385
+FATE samples=285 grid=0.25m block=0.56 road=17.25 neither=0.00 m2
+PROBE remnant_blocks_after=1 of 3, in_dirty=0

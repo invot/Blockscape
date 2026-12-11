@@ -1,0 +1,105 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+RF s2_original_140x100_one_entry: blocks=1 lots=42 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_a4a86021 has_graph=false kinds={  } samples=[]
+   block block_a4a86021 area=13845.5 alley=false alley_edges=0 lots=42 cover_ok=false err=0.0004 outside=4.26 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_disconnected": 4, "streets_disconnected": 1, "alley_refused": 1, "block_too_deep": 9 }
+     issue alley_refused target=block_a4a86021 reason=no_opposing_frontages
+RF s2_180x120_two_opposite: blocks=2 lots=68 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_9ae74e0c has_graph=false kinds={  } samples=[]
+   block block_9ae74e0c area=9158.6 alley=false alley_edges=0 lots=36 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   loop block_c2916420 has_graph=false kinds={  } samples=[]
+   block block_c2916420 area=9028.9 alley=false alley_edges=0 lots=32 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "alley_refused": 2, "block_too_deep": 6 }
+     issue alley_refused target=block_9ae74e0c reason=no_opposing_frontages
+     issue alley_refused target=block_c2916420 reason=no_opposing_frontages
+RF s2_200x140_two_opposite: blocks=1 lots=74 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_619cfed9 has_graph=false kinds={  } samples=[]
+   block block_619cfed9 area=24118.6 alley=false alley_edges=0 lots=74 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "alley_refused": 1, "block_too_deep": 2 }
+     issue alley_refused target=block_619cfed9 reason=split_not_clean
+RF s2_220x160_two_opposite: blocks=1 lots=88 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_619cfed9 has_graph=false kinds={  } samples=[]
+   block block_619cfed9 area=30878.7 alley=false alley_edges=0 lots=88 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "alley_refused": 1, "block_too_deep": 9 }
+     issue alley_refused target=block_619cfed9 reason=split_not_clean
+RF s2_200x140_two_opposite_perimeter: blocks=1 lots=122 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_d9b07b04 has_graph=false kinds={  } samples=[]
+   block block_d9b07b04 area=26069.6 alley=false alley_edges=0 lots=122 cover_ok=false err=0.0054 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_acute_junction_pruned": 15, "street_components_linked": 9, "alley_refused": 1, "lot_oversized": 1, "block_too_deep": 65 }
+     issue alley_refused target=block_d9b07b04 reason=split_not_clean
+RF s2_200x140_two_opposite_no_greenway: blocks=1 lots=74 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_619cfed9 has_graph=false kinds={  } samples=[]
+   block block_619cfed9 area=24118.6 alley=false alley_edges=0 lots=74 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "alley_refused": 1, "block_too_deep": 2 }
+     issue alley_refused target=block_619cfed9 reason=split_not_clean
+RF s2_160x120_two_adjacent: blocks=2 lots=65 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_9e3980bb has_graph=false kinds={  } samples=[]
+   block block_9e3980bb area=3621.4 alley=false alley_edges=0 lots=20 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   loop block_d8460d22 has_graph=false kinds={  } samples=[]
+   block block_d8460d22 area=12470.4 alley=false alley_edges=0 lots=45 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_acute_junction_pruned": 2, "street_disconnected": 4, "alley_refused": 2, "block_too_deep": 9 }
+     issue alley_refused target=block_9e3980bb reason=no_opposing_frontages
+     issue alley_refused target=block_d8460d22 reason=no_opposing_frontages
+RF s2_240x180_two_opposite: blocks=1 lots=97 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_619cfed9 has_graph=false kinds={  } samples=[]
+   block block_619cfed9 area=38433.0 alley=false alley_edges=0 lots=97 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "alley_refused": 1, "block_too_deep": 8 }
+     issue alley_refused target=block_619cfed9 reason=split_not_clean
+RF s2_200x60_two_opposite: blocks=1 lots=37 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_8cffadc8 has_graph=false kinds={  } samples=[]
+   block block_8cffadc8 area=11691.0 alley=false alley_edges=0 lots=37 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_acute_junction_pruned": 2, "street_disconnected": 4, "alley_refused": 1, "lot_oversized": 1, "block_too_deep": 2 }
+     issue alley_refused target=block_8cffadc8 reason=split_not_clean
+RF s2_200x80_two_opposite: blocks=1 lots=42 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_8cffadc8 has_graph=false kinds={  } samples=[]
+   block block_8cffadc8 area=15691.0 alley=false alley_edges=0 lots=42 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_acute_junction_pruned": 2, "street_disconnected": 4, "alley_refused": 1, "lot_oversized": 1, "block_too_deep": 5 }
+     issue alley_refused target=block_8cffadc8 reason=split_not_clean
+RF s2_220x90_two_opposite: blocks=2 lots=59 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_350fd8ad has_graph=false kinds={  } samples=[]
+   block block_350fd8ad area=8274.8 alley=false alley_edges=0 lots=31 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   loop block_350fd8ad_b2 has_graph=false kinds={  } samples=[]
+   block block_350fd8ad_b2 area=8199.9 alley=false alley_edges=0 lots=28 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_disconnected": 4, "streets_disconnected": 1, "alley_refused": 2, "block_too_deep": 1, "lot_oversized": 2 }
+     issue alley_refused target=block_350fd8ad reason=no_opposing_frontages
+     issue alley_refused target=block_350fd8ad_b2 reason=no_opposing_frontages
+RF s2_220x90_two_opposite_mixed: blocks=4 lots=108 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_1354778a has_graph=false kinds={  } samples=[]
+   block block_1354778a area=238.8 alley=false alley_edges=0 lots=7 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   loop block_6a530daf has_graph=false kinds={  } samples=[]
+   block block_6a530daf area=5222.8 alley=false alley_edges=0 lots=40 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   loop block_d20c60fd has_graph=false kinds={  } samples=[]
+   block block_d20c60fd area=772.6 alley=false alley_edges=0 lots=10 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   loop block_fdba677a has_graph=false kinds={  } samples=[]
+   block block_fdba677a area=6850.3 alley=false alley_edges=0 lots=51 cover_ok=true err=0.0002 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_components_linked": 2, "street_acute_junction_pruned": 3, "alley_refused": 4, "block_too_deep": 16 }
+     issue alley_refused target=block_1354778a reason=split_not_clean
+     issue alley_refused target=block_6a530daf reason=split_not_clean
+     issue alley_refused target=block_d20c60fd reason=split_not_clean
+     issue alley_refused target=block_fdba677a reason=split_not_clean
+RF s2_original_140x100_one_entry: blocks=1 lots=42 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={  } zone_modules={ "carver": true, "layouts": true }
+   loop block_a4a86021 has_graph=false kinds={  } samples=[]
+   block block_a4a86021 area=13845.5 alley=false alley_edges=0 lots=42 cover_ok=false err=0.0004 outside=4.26 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_disconnected": 4, "streets_disconnected": 1, "alley_refused": 1, "block_too_deep": 9 }
+     issue alley_refused target=block_a4a86021 reason=no_opposing_frontages
+RF s3_no_zones: blocks=1 lots=74 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=0 zone_lots=0 paths={ "bike": 2 } zone_modules={ "carver": true, "layouts": true }
+   loop block_5bae3956 has_graph=false kinds={  } samples=[]
+   block block_5bae3956 area=18645.4 alley=false alley_edges=0 lots=74 cover_ok=false err=0.0097 outside=15.94 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_acute_junction_pruned": 10, "street_stub_removed": 3, "street_components_linked": 4, "block_too_deep": 35 }
+RF s3_zones_d: blocks=1 lots=55 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=2 zone_lots=0 paths={ "bike": 2 } zone_modules={ "carver": true, "layouts": true }
+   loop block_7bb96533 has_graph=false kinds={  } samples=[]
+   block block_7bb96533 area=15421.1 alley=false alley_edges=0 lots=55 cover_ok=true err=0.0000 outside=0.00 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_acute_junction_pruned": 10, "street_stub_removed": 3, "street_components_linked": 4, "amenity_no_fit": 2, "block_too_deep": 6 }
+   zones=[{ "key": "zone_park", "category": "park", "area_m2": 1760.0 }, { "key": "zone_shops", "category": "commercial", "area_m2": 3248.0 }]
+   layout zone_park: lots=0 paths=3 pads=2 parking=0 issues=[{ "code": &"amenity_no_fit", "severity": &"advisory", "reason": "The pool does not fit inside the park.", "target_key": &"zone_park" }, { "code": &"amenity_no_fit", "severity": &"advisory", "reason": "The tennis does not fit inside the park.", "target_key": &"zone_park" }] pads_rows=["zone_park/pad_playground/amenity 400 m2", "zone_park/pad_gazebo/amenity 64 m2"]
+   layout zone_shops: lots=0 paths=0 pads=3 parking=1 issues=[] pads_rows=["zone_shops/pad_strip_0/pad 358 m2", "zone_shops/pad_strip_1/pad 360 m2", "zone_shops/pad_strip_2/pad 337 m2"]
+RF s3_zones_e: blocks=1 lots=54 alley_blocks=0 alley_edges=0 access_alley=0 rear_garage=0 wrong=0 zones=2 zone_lots=0 paths={ "bike": 2 } zone_modules={ "carver": true, "layouts": true }
+   loop block_73b20b57 has_graph=false kinds={  } samples=[]
+   block block_73b20b57 area=15257.2 alley=false alley_edges=0 lots=54 cover_ok=false err=0.0001 outside=1.41 overlaps=0 untyped=0 carve=false/no_opposing_frontages
+   issues={ "street_acute_junction_pruned": 10, "street_stub_removed": 3, "street_components_linked": 4, "amenity_no_fit": 2, "block_too_deep": 5 }
+   zones=[{ "key": "zone_park", "category": "park", "area_m2": 2024.0 }, { "key": "zone_shops", "category": "commercial", "area_m2": 3480.0 }]
+   layout zone_park: lots=0 paths=3 pads=2 parking=0 issues=[{ "code": &"amenity_no_fit", "severity": &"advisory", "reason": "The pool does not fit inside the park.", "target_key": &"zone_park" }, { "code": &"amenity_no_fit", "severity": &"advisory", "reason": "The tennis does not fit inside the park.", "target_key": &"zone_park" }] pads_rows=["zone_park/pad_playground/amenity 400 m2", "zone_park/pad_gazebo/amenity 64 m2"]
+   layout zone_shops: lots=0 paths=0 pads=3 parking=1 issues=[] pads_rows=["zone_shops/pad_strip_0/pad 360 m2", "zone_shops/pad_strip_1/pad 360 m2", "zone_shops/pad_strip_2/pad 349 m2"]
+PROBE OK -> res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.probe.json
+probe_exit=0

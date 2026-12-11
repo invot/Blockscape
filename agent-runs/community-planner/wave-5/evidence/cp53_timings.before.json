@@ -1,0 +1,51 @@
+{
+  "engine": "4.8-beta3 (official)",
+  "fixtures": {
+    "courts": {
+      "blocks": 2,
+      "cold_ms": 117.315,
+      "cold_tile_calls": 2,
+      "drag_ms": 107.615,
+      "drag_signature": "77146-d766dfa7-98fc8b87",
+      "drag_tile_calls": 3,
+      "lot_ms": 16.243,
+      "lot_signature": "77651-44a528d8-8c2a6f9c",
+      "lot_tile_calls": 2,
+      "lots": 48,
+      "signature": "77652-54ca5ebd-de914411",
+      "warm_ms": 14.73,
+      "warm_signature_matches": true
+    },
+    "grid_150": {
+      "blocks": 4,
+      "cold_ms": 93.269,
+      "cold_tile_calls": 4,
+      "drag_ms": 95.248,
+      "drag_signature": "114341-3b93b8f2-da4b6532",
+      "drag_tile_calls": 4,
+      "lot_ms": 8.282,
+      "lot_signature": "114397-2fbb5989-3130fb95",
+      "lot_tile_calls": 4,
+      "lots": 112,
+      "signature": "114394-d26a07cc-b1d9b64a",
+      "warm_ms": 6.482,
+      "warm_signature_matches": true
+    },
+    "mixed_400": {
+      "blocks": 54,
+      "cold_ms": 2511.591,
+      "cold_tile_calls": 54,
+      "drag_ms": 2116.698,
+      "drag_signature": "979773-ee3a7a6a-d8baaa2a",
+      "drag_tile_calls": 54,
+      "lot_ms": 425.1,
+      "lot_signature": "988417-0979767b-4a8bb6f3",
+      "lot_tile_calls": 54,
+      "lots": 822,
+      "signature": "988414-69649468-d8172882",
+      "warm_ms": 421.283,
+      "warm_signature_matches": true
+    }
+  },
+  "measured_at_msec": 1796986043
+}

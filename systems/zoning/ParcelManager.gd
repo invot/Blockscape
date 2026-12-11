@@ -428,6 +428,22 @@ func remove_batch_deferred(ids: Array[StringName]) -> Array[ZoneParcel]:
 	return _take_batch(ids)
 
 
+## Publish removals staged by `remove_batch_deferred()` at the caller's single
+## publication point, in argument order. Ids that are still registered are skipped, and
+## a repeated id is announced once. Same signals `remove_batch()` emits
+## (`parcel_removed` and `EventBus.parcel_removed`), so a listener cannot tell which
+## entry point removed the lot.
+func announce_removed_batch(ids: Array[StringName]) -> void:
+	var announced: Array[StringName] = []
+	for id in ids:
+		if id == &"" or _parcels.has(id) or announced.has(id):
+			continue
+		announced.append(id)
+	for id in announced:
+		parcel_removed.emit(id)
+		EventBus.parcel_removed.emit(id)
+
+
 ## Validate, erase and stage the revision for every id. Shared by `remove_batch()` and
 ## `remove_batch_deferred()`; neither publishes here.
 func _take_batch(ids: Array[StringName]) -> Array[ZoneParcel]:

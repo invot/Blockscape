@@ -1,0 +1,116 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+SCRIPT ERROR: Compile Error: Identifier not found: EventBus
+   at: GDScript::reload (res://systems/community/editing/GapAlleyModule.gd:900)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://systems/community/pipeline/PlanEvaluator.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://agent-runs/community-planner/wave-5/ALLEY-HANDOFF.probe.gd:0)
+ERROR: Failed to load script "res://agent-runs/community-planner/wave-5/ALLEY-HANDOFF.probe.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:50)
+PROBE scenario2: rear_alleys=true greenway=true blocks=1 lots=52 alley_edges=0
+GRAPH edges_by_class={
+"collector": 9,
+"local": 1
+} half_width_sum={
+"collector": 90.0,
+"local": 6.0
+} street_length=114.50 boundary_area=14000.00
+BLOCK block_a4a86021 [alleys_on] area=13845.49 holes=23 ring_vertices=15 loop_len=491.29 flag_alley=true alley_edges=0
+  stretch 28.16 m kind=street key=g:bulb:trunk:0 class=collector
+  stretch 460.00 m kind=boundary key= class=boundary
+  stretch 3.13 m kind=street key=g:bulb:trunk:0 class=collector
+  stretches={
+&"boundary": 1,
+&"street": 2
+} street_len=31.29 non_street_len=460.00
+  opposing_pair={
+"a": 0,
+"a_mid": Vector2(1.5450854, -40.244717),
+"b": 1,
+"b_mid": Vector2(0, 50)
+}
+  spine points=9 length=224.16 band_vertices=18 band_area=1187.21 half_width=3.00
+  split pieces=2
+    piece area=9542.44 depth=60.51
+    piece area=3179.52 depth=12.91
+  pair 0(street 28.16 m g:bulb:trunk:0) x 1(boundary 460.00 m ): opposing=0.988 score=27.81 accepted=true
+  pair 0(street 28.16 m g:bulb:trunk:0) x 2(street 3.13 m g:bulb:trunk:0): opposing=-0.000 score=0.00 accepted=false
+  pair 1(boundary 460.00 m ) x 2(street 3.13 m g:bulb:trunk:0): opposing=0.156 score=0.49 accepted=false
+  CARVE block_a4a86021 [alleys_on]: ok=false reason=alley_too_shallow issue=[{
+"code": &"alley_too_shallow",
+"reason": "Rear alley refused: alley too shallow.",
+"severity": &"advisory",
+"target_key": &"block_a4a86021"
+}]
+  TILE alley_flag=true items=52 kinds={
+"commons": 49,
+"lot": 3
+} access={
+"g:bulb:trunk:0": 3
+} coverage_ok=false err=0.00071 outside=2/8.51 m2 overlaps=0/0.00 m2
+  TILE alley_flag=false items=37 kinds={
+"commons": 34,
+"lot": 3
+} access={
+"g:bulb:trunk:0": 3
+} coverage_ok=false err=0.00073 outside=2/8.51 m2 overlaps=0/0.00 m2
+  production rows for block_a4a86021: 52 (result bag)
+COVERAGE block_a4a86021 [alleys_on]: ok=false err=0.00071 kinds={
+"commons": 49,
+"lot": 3
+} sellable_access={
+"g:bulb:trunk:0": 3
+}
+  outside block_a4a86021/commons_50 (in_hole) = 4.26 m2
+  outside block_a4a86021/commons_51 (in_hole) = 4.26 m2
+PROBE scenario2 alleys_off: blocks=1 lots=37 alley_edges=0
+COVERAGE block_a4a86021 [alleys_off]: ok=false err=0.00073 kinds={
+"commons": 34,
+"lot": 3
+} sellable_access={
+"g:bulb:trunk:0": 3
+}
+  outside block_a4a86021/commons_35 (in_hole) = 4.26 m2
+  outside block_a4a86021/commons_36 (in_hole) = 4.26 m2
+BLOCK block_a4a86021 [alleys_off] area=13845.49 holes=23 ring_vertices=15 loop_len=491.29 flag_alley=false alley_edges=0
+  stretch 28.16 m kind=street key=g:bulb:trunk:0 class=collector
+  stretch 460.00 m kind=boundary key= class=boundary
+  stretch 3.13 m kind=street key=g:bulb:trunk:0 class=collector
+  stretches={
+&"boundary": 1,
+&"street": 2
+} street_len=31.29 non_street_len=460.00
+  opposing_pair={
+"a": 0,
+"a_mid": Vector2(1.5450854, -40.244717),
+"b": 1,
+"b_mid": Vector2(0, 50)
+}
+  spine points=9 length=224.16 band_vertices=18 band_area=1187.21 half_width=3.00
+  split pieces=2
+    piece area=9542.44 depth=60.51
+    piece area=3179.52 depth=12.91
+  pair 0(street 28.16 m g:bulb:trunk:0) x 1(boundary 460.00 m ): opposing=0.988 score=27.81 accepted=true
+  pair 0(street 28.16 m g:bulb:trunk:0) x 2(street 3.13 m g:bulb:trunk:0): opposing=-0.000 score=0.00 accepted=false
+  pair 1(boundary 460.00 m ) x 2(street 3.13 m g:bulb:trunk:0): opposing=0.156 score=0.49 accepted=false
+  CARVE block_a4a86021 [alleys_off]: ok=false reason=alley_too_shallow issue=[{
+"code": &"alley_too_shallow",
+"reason": "Rear alley refused: alley too shallow.",
+"severity": &"advisory",
+"target_key": &"block_a4a86021"
+}]
+CONTROL block_a4a86021 without g: edges: carve ok=false reason=no_opposing_frontages
+SUMMARY [perimeter_street=false]: blocks=1 lots=52 alley_edges=0 blocking=1
+  blocking code=coverage_incomplete target=block_a4a86021 reason=Block 'block_a4a86021' has 8.5 m² of lots outside its buildable area.
+  block block_a4a86021 area=13845.5 holes=23 alley=true carve=alley_too_shallow err=0.00071 outside=8.51 m2 overlaps=0.00 m2 kinds={
+"commons": 49,
+"lot": 3
+}
+SUMMARY [perimeter_street=true]: blocks=1 lots=47 alley_edges=0 blocking=1
+  blocking code=coverage_incomplete target=block_a4a86021 reason=Block 'block_a4a86021' has 5.9 m² of lots outside its buildable area.
+  block block_a4a86021 area=13845.5 holes=23 alley=true carve=alley_too_shallow err=0.00048 outside=5.92 m2 overlaps=0.00 m2 kinds={
+"commons": 44,
+"lot": 3
+}
+EXIT=0

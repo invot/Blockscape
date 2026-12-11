@@ -29,6 +29,11 @@ const LOT_KINDS: Array[StringName] = [&"lot", &"gap", &"path", &"commons"]
 const PENDING_STRUCTURE_KINDS: Array[StringName] = [
 	&"set_edges", &"set_entries", &"set_zone", &"remove_zone",
 ]
+## Override kinds that move the street graph. A plan whose records are all lot or block
+## records keeps its generated graph (CP5.3): a lot edit costs no generation at all.
+const GRAPH_OVERRIDE_KINDS: Array[StringName] = [
+	&"move_node", &"delete_edge", &"add_edge", &"set_edge_profile", &"set_edge_curve",
+]
 
 ## Loaded once per process. `null` means "CP2.5 is not in this checkout yet"; zones are then
 ## subtracted by BlockExtractor (which already understands zone polygons) and their interior
@@ -39,7 +44,14 @@ static var _zone_layouts: GDScript = null
 
 
 ## The seam frozen in DESIGN §10. Pure and deterministic for equal input.
-static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Dictionary:
+##
+## CP5.3 adds one OPTIONAL third argument, the cooperative cancellation token (see
+## `PlanJob`). Every existing caller keeps its 2-argument meaning and result; a job that
+## is superseded mid-pass returns a `cancelled` result instead of finishing work nobody
+## will paint. Recorded as CR-CP5.3-a in the wave report (skills/01 §11).
+static func evaluate(
+	snapshot: Dictionary, previous: Dictionary = {}, job: RefCounted = null
+) -> Dictionary:
 	var started := Time.get_ticks_usec()
 	# A live drag of the boundary, of the entries or of a zone is previewed on a scratch
 	# copy: the caller's snapshot is never mutated, no history is recorded, and the
@@ -64,17 +76,45 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 		params["zone_polygons"] = zone_rows
 
 	var timings: Dictionary = {}
+	var revision := int(snapshot.get("revision", 0))
 	var mark := Time.get_ticks_usec()
-	var graph := StreetSynth.generate(boundary, entries, params, _existing_rows(snapshot))
-	timings["generate"] = Time.get_ticks_usec() - mark
-	mark = Time.get_ticks_usec()
-	graph = StreetOverrides.apply(graph, overrides)
-	timings["overrides"] = Time.get_ticks_usec() - mark
-	mark = Time.get_ticks_usec()
+	# Incremental evaluation (CP5.3): the street graph is a pure function of the boundary,
+	# the entries, the generation params and the street records, so a lot-only edit, a
+	# params-free warm pass and an unchanged plan all reuse it. A street drag changes the
+	# key and regenerates, which is exactly the DESIGN §7 split.
+	var existing := _existing_rows(snapshot)
+	var graph_key := _graph_key(boundary, entries, params, overrides, existing)
+	var graph := _reused_graph(previous, graph_key)
+	var graph_reused := not graph.is_empty()
+	if not graph_reused:
+		graph = StreetSynth.generate(boundary, entries, params, existing)
+		timings["generate"] = Time.get_ticks_usec() - mark
+		mark = Time.get_ticks_usec()
+		graph = StreetOverrides.apply(graph, overrides)
+		timings["overrides"] = Time.get_ticks_usec() - mark
+		mark = Time.get_ticks_usec()
+	timings["generate"] = int(timings.get("generate", 0))
+	timings["overrides"] = int(timings.get("overrides", 0))
+	# The pristine street graph, before `_carve_alleys()` and `_append_walk_gaps()` add
+	# derived edges to the working copy. A warm pass must start from THIS one: a walk-gap
+	# edge participates in `FrontageLoop._classify()`, so reusing the finished graph would
+	# retag stretches and move every lot key.
+	var graph_base := graph.duplicate(true)
+	if _stale(job, revision):
+		return _cancelled_result(revision, started, mark)
 	_append_issues(issues, graph.get("issues", []))
 
-	var blocks_stage := _build_blocks(boundary, graph, zones, params, edges, previous, overrides)
+	var blocks_stage := _build_blocks(boundary, graph, graph_key, zones, params, edges, previous, overrides)
 	var blocks: Array[Dictionary] = blocks_stage["blocks"]
+	# Diagnostic only, and only a street gesture can have one: a plan with no street
+	# records pays nothing for it (the cold-plan path must not get slower for a report).
+	var affected_blocks: Array[StringName] = []
+	for row in overrides:
+		if GRAPH_OVERRIDE_KINDS.has(StringName(str(row.get("kind", &"")))):
+			affected_blocks = _affected_block_keys(blocks, graph, overrides)
+			break
+	if _stale(job, revision):
+		return _cancelled_result(revision, started, mark)
 	_append_issues(issues, blocks_stage["boundary_issues"])
 	_append_issues(issues, blocks_stage["issues"])
 	var zone_lots: Array[Dictionary] = blocks_stage["zone_lots"]
@@ -87,16 +127,28 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 	var block_cache: Dictionary = {}
 	var lots: Array[Dictionary] = []
 	var reused_blocks := 0
+	## CP5.3 instrumentation: how many blocks actually re-tiled this pass, and which. A
+	## test asserts on these numbers, the report quotes them, and PlanGolden strips them
+	## from the golden hash because they are a property of the path taken, not the plan.
+	var tile_calls := 0
+	var retiled: Array[StringName] = []
 	for block in blocks:
 		var block_key := StringName(str(block.get("key", &"block")))
 		var block_params := _block_params(params, block_key, overrides)
 		# A carved half also replays the garage pins that were written against its
 		# parent block key (CP3.4): the garage flip must not lose a player's pin.
 		var block_overrides := _block_override_rows(overrides, block)
-		var block_hash := BlockExtractor.stable_hash(
-			var_to_str([block.get("polygon", PackedVector2Array()), block.get("holes", []),
-				block_params, _lot_overrides(block_overrides, block_key)])
-		)
+		# `hash()` (not `var_to_str` + FNV): this is an in-process cache key for one plan,
+		# not an identity that outlives the process, and `var_to_str` on 53 block polygons
+		# was ~20 ms of a lot-only edit. Collisions would mean a reused tiling for a block
+		# whose polygon, holes, params and lot records all hash equal - 64-bit space, and
+		# the golden test would catch a wrong reuse immediately.
+		var block_hash := str(hash([
+			String(block_key),
+			block.get("polygon", PackedVector2Array()), block.get("holes", []),
+			block_params, _lot_overrides(block_overrides, block_key),
+			bool(block.get("alley", false)), _loop_signature(block),
+		]))
 		var block_lots: Array = []
 		if previous_cache.has(block_hash):
 			var cached: Variant = previous_cache[block_hash]
@@ -105,6 +157,8 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 				reused_blocks += 1
 		if block_lots.is_empty():
 			block_lots = LotTiler.tile(block, block_params, block_overrides)
+			tile_calls += 1
+			retiled.append(block_key)
 		for raw in block_lots:
 			if raw is Dictionary:
 				lots.append(raw as Dictionary)
@@ -121,6 +175,8 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 
 	timings["lots"] = Time.get_ticks_usec() - mark
 	mark = Time.get_ticks_usec()
+	if _stale(job, revision):
+		return _cancelled_result(revision, started, mark)
 	for raw in zone_lots:
 		lots.append(raw)
 	# A walk gap is a real walkway, not only a hover guide. This runs AFTER block
@@ -167,6 +223,12 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 			"paths": zone_paths,
 			"issues": blocks_stage["issues"],
 			"boundary_issues": blocks_stage["boundary_issues"],
+			# CP5.3: the street-graph reuse state lives in this private stage cache, for
+			# two reasons - a result outside the cache bags IS the plan and must compare
+			# byte-identical between a cold and a warm pass, and the pristine graph is
+			# exactly what the next pass starts from.
+			"graph_key": graph_key,
+			"graph_base": graph_base,
 		},
 		"timings_usec": timings,
 	}
@@ -174,8 +236,35 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 	timings["quote"] = Time.get_ticks_usec() - mark
 	timings["total"] = Time.get_ticks_usec() - started
 	timings["evaluate"] = timings["total"]
+	# CP5.3 instrumentation travels in the timing bag: it is a property of the path the
+	# pass took, never of the plan, and `timings_usec` is the one bag every comparer
+	# already ignores (`PlanGolden`, `test_cp22_preview`). `incremental_report()` is the
+	# public reader.
+	timings["tile_calls"] = tile_calls
+	timings["reused_blocks"] = reused_blocks
+	timings["block_count"] = blocks.size()
+	timings["graph_reused"] = graph_reused
+	timings["retiled_block_keys"] = retiled
+	timings["dirty_block_keys"] = affected_blocks
 	result["timings_usec"] = timings
 	return result
+
+
+## The CP5.3 counters for one result: how many blocks re-tiled, how many were reused,
+## whether the street graph was reused, and which block keys were re-tiled / affected by a
+## street gesture. Empty-safe, so a cached or cancelled result answers.
+static func incremental_report(result: Dictionary) -> Dictionary:
+	var timings: Dictionary = _dict(result.get("timings_usec", {}))
+	return {
+		"tile_calls": int(timings.get("tile_calls", 0)),
+		"reused_blocks": int(timings.get("reused_blocks", int(result.get("reused_blocks", 0)))),
+		"blocks": int(timings.get("block_count", 0)),
+		"graph_reused": bool(timings.get("graph_reused", false)),
+		"retiled_block_keys": timings.get("retiled_block_keys", []),
+		"dirty_block_keys": timings.get("dirty_block_keys", []),
+		"total_usec": int(timings.get("total", 0)),
+		"stages_usec": timings,
+	}
 
 
 ## The stored overrides plus the pending override record the session attaches as
@@ -394,13 +483,14 @@ static func _road_edge_rows(rows: Array[Dictionary]) -> Array[Dictionary]:
 static func _build_blocks(
 	boundary: PackedVector2Array,
 	graph: Dictionary,
+	graph_key: String,
 	zones: Array[Dictionary],
 	params: Dictionary,
 	edges: Array,
 	previous: Dictionary,
 	overrides: Array[Dictionary] = []
 ) -> Dictionary:
-	var key := _blocks_hash(boundary, graph, zones, params, overrides)
+	var key := _blocks_hash(boundary, graph_key, zones, params, overrides)
 	var edges_key := str(hash(edges))
 	var cached := _dict(previous.get("_blocks_cache", {}))
 	if String(cached.get("hash", "")) == key and String(cached.get("edges_hash", "")) == edges_key:
@@ -445,9 +535,36 @@ static func _build_blocks(
 	}
 
 
+## The block's frontage tagging, as a cache-key component. Every lot carries the key of
+## the block it belongs to, so the block key is in the hash too: two blocks with the same
+## ring must never share a tiling whose rows name the other block.
+##
+## The loop is derived from the street graph, and the per-block cache is only consulted
+## when `_blocks_hash()` (which keys on `graph_key`, the zones and the alley records) says
+## the block stage is unchanged - so today this component cannot move on its own. It is in
+## the key anyway: if a future generator ever retags a block's frontage without moving its
+## polygon, the lots placed against the old tagging must not be reused.
+static func _loop_signature(block: Dictionary) -> Array:
+	var loop: Variant = block.get("loop", null)
+	if not (loop is Dictionary):
+		return []
+	var out: Array = []
+	for raw in ((loop as Dictionary).get("stretches", []) as Array):
+		if not (raw is Dictionary):
+			continue
+		var stretch: Dictionary = raw
+		out.append([
+			StringName(str(stretch.get("edge_key", &""))),
+			StringName(str(stretch.get("kind", &""))),
+			roundf(float(stretch.get("s0", 0.0)) * 100.0),
+			roundf(float(stretch.get("s1", 0.0)) * 100.0),
+		])
+	return out
+
+
 static func _blocks_hash(
 	boundary: PackedVector2Array,
-	graph: Dictionary,
+	graph_key: String,
 	zones: Array[Dictionary],
 	params: Dictionary,
 	overrides: Array[Dictionary] = []
@@ -456,16 +573,167 @@ static func _blocks_hash(
 	# an in-memory cache needs; `var_to_str` on the whole graph cost ~14 ms per evaluation.
 	# The `set_block_alley` records are part of the key: they change which blocks are carved
 	# even when the boundary, the graph and the params are untouched (CP3.4).
+	#
+	# CP5.3 keys the stage on `graph_key` (boundary + entries + params + street records +
+	# existing) instead of the graph arrays, because the working graph carries derived
+	# alley and walk-gap edges that the reused base graph does not. Two passes with the
+	# same key generate the same street graph, so the stage result is the same.
 	return str(hash([
 		boundary,
-		graph.get("nodes", []),
-		graph.get("edges", []),
+		graph_key,
 		zones,
 		float(params.get("tag_tolerance_m", 1.5)),
 		float(params.get("min_block_area_m2", 0.0)),
 		bool(params.get("rear_alleys", false)),
 		_alley_override_rows(overrides),
 	]))
+
+
+# --- incremental reuse and cooperative cancellation (CP5.3) ---------------------------------
+
+## The identity of the street graph: the boundary, the resolved entries, the generation
+## parameters and the street records. `hash()` recurses through arrays and dictionaries
+## and is stable for one process, which is all an in-memory cache needs - exactly the
+## trade-off `_blocks_hash()` already makes. A param change moves the key, so EVERYTHING
+## regenerates; a lot or block record does not, so the graph is reused.
+static func _graph_key(
+	boundary: PackedVector2Array,
+	entries: Array[Dictionary],
+	params: Dictionary,
+	overrides: Array[Dictionary],
+	existing: Array
+) -> String:
+	var street_rows: Array[Dictionary] = []
+	for row in overrides:
+		if GRAPH_OVERRIDE_KINDS.has(StringName(str(row.get("kind", &"")))):
+			street_rows.append(row)
+	return str(hash([
+		boundary, entries, params, street_rows, existing,
+	]))
+
+
+## The previous pass's graph when the key matches, otherwise empty. Deep-copied: the
+## caller appends alley and walk-gap edges to the graph, so the previous result must not
+## be mutated through a shared reference.
+static func _reused_graph(previous: Dictionary, key: String) -> Dictionary:
+	if previous.is_empty():
+		return {}
+	var cache: Dictionary = _dict(previous.get("_blocks_cache", {}))
+	if String(cache.get("graph_key", "")) != key:
+		return {}
+	var cached: Variant = cache.get("graph_base", null)
+	if not (cached is Dictionary):
+		return {}
+	var graph: Dictionary = cached
+	if graph.is_empty():
+		return {}
+	return graph.duplicate(true)
+
+
+## True when the pipeline has moved on. A worker that sees this returns early instead of
+## finishing a plan whose revision nobody will accept.
+static func _stale(job: RefCounted, revision: int) -> bool:
+	if job == null:
+		return false
+	if not job.has_method("is_stale"):
+		return false
+	return bool(job.call("is_stale", revision))
+
+
+## The shape a cancelled pass returns: the same keys a caller may read, no items. The
+## preview pipeline discards it (it is never the accepted revision), and a test asserts a
+## superseded job emits nothing.
+static func _cancelled_result(revision: int, started_usec: int, mark_usec: int) -> Dictionary:
+	var timings := {"total": Time.get_ticks_usec() - started_usec, "cancelled_at": Time.get_ticks_usec() - mark_usec}
+	return {
+		"ok": false,
+		"cancelled": true,
+		"version": RESULT_VERSION,
+		"revision": revision,
+		"boundary": PackedVector2Array(),
+		"edge_rows": [],
+		"entries": [],
+		"street_graph": {"nodes": [], "edges": [], "issues": []},
+		"blocks": [],
+		"lots": [],
+		"zones": [],
+		"paths": [],
+		"counts": {},
+		"issues": [],
+		"orphaned_overrides": [],
+		"reused_blocks": 0,
+		"reused_block_stage": false,
+		"quote": {"items": [], "total_cents": 0, "revision": revision},
+		"timings_usec": timings,
+	}
+
+
+## The blocks a street gesture can have changed: those whose frontage carries an edge the
+## records moved, deleted, added or re-profiled. Diagnostic only - reuse is still decided
+## by the per-block geometry hash, which is the conservative answer - but it is what lets
+## the test state "a drag re-tiled only the blocks it touched" instead of "fewer blocks".
+static func _affected_block_keys(
+	blocks: Array[Dictionary], graph: Dictionary, overrides: Array[Dictionary]
+) -> Array[StringName]:
+	var dirty_edges: Dictionary = {}
+	var dirty_nodes: Dictionary = {}
+	for row in overrides:
+		var kind := StringName(str(row.get("kind", &"")))
+		if not GRAPH_OVERRIDE_KINDS.has(kind):
+			continue
+		var key := StringName(str(row.get("key", &"")))
+		if key == &"":
+			continue
+		if kind == &"move_node":
+			dirty_nodes[key] = true
+		else:
+			dirty_edges[key] = true
+	var edges: Array[Dictionary] = _rows(graph.get("edges", []))
+	for edge in edges:
+		if dirty_nodes.has(StringName(str(edge.get("a", &"")))) \
+				or dirty_nodes.has(StringName(str(edge.get("b", &"")))):
+			dirty_edges[StringName(str(edge.get("key", &"")))] = true
+	# One hop: a moved junction also moves the disc that BlockExtractor subtracts, so a
+	# block on the NEXT street segment can change geometry without carrying the dragged
+	# edge itself. Neighbouring edges are therefore touched too; anything further away is
+	# not, which is the claim the test makes.
+	var hop_nodes: Dictionary = {}
+	for edge in edges:
+		if not dirty_edges.has(StringName(str(edge.get("key", &"")))):
+			continue
+		hop_nodes[StringName(str(edge.get("a", &"")))] = true
+		hop_nodes[StringName(str(edge.get("b", &"")))] = true
+	for edge in edges:
+		if hop_nodes.has(StringName(str(edge.get("a", &"")))) \
+				or hop_nodes.has(StringName(str(edge.get("b", &"")))):
+			dirty_edges[StringName(str(edge.get("key", &"")))] = true
+	var out: Array[StringName] = []
+	var parents: Dictionary = {}
+	for block in blocks:
+		var block_key := StringName(str(block.get("key", &"")))
+		var loop: Variant = block.get("loop", null)
+		if not (loop is Dictionary):
+			continue
+		for raw in ((loop as Dictionary).get("stretches", []) as Array):
+			if not (raw is Dictionary):
+				continue
+			var edge_key := StringName(str((raw as Dictionary).get("edge_key", &"")))
+			if dirty_edges.has(edge_key):
+				out.append(block_key)
+				# A carved alley half is its own block key; both halves of a changed block
+				# are affected, so the parent key is remembered here.
+				var source := StringName(str(block.get("source_block_key", &"")))
+				parents[block_key] = true
+				if source != &"":
+					parents[source] = true
+				break
+	for block in blocks:
+		var block_key := StringName(str(block.get("key", &"")))
+		if parents.has(block_key):
+			continue
+		if parents.has(StringName(str(block.get("source_block_key", &"")))):
+			out.append(block_key)
+	return out
 
 
 ## Override kinds that change a block's lots. Street edits change the block polygon
@@ -667,6 +935,11 @@ static func _carve_alleys(
 			if alley is Dictionary:
 				_append_alley_edge(graph, alley as Dictionary)
 		else:
+			# The carve refused, so there is no alley edge and the block must not claim one.
+			# `LotTiler` reads `alley` for `full_depth` (a stale `true` tiles wedges to the far
+			# frontage instead of the half-depth spine) and the HUD rear-line guide reads it
+			# for the far edge. The refusal stays visible as the advisory below.
+			block["alley"] = false
 			out.append(block)
 			issues.append(_issue(
 				&"alley_refused", &"advisory",

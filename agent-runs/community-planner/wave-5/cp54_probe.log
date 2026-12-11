@@ -1,0 +1,67 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+  ok   the planner host mounts over the real district HUD
+  ok   the HUD binds to the probe session
+  ok   the first tip is visible on a first run
+  ok   the first tip is draw an area
+  ok   the tip says 1 of 3
+  ok   the tips never take a world drag
+  ok   the tips are not a modal
+  ok   the tips cover under an eighth of the screen
+  ok   area: every visible button has a tooltip (14 buttons)
+  ok   area: Commit names Enter
+  ok   area: Undo names Ctrl+Z
+  ok   area: the focus order has its controls (14)
+  ok   area: every focus_next resolves
+  ok   area: the quote pill is first
+  shot cp54_720p_tips_area.png (1280x720)
+  ok   a closed area advances to accept an entry
+  shot cp54_720p_tips_access.png (1280x720)
+  ok   an accepted entry advances to pick a pattern
+  ok   the four pattern cards are on screen
+  ok   streets: every visible button has a tooltip (20 buttons)
+  ok   streets: Commit names Enter
+  ok   streets: Undo names Ctrl+Z
+  shot cp54_720p_tips_streets.png (1280x720)
+  ok   picking a pattern retires the tips
+  ok   Review shows the name field
+  ok   review: every visible button has a tooltip (12 buttons)
+  ok   review: Commit names Enter
+  ok   review: Undo names Ctrl+Z
+  ok   the commit modal opens at 720p
+  ok   commit modal: every visible button has a tooltip (15 buttons)
+  ok   commit modal: Commit names Enter
+  ok   commit modal: Undo names Ctrl+Z
+  ok   commit modal: the focus order has its controls (15)
+  ok   commit modal: every focus_next resolves
+  ok   commit modal: the quote pill is first
+  ok   the modal fits 720p
+  shot cp54_720p_commit_modal.png (1280x720)
+  ok   1280x720: every docked panel is on screen
+  ok   1280x720: the bottom panel docks above the district bar
+  ok   1280x720: Commit is reachable
+  ok   1280x720: the footer stays inside the bottom panel
+  ok   1280x720: the pattern cards stay inside the bottom panel
+  size 1280x720 needed=258.0 actual=258.0 footer_bottom=648.0 panels=[[P: (0.0, 96.0), S: (184.0, 272.0)], [P: (480.0, 8.0), S: (320.0, 58.0)], [P: (510.0, 72.0), S: (260.0, 28.0)], [P: (0.0, 370.0), S: (1280.0, 28.0)], [P: (0.0, 398.0), S: (1280.0, 258.0)]]
+  ok   1920x1080: every docked panel is on screen
+  ok   1920x1080: the bottom panel docks above the district bar
+  ok   1920x1080: Commit is reachable
+  ok   1920x1080: the footer stays inside the bottom panel
+  ok   1920x1080: the pattern cards stay inside the bottom panel
+  size 1920x1080 needed=258.0 actual=260.0 footer_bottom=1008.0 panels=[[P: (0.0, 96.0), S: (184.0, 272.0)], [P: (800.0, 8.0), S: (320.0, 58.0)], [P: (830.0, 72.0), S: (260.0, 28.0)], [P: (0.0, 728.0), S: (1920.0, 28.0)], [P: (0.0, 756.0), S: (1920.0, 260.0)]]
+  shot cp54_1080p_streets.png (1920x1080)
+  ok   2560x1440: every docked panel is on screen
+  ok   2560x1440: the bottom panel docks above the district bar
+  ok   2560x1440: Commit is reachable
+  ok   2560x1440: the footer stays inside the bottom panel
+  ok   2560x1440: the pattern cards stay inside the bottom panel
+  size 2560x1440 needed=258.0 actual=260.0 footer_bottom=1368.0 panels=[[P: (0.0, 96.0), S: (184.0, 272.0)], [P: (1120.0, 8.0), S: (320.0, 58.0)], [P: (1150.0, 72.0), S: (260.0, 28.0)], [P: (0.0, 1088.0), S: (2560.0, 28.0)], [P: (0.0, 1116.0), S: (2560.0, 260.0)]]
+  ok   reduced motion still shows the tip
+  ok   reduced motion starts no tween
+  ok   reduced motion shows it opaque
+  shot cp54_720p_reduced_motion.png (1280x720)
+PROBE window=(1280, 720)
+PROBE shots: cp54_720p_tips_area.png, cp54_720p_tips_access.png, cp54_720p_tips_streets.png, cp54_720p_commit_modal.png, cp54_1080p_streets.png, cp54_720p_reduced_motion.png
+PROBE PASS cp54_hud_polish
+PROBE_EXIT=0

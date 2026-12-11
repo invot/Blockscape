@@ -1,0 +1,7 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+COVERAGE grid_150: 0 of 4 blocks fail, worst area error 0.0023, 0 overlap pairs
+COVERAGE mixed_400: 1 of 54 blocks fail, worst area error 0.0146, 1 overlap pairs
+  block block_b15f463f err=0.0146 overlaps=1 untyped=0.0 m2 area=791.7 m2
+COVERAGE courts: 0 of 2 blocks fail, worst area error 0.0002, 0 overlap pairs
+PROBE OK -> res://agent-runs/community-planner/wave-5/evidence/cp53_coverage.json

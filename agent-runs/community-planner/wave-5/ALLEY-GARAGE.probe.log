@@ -1,0 +1,7 @@
+start
+grid 200x200 rear alleys: lots=221 alley_access=9 rear_alley=9 front=0 other=0 pinned=0
+mixed 400x400 rear alleys: lots=1059 alley_access=44 rear_alley=44 front=0 other=0 pinned=0
+grid 200x200 no rear alleys (control): lots=209 alley_access=0 rear_alley=0 front=0 other=0 pinned=0
+grid 200x200 side_turn garages: lots=221 alley_access=9 rear_alley=9 front=0 other=0 pinned=0
+pin case block_3e3afbeb/alley_a/lot_0: garage=front pinned=true (want front/true)
+done

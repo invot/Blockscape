@@ -1,0 +1,246 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+BUG 1 block overlaps: 0
+BUG 1 lot overlaps: 0
+BUG 1 alley-split block overlaps: 0
+BUG 2 coverage: 0
+BUG 2 block overlaps: 0
+BUG 2 outside/reserved land: 0
+BUG 2 untyped/uncovered: 0
+scenario 2 blocking issues: 0
+scenario 2 coverage: 0
+control A (one entry) coverage: 0
+control A (one entry) outside/reserved: 0
+control A (one entry) block crossings: 0
+variant B greenway: crossings=0 coverage=0 outside=0 untyped=0 overlaps=0
+variant C no greenway: crossings=0 coverage=0 outside=0 untyped=0 overlaps=0
+variant D perimeter: crossings=0 coverage=0 outside=0 untyped=0 overlaps=0
+preset garden_suburb: crossings=0 coverage=0 outside=0 untyped=0 overlaps=0
+control block block_862bcfc1 holes=0
+control block block_a47975e6 holes=0
+control block block_b6301212 holes=0
+control block block_c5d873a6 holes=0
+control block block_d1872fe6 holes=0
+control block crossings: 0
+control blocks=5 lots=102
+control coverage: 0
+control outside/reserved: 0
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:261)
+       [1] test_positive_control_two_provider_save (res://tests/test_cp55_repro.gd:526)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] _run_suite (res://tests/run_tests.gd:70)
+       [4] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:264)
+       [1] test_positive_control_two_provider_save (res://tests/test_cp55_repro.gd:526)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] _run_suite (res://tests/run_tests.gd:70)
+       [4] _initialize (res://tests/run_tests.gd:31)
+BUG 3 access-less lots (fuzz case 113): 0
+BUG 3 access-less lots (fuzz case 163): 0
+scenario 2: alley_blocks=0 blocks=1 lots=49
+  block block_5fa3faa2 alley=false area=11616.9 m2 lots=49 alley_edges=0
+  lot block_5fa3faa2/lot_19 kind=lot access=g:bulb:trunk:0 frontage=g:bulb:trunk:0 garage=front
+  lot block_5fa3faa2/lot_20 kind=lot access=g:bulb:trunk:0 frontage=g:bulb:trunk:0 garage=front
+  lot block_5fa3faa2/lot_21 kind=lot access=g:bulb:5 frontage=g:bulb:5 garage=front
+  lot block_5fa3faa2/lot_22 kind=lot access=g:bulb:4 frontage=g:bulb:4 garage=front
+  lot block_5fa3faa2/lot_23 kind=lot access=g:grid:r0:r0 frontage=g:grid:r0:r0 garage=front
+  lot block_5fa3faa2/lot_24 kind=lot access=g:grid:r0:r0 frontage=g:grid:r0:r0 garage=front
+scenario 2: lots fronting an alley edge=0
+scenario 2: lot kinds={
+"commons": 33,
+"lot": 16
+}
+scenario 2 alley lots needing rear_alley: 0
+scenario 2 alley lot samples: 0
+  stage=prepare ok=true counts={
+"lots": 16,
+"roads": 10,
+"street_m": 172.2989730834961
+} reason=''
+  stage=commit ok=true refusal=''
+scenario 2: committed lots=16 rear_alley=0
+scenario 3: min junction angle=51.7 deg
+  stage=prepare ok=true counts={
+"lots": 61,
+"roads": 18,
+"street_m": 420.96110820770264
+} reason=''
+  stage=commit ok=true refusal=''
+scenario 3: quote=3815458 requoted=3815458
+test_cp55_repro.gd               50 assertions, 5 failures
+FAIL  test_cp55_repro.gd: test_scenario_two_rear_alley_commit :: scenario 2: rear alleys carve at least one alley block
+FAIL  test_cp55_repro.gd: test_scenario_two_rear_alley_commit :: scenario 2: at least one lot fronts from an alley
+FAIL  test_cp55_repro.gd: test_scenario_two_rear_alley_commit :: scenario 2: a committed lot reports garage = rear_alley
+FAIL  test_cp55_repro.gd: test_scenario_three_zoned_commit :: scenario 3: the committed street map survives the reload: got {
+&"g:curving:ring:0:0": Array[StringName]([&"seg_1"]),
+&"g:curving:ring:0:1": Array[StringName]([&"seg_2"]),
+&"g:curving:ring:0:4": Array[StringName]([&"seg_3"]),
+&"g:curving:ring:0:5": Array[StringName]([&"seg_b", &"seg_c"]),
+&"g:curving:ring:0:6": Array[StringName]([&"seg_5"]),
+&"g:curving:ring:0:7:b": Array[StringName]([&"seg_6"]),
+&"g:link:0": Array[StringName]([&"seg_7"]),
+&"g:link:0:1": Array[StringName]([&"seg_8"]),
+&"g:link:1": Array[StringName]([&"seg_9"]),
+&"g:link:2": Array[StringName]([&"seg_a"]),
+&"g:loop:0": Array[StringName]([&"seg_d", &"seg_e"]),
+&"g:loop:1": Array[StringName]([&"seg_f"]),
+&"g:loop:1:b": Array[StringName]([&"seg_g"]),
+&"g:loop:3": Array[StringName]([&"seg_h"]),
+&"g:loop:3:b": Array[StringName]([&"seg_i"]),
+&"g:loop:trunk:0": Array[StringName]([&"seg_j"]),
+&"g:path:greenway:1:0": Array[StringName]([&"seg_k"]),
+&"g:path:greenway:1:2": Array[StringName]([&"seg_l"])
+}, want {
+"g:curving:ring:0:0": Array[StringName]([&"seg_1"]),
+"g:curving:ring:0:1": Array[StringName]([&"seg_2"]),
+"g:curving:ring:0:4": Array[StringName]([&"seg_3"]),
+"g:curving:ring:0:5": Array[StringName]([&"seg_b", &"seg_c"]),
+"g:curving:ring:0:6": Array[StringName]([&"seg_5"]),
+"g:curving:ring:0:7:b": Array[StringName]([&"seg_6"]),
+"g:link:0": Array[StringName]([&"seg_7"]),
+"g:link:0:1": Array[StringName]([&"seg_8"]),
+"g:link:1": Array[StringName]([&"seg_9"]),
+"g:link:2": Array[StringName]([&"seg_a"]),
+"g:loop:0": Array[StringName]([&"seg_d", &"seg_e"]),
+"g:loop:1": Array[StringName]([&"seg_f"]),
+"g:loop:1:b": Array[StringName]([&"seg_g"]),
+"g:loop:3": Array[StringName]([&"seg_h"]),
+"g:loop:3:b": Array[StringName]([&"seg_i"]),
+"g:loop:trunk:0": Array[StringName]([&"seg_j"]),
+"g:path:greenway:1:0": Array[StringName]([&"seg_k"]),
+"g:path:greenway:1:2": Array[StringName]([&"seg_l"])
+}
+FAIL  test_cp55_repro.gd: test_scenario_three_zoned_commit :: scenario 3: the committed parcel map survives the reload: got {
+&"block_fbe87d3e/lot_0": Array[StringName]([&"parcel_1"]),
+&"block_fbe87d3e/lot_1": Array[StringName]([&"parcel_2"]),
+&"block_fbe87d3e/lot_2": Array[StringName]([&"parcel_3"]),
+&"block_fbe87d3e/lot_22": Array[StringName]([&"parcel_b"]),
+&"block_fbe87d3e/lot_23": Array[StringName]([&"parcel_c"]),
+&"block_fbe87d3e/lot_24": Array[StringName]([&"parcel_d"]),
+&"block_fbe87d3e/lot_25": Array[StringName]([&"parcel_e"]),
+&"block_fbe87d3e/lot_26": Array[StringName]([&"parcel_f"]),
+&"block_fbe87d3e/lot_27": Array[StringName]([&"parcel_g"]),
+&"block_fbe87d3e/lot_28": Array[StringName]([&"parcel_h"]),
+&"block_fbe87d3e/lot_29": Array[StringName]([&"parcel_i"]),
+&"block_fbe87d3e/lot_3": Array[StringName]([&"parcel_4"]),
+&"block_fbe87d3e/lot_30": Array[StringName]([&"parcel_j"]),
+&"block_fbe87d3e/lot_31": Array[StringName]([&"parcel_k"]),
+&"block_fbe87d3e/lot_32": Array[StringName]([&"parcel_l"]),
+&"block_fbe87d3e/lot_33": Array[StringName]([&"parcel_m"]),
+&"block_fbe87d3e/lot_34": Array[StringName]([&"parcel_n"]),
+&"block_fbe87d3e/lot_35": Array[StringName]([&"parcel_o"]),
+&"block_fbe87d3e/lot_36": Array[StringName]([&"parcel_p"]),
+&"block_fbe87d3e/lot_37": Array[StringName]([&"parcel_q"]),
+&"block_fbe87d3e/lot_38": Array[StringName]([&"parcel_r"]),
+&"block_fbe87d3e/lot_39": Array[StringName]([&"parcel_s"]),
+&"block_fbe87d3e/lot_4": Array[StringName]([&"parcel_5"]),
+&"block_fbe87d3e/lot_40": Array[StringName]([&"parcel_t"]),
+&"block_fbe87d3e/lot_41": Array[StringName]([&"parcel_u"]),
+&"block_fbe87d3e/lot_42": Array[StringName]([&"parcel_v"]),
+&"block_fbe87d3e/lot_43": Array[StringName]([&"parcel_w"]),
+&"block_fbe87d3e/lot_44": Array[StringName]([&"parcel_x"]),
+&"block_fbe87d3e/lot_45": Array[StringName]([&"parcel_y"]),
+&"block_fbe87d3e/lot_46": Array[StringName]([&"parcel_z"]),
+&"block_fbe87d3e/lot_47": Array[StringName]([&"parcel_10"]),
+&"block_fbe87d3e/lot_48": Array[StringName]([&"parcel_11"]),
+&"block_fbe87d3e/lot_49": Array[StringName]([&"parcel_12"]),
+&"block_fbe87d3e/lot_5": Array[StringName]([&"parcel_6"]),
+&"block_fbe87d3e/lot_50": Array[StringName]([&"parcel_13"]),
+&"block_fbe87d3e/lot_51": Array[StringName]([&"parcel_14"]),
+&"block_fbe87d3e/lot_52": Array[StringName]([&"parcel_15"]),
+&"block_fbe87d3e/lot_53": Array[StringName]([&"parcel_16"]),
+&"block_fbe87d3e/lot_54": Array[StringName]([&"parcel_17"]),
+&"block_fbe87d3e/lot_55": Array[StringName]([&"parcel_18"]),
+&"block_fbe87d3e/lot_56": Array[StringName]([&"parcel_19"]),
+&"block_fbe87d3e/lot_57": Array[StringName]([&"parcel_1a"]),
+&"block_fbe87d3e/lot_58": Array[StringName]([&"parcel_1b"]),
+&"block_fbe87d3e/lot_59": Array[StringName]([&"parcel_1c"]),
+&"block_fbe87d3e/lot_6": Array[StringName]([&"parcel_7"]),
+&"block_fbe87d3e/lot_60": Array[StringName]([&"parcel_1d"]),
+&"block_fbe87d3e/lot_61": Array[StringName]([&"parcel_1e"]),
+&"block_fbe87d3e/lot_62": Array[StringName]([&"parcel_1f"]),
+&"block_fbe87d3e/lot_63": Array[StringName]([&"parcel_1g"]),
+&"block_fbe87d3e/lot_64": Array[StringName]([&"parcel_1h"]),
+&"block_fbe87d3e/lot_69": Array[StringName]([&"parcel_1i"]),
+&"block_fbe87d3e/lot_7": Array[StringName]([&"parcel_8"]),
+&"block_fbe87d3e/lot_70": Array[StringName]([&"parcel_1j"]),
+&"block_fbe87d3e/lot_71": Array[StringName]([&"parcel_1k"]),
+&"block_fbe87d3e/lot_72": Array[StringName]([&"parcel_1l"]),
+&"block_fbe87d3e/lot_73": Array[StringName]([&"parcel_1m"]),
+&"block_fbe87d3e/lot_74": Array[StringName]([&"parcel_1n"]),
+&"block_fbe87d3e/lot_75": Array[StringName]([&"parcel_1o"]),
+&"block_fbe87d3e/lot_76": Array[StringName]([&"parcel_1p"]),
+&"block_fbe87d3e/lot_8": Array[StringName]([&"parcel_9"]),
+&"block_fbe87d3e/lot_9": Array[StringName]([&"parcel_a"])
+}, want {
+"block_fbe87d3e/lot_0": ["parcel_1"],
+"block_fbe87d3e/lot_1": ["parcel_2"],
+"block_fbe87d3e/lot_2": ["parcel_3"],
+"block_fbe87d3e/lot_22": ["parcel_b"],
+"block_fbe87d3e/lot_23": ["parcel_c"],
+"block_fbe87d3e/lot_24": ["parcel_d"],
+"block_fbe87d3e/lot_25": ["parcel_e"],
+"block_fbe87d3e/lot_26": ["parcel_f"],
+"block_fbe87d3e/lot_27": ["parcel_g"],
+"block_fbe87d3e/lot_28": ["parcel_h"],
+"block_fbe87d3e/lot_29": ["parcel_i"],
+"block_fbe87d3e/lot_3": ["parcel_4"],
+"block_fbe87d3e/lot_30": ["parcel_j"],
+"block_fbe87d3e/lot_31": ["parcel_k"],
+"block_fbe87d3e/lot_32": ["parcel_l"],
+"block_fbe87d3e/lot_33": ["parcel_m"],
+"block_fbe87d3e/lot_34": ["parcel_n"],
+"block_fbe87d3e/lot_35": ["parcel_o"],
+"block_fbe87d3e/lot_36": ["parcel_p"],
+"block_fbe87d3e/lot_37": ["parcel_q"],
+"block_fbe87d3e/lot_38": ["parcel_r"],
+"block_fbe87d3e/lot_39": ["parcel_s"],
+"block_fbe87d3e/lot_4": ["parcel_5"],
+"block_fbe87d3e/lot_40": ["parcel_t"],
+"block_fbe87d3e/lot_41": ["parcel_u"],
+"block_fbe87d3e/lot_42": ["parcel_v"],
+"block_fbe87d3e/lot_43": ["parcel_w"],
+"block_fbe87d3e/lot_44": ["parcel_x"],
+"block_fbe87d3e/lot_45": ["parcel_y"],
+"block_fbe87d3e/lot_46": ["parcel_z"],
+"block_fbe87d3e/lot_47": ["parcel_10"],
+"block_fbe87d3e/lot_48": ["parcel_11"],
+"block_fbe87d3e/lot_49": ["parcel_12"],
+"block_fbe87d3e/lot_5": ["parcel_6"],
+"block_fbe87d3e/lot_50": ["parcel_13"],
+"block_fbe87d3e/lot_51": ["parcel_14"],
+"block_fbe87d3e/lot_52": ["parcel_15"],
+"block_fbe87d3e/lot_53": ["parcel_16"],
+"block_fbe87d3e/lot_54": ["parcel_17"],
+"block_fbe87d3e/lot_55": ["parcel_18"],
+"block_fbe87d3e/lot_56": ["parcel_19"],
+"block_fbe87d3e/lot_57": ["parcel_1a"],
+"block_fbe87d3e/lot_58": ["parcel_1b"],
+"block_fbe87d3e/lot_59": ["parcel_1c"],
+"block_fbe87d3e/lot_6": ["parcel_7"],
+"block_fbe87d3e/lot_60": ["parcel_1d"],
+"block_fbe87d3e/lot_61": ["parcel_1e"],
+"block_fbe87d3e/lot_62": ["parcel_1f"],
+"block_fbe87d3e/lot_63": ["parcel_1g"],
+"block_fbe87d3e/lot_64": ["parcel_1h"],
+"block_fbe87d3e/lot_69": ["parcel_1i"],
+"block_fbe87d3e/lot_7": ["parcel_8"],
+"block_fbe87d3e/lot_70": ["parcel_1j"],
+"block_fbe87d3e/lot_71": ["parcel_1k"],
+"block_fbe87d3e/lot_72": ["parcel_1l"],
+"block_fbe87d3e/lot_73": ["parcel_1m"],
+"block_fbe87d3e/lot_74": ["parcel_1n"],
+"block_fbe87d3e/lot_75": ["parcel_1o"],
+"block_fbe87d3e/lot_76": ["parcel_1p"],
+"block_fbe87d3e/lot_8": ["parcel_9"],
+"block_fbe87d3e/lot_9": ["parcel_a"]
+}
+tests: 50 assertions, 5 failures
+test.sh: FAILED (exit 1)
+test_exit=1

@@ -1,0 +1,75 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+MATRIX 180x120_grid_edges2: blocks=11 lots=106 alley_blocks=0 alley_edges=0 keys=[] access_alley=0 refusals=11 reasons={ "endpoint_off_frontage": 3, "no_opposing_frontages": 5, "endpoint_not_a_street": 1, "alley_join_too_sharp": 2 } cover_bad=0 overlaps=0 outside=0.00
+MATRIX 200x150_grid_edges2: blocks=13 lots=153 alley_blocks=0 alley_edges=0 keys=[] access_alley=0 refusals=13 reasons={ "endpoint_off_frontage": 5, "split_not_clean": 2, "no_opposing_frontages": 2, "endpoint_not_a_street": 1, "alley_join_too_sharp": 1, "too_short": 2 } cover_bad=0 overlaps=0 outside=0.00
+MATRIX 240x180_grid_edges2: blocks=9 lots=202 alley_blocks=0 alley_edges=0 keys=[] access_alley=0 refusals=9 reasons={ "endpoint_off_frontage": 8, "no_opposing_frontages": 1 } cover_bad=0 overlaps=0 outside=0.00
+MATRIX 240x180_mixed_edges2: blocks=13 lots=225 alley_blocks=0 alley_edges=0 keys=[] access_alley=0 refusals=13 reasons={ "endpoint_not_a_street": 1, "endpoint_off_frontage": 8, "no_opposing_frontages": 3, "too_short": 1 } cover_bad=2 overlaps=2 outside=0.00
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1039)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:997)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:956)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:868)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _run (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:58)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:53)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1039)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:997)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:956)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:868)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _run (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:58)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:53)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1039)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:997)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:956)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:868)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _run (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:58)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:53)
+MATRIX 240x180_courts_edges2: blocks=12 lots=248 alley_blocks=0 alley_edges=0 keys=[] access_alley=0 refusals=12 reasons={ "endpoint_off_frontage": 8, "alley_join_too_sharp": 1, "too_short": 3 } cover_bad=1 overlaps=2 outside=0.00
+MATRIX 300x220_grid_edges2: blocks=10 lots=254 alley_blocks=0 alley_edges=0 keys=[] access_alley=0 refusals=10 reasons={ "endpoint_off_frontage": 7, "no_opposing_frontages": 1, "endpoint_not_a_street": 1, "alley_join_too_sharp": 1 } cover_bad=1 overlaps=1 outside=0.00
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1039)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:997)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:956)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:868)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _run (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:58)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:53)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1039)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:997)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:956)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:868)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _run (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:58)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.matrix.gd:53)
+MATRIX 360x240_grid_edges3: blocks=21 lots=328 alley_blocks=0 alley_edges=0 keys=[] access_alley=0 refusals=21 reasons={ "alley_join_too_sharp": 6, "endpoint_off_frontage": 9, "no_opposing_frontages": 2, "endpoint_not_a_street": 2, "split_not_clean": 1, "too_short": 1 } cover_bad=0 overlaps=0 outside=0.00
+MATRIX 300x200_mixed_edges3: blocks=22 lots=281 alley_blocks=2 alley_edges=1 keys=["a:block_a1ec6988"] access_alley=9 refusals=20 reasons={ "endpoint_off_frontage": 11, "split_not_clean": 5, "no_opposing_frontages": 1, "alley_join_too_sharp": 2, "endpoint_not_a_street": 1 } cover_bad=3 overlaps=2 outside=0.08

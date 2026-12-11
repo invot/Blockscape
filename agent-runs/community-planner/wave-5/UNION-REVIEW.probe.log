@@ -1,0 +1,7 @@
+start
+CASE A_loop_then_crossing: blocks=4 interior_fragments=2 boundary=10000.00 usable_sum=8047.14 union=8047.14 overlap=0.0000 worst=0.0000
+  FRACTION A_loop_then_crossing: arithmetic=0.8047 sampled=0.8244 points=6400 leak=0 both=0
+CASE B_concave_two_fragments: blocks=3 interior_fragments=2 boundary=6520.00 usable_sum=5335.14 union=5335.14 overlap=0.0000 worst=0.0000
+  FRACTION B_concave_two_fragments: arithmetic=0.8183 sampled=0.8471 points=4160 leak=0 both=0
+  WARN B_concave_two_fragments: usable fraction 0.8183 vs sampled 0.8471 (188.1 m2)
+PROBE PASS (0 failures)

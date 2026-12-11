@@ -1,0 +1,7 @@
+DONE (read-only check)
+S2-R2 now: 9 blocks / 99 lots / 0 alley edges (wave-6: 2). The two former cuts (block_20e0e4c3, block_79e5eeda) both fail the gate with endpoint_not_a_street: split+depth pass, ends land on the plan boundary, so they were dead-end lanes.
+Gate is the sole cause of the 0 (pre_gate split+depth = true for exactly those 2; the other 7 refusals fail before the gate).
+Garage 11/17 is moot now; mechanism recorded: LotTiler.gd:576-583 counts frontage-on-alley lots under access_edge a:.
+Chord vs end tangent: gate uses the chord; S2-R2 refusals are position codes, but a 7.7deg-bend spine already differs 6.3deg (53.9 vs 60.2) - seam recorded, not patched.
+Candidates: 6 entry-only layouts (120x90..240x160, greenway on/off) all give 0 alleys; most fail split_not_clean. Suggested: four-street city block (cp34 shape) as the alley fixture.
+Details: S2-ALLEY-CHECK.report.md; probe: S2-ALLEY-CHECK.probe.gd/.log. No production or test file edited.

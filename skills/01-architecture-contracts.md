@@ -1,4 +1,15 @@
-# 01 — Architecture & Cross-Lane Contracts (v5, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v6, FROZEN)
+
+> v6 is a documentation-only bump for Community Planner Wave 5 integration (CR-070–CR-073).
+> Additive only: `PlanEvaluator.evaluate()` gains an optional cancellation token
+> (`job: RefCounted = null`; `PlanJob` provides `is_stale()`), a cancelled result is reported by
+> `cancelled: true`, `incremental_report()` publishes the incremental counters, and
+> `PreviewPipeline` gains `preview_drag()`; the planner snapshot gains `area_closed`,
+> `entry_accepted`, `pattern_chosen` and `site`, and the session gains `get_site_metadata()`,
+> `open_revision()`, `is_revision()`, `get_revision_base()` and `adopted_segment_ids()`. The
+> generator snapshot may carry `params.adopted_edges` and `entries[].pair_id`. No frozen name,
+> parameter or return type was renamed or removed since v5; a caller that ignores a new key or
+> leaves the new argument at its default keeps its v5 behaviour.
 
 > v5 is a documentation-only bump for Community Planner Wave 3 integration (CR-069). Additive
 > only: the session gained `handle_key()`, `replace_overrides()`, step-option routing in
@@ -679,6 +690,13 @@ func unbind_session() -> void
 func handle_key(event: InputEvent) -> bool                              # Del/Backspace, [ ]
 func replace_overrides(rows: Array, label: String = "Reset overrides") -> bool
 func build_preview_snapshot(extra: Dictionary = {}) -> Dictionary      # + `preview_edit`
+
+# Wave 5 additions (v6, CR-071–CR-073), all additive:
+func get_site_metadata() -> Dictionary
+func open_revision(source: CommunityPlan) -> bool
+func is_revision() -> bool
+func get_revision_base() -> CommunityPlan
+func adopted_segment_ids(source: CommunityPlan) -> Array[StringName]
 ```
 
 Snapshot and intent keys are in DESIGN.md §11. An unknown action or malformed payload returns
@@ -687,6 +705,14 @@ Snapshot and intent keys are in DESIGN.md §11. An unknown action or malformed p
 options), `access_suggestions` (the Access step's accepted-entry ghosts) and `context_actions`
 (`[{id, label}]` for the current selection). A caller that ignores them sees exactly the v4
 snapshot.
+
+Four more additive keys (v6, CR-071/CR-072): `area_closed`, `entry_accepted` and
+`pattern_chosen` are booleans derived from the authored plan on every read (boundary closed, at
+least one entry, an explicit pattern pick — a loaded or revision plan counts as authored, and
+undo/redo recompute it); `site` is the optional plain-data row from `get_site_metadata()` and is
+**absent** when the plan has no neighbour, no adopted road and no entry, so a snapshot without a
+world stays byte-identical. Existing consumers that ignore these keys are unaffected; the HUD
+tips prefer the explicit booleans and fall back to the v5 inference when they are missing.
 
 `set_param` accepts the active step's option ids and these HUD spellings:
 `access_mode` → `entry_mode`, `brush_width_m` → `brush_width`, `gap_width_m` → `gap_width`,
@@ -751,3 +777,36 @@ untouched.
 `community_at` unchanged). `CommunityRegistry` owns committed *planner plans* under the separate
 `&"communities"` provider id; a plan references a zoning community through the additive
 `ZoneParcel.community_id`. No existing API, save key or id changes.
+
+### 14.5 Wave 5 pipeline, site and revision seams (v6, CR-070–CR-073)
+
+All of §14.5 is additive. Defaults are part of the contract: a caller that passes no token, reads
+no new key or ignores a new method gets exactly the v5 behaviour.
+
+```gdscript
+# PlanEvaluator (lane P). `job` is any RefCounted exposing is_stale(revision: int) -> bool;
+# PlanJob is the shipped implementation. null / a job without is_stale = no cancellation.
+static func evaluate(snapshot: Dictionary, previous: Dictionary = {}, job: RefCounted = null) -> Dictionary
+static func incremental_report(result: Dictionary) -> Dictionary
+```
+
+A cancelled pass returns the normal top-level key set plus `cancelled: true`, with `ok: false`,
+empty collections, `quote.total_cents = 0` and `timings_usec.cancelled_at`. **Normal results do not
+carry `cancelled`**; read `bool(result.get("cancelled", false))`. `RESULT_VERSION` stays 1.
+
+`incremental_report()` returns `tile_calls`, `reused_blocks`, `blocks`, `graph_reused`,
+`retiled_block_keys`, `dirty_block_keys`, `total_usec` and `stages_usec`; it reads only
+`timings_usec`, the bag `PlanGolden` and `test_cp22_preview` already ignore. `PreviewPipeline`
+adds `preview_drag(snapshot: Dictionary) -> Dictionary` (`{}` when there is no submitted revision
+or no base result; the returned partial is not the accepted revision — `get_latest()` stays the
+worker's authoritative result).
+
+The planner snapshot's four v6 keys and the session's site/revision methods are described in
+§14.2. `site` keys are `boundary`, `neighbours`, `adoption`, `links`, `pairs`, `entries`, `ok` and
+`issues`; the generator snapshot may additionally carry `params.adopted_edges` and
+`entries[].pair_id`. Pairing is published, not persisted (`EntryNode` has no `pair_id`).
+
+Private by design, **no contract**: the `remnant: true` flag on a sub-`min_block_area_m2` block
+(`BlockExtractor` → `LotTiler`; public block rows stay `{key, polygon, holes, alley}`), Gate 4's
+coverage-tolerance classifier, and the evaluator's stage cache (`_blocks_cache.graph_key` /
+`graph_base`). A consumer must not read them across the pipeline seam.

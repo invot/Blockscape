@@ -1007,3 +1007,111 @@ func test_preset_merge_keeps_zones_and_pins_through_undo() -> void:
 	check_eq(fresh.get_plan().edges.size(), 4, "the starting plan is the 160 x 120 fixture")
 	fresh.teardown()
 	_end()
+
+
+# --- CP5.5 Bug 2 handoff: Gate 4 reads the DESIGN §6.4 coverage slack -------
+
+## One block item: the shared `_lot()` row with its own ring and the matching area.
+func _coverage_lot(key: StringName, polygon: PackedVector2Array, kind: StringName = &"lot") -> Dictionary:
+	var lot := _lot()
+	lot["key"] = key
+	lot["kind"] = kind
+	lot["polygon"] = polygon
+	lot["area_m2"] = absf(Geom2D.signed_area(polygon))
+	return lot
+
+
+func _coverage_blocking(issues: Array, key: StringName) -> bool:
+	for raw in ValidationGates.blocking(issues):
+		if raw is Dictionary and StringName(str((raw as Dictionary).get("target_key", &""))) == key:
+			return true
+	return false
+
+
+func _coverage_reason(issues: Array, code: StringName) -> String:
+	for raw in issues:
+		if raw is Dictionary and StringName(str((raw as Dictionary).get("code", &""))) == code:
+			return str((raw as Dictionary).get("reason", ""))
+	return ""
+
+
+## DESIGN §6.4 lets the items sum to the block within 0.5 %. A 0.05 m strip left by
+## clipping a wedge on the 0.05 m lot grid is 0.5 m² of a 300 m² block (0.17 %): that is
+## geometry noise the invariant allows, not untyped land, so it must not refuse a plan
+## the player just previewed (CP5.5 Bug 2).
+func test_gate_four_tolerates_a_float_grid_gap_within_the_design_slack() -> void:
+	_begin()
+	var strip := _coverage_lot(&"block_0/lot_0", PackedVector2Array([
+		Vector2(60.0, 60.0), Vector2(70.0, 60.0), Vector2(70.0, 89.95), Vector2(60.0, 89.95),
+	]))
+	var issues := ValidationGates.run(_evaluation({"lots": [strip]}), _world())
+	check_false(_has(issues, &"coverage_incomplete"), "a 0.17 % gap is inside the DESIGN slack")
+	check_false(_coverage_blocking(issues, &"block_0"), "it raises no blocking issue for the block")
+	var coverage := LotTiler.check_coverage(_block(), [strip])
+	check_false(bool(coverage["ok"]), "the kernel still reports the leftover piece")
+	check_almost(float(coverage["area_error_ratio"]), 0.001667, 0.0005, "and the gap is 0.17 %")
+	_end()
+
+
+## The same slack must not launder untyped land: an item whose `kind` is empty (or a
+## non-DESIGN kind) is a schema mistake, not float noise, and blocks at any size.
+func test_gate_four_fails_closed_on_untyped_kind_items_at_any_size() -> void:
+	_begin()
+	var typed := _coverage_lot(&"block_0/lot_0", PackedVector2Array([
+		Vector2(60.0, 60.0), Vector2(70.0, 60.0), Vector2(70.0, 89.98), Vector2(60.0, 89.98),
+	]))
+	var untyped := _coverage_lot(&"block_0/commons_1", PackedVector2Array([
+		Vector2(60.0, 89.98), Vector2(70.0, 89.98), Vector2(70.0, 90.0), Vector2(60.0, 90.0),
+	]), &"")
+	var issues := ValidationGates.run(_evaluation({"lots": [typed, untyped]}), _world())
+	check_true(_has(issues, &"coverage_incomplete"), "a 0.2 m² untyped item blocks (0.07 % of the block)")
+	check_eq(_severity(issues, &"coverage_incomplete"), &"blocking", "the untyped finding is blocking")
+	check_true(_coverage_reason(issues, &"coverage_incomplete").contains("untyped"), "the reason names the untyped area")
+
+	var unknown := _coverage_lot(&"block_0/commons_1", PackedVector2Array([
+		Vector2(60.0, 89.98), Vector2(70.0, 89.98), Vector2(70.0, 90.0), Vector2(60.0, 90.0),
+	]), &"parking")
+	var unknown_issues := ValidationGates.run(_evaluation({"lots": [typed, unknown]}), _world())
+	check_true(_has(unknown_issues, &"coverage_incomplete"), "a non-DESIGN kind blocks even when small")
+	check_true(_coverage_reason(unknown_issues, &"coverage_incomplete").contains("parking"), "the reason names the kind")
+	_end()
+
+
+## The slack is the DESIGN number, not a blanket ignore: release scenario 2's measured
+## 2.1 % alley gap still refuses the commit with the ratio named.
+func test_gate_four_blocks_a_gap_beyond_the_design_slack() -> void:
+	_begin()
+	var short_lot := _coverage_lot(&"block_0/lot_0", PackedVector2Array([
+		Vector2(60.0, 60.0), Vector2(70.0, 60.0), Vector2(70.0, 89.37), Vector2(60.0, 89.37),
+	]))
+	var issues := ValidationGates.run(_evaluation({"lots": [short_lot]}), _world())
+	check_true(_has(issues, &"coverage_incomplete"), "a 2.1 % gap still refuses the commit")
+	check_eq(_severity(issues, &"coverage_incomplete"), &"blocking", "the 2.1 % gap is blocking")
+	check_true(_coverage_reason(issues, &"coverage_incomplete").contains("2.1%"), "the reason reports the measured ratio")
+	_end()
+
+
+## Outside occupancy and overlaps are not area-tolerance questions: a tab outside the
+## block (0.03 % of its area) and a 0.4 m² overlap both stay blocking while the summed
+## area is inside the slack, so neither can hide behind it.
+func test_gate_four_keeps_outside_and_overlap_blocking_within_the_slack() -> void:
+	_begin()
+	var full := _coverage_lot(&"block_0/lot_0", LOT_RECT)
+	var tab := _coverage_lot(&"block_0/commons_1", PackedVector2Array([
+		Vector2(70.0, 60.0), Vector2(70.1, 60.0), Vector2(70.1, 61.0), Vector2(70.0, 61.0),
+	]), &"commons")
+	var outside := ValidationGates.run(_evaluation({"lots": [full, tab]}), _world())
+	check_almost(float(LotTiler.check_coverage(_block(), [full, tab])["area_error_ratio"]), 0.000333, 0.00001, "the tab is 0.03 % of the block")
+	check_true(_has(outside, &"coverage_incomplete"), "a small lot tab outside the block is blocking")
+	check_true(_coverage_reason(outside, &"coverage_incomplete").contains("outside"), "the reason names the outside area")
+
+	var first := _coverage_lot(&"block_0/lot_0", PackedVector2Array([
+		Vector2(60.0, 60.0), Vector2(70.0, 60.0), Vector2(70.0, 75.02), Vector2(60.0, 75.02),
+	]))
+	var second := _coverage_lot(&"block_0/lot_1", PackedVector2Array([
+		Vector2(60.0, 74.98), Vector2(70.0, 74.98), Vector2(70.0, 90.0), Vector2(60.0, 90.0),
+	]))
+	var overlap := ValidationGates.run(_evaluation({"lots": [first, second]}), _world())
+	check_true(_has(overlap, &"coverage_incomplete"), "a 0.4 m² overlap is blocking")
+	check_true(_coverage_reason(overlap, &"coverage_incomplete").contains("overlapping"), "the reason names the overlap")
+	_end()

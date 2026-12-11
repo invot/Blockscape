@@ -259,6 +259,9 @@ static func _plain_overrides(source: Array) -> Array[Dictionary]:
 
 ## StringName keys and StringName id arrays in memory; Strings in plain data, so a
 ## save survives a reload without a Resource or a typed-array surprise.
+## `{String(key): [String(id)]}`. Canonical arrays stay arrays; a historical **scalar**
+## id (`{key: "parcel_3"}`), written before CP5.1, is stored as a one-element list so a
+## save/load no longer erases it.
 static func _plain_key_map(source: Dictionary) -> Dictionary:
 	var out := {}
 	for key in source.keys():
@@ -267,6 +270,10 @@ static func _plain_key_map(source: Dictionary) -> Dictionary:
 		if values is Array:
 			for value in values as Array:
 				ids.append(str(value))
+		elif values != null:
+			var scalar := str(values)
+			if not scalar.is_empty():
+				ids.append(scalar)
 		out[str(key)] = ids
 	return out
 
@@ -279,6 +286,12 @@ static func _copy_key_map(source: Dictionary) -> Dictionary:
 		if values is Array:
 			for value in values as Array:
 				ids.append(StringName(str(value)))
+		elif values != null:
+			# A historical scalar map (`key_to_parcel_ids: {key: "parcel_3"}`) reads as
+			# the canonical one-element list.
+			var scalar := StringName(str(values))
+			if scalar != &"":
+				ids.append(scalar)
 		out[StringName(str(key))] = ids
 	return out
 

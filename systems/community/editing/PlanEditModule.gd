@@ -15,6 +15,12 @@ const STEP_ANY := &""
 ## and `get_preview_result()`, and write through `apply_edit()`/`preview_edit()`.
 var ctx: Object = null
 
+## CP5.2 follow-up: the magnetic reference for the current gesture. Built from the newest
+## preview result once per revision and reused for every motion event, so the reference is
+## the plan the gesture started against and a drag costs arithmetic, not a plan scan.
+var _snap_reference: Dictionary = {}
+var _snap_revision: int = -1
+
 
 func get_module_id() -> StringName:
 	return &""
@@ -27,15 +33,46 @@ func get_step() -> StringName:
 
 func activate(context: Object) -> void:
 	ctx = context
+	reset_snap_reference()
 
 
 func deactivate() -> void:
 	ctx = null
+	reset_snap_reference()
 
 
 ## True when the module consumed the pointer event.
 func handle_pointer(_event: InputEvent, _ground_hit: Dictionary) -> bool:
 	return false
+
+
+## Modules whose drags own their own angle projection can opt out; none do today.
+func snap_enabled() -> bool:
+	return true
+
+
+func reset_snap_reference() -> void:
+	_snap_reference = {}
+	_snap_revision = -1
+
+
+## CP5.2: the magnetic drag point. `AlignmentGuides` against the plan's boundary, streets
+## and lot lines, 1.5 m reach; `shift` (held) suspends it and returns the raw point with no
+## guides. A module that is handed a context without a preview result (a test stub) gets the
+## raw point back, so snapping never invents geometry. Returns
+## `{point, snapped, guides, suspend}`.
+func snapped_drag_point(point: Vector2, shift: bool) -> Dictionary:
+	var raw := {"point": point, "snapped": false, "guides": [] as Array, "suspend": shift}
+	if not snap_enabled() or ctx == null or not ctx.has_method("get_preview_result"):
+		return raw
+	var result: Variant = ctx.call("get_preview_result")
+	if not (result is Dictionary) or (result as Dictionary).is_empty():
+		return raw
+	var revision := int((result as Dictionary).get("revision", -1))
+	if _snap_reference.is_empty() or revision != _snap_revision:
+		_snap_reference = AlignmentGuides.context(result)
+		_snap_revision = revision
+	return AlignmentGuides.build({"point": point}, _snap_reference, {"suspend": shift})
 
 
 ## `{key, kind, handle, cursor_hint, guides}` per DESIGN.md §11.

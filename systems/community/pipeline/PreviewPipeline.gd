@@ -14,8 +14,17 @@ extends RefCounted
 ##
 ## Tests drive `poll()` directly instead of waiting for a frame; production connects to
 ## `SceneTree.process_frame` in `_init()` and disconnects on predelete.
+##
+## CP5.3 hardening: exactly `MAX_CONCURRENT_JOBS` (one) planner job runs at a time, a
+## superseded job is cancelled cooperatively between stages through `PlanJob`, and
+## `preview_drag()` gives the drag fast path - a synchronous pass that reuses every
+## unchanged block, while the same snapshot goes to the worker for the authoritative one.
 
 signal result_ready(revision: int, result: Dictionary)
+
+## One planner job at a time: the work is memory-heavy and the newest snapshot is the only
+## one worth computing, so a queue would only add latency and peak memory.
+const MAX_CONCURRENT_JOBS := 1
 
 var _tree: SceneTree = null
 var _latest: Dictionary = {}
@@ -35,7 +44,15 @@ var _delivered_revision := -1
 var _delivery_log: Array[int] = []
 var _jobs_started := 0
 var _stale_discarded := 0
+var _cancelled_jobs := 0
+## Written by the worker (`_work_into`) and read by the main thread (`get_stats`), so the
+## pair is guarded: GDScript requires explicit synchronisation for shared mutable memory.
+var _stats_mutex := Mutex.new()
+var _active_jobs := 0
+var _peak_jobs := 0
 var _shut_down := false
+## The cooperative cancellation token. One per pipeline, shared with the running job.
+var _job := PlanJob.new()
 ## Incremented from `_notification(NOTIFICATION_PREDELETE)`; tests assert the guarded
 ## predelete path ran without the 4.8-beta3 "base 'null instance'" error.
 static var _predelete_count := 0
@@ -60,6 +77,9 @@ func submit(snapshot: Dictionary) -> int:
 	_requested_revision += 1
 	copy["revision"] = _requested_revision
 	_requested_snapshot = copy
+	# Any running pass for an older revision now stops between stages instead of
+	# finishing work the preview will discard.
+	_job.supersede(_requested_revision)
 	return _requested_revision
 
 
@@ -100,6 +120,10 @@ func poll() -> void:
 		if finished_revision != _requested_revision:
 			_stale_discarded += 1
 			return
+		if outcome is Dictionary and bool((outcome as Dictionary).get("cancelled", false)):
+			_cancelled_jobs += 1
+			_stale_discarded += 1
+			return
 		if outcome is Dictionary:
 			_accept(finished_revision, outcome as Dictionary)
 			call_deferred("deliver_pending")
@@ -120,7 +144,7 @@ func poll() -> void:
 	_task_output = {}
 	_jobs_started += 1
 	_task_id = WorkerThreadPool.add_task(
-		_work_into.bind(_task_snapshot, _task_previous, _task_output), true
+		_work_into.bind(_task_snapshot, _task_previous, _job, _task_output), true
 	)
 
 
@@ -157,12 +181,42 @@ func get_delivery_log() -> Array[int]:
 
 
 func get_stats() -> Dictionary:
+	_stats_mutex.lock()
+	var peak := _peak_jobs
+	_stats_mutex.unlock()
 	return {
 		"jobs_started": _jobs_started,
 		"stale_discarded": _stale_discarded,
+		"cancelled_jobs": _cancelled_jobs,
+		"concurrent_peak": peak,
+		"max_concurrent": MAX_CONCURRENT_JOBS,
 		"requested_revision": _requested_revision,
 		"latest_revision": _latest_revision,
 	}
+
+
+## The drag fast path (DESIGN §7, CP5.3): evaluate against the accepted result so only
+## the blocks this gesture touched are re-tiled on the calling thread, hand the result
+## back for the next paint, and queue the same snapshot for the worker's full pass.
+##
+## The returned result is NOT accepted: `get_latest()` still holds the previous revision,
+## so the worker pass is the authoritative one and a caller cannot mistake a partial frame
+## for a delivered result. Result identity is preserved - `PlanEvaluator.evaluate()` with
+## `previous` re-tiles only blocks whose geometry hash moved, so the partial pass and the
+## full pass produce the same plan.
+func preview_drag(snapshot: Dictionary) -> Dictionary:
+	var revision := submit(snapshot)
+	if revision == 0:
+		return {}
+	if _latest.is_empty() or _latest_revision == 0:
+		# No base to reuse: the full pass is already queued, so return the same shape the
+		# threaded path will deliver instead of painting a half-evaluated plan.
+		return {}
+	var copy := _plain_copy(snapshot)
+	if copy.is_empty():
+		return {}
+	copy["revision"] = revision
+	return PlanEvaluator.evaluate(copy, _latest)
 
 
 func shutdown() -> void:
@@ -234,8 +288,17 @@ func _on_process_frame() -> void:
 	poll()
 
 
-func _work_into(snapshot: Dictionary, previous: Dictionary, out: Dictionary) -> void:
-	out["result"] = PlanEvaluator.evaluate(snapshot, previous)
+func _work_into(
+	snapshot: Dictionary, previous: Dictionary, job: PlanJob, out: Dictionary
+) -> void:
+	_stats_mutex.lock()
+	_active_jobs += 1
+	_peak_jobs = maxi(_peak_jobs, _active_jobs)
+	_stats_mutex.unlock()
+	out["result"] = PlanEvaluator.evaluate(snapshot, previous, job)
+	_stats_mutex.lock()
+	_active_jobs -= 1
+	_stats_mutex.unlock()
 
 
 func _accept(revision: int, result: Dictionary) -> void:

@@ -1,0 +1,8 @@
+RED (S2-R2 fixture installed, production blockers)
+tests only: tests/test_cp55_repro.gd, tests/test_cp55_invariants.gd; no production/tolerance edit.
+
+S2 diagnostic 140x100 single entry: commits cleanly (16 parcels, 10 roads, 172.30 m), carve refusal explicit "endpoint_off_frontage", 0 alley edges / 0 alley lots / 0 rear_alley on lots or parcels; every committed parcel garage equals its evaluated lot. Regression strict, passes.
+S2-R2 180x120 grid seed 9, edge0/2 t=.2/.5/.8 ROAD, rear_alleys+greenway: invariants and cp55_repro both demand >=2 connected alley edges + every unpinned alley-access lot rear_alley + committed garages stable. Current tree: 9 blocks, 100 lots, 0 alley edges, 0 alley lots -> 2 cp55_repro failures, 3 invariants-S2 failures; commit additionally refused "avenue curve is 17 m; minimum radius 60 m".
+S3 unchanged: cp55_repro canonical-map checks pass (quote 3815458); invariants S3 standalone 18/0. Zoned fixture belongs to CP6.1.
+Production handoff: (1) current carve regression - evaluator block loops tag all frontage "gap" while direct BlockExtractor.extract on the same graph tags street/boundary (LotTiler 6016268f, BlockExtractor 1ca5aeee, AlleyCarver 8517bcae); (2) street validator refuses S2-R2 avenue curve 17 m < 60 m; (3) last alley-bearing snapshot: 11/17 alley-access lots garage=front, exact keys in S2-QA.report.md §4c (owner CP1.4/CP2.2 LotTiler -> CP6.1).
+commands: cp55_repro 143 assertions / 2 failures; invariants full file not completed (100/300 fuzz in 127.8 s) - changed S2 and S3 verified standalone; logs S2-QA.*; details S2-QA.report.md.

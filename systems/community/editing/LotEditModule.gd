@@ -36,6 +36,8 @@ var _hover: Dictionary = {}
 var _ghost: Dictionary = {}
 var _drag: Dictionary = {}
 var _last_refusal: String = ""
+## CP5.2: Shift on the last pointer event suspends the magnetism.
+var _shift := false
 
 
 func get_module_id() -> StringName:
@@ -157,24 +159,33 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 		return _on_key(event as InputEventKey)
 	# A release ends the gesture even when the ray missed the ground.
 	if event is InputEventMouseButton and not (event as InputEventMouseButton).pressed:
+		_shift = (event as InputEventMouseButton).shift_pressed
 		return _on_release()
 	var point := _point_of(ground_hit)
 	if not bool(point["ok"]):
 		return is_gesture_open()
 	if event is InputEventMouseMotion:
+		_shift = (event as InputEventMouseMotion).shift_pressed
 		return _on_motion(point["point"] as Vector2)
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return false
 		if button.pressed:
+			_shift = button.shift_pressed
 			return _on_press(point["point"] as Vector2, button.shift_pressed)
 	return false
 
 
 func get_hover() -> Dictionary:
 	if _hover.is_empty():
-		return {"key": &"", "kind": &"", "handle": &"", "cursor_hint": "", "guides": []}
+		return {"key": &"", "kind": &"", "handle": &"", "cursor_hint": "", "guides": [], "refused": false}
+	# CP5.2: the overlay's refusal nudge reads these two keys; no session seam is needed.
+	_hover["refused"] = _last_refusal != ""
+	if _last_refusal != "":
+		_hover["reason"] = _last_refusal
+	# Shift suspends the magnetism; the overlay draws no guides while it is held.
+	_hover["suspend"] = _shift
 	return _hover
 
 
@@ -258,7 +269,10 @@ func _on_release() -> bool:
 func _drag_divider(point: Vector2) -> bool:
 	var block: Dictionary = _drag.get("block", {})
 	var station_s := float(_drag.get("s", 0.0))
-	var target := LotBrush.nearest_s(block, point)
+	# CP5.2: the drag point is magnetised to the plan's lot lines, street edges and
+	# boundary; Shift (held) suspends it. The snap is pure and cached per revision.
+	var snapped := snapped_drag_point(point, _shift)
+	var target := LotBrush.nearest_s(block, snapped["point"] as Vector2)
 	var result := LotReflow.move_divider(block, station_s, target, _drag.get("overrides", []))
 	if not bool(result.get("ok", false)):
 		_last_refusal = String(result.get("reason", "no_room"))

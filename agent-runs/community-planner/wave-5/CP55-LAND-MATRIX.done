@@ -1,0 +1,7 @@
+CP55-LAND-MATRIX — PASS (diagnostic ran, findings recorded, nothing edited)
+Runner agent-runs/community-planner/wave-5/CP55-LAND-MATRIX.run.gd (reuses tests/test_cp55_invariants.gd: _case_plan, _land_failures, _overlap_failures; 1 evaluation/case; 4 land checks only)
+Run: 2400 cases, elapsed 193721 ms, exit 1 (findings) -> SUMMARY coverage=38 overlaps=64 outside=2 untyped=8 fixtures=42
+Matches the canary totals 38/64/2/8 exactly. 21 base (case, pattern) cases x alleys on/off = 42 fixtures.
+Fingerprint: test_cp55_invariants.gd 75b6e47825f4ae359c93a11554ff012c, PlanEvaluator 0f6cb1ec6ede3854872a20609eff9d0d, StreetSynth a79e76cc69e01854a593a5f30109e121, BlockExtractor 0ae624574e940e06df050d7a113e540d, LotTiler 655dba7fe53887053bad52989d31b0aa, AlleyCarver 5f8c8189e32bb94acdc7270a5b3c8f91, ArcEdgeMath cecb382ecb9e433309bd20bda9925141, Geom2D c844efcb45ffaab5f8bdc5d3f8ac1048
+Replay verified: case=19 pattern=mixed alleys=0 -> 1 coverage + 2 overlaps, exit 1.
+Artifacts: CP55-LAND-MATRIX.run.gd, .log, .fixtures, .report.md, .done. No test or production file changed.

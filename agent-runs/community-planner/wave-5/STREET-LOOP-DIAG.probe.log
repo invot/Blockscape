@@ -1,0 +1,82 @@
+start
+boundary area=40000.00
+A straight street (control): blocks=2 total=37600.00 biggest=18800.00 holes=0 boundary_shaped=0
+  block block_831acd70 area=18800.00 holes=0 frontage=588.0 remnant=false
+  block block_831acd70_b2 area=18800.00 holes=0 frontage=588.0 remnant=false
+  edge e0: points=2 band n=4 signed=2640.00 simple=true ccw=true
+  union merged=true n=4 signed=2640.00 simple=true negatives=0
+B closed square loop, 4 edges: blocks=2 total=40064.00 biggest=40000.00 holes=1 boundary_shaped=1
+  block block_1f66dc4f area=40000.00 holes=1 frontage=800.0 remnant=false
+  block remnant_6fd1f60d area=64.00 holes=0 frontage=0.0 remnant=true
+  edge se0: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge se1: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge se2: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge se3: points=2 band n=4 signed=240.00 simple=true ccw=true
+  union merged=true n=12 signed=880.00 simple=true negatives=0
+C closed circular loop, 12 edges: blocks=2 total=42486.31 biggest=40000.00 holes=1 boundary_shaped=1
+  block block_1f66dc4f area=40000.00 holes=1 frontage=800.0 remnant=false
+  block block_43cce92d area=2486.31 holes=0 frontage=178.8 remnant=false
+  edge ce0: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce1: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce2: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce3: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce4: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce5: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce6: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce7: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce8: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce9: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce10: points=2 band n=4 signed=217.41 simple=true ccw=true
+  edge ce11: points=2 band n=4 signed=217.41 simple=true ccw=true
+  union merged=true n=36 signed=4979.45 simple=true negatives=0
+D single self-loop edge (a == b): blocks=3 total=40123.86 biggest=40000.00 holes=1 boundary_shaped=1
+  block block_1f66dc4f area=40000.00 holes=1 frontage=800.0 remnant=false
+  block remnant_468bbea5 area=119.29 holes=0 frontage=0.0 remnant=true
+  block remnant_c27b0bf8 area=4.58 holes=0 frontage=0.0 remnant=true
+  edge le0: points=5 band n=10 signed=749.12 simple=false ccw=true
+  union merged=true n=10 signed=749.12 simple=false negatives=2
+E two square loops: blocks=3 total=40128.00 biggest=40000.00 holes=2 boundary_shaped=1
+  block block_1f66dc4f area=40000.00 holes=2 frontage=800.0 remnant=false
+  block remnant_977d10e5 area=64.00 holes=0 frontage=0.0 remnant=true
+  block remnant_e905c4f1 area=64.00 holes=0 frontage=0.0 remnant=true
+  edge le0: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge le1: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge le2: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge le3: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge me0: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge me1: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge me2: points=2 band n=4 signed=240.00 simple=true ccw=true
+  edge me3: points=2 band n=4 signed=240.00 simple=true ccw=true
+  union merged=true n=12 signed=880.00 simple=true negatives=0
+F one large loop (interior above the block cutoff): blocks=2 total=51664.00 biggest=40000.00 holes=1 boundary_shaped=1
+  block block_1f66dc4f area=40000.00 holes=1 frontage=800.0 remnant=false
+  block block_9a14b2a7 area=11664.00 holes=0 frontage=432.0 remnant=false
+  edge ge0: points=2 band n=4 signed=1440.00 simple=true ccw=true
+  edge ge1: points=2 band n=4 signed=1440.00 simple=true ccw=true
+  edge ge2: points=2 band n=4 signed=1440.00 simple=true ccw=true
+  edge ge3: points=2 band n=4 signed=1440.00 simple=true ccw=true
+  union merged=true n=12 signed=17280.00 simple=true negatives=0
+G large loop crossed by a later street: blocks=4 total=32160.75 biggest=10896.38 holes=0 boundary_shaped=0
+  block block_421b558e area=10896.38 holes=0 frontage=702.8 remnant=false
+  block block_421b558e_b2 area=5184.00 holes=0 frontage=312.0 remnant=false
+  block block_b1742be4 area=10896.38 holes=0 frontage=702.8 remnant=false
+  block block_b1742be4_b2 area=5184.00 holes=0 frontage=312.0 remnant=false
+  edge ge0: points=2 band n=4 signed=1440.00 simple=true ccw=true
+  edge ge1: points=2 band n=4 signed=1440.00 simple=true ccw=true
+  edge ge2: points=2 band n=4 signed=1440.00 simple=true ccw=true
+  edge ge3: points=2 band n=4 signed=1440.00 simple=true ccw=true
+  edge xe0: points=2 band n=4 signed=2400.00 simple=true ccw=true
+  union merged=true n=20 signed=18096.00 simple=true negatives=0
+H loop clipped by a concave boundary: blocks=2 total=23960.57 biggest=23176.57 holes=0 boundary_shaped=0
+  block block_cbba3307 area=23176.57 holes=0 frontage=856.2 remnant=false
+  block block_cbba3307_b2 area=784.00 holes=0 frontage=112.0 remnant=false
+  edge qe0: points=2 band n=4 signed=480.00 simple=true ccw=true
+  edge qe1: points=2 band n=4 signed=480.00 simple=true ccw=true
+  edge qe2: points=2 band n=4 signed=480.00 simple=true ccw=true
+  edge qe3: points=2 band n=4 signed=480.00 simple=true ccw=true
+  union merged=true n=12 signed=2560.00 simple=true negatives=0
+TRACE outers=1 islands=1
+  outer n=12 signed=880.00 simple=true ccw=true
+  clip(boundary, outer) -> 2 pieces [40000.0,-880.0]
+  island n=4 signed=64.00
+done

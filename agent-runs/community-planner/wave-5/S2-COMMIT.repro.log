@@ -1,0 +1,133 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+BUG 1 block overlaps: 0
+BUG 1 lot overlaps: 0
+BUG 1 alley-split block overlaps: 0
+BUG 2 coverage: 0
+BUG 2 block overlaps: 0
+BUG 2 outside/reserved land: 0
+BUG 2 untyped/uncovered: 0
+scenario 2 blocking issues: 0
+scenario 2 coverage: 0
+control A (one entry) coverage: 0
+control A (one entry) outside/reserved: 0
+control A (one entry) block crossings: 0
+variant B greenway: crossings=0 coverage=0 outside=0 untyped=0 overlaps=0
+variant C no greenway: crossings=0 coverage=0 outside=0 untyped=0 overlaps=0
+variant D perimeter: crossings=0 coverage=0 outside=0 untyped=0 overlaps=0
+preset garden_suburb: crossings=0 coverage=0 outside=0 untyped=0 overlaps=0
+control block block_862bcfc1 holes=0
+control block block_a47975e6 holes=0
+control block block_b6301212 holes=0
+control block block_c5d873a6 holes=0
+control block block_d1872fe6 holes=0
+control block remnant_6ef524c4 holes=0
+control block remnant_993f0122 holes=0
+control block crossings: 0
+control blocks=7 lots=99
+control coverage: 0
+control outside/reserved: 0
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:261)
+       [1] test_positive_control_two_provider_save (res://tests/test_cp55_repro.gd:589)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] _run_suite (res://tests/run_tests.gd:70)
+       [4] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:264)
+       [1] test_positive_control_two_provider_save (res://tests/test_cp55_repro.gd:589)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] _run_suite (res://tests/run_tests.gd:70)
+       [4] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1144)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1101)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1071)
+       [3] _leftover_parts (res://systems/community/generation/LotTiler.gd:1033)
+       [4] _emit_leftover (res://systems/community/generation/LotTiler.gd:945)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:676)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [7] tile (res://systems/community/generation/LotTiler.gd:300)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _evaluate (res://tests/test_cp55_repro.gd:216)
+       [10] test_bug_three_lots_with_no_street_or_alley_access (res://tests/test_cp55_repro.gd:607)
+       [11] run_all (res://tests/TestCase.gd:43)
+       [12] _run_suite (res://tests/run_tests.gd:70)
+       [13] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1144)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1101)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1071)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1215)
+       [4] _leftover_parts (res://systems/community/generation/LotTiler.gd:1041)
+       [5] _emit_leftover (res://systems/community/generation/LotTiler.gd:945)
+       [6] _append_core (res://systems/community/generation/LotTiler.gd:676)
+       [7] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [8] tile (res://systems/community/generation/LotTiler.gd:300)
+       [9] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [10] _evaluate (res://tests/test_cp55_repro.gd:216)
+       [11] test_bug_three_lots_with_no_street_or_alley_access (res://tests/test_cp55_repro.gd:607)
+       [12] run_all (res://tests/TestCase.gd:43)
+       [13] _run_suite (res://tests/run_tests.gd:70)
+       [14] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1144)
+       [1] _clipper_parts (res://systems/community/generation/LotTiler.gd:1101)
+       [2] _simple_parts (res://systems/community/generation/LotTiler.gd:1071)
+       [3] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1215)
+       [4] _disjoint_parts (res://systems/community/generation/LotTiler.gd:1216)
+       [5] _leftover_parts (res://systems/community/generation/LotTiler.gd:1041)
+       [6] _emit_leftover (res://systems/community/generation/LotTiler.gd:945)
+       [7] _append_core (res://systems/community/generation/LotTiler.gd:676)
+       [8] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [9] tile (res://systems/community/generation/LotTiler.gd:300)
+       [10] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [11] _evaluate (res://tests/test_cp55_repro.gd:216)
+       [12] test_bug_three_lots_with_no_street_or_alley_access (res://tests/test_cp55_repro.gd:607)
+       [13] run_all (res://tests/TestCase.gd:43)
+       [14] _run_suite (res://tests/run_tests.gd:70)
+       [15] _initialize (res://tests/run_tests.gd:31)
+BUG 3 access-less lots (fuzz case 113): 0
+BUG 3 access-less lots (fuzz case 163): 0
+scenario 2: alley_blocks=0 alley_edges=[] refusals=["endpoint_off_frontage"] blocks=1 lots=49
+  block block_5fa3faa2 alley=false area=11616.9 m2 lots=49 alley_edges=0
+  stage=prepare ok=true counts={
+"lots": 16,
+"roads": 10,
+"street_m": 172.2989730834961
+} reason=''
+  stage=commit ok=true refusal=''
+scenario 2: committed lots=16 rear_alley=0
+S2 playable: blocks=14 lots=120 alley_edges=["a:block_c44e75e4", "a:block_e8c8c3ba"] angle=90.0 alley_lots=12 wrong_garage=0 ends=0 cover_bad=0
+  S2 lot: block_c44e75e4/alley_a/lot_0 block=block_c44e75e4/alley_a access=a:block_c44e75e4 garage=rear_alley
+  S2 lot: block_c44e75e4/alley_a/lot_1 block=block_c44e75e4/alley_a access=a:block_c44e75e4 garage=rear_alley
+  S2 lot: block_c44e75e4/alley_a/lot_2 block=block_c44e75e4/alley_a access=a:block_c44e75e4 garage=rear_alley
+  stage=prepare ok=true counts={
+"lots": 84,
+"roads": 27,
+"street_m": 1024.0
+} reason=''
+  stage=commit ok=true refusal=''
+S2 playable: quote=7243288 balance=492756712
+S2 playable: committed lots=84 rear_alley=24 wrong=0
+scenario 3: min junction angle=51.7 deg
+  stage=prepare ok=true counts={
+"lots": 61,
+"roads": 18,
+"street_m": 420.96110820770264
+} reason=''
+  stage=commit ok=true refusal=''
+scenario 3: quote=3815458 requoted=3815458
+test_cp55_repro.gd              266 assertions, 0 failures
+tests: 266 assertions, 0 failures
+test.sh: OK

@@ -122,6 +122,16 @@ var revision: int = 0
 var active: bool = false
 ## True after an edit that is not committed or kept as a draft.
 var dirty: bool = false
+## CP5.1 review-fix: milestone flags for CP5.4's onboarding, derived where possible so
+## undo and a reopened plan keep them honest. `pattern_chosen` needs the extra bit: a
+## fresh plan carries the default pattern without anybody having chosen it, while a
+## loaded plan was authored elsewhere.
+const DEFAULT_PATTERN := &"grid"
+var _pattern_chosen := false
+var _pattern_authored_before_session := false
+## CP4.2 site handoff: cached neighbour/link/adoption metadata, rebuilt after edits.
+var _site_cache: Dictionary = {}
+var _site_revision := -1
 
 var registry: CommunityRegistry = null
 
@@ -155,6 +165,8 @@ var _preset_library: Object = null
 var _preset_loaded := false
 var _gate_revision := -1
 var _gate_issues_cache: Array = []
+## CP5.1: the committed plan a revision is measured against. Null for a new community.
+var _revision_base: CommunityPlan = null
 
 
 ## Attach the registry drafts go to, build the empty plan, then load every module and
@@ -163,8 +175,50 @@ func setup(owner_registry: CommunityRegistry = null, initial_plan: CommunityPlan
 	registry = owner_registry
 	plan = initial_plan if initial_plan != null else CommunityPlan.new()
 	plan.sanitise()
+	_revision_base = plan.duplicate_plan() if plan.is_committed else null
 	_load_modules()
 	_refresh_preview()
+
+
+## Open a committed community for revision: a duplicate of it, marked committed (the
+## snapshot key `is_revision`), with the stored copy kept as the diff base. The player
+## edits the duplicate; `commit` then routes to `CommunityReviseCommand`.
+func open_revision(source: CommunityPlan) -> bool:
+	if source == null or source.id == &"":
+		return _refuse("There is no committed community to revise.")
+	var duplicate := source.duplicate_plan()
+	duplicate.is_committed = true
+	duplicate.is_draft = false
+	# No save/load round trip here: `duplicate_plan()` carries the committed key-to-id
+	# maps verbatim, and a revision must know which parcel belongs to which lot key.
+	plan = duplicate
+	_revision_base = duplicate.duplicate_plan()
+	_site_revision = -1
+	_pattern_authored_before_session = true
+	_pattern_chosen = duplicate.params.pattern != &""
+	_history.clear()
+	selection = {}
+	hover = {}
+	_discard_offered = false
+	step = STEP_AFTER_AREA if duplicate.is_closed() else STEP_AREA
+	_activate_module_for(step)
+	dirty = false
+	# `set_active()` also lazily creates the preview pipeline, which the revision's
+	# before/after evaluation and the confirm both need.
+	if not active:
+		set_active(true)
+	_refresh_preview()
+	planner_state_changed.emit()
+	return true
+
+
+## True while this session holds a committed plan (a revision in progress).
+func is_revision() -> bool:
+	return plan != null and plan.is_committed and _revision_base != null
+
+
+func get_revision_base() -> CommunityPlan:
+	return _revision_base
 
 
 # --- state ------------------------------------------------------------------
@@ -257,6 +311,14 @@ func get_planner_snapshot() -> Dictionary:
 		"context_actions": _context_actions_view(),
 		"patterns": _patterns(),
 		"counts": _counts(),
+		# Additive CP5.4 milestones, derived from the authored plan every time (so undo
+		# and a reopened plan report the truth). `area_closed` is the boundary being
+		# closed, `entry_accepted` an entry on it, `pattern_chosen` an explicit pick.
+		"area_closed": closed,
+		"entry_accepted": not plan.entries.is_empty(),
+		"pattern_chosen": _pattern_chosen,
+		# CP4.2: snapped neighbour, external link and adoption metadata (plain data).
+		"site": get_site_metadata(),
 		"quote": get_quote(),
 		"issues": _issues(),
 		"hint": str(STEP_HINTS.get(step, "")),
@@ -323,7 +385,7 @@ func _open_commit_confirm() -> bool:
 		return _refuse("The planner is not open.")
 	if not is_boundary_closed():
 		return _refuse("Close the area before committing.")
-	var prepared := _prepare_commit()
+	var prepared := _prepare_revision() if is_revision() else _prepare_commit()
 	if prepared.is_empty() or not bool(prepared.get("ok", false)):
 		var reason := str(prepared.get("reason", "The plan cannot be committed yet."))
 		_commit_confirm = {}
@@ -362,6 +424,155 @@ func _prepare_commit() -> Dictionary:
 	return CommunityTransaction.prepare(plan, evaluation, _commit_world())
 
 
+## CP5.1's read-only half: diff the committed base against the live plan, price only the
+## new work, and run the four gates on the result. Same result shape the commit confirm
+## consumes, plus `diff`, `graph` and `previous` for `CommunityReviseCommand`.
+func _prepare_revision() -> Dictionary:
+	if plan == null or _revision_base == null:
+		return {"ok": false, "reason": "There is no committed community to revise."}
+	var next := evaluate_preview_now()
+	if next.is_empty():
+		return {"ok": false, "reason": "The preview has not finished evaluating."}
+	var previous := _evaluate_plan(_revision_base)
+	if previous.is_empty():
+		return {"ok": false, "reason": "The committed plan could not be evaluated."}
+	var context := {
+		"snapshot": build_preview_snapshot(),
+		"buildings": _buildings_view(),
+		"built_lots": _built_lots_view(),
+	}
+	var diff := PlanDiff.diff(
+		previous, next, CommunityTransaction.plan_key_maps(_revision_base), context
+	)
+	var gate_issues := ValidationGates.run(next, CommunityTransaction.gate_world(plan, _commit_world()))
+	var issues: Array = []
+	issues.append_array(diff.get("issues", []))
+	issues.append_array(gate_issues)
+	var out := {
+		"ok": false,
+		"reason": "",
+		"diff": diff,
+		"graph": next.get("street_graph", {}) if next.get("street_graph", {}) is Dictionary else {},
+		"issues": issues,
+		"quote": diff.get("quote", {}),
+		"revisions": CommunityTransaction.current_revisions(),
+		"plan": plan,
+		"previous": _revision_base,
+		"counts": diff.get("counts", {}),
+	}
+	if not bool(diff.get("ok", false)):
+		out["reason"] = str(diff.get("reason", "The revision is blocked."))
+		return out
+	if ValidationGates.has_blocking(gate_issues):
+		var blocking := ValidationGates.blocking(gate_issues)
+		out["reason"] = str(blocking[0].get("reason", "The plan has a blocking issue."))
+		return out
+	out["ok"] = true
+	return out
+
+
+## A committed plan evaluated through the same pipeline, from its own snapshot. Used
+## for the revision's "before" side and for resolving adopted existing roads.
+func _evaluate_plan(source: CommunityPlan) -> Dictionary:
+	if source == null:
+		return {}
+	var snapshot := _snapshot_for(source)
+	if _pipeline != null and _pipeline.has_method("evaluate_now"):
+		var result: Variant = _pipeline.call("evaluate_now", snapshot)
+		if result is Dictionary:
+			return result
+	# No live pipeline (a delete from the overview before the planner ever opened): the
+	# pure evaluator answers directly. Adopted-road detection must not depend on preview.
+	return PlanEvaluator.evaluate(snapshot)
+
+
+## Segment ids of a plan's adopted existing roads (never deleted, never rebuilt).
+func adopted_segment_ids(source: CommunityPlan) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if source == null:
+		return out
+	var evaluation := _evaluate_plan(source)
+	var graph: Dictionary = evaluation.get("street_graph", {}) if evaluation.get("street_graph", {}) is Dictionary else {}
+	for raw in (graph.get("edges", []) as Array):
+		if not (raw is Dictionary):
+			continue
+		var edge: Dictionary = raw
+		var adopted := StringName(str(edge.get("source", &""))) == &"existing"
+		if not adopted and StringName(str(edge.get("existing_segment_id", &""))) != &"":
+			adopted = true
+		if not adopted:
+			continue
+		var key := StringName(str(edge.get("key", &"")))
+		for raw_id in (source.key_to_segment_ids.get(key, []) as Array):
+			var id := StringName(str(raw_id))
+			if id != &"" and not out.has(id):
+				out.append(id)
+	return out
+
+
+## `[{id, name, parcel_id, footprint}]` from lane B's `&"buildings"`. Empty when the
+## registry is absent (a test or an early wave), which makes every guard a no-op.
+func _buildings_view() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var registry_service: Object = ServiceLocator.get_service(&"buildings")
+	if registry_service == null or not registry_service.has_method("get_all"):
+		return out
+	var rows: Variant = registry_service.call("get_all")
+	if not (rows is Array):
+		return out
+	for raw in rows as Array:
+		var instance: Object = raw as Object
+		if instance == null or not is_instance_valid(instance):
+			continue
+		var id := StringName(str(instance.get("id")))
+		if id == &"":
+			continue
+		var name := String(id)
+		if instance.has_method("get_inspect_title"):
+			var title := str(instance.call("get_inspect_title"))
+			if not title.is_empty():
+				name = title
+		var footprint := PackedVector2Array()
+		if instance.has_method("get_footprint_world"):
+			var value: Variant = instance.call("get_footprint_world")
+			if value is PackedVector2Array:
+				footprint = value
+		out.append({
+			"id": id,
+			"name": name,
+			"parcel_id": StringName(str(instance.get("parcel_id"))),
+			"footprint": footprint,
+		})
+	return out
+
+
+## `{String(parcel_id): [{id, name}]}` for this community's built lots.
+func _built_lots_view() -> Dictionary:
+	var out := {}
+	if plan == null:
+		return out
+	var buildings := {}
+	for row in _buildings_view():
+		buildings[StringName(str(row.get("id", &"")))] = str(row.get("name", row.get("id", "a building")))
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels == null or not parcels.has_method("community_parcels"):
+		return out
+	var rows: Variant = parcels.call("community_parcels", plan.id)
+	if not (rows is Array):
+		return out
+	for raw in rows as Array:
+		if not (raw is ZoneParcel):
+			continue
+		var parcel: ZoneParcel = raw
+		var names: Array[String] = []
+		for raw_id in parcel.get_building_ids():
+			var id := StringName(str(raw_id))
+			names.append(str(buildings.get(id, id)))
+		if not names.is_empty():
+			out[String(parcel.id)] = names
+	return out
+
+
 ## The `WorldSnapshot` dictionary the gates read, plus this plan's own parameters and
 ## its already-committed parcels (a revision must not overlap itself).
 func _commit_world() -> Dictionary:
@@ -391,31 +602,51 @@ func _confirm_commit(payload: Dictionary) -> bool:
 		_refresh_preview()
 		planner_state_changed.emit()
 		return false
-	var command := CommunityCommitCommand.new()
-	command.plan = plan
-	command.prepared = _prepared_commit
-	command.prepare_callable = Callable(self, "_prepare_commit")
-	command.registry = registry
+	var revising := is_revision()
+	var command: EditorCommand = null
+	if revising:
+		var revise := CommunityReviseCommand.new()
+		revise.plan = plan
+		revise.previous_plan = _revision_base
+		revise.diff = _prepared_commit.get("diff", {}) if _prepared_commit.get("diff", {}) is Dictionary else {}
+		revise.graph = _prepared_commit.get("graph", {}) if _prepared_commit.get("graph", {}) is Dictionary else {}
+		revise.expected = _prepared_commit.get("revisions", {}) if _prepared_commit.get("revisions", {}) is Dictionary else {}
+		revise.prepare_callable = Callable(self, "_prepare_revision")
+		revise.registry = registry
+		command = revise
+	else:
+		var commit := CommunityCommitCommand.new()
+		commit.plan = plan
+		commit.prepared = _prepared_commit
+		commit.prepare_callable = Callable(self, "_prepare_commit")
+		commit.registry = registry
+		command = commit
 	if not CommandStack.commit(command):
-		_last_commit_refusal = command.get_last_refusal()
+		if command.has_method("get_last_refusal"):
+			_last_commit_refusal = str(command.call("get_last_refusal"))
 		_commit_confirm = {}
 		planner_state_changed.emit()
 		return false
 	var counts: Variant = _commit_confirm.get("counts", {})
 	var built := int((counts as Dictionary).get("lots", 0)) if counts is Dictionary else 0
+	var added := int((counts as Dictionary).get("lots_added", 0)) if counts is Dictionary else 0
 	plan.is_committed = true
 	plan.is_draft = false
 	dirty = false
 	_history.clear()
 	_commit_confirm = {}
 	_prepared_commit = {}
+	if revising:
+		# The revision is the new base: a second pass diffs against it, not the original.
+		_revision_base = plan.duplicate_plan()
 	active = false
 	_gesture_open = false
 	_gesture_before = {}
 	_preview_record = {}
 	_set_step(STEP_AREA, false)
 	_refresh_preview()
-	EventBus.toast.emit(0, "Community built: %d lots" % built)
+	var message := ("Community revised: %d new lots" % added) if revising else ("Community built: %d lots" % built)
+	EventBus.toast.emit(0, message)
 	planner_state_changed.emit()
 	return true
 
@@ -523,6 +754,7 @@ func _apply_preset(id: StringName) -> bool:
 		var merged: Variant = _call_preset(library, "apply_to_plan", [plan, id])
 		if merged is Dictionary and bool((merged as Dictionary).get("ok", false)):
 			_history.push(before)
+			_pattern_chosen = true
 			dirty = true
 			active = true
 			_refresh_preview()
@@ -733,6 +965,9 @@ func undo() -> bool:
 	selection = {}
 	hover = {}
 	_discard_offered = false
+	# Undo back past an explicit pick returns the milestone to "not chosen"; a plan that
+	# was authored before the session keeps it.
+	_pattern_chosen = _pattern_authored_before_session or plan.params.pattern != DEFAULT_PATTERN
 	dirty = true
 	_refresh_preview()
 	planner_state_changed.emit()
@@ -750,6 +985,7 @@ func redo() -> bool:
 	selection = {}
 	hover = {}
 	_discard_offered = false
+	_pattern_chosen = _pattern_authored_before_session or plan.params.pattern != DEFAULT_PATTERN
 	dirty = true
 	_refresh_preview()
 	planner_state_changed.emit()
@@ -890,14 +1126,228 @@ func replace_overrides(rows: Variant, label: String = "Reset overrides") -> bool
 ## gathered here, on the main thread, and are siblings of the plan keys.
 func build_preview_snapshot(extra: Dictionary = {}) -> Dictionary:
 	_ensure_plan()
-	var snapshot := plan.to_snapshot()
+	return _snapshot_for(plan, extra)
+
+
+# --- site (CP4.2 modules, Wave 5 handoff) ------------------------------------
+
+## Plain-data site metadata for the access step, the HUD and the generator:
+##   boundary    PackedVector2Array  the plan boundary snapped to its neighbours
+##   neighbours  Dictionary         `NeighbourSnap.snap()` result (welds, slivers, overlap)
+##   adoption    Dictionary         `ExistingRoadAdoption.collect()` (true widths, spans)
+##   links       Dictionary         `ExternalLinker.resolve()` (kinds, junctions, preview)
+##   pairs       Array[Dictionary]  `NeighbourSnap.pair_entries()` pairs (one through street)
+##   entries     Array[Dictionary]  this plan's entries as site rows, `pair_id` stamped
+##   ok          bool               the snap is usable (no self-crossing, no overlap left)
+##   issues      Array[Dictionary]  snap + adoption + link advisories/blockers
+## Deterministic: neighbours and entries are sorted by id inside the helpers, so the same
+## authored plan and world always return the same points, in the same order.
+func get_site_metadata() -> Dictionary:
+	_ensure_plan()
+	if _site_revision == revision and not _site_cache.is_empty():
+		return _site_cache.duplicate(true)
+	_site_revision = revision
+	_site_cache = _site_for(plan)
+	return _site_cache.duplicate(true)
+
+
+## The live boundary snap: a drawn vertex within 1.5 m of a neighbour vertex (or 0.5 m
+## of its edge) is moved onto it, so two communities share exact points. Only a
+## vertex-preserving snap is applied: a clip that would rebuild the ring is left to the
+## gate, which reports it, rather than silently reshaping the player's curves.
+func _snap_plan_to_neighbours() -> void:
+	if plan == null or plan.edges.size() < 3:
+		return
+	var polygon := _authored_polygon(plan)
+	if polygon.size() != plan.edges.size():
+		return
+	# Grow the query rect: a neighbour's polygon can touch the boundary without its own
+	# AABB intersecting the drawn area (Rect2.intersects excludes a shared edge).
+	var world := WorldSnapshot.build(_bounds_of(polygon).grow(NeighbourSnap.WELD_RADIUS_M + 0.5))
+	var others: Array[Dictionary] = []
+	for raw in world.get("communities", []):
+		if raw is Dictionary and StringName(str((raw as Dictionary).get("id", &""))) != plan.id:
+			others.append(raw)
+	if others.is_empty():
+		return
+	var snap := NeighbourSnap.snap(polygon, others)
+	if not bool(snap.get("ok", false)) or int(snap.get("clipped", 0)) > 0:
+		return
+	var snapped: PackedVector2Array = snap.get("boundary", PackedVector2Array())
+	if snapped.size() != plan.edges.size():
+		return
+	# `snap()` publishes CCW; the plan may be drawn CW, and then the edge order is the
+	# reverse of the published ring.
+	if Geom2D.signed_area(polygon) < 0.0:
+		snapped = _reversed_polygon(snapped)
+	for index in plan.edges.size():
+		plan.edges[index].start = snapped[index]
+		plan.edges[index].end = snapped[(index + 1) % snapped.size()]
+	plan.sanitise()
+	_site_revision = -1
+
+
+func _site_for(source: CommunityPlan) -> Dictionary:
+	var out := {
+		"version": 1,
+		"ok": false,
+		"boundary": PackedVector2Array(),
+		"neighbours": {} as Dictionary,
+		"adoption": {} as Dictionary,
+		"links": {} as Dictionary,
+		"pairs": [] as Array,
+		"entries": [] as Array,
+		"issues": [] as Array,
+	}
+	if source == null or source.edges.size() < 3:
+		return out
+	var polygon := _authored_polygon(source)
+	if polygon.size() < 3:
+		return out
+	var world := WorldSnapshot.build(_bounds_of(polygon).grow(NeighbourSnap.WELD_RADIUS_M + 0.5))
+	var others: Array[Dictionary] = []
+	var other_entries: Array = []
+	for raw in world.get("communities", []):
+		if raw is Dictionary and StringName(str((raw as Dictionary).get("id", &""))) != source.id:
+			others.append(raw)
+	for raw in world.get("community_entries", []):
+		if raw is Dictionary \
+				and StringName(str((raw as Dictionary).get("community_id", &""))) != source.id:
+			other_entries.append(raw)
+	var own_entries := _site_entries(source, polygon)
+	var snap := NeighbourSnap.snap(polygon, others)
+	var adoption := ExistingRoadAdoption.collect(snap.get("boundary", polygon), world.get("road_edges", []))
+	var links := ExternalLinker.resolve(own_entries, world.get("road_edges", []))
+	var paired := NeighbourSnap.pair_entries(own_entries, other_entries)
+	var issues: Array = []
+	for collection in [snap.get("issues", []), adoption.get("issues", []), links.get("issues", [])]:
+		for issue in collection:
+			if issue is Dictionary:
+				issues.append(issue)
+	out["boundary"] = snap.get("boundary", polygon)
+	out["neighbours"] = snap
+	out["adoption"] = adoption
+	out["links"] = links
+	out["pairs"] = paired.get("pairs", [])
+	out["entries"] = paired.get("entries", [])
+	out["issues"] = issues
+	out["ok"] = bool(snap.get("ok", false))
+	return out
+
+
+## This plan's entries as site rows (`id`, `mode`, `pos`, `inward`), in plan order.
+func _site_entries(source: CommunityPlan, polygon: PackedVector2Array) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var edge_rows := WorldSnapshot.edge_rows(source)
+	var centre := Vector2.ZERO
+	for point in polygon:
+		centre += point
+	centre /= float(maxi(polygon.size(), 1))
+	for entry in source.entries:
+		if entry == null:
+			continue
+		var pos := ArcEdgeMath.param_to_point(edge_rows, entry.edge_index, entry.t_along_edge)
+		var inward := centre - pos
+		rows.append({
+			"id": entry.id,
+			"mode": ExternalLinker.normalize_mode(int(entry.mode)),
+			"pos": pos,
+			"inward": inward.normalized() if inward.length_squared() > 0.01 else Vector2.ZERO,
+		})
+	return rows
+
+
+## The authored ring: one point per edge (`CommunityEdge.start`), not the sampled
+## `WorldSnapshot.plan_polygon()`. Snapping maps back onto the edges by index, so the
+## vertex count has to be the authored one.
+static func _authored_polygon(source: CommunityPlan) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if source == null:
+		return out
+	for edge in source.edges:
+		if edge != null:
+			out.append(edge.start)
+	return out
+
+
+static func _bounds_of(polygon: PackedVector2Array) -> Rect2:
+	if polygon.is_empty():
+		return Rect2()
+	var bounds := Rect2(polygon[0], Vector2.ZERO)
+	for index in range(1, polygon.size()):
+		bounds = bounds.expand(polygon[index])
+	return bounds
+
+
+static func _reversed_polygon(polygon: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for index in range(polygon.size() - 1, -1, -1):
+		out.append(polygon[index])
+	return out
+
+
+## The same plain-data snapshot for an arbitrary plan, so a revision can evaluate its
+## committed base with the identical context (profile table, terrain grid, world).
+func _snapshot_for(source: CommunityPlan, extra: Dictionary = {}) -> Dictionary:
+	if source == null:
+		return {}
+	var snapshot := source.to_snapshot()
 	snapshot["revision"] = revision
 	snapshot["profile_table"] = _profile_table()
 	snapshot["terrain_grid"] = _terrain_grid()
 	snapshot["world"] = WorldSnapshot.build(_plan_bounds())
+	# CP4.2 site handoff: the snapped boundary, adopted roads and entry pairings the
+	# generator consumes. A plan with no neighbours, no roads and no entries stays
+	# byte-identical to before, so existing fixtures never see an extra key.
+	var site := get_site_metadata() if source == plan else _site_for(source)
+	if _site_has_world(site):
+		snapshot["site"] = site
+		_stamp_site_entries(snapshot, site)
 	for key in extra.keys():
 		snapshot[key] = extra[key]
 	return snapshot
+
+
+## True when there is something to publish: a neighbour touched by the snap, a road the
+## area adopts or an entry that links (or does not link) to one.
+static func _site_has_world(site: Dictionary) -> bool:
+	var neighbours: Dictionary = site.get("neighbours", {})
+	if int(neighbours.get("welded_count", 0)) + int(neighbours.get("sliver_count", 0)) \
+			+ int(neighbours.get("clipped", 0)) > 0:
+		return true
+	var adoption: Dictionary = site.get("adoption", {})
+	if not (adoption.get("rows", []) as Array).is_empty():
+		return true
+	var links: Dictionary = site.get("links", {})
+	return not (links.get("links", []) as Array).is_empty()
+
+
+## `params.adopted_edges` (true road widths) and `entries[].pair_id` (one through street
+## per pair) are the two keys the generator already reads; both are plain data.
+static func _stamp_site_entries(snapshot: Dictionary, site: Dictionary) -> void:
+	var params: Variant = snapshot.get("params")
+	if params is Dictionary:
+		var adopted: Array = (site.get("adoption", {}) as Dictionary).get("rows", [])
+		if not adopted.is_empty():
+			(params as Dictionary)["adopted_edges"] = adopted
+	var pairs: Array = site.get("pairs", [])
+	if pairs.is_empty():
+		return
+	var pair_by_entry := {}
+	for raw in pairs:
+		if raw is Dictionary:
+			var pair: Dictionary = raw
+			pair_by_entry[str(pair.get("a_id", ""))] = pair.get("pair_id", &"")
+	var rows: Variant = snapshot.get("entries")
+	if not rows is Array:
+		return
+	for raw in rows as Array:
+		if not raw is Dictionary:
+			continue
+		var row: Dictionary = raw
+		var key := str(row.get("id", ""))
+		if pair_by_entry.has(key):
+			row["pair_id"] = pair_by_entry[key]
 
 
 ## Synchronous evaluation for tests and for the Accept path. No history, no submit.
@@ -935,7 +1385,10 @@ func teardown() -> void:
 	_modules.clear()
 	_module_by_id.clear()
 	registry = null
+	_revision_base = null
 	plan = null
+	_site_cache = {}
+	_site_revision = -1
 
 
 # --- drafts, load, close ----------------------------------------------------
@@ -969,6 +1422,13 @@ func load_plan(source: Dictionary) -> bool:
 	if loaded == null:
 		return _refuse("That plan could not be read.")
 	plan = loaded
+	_site_revision = -1
+	# A loaded plan was authored before this session, default pattern included.
+	_pattern_authored_before_session = true
+	_pattern_chosen = true
+	# A committed plan is always revised, never rebuilt from scratch: the loaded copy is
+	# the diff base (a resumed draft that kept a community id included).
+	_revision_base = loaded.duplicate_plan() if loaded.is_committed else null
 	_history.clear()
 	selection = {}
 	hover = {}
@@ -989,6 +1449,11 @@ func _ensure_plan() -> void:
 	if plan == null:
 		plan = CommunityPlan.new()
 		plan.sanitise()
+		_site_cache = {}
+		_site_revision = -1
+		# A brand-new plan carries the default pattern but nobody chose it yet.
+		_pattern_authored_before_session = false
+		_pattern_chosen = false
 
 
 func _refuse(reason: String) -> bool:
@@ -1148,6 +1613,8 @@ func _replace_edges(rows: Variant, entry_rows: Variant = null) -> bool:
 	if entry_rows != null:
 		plan.entries = entries
 	plan.sanitise()
+	_snap_plan_to_neighbours()
+	_site_revision = -1
 	return true
 
 
@@ -1283,6 +1750,7 @@ func _replace_entries(rows: Variant) -> bool:
 			entries.append(EntryNode.from_dict(row))
 	plan.entries = entries
 	plan.sanitise()
+	_site_revision = -1
 	return true
 
 
@@ -1333,6 +1801,8 @@ func _set_param(key: StringName, value: Variant, emit_change: bool = true, recor
 	if plan.to_snapshot() != before:
 		if record_history:
 			_history.push(before)
+		if key == &"pattern":
+			_pattern_chosen = true
 		dirty = true
 		_refresh_preview()
 		if emit_change:
@@ -1426,6 +1896,10 @@ func _reset_all() -> bool:
 func _discard_plan() -> void:
 	plan = CommunityPlan.new()
 	plan.sanitise()
+	_site_revision = -1
+	_pattern_authored_before_session = false
+	_pattern_chosen = false
+	_revision_base = null
 	_history.clear()
 	selection = {}
 	hover = {}

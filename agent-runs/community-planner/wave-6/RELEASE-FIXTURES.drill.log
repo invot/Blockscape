@@ -1,0 +1,65 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1082)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1040)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:999)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:911)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _drill (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.drill.gd:30)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.drill.gd:23)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1082)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1040)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:999)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:911)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _drill (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.drill.gd:30)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.drill.gd:23)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1082)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1040)
+       [2] _cover_parts (res://systems/community/generation/LotTiler.gd:729)
+       [3] _residual_parts (res://systems/community/generation/LotTiler.gd:773)
+       [4] _cover_residue (res://systems/community/generation/LotTiler.gd:689)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:654)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [7] tile (res://systems/community/generation/LotTiler.gd:300)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _drill (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.drill.gd:30)
+       [10] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.drill.gd:23)
+DRILL s2_180x120_grid_3: blocks=9 lots=99
+DRILL graph edges=17 first=g:collector:c-entry_4:1
+DRILL direct extract blocks=9 first kinds=[street 0.1m, boundary 33.9m, street 28.8m, street 20.8m, street 18.1m, street 48.8m]
+DRILL   block_20e0e4c3 alley=false kinds=[gap 150.5m] pair=-/- ends= -> no_pair
+DRILL   ring points=22 graph edges=17
+DRILL   edge g:collector:c-entry_4:1 points=2 half=10.0
+DRILL   edge g:collector:entry_0-entry_1:0 points=2 half=10.0
+DRILL   edge g:collector:entry_0-entry_1:1 points=15 half=10.0
+DRILL   rebuilt kinds=[street 0.1m, gap 33.9m, street 28.8m, street 20.8m, street 18.1m, street 48.8m]
+DRILL   ring[0] (-10.0, 60.0) nearest=g:collector:c-entry_4:1 d=10.00 half=10.00
+DRILL   ring[1] (-27.0, 60.0) nearest=g:collector:entry_4-entry_5:4 d=26.86 half=10.00
+DRILL   ring[2] (-42.0, 46.0) nearest=g:collector:entry_4-entry_5:4 d=10.00 half=10.00
+DRILL   ring[3] (-40.0, 31.0) nearest=g:collector:entry_4-entry_5:3 d=9.99 half=10.00
+DRILL   ring[4] (-40.0, 30.0) nearest=g:collector:entry_4-entry_5:3 d=9.99 half=10.00
+DRILL   ring[5] (-40.0, 29.0) nearest=g:collector:entry_4-entry_5:3 d=9.98 half=10.00
+DRILL   block_52da224c alley=false kinds=[gap 307.1m] pair=-/- ends= -> no_pair
+DRILL   block_79e5eeda alley=false kinds=[gap 120.4m] pair=-/- ends= -> no_pair
+DRILL   block_854bd59f alley=false kinds=[gap 123.9m] pair=-/- ends= -> no_pair
+DRILL   block_b9fb6fb8 alley=false kinds=[gap 75.6m] pair=-/- ends= -> no_pair
+DRILL   block_eae2d04a alley=false kinds=[gap 118.8m] pair=-/- ends= -> no_pair
+DRILL   block_f7addc18 alley=false kinds=[gap 314.6m] pair=-/- ends= -> no_pair
+DRILL   remnant_5d73a16c alley=false kinds=[gap 17.6m] pair=-/- ends= -> no_pair
+DRILL   remnant_7c047f43 alley=false kinds=[gap 61.9m] pair=-/- ends= -> no_pair

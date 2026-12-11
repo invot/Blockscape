@@ -1,0 +1,93 @@
+start
+FAIL case 19 mixed alleys=false block block_de4aecf5 err=0.00080 items=29
+   overlap block_de4aecf5/commons_26(commons) x block_de4aecf5/commons_28(commons) 0.5164
+FAIL case 19 mixed alleys=true block block_de4aecf5 err=0.00080 items=29
+   overlap block_de4aecf5/commons_26(commons) x block_de4aecf5/commons_28(commons) 0.5164
+progress 25/300 cases, 18192 ms, { "coverage": 2, "overlaps": 2, "outside": 0, "untyped": 0 }
+progress 50/300 cases, 32064 ms, { "coverage": 2, "overlaps": 2, "outside": 0, "untyped": 0 }
+FAIL case 61 curving alleys=false block block_b44e5093 err=0.00090 items=27
+   overlap block_b44e5093/commons_24(commons) x block_b44e5093/commons_26(commons) 0.5989
+FAIL case 61 curving alleys=true block block_b44e5093 err=0.00090 items=27
+   overlap block_b44e5093/commons_24(commons) x block_b44e5093/commons_26(commons) 0.5989
+FAIL case 61 mixed alleys=false block block_b44e5093 err=0.00090 items=27
+   overlap block_b44e5093/commons_24(commons) x block_b44e5093/commons_26(commons) 0.5989
+FAIL case 61 mixed alleys=true block block_b44e5093 err=0.00090 items=27
+   overlap block_b44e5093/commons_24(commons) x block_b44e5093/commons_26(commons) 0.5989
+FAIL case 68 curving alleys=false block block_8a1535a1 err=0.00007 items=34
+   overlap block_8a1535a1/lot_26(commons) x block_8a1535a1/commons_33(commons) 0.7723
+FAIL case 68 curving alleys=true block block_8a1535a1 err=0.00007 items=34
+   overlap block_8a1535a1/lot_26(commons) x block_8a1535a1/commons_33(commons) 0.7723
+progress 75/300 cases, 48408 ms, { "coverage": 8, "overlaps": 8, "outside": 0, "untyped": 0 }
+FAIL case 90 mixed alleys=false block block_83a769db err=0.00005 items=36
+   overlap block_83a769db/lot_4(lot) x block_83a769db/commons_35(commons) 0.3060
+FAIL case 90 mixed alleys=true block block_83a769db err=0.00005 items=36
+   overlap block_83a769db/lot_4(lot) x block_83a769db/commons_35(commons) 0.3060
+FAIL case 94 grid alleys=false block block_1786fa12 err=0.00032 items=23
+   overlap block_1786fa12/lot_19(commons) x block_1786fa12/commons_22(commons) 1.0207
+FAIL case 94 grid alleys=true block block_1786fa12 err=0.00032 items=23
+   overlap block_1786fa12/lot_19(commons) x block_1786fa12/commons_22(commons) 1.0207
+FAIL case 95 mixed alleys=false block block_a0835ae8 err=0.00032 items=39
+   overlap block_a0835ae8/commons_30(commons) x block_a0835ae8/commons_38(commons) 1.0747
+FAIL case 95 mixed alleys=true block block_a0835ae8 err=0.00032 items=39
+   overlap block_a0835ae8/commons_30(commons) x block_a0835ae8/commons_38(commons) 1.0747
+progress 100/300 cases, 68691 ms, { "coverage": 14, "overlaps": 14, "outside": 0, "untyped": 0 }
+FAIL case 112 grid alleys=false block remnant_da1e4f05 err=0.01617 items=21
+   untyped 0.5903 uncovered
+FAIL case 112 grid alleys=true block remnant_da1e4f05 err=0.01617 items=21
+   untyped 0.5903 uncovered
+FAIL case 112 curving alleys=false block remnant_da1e4f05 err=0.01617 items=21
+   untyped 0.5903 uncovered
+FAIL case 112 curving alleys=true block remnant_da1e4f05 err=0.01617 items=21
+   untyped 0.5903 uncovered
+FAIL case 112 courts alleys=false block remnant_da1e4f05 err=0.01617 items=21
+   untyped 0.5903 uncovered
+FAIL case 112 courts alleys=true block remnant_da1e4f05 err=0.01617 items=21
+   untyped 0.5903 uncovered
+FAIL case 112 mixed alleys=false block remnant_da1e4f05 err=0.01617 items=21
+   untyped 0.5903 uncovered
+FAIL case 112 mixed alleys=true block remnant_da1e4f05 err=0.01617 items=21
+   untyped 0.5903 uncovered
+FAIL case 119 grid alleys=false block block_c31fe381 err=0.00030 items=48
+   overlap block_c31fe381/commons_36(commons) x block_c31fe381/commons_47(commons) 0.7586
+FAIL case 119 grid alleys=true block block_c31fe381 err=0.00030 items=48
+   overlap block_c31fe381/commons_36(commons) x block_c31fe381/commons_47(commons) 0.7586
+progress 125/300 cases, 87283 ms, { "coverage": 24, "overlaps": 16, "outside": 0, "untyped": 8 }
+FAIL case 129 grid alleys=false block block_92d47950 err=0.00044 items=29
+   outside block_92d47950/lot_0 outside_block 0.5167
+FAIL case 129 grid alleys=true block block_92d47950 err=0.00044 items=29
+   outside block_92d47950/lot_0 outside_block 0.5167
+FAIL case 149 grid alleys=false block block_87911810 err=0.00010 items=36
+   overlap block_87911810/lot_21(commons) x block_87911810/commons_34(commons) 0.3481
+   overlap block_87911810/lot_21(commons) x block_87911810/commons_35(commons) 0.3228
+FAIL case 149 grid alleys=true block block_87911810 err=0.00010 items=36
+   overlap block_87911810/lot_21(commons) x block_87911810/commons_34(commons) 0.3481
+   overlap block_87911810/lot_21(commons) x block_87911810/commons_35(commons) 0.3228
+progress 150/300 cases, 108488 ms, { "coverage": 28, "overlaps": 20, "outside": 2, "untyped": 8 }
+FAIL case 151 courts alleys=false block block_59a579e9 err=0.00014 items=19
+   overlap block_59a579e9/lot_2(commons) x block_59a579e9/commons_18(commons) 0.7294
+FAIL case 151 courts alleys=true block block_59a579e9 err=0.00014 items=19
+   overlap block_59a579e9/lot_2(commons) x block_59a579e9/commons_18(commons) 0.7294
+progress 175/300 cases, 127780 ms, { "coverage": 30, "overlaps": 22, "outside": 2, "untyped": 8 }
+FAIL case 182 curving alleys=false block block_5b8c43b3 err=0.00033 items=44
+   overlap block_5b8c43b3/commons_28(commons) x block_5b8c43b3/commons_42(commons) 0.5812
+FAIL case 182 curving alleys=true block block_5b8c43b3 err=0.00033 items=44
+   overlap block_5b8c43b3/commons_28(commons) x block_5b8c43b3/commons_42(commons) 0.5812
+FAIL case 198 grid alleys=false block block_709830ef err=0.00055 items=21
+   overlap block_709830ef/lot_10(commons) x block_709830ef/commons_20(commons) 0.9913
+FAIL case 198 grid alleys=true block block_709830ef err=0.00055 items=21
+   overlap block_709830ef/lot_10(commons) x block_709830ef/commons_20(commons) 0.9913
+progress 200/300 cases, 144123 ms, { "coverage": 34, "overlaps": 26, "outside": 2, "untyped": 8 }
+FAIL case 201 grid alleys=false block block_1af685a6 err=0.00002 items=31
+   overlap block_1af685a6/lot_17(commons) x block_1af685a6/commons_30(commons) 0.2096
+FAIL case 201 grid alleys=true block block_1af685a6 err=0.00002 items=31
+   overlap block_1af685a6/lot_17(commons) x block_1af685a6/commons_30(commons) 0.2096
+progress 225/300 cases, 161049 ms, { "coverage": 36, "overlaps": 28, "outside": 2, "untyped": 8 }
+FAIL case 226 mixed alleys=false block block_2e8a94ab err=0.00076 items=33
+   overlap block_2e8a94ab/lot_5(lot) x block_2e8a94ab/commons_32(commons) 0.4605
+FAIL case 226 mixed alleys=true block block_2e8a94ab err=0.00076 items=33
+   overlap block_2e8a94ab/lot_5(lot) x block_2e8a94ab/commons_32(commons) 0.4605
+progress 250/300 cases, 178439 ms, { "coverage": 38, "overlaps": 30, "outside": 2, "untyped": 8 }
+progress 275/300 cases, 193448 ms, { "coverage": 38, "overlaps": 30, "outside": 2, "untyped": 8 }
+progress 300/300 cases, 208377 ms, { "coverage": 38, "overlaps": 30, "outside": 2, "untyped": 8 }
+summary { "coverage": 38, "overlaps": 30, "outside": 2, "untyped": 8 } total_ms=208381
+done

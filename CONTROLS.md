@@ -87,6 +87,34 @@ lots cannot be removed.
 |---|---|
 | `P` | Open the Community Planner on the area you want to plan. Community mode only. |
 
+## Community Planner
+
+Open the planner from Community mode (`1`) with the **Plan community** tile, or press `P`. It
+works as one tool, and a step rail shows six steps. You may jump between any steps once the
+boundary is closed.
+
+Planner keys apply only while the planner tool is active. They never shadow the camera keys
+(`W A S D Q E F`, middle and right drag, wheel) or the global map above.
+
+| Input | Action |
+|---|---|
+| Left click | Place a point, an entry or a lot. Select the item under the cursor |
+| Left drag on a handle | Move a vertex, node, lot line or entry. Bulge or slide an edge's arc handle |
+| Left drag on empty plan ground (Streets step) | Draw a new street from the nearest node or street |
+| Double-click, or click the first vertex | Close the boundary |
+| `Backspace` | Remove the last point while drawing |
+| `Del` | Delete the selected planner item (planner-local. The global demolish does not fire) |
+| `Shift` held | Suspend snapping |
+| `Ctrl` held | Constrain to 0, 45 or 90 degrees relative to the previous edge or the street |
+| `[` / `]` | Lot brush narrower / wider by one snap step |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Planner undo / redo while the planner is open |
+| `Enter` | Go to Review. In Review, Commit with confirmation |
+| `Esc` | Cancel the gesture, then leave the step, then offer to discard; the next `Esc` closes the planner and keeps a draft |
+| Right click | Cancel the gesture. On an item, open its context menu (merge, split, pin, gap, reset) |
+
+First-run tips name the first three moves: draw an area, accept an entry, pick a pattern. They
+never block the map, and **Skip tips** hides them for the session.
+
 ## Building Studio grid and paint
 
 - Solid lines are whole metres; dashed lines are half metres. The half-metre lines, and
@@ -96,8 +124,10 @@ lots cannot be removed.
 
 ## Notes
 
-- `R`, `,` and `.` rotate the building ghost only while the building tool is active. Other tools
-  ignore them.
+- `R`, `,` and `.` rotate the building ghost only while the building tool is active. Other tools,
+  including the planner, ignore them; the planner constrains angles with `Ctrl` instead.
+- `Esc` never puts the planner tool away: it walks the cascade above, and the last rung closes the
+  planner (a modified plan stays a draft).
 - `P` opens the Community Planner in Community mode. While the Road tool is active in Landscape or
   Build mode, `P` cycles the road profile instead.
 - `Ctrl+Z` does nothing while a drag is live. Undoing mid-stroke would corrupt the command's

@@ -22,6 +22,12 @@ extends Node3D
 const FALLBACK_MAX_DISTANCE := 4000.0
 const TOOL_KEY := KEY_P
 const TOOL_ACTION := &"tool:community_planner"
+## CP5.1: the community overview's actions. The flyout carries the id inside the action
+## (`edit_community:community_3`, CR-A's `prefix:value` fallback); an inspect target or
+## `ParcelTool` sends the plain action with the object as `target`.
+const EDIT_ACTION := &"edit_community"
+const DELETE_ACTION := &"delete_community"
+const RESUME_ACTION := &"resume_draft"
 const COMMUNITIES_KEY := &"communities"
 const SESSION_KEY := &"community_planner"
 const HUD_KEY := &"community_planner_hud"
@@ -44,6 +50,12 @@ var tool: CommunityPlannerTool = null
 
 var _hud_host: Object = null
 var _overlay: Node3D = null
+## CP5.2 view wiring: the fingerprint of the hover last handed to the overlay, so guides and
+## labels follow a drag at frame rate without re-sending an unchanged hover.
+var _hover_fingerprint := -1
+## FNV-1a: integer mixing, no strings allocated per frame.
+const FNV_PRIME := 16777619
+const FNV_BASIS := 0x811C9DC5
 
 
 func _ready() -> void:
@@ -65,6 +77,91 @@ func _ready() -> void:
 	EventBus.action_requested.connect(_on_action_requested)
 	EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
 	session.planner_state_changed.connect(_on_session_changed)
+
+
+## CP5.2 view wiring only: the session publishes hover in its snapshot, but a drag does not
+## emit `planner_state_changed` on every motion. Forward the hover to the overlay when it
+## changes; the overlay draws the guides, the labels and the refusal nudge.
+func _process(_delta: float) -> void:
+	_sync_overlay_hover()
+
+
+func _sync_overlay_hover() -> void:
+	if _overlay == null or not is_instance_valid(_overlay) or not _overlay.visible:
+		return
+	if session == null or not session.is_active():
+		return
+	sync_hover_once(session.get_hover())
+
+
+## Forward one hover to the overlay unless it is identical to the last one. Returns true when
+## the overlay was updated.
+##
+## The fingerprint covers the payload the overlay draws from, including every guide row's
+## endpoints, so a guide that keeps its count but moves (more than four rows included) still
+## refreshes, while an idle pointer costs a handful of integer mixes and no allocation.
+func sync_hover_once(hover: Dictionary) -> bool:
+	if _overlay == null or not is_instance_valid(_overlay):
+		return false
+	var fingerprint := hover_fingerprint(hover)
+	if fingerprint == _hover_fingerprint:
+		return false
+	_hover_fingerprint = fingerprint
+	_overlay.call("set_drag", {"hover": hover})
+	return true
+
+
+static func _mix(seed: int, value: int) -> int:
+	return ((seed ^ value) * FNV_PRIME) & 0xFFFFFFFF
+
+
+static func _mix_point(seed: int, point: Vector2) -> int:
+	return _mix(_mix(seed, roundi(point.x * 1000.0)), roundi(point.y * 1000.0))
+
+
+## A bounded integer digest of a hover: identity, flags, widths, the drag point and the guide
+## rows (at most 8 rows, at most 4 sampled points each). No string is built.
+static func hover_fingerprint(hover: Dictionary) -> int:
+	var seed := FNV_BASIS
+	seed = _mix(seed, hash(hover.get("kind", &"")))
+	seed = _mix(seed, hash(hover.get("key", &"")))
+	seed = _mix(seed, hash(hover.get("handle", &"")))
+	seed = _mix(seed, hash(hover.get("cursor_hint", hover.get("reason", ""))))
+	seed = _mix(seed, 1 if bool(hover.get("suspend", false)) else 0)
+	seed = _mix(seed, 1 if bool(hover.get("refused", false)) else 0)
+	seed = _mix(seed, roundi(float(hover.get("width_a", 0.0)) * 100.0))
+	seed = _mix(seed, roundi(float(hover.get("width_b", 0.0)) * 100.0))
+	seed = _mix(seed, roundi(float(hover.get("angle_deg", 0.0)) * 100.0))
+	for field in ["position", "point", "pointer"]:
+		var value: Variant = hover.get(field, null)
+		if value is Vector2:
+			seed = _mix_point(seed, value)
+	var guides: Variant = hover.get("guides", null)
+	if guides is Array:
+		var rows := guides as Array
+		seed = _mix(seed, rows.size())
+		for index in mini(rows.size(), 8):
+			var raw: Variant = rows[index]
+			if raw is PackedVector2Array:
+				var points: PackedVector2Array = raw
+				seed = _mix(seed, points.size())
+				if points.size() > 0:
+					seed = _mix_point(seed, points[0])
+					seed = _mix_point(seed, points[points.size() - 1])
+				if points.size() > 2:
+					seed = _mix_point(seed, points[points.size() / 2])
+				if points.size() > 4:
+					seed = _mix_point(seed, points[points.size() / 4])
+			elif raw is Dictionary:
+				var row: Dictionary = raw
+				seed = _mix(seed, hash(row.get("kind", &"")))
+				seed = _mix(seed, hash(row.get("text", row.get("target", ""))))
+				var at: Variant = row.get("position", null)
+				if at is Vector2:
+					seed = _mix_point(seed, at)
+			else:
+				seed = _mix(seed, hash(raw))
+	return seed
 
 
 func _exit_tree() -> void:
@@ -108,9 +205,98 @@ func arm() -> bool:
 
 ## `P`, and the Build sheet's action, both land here. In another mode the key is
 ## left alone, so `RoadTool` keeps its own `P` profile cycle.
-func _on_action_requested(action_id: StringName, _target: Object) -> void:
+func _on_action_requested(action_id: StringName, target: Object) -> void:
 	if action_id == TOOL_ACTION:
 		arm()
+		return
+	var ref := _community_ref(action_id, target)
+	match ref.get("action", &""):
+		EDIT_ACTION:
+			edit_community(StringName(str(ref.get("id", &""))))
+		DELETE_ACTION:
+			delete_community(StringName(str(ref.get("id", &""))))
+		RESUME_ACTION:
+			resume_draft(StringName(str(ref.get("id", &""))))
+
+
+## Split `action:community_id` and fall back to the target object's own community id
+## (`CommunityInspectTarget.get_community_id()` or `ZoneParcel.community_id`).
+static func _community_ref(action_id: StringName, target: Object) -> Dictionary:
+	var text := String(action_id)
+	var action := action_id
+	var id := &""
+	var index := text.find(":")
+	if index > 0 and index < text.length() - 1:
+		action = StringName(text.substr(0, index))
+		id = StringName(text.substr(index + 1))
+	if id == &"" and target != null and is_instance_valid(target):
+		if target.has_method("get_community_id"):
+			id = StringName(str(target.call("get_community_id")))
+		elif target.has_method("get_plan"):
+			var plan_ref: Variant = target.call("get_plan")
+			if plan_ref != null and plan_ref.get("id") != null:
+				id = StringName(str(plan_ref.get("id")))
+		else:
+			var member: Variant = target.get("community_id")
+			if member != null:
+				id = StringName(str(member))
+	return {"action": action, "id": id}
+
+
+# --- community lifecycle (CP5.1) --------------------------------------------
+
+## Reopen a committed community as a revision: a duplicate carrying the committed id and
+## key maps. The session diffs it against the stored plan, so commit charges new work only.
+func edit_community(id: StringName) -> bool:
+	var plan_ref := registry.get_community(id) if registry != null else null
+	if plan_ref == null:
+		EventBus.toast.emit(1, "That community is gone.")
+		return false
+	if not session.open_revision(plan_ref):
+		EventBus.toast.emit(1, "The community could not be opened for editing.")
+		return false
+	_enter_community_mode()
+	return arm()
+
+
+## Delete a committed community as one undoable command. Refused while a lot holds a
+## building (lane B's data); adopted existing roads are kept.
+func delete_community(id: StringName) -> bool:
+	var plan_ref := registry.get_community(id) if registry != null else null
+	if plan_ref == null:
+		EventBus.toast.emit(1, "That community is gone.")
+		return false
+	if session != null and session.is_active() and session.plan != null and session.plan.id == id:
+		session.request_close()
+	var command := DeleteCommunityCommand.new()
+	command.plan = plan_ref
+	command.registry = registry
+	var keep: Array[StringName] = []
+	if session != null:
+		keep = session.adopted_segment_ids(plan_ref)
+	command.keep_segment_ids = keep
+	return CommandStack.commit(command)
+
+
+## Reopen a kept draft exactly where it was left (`Resume` in the overview).
+func resume_draft(id: StringName) -> bool:
+	var draft := registry.get_draft(id) if registry != null else null
+	if draft == null:
+		EventBus.toast.emit(1, "That draft is gone.")
+		return false
+	if not session.load_plan(draft.to_save_dict()):
+		EventBus.toast.emit(1, "The draft could not be reopened.")
+		return false
+	session.set_active(true)
+	_enter_community_mode()
+	return arm()
+
+
+## The planner is Community-only (skills/12 §3); an overview action taken from another
+## mode switches first, through the normal mode signal, so the HUD and input gates follow.
+func _enter_community_mode() -> void:
+	if GameState.mode != GameState.Mode.COMMUNITY:
+		GameState.set_mode(GameState.Mode.COMMUNITY)
 
 
 func _on_ui_mode_changed(_mode: StringName) -> void:
@@ -281,6 +467,7 @@ func _refresh_overlay() -> void:
 		return
 	_overlay.visible = true
 	_overlay.call("set_result", result, session.get_planner_snapshot())
+	_hover_fingerprint = -1
 
 
 func _mount_overlay() -> bool:
@@ -304,3 +491,4 @@ func _hide_overlay() -> void:
 	if _overlay.has_method("clear"):
 		_overlay.call("clear")
 	_overlay.visible = false
+	_hover_fingerprint = -1

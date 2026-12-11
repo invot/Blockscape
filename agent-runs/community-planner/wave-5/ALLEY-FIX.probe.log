@@ -1,0 +1,290 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+SCRIPT ERROR: Compile Error: Identifier not found: EventBus
+   at: GDScript::reload (res://systems/community/editing/GapAlleyModule.gd:900)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://systems/community/pipeline/PlanEvaluator.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://agent-runs/community-planner/wave-5/ALLEY-HANDOFF.probe.gd:0)
+ERROR: Failed to load script "res://agent-runs/community-planner/wave-5/ALLEY-HANDOFF.probe.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:50)
+PROBE scenario2: rear_alleys=true greenway=true blocks=1 lots=49 alley_edges=0
+GRAPH edges_by_class={
+"collector": 9,
+"local": 1
+} half_width_sum={
+"collector": 90.0,
+"local": 6.0
+} street_length=114.50 boundary_area=14000.00
+BLOCK block_5fa3faa2 [alleys_on] area=11616.90 holes=0 ring_vertices=66 loop_len=685.21 flag_alley=false alley_edges=0
+  stretch 300.00 m kind=boundary key= class=boundary
+  stretch 30.72 m kind=street key=g:bulb:trunk:0 class=collector
+  stretch 2.96 m kind=street key=g:bulb:5 class=collector
+  stretch 15.29 m kind=street key=g:bulb:4 class=collector
+  stretch 34.69 m kind=street key=g:grid:r0:r0 class=local
+  stretch 7.29 m kind=street key=g:bulb:3 class=collector
+  stretch 17.64 m kind=street key=g:bulb:2 class=collector
+  stretch 17.66 m kind=street key=g:bulb:1 class=collector
+  stretch 15.29 m kind=street key=g:bulb:0 class=collector
+  stretch 34.69 m kind=street key=g:grid:r0:r0 class=local
+  stretch 7.29 m kind=street key=g:bulb:7 class=collector
+  stretch 10.96 m kind=street key=g:bulb:6:b class=collector
+  stretch 30.72 m kind=street key=g:bulb:trunk:0 class=collector
+  stretch 160.00 m kind=boundary key= class=boundary
+  stretches={
+&"boundary": 2,
+&"street": 12
+} street_len=225.21 non_street_len=460.00
+  opposing_pair={
+"a": 4,
+"a_mid": Vector2(-34.899998, 1.5070824e-05),
+"b": 9,
+"b_mid": Vector2(34.899994, 0)
+}
+  spine points=10 length=12.00 band_vertices=16 band_area=72.00 half_width=3.00
+  split pieces=1
+    piece area=11616.90 depth=82.68
+  pair 1(street 30.72 m g:bulb:trunk:0) x 2(street 2.96 m g:bulb:5): opposing=-0.383 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 3(street 15.29 m g:bulb:4): opposing=-0.891 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 4(street 34.69 m g:grid:r0:r0): opposing=-0.988 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 5(street 7.29 m g:bulb:3): opposing=-0.924 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 6(street 17.64 m g:bulb:2): opposing=-0.383 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 7(street 17.66 m g:bulb:1): opposing=0.383 score=6.76 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 8(street 15.29 m g:bulb:0): opposing=0.891 score=13.62 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 9(street 34.69 m g:grid:r0:r0): opposing=0.988 score=30.34 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 10(street 7.29 m g:bulb:7): opposing=0.924 score=6.74 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 11(street 10.96 m g:bulb:6:b): opposing=0.707 score=7.75 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 12(street 30.72 m g:bulb:trunk:0): opposing=1.000 score=30.72 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 3(street 15.29 m g:bulb:4): opposing=-0.760 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 4(street 34.69 m g:grid:r0:r0): opposing=-0.233 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 5(street 7.29 m g:bulb:3): opposing=0.000 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 6(street 17.64 m g:bulb:2): opposing=0.707 score=2.09 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 7(street 17.66 m g:bulb:1): opposing=1.000 score=2.96 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 8(street 15.29 m g:bulb:0): opposing=0.760 score=2.25 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 9(street 34.69 m g:grid:r0:r0): opposing=0.233 score=0.69 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 10(street 7.29 m g:bulb:7): opposing=-0.000 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 11(street 10.96 m g:bulb:6:b): opposing=-0.383 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.382 score=1.13 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 4(street 34.69 m g:grid:r0:r0): opposing=-0.809 score=0.00 accepted=false
+  pair 3(street 15.29 m g:bulb:4) x 5(street 7.29 m g:bulb:3): opposing=-0.649 score=0.00 accepted=false
+  pair 3(street 15.29 m g:bulb:4) x 6(street 17.64 m g:bulb:2): opposing=0.078 score=1.20 accepted=false
+  pair 3(street 15.29 m g:bulb:4) x 7(street 17.66 m g:bulb:1): opposing=0.760 score=11.63 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 8(street 15.29 m g:bulb:0): opposing=1.000 score=15.29 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 9(street 34.69 m g:grid:r0:r0): opposing=0.809 score=12.37 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 10(street 7.29 m g:bulb:7): opposing=0.649 score=4.74 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 11(street 10.96 m g:bulb:6:b): opposing=0.309 score=3.39 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.891 score=13.62 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 5(street 7.29 m g:bulb:3): opposing=-0.972 score=0.00 accepted=false
+  pair 4(street 34.69 m g:grid:r0:r0) x 6(street 17.64 m g:bulb:2): opposing=-0.522 score=0.00 accepted=false
+  pair 4(street 34.69 m g:grid:r0:r0) x 7(street 17.66 m g:bulb:1): opposing=0.233 score=4.12 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 8(street 15.29 m g:bulb:0): opposing=0.809 score=12.37 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 9(street 34.69 m g:grid:r0:r0): opposing=1.000 score=34.69 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 10(street 7.29 m g:bulb:7): opposing=0.972 score=7.09 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 11(street 10.96 m g:bulb:6:b): opposing=0.809 score=8.87 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.988 score=30.34 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 6(street 17.64 m g:bulb:2): opposing=-0.707 score=0.00 accepted=false
+  pair 5(street 7.29 m g:bulb:3) x 7(street 17.66 m g:bulb:1): opposing=0.000 score=0.00 accepted=false
+  pair 5(street 7.29 m g:bulb:3) x 8(street 15.29 m g:bulb:0): opposing=0.649 score=4.74 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 9(street 34.69 m g:grid:r0:r0): opposing=0.972 score=7.09 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 10(street 7.29 m g:bulb:7): opposing=1.000 score=7.29 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 11(street 10.96 m g:bulb:6:b): opposing=0.924 score=6.74 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.924 score=6.74 accepted=true
+  pair 6(street 17.64 m g:bulb:2) x 7(street 17.66 m g:bulb:1): opposing=-0.707 score=0.00 accepted=false
+  pair 6(street 17.64 m g:bulb:2) x 8(street 15.29 m g:bulb:0): opposing=-0.078 score=0.00 accepted=false
+  pair 6(street 17.64 m g:bulb:2) x 9(street 34.69 m g:grid:r0:r0): opposing=0.522 score=9.22 accepted=true
+  pair 6(street 17.64 m g:bulb:2) x 10(street 7.29 m g:bulb:7): opposing=0.707 score=5.16 accepted=true
+  pair 6(street 17.64 m g:bulb:2) x 11(street 10.96 m g:bulb:6:b): opposing=0.924 score=10.12 accepted=true
+  pair 6(street 17.64 m g:bulb:2) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.383 score=6.76 accepted=true
+  pair 7(street 17.66 m g:bulb:1) x 8(street 15.29 m g:bulb:0): opposing=-0.760 score=0.00 accepted=false
+  pair 7(street 17.66 m g:bulb:1) x 9(street 34.69 m g:grid:r0:r0): opposing=-0.233 score=0.00 accepted=false
+  pair 7(street 17.66 m g:bulb:1) x 10(street 7.29 m g:bulb:7): opposing=-0.000 score=0.00 accepted=false
+  pair 7(street 17.66 m g:bulb:1) x 11(street 10.96 m g:bulb:6:b): opposing=0.383 score=4.19 accepted=true
+  pair 7(street 17.66 m g:bulb:1) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.382 score=0.00 accepted=false
+  pair 8(street 15.29 m g:bulb:0) x 9(street 34.69 m g:grid:r0:r0): opposing=-0.809 score=0.00 accepted=false
+  pair 8(street 15.29 m g:bulb:0) x 10(street 7.29 m g:bulb:7): opposing=-0.649 score=0.00 accepted=false
+  pair 8(street 15.29 m g:bulb:0) x 11(street 10.96 m g:bulb:6:b): opposing=-0.309 score=0.00 accepted=false
+  pair 8(street 15.29 m g:bulb:0) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.891 score=0.00 accepted=false
+  pair 9(street 34.69 m g:grid:r0:r0) x 10(street 7.29 m g:bulb:7): opposing=-0.972 score=0.00 accepted=false
+  pair 9(street 34.69 m g:grid:r0:r0) x 11(street 10.96 m g:bulb:6:b): opposing=-0.809 score=0.00 accepted=false
+  pair 9(street 34.69 m g:grid:r0:r0) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.988 score=0.00 accepted=false
+  pair 10(street 7.29 m g:bulb:7) x 11(street 10.96 m g:bulb:6:b): opposing=-0.924 score=0.00 accepted=false
+  pair 10(street 7.29 m g:bulb:7) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.924 score=0.00 accepted=false
+  pair 11(street 10.96 m g:bulb:6:b) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.707 score=0.00 accepted=false
+  CARVE block_5fa3faa2 [alleys_on]: ok=false reason=split_not_clean issue=[{
+"code": &"split_not_clean",
+"reason": "Rear alley refused: split not clean.",
+"severity": &"advisory",
+"target_key": &"block_5fa3faa2"
+}]
+  TILE alley_flag=true items=50 kinds={
+"commons": 35,
+"lot": 15
+} access={
+"g:bulb:0": 1,
+"g:bulb:2": 1,
+"g:bulb:3": 1,
+"g:bulb:4": 1,
+"g:bulb:5": 1,
+"g:bulb:6:b": 1,
+"g:bulb:7": 1,
+"g:bulb:trunk:0": 4,
+"g:grid:r0:r0": 4
+} coverage_ok=true err=0.00000 outside=0/0.00 m2 overlaps=0/0.00 m2
+  TILE alley_flag=false items=49 kinds={
+"commons": 33,
+"lot": 16
+} access={
+"g:bulb:0": 1,
+"g:bulb:1": 1,
+"g:bulb:2": 1,
+"g:bulb:3": 1,
+"g:bulb:4": 1,
+"g:bulb:5": 1,
+"g:bulb:6:b": 1,
+"g:bulb:7": 1,
+"g:bulb:trunk:0": 4,
+"g:grid:r0:r0": 4
+} coverage_ok=true err=0.00000 outside=0/0.00 m2 overlaps=0/0.00 m2
+  production rows for block_5fa3faa2: 49 (result bag)
+COVERAGE block_5fa3faa2 [alleys_on]: ok=true err=0.00000 kinds={
+"commons": 33,
+"lot": 16
+} sellable_access={
+"g:bulb:0": 1,
+"g:bulb:1": 1,
+"g:bulb:2": 1,
+"g:bulb:3": 1,
+"g:bulb:4": 1,
+"g:bulb:5": 1,
+"g:bulb:6:b": 1,
+"g:bulb:7": 1,
+"g:bulb:trunk:0": 4,
+"g:grid:r0:r0": 4
+}
+PROBE scenario2 alleys_off: blocks=1 lots=49 alley_edges=0
+COVERAGE block_5fa3faa2 [alleys_off]: ok=true err=0.00000 kinds={
+"commons": 33,
+"lot": 16
+} sellable_access={
+"g:bulb:0": 1,
+"g:bulb:1": 1,
+"g:bulb:2": 1,
+"g:bulb:3": 1,
+"g:bulb:4": 1,
+"g:bulb:5": 1,
+"g:bulb:6:b": 1,
+"g:bulb:7": 1,
+"g:bulb:trunk:0": 4,
+"g:grid:r0:r0": 4
+}
+BLOCK block_5fa3faa2 [alleys_off] area=11616.90 holes=0 ring_vertices=66 loop_len=685.21 flag_alley=false alley_edges=0
+  stretch 300.00 m kind=boundary key= class=boundary
+  stretch 30.72 m kind=street key=g:bulb:trunk:0 class=collector
+  stretch 2.96 m kind=street key=g:bulb:5 class=collector
+  stretch 15.29 m kind=street key=g:bulb:4 class=collector
+  stretch 34.69 m kind=street key=g:grid:r0:r0 class=local
+  stretch 7.29 m kind=street key=g:bulb:3 class=collector
+  stretch 17.64 m kind=street key=g:bulb:2 class=collector
+  stretch 17.66 m kind=street key=g:bulb:1 class=collector
+  stretch 15.29 m kind=street key=g:bulb:0 class=collector
+  stretch 34.69 m kind=street key=g:grid:r0:r0 class=local
+  stretch 7.29 m kind=street key=g:bulb:7 class=collector
+  stretch 10.96 m kind=street key=g:bulb:6:b class=collector
+  stretch 30.72 m kind=street key=g:bulb:trunk:0 class=collector
+  stretch 160.00 m kind=boundary key= class=boundary
+  stretches={
+&"boundary": 2,
+&"street": 12
+} street_len=225.21 non_street_len=460.00
+  opposing_pair={
+"a": 4,
+"a_mid": Vector2(-34.899998, 1.5070824e-05),
+"b": 9,
+"b_mid": Vector2(34.899994, 0)
+}
+  spine points=10 length=12.00 band_vertices=16 band_area=72.00 half_width=3.00
+  split pieces=1
+    piece area=11616.90 depth=82.68
+  pair 1(street 30.72 m g:bulb:trunk:0) x 2(street 2.96 m g:bulb:5): opposing=-0.383 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 3(street 15.29 m g:bulb:4): opposing=-0.891 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 4(street 34.69 m g:grid:r0:r0): opposing=-0.988 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 5(street 7.29 m g:bulb:3): opposing=-0.924 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 6(street 17.64 m g:bulb:2): opposing=-0.383 score=0.00 accepted=false
+  pair 1(street 30.72 m g:bulb:trunk:0) x 7(street 17.66 m g:bulb:1): opposing=0.383 score=6.76 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 8(street 15.29 m g:bulb:0): opposing=0.891 score=13.62 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 9(street 34.69 m g:grid:r0:r0): opposing=0.988 score=30.34 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 10(street 7.29 m g:bulb:7): opposing=0.924 score=6.74 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 11(street 10.96 m g:bulb:6:b): opposing=0.707 score=7.75 accepted=true
+  pair 1(street 30.72 m g:bulb:trunk:0) x 12(street 30.72 m g:bulb:trunk:0): opposing=1.000 score=30.72 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 3(street 15.29 m g:bulb:4): opposing=-0.760 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 4(street 34.69 m g:grid:r0:r0): opposing=-0.233 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 5(street 7.29 m g:bulb:3): opposing=0.000 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 6(street 17.64 m g:bulb:2): opposing=0.707 score=2.09 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 7(street 17.66 m g:bulb:1): opposing=1.000 score=2.96 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 8(street 15.29 m g:bulb:0): opposing=0.760 score=2.25 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 9(street 34.69 m g:grid:r0:r0): opposing=0.233 score=0.69 accepted=true
+  pair 2(street 2.96 m g:bulb:5) x 10(street 7.29 m g:bulb:7): opposing=-0.000 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 11(street 10.96 m g:bulb:6:b): opposing=-0.383 score=0.00 accepted=false
+  pair 2(street 2.96 m g:bulb:5) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.382 score=1.13 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 4(street 34.69 m g:grid:r0:r0): opposing=-0.809 score=0.00 accepted=false
+  pair 3(street 15.29 m g:bulb:4) x 5(street 7.29 m g:bulb:3): opposing=-0.649 score=0.00 accepted=false
+  pair 3(street 15.29 m g:bulb:4) x 6(street 17.64 m g:bulb:2): opposing=0.078 score=1.20 accepted=false
+  pair 3(street 15.29 m g:bulb:4) x 7(street 17.66 m g:bulb:1): opposing=0.760 score=11.63 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 8(street 15.29 m g:bulb:0): opposing=1.000 score=15.29 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 9(street 34.69 m g:grid:r0:r0): opposing=0.809 score=12.37 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 10(street 7.29 m g:bulb:7): opposing=0.649 score=4.74 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 11(street 10.96 m g:bulb:6:b): opposing=0.309 score=3.39 accepted=true
+  pair 3(street 15.29 m g:bulb:4) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.891 score=13.62 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 5(street 7.29 m g:bulb:3): opposing=-0.972 score=0.00 accepted=false
+  pair 4(street 34.69 m g:grid:r0:r0) x 6(street 17.64 m g:bulb:2): opposing=-0.522 score=0.00 accepted=false
+  pair 4(street 34.69 m g:grid:r0:r0) x 7(street 17.66 m g:bulb:1): opposing=0.233 score=4.12 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 8(street 15.29 m g:bulb:0): opposing=0.809 score=12.37 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 9(street 34.69 m g:grid:r0:r0): opposing=1.000 score=34.69 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 10(street 7.29 m g:bulb:7): opposing=0.972 score=7.09 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 11(street 10.96 m g:bulb:6:b): opposing=0.809 score=8.87 accepted=true
+  pair 4(street 34.69 m g:grid:r0:r0) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.988 score=30.34 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 6(street 17.64 m g:bulb:2): opposing=-0.707 score=0.00 accepted=false
+  pair 5(street 7.29 m g:bulb:3) x 7(street 17.66 m g:bulb:1): opposing=0.000 score=0.00 accepted=false
+  pair 5(street 7.29 m g:bulb:3) x 8(street 15.29 m g:bulb:0): opposing=0.649 score=4.74 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 9(street 34.69 m g:grid:r0:r0): opposing=0.972 score=7.09 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 10(street 7.29 m g:bulb:7): opposing=1.000 score=7.29 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 11(street 10.96 m g:bulb:6:b): opposing=0.924 score=6.74 accepted=true
+  pair 5(street 7.29 m g:bulb:3) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.924 score=6.74 accepted=true
+  pair 6(street 17.64 m g:bulb:2) x 7(street 17.66 m g:bulb:1): opposing=-0.707 score=0.00 accepted=false
+  pair 6(street 17.64 m g:bulb:2) x 8(street 15.29 m g:bulb:0): opposing=-0.078 score=0.00 accepted=false
+  pair 6(street 17.64 m g:bulb:2) x 9(street 34.69 m g:grid:r0:r0): opposing=0.522 score=9.22 accepted=true
+  pair 6(street 17.64 m g:bulb:2) x 10(street 7.29 m g:bulb:7): opposing=0.707 score=5.16 accepted=true
+  pair 6(street 17.64 m g:bulb:2) x 11(street 10.96 m g:bulb:6:b): opposing=0.924 score=10.12 accepted=true
+  pair 6(street 17.64 m g:bulb:2) x 12(street 30.72 m g:bulb:trunk:0): opposing=0.383 score=6.76 accepted=true
+  pair 7(street 17.66 m g:bulb:1) x 8(street 15.29 m g:bulb:0): opposing=-0.760 score=0.00 accepted=false
+  pair 7(street 17.66 m g:bulb:1) x 9(street 34.69 m g:grid:r0:r0): opposing=-0.233 score=0.00 accepted=false
+  pair 7(street 17.66 m g:bulb:1) x 10(street 7.29 m g:bulb:7): opposing=-0.000 score=0.00 accepted=false
+  pair 7(street 17.66 m g:bulb:1) x 11(street 10.96 m g:bulb:6:b): opposing=0.383 score=4.19 accepted=true
+  pair 7(street 17.66 m g:bulb:1) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.382 score=0.00 accepted=false
+  pair 8(street 15.29 m g:bulb:0) x 9(street 34.69 m g:grid:r0:r0): opposing=-0.809 score=0.00 accepted=false
+  pair 8(street 15.29 m g:bulb:0) x 10(street 7.29 m g:bulb:7): opposing=-0.649 score=0.00 accepted=false
+  pair 8(street 15.29 m g:bulb:0) x 11(street 10.96 m g:bulb:6:b): opposing=-0.309 score=0.00 accepted=false
+  pair 8(street 15.29 m g:bulb:0) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.891 score=0.00 accepted=false
+  pair 9(street 34.69 m g:grid:r0:r0) x 10(street 7.29 m g:bulb:7): opposing=-0.972 score=0.00 accepted=false
+  pair 9(street 34.69 m g:grid:r0:r0) x 11(street 10.96 m g:bulb:6:b): opposing=-0.809 score=0.00 accepted=false
+  pair 9(street 34.69 m g:grid:r0:r0) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.988 score=0.00 accepted=false
+  pair 10(street 7.29 m g:bulb:7) x 11(street 10.96 m g:bulb:6:b): opposing=-0.924 score=0.00 accepted=false
+  pair 10(street 7.29 m g:bulb:7) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.924 score=0.00 accepted=false
+  pair 11(street 10.96 m g:bulb:6:b) x 12(street 30.72 m g:bulb:trunk:0): opposing=-0.707 score=0.00 accepted=false
+  CARVE block_5fa3faa2 [alleys_off]: ok=false reason=split_not_clean issue=[{
+"code": &"split_not_clean",
+"reason": "Rear alley refused: split not clean.",
+"severity": &"advisory",
+"target_key": &"block_5fa3faa2"
+}]
+CONTROL block_5fa3faa2 without g: edges: carve ok=false reason=no_opposing_frontages
+SUMMARY [perimeter_street=false]: blocks=1 lots=49 alley_edges=0 blocking=0
+  block block_5fa3faa2 area=11616.9 holes=0 alley=false carve=split_not_clean err=0.00000 outside=0.00 m2 overlaps=0.00 m2 kinds={
+"commons": 33,
+"lot": 16
+}
+SUMMARY [perimeter_street=true]: blocks=1 lots=52 alley_edges=0 blocking=0
+  block block_052ed6ae area=11377.1 holes=0 alley=false carve=split_not_clean err=0.00002 outside=0.00 m2 overlaps=0.00 m2 kinds={
+"commons": 36,
+"lot": 16
+}

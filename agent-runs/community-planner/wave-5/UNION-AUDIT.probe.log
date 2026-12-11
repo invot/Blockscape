@@ -1,0 +1,15 @@
+start
+fixture scenario2
+AREA scenario2: boundary=14000.00 usable=11616.90 reserve=2383.10 blocks=1
+  FRACTION scenario2: arithmetic usable=0.8298 sampled usable=0.8317 delta=0.0019
+  POINTS scenario2: sampled=3600 usable=2994 reserve=606 leak=0 both=0
+fixture courts
+AREA courts: boundary=22500.00 usable=16223.55 reserve=6276.45 blocks=3
+  FRACTION courts: arithmetic usable=0.7210 sampled usable=0.7175 delta=0.0035
+  POINTS courts: sampled=3600 usable=2583 reserve=1017 leak=0 both=0
+fixture grid_150
+AREA grid_150: boundary=22500.00 usable=16098.60 reserve=6401.40 blocks=3
+  FRACTION grid_150: arithmetic usable=0.7155 sampled usable=0.7111 delta=0.0044
+  POINTS grid_150: sampled=3600 usable=2560 reserve=1035 leak=5 both=0
+  FAIL grid_150: 5 leaked points, 0 double-counted points
+ORACLE FAIL (1 failures)

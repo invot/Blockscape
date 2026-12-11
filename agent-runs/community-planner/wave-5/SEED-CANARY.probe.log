@@ -1,0 +1,14 @@
+start
+case 25 courts alleys=false: blocks=2 lots=26
+  block_2ac50503 err=0.00093 items=25 untyped=[] overlaps=[] outside=[]
+case 25 courts alleys=true: blocks=2 lots=26
+  block_2ac50503 err=0.00093 items=25 untyped=[] overlaps=[] outside=[]
+case 35 courts alleys=false: blocks=1 lots=26
+  block_59a579e9 err=0.00049 items=26 untyped=[] overlaps=[] outside=[]
+case 35 courts alleys=true: blocks=1 lots=26
+  block_59a579e9 err=0.00049 items=26 untyped=[] overlaps=[] outside=[]
+case 42 grid alleys=false: blocks=1 lots=28
+  block_51f7b0bd err=0.00000 items=28 untyped=[] overlaps=[] outside=[]
+case 42 grid alleys=true: blocks=1 lots=28
+  block_51f7b0bd err=0.00000 items=28 untyped=[] overlaps=[] outside=[]
+done

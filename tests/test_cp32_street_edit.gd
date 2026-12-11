@@ -562,15 +562,20 @@ func test_node_drag_through_the_session_is_one_history_entry_and_lots_follow() -
 		return
 	var origin: Vector2 = pick["pos"]
 	var target: Vector2 = origin + (pick["dir"] as Vector2) * 10.0
+	# CP3.2 review: Shift explicitly held, so the raw AngleGuard result is exactly what commits.
+	# The magnetic path is asserted independently in the test below.
 	var expected: Vector2 = AngleGuard.project(origin, pick["neighbours"], target)["pos"]
-	check_true(module.press_at(origin), "the node is grabbable in the real session")
-	module.move_to(target)
+	check_true(
+		_pointer_button(module, true, origin, true),
+		"the node is grabbable in the real session with Shift held"
+	)
+	check_true(_pointer_motion(module, target, true), "the pointer moves with Shift held")
 	check_eq(session.undo_depth(), 0, "the live drag has no history yet")
 	check_true(session.is_gesture_open(), "but the gesture is open")
 	var pipeline: SyncPipeline = session.get_pipeline()
 	var last_submit: Dictionary = pipeline.submits[pipeline.submits.size() - 1]
 	check_true(last_submit.has("preview_edit"), "the live record rides with the submitted snapshot")
-	module.release_at(target)
+	check_true(_pointer_button(module, false, target, true), "the release commits")
 	check_eq(session.get_plan().overrides.size(), 1, "the release recorded one override")
 	check_eq(session.undo_depth(), 1, "and exactly one history entry")
 	var after := _graph_of(session)
@@ -592,12 +597,62 @@ func test_node_drag_through_the_session_is_one_history_entry_and_lots_follow() -
 	check_true(int(result["counts"]["lots"]) > 0, "the plan still tiles")
 	check_ne(_lots_signature(result), lots_before, "the lots re-sliced around the moved node")
 	check_true(blocks_ok_before > 0, "the fixture tiles at least one block edge to edge")
-	check_eq(
-		_coverage_ok_blocks(result), blocks_ok_before,
-		"coverage is intact: the same blocks still cover edge to edge"
+	# A moved street re-partitions blocks (a 10.38 m² remnant merges into its neighbour here), so
+	# the assertion is per-block Gate 4 plus area conservation, never the block count.
+	_check_block_partition(
+		baseline_result, result, "before the node move", "after the node move"
 	)
 	check_true(session.undo(), "undo succeeds")
 	check_eq(_graph_of(session), before, "undo restores the generated graph exactly")
+
+
+## CP5.2 magnetism is the documented pipeline for an unsuspended drag: the aim point comes from
+## `AlignmentGuides` and only then does `AngleGuard` project it. Both are computed here from the
+## evaluated result, not by calling the module's own helper, so the commit is checked against
+## the pure functions rather than against the code under test.
+func test_an_unsuspended_drag_commits_at_the_magnetic_aim_the_guides_project() -> void:
+	var session := _session(_fixture_plan(150.0, 150.0, {}))
+	var module := _active_module(session)
+	if module == null:
+		return
+	var before := _graph_of(session)
+	var baseline := session.evaluate_preview_now()
+	var pick := _drag_candidate(before)
+	check_false(pick.is_empty(), "the fixture has a draggable degree-2 node")
+	if pick.is_empty():
+		return
+	var key := StringName(str(pick["key"]))
+	var origin: Vector2 = pick["pos"]
+	var target: Vector2 = origin + (pick["dir"] as Vector2) * 10.0
+	var magnetic := AlignmentGuides.build({"point": target}, AlignmentGuides.context(baseline), {})
+	var aim: Vector2 = magnetic["point"]
+	var offset := aim.distance_to(target)
+	check_true(bool(magnetic["snapped"]), "the unsuspended aim lands on a guide")
+	check_true(
+		offset > 0.01 and offset <= AlignmentGuides.SNAP_M,
+		"the aim moved %.4f m, inside the %.1f m reach" % [offset, AlignmentGuides.SNAP_M]
+	)
+	check_eq(
+		bool(magnetic["suspend"]), false,
+		"Shift was not held, so the guides were not suspended"
+	)
+	var expected: Vector2 = AngleGuard.project(origin, pick["neighbours"], aim)["pos"]
+	check_true(_pointer_button(module, true, origin, false), "the node is grabbed without Shift")
+	check_true(_pointer_motion(module, target, false), "the pointer moves without Shift")
+	var pipeline: SyncPipeline = session.get_pipeline()
+	var live := _street_graph(pipeline.latest.get("street_graph", {}))
+	check_almost(live.node_pos(key).x, expected.x, 0.01, "the live drag shows the magnetic aim (x)")
+	check_almost(live.node_pos(key).y, expected.y, 0.01, "the live drag shows the magnetic aim (y)")
+	check_true(_pointer_button(module, false, target, false), "the release commits")
+	var committed := _street_graph(_graph_of(session)).node_pos(key)
+	check_almost(
+		committed.x, expected.x, 0.01, "the committed node sits at AngleGuard(magnetic aim) (x)"
+	)
+	check_almost(
+		committed.y, expected.y, 0.01, "the committed node sits at AngleGuard(magnetic aim) (y)"
+	)
+	check_true(committed.distance_to(target) > 0.01, "and not at the raw pointer target")
+	check_eq(session.undo_depth(), 1, "the magnetic drag is still one history entry")
 
 
 func test_deleting_a_spur_re_fronts_its_lots_with_coverage_intact() -> void:
@@ -630,12 +685,9 @@ func test_deleting_a_spur_re_fronts_its_lots_with_coverage_intact() -> void:
 		"the tiler re-fronts or merges instead of dropping lots"
 	)
 	check_true(blocks_ok_before > 0, "the fixture tiles at least one block edge to edge")
-	check_true(
-		_coverage_ok_blocks(result) >= blocks_ok_before,
-		"coverage is not lost by the spur removal (got %d, had %d)" % [
-			_coverage_ok_blocks(result), blocks_ok_before,
-		]
-	)
+	# Deleting a spur merges the blocks it separated in this fixture, so assert the surviving
+	# partition (every block ok on its own, area conserved) instead of the block count.
+	_check_block_partition(baseline, result, "before the spur removal", "after the spur removal")
 	check_eq(session.undo_depth(), 1, "the delete is one history entry")
 
 
@@ -779,8 +831,8 @@ func test_the_pending_preview_is_ephemeral_and_the_saved_state_matches() -> void
 	var origin: Vector2 = pick["pos"]
 	var target: Vector2 = origin + (pick["dir"] as Vector2) * 10.0
 	var expected: Vector2 = AngleGuard.project(origin, pick["neighbours"], target)["pos"]
-	check_true(module.press_at(origin), "the node is grabbed")
-	module.move_to(target)
+	check_true(_pointer_button(module, true, origin, true), "the node is grabbed with Shift held")
+	check_true(_pointer_motion(module, target, true), "the pointer moves with Shift held")
 	# The live pass reads the pending record, on an ephemeral copy.
 	var pipeline: SyncPipeline = session.get_pipeline()
 	var live: Dictionary = pipeline.latest
@@ -792,7 +844,7 @@ func test_the_pending_preview_is_ephemeral_and_the_saved_state_matches() -> void
 	check_eq((session.get_plan_snapshot()["overrides"] as Array).size(), 0, "no override was stored")
 	check_eq(session.undo_depth(), 0, "no history entry was recorded")
 	# The release persists one record, and the saved state evaluates to the same graph.
-	module.release_at(target)
+	check_true(_pointer_button(module, false, target, true), "the release stores the override")
 	check_eq((session.get_plan_snapshot()["overrides"] as Array).size(), 1, "the release stores one override")
 	var saved := PlanEvaluator.evaluate(session.get_plan_snapshot())
 	var saved_graph := _street_graph(saved["street_graph"])
@@ -858,6 +910,249 @@ func test_idle_manual_nodes_are_pruned_and_a_pin_survives() -> void:
 
 
 # --- helpers ----------------------------------------------------------------------------------
+
+
+## A ground hit in the shape the session's pointer seam expects.
+func _ground_hit(point: Vector2) -> Dictionary:
+	return {"hit": true, "position": Vector3(point.x, 0.0, point.y), "normal": Vector3.UP}
+
+
+## A real left-button event through `handle_pointer` with Shift held or not. Driving the event
+## rather than the module's field is what makes "Shift suspends the magnetism" a real assertion.
+func _pointer_button(module: PlanEditModule, pressed: bool, point: Vector2, shift: bool) -> bool:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.shift_pressed = shift
+	event.position = point
+	return bool(module.handle_pointer(event, _ground_hit(point)))
+
+
+func _pointer_motion(module: PlanEditModule, point: Vector2, shift: bool) -> bool:
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	event.shift_pressed = shift
+	return bool(module.handle_pointer(event, _ground_hit(point)))
+
+
+## Every block that holds lots, with the tiler's own Gate 4 report for it.
+func _block_gates(result: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var lots: Array = result.get("lots", [])
+	for raw in result.get("blocks", []) as Array:
+		if not (raw is Dictionary):
+			continue
+		var block: Dictionary = raw
+		var block_key := StringName(str(block.get("key", &"")))
+		var mine: Array = []
+		for entry in lots:
+			var lot: Dictionary = entry
+			if StringName(str(lot.get("block_key", &""))) == block_key:
+				mine.append(lot)
+		if mine.is_empty():
+			continue
+		out.append({"key": block_key, "report": LotTiler.check_coverage(block, mine)})
+	return out
+
+
+## The road reserve rebuilt from the street graph alone: every car-class centreline carves a
+## `half_width` band (bike/walk do not) and every junction gets a disc of its widest incident
+## half width. This is DESIGN §6.3 as the extractor reads it, computed from the graph without
+## calling the extractor or looking at a block, so it is an independent reserve.
+func _road_reserve(street_graph: Dictionary) -> Dictionary:
+	var node_map := {}
+	for raw in street_graph.get("nodes", []) as Array:
+		if raw is Dictionary:
+			var node: Dictionary = raw
+			var pos: Variant = node.get("pos", Vector2.ZERO)
+			if pos is Vector2:
+				node_map[StringName(node.get("key", &""))] = pos
+	var bands: Array = []
+	var radius := {}
+	for raw in street_graph.get("edges", []) as Array:
+		if not (raw is Dictionary):
+			continue
+		var edge: Dictionary = raw
+		var edge_class := StringName(edge.get("class", &"local"))
+		if edge_class == &"bike" or edge_class == &"walk":
+			continue
+		var half_width := float(edge.get("half_width", 0.0))
+		if half_width <= 0.001:
+			continue
+		var points := FrontageLoop.polygon_of(edge.get("points", PackedVector2Array()))
+		if points.size() < 2:
+			continue
+		bands.append({"points": points, "half_width": half_width})
+		for endpoint in [edge.get("a", &""), edge.get("b", &"")]:
+			if endpoint is Vector2:
+				continue
+			var node_key := StringName(str(endpoint))
+			radius[node_key] = maxf(float(radius.get(node_key, 0.0)), half_width)
+	var discs: Array = []
+	for node_key in radius.keys():
+		if node_map.has(node_key):
+			discs.append({"center": node_map[node_key], "radius": float(radius[node_key])})
+	return {"bands": bands, "discs": discs}
+
+
+## 1 strictly inside the road reserve, 0 strictly outside, -1 in the `margin` ring around a
+## band or disc edge where floating-point rounding makes the answer ambiguous.
+func _reserve_membership(reserve: Dictionary, point: Vector2, margin: float) -> int:
+	var inside := false
+	var ambiguous := false
+	for raw in reserve["bands"] as Array:
+		var band: Dictionary = raw
+		var distance := _distance_to_polyline(point, band["points"])
+		var half: float = band["half_width"]
+		if distance <= half - margin:
+			inside = true
+		elif distance < half + margin:
+			ambiguous = true
+	for raw in reserve["discs"] as Array:
+		var disc: Dictionary = raw
+		var distance := point.distance_to(disc["center"])
+		var disc_radius: float = disc["radius"]
+		if distance <= disc_radius - margin:
+			inside = true
+		elif distance < disc_radius + margin:
+			ambiguous = true
+	if inside:
+		return 1
+	return -1 if ambiguous else 0
+
+
+## How far inside the reserve the point is, in metres (negative outside). Used only to report
+## how deep an unexpected block-on-road sample reached.
+func _reserve_depth(reserve: Dictionary, point: Vector2) -> float:
+	var depth := -INF
+	for raw in reserve["bands"] as Array:
+		var band: Dictionary = raw
+		depth = maxf(depth, float(band["half_width"]) - _distance_to_polyline(point, band["points"]))
+	for raw in reserve["discs"] as Array:
+		var disc: Dictionary = raw
+		depth = maxf(depth, float(disc["radius"]) - point.distance_to(disc["center"]))
+	return depth
+
+
+func _distance_to_polyline(point: Vector2, points: PackedVector2Array) -> float:
+	var best := INF
+	for index in range(0, points.size() - 1):
+		var closest: Variant = Geometry2D.get_closest_point_to_segment(
+			point, points[index], points[index + 1]
+		)
+		if closest is Vector2:
+			best = minf(best, point.distance_to(closest))
+	return best
+
+
+## True when the point sits in a block's outer ring and not in one of its holes.
+func _covered_by_block(point: Vector2, regions: Array) -> bool:
+	for raw in regions:
+		var region: Dictionary = raw
+		var outer: PackedVector2Array = region["outer"]
+		if not Geometry2D.is_point_in_polygon(point, outer):
+			continue
+		var in_hole := false
+		for hole in LotTiler.block_holes(region["block"] as Dictionary):
+			if Geometry2D.is_point_in_polygon(point, hole):
+				in_hole = true
+				break
+		if not in_hole:
+			return true
+	return false
+
+
+## Sample the boundary on a 2 m grid and compare two partitions that were built independently:
+## the road reserve from the graph, and the blocks the extractor returned. Every usable sample
+## must sit in a block, and no block may cover a road sample. A reserve defined as
+## "boundary minus blocks" cannot see a dropped block, because dropping one moves the reserve
+## to meet it; this can.
+func _check_extraction_conservation(result: Dictionary, label: String) -> void:
+	var boundary := FrontageLoop.polygon_of(result.get("boundary", PackedVector2Array()))
+	check_true(boundary.size() >= 3, "%s: the result carries a boundary" % label)
+	if boundary.size() < 3:
+		return
+	var reserve := _road_reserve(result.get("street_graph", {}))
+	var regions: Array = []
+	for raw in result.get("blocks", []) as Array:
+		if raw is Dictionary:
+			var block: Dictionary = raw
+			regions.append({"block": block, "outer": LotTiler.block_polygon(block)})
+	var low := boundary[0]
+	var high := boundary[0]
+	for point in boundary:
+		low = Vector2(minf(low.x, point.x), minf(low.y, point.y))
+		high = Vector2(maxf(high.x, point.x), maxf(high.y, point.y))
+	var step := 2.0
+	# The extractor's band is a polygon offset at the vertices (averaged tangent), so near a
+	# bend it is a few centimetres narrower than the constant-radius capsule used here. Samples
+	# inside that ring are ambiguous and skipped rather than accused; a real block-on-road
+	# overlap is metres deep, not 0.06 m (the ring was measured at 0.057 / 0.060 m).
+	var margin := 0.10
+	var usable := 0
+	var usable_outside_blocks := 0
+	var road_inside_blocks := 0
+	var ambiguous := 0
+	var first_bad := Vector2.INF
+	var worst_depth := 0.0
+	var y := low.y + step * 0.5
+	while y < high.y:
+		var x := low.x + step * 0.5
+		while x < high.x:
+			var point := Vector2(x, y)
+			if Geometry2D.is_point_in_polygon(point, boundary):
+				var membership := _reserve_membership(reserve, point, margin)
+				var covered := _covered_by_block(point, regions)
+				if membership < 0:
+					ambiguous += 1
+				elif membership == 1:
+					if covered:
+						road_inside_blocks += 1
+						if first_bad == Vector2.INF:
+							first_bad = point
+						worst_depth = maxf(worst_depth, _reserve_depth(reserve, point))
+				else:
+					usable += 1
+					if not covered:
+						usable_outside_blocks += 1
+			x += step
+		y += step
+	check_true(usable > 0, "%s: the grid found usable land (%d samples)" % [label, usable])
+	check_eq(
+		usable_outside_blocks, 0,
+		"%s: every usable sample sits in a block, so no block land was dropped (%d bad of %d)" % [
+			label, usable_outside_blocks, usable,
+		]
+	)
+	check_eq(
+		road_inside_blocks, 0,
+		"%s: no block covers a road sample (%d bad, %d ambiguous skipped; first %s, depth %.3f m)" % [
+			label, road_inside_blocks, ambiguous, str(first_bad), worst_depth,
+		]
+	)
+
+
+## Gate 4 per surviving block, plus extraction conservation measured against the road reserve
+## rebuilt from the graph, before and after the edit. Block counts are deliberately not
+## compared: a road change may merge a sliver into its neighbour (STREET-HANDOFF §3), and every
+## block that still exists has to pass Gate 4 on its own.
+func _check_block_partition(
+	before: Dictionary, after: Dictionary, before_label: String, after_label: String
+) -> void:
+	var gates := _block_gates(after)
+	check_true(gates.size() > 0, "%s: at least one block holds lots" % after_label)
+	for entry in gates:
+		var report: Dictionary = entry["report"]
+		check_true(
+			bool(report.get("ok", false)),
+			"%s: block %s passes Gate 4 on its own (ratio %.5f, outside %d, overlaps %d)" % [
+				after_label, entry["key"], float(report.get("area_error_ratio", 0.0)),
+				(report.get("outside", []) as Array).size(),
+				(report.get("overlaps", []) as Array).size(),
+			]
+		)
+	_check_extraction_conservation(before, before_label)
+	_check_extraction_conservation(after, after_label)
 
 
 func _active_module(session: CommunityPlannerSession) -> PlanEditModule:

@@ -32,6 +32,7 @@ const BRUSH_SPEC := {
 	"id": &"brush_width_m", "label": "Brush width", "kind": "slider",
 	"value": 20.0, "min_value": 9.0, "max_value": 40.0, "step": 0.5,
 	"unit": "m", "show_feet": true,
+	"hint": "Lot brush width in metres. Narrower: [ · Wider: ]",
 }
 const GAP_WIDTH_SPEC := {
 	"id": &"gap_width_m", "label": "Gap width", "kind": "slider",
@@ -512,7 +513,7 @@ func _make_card(card_id: StringName, text: String, icon: StringName, toggle: boo
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	button.toggle_mode = toggle
-	button.tooltip_text = "Send %s" % text
+	button.tooltip_text = "%s · %s" % [text, "on" if toggle else "apply"]
 	if toggle:
 		button.button_pressed = false
 	return button

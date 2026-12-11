@@ -31,6 +31,21 @@ static func carve(block: Dictionary, params: Dictionary = {}) -> Dictionary:
 	if spine.size() < 2:
 		return _refused("no_spine", block)
 
+	# DESIGN §6.4 step 2 fixes the ENDS as well as the sides: the spine's two ends are the
+	# alley's junctions, so each must reach a street or another alley. This is the same rule
+	# a drawn alley uses (`validate_alley_line`), applied before any geometry is cut. Without
+	# it, two opposing streets with boundary on the other two sides split cleanly and are deep
+	# enough, and the carve emitted a lane whose both ends open onto the plan boundary.
+	# `alley_sliver` is left to the half-based depth check below: the validator measures
+	# clearance perpendicular to the chord, which can differ on a curved spine.
+	# The whole spine is passed, not just its ends: `validate_alley_line()` measures each join
+	# on the line's own segment at that end, so it needs the adjacent spine points to judge a
+	# curved spine. For a drawn two-point alley the line is two points and nothing changes.
+	var ends := validate_alley_line(block, spine, params)
+	var ends_code := StringName(str(ends.get("code", &"")))
+	if not bool(ends.get("ok", false)) and ends_code != &"alley_sliver":
+		return _refused(String(ends_code), block)
+
 	var band := BlockExtractor.band_polygon(spine, half_width)
 	if band.size() < 3:
 		return _refused("no_alley_band", block)
@@ -112,7 +127,14 @@ static func _refused(reason: String, block: Dictionary) -> Dictionary:
 	}
 
 
-## The two longest, most opposed buildable frontage stretches.
+## The two longest, most opposed frontage stretches an alley can span.
+##
+## Only a `street` or an `alley` stretch is eligible. DESIGN §6.4 step 2 makes the alley
+## ends join a street at 45 degrees or more, and `validate_alley_line()` enforces the same
+## rule for a drawn alley (`_frontage_kind`). A `boundary` stretch carries no edge key, so
+## it is not ground to join: pairing a short street stub with the plan boundary produced a
+## diagonal spine across the whole block and a false `alley_too_shallow` refusal on the
+## release scenario 2 block (28.16 m trunk stub x 460.00 m boundary, 12.91 m shallow half).
 static func _opposing_pair(loop: Dictionary) -> Dictionary:
 	var stretches: Array = loop.get("stretches", []) as Array
 	var best_score := 0.0
@@ -191,7 +213,7 @@ static func _pair_cost(
 
 
 static func _buildable(kind: StringName) -> bool:
-	return kind == FrontageLoop.KIND_STREET or kind == FrontageLoop.KIND_ALLEY or kind == FrontageLoop.KIND_BOUNDARY
+	return kind == FrontageLoop.KIND_STREET or kind == FrontageLoop.KIND_ALLEY
 
 
 static func _frontage_depth(half: PackedVector2Array, spine: PackedVector2Array) -> float:
@@ -206,13 +228,20 @@ static func _frontage_depth(half: PackedVector2Array, spine: PackedVector2Array)
 	return deepest
 
 
+## The parent's holes, each CLIPPED to the half it belongs to. Attaching the whole ring
+## because one of its vertices fell inside the half subtracts the hole twice from the
+## parent's area (once per half) even though each half only excludes its own part - the
+## town_centre preset measured a 7.8 % / 11.3 % area error on its two alley halves.
+## Intersecting keeps the hole's winding (clockwise) and its exact area on both sides.
 static func _holes_for(block: Dictionary, half: PackedVector2Array) -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
 	for hole in LotTiler.block_holes(block):
-		for point in hole:
-			if Geom2D.point_in_polygon(point, half):
-				out.append(hole)
-				break
+		for piece in Geometry2D.intersect_polygons(Geom2D.to_ccw(hole), half):
+			var cleaned := FrontageLoop.clean_ring(piece)
+			if cleaned.size() < 3 or Geom2D.signed_area(cleaned) <= 0.01:
+				continue
+			cleaned.reverse()
+			out.append(cleaned)
 	return out
 
 
@@ -275,7 +304,7 @@ static func alley_enabled(block_key: StringName, params: Dictionary, overrides: 
 static func alley_lots(block: Dictionary, params: Dictionary, overrides: Array = []) -> Dictionary:
 	var block_key := StringName(block.get("key", &"block"))
 	if not alley_enabled(block_key, params, overrides):
-		var plain := LotTiler.tile(block, params, _parent_only(overrides, block_key))
+		var plain := LotTiler.tile(_not_an_alley_block(block), params, _parent_only(overrides, block_key))
 		return {
 			"ok": true, "reason": "", "enabled": false, "lots": plain,
 			"alley": {}, "halves": [], "coverage": LotTiler.check_coverage(block, plain), "issues": [],
@@ -286,7 +315,7 @@ static func alley_lots(block: Dictionary, params: Dictionary, overrides: Array =
 			"ok": false,
 			"reason": str(carved.get("reason", "alley_refused")),
 			"enabled": true,
-			"lots": LotTiler.tile(block, params, _parent_only(overrides, block_key)),
+			"lots": LotTiler.tile(_not_an_alley_block(block), params, _parent_only(overrides, block_key)),
 			"alley": {},
 			"halves": [],
 			"coverage": {},
@@ -357,8 +386,15 @@ static func validate_alley_line(
 	if kind_a == &"" or kind_b == &"":
 		return _line_refused(out, &"endpoint_not_a_street", "An alley joins a street to a street or to another alley.")
 	var direction := (b - a).normalized()
-	var join_a := _join_deg(direction, FrontageLoop.tangent_at(loop, s_a))
-	var join_b := _join_deg(-direction, FrontageLoop.tangent_at(loop, s_b))
+	# The junction is the line's OWN segment at that end, not the chord across the whole
+	# line. For a drawn two-point alley the two are identical, so its behaviour is unchanged;
+	# for a generated curved spine the chord can sit up to the bend angle away from the real
+	# end (measured on a 20.6 degree-bend spine: chord 90.0, real end 44.9, below the floor).
+	# `direction` stays the chord for `_line_clearance()`, so the depth rule is untouched.
+	var dir_a := (line[1] - line[0]).normalized()
+	var dir_b := (line[line.size() - 1] - line[line.size() - 2]).normalized()
+	var join_a := _join_deg(dir_a, FrontageLoop.tangent_at(loop, s_a))
+	var join_b := _join_deg(-dir_b, FrontageLoop.tangent_at(loop, s_b))
 	out["join_deg_a"] = join_a
 	out["join_deg_b"] = join_b
 	if join_a < MIN_JOIN_DEG or join_b < MIN_JOIN_DEG:
@@ -449,6 +485,16 @@ static func _line_clearance(ring: PackedVector2Array, origin: Vector2, direction
 		elif signed < 0.0:
 			right = maxf(right, -signed)
 	return {"left": left, "right": right}
+
+
+## A block that is not being carved (alley off, or refused) must tile at ORDINARY depth.
+## `LotTiler.tile_with_stations()` reads `block.alley` to reach the far frontage instead of
+## the half-depth spine, so a stale `true` here would tile wedges for a lane that does not
+## exist. The caller's block is not mutated.
+static func _not_an_alley_block(block: Dictionary) -> Dictionary:
+	var out := block.duplicate()
+	out["alley"] = false
+	return out
 
 
 ## Records that already target this block can be handed to `LotTiler.tile()` as-is.

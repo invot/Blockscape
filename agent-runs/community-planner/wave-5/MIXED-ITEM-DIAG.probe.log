@@ -1,0 +1,46 @@
+start
+RESULT KEYS ["ok", "version", "revision", "boundary", "edge_rows", "entries", "street_graph", "blocks", "lots", "zones", "paths", "counts", "issues", "orphaned_overrides", "reused_blocks", "reused_block_stage", "_block_cache", "_blocks_cache", "timings_usec", "quote"]
+PARAMS zone_polygons=0 zones=0
+PARAMS evaluator zone_polygons=0
+COLD/WARM cold counts={
+"alley_m": 58.14225196838379,
+"area_m2": 160000.0,
+"blocks": 27,
+"commons": 323,
+"gaps": 41,
+"homes": 535,
+"junctions": 27,
+"lots": 535,
+"path_m": 0.0,
+"street_m": 4766.660683751106
+} lots=899
+COLD/WARM warm counts={
+"alley_m": 58.14225196838379,
+"area_m2": 160000.0,
+"blocks": 27,
+"commons": 323,
+"gaps": 41,
+"homes": 535,
+"junctions": 27,
+"lots": 535,
+"path_m": 0.0,
+"street_m": 4766.660683751106
+} lots=899
+COLD/WARM warm timings={}
+COLD/WARM block_19d8977d: cold_items=12 warm_items=12
+COLD/WARM block_31149304: cold_items=17 warm_items=17
+INTERNAL BLOCKS 27 (public 27) loop_present=true
+BLOCK block_19d8977d keys=key|polygon|holes|street_graph|alley|loop|rear_line|zone_areas|zone_holes|zones|issues loop_len=120.512 poly=4 holes=0
+BLOCK block_19d8977d area=776.53 holes=0 items=12 zone_holes=0 zone_inside=0.00 land=776.53
+  SUM area=775.849 inside=775.849 deficit=-0.000 block=776.527 err=0.00087
+  SAMPLER cells=3600 covered=2429 uncovered=1 twice=1
+  DIRECT TILE (plan overrides) block_19d8977d: items=12 item_area=775.85 err=0.00087 untyped=0 overlaps=0 outside=0
+BLOCK block_31149304 keys=key|polygon|holes|street_graph|alley|loop|rear_line|zone_areas|zone_holes|zones|issues loop_len=124.461 poly=6 holes=0
+BLOCK block_31149304 area=667.22 holes=0 items=17 zone_holes=0 zone_inside=0.00 land=667.22
+  [8] block_31149304/lot_8 kind=lot area=49.386 ccw simple=false repeated=0 in_buildable=49.386 deficit=0.000
+  SUM area=667.214 inside=667.214 deficit=0.000 block=667.218 err=0.00001
+  SAMPLER cells=3600 covered=1752 uncovered=0 twice=1
+  DIRECT TILE (plan overrides) block_31149304: items=17 item_area=667.21 err=0.00001 untyped=0 overlaps=0 outside=0
+SHIFTED REMNANT bounds=[P: (110.8049, 363.5792), S: (1.326935, 1.774658)] area=1.27 key=remnant_6bf23b7f
+SHIFTED REMNANT bounds=[P: (189.8193, 139.7275), S: (16.09395, 12.10522)] area=118.03 key=remnant_f97126f1
+done

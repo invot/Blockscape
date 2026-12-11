@@ -100,6 +100,31 @@ func _graph() -> Dictionary:
 	}
 
 
+## Only the bottom street: the block then has ONE street frontage and three boundary
+## sides, which is the release scenario 2 shape in miniature.
+func _one_street_graph() -> Dictionary:
+	var graph := _graph()
+	var edges: Array = []
+	for raw in graph["edges"] as Array:
+		if StringName(str((raw as Dictionary).get("key", &""))) == &"s_bottom":
+			edges.append(raw)
+	graph["edges"] = edges
+	return graph
+
+
+## Only the top and bottom streets: the block splits cleanly between two opposing
+## frontages and is deep enough, but its spine ends land on the boundary sides.
+func _two_street_graph() -> Dictionary:
+	var graph := _graph()
+	var edges: Array = []
+	for raw in graph["edges"] as Array:
+		var key := StringName(str((raw as Dictionary).get("key", &"")))
+		if key == &"s_bottom" or key == &"s_top":
+			edges.append(raw)
+	graph["edges"] = edges
+	return graph
+
+
 func _params(overrides: Dictionary = {}) -> Dictionary:
 	var params := {
 		"lot_width_m": 15.0,
@@ -1079,6 +1104,160 @@ func test_a_walk_that_stops_inside_the_block_is_not_built() -> void:
 	var result := PlanEvaluator.evaluate(_plan_snapshot([record], {}, Vector2(BLOCK_W, BLOCK_D), true), base)
 	check_eq(_paths(result).size(), 0, "a walk that ends on the boundary is omitted")
 	check_eq(float(_counts(result).get("path_m", -1.0)), 0.0, "and charges no path metres")
+
+
+## DESIGN §6.4 step 2: the alley spine is the medial line between two OPPOSING STREET
+## frontages and its ends join a street at 45 degrees or more. A block with one street and
+## three boundary sides has no such pair. Before the fix, the boundary side was accepted as
+## a frontage, so a 120 m street was paired with the 120 m boundary and a 35 m deep alley
+## was carved whose both ends open onto country (release scenario 2 measured the same
+## defect at 28.16 m trunk stub x 460.00 m boundary, refused as `alley_too_shallow`).
+func test_an_alley_needs_two_street_frontages_not_a_boundary() -> void:
+	var blocks := BlockExtractor.extract(
+		_rect(0.0, 0.0, BLOCK_W, BLOCK_D), _one_street_graph(), [], _params()
+	)
+	check_eq(blocks.size(), 1, "the one-street block extracts")
+	if blocks.is_empty():
+		return
+	var refused := AlleyCarver.carve(blocks[0] as Dictionary, _params())
+	check_false(bool(refused.get("ok", false)), "a block with one street has no opposing alley frontages")
+	check_eq(String(refused.get("reason", "")), "no_opposing_frontages", "and refuses for that reason")
+	check_eq((refused.get("halves", []) as Array).size(), 0, "no half-block is emitted")
+	# The control: two real opposing streets still carve, so the rule is not a blanket refusal.
+	var block := _block()
+	if block.is_empty():
+		check_true(false, "the four-street fixture block extracts")
+		return
+	var carved := AlleyCarver.carve(block, _params())
+	check_true(bool(carved.get("ok", false)), "two opposing streets still carve: %s" % str(carved.get("reason", "")))
+	check_eq((carved.get("halves", []) as Array).size(), 2, "into the two halves")
+	check_eq(StringName((carved.get("alley", {}) as Dictionary).get("class", &"")), &"alley", "with a real alley edge")
+
+
+## A refused carve must leave the block unflagged and tile it at ORDINARY depth.
+## `LotTiler` reads `alley` for `full_depth`, so a stale `true` tiles wedges to the far
+## frontage; the result must also not claim an alley the graph does not have, while the
+## refusal stays visible as an advisory.
+func test_a_refused_alley_clears_the_flag_and_tiles_at_ordinary_depth() -> void:
+	var shallow := {"rear_alleys": true, "min_lot_depth_m": 60.0}
+	var refused := PlanEvaluator.evaluate(_plan_snapshot([], shallow))
+	var blocks := _result_blocks(refused)
+	check_eq(blocks.size(), 1, "the framed plan is one block")
+	if blocks.is_empty():
+		return
+	var row: Dictionary = blocks[0]
+	var block_key := StringName(str(row.get("key", &"")))
+	check_false(bool(row.get("alley", true)), "a refused alley leaves the block unflagged")
+	check_eq(_alley_edges(refused).size(), 0, "and no alley edge exists")
+	var refusals: Array = []
+	for raw in _result_rows(refused.get("issues", [])):
+		var issue: Dictionary = raw
+		if StringName(issue.get("code", &"")) == &"alley_refused":
+			refusals.append(issue)
+	check_eq(refusals.size(), 1, "the refusal is still reported")
+	if not refusals.is_empty():
+		check_eq(StringName((refusals[0] as Dictionary).get("severity", &"")), &"advisory", "as an advisory")
+	# The fallback is the ordinary tiling: the same lot keys the plan has with no alley at all.
+	var plain := PlanEvaluator.evaluate(_plan_snapshot([], {"min_lot_depth_m": 60.0}))
+	var refused_keys: Array[String] = []
+	for raw in _block_lots(refused, block_key):
+		refused_keys.append(str((raw as Dictionary).get("key", &"")))
+	var plain_keys: Array[String] = []
+	for raw in _block_lots(plain, block_key):
+		plain_keys.append(str((raw as Dictionary).get("key", &"")))
+	check_true(refused_keys.size() > 0, "the refused block still tiles")
+	check_eq(refused_keys, plain_keys, "at exactly the ordinary-depth lot keys")
+	check_eq(int(_counts(refused).get("lots", -1)), int(_counts(plain).get("lots", -2)), "with the same lot count")
+	var coverage := LotTiler.check_coverage(row, _block_lots(refused, block_key))
+	check_true(bool(coverage.get("ok", false)), "and still covers its block: %s" % str(coverage.get("untyped", [])))
+
+
+## A curved street bends the spine, so the spine's END SEGMENT is the real junction. The
+## gate must measure that segment, not the chord across the whole spine: on this block the
+## chord joins the left street at 90 deg while the real end joins at 44.9 deg, below the
+## 45 deg floor. A drawn two-point alley keeps its old behaviour (the two are identical).
+func test_a_curved_spine_is_judged_on_its_own_end_tangent() -> void:
+	var blocks := BlockExtractor.extract(_curved_polygon(), _curved_graph(), [], _params())
+	check_eq(blocks.size(), 1, "the curved block extracts")
+	if blocks.is_empty():
+		return
+	var refused := AlleyCarver.carve(blocks[0] as Dictionary, _params())
+	check_false(bool(refused.get("ok", false)), "a spine that joins its street at 44.9 degrees is refused")
+	check_eq(String(refused.get("reason", "")), "alley_join_too_sharp", "for the join rule, not the chord")
+	# Public behaviour of a drawn straight alley is unchanged: still one two-point line.
+	var drawn := AlleyCarver.validate_alley_line(_block(), PackedVector2Array([
+		Vector2(0.0, BLOCK_D * 0.5), Vector2(BLOCK_W, BLOCK_D * 0.5),
+	]), _params())
+	check_true(bool(drawn.get("ok", false)), "a straight drawn alley still passes: %s" % str(drawn.get("code", &"")))
+
+
+## 120 m wide, 70 m tall, the top street arched 90 m: the medial spine bends 20.6 deg.
+func _curved_polygon() -> PackedVector2Array:
+	var poly := PackedVector2Array([Vector2(-60.0, -35.0), Vector2(60.0, -35.0), Vector2(60.0, 35.0)])
+	for i in range(1, 12):
+		var t := float(i) / 12.0
+		poly.append(Vector2(lerpf(60.0, -60.0, t), 35.0 + 90.0 * sin(PI * t)))
+	poly.append(Vector2(-60.0, 35.0))
+	return poly
+
+
+func _curved_edge(key: StringName, points: PackedVector2Array, half_width: float) -> Dictionary:
+	return {
+		"key": key,
+		"a": &"",
+		"b": &"",
+		"class": &"local",
+		"profile_id": &"street",
+		"is_curve": true,
+		"bulge": 0.0,
+		"points": points,
+		"half_width": half_width,
+		"source": &"generated",
+		"existing_segment_id": &"",
+	}
+
+
+func _curved_graph() -> Dictionary:
+	var top := PackedVector2Array()
+	for i in 13:
+		var t := float(i) / 12.0
+		top.append(Vector2(lerpf(60.0, -60.0, t), 35.0 + 90.0 * sin(PI * t)))
+	return {
+		"version": 1,
+		"nodes": [],
+		"edges": [
+			_edge(&"c_bottom", Vector2(-60.0, -35.0), Vector2(60.0, -35.0), 6.0),
+			_curved_edge(&"c_top", top, 6.0),
+			_edge(&"c_left", Vector2(-60.0, 35.0), Vector2(-60.0, -35.0), 6.0),
+			_edge(&"c_right", Vector2(60.0, -35.0), Vector2(60.0, 35.0), 6.0),
+		],
+		"issues": [],
+	}
+
+
+## DESIGN §6.4 step 2 also fixes the ENDS: an alley joins a street at both ends. A block
+## with two opposing streets and boundary on the other two sides splits cleanly (35 m
+## halves) and is deep enough, so only the end rule can refuse it. Before the gate,
+## `carve()` accepted that pair and produced a lane whose both ends open onto country.
+func test_an_alley_whose_spine_ends_on_the_boundary_is_refused() -> void:
+	var blocks := BlockExtractor.extract(
+		_rect(0.0, 0.0, BLOCK_W, BLOCK_D), _two_street_graph(), [], _params()
+	)
+	check_eq(blocks.size(), 1, "the two-street block extracts")
+	if blocks.is_empty():
+		return
+	var refused := AlleyCarver.carve(blocks[0] as Dictionary, _params())
+	check_false(bool(refused.get("ok", false)), "a spine that lands on the boundary is not an alley")
+	check_eq(String(refused.get("reason", "")), "endpoint_not_a_street", "because an alley end joins a street")
+	check_eq((refused.get("halves", []) as Array).size(), 0, "no half-block is emitted")
+	# The control: restoring the two side streets makes the same opposing pair legal.
+	var block := _block()
+	if block.is_empty():
+		check_true(false, "the four-street control block extracts")
+		return
+	var carved := AlleyCarver.carve(block, _params())
+	check_true(bool(carved.get("ok", false)), "the four-street block still carves: %s" % str(carved.get("reason", "")))
+	check_eq((carved.get("halves", []) as Array).size(), 2, "into the two halves")
 
 
 func test_all_blocks_toggle_preserves_a_per_block_off_override() -> void:

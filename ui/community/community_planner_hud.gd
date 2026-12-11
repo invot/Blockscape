@@ -84,6 +84,38 @@ const CONTEXT_ACTIONS: Array[Dictionary] = [
 	{"id": &"delete", "label": "Delete"},
 ]
 
+## Tooltips for the selection menu, with the shortcut where the design gives one.
+const CONTEXT_ACTION_HINTS := {
+	&"merge": "Merge the selected lots into one",
+	&"split": "Split the selected lot in two",
+	&"pin": "Pin this item so regeneration never moves it",
+	&"unpin": "Let regeneration move this item again",
+	&"reset": "Reset this item to automatic",
+	&"make_gap": "Open a gap at the selection",
+	&"remove_gap": "Remove this gap",
+	&"toggle_alley": "Turn the rear alley on or off for this block",
+	&"set_garage": "Set this lot's garage side",
+	&"delete": "Delete the selected item (Del)",
+}
+
+## CP5.4: an issue chip reads as a sentence and its fix button carries the verb
+## ("3 lots are too narrow." + "Merge them"). Matching is on the code and the reason,
+## so a code a later gate adds still gets a sensible verb instead of a bare "Fix".
+const ISSUE_VERB_RULES: Array[Dictionary] = [
+	{"match": "narrow", "label": "Merge them"},
+	{"match": "width", "label": "Merge them"},
+	{"match": "coverage", "label": "Re-tile the block"},
+	{"match": "orphan", "label": "Re-attach or drop it"},
+	{"match": "access", "label": "Add an entry"},
+	{"match": "entry", "label": "Add an entry"},
+	{"match": "angle", "label": "Adjust the street"},
+	{"match": "radius", "label": "Adjust the street"},
+	{"match": "alley", "label": "Add a frontage"},
+	{"match": "overlap", "label": "Move it"},
+	{"match": "too thin", "label": "Widen the area"},
+]
+const DEFAULT_ISSUE_VERB := "Fix it"
+
 ## Steps whose module lands in a later prompt still need an honest empty state.
 const EMPTY_TITLES := {
 	&"area": "Area tools arrive with CP1.2",
@@ -160,6 +192,10 @@ var _hint_panel: GlassPanel = null
 var _hint_label: Label = null
 var _hint_icon: TextureRect = null
 var _content_panel: GlassPanel = null
+## CP5.4 follow-up: the body scrolls inside a bounded panel, so the real session's
+## Streets step (five presets, four sliders, patterns, issues) still keeps the footer
+## on screen at 720p. The header and the footer stay outside the scroll.
+var _content_scroll: ScrollContainer = null
 var _step_title: Label = null
 var _step_note: Label = null
 var _seed_label: Label = null
@@ -210,6 +246,9 @@ var _presets_section: VBoxContainer = null
 var _presets_flow: HFlowContainer = null
 var _preset_buttons: Dictionary = {}
 var _preset_signature := ""
+## CP5.4 first-run guidance. It is its own panel child (not in `_panels`) so the
+## layout and panel accessors keep their frozen meaning.
+var _tips: PlannerTips = null
 
 
 func _enter_tree() -> void:
@@ -267,6 +306,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_sync_hint()
 	_sync_selection()
 	_sync_empty_state()
+	_sync_tips()
+	_sync_focus_order()
 	if _commit_pending and _has_commit_confirm() and _modal_kind == &"":
 		_commit_pending = false
 		_open_commit_modal()
@@ -307,6 +348,7 @@ func select_step(step: StringName) -> void:
 	_sync_params()
 	_sync_patterns()
 	_sync_empty_state()
+	_sync_focus_order()
 	intent.emit(&"select_step", {"step": step})
 
 
@@ -371,6 +413,14 @@ func layout_for_size(viewport: Vector2) -> void:
 		roundf((viewport.x - counts_width) * 0.5), QUOTE_TOP + quote_height + 6.0
 	)
 	_counts_panel.size = Vector2(counts_width, COUNTS_HEIGHT)
+
+	# First-run tips sit under the quote/counts stack, to the right of the rail, so
+	# they never cover the step buttons or the bottom panel.
+	if _tips != null:
+		_tips.layout_for_size(viewport, Vector2(
+			_rail_panel.position.x + _rail_panel.size.x + EDGE,
+			_counts_panel.position.y + COUNTS_HEIGHT + 8.0
+		))
 
 	# The panel must never be shorter than its own rows need, or the footer hangs
 	# past the bottom edge at 1280x720; the cap yields to the minimum.
@@ -648,6 +698,139 @@ func get_active_step() -> StringName:
 	return _active_step
 
 
+func get_tips() -> PlannerTips:
+	_ensure_built()
+	return _tips
+
+
+## Reduced motion makes the tips appear instantly and leaves no tween running.
+func set_reduced_motion(value: bool) -> void:
+	_ensure_built()
+	_tips.set_reduced_motion(value)
+
+
+func is_reduced_motion() -> bool:
+	_ensure_built()
+	return _tips.is_reduced_motion()
+
+
+## The keyboard order, top-to-bottom and left-to-right: quote pill, step rail, tips,
+## then the bottom panel's reading order (header, step controls, presets, name,
+## settings, patterns, issues) and the footer. Only visible, enabled controls.
+func get_focus_order() -> Array[Control]:
+	_ensure_built()
+	var out: Array[Control] = []
+	_append_focus(out, _quote_expand)
+	for id in _rail.get_step_ids():
+		_append_focus(out, _rail.get_step_button(id))
+	if _tips != null:
+		_append_focus(out, _tips.get_skip_button())
+	_append_focus(out, _selection_button)
+	_collect_focus(_step_panel, out)
+	_collect_focus(_presets_flow, out)
+	_append_focus(out, _name_edit)
+	_collect_focus(_params_box, out)
+	_append_focus(out, _advanced_button)
+	_collect_focus(_advanced_box, out)
+	_append_focus(out, _vary_button)
+	_collect_focus(_patterns_flow, out)
+	_collect_focus(_issues_box, out)
+	_append_focus(out, _undo_button)
+	_append_focus(out, _redo_button)
+	_append_focus(out, _discard_button)
+	_append_focus(out, _commit_button)
+	if is_modal_open():
+		_collect_focus(_modal_card, out)
+	return out
+
+
+## A sentence for the row: grouped digits, capital first letter, terminal full stop.
+static func issue_sentence(issue: Dictionary) -> String:
+	var reason := grouped_digits(str(issue.get("reason", issue.get("code", "Issue")))).strip_edges()
+	if reason.is_empty():
+		reason = "Issue"
+	reason = reason.substr(0, 1).to_upper() + reason.substr(1)
+	if not [".", "!", "?"].has(reason.substr(reason.length() - 1)):
+		reason += "."
+	return reason
+
+
+## The verb on the fix button, so the chip reads "3 lots are too narrow. Merge them".
+static func issue_fix_label(issue: Dictionary) -> String:
+	var fix: Variant = issue.get("fix", null)
+	if fix is Dictionary:
+		var label := str((fix as Dictionary).get("label", "")).strip_edges()
+		if not label.is_empty():
+			return label
+	var haystack := ("%s %s" % [str(issue.get("code", "")), str(issue.get("reason", ""))]).to_lower()
+	if haystack.contains("re-tile") or haystack.contains("retile"):
+		return "Re-tile the block"
+	for rule in ISSUE_VERB_RULES:
+		if haystack.contains(str(rule.get("match", ""))):
+			return str(rule.get("label", DEFAULT_ISSUE_VERB))
+	return DEFAULT_ISSUE_VERB
+
+
+## Group runs of four or more digits; decimals and short counts stay untouched.
+static func grouped_digits(text: String) -> String:
+	var out := ""
+	var index := 0
+	while index < text.length():
+		var character := text[index]
+		if character < "0" or character > "9":
+			out += character
+			index += 1
+			continue
+		var start := index
+		while index < text.length() and text[index] >= "0" and text[index] <= "9":
+			index += 1
+		var digits := text.substr(start, index - start)
+		out += HudFormat.format_grouped(int(digits)) if digits.length() >= 4 else digits
+	return out
+
+
+func _append_focus(out: Array[Control], control: Control) -> void:
+	if control == null or not is_instance_valid(control):
+		return
+	if not control.is_visible_in_tree() or control.focus_mode == Control.FOCUS_NONE:
+		return
+	var button := control as BaseButton
+	if button != null and button.disabled:
+		return
+	out.append(control)
+
+
+func _collect_focus(node: Node, out: Array[Control]) -> void:
+	if node == null:
+		return
+	for child in node.get_children():
+		var control := child as Control
+		if control == null:
+			_collect_focus(child, out)
+			continue
+		if not control.is_visible_in_tree():
+			continue
+		if control.focus_mode != Control.FOCUS_NONE:
+			var button := control as BaseButton
+			if button == null or not button.disabled:
+				out.append(control)
+		# A row container (PlannerParamRow) holds its focusable child.
+		if not control is BaseButton:
+			_collect_focus(control, out)
+
+
+func _sync_focus_order() -> void:
+	var order := get_focus_order()
+	var count := order.size()
+	if count == 0:
+		return
+	for index in count:
+		var next := order[(index + 1) % count]
+		var previous := order[(index - 1 + count) % count]
+		order[index].focus_next = order[index].get_path_to(next)
+		order[index].focus_previous = order[index].get_path_to(previous)
+
+
 # --- CP3.5 step panels -------------------------------------------------------
 
 func get_step_panel() -> PlannerStepPanel:
@@ -729,10 +912,17 @@ func _ensure_built() -> void:
 	_build_quote()
 	_build_counts()
 	_build_hint()
+	_build_tips()
 	_build_content()
 	_build_context_menu()
 	_build_selection_card()
 	_build_modal()
+	# IconButton's own _ready() sets FOCUS_NONE (the district chrome's behaviour), and
+	# it runs when the button enters the tree. The planner's icon buttons are part of
+	# the keyboard order, so their focus is restored once the tree is built.
+	for button in [_quote_expand, _selection_button, _undo_button, _redo_button]:
+		if button != null:
+			button.focus_mode = Control.FOCUS_ALL
 
 
 func _build_rail() -> void:
@@ -783,6 +973,13 @@ func _build_counts() -> void:
 	box.add_child(_counts_label)
 
 
+func _build_tips() -> void:
+	_tips = PlannerTips.new()
+	_tips.name = "PlannerTips"
+	add_child(_tips)
+	_tips.dismissed.connect(_sync_focus_order)
+
+
 func _build_hint() -> void:
 	_hint_panel = _make_panel("HintStrip")
 	var box := _pad(_hint_panel, 12, 4, 12, 4)
@@ -823,12 +1020,30 @@ func _build_content() -> void:
 	header.add_child(_selection_button)
 	box.add_child(header)
 
+	_content_scroll = ScrollContainer.new()
+	_content_scroll.name = "ContentScroll"
+	_content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_content_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_content_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content_scroll.custom_minimum_size.y = CONTENT_MIN_HEIGHT
+	# PASS (not STOP): the scroll needs the wheel, but the panel itself still lets a
+	# world drag through everywhere else.
+	_content_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.add_child(_content_scroll)
+	var content := VBoxContainer.new()
+	content.name = "ContentBody"
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 3)
+	_content_scroll.add_child(content)
+
 	# CP3.5: one full-width strip of step-specific controls under the header, so the
 	# three generic columns keep the width they had.
 	_step_panel = PlannerStepPanel.new()
 	_step_panel.name = "StepPanel"
 	_step_panel.intent.connect(_on_step_intent)
-	box.add_child(_step_panel)
+	content.add_child(_step_panel)
 
 	# CP4.4: the Streets step's preset row. A snapshot without presets hides it, so
 	# the panel is unchanged until CP4.5 publishes a library.
@@ -846,7 +1061,7 @@ func _build_content() -> void:
 	_presets_flow.add_theme_constant_override("h_separation", 6)
 	_presets_flow.add_theme_constant_override("v_separation", 4)
 	_presets_section.add_child(_presets_flow)
-	box.add_child(_presets_section)
+	content.add_child(_presets_section)
 
 	# CP4.4: the community's name, editable in Review (`set_name`).
 	_name_section = HBoxContainer.new()
@@ -867,14 +1082,14 @@ func _build_content() -> void:
 	_name_edit.text_submitted.connect(_on_name_submitted)
 	_name_edit.focus_exited.connect(_on_name_focus_exited)
 	_name_section.add_child(_name_edit)
-	box.add_child(_name_section)
+	content.add_child(_name_section)
 
 	var body := HBoxContainer.new()
 	body.name = "Body"
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 12)
-	box.add_child(body)
+	content.add_child(body)
 
 	_params_section = _section(body, "Settings", 0.9)
 	_params_box = VBoxContainer.new()
@@ -920,8 +1135,9 @@ func _build_content() -> void:
 	_patterns_flow.add_theme_constant_override("h_separation", 6)
 	_patterns_flow.add_theme_constant_override("v_separation", 6)
 	_patterns_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# A card is 76 px plus a 6 px gap; the scroll must show the card's label whole.
-	_patterns_section.add_child(_scroll(_patterns_flow, 96.0))
+	# A card is exactly 84 px tall (CP5.4); the scroll's floor is the card, not 96,
+	# so the docked panel still clears the rail and the hint strip at 1280x720.
+	_patterns_section.add_child(_scroll(_patterns_flow, 84.0))
 
 	_empty_state = VBoxContainer.new()
 	_empty_state.name = "EmptyState"
@@ -1002,7 +1218,8 @@ func _build_context_menu() -> void:
 	box.add_child(actions)
 	for entry in CONTEXT_ACTIONS:
 		var action: StringName = entry.get("id", &"")
-		var button := _text_button(str(entry.get("label", action)), &"PillButton", "Send %s" % action)
+		var hint := str(CONTEXT_ACTION_HINTS.get(action, "Send %s" % action))
+		var button := _text_button(str(entry.get("label", action)), &"PillButton", hint)
 		button.name = "Context_%s" % String(action)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.pressed.connect(_on_context_action.bind(action))
@@ -1451,6 +1668,7 @@ func _toggle_advanced() -> void:
 	_sync_advanced()
 	if _last_viewport.x > 0.0:
 		layout_for_size(_last_viewport)
+	_sync_focus_order()
 
 
 func _sync_step_panel() -> void:
@@ -1492,6 +1710,12 @@ func _sync_presets() -> void:
 			card.tooltip_text = str(row.get("description", "Apply this preset"))
 			card.pattern_selected.connect(_on_preset_pressed)
 			_presets_flow.add_child(card)
+			# A preset without thumbnail polylines draws one label line: an 84 px card
+			# for a word pushed the bottom panel past 720p (CP5.4 probe).
+			var preview: Variant = row.get("thumbnail", row.get("preview", []))
+			var has_preview: bool = (preview is Array and not (preview as Array).is_empty()) \
+				or preview is PackedVector2Array and not (preview as PackedVector2Array).is_empty()
+			card.set_compact(not has_preview)
 			_preset_buttons[id] = card
 	_update_presets_visible()
 	_queue_dock()
@@ -1638,7 +1862,6 @@ func _issue_group_heading(text: String, node_name: StringName, tint: Color) -> L
 
 func _add_issue_row(issue: Dictionary) -> void:
 	var blocking := String(str(issue.get("severity", &"advisory"))) == "blocking"
-	var severity_word := "Blocking" if blocking else "Advisory"
 	var severity_icon: StringName = &"ti-x" if blocking else &"ti-info-circle"
 	var severity_tint := Tokens.RED_500 if blocking else Tokens.GOLD_500
 	var row := HBoxContainer.new()
@@ -1646,8 +1869,10 @@ func _add_issue_row(issue: Dictionary) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 6)
 	row.add_child(_icon_rect(severity_icon, severity_tint, 14.0))
+	# CP5.4: the chip is a sentence; the severity lives in the icon and the group
+	# heading, so it is not repeated as a prefix on every row.
 	var text := _label(
-		"%s: %s" % [severity_word, str(issue.get("reason", issue.get("code", "Issue")))],
+		issue_sentence(issue),
 		&"NumericLabel",
 		Tokens.FS_CAPTION
 	)
@@ -1658,7 +1883,8 @@ func _add_issue_row(issue: Dictionary) -> void:
 	row.add_child(text)
 	if issue.has("fix") and not _is_falsey(issue.get("fix")):
 		var key := _issue_target(issue)
-		var fix := _text_button("Fix", &"PillButton", "Fix this issue with one click")
+		var verb := issue_fix_label(issue)
+		var fix := _text_button(verb, &"PillButton", "%s — fixes this issue only" % verb)
 		fix.name = "Fix"
 		fix.set_meta("code", StringName(str(issue.get("code", &""))))
 		fix.pressed.connect(_on_fix_pressed.bind(StringName(str(issue.get("code", &""))), key))
@@ -1711,6 +1937,14 @@ func _sync_selection() -> void:
 	)
 	if key == &"":
 		close_context_menu()
+
+
+func _sync_tips() -> void:
+	if _tips == null:
+		return
+	_tips.apply_snapshot(_snapshot)
+	if _tips.visible:
+		layout_for_size(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
 
 
 func _sync_empty_state() -> void:
@@ -1935,6 +2169,7 @@ func open_close_modal() -> void:
 	_modal_extra.text = "Keep draft"
 	_modal_extra.tooltip_text = "Keep this plan as a draft and close the planner"
 	_modal_extra.visible = true
+	_sync_focus_order()
 	_modal_extra.grab_focus()
 
 
@@ -2018,6 +2253,9 @@ func _open_commit_modal() -> void:
 		_modal_notice.text = "The plan's cost changed"
 		_modal_notice.visible = true
 	_sync_confirm_gate()
+	# The advisory checkboxes were added after the dialog opened, so the chain is
+	# rebuilt once the whole body exists.
+	_sync_focus_order()
 
 
 func _build_advisories(source: Variant) -> void:
@@ -2121,6 +2359,8 @@ func _open_modal(kind: StringName, title: String, lines: Array[String]) -> void:
 		_modal_lines.add_child(label)
 	_modal.visible = true
 	_layout_modal(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
+	# The dialog's own controls join the chain while it is open, so Tab stays inside.
+	_sync_focus_order()
 	_modal_confirm.grab_focus()
 
 
@@ -2161,6 +2401,7 @@ func _close_modal() -> void:
 	_commit_pending = false
 	if _modal != null:
 		_modal.visible = false
+	_sync_focus_order()
 
 
 func _has_commit_confirm() -> bool:

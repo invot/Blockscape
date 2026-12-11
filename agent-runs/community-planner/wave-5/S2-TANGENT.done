@@ -1,0 +1,6 @@
+PASS
+AlleyCarver only: validate_alley_line measures each join on the line's own end segment; carve passes the whole spine. Two-point drawn alleys unchanged (dir == chord); depth (chord clearance) and endpoint rules unchanged.
+Counterexample: 120x70 block, top arc apex 90 -> bend 20.6 deg, chord join 90.0/90.0, real end join 44.9/44.9. Before: gate ok. After: refused alley_join_too_sharp.
+cp34 regression test_a_curved_spine_is_judged_on_its_own_end_tangent (+ curved helpers) asserts the refusal code and that a straight drawn alley still validates.
+Results: cp34 201/0, cp14 130/0, cp45 895/0, check.sh 0 parse failures. Tree: AlleyCarver 11:44:16, test 11:43:50, kernel 11:43:25/11:36:28, PlanEvaluator 11:36:34.
+Details: S2-TANGENT.report.md

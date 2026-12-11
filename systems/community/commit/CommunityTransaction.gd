@@ -46,10 +46,16 @@ static func current_revisions() -> Dictionary:
 	var parcels: Object = ServiceLocator.get_service(PARCELS_KEY)
 	if parcels != null and parcels.has_method("get_revision"):
 		parcels_revision = int(parcels.call("get_revision"))
+	var buildings_revision := 0
+	var buildings: Object = ServiceLocator.get_service(&"buildings")
+	if buildings != null and buildings.has_method("get_revision"):
+		buildings_revision = int(buildings.call("get_revision"))
 	return {
 		"roads": RoadService.get_revision(),
 		"parcels": parcels_revision,
 		"terrain": TerrainService.get_revision(),
+		# CP5.1: a building placed after the quote changes what a revision may touch.
+		"buildings": buildings_revision,
 	}
 
 
@@ -514,41 +520,73 @@ static func _parcel_rows(evaluation: Dictionary, graph: Dictionary) -> Array[Dic
 		var lot: Dictionary = raw
 		if StringName(str(lot.get("kind", &"lot"))) != &"lot":
 			continue
-		var polygon := _polygon(lot.get("polygon", PackedVector2Array()))
-		var clean := ZoneParcel.canonical_outline(polygon, 0.0)
-		if clean.is_empty():
-			continue
-		var frontage_dir := _edge_dir(graph, lot.get("frontage_edge", &""), clean)
-		var access_edge := StringName(str(lot.get("access_edge", &"")))
-		var frontage_edge := StringName(str(lot.get("frontage_edge", &"")))
-		var setbacks: Variant = lot.get("setbacks_m", null)
-		out.append({
-			"polygon": clean,
-			"zone": clampi(int(lot.get("zone", 0)), 0, ZoneParcel.Zone.size() - 1),
-			"lot_key": StringName(str(lot.get("key", &""))),
-			"garage": StringName(str(lot.get("garage", &""))),
-			"pinned": bool(lot.get("pinned", false)),
-			"setbacks_m": setbacks if setbacks is Vector3 else Vector3.ZERO,
-			"frontage_dir": frontage_dir,
-			"access_dir": (
-				frontage_dir if access_edge == frontage_edge
-				else _edge_dir(graph, access_edge, clean)
-			),
-		})
+		var row := parcel_row(lot, graph)
+		if not row.is_empty():
+			out.append(row)
 	return out
 
 
-## One row from `_parcel_rows()` as the `ZoneParcel` the registry takes. The id is
-## allocated here, at the only moment a community is actually being built.
-static func _parcel_from_row(row: Dictionary, community_id: StringName) -> ZoneParcel:
-	var polygon: Variant = row.get("polygon", PackedVector2Array())
-	if not (polygon is PackedVector2Array) or (polygon as PackedVector2Array).size() < 3:
-		return null
+## One evaluation lot as the id-free parcel row `apply()` and the revision command
+## consume: the canonical outline plus every DESIGN §12 field. `{}` when the lot has no
+## usable outline. Public so CP5.1 builds new and rebuilt lots from the same conversion
+## the commit uses (one source for frontage/access normals).
+static func parcel_row(lot: Dictionary, graph: Dictionary) -> Dictionary:
+	var polygon := _polygon(lot.get("polygon", PackedVector2Array()))
+	var clean := ZoneParcel.canonical_outline(polygon, 0.0)
+	if clean.is_empty():
+		return {}
+	var frontage_dir := _edge_dir(graph, lot.get("frontage_edge", &""), clean)
+	var access_edge := StringName(str(lot.get("access_edge", &"")))
+	var frontage_edge := StringName(str(lot.get("frontage_edge", &"")))
+	var setbacks: Variant = lot.get("setbacks_m", null)
+	return {
+		"polygon": clean,
+		"zone": clampi(int(lot.get("zone", 0)), 0, ZoneParcel.Zone.size() - 1),
+		"lot_key": StringName(str(lot.get("key", &""))),
+		"garage": StringName(str(lot.get("garage", &""))),
+		"pinned": bool(lot.get("pinned", false)),
+		"setbacks_m": setbacks if setbacks is Vector3 else Vector3.ZERO,
+		"frontage_dir": frontage_dir,
+		"access_dir": (
+			frontage_dir if access_edge == frontage_edge
+			else _edge_dir(graph, access_edge, clean)
+		),
+	}
+
+
+## The evaluator's street graph rows as lane R's batch rows (CP4.1 payload), public so a
+## revision re-uses the exact same conversion.
+static func road_edges(evaluation: Dictionary) -> Array[Dictionary]:
+	return _road_edges(_dict(evaluation.get("street_graph", {})))
+
+
+## Every buildable lot of an evaluation as id-free rows, in evaluation order.
+static func parcel_rows(evaluation: Dictionary) -> Array[Dictionary]:
+	return _parcel_rows(evaluation, _dict(evaluation.get("street_graph", {})))
+
+
+## An id-free row as a `ZoneParcel`. The id is allocated here, at the only moment a
+## community is actually being built.
+static func parcel_from_row(row: Dictionary, community_id: StringName) -> ZoneParcel:
 	var parcel := ZoneParcel.new()
 	parcel.id = Ids.next(&"parcel")
 	if parcel.id == &"":
 		return null
-	parcel.assign_polygon(polygon as PackedVector2Array, 0.0)
+	if not fill_parcel(parcel, row, community_id):
+		return null
+	return parcel
+
+
+## Write an id-free row into `parcel` (existing or new) without allocating an id. A
+## revision reuses this so a reshaped lot keeps the id it was committed with.
+static func fill_parcel(parcel: ZoneParcel, row: Dictionary, community_id: StringName) -> bool:
+	if parcel == null:
+		return false
+	var polygon: Variant = row.get("polygon", PackedVector2Array())
+	if not (polygon is PackedVector2Array) or (polygon as PackedVector2Array).size() < 3:
+		return false
+	if not parcel.assign_polygon(polygon as PackedVector2Array, 0.0):
+		return false
 	parcel.zone = int(row.get("zone", 0)) as ZoneParcel.Zone
 	parcel.provenance = ZoneParcel.PROVENANCE_FRONTAGE
 	parcel.community_id = community_id
@@ -561,7 +599,12 @@ static func _parcel_from_row(row: Dictionary, community_id: StringName) -> ZoneP
 	parcel.frontage_dir = frontage if frontage is Vector2 else Vector2.ZERO
 	var access: Variant = row.get("access_dir", Vector2.ZERO)
 	parcel.access_dir = access if access is Vector2 else Vector2.ZERO
-	return parcel
+	return true
+
+
+## One row from `parcel_rows()` as the `ZoneParcel` the commit takes.
+static func _parcel_from_row(row: Dictionary, community_id: StringName) -> ZoneParcel:
+	return parcel_from_row(row, community_id)
 
 
 ## The outward normal of a lot's reference edge: perpendicular to the edge, pointing
@@ -592,28 +635,97 @@ static func _edge_dir(graph: Dictionary, key: Variant, polygon: PackedVector2Arr
 	return Vector2.ZERO
 
 
+## `{String(lot_key): String(id)}` for the parcels a commit/revision registered.
+static func parcel_key_map(parcels: Array) -> Dictionary:
+	return _parcel_key_map(parcels)
+
+
+## A plan's three key-to-id maps as plain copies, for a command's undo record.
+static func plan_key_maps(plan: CommunityPlan) -> Dictionary:
+	return _plan_key_maps(plan)
+
+
+## The gates' world dictionary with this plan's own ids excluded (a revision must not
+## report an overlap with itself).
+static func gate_world(plan: CommunityPlan, world: Dictionary) -> Dictionary:
+	return _gate_world(plan, world)
+
+
+## `{String(lot_key): [String(id)]}`. An id **array** per key, like the segment and node
+## maps: `CommunityPlan._plain_key_map()` only saves ids for array values, so a scalar
+## here would be dropped on the next save/load (and a revision would lose the parcel it
+## must protect).
 static func _parcel_key_map(parcels: Array) -> Dictionary:
 	var out := {}
 	for raw in parcels:
 		var parcel := raw as ZoneParcel
 		if parcel == null or parcel.lot_key == &"":
 			continue
-		out[String(parcel.lot_key)] = String(parcel.id)
+		out[String(parcel.lot_key)] = [String(parcel.id)]
 	return out
 
 
 static func _gate_world(plan: CommunityPlan, world: Dictionary) -> Dictionary:
 	var out := world.duplicate(true)
 	out["plan_id"] = plan.id
+	if plan.is_committed:
+		# A revision of a committed community is inside its own boundary. Gate 1 skips
+		# the row by id, but the polygon list it also scans has no ids, so the plan's own
+		# outline must come out of it or every revision reports "overlaps another
+		# community" (found by the CP5.1 windowed scenario).
+		_exclude_own_community(out, plan)
 	if plan.params != null:
 		out["lot_width_m"] = plan.params.lot_width_m
 		out["lot_depth_m"] = plan.params.lot_depth_m
 	if plan.is_committed:
 		var ids: Array = []
 		for value in plan.key_to_parcel_ids.values():
-			ids.append(StringName(str(value)))
+			# The map stores an id array per plan key (CP5.1); a scalar is still accepted
+			# for a hand-built plan.
+			if value is Array:
+				for raw in value as Array:
+					ids.append(StringName(str(raw)))
+			else:
+				ids.append(StringName(str(value)))
 		out["exclude_parcel_ids"] = ids
 	return out
+
+
+static func _exclude_own_community(world: Dictionary, plan: CommunityPlan) -> void:
+	var own := WorldSnapshot.plan_polygon(plan)
+	if own.size() < 3:
+		return
+	var rows: Array = world.get("communities", []) if world.get("communities") is Array else []
+	var polygons: Array = (
+		world.get("community_polygons", []) if world.get("community_polygons") is Array else []
+	)
+	var kept_rows: Array = []
+	var kept_polygons: Array = []
+	for index in rows.size():
+		var row: Variant = rows[index]
+		var polygon: Variant = polygons[index] if index < polygons.size() else null
+		var is_own := row is Dictionary and StringName(str((row as Dictionary).get("id", &""))) == plan.id
+		if not is_own and polygon is PackedVector2Array and _same_polygon(
+			polygon as PackedVector2Array, own
+		):
+			is_own = true
+		if is_own:
+			continue
+		if row != null:
+			kept_rows.append(row)
+		if polygon != null:
+			kept_polygons.append(polygon)
+	world["communities"] = kept_rows
+	world["community_polygons"] = kept_polygons
+
+
+static func _same_polygon(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	if a.size() != b.size() or a.size() < 3:
+		return false
+	for index in a.size():
+		if a[index].distance_to(b[index]) > 0.01:
+			return false
+	return true
 
 
 static func _plan_key_maps(plan: CommunityPlan) -> Dictionary:

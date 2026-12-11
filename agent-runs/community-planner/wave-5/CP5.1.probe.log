@@ -1,0 +1,67 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+CP51P: ok   the live &"community_planner" session exists on normal Main
+CP51P: ok   the community registry and parcel manager exist
+CP51P: ok   the planner armed in Community mode
+CP51P: ok   a plan loads through the live session
+CP51P: ok   the live gates clear the first plan
+CP51P: ok   Commit opens a confirm: 
+CP51P: first quote=7055803 revision=3
+CP51P: ok   the first confirm carries an int-cent quote
+CP51P: ok   the first community commits: 
+CP51P: ok   exactly one community is committed
+CP51P: ok   the planner closes after the commit
+CP51P: ok   the treasury was charged exactly the first quote
+CP51P: ok   the success toast fired (got 'Community built: 61 lots')
+CP51P: ok   the community owns lots (61)
+CP51P: committed: screenshot res://agent-runs/community-planner/wave-5/CP5.1.committed.png (exit 0)
+CP51P: ok   edit_community opens the planner
+CP51P: ok   on a revision (is_revision true)
+CP51P: ok   with the committed plan as its base
+CP51P: can_commit before the revision confirm: false
+CP51P: ok   Commit opens the revision confirm: 
+CP51P: revision charge=3601942 full=4012583
+CP51P: ok   the revision charges the new work
+CP51P: ok   and not a full rebuild of the community
+CP51P: ok   the revision commits: 
+CP51P: ok   the planner closes after the revision
+CP51P: ok   the registry still has one community
+CP51P: ok   the community id is the same after the revision
+CP51P: ok   the revision rewrote the street graph for the new block plan
+CP51P: ok   the revision added the new lots (61 -> 155)
+CP51P: ok   the revision charged the treasury
+CP51P: revised: screenshot res://agent-runs/community-planner/wave-5/CP5.1.revised.png (exit 0)
+CP51P: ok   CommandStack.undo() reverses the revision
+CP51P: ok   undo restores the road graph byte for byte, ids included
+CP51P: ok   undo restores the same parcel ids
+CP51P: ok   undo refunds the revision charge
+CP51P: ok   the community is still registered
+CP51P: ok   and is the original plan
+CP51P: undone: screenshot res://agent-runs/community-planner/wave-5/CP5.1.undone.png (exit 0)
+CP51P: ok   the built-lot fixture loads
+CP51P: ok   the fixture commit opens: 
+CP51P: ok   the fixture community commits: 
+CP51P: ok   the fixture community is in its registry
+CP51P: ok   the fixture community holds one lot
+CP51P: ok   a building is linked to the fixture lot
+WARNING: ServiceLocator: replacing service 'buildings'.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] register (res://core/ServiceLocator.gd:17)
+       [1] _install_probe_building (res://agent-runs/community-planner/wave-5/CP5.1.probe.gd:394)
+       [2] _arm_blocked_reshape (res://agent-runs/community-planner/wave-5/CP5.1.probe.gd:373)
+       [3] _on_frame (res://agent-runs/community-planner/wave-5/CP5.1.probe.gd:159)
+CP51P: ok   the fixture community opens as a revision
+CP51P: blocked probe: ok=false counts={ "streets_added": 0, "streets_removed": 0, "streets_changed": 0, "lots_added": 0, "lots_removed": 0, "lots_reshaped": 1, "lots_changed": 0, "charge_cents": 0 } issues=["lot_holds_building", "coverage_incomplete"]
+CP51P: ok   reshaping a built lot is refused
+CP51P: refusal: Lot 'block_0/lot_0' holds Cedar House; move or demolish it before reshaping the lot.
+CP51P: ok   the refusal names the building (got 'Lot 'block_0/lot_0' holds Cedar House; move or demolish it before reshaping the lot.')
+CP51P: ok   no confirm is published
+CP51P: ok   the fixture registry is untouched by the refusal
+CP51P: ok   no parcel was written
+CP51P: ok   no street was written
+CP51P: ok   nothing was charged
+CP51P: ok   the building link survived
+CP51P: blocked: screenshot res://agent-runs/community-planner/wave-5/CP5.1.blocked.png (exit 0)
+CP51P: RESULT PASS

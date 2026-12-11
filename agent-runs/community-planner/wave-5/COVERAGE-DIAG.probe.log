@@ -1,0 +1,15 @@
+start
+CUTOFF grid_150 cutoff_200: blocks=3 lots_in_result=118 leak_points=0
+CUTOFF grid_150 cutoff_0: blocks=3 lots_in_result=118 leak_points=0
+EXACT grid_150 cut200: boundary=22500.00 usable=18194.78 residual=4305.22 sum=22500.00 unused_by_cutters=0.00
+EXACT grid_150 cut0: boundary=22500.00 usable=18194.78 residual=4305.22 sum=22500.00 unused_by_cutters=0.00
+  cut0 block block_880207a0 area=12679.61 centroid=(65.27148, 73.02574) remnant=false
+  cut0 block block_a350f7e9 area=17.84 centroid=(59.03981, 72.33727) remnant=false
+  cut0 block block_f77396ec area=5497.33 centroid=(81.81465, 42.21107) remnant=false
+  remnant containment: in_boundary=17.84 of 17.84 outside=0.00
+    vs block_880207a0: overlap=0.000
+    vs block_f77396ec: overlap=0.000
+CUTOFF grid_150: extra blocks at cutoff 0 = 0
+GATE4 mixed_400: failing blocks=0 of 27
+GATE4 courts: failing blocks=0 of 4
+PROBE PASS (0 failures)

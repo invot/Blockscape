@@ -76,6 +76,8 @@ var _draw_record: Dictionary = {}
 var _draw_class: StringName = &"local"
 var _draw_profile: StringName = &"street"
 var _last_refusal := ""
+## CP5.2: Shift on the last pointer event suspends the magnetism.
+var _shift := false
 
 
 func get_module_id() -> StringName:
@@ -116,10 +118,15 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 		if not bool(ground_hit.get("hit", false)):
 			return false
 		var point := plan_point(ground_hit)
-		return press_at(point) if button.pressed else release_at(point)
+		if button.pressed:
+			_shift = button.shift_pressed
+			return press_at(point)
+		_shift = button.shift_pressed
+		return release_at(point)
 	if event is InputEventMouseMotion:
 		if not bool(ground_hit.get("hit", false)):
 			return false
+		_shift = (event as InputEventMouseMotion).shift_pressed
 		return move_to(plan_point(ground_hit))
 	return false
 
@@ -177,6 +184,9 @@ func move_to(point: Vector2) -> bool:
 		return false
 	if point.distance_to(_press_point) > DRAG_START_M:
 		_moved = true
+		# CP5.2: a live drag aims through the plan's own lines (1.5 m magnetism, Shift
+		# suspends). The angle guard below still owns the 45 degree envelope.
+		point = snapped_drag_point(point, _shift)["point"] as Vector2
 	match _mode:
 		Mode.NODE:
 			if not _moved:
@@ -221,6 +231,7 @@ func release_at(point: Vector2) -> bool:
 		_selection = hit if hit_kind != &"" else {}
 		_draw_start = {}
 		return true
+	point = snapped_drag_point(point, _shift)["point"] as Vector2
 	var ok := false
 	match mode:
 		Mode.NODE:
@@ -344,6 +355,10 @@ func get_hover() -> Dictionary:
 		"guides": guides,
 		"angle_deg": angle,
 		"amber": _live_clamped,
+		# CP5.2: what the overlay's refusal nudge reads; no session seam is needed.
+		"refused": _last_refusal != "",
+		"reason": _last_refusal,
+		"suspend": _shift,
 		"selection": _selection.duplicate(true),
 	}
 

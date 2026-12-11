@@ -1,0 +1,216 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+SCRIPT ERROR: Compile Error: Identifier not found: EventBus
+   at: GDScript::reload (res://systems/community/editing/GapAlleyModule.gd:900)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://systems/community/pipeline/PlanEvaluator.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://agent-runs/community-planner/wave-5/ALLEY-REVIEW.probe.gd:0)
+ERROR: Failed to load script "res://agent-runs/community-planner/wave-5/ALLEY-REVIEW.probe.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:50)
+REVIEW scenario2: block area=11616.9 ring=685.2 candidates=33 min_depth=15.00 half_width=3.00 stretches=[boundary:300.0@, street:30.7@g:bulb:trunk:0, street:3.0@g:bulb:5, street:15.3@g:bulb:4, street:34.7@g:grid:r0:r0, street:7.3@g:bulb:3, street:17.6@g:bulb:2, street:17.7@g:bulb:1, street:15.3@g:bulb:0, street:34.7@g:grid:r0:r0, street:7.3@g:bulb:7, street:11.0@g:bulb:6:b, street:30.7@g:bulb:trunk:0, boundary:160.0@]
+  rank 1 score=34.69 pair=4/9 len=34.69/34.69 keys=g:grid:r0:r0/g:grid:r0:r0 same_edge=true spine=12.00 pieces=1 depths=Array[float]([82.68011]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 2 score=30.72 pair=1/12 len=30.72/30.72 keys=g:bulb:trunk:0/g:bulb:trunk:0 same_edge=true spine=30.72 pieces=1 depths=Array[float]([98.4884]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 3 score=30.34 pair=4/12 len=34.69/30.72 keys=g:grid:r0:r0/g:bulb:trunk:0 same_edge=false spine=26.48 pieces=1 depths=Array[float]([94.36]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 4 score=30.34 pair=1/9 len=30.72/34.69 keys=g:bulb:trunk:0/g:grid:r0:r0 same_edge=false spine=26.48 pieces=1 depths=Array[float]([94.36]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 5 score=15.29 pair=3/8 len=15.29/15.29 keys=g:bulb:4/g:bulb:0 same_edge=false spine=14.70 pieces=1 depths=Array[float]([85.726906]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 6 score=13.62 pair=1/8 len=30.72/15.29 keys=g:bulb:trunk:0/g:bulb:0 same_edge=false spine=21.87 pieces=1 depths=Array[float]([87.46664]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 7 score=13.62 pair=3/12 len=15.29/30.72 keys=g:bulb:4/g:bulb:trunk:0 same_edge=false spine=21.87 pieces=1 depths=Array[float]([98.07905]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 8 score=12.37 pair=4/8 len=34.69/15.29 keys=g:grid:r0:r0/g:bulb:0 same_edge=false spine=18.93 pieces=1 depths=Array[float]([86.023254]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 9 score=12.37 pair=3/9 len=15.29/34.69 keys=g:bulb:4/g:grid:r0:r0 same_edge=false spine=18.93 pieces=1 depths=Array[float]([86.023254]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 10 score=11.63 pair=3/7 len=15.29/17.66 keys=g:bulb:4/g:bulb:1 same_edge=false spine=14.76 pieces=1 depths=Array[float]([86.023254]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 11 score=10.12 pair=6/11 len=17.64/10.96 keys=g:bulb:2/g:bulb:6:b same_edge=false spine=13.73 pieces=1 depths=Array[float]([84.759636]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 12 score=9.22 pair=6/9 len=17.64/34.69 keys=g:bulb:2/g:grid:r0:r0 same_edge=false spine=18.37 pieces=1 depths=Array[float]([89.137146]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 13 score=8.87 pair=4/11 len=34.69/10.96 keys=g:grid:r0:r0/g:bulb:6:b same_edge=false spine=17.49 pieces=1 depths=Array[float]([89.137146]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 14 score=7.75 pair=1/11 len=30.72/10.96 keys=g:bulb:trunk:0/g:bulb:6:b same_edge=false spine=19.10 pieces=1 depths=Array[float]([99.21785]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 15 score=7.29 pair=5/10 len=7.29/7.29 keys=g:bulb:3/g:bulb:7 same_edge=false spine=7.29 pieces=1 depths=Array[float]([85.27481]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 16 score=7.09 pair=5/9 len=7.29/34.69 keys=g:bulb:3/g:grid:r0:r0 same_edge=false spine=18.11 pieces=1 depths=Array[float]([86.023254]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 17 score=7.09 pair=4/10 len=34.69/7.29 keys=g:grid:r0:r0/g:bulb:7 same_edge=false spine=18.11 pieces=1 depths=Array[float]([86.023254]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 18 score=6.76 pair=1/7 len=30.72/17.66 keys=g:bulb:trunk:0/g:bulb:1 same_edge=false spine=19.12 pieces=1 depths=Array[float]([91.04646]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 19 score=6.76 pair=6/12 len=17.64/30.72 keys=g:bulb:2/g:bulb:trunk:0 same_edge=false spine=21.22 pieces=1 depths=Array[float]([87.83753]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 20 score=6.74 pair=5/12 len=7.29/30.72 keys=g:bulb:3/g:bulb:trunk:0 same_edge=false spine=18.78 pieces=1 depths=Array[float]([91.24124]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 21 score=6.74 pair=1/10 len=30.72/7.29 keys=g:bulb:trunk:0/g:bulb:7 same_edge=false spine=18.78 pieces=1 depths=Array[float]([98.07905]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 22 score=6.74 pair=5/11 len=7.29/10.96 keys=g:bulb:3/g:bulb:6:b same_edge=false spine=8.70 pieces=1 depths=Array[float]([86.023254]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 23 score=5.16 pair=6/10 len=17.64/7.29 keys=g:bulb:2/g:bulb:7 same_edge=false spine=11.81 pieces=1 depths=Array[float]([86.023254]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 24 score=4.74 pair=3/10 len=15.29/7.29 keys=g:bulb:4/g:bulb:7 same_edge=false spine=9.95 pieces=1 depths=Array[float]([89.64374]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 25 score=4.74 pair=5/8 len=7.29/15.29 keys=g:bulb:3/g:bulb:0 same_edge=false spine=9.95 pieces=1 depths=Array[float]([89.64374]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 26 score=4.19 pair=7/11 len=17.66/10.96 keys=g:bulb:1/g:bulb:6:b same_edge=false spine=12.49 pieces=1 depths=Array[float]([89.281204]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 27 score=4.12 pair=4/7 len=34.69/17.66 keys=g:grid:r0:r0/g:bulb:1 same_edge=false spine=18.26 pieces=1 depths=Array[float]([92.92627]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 28 score=3.39 pair=3/11 len=15.29/10.96 keys=g:bulb:4/g:bulb:6:b same_edge=false spine=9.38 pieces=1 depths=Array[float]([92.85391]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 29 score=2.96 pair=2/7 len=2.96/17.66 keys=g:bulb:5/g:bulb:1 same_edge=false spine=10.14 pieces=1 depths=Array[float]([85.248566]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 30 score=2.25 pair=2/8 len=2.96/15.29 keys=g:bulb:5/g:bulb:0 same_edge=false spine=8.76 pieces=1 depths=Array[float]([86.023254]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 31 score=2.09 pair=2/6 len=2.96/17.64 keys=g:bulb:5/g:bulb:2 same_edge=false spine=9.60 pieces=1 depths=Array[float]([92.44003]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 32 score=1.13 pair=2/12 len=2.96/30.72 keys=g:bulb:5/g:bulb:trunk:0 same_edge=false spine=14.86 pieces=1 depths=Array[float]([98.4884]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 33 score=0.69 pair=2/9 len=2.96/34.69 keys=g:bulb:5/g:grid:r0:r0 same_edge=false spine=16.82 pieces=1 depths=Array[float]([92.92627]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  -> valid_candidates=0 first_valid_rank=0 carve_ok=false reason=endpoint_off_frontage
+REVIEW synthetic_4street: block area=8400.0 ring=380.0 candidates=2 min_depth=15.20 half_width=3.00 stretches=[street:120.0@s_top, street:70.0@s_left, street:120.0@s_bottom, street:70.0@s_right]
+  rank 1 score=120.00 pair=0/2 len=120.00/120.00 keys=s_top/s_bottom same_edge=false spine=120.00 pieces=2 depths=Array[float]([35.0, 35.0]) ends= split=true depth=true ends_ok=true VALID=true
+  rank 2 score=70.00 pair=1/3 len=70.00/70.00 keys=s_left/s_right same_edge=false spine=70.00 pieces=2 depths=Array[float]([60.0, 60.0]) ends= split=true depth=true ends_ok=true VALID=true
+  -> valid_candidates=2 first_valid_rank=1 carve_ok=true reason=
+REVIEW synthetic_1street: block area=8400.0 ring=380.0 candidates=0 min_depth=15.20 half_width=3.00 stretches=[boundary:190.0@, street:120.0@s_bottom, boundary:70.0@]
+  -> valid_candidates=0 first_valid_rank=0 carve_ok=false reason=no_opposing_frontages
+REVIEW synthetic_2street: block area=8400.0 ring=380.0 candidates=1 min_depth=15.20 half_width=3.00 stretches=[street:120.0@s_top, boundary:70.0@, street:120.0@s_bottom, boundary:70.0@]
+  rank 1 score=120.00 pair=0/2 len=120.00/120.00 keys=s_top/s_bottom same_edge=false spine=120.00 pieces=2 depths=Array[float]([35.0, 35.0]) ends=endpoint_not_a_street split=true depth=true ends_ok=false VALID=false
+  -> valid_candidates=0 first_valid_rank=0 carve_ok=false reason=endpoint_not_a_street
+REVIEW synthetic_ring_street: block area=8400.0 ring=380.0 candidates=2 min_depth=15.20 half_width=3.00 stretches=[street:120.0@ring:0, street:70.0@ring:0, street:120.0@ring:0, street:70.0@ring:0]
+  rank 1 score=120.00 pair=0/2 len=120.00/120.00 keys=ring:0/ring:0 same_edge=true spine=120.00 pieces=2 depths=Array[float]([35.0, 35.0]) ends= split=true depth=true ends_ok=true VALID=true
+  rank 2 score=70.00 pair=1/3 len=70.00/70.00 keys=ring:0/ring:0 same_edge=true spine=70.00 pieces=2 depths=Array[float]([60.0, 60.0]) ends= split=true depth=true ends_ok=true VALID=true
+  -> valid_candidates=2 first_valid_rank=1 carve_ok=true reason=
+REVIEW preset alley_grid: rear_alleys=true blocks=4
+REVIEW preset alley_grid block block_134a96a0: block area=8342.5 ring=625.8 candidates=24 min_depth=15.00 half_width=3.00 stretches=[boundary:46.0@, street:18.3@g:collector:c-e2:2, street:24.8@g:collector:c-e2:1, street:22.5@g:grid:c0:c0:b, street:42.1@g:grid:r-1:r0:b, street:64.8@g:grid:c0:c0:b, street:47.2@g:grid:r-1:r0, street:32.1@g:grid:c0:c0:b, street:6.3@g:collector:c-e2:1, street:20.1@g:grid:c0:c0:b:b, street:30.2@g:link:2, street:25.4@g:collector:e1-c:1, street:15.9@g:collector:e1-c:0, boundary:230.0@]
+  rank 1 score=47.19 pair=5/6 len=64.80/47.19 keys=g:grid:c0:c0:b/g:grid:r-1:r0 same_edge=false spine=48.32 pieces=1 depths=Array[float]([90.08423]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 2 score=42.13 pair=4/5 len=42.13/64.80 keys=g:grid:r-1:r0:b/g:grid:c0:c0:b same_edge=false spine=45.60 pieces=1 depths=Array[float]([95.17897]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 3 score=26.29 pair=6/10 len=47.19/30.23 keys=g:grid:r-1:r0/g:link:2 same_edge=false spine=30.87 pieces=2 depths=Array[float]([85.67846, 3.0000029]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 4 score=26.29 pair=4/10 len=42.13/30.23 keys=g:grid:r-1:r0:b/g:link:2 same_edge=false spine=31.87 pieces=1 depths=Array[float]([87.00387]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 5 score=24.01 pair=2/4 len=24.78/42.13 keys=g:collector:c-e2:1/g:grid:r-1:r0:b same_edge=false spine=28.58 pieces=1 depths=Array[float]([99.10297]) ends=alley_join_too_sharp split=false depth=false ends_ok=false VALID=false
+  rank 6 score=24.01 pair=2/6 len=24.78/47.19 keys=g:collector:c-e2:1/g:grid:r-1:r0 same_edge=false spine=29.75 pieces=1 depths=Array[float]([87.452095]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 7 score=22.46 pair=3/7 len=22.46/32.15 keys=g:grid:c0:c0:b/g:grid:c0:c0:b same_edge=true spine=26.42 pieces=1 depths=Array[float]([88.96832]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 8 score=18.32 pair=1/4 len=18.34/42.13 keys=g:collector:c-e2:2/g:grid:r-1:r0:b same_edge=false spine=26.06 pieces=2 depths=Array[float]([110.172745, 3.000003]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 9 score=18.32 pair=1/6 len=18.34/47.19 keys=g:collector:c-e2:2/g:grid:r-1:r0 same_edge=false spine=17.66 pieces=1 depths=Array[float]([99.045494]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 10 score=16.64 pair=6/11 len=47.19/25.40 keys=g:grid:r-1:r0/g:collector:e1-c:1 same_edge=false spine=29.75 pieces=2 depths=Array[float]([99.99877, 3.0000038]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 11 score=16.64 pair=4/11 len=42.13/25.40 keys=g:grid:r-1:r0:b/g:collector:e1-c:1 same_edge=false spine=28.34 pieces=1 depths=Array[float]([84.12768]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 12 score=16.11 pair=3/9 len=22.46/20.14 keys=g:grid:c0:c0:b/g:grid:c0:c0:b:b same_edge=false spine=19.73 pieces=1 depths=Array[float]([85.46105]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 13 score=15.85 pair=4/12 len=42.13/15.91 keys=g:grid:r-1:r0:b/g:collector:e1-c:0 same_edge=false spine=24.41 pieces=2 depths=Array[float]([93.75992, 3.0000024]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 14 score=15.85 pair=6/12 len=47.19/15.91 keys=g:grid:r-1:r0/g:collector:e1-c:0 same_edge=false spine=27.55 pieces=2 depths=Array[float]([111.15894, 3.000004]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 15 score=12.50 pair=5/7 len=64.80/32.15 keys=g:grid:c0:c0:b/g:grid:c0:c0:b same_edge=true spine=40.59 pieces=1 depths=Array[float]([92.0438]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 16 score=9.92 pair=3/11 len=22.46/25.40 keys=g:grid:c0:c0:b/g:collector:e1-c:1 same_edge=false spine=16.91 pieces=2 depths=Array[float]([99.61814, 3.0000036]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 17 score=8.73 pair=3/6 len=22.46/47.19 keys=g:grid:c0:c0:b/g:grid:r-1:r0 same_edge=false spine=20.09 pieces=1 depths=Array[float]([85.503334]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 18 score=8.73 pair=3/4 len=22.46/42.13 keys=g:grid:c0:c0:b/g:grid:r-1:r0:b same_edge=false spine=21.78 pieces=1 depths=Array[float]([102.67977]) ends=alley_join_too_sharp split=false depth=false ends_ok=false VALID=false
+  rank 19 score=7.44 pair=7/12 len=32.15/15.91 keys=g:grid:c0:c0:b/g:collector:e1-c:0 same_edge=false spine=20.39 pieces=2 depths=Array[float]([116.49564, 3.000003]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 20 score=6.39 pair=1/7 len=18.34/32.15 keys=g:collector:c-e2:2/g:grid:c0:c0:b same_edge=false spine=20.48 pieces=1 depths=Array[float]([105.20544]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 21 score=6.07 pair=3/8 len=22.46/6.26 keys=g:grid:c0:c0:b/g:collector:c-e2:1 same_edge=false spine=13.61 pieces=1 depths=Array[float]([87.21427]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 22 score=4.88 pair=6/9 len=47.19/20.14 keys=g:grid:r-1:r0/g:grid:c0:c0:b:b same_edge=false spine=22.11 pieces=2 depths=Array[float]([78.25083, 3.0000038]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 23 score=4.88 pair=4/9 len=42.13/20.14 keys=g:grid:r-1:r0:b/g:grid:c0:c0:b:b same_edge=false spine=19.36 pieces=1 depths=Array[float]([89.40161]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 24 score=1.51 pair=8/12 len=6.26/15.91 keys=g:collector:c-e2:1/g:collector:e1-c:0 same_edge=false spine=8.72 pieces=2 depths=Array[float]([119.9779, 3.0000029]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  -> valid_candidates=0 first_valid_rank=0 carve_ok=false reason=endpoint_off_frontage
+REVIEW preset alley_grid block block_134a96a0: refused reason=endpoint_off_frontage kinds={
+"boundary": 2,
+"street": 12
+} stretches=[boundary:46.0@, street:18.3@g:collector:c-e2:2, street:24.8@g:collector:c-e2:1, street:22.5@g:grid:c0:c0:b, street:42.1@g:grid:r-1:r0:b, street:64.8@g:grid:c0:c0:b, street:47.2@g:grid:r-1:r0, street:32.1@g:grid:c0:c0:b, street:6.3@g:collector:c-e2:1, street:20.1@g:grid:c0:c0:b:b, street:30.2@g:link:2, street:25.4@g:collector:e1-c:1, street:15.9@g:collector:e1-c:0, boundary:230.0@]
+REVIEW preset alley_grid block block_20ba6518: refused reason=endpoint_off_frontage kinds={
+"boundary": 1,
+"street": 11
+} stretches=[street:0.8@g:collector:e1-c:0, street:5.5@g:collector:e1-c:1, street:11.7@g:grid:r1:r0, street:64.8@g:grid:c0:c0:b:b, street:43.5@g:grid:r1:r0:b, street:30.1@g:grid:c0:c0:b:b, street:23.5@g:link:2, street:21.2@g:link:0, street:12.5@g:collector:c-e2:1, street:17.3@g:collector:c-e2:2, boundary:244.0@, street:14.4@g:collector:e1-c:0]
+REVIEW preset alley_grid block block_db7e1e4a: refused reason=alley_join_too_sharp kinds={
+"street": 4
+} stretches=[street:12.6@g:collector:e1-c:1, street:19.7@g:link:2, street:21.7@g:grid:c0:c0:b:b, street:22.2@g:grid:r1:r0]
+REVIEW preset alley_grid block remnant_17695b68: refused reason=too_short kinds={
+"street": 3
+} stretches=[street:2.7@g:link:0, street:3.3@g:link:2, street:3.5@g:grid:c0:c0:b:b]
+REVIEW preset alley_grid: blocks=4 carving=0 same_edge_pairs=0
+REVIEW preset courts: rear_alleys=false blocks=4
+REVIEW preset courts block block_04449651: block area=7879.3 ring=584.9 candidates=68 min_depth=15.00 half_width=3.00 stretches=[boundary:46.0@, street:29.7@g:collector:c-e2:2, street:20.8@g:collector:c-e2:1, street:20.1@g:link:1, street:3.3@g:courts:1:bulb:3, street:14.3@g:courts:1:bulb:2, street:14.3@g:courts:1:bulb:1, street:4.7@g:courts:1:bulb:0, street:0.1@g:courts:1:bulb:1, street:14.2@g:courts:1:bulb:0, street:9.5@g:courts:1:bulb:7, street:14.3@g:courts:1:bulb:6, street:14.2@g:courts:1:bulb:5, street:11.9@g:courts:1:bulb:4, street:26.9@g:link:1, street:17.6@g:collector:c-e2:0, street:24.7@g:collector:e1-c:2, street:28.9@g:collector:e1-c:1, street:2.2@g:courts:0:bulb:7, street:37.4@g:collector:e1-c:0, boundary:230.0@]
+  rank 1 score=21.83 pair=14/19 len=26.85/37.35 keys=g:link:1/g:collector:e1-c:0 same_edge=false spine=30.31 pieces=1 depths=Array[float]([118.61113]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 2 score=20.10 pair=3/14 len=20.10/26.85 keys=g:link:1/g:link:1 same_edge=true spine=22.36 pieces=1 depths=Array[float]([84.89433]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 3 score=16.85 pair=3/17 len=20.10/28.87 keys=g:link:1/g:collector:e1-c:1 same_edge=false spine=21.37 pieces=1 depths=Array[float]([95.87268]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 4 score=14.32 pair=6/14 len=14.33/26.85 keys=g:courts:1:bulb:1/g:link:1 same_edge=false spine=20.32 pieces=1 depths=Array[float]([95.11767]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 5 score=14.27 pair=5/11 len=14.27/14.32 keys=g:courts:1:bulb:2/g:courts:1:bulb:6 same_edge=false spine=13.90 pieces=1 depths=Array[float]([103.4025]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 6 score=14.24 pair=5/16 len=14.27/24.75 keys=g:courts:1:bulb:2/g:collector:e1-c:2 same_edge=false spine=19.32 pieces=1 depths=Array[float]([78.17302]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 7 score=14.22 pair=6/12 len=14.33/14.22 keys=g:courts:1:bulb:1/g:courts:1:bulb:5 same_edge=false spine=13.88 pieces=1 depths=Array[float]([103.75785]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 8 score=14.21 pair=3/12 len=20.10/14.22 keys=g:link:1/g:courts:1:bulb:5 same_edge=false spine=15.78 pieces=1 depths=Array[float]([89.97079]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 9 score=14.08 pair=5/15 len=14.27/17.57 keys=g:courts:1:bulb:2/g:collector:c-e2:0 same_edge=false spine=15.65 pieces=1 depths=Array[float]([80.00039]) ends= split=false depth=false ends_ok=true VALID=false
+  rank 10 score=13.85 pair=5/17 len=14.27/28.87 keys=g:courts:1:bulb:2/g:collector:e1-c:1 same_edge=false spine=8.24 pieces=1 depths=Array[float]([94.35466]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 11 score=12.83 pair=3/16 len=20.10/24.75 keys=g:link:1/g:collector:e1-c:2 same_edge=false spine=11.00 pieces=1 depths=Array[float]([86.224]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 12 score=12.27 pair=6/17 len=14.33/28.87 keys=g:courts:1:bulb:1/g:collector:e1-c:1 same_edge=false spine=20.76 pieces=1 depths=Array[float]([84.761505]) ends=alley_join_too_sharp split=false depth=false ends_ok=false VALID=false
+  rank 13 score=12.26 pair=1/14 len=29.67/26.85 keys=g:collector:c-e2:2/g:link:1 same_edge=false spine=24.13 pieces=1 depths=Array[float]([98.428276]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 14 score=11.90 pair=9/13 len=14.22/11.90 keys=g:courts:1:bulb:0/g:courts:1:bulb:4 same_edge=false spine=12.51 pieces=1 depths=Array[float]([109.2613]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 15 score=11.80 pair=13/19 len=11.90/37.35 keys=g:courts:1:bulb:4/g:collector:e1-c:0 same_edge=false spine=24.25 pieces=2 depths=Array[float]([113.85269, 3.0000038]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 16 score=11.28 pair=12/19 len=14.22/37.35 keys=g:courts:1:bulb:5/g:collector:e1-c:0 same_edge=false spine=23.75 pieces=2 depths=Array[float]([115.25306, 3.0000033]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 17 score=11.20 pair=1/13 len=29.67/11.90 keys=g:collector:c-e2:2/g:courts:1:bulb:4 same_edge=false spine=10.20 pieces=2 depths=Array[float]([98.428276, 3.0000021]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 18 score=10.52 pair=17/19 len=28.87/37.35 keys=g:collector:e1-c:1/g:collector:e1-c:0 same_edge=false spine=26.15 pieces=1 depths=Array[float]([144.17119]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 19 score=10.39 pair=9/14 len=14.22/26.85 keys=g:courts:1:bulb:0/g:link:1 same_edge=false spine=18.61 pieces=1 depths=Array[float]([99.07944]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 20 score=10.13 pair=6/11 len=14.33/14.32 keys=g:courts:1:bulb:1/g:courts:1:bulb:6 same_edge=false spine=12.83 pieces=1 depths=Array[float]([109.91581]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 21 score=10.06 pair=5/12 len=14.27/14.22 keys=g:courts:1:bulb:2/g:courts:1:bulb:5 same_edge=false spine=12.84 pieces=1 depths=Array[float]([97.179596]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 22 score=10.06 pair=9/12 len=14.22/14.22 keys=g:courts:1:bulb:0/g:courts:1:bulb:5 same_edge=false spine=11.94 pieces=1 depths=Array[float]([111.22589]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 23 score=9.80 pair=3/15 len=20.10/17.57 keys=g:link:1/g:collector:c-e2:0 same_edge=false spine=9.66 pieces=1 depths=Array[float]([78.858246]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 24 score=9.78 pair=3/11 len=20.10/14.32 keys=g:link:1/g:courts:1:bulb:6 same_edge=false spine=13.67 pieces=1 depths=Array[float]([96.0421]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 25 score=9.74 pair=5/14 len=14.27/26.85 keys=g:courts:1:bulb:2/g:link:1 same_edge=false spine=18.37 pieces=1 depths=Array[float]([88.424866]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 26 score=9.51 pair=6/16 len=14.33/24.75 keys=g:courts:1:bulb:1/g:collector:e1-c:2 same_edge=false spine=8.54 pieces=1 depths=Array[float]([78.39541]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 27 score=9.44 pair=2/13 len=20.77/11.90 keys=g:collector:c-e2:1/g:courts:1:bulb:4 same_edge=false spine=7.59 pieces=1 depths=Array[float]([89.749115]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 28 score=8.69 pair=3/13 len=20.10/11.90 keys=g:link:1/g:courts:1:bulb:4 same_edge=false spine=14.54 pieces=1 depths=Array[float]([88.76523]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 29 score=8.68 pair=2/5 len=20.77/14.27 keys=g:collector:c-e2:1/g:courts:1:bulb:2 same_edge=false spine=15.85 pieces=2 depths=Array[float]([96.0618, 3.0000029]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 30 score=8.41 pair=6/13 len=14.33/11.90 keys=g:courts:1:bulb:1/g:courts:1:bulb:4 same_edge=false spine=11.82 pieces=1 depths=Array[float]([102.05714]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 31 score=8.39 pair=6/15 len=14.33/17.57 keys=g:courts:1:bulb:1/g:collector:c-e2:0 same_edge=false spine=6.42 pieces=1 depths=Array[float]([90.26885]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 32 score=6.73 pair=5/10 len=14.27/9.52 keys=g:courts:1:bulb:2/g:courts:1:bulb:7 same_edge=false spine=11.12 pieces=1 depths=Array[float]([109.9214]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 33 score=6.73 pair=10/13 len=9.52/11.90 keys=g:courts:1:bulb:7/g:courts:1:bulb:4 same_edge=false spine=9.42 pieces=1 depths=Array[float]([109.33649]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 34 score=6.06 pair=1/12 len=29.67/14.22 keys=g:collector:c-e2:2/g:courts:1:bulb:5 same_edge=false spine=14.33 pieces=2 depths=Array[float]([97.22416, 3.000004]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 35 score=4.82 pair=1/5 len=29.67/14.27 keys=g:collector:c-e2:2/g:courts:1:bulb:2 same_edge=false spine=19.04 pieces=2 depths=Array[float]([104.980515, 3.0000048]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 36 score=4.39 pair=7/14 len=4.69/26.85 keys=g:courts:1:bulb:0/g:link:1 same_edge=false spine=15.58 pieces=1 depths=Array[float]([98.83934]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 37 score=4.33 pair=7/13 len=4.69/11.90 keys=g:courts:1:bulb:0/g:courts:1:bulb:4 same_edge=false spine=8.01 pieces=1 depths=Array[float]([108.035194]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 38 score=4.33 pair=7/12 len=4.69/14.22 keys=g:courts:1:bulb:0/g:courts:1:bulb:5 same_edge=false spine=9.00 pieces=1 depths=Array[float]([109.90613]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 39 score=3.41 pair=9/17 len=14.22/28.87 keys=g:courts:1:bulb:0/g:collector:e1-c:1 same_edge=false spine=15.54 pieces=2 depths=Array[float]([85.01305, 3.000002]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 40 score=3.26 pair=4/10 len=3.26/9.52 keys=g:courts:1:bulb:3/g:courts:1:bulb:7 same_edge=false spine=6.37 pieces=1 depths=Array[float]([109.032394]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 41 score=3.24 pair=2/4 len=20.77/3.26 keys=g:collector:c-e2:1/g:courts:1:bulb:3 same_edge=false spine=11.92 pieces=2 depths=Array[float]([94.55938, 3.0000055]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 42 score=2.95 pair=1/4 len=29.67/3.26 keys=g:collector:c-e2:2/g:courts:1:bulb:3 same_edge=false spine=16.33 pieces=2 depths=Array[float]([103.44844, 3.000003]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 43 score=2.78 pair=7/17 len=4.69/28.87 keys=g:courts:1:bulb:0/g:collector:e1-c:1 same_edge=false spine=15.65 pieces=2 depths=Array[float]([85.03704, 3.0000043]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 44 score=2.65 pair=4/15 len=3.26/17.57 keys=g:courts:1:bulb:3/g:collector:c-e2:0 same_edge=false spine=10.05 pieces=1 depths=Array[float]([78.48222]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 45 score=2.44 pair=4/16 len=3.26/24.75 keys=g:courts:1:bulb:3/g:collector:e1-c:2 same_edge=false spine=13.64 pieces=1 depths=Array[float]([82.82666]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 46 score=2.31 pair=4/11 len=3.26/14.32 keys=g:courts:1:bulb:3/g:courts:1:bulb:6 same_edge=false spine=8.38 pieces=1 depths=Array[float]([102.54367]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 47 score=2.31 pair=4/9 len=3.26/14.22 keys=g:courts:1:bulb:3/g:courts:1:bulb:0 same_edge=false spine=8.37 pieces=1 depths=Array[float]([111.63483]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 48 score=2.16 pair=5/18 len=14.27/2.19 keys=g:courts:1:bulb:2/g:courts:0:bulb:7 same_edge=false spine=8.13 pieces=1 depths=Array[float]([99.74376]) ends=alley_join_too_sharp split=false depth=false ends_ok=false VALID=false
+  rank 49 score=1.99 pair=4/19 len=3.26/37.35 keys=g:courts:1:bulb:3/g:collector:e1-c:0 same_edge=false spine=19.63 pieces=2 depths=Array[float]([107.57959, 3.000004]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 50 score=1.79 pair=7/11 len=4.69/14.32 keys=g:courts:1:bulb:0/g:courts:1:bulb:6 same_edge=false spine=7.92 pieces=1 depths=Array[float]([116.14814]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 51 score=1.79 pair=4/18 len=3.26/2.19 keys=g:courts:1:bulb:3/g:courts:0:bulb:7 same_edge=false spine=2.61 pieces=1 depths=Array[float]([106.49727]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 52 score=1.69 pair=4/17 len=3.26/28.87 keys=g:courts:1:bulb:3/g:collector:e1-c:1 same_edge=false spine=13.43 pieces=1 depths=Array[float]([95.87268]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 53 score=1.53 pair=7/16 len=4.69/24.75 keys=g:courts:1:bulb:0/g:collector:e1-c:2 same_edge=false spine=11.83 pieces=1 depths=Array[float]([78.48856]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 54 score=1.27 pair=6/18 len=14.33/2.19 keys=g:courts:1:bulb:1/g:courts:0:bulb:7 same_edge=false spine=6.38 pieces=1 depths=Array[float]([97.317604]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 55 score=1.25 pair=4/7 len=3.26/4.69 keys=g:courts:1:bulb:3/g:courts:1:bulb:0 same_edge=false spine=3.30 pieces=1 depths=Array[float]([111.4291]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 56 score=1.21 pair=3/18 len=20.10/2.19 keys=g:link:1/g:courts:0:bulb:7 same_edge=false spine=8.81 pieces=1 depths=Array[float]([109.04932]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 57 score=1.08 pair=7/15 len=4.69/17.57 keys=g:courts:1:bulb:0/g:collector:c-e2:0 same_edge=false spine=8.45 pieces=1 depths=Array[float]([90.46412]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 58 score=0.49 pair=7/18 len=4.69/2.19 keys=g:courts:1:bulb:0/g:courts:0:bulb:7 same_edge=false spine=2.35 pieces=1 depths=Array[float]([96.25079]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 59 score=0.06 pair=8/11 len=0.06/14.32 keys=g:courts:1:bulb:1/g:courts:1:bulb:6 same_edge=false spine=7.08 pieces=1 depths=Array[float]([117.487755]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 60 score=0.06 pair=8/16 len=0.06/24.75 keys=g:courts:1:bulb:1/g:collector:e1-c:2 same_edge=false spine=12.40 pieces=1 depths=Array[float]([78.48856]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 61 score=0.05 pair=8/15 len=0.06/17.57 keys=g:courts:1:bulb:1/g:collector:c-e2:0 same_edge=false spine=8.71 pieces=1 depths=Array[float]([90.46412]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 62 score=0.05 pair=8/18 len=0.06/2.19 keys=g:courts:1:bulb:1/g:courts:0:bulb:7 same_edge=false spine=1.12 pieces=1 depths=Array[float]([96.29047]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 63 score=0.05 pair=8/17 len=0.06/28.87 keys=g:courts:1:bulb:1/g:collector:e1-c:1 same_edge=false spine=14.27 pieces=2 depths=Array[float]([85.03704, 3.0000043]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 64 score=0.04 pair=8/12 len=0.06/14.22 keys=g:courts:1:bulb:1/g:courts:1:bulb:5 same_edge=false spine=7.06 pieces=1 depths=Array[float]([111.19879]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 65 score=0.04 pair=8/10 len=0.06/9.52 keys=g:courts:1:bulb:1/g:courts:1:bulb:7 same_edge=false spine=4.75 pieces=1 depths=Array[float]([123.95693]) ends=too_short split=false depth=false ends_ok=false VALID=false
+  rank 66 score=0.04 pair=8/14 len=0.06/26.85 keys=g:courts:1:bulb:1/g:link:1 same_edge=false spine=13.41 pieces=1 depths=Array[float]([99.07944]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 67 score=0.03 pair=2/8 len=20.77/0.06 keys=g:collector:c-e2:1/g:courts:1:bulb:1 same_edge=false spine=10.34 pieces=1 depths=Array[float]([106.66224]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 68 score=0.02 pair=1/8 len=29.67/0.06 keys=g:collector:c-e2:2/g:courts:1:bulb:1 same_edge=false spine=14.85 pieces=2 depths=Array[float]([115.086685, 3.0000048]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  -> valid_candidates=0 first_valid_rank=0 carve_ok=false reason=endpoint_off_frontage
+REVIEW preset courts block block_04449651: refused reason=endpoint_off_frontage kinds={
+"boundary": 2,
+"street": 19
+} stretches=[boundary:46.0@, street:29.7@g:collector:c-e2:2, street:20.8@g:collector:c-e2:1, street:20.1@g:link:1, street:3.3@g:courts:1:bulb:3, street:14.3@g:courts:1:bulb:2, street:14.3@g:courts:1:bulb:1, street:4.7@g:courts:1:bulb:0, street:0.1@g:courts:1:bulb:1, street:14.2@g:courts:1:bulb:0, street:9.5@g:courts:1:bulb:7, street:14.3@g:courts:1:bulb:6, street:14.2@g:courts:1:bulb:5, street:11.9@g:courts:1:bulb:4, street:26.9@g:link:1, street:17.6@g:collector:c-e2:0, street:24.7@g:collector:e1-c:2, street:28.9@g:collector:e1-c:1, street:2.2@g:courts:0:bulb:7, street:37.4@g:collector:e1-c:0, boundary:230.0@]
+REVIEW preset courts block block_d112152d: refused reason=endpoint_off_frontage kinds={
+"boundary": 1,
+"street": 13
+} stretches=[street:0.1@g:collector:e1-c:0, street:4.4@g:link:0, street:14.5@g:courts:0:bulb:4, street:14.4@g:courts:0:bulb:3, street:14.4@g:courts:0:bulb:2, street:14.5@g:courts:0:bulb:1, street:9.5@g:courts:0:bulb:0, street:18.8@g:collector:e1-c:1, street:21.8@g:collector:e1-c:2, street:16.0@g:collector:c-e2:0, street:14.9@g:collector:c-e2:1, street:30.4@g:collector:c-e2:2, boundary:242.5@, street:34.7@g:collector:e1-c:0]
+REVIEW preset courts block remnant_95cb20d9: refused reason=too_short kinds={
+"street": 8
+} stretches=[street:4.5@g:courts:1:bulb:7, street:4.5@g:courts:1:bulb:0, street:4.5@g:courts:1:bulb:1, street:4.5@g:courts:1:bulb:2, street:4.5@g:courts:1:bulb:3, street:4.5@g:courts:1:bulb:4, street:4.5@g:courts:1:bulb:5, street:4.5@g:courts:1:bulb:6]
+REVIEW preset courts block remnant_e295c727: refused reason=too_short kinds={
+"street": 6
+} stretches=[street:7.2@g:collector:e1-c:1, street:3.5@g:courts:0:bulb:0, street:4.7@g:courts:0:bulb:1, street:4.7@g:courts:0:bulb:2, street:4.7@g:courts:0:bulb:3, street:5.5@g:courts:0:bulb:4]
+REVIEW preset courts: blocks=4 carving=0 same_edge_pairs=0
+REVIEW preset garden_suburb: rear_alleys=false blocks=4
+REVIEW preset garden_suburb block block_13e983d9: block area=1049.8 ring=147.8 candidates=12 min_depth=15.00 half_width=3.00 stretches=[street:11.0@g:collector:e1-c:1:b, street:29.9@g:collector:e1-c:2, street:17.3@g:collector:c-e2:0, street:19.6@g:curving:ring:0:3, street:24.5@g:curving:ring:0:4, street:20.9@g:curving:ring:0:5, street:24.7@g:curving:ring:0:6]
+  rank 1 score=19.77 pair=1/4 len=29.89/24.47 keys=g:collector:e1-c:2/g:curving:ring:0:4 same_edge=false spine=25.85 pieces=2 depths=Array[float]([25.954607, 3.000005]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 2 score=15.59 pair=1/5 len=29.89/20.88 keys=g:collector:e1-c:2/g:curving:ring:0:5 same_edge=false spine=23.78 pieces=2 depths=Array[float]([28.124037, 3.0000036]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 3 score=15.39 pair=2/5 len=17.31/20.88 keys=g:collector:c-e2:0/g:curving:ring:0:5 same_edge=false spine=18.56 pieces=1 depths=Array[float]([29.246159]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 4 score=15.04 pair=1/3 len=29.89/19.59 keys=g:collector:e1-c:2/g:curving:ring:0:3 same_edge=false spine=22.91 pieces=1 depths=Array[float]([31.804491]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 5 score=13.78 pair=1/6 len=29.89/24.68 keys=g:collector:e1-c:2/g:curving:ring:0:6 same_edge=false spine=21.02 pieces=1 depths=Array[float]([33.885612]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 6 score=12.94 pair=2/6 len=17.31/24.68 keys=g:collector:c-e2:0/g:curving:ring:0:6 same_edge=false spine=15.88 pieces=1 depths=Array[float]([26.028955]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 7 score=11.00 pair=2/4 len=17.31/24.47 keys=g:collector:c-e2:0/g:curving:ring:0:4 same_edge=false spine=18.95 pieces=1 depths=Array[float]([38.97693]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 8 score=10.23 pair=0/4 len=11.02/24.47 keys=g:collector:e1-c:1:b/g:curving:ring:0:4 same_edge=false spine=17.22 pieces=2 depths=Array[float]([31.13646, 3.000004]) ends=endpoint_off_frontage split=true depth=false ends_ok=false VALID=false
+  rank 9 score=10.10 pair=2/3 len=17.31/19.59 keys=g:collector:c-e2:0/g:curving:ring:0:3 same_edge=false spine=16.01 pieces=1 depths=Array[float]([46.395523]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 10 score=9.93 pair=0/3 len=11.02/19.59 keys=g:collector:e1-c:1:b/g:curving:ring:0:3 same_edge=false spine=14.31 pieces=1 depths=Array[float]([26.88592]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 11 score=6.17 pair=0/5 len=11.02/20.88 keys=g:collector:e1-c:1:b/g:curving:ring:0:5 same_edge=false spine=14.58 pieces=1 depths=Array[float]([42.264847]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  rank 12 score=3.72 pair=0/6 len=11.02/24.68 keys=g:collector:e1-c:1:b/g:curving:ring:0:6 same_edge=false spine=11.76 pieces=1 depths=Array[float]([48.750244]) ends=endpoint_off_frontage split=false depth=false ends_ok=false VALID=false
+  -> valid_candidates=0 first_valid_rank=0 carve_ok=false reason=endpoint_off_frontage
+REVIEW preset garden_suburb block block_13e983d9: refused reason=endpoint_off_frontage kinds={
+"street": 7
+} stretches=[street:11.0@g:collector:e1-c:1:b, street:29.9@g:collector:e1-c:2, street:17.3@g:collector:c-e2:0, street:19.6@g:curving:ring:0:3, street:24.5@g:curving:ring:0:4, street:20.9@g:curving:ring:0:5, street:24.7@g:curving:ring:0:6]
+REVIEW preset garden_suburb block block_1cdbc369: refused reason=endpoint_off_frontage kinds={
+"boundary": 1,
+"street": 8
+} stretches=[street:16.2@g:collector:e1-c:0, street:8.3@g:collector:e1-c:1, street:39.8@g:curving:ring:0:6, street:28.1@g:curving:ring:0:5, street:37.7@g:curving:ring:0:4, street:25.8@g:curving:ring:0:3, street:6.6@g:link:1, street:21.6@g:collector:c-e2:2, boundary:244.0@]
+REVIEW preset garden_suburb block block_3462449e: refused reason=endpoint_off_frontage kinds={
+"boundary": 2,
+"street": 9
+} stretches=[boundary:46.0@, street:24.9@g:collector:c-e2:2, street:20.4@g:curving:ring:0:2, street:36.3@g:curving:ring:0:1, street:38.4@g:curving:ring:0:0, street:35.3@g:curving:ring:0:9, street:31.9@g:curving:ring:0:8, street:9.6@g:curving:ring:0:7, street:4.3@g:collector:e1-c:1, street:20.6@g:collector:e1-c:0, boundary:230.0@]
+REVIEW preset garden_suburb block block_ada576db: refused reason=endpoint_off_frontage kinds={
+"street": 7
+} stretches=[street:23.1@g:curving:ring:0:0, street:20.7@g:curving:ring:0:1, street:22.2@g:curving:ring:0:2, street:31.8@g:collector:c-e2:0, street:23.2@g:collector:e1-c:2, street:29.7@g:curving:ring:0:8, street:29.4@g:curving:ring:0:9]
+REVIEW preset garden_suburb: blocks=4 carving=0 same_edge_pairs=0

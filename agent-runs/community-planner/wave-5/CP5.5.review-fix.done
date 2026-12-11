@@ -1,0 +1,2 @@
+FAIL
+known reds: R1 block crossing (639 fuzz pairs + preset), R2 item overlap/outside land + scenario 2 refusal, R3 frontage tie-break nit; green: committed road/parcel maps, stale-redo first observer, two-provider save, access

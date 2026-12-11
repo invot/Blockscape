@@ -812,3 +812,74 @@ Rules for the integrator:
   stop hard-coding control ids; the HUD's current ids already work through the alias table.
 - **Blast radius:** lane P (session, root, evaluator, editing modules) only; no other lane's call
   site changes, and every existing record, snapshot key and method keeps its meaning.
+
+### CR-070 — Planner evaluator: optional cancellation token and incremental report
+- **Requested by:** lane P (CP5.3)
+- **Status:** resolved (integrator, Wave 5 documentation integration)
+- **Why:** a preview worker superseded mid-pass had no channel from the main thread other than a
+  new top-level result key (which `test_cp22_preview` compares) or a second shared registry; and
+  the incremental path's counters had no stable public reader for tests/reports.
+- **Proposed signature:** `static func evaluate(snapshot: Dictionary, previous: Dictionary = {},
+  job: RefCounted = null) -> Dictionary`, where `job` exposes only `is_stale(revision: int) -> bool`
+  (implemented by `PlanJob`); plus `static func incremental_report(result: Dictionary) -> Dictionary`.
+- **Resolution:** documented in skills/01 v6 §14.5. `job == null` keeps the exact v5 behaviour and
+  every existing 2-argument caller is unchanged. A cancelled pass returns the normal top-level key
+  set with `cancelled: true`, empty collections, `ok: false` and `quote.total_cents = 0`; **normal
+  results do not carry `cancelled`**, so consumers read `bool(result.get("cancelled", false))`.
+  `RESULT_VERSION` stays 1. `incremental_report()` reads `timings_usec` only; `PlanGolden` and
+  `test_cp22_preview` keep ignoring that bag, so cold and warm passes still compare equal. Evidence:
+  `tests/test_cp53_perf.gd`, `tests/test_cp22_preview.gd`, the full suite on the settled tree.
+- **Blocks:** nothing. `PlanJob.gd` stays inside the planner pipeline path.
+- **Blast radius:** lane P (pipeline, preview) only; no frozen name, parameter or return type changes.
+
+### CR-071 — Planner snapshot: first-run milestones
+- **Requested by:** lane H (CP5.4; closes the proposed CR-5.4-A)
+- **Status:** resolved (integrator, Wave 5 documentation integration)
+- **Why:** onboarding tips inferred progress from `steps[].done`, counts and step order; a player
+  who jumps steps could be shown a completed tip, and only the Area step ever reports `done`.
+- **Proposed signature:** no signature change; three additive `get_planner_snapshot()` booleans.
+- **Resolution:** `area_closed` = `plan.is_closed()`; `entry_accepted` = the plan has at least one
+  entry; `pattern_chosen` = an explicit pick (a fresh plan starts `false`, a loaded or revision plan
+  counts as authored, and undo/redo recompute it). `PlannerTips` reads them explicit-first and still
+  falls back to the old keys when absent. Documented in skills/01 v6 §14.2 and skills/12 §4. CR-5.4-A
+  is closed by this entry; no `tips` sub-dictionary is promised. Evidence:
+  `tests/test_cp54_hud_polish.gd` (real session + fake snapshots).
+- **Blocks:** nothing.
+- **Blast radius:** lane H (HUD tips) reads optional keys; every existing snapshot consumer unchanged.
+
+### CR-072 — Planner snapshot: site metadata and generator handoff
+- **Requested by:** lane P (CP4.2/CP5.1)
+- **Status:** resolved (integrator, Wave 5 documentation integration)
+- **Why:** neighbour snapping, external-link resolution, road adoption and entry pairing had no
+  published surface, so the HUD and the generator would each have rebuilt the world query.
+- **Proposed signature:** `CommunityPlannerSession.get_site_metadata() -> Dictionary`; an optional
+  `site` key in `get_planner_snapshot()` and in the generator snapshot; `params.adopted_edges` and
+  `entries[].pair_id` on the generator snapshot.
+- **Resolution:** documented in skills/01 v6 §14.2/§14.5 and skills/12 §4. `site` carries
+  `boundary`, `neighbours`, `adoption`, `links`, `pairs`, `entries`, `ok`, `issues` as plain data and
+  is deterministic for an equal plan/world. It is published only when there is something to say (a
+  snapped neighbour, an adopted road or a linked/unlinked entry), so a plan with no neighbour, road
+  or entry keeps its old byte-identical snapshot. Pairing is **published, not persisted**: `EntryNode`
+  has no `pair_id`, so a reload drops it (still open, not a promise of this contract). Evidence:
+  `tests/test_cp51_revise.gd`, `tests/test_cp42_site.gd`.
+- **Blocks:** nothing. The entry-pair persistence field remains a separate `data/` question.
+- **Blast radius:** lane P (session/site) and lane H (HUD may read `site`); existing callers unchanged.
+
+### CR-073 — Planner revision surface and commands
+- **Requested by:** lane P (CP5.1)
+- **Status:** resolved (integrator, Wave 5 documentation integration)
+- **Why:** revising a committed community needs to open the committed plan as a duplicate, keep the
+  committed original as the diff base, and know which adopted road segments to keep; no frozen
+  method expressed that, and `commit` had to route to a revise command instead of a new commit.
+- **Proposed signature:** additive session methods `open_revision(source: CommunityPlan) -> bool`,
+  `is_revision() -> bool`, `get_revision_base() -> CommunityPlan`,
+  `adopted_segment_ids(source: CommunityPlan) -> Array[StringName]`; public classes
+  `CommunityReviseCommand`, `DeleteCommunityCommand`, `CommunityRoadEdit`, `PlanDiff`, `PlanGolden`.
+- **Resolution:** documented in skills/01 v6 §14.2/§14.5 and skills/12 §4. `open_revision()` marks the
+  duplicate `is_committed = true` and keeps the committed original as `get_revision_base()`;
+  `commit` routes to `CommunityReviseCommand` when `is_revision()`. No frozen name, parameter or
+  return type is renamed or removed, and `CommunityTransaction`'s prepare contract is unchanged.
+  Evidence: `tests/test_cp51_revise.gd` (254/0), `tests/test_cp41_commit.gd`.
+- **Blocks:** nothing.
+- **Blast radius:** lane P (session, commit commands); lane H uses the existing
+  `request_planner_action`/snapshot surface only.

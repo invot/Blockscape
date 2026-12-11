@@ -1,0 +1,73 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:805)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:763)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:722)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:642)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:611)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:391)
+       [6] tile (res://systems/community/generation/LotTiler.gd:296)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _measure (res://systems/community/pipeline/dev/cp53_probe.gd:72)
+       [9] _initialize (res://systems/community/pipeline/dev/cp53_probe.gd:35)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:805)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:763)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:722)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:642)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:616)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:391)
+       [6] tile (res://systems/community/generation/LotTiler.gd:296)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _measure (res://systems/community/pipeline/dev/cp53_probe.gd:72)
+       [9] _initialize (res://systems/community/pipeline/dev/cp53_probe.gd:35)
+PERF grid_150: 53 lots, 4 blocks | cold 101.2 ms, warm 0.9 ms, lot 2.9 ms, drag 132.0 ms
+PERF grid_150: tile_calls cold 4, lot 1, drag 2 | sig 111826-bd3bcab8-79589cf2
+PERF grid_150 stages: cold { "generate": 4616, "overrides": 91, "blocks": 35852, "lots": 59877, "quote": 292, "total": 101154, "evaluate": 101154, "tile_calls": 4, "reused_blocks": 0, "block_count": 4, "graph_reused": false, "retiled_block_keys": [&"block_2e29cb07", &"block_880207a0", &"block_b7a8b147", &"block_f77396ec"], "dirty_block_keys": [] }
+PERF grid_150 stages: warm { "generate": 0, "overrides": 0, "blocks": 107, "lots": 168, "quote": 201, "total": 911, "evaluate": 911, "tile_calls": 0, "reused_blocks": 4, "block_count": 4, "graph_reused": true, "retiled_block_keys": [], "dirty_block_keys": [] }
+PERF grid_150 stages: lot  { "generate": 0, "overrides": 0, "blocks": 72, "lots": 2279, "quote": 212, "total": 2944, "evaluate": 2944, "tile_calls": 1, "reused_blocks": 3, "block_count": 4, "graph_reused": true, "retiled_block_keys": [&"block_2e29cb07"], "dirty_block_keys": [] }
+PERF grid_150 stages: drag { "generate": 4900, "overrides": 156, "blocks": 33948, "lots": 92285, "quote": 269, "total": 132011, "evaluate": 132011, "tile_calls": 2, "reused_blocks": 2, "block_count": 4, "graph_reused": false, "retiled_block_keys": [&"block_880207a0", &"block_f77396ec"], "dirty_block_keys": [&"block_880207a0", &"block_f77396ec"] }
+PERF mixed_400: 754 lots, 54 blocks | cold 2551.0 ms, warm 7.3 ms, lot 8.4 ms, drag 2181.7 ms
+PERF mixed_400: tile_calls cold 54, lot 1, drag 4 | sig 1185655-95c76c02-a160d976
+PERF mixed_400 stages: cold { "generate": 393081, "overrides": 1294, "blocks": 1012410, "lots": 1140463, "quote": 2309, "total": 2551028, "evaluate": 2551028, "tile_calls": 54, "reused_blocks": 0, "block_count": 54, "graph_reused": false, "retiled_block_keys": [&"block_0126ca67", &"block_05a602d0", &"block_05a602d0_b2", &"block_095cec32", &"block_1848c8a7", &"block_250e5383/alley_a", &"block_250e5383/alley_b", &"block_2a07c493", &"block_2a07c493_b2", &"block_2daac838", &"block_35e71257", &"block_3b766b9e", &"block_3ef517a2", &"block_3ff51935", &"block_47b4d630", &"block_53263bd5", &"block_544e6845", &"block_59ca6644", &"block_61f45e3e", &"block_63c77d2d", &"block_68e52e4d", &"block_70c527b2", &"block_757a49ba", &"block_79b52cf1", &"block_845d58a9", &"block_8afb7caf", &"block_8fc53fa5", &"block_93857617", &"block_98b7eff3", &"block_a146b176", &"block_a600c11d", &"block_abde98e8", &"block_ac9df7df", &"block_b107f0a3", &"block_b15f463f", &"block_b7b93036", &"block_b8bc4400", &"block_b9bc4593", &"block_b9fddaad", &"block_babc4726", &"block_bebc4d72", &"block_c17c2d8d", &"block_c298cb37", &"block_c5bc20ff", &"block_cb18a7ca", &"block_cb56d6d8", &"block_d0922926", &"block_d72ecf58", &"block_d82ed0eb", &"block_d92ed27e", &"block_da2ed411", &"block_dc2ed737", &"block_dd2ed8ca", &"block_ea8aeb10"], "dirty_block_keys": [] }
+PERF mixed_400 stages: warm { "generate": 0, "overrides": 0, "blocks": 1018, "lots": 2562, "quote": 1736, "total": 7311, "evaluate": 7311, "tile_calls": 0, "reused_blocks": 54, "block_count": 54, "graph_reused": true, "retiled_block_keys": [], "dirty_block_keys": [] }
+PERF mixed_400 stages: lot  { "generate": 0, "overrides": 0, "blocks": 776, "lots": 4341, "quote": 1815, "total": 8428, "evaluate": 8428, "tile_calls": 1, "reused_blocks": 53, "block_count": 54, "graph_reused": true, "retiled_block_keys": [&"block_0126ca67"], "dirty_block_keys": [] }
+PERF mixed_400 stages: drag { "generate": 398443, "overrides": 1263, "blocks": 911239, "lots": 866927, "quote": 2167, "total": 2181639, "evaluate": 2181639, "tile_calls": 4, "reused_blocks": 50, "block_count": 54, "graph_reused": false, "retiled_block_keys": [&"block_250e5383/alley_a", &"block_250e5383/alley_b", &"block_68e52e4d", &"block_d82ed0eb"], "dirty_block_keys": [&"block_250e5383/alley_a", &"block_68e52e4d", &"block_93857617", &"block_d82ed0eb", &"block_250e5383/alley_b"] }
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:805)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:763)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:722)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:642)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:611)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:391)
+       [6] tile (res://systems/community/generation/LotTiler.gd:296)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _measure (res://systems/community/pipeline/dev/cp53_probe.gd:72)
+       [9] _initialize (res://systems/community/pipeline/dev/cp53_probe.gd:35)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:805)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:763)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:722)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:642)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:616)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:391)
+       [6] tile (res://systems/community/generation/LotTiler.gd:296)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _measure (res://systems/community/pipeline/dev/cp53_probe.gd:72)
+       [9] _initialize (res://systems/community/pipeline/dev/cp53_probe.gd:35)
+PERF courts: 27 lots, 2 blocks | cold 118.3 ms, warm 1.0 ms, lot 3.0 ms, drag 160.8 ms
+PERF courts: tile_calls cold 2, lot 1, drag 3 | sig 79787-47e3e95f-437d2a27
+PERF courts stages: cold { "generate": 11243, "overrides": 191, "blocks": 36837, "lots": 69183, "quote": 402, "total": 118255, "evaluate": 118255, "tile_calls": 2, "reused_blocks": 0, "block_count": 2, "graph_reused": false, "retiled_block_keys": [&"block_13b1ca8a", &"block_f6dd8182"], "dirty_block_keys": [] }
+PERF courts stages: warm { "generate": 0, "overrides": 0, "blocks": 169, "lots": 122, "quote": 229, "total": 947, "evaluate": 947, "tile_calls": 0, "reused_blocks": 2, "block_count": 2, "graph_reused": true, "retiled_block_keys": [], "dirty_block_keys": [] }
+PERF courts stages: lot  { "generate": 0, "overrides": 0, "blocks": 134, "lots": 2187, "quote": 291, "total": 2991, "evaluate": 2991, "tile_calls": 1, "reused_blocks": 1, "block_count": 2, "graph_reused": true, "retiled_block_keys": [&"block_13b1ca8a"], "dirty_block_keys": [] }
+PERF courts stages: drag { "generate": 13140, "overrides": 418, "blocks": 41841, "lots": 104651, "quote": 336, "total": 160801, "evaluate": 160801, "tile_calls": 3, "reused_blocks": 0, "block_count": 3, "graph_reused": false, "retiled_block_keys": [&"block_02ab9fe8", &"block_0c98fc36", &"block_d5ba3130"], "dirty_block_keys": [&"block_02ab9fe8", &"block_0c98fc36", &"block_d5ba3130"] }
+PROBE OK -> res://agent-runs/community-planner/wave-5/evidence/cp53_timings.json

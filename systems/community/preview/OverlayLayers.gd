@@ -151,6 +151,36 @@ static func build(result: Dictionary, highlights: Dictionary, height_at: Callabl
 	return layers
 
 
+## CP5.2 motion: the changed lots' fills and outlines, scaled from their frontage (`scales[key]
+## .y` runs 0..1, `.x` is 1). `PlanOverlay` calls this while `PlanMotion` is animating and
+## writes the answer into its own reused motion mesh; the static layers exclude those keys, so
+## nothing is drawn twice and the finished frame is the plain result.
+static func motion_lots(
+	lots: Array[Dictionary], scales: Dictionary, origins: Dictionary, height_at: Callable
+) -> Dictionary:
+	var fills: Array[Dictionary] = []
+	var outlines: Array[Dictionary] = []
+	for lot in lots:
+		var key := StringName(str(lot.get("key", &"")))
+		if not scales.has(key):
+			continue
+		var polygon := _polyline(lot.get("polygon", PackedVector2Array()))
+		if polygon.size() < 3:
+			continue
+		var scale: Variant = scales[key]
+		var factor := 1.0
+		if scale is Vector2:
+			factor = clampf((scale as Vector2).y, 0.0, 1.0)
+		var origin: Variant = origins.get(key, _centroid(polygon))
+		var anchor: Vector2 = origin if origin is Vector2 else _centroid(polygon)
+		var grown := PackedVector2Array()
+		for point in polygon:
+			grown.append(anchor + (point - anchor) * Vector2(1.0, factor))
+		_add(fills, _fill(grown, LOT_FILL, height_at))
+		_add(outlines, _lines(grown, LOT_LINE, height_at, true))
+	return {"fills": fills, "outlines": outlines}
+
+
 # --- layer assembly ------------------------------------------------------------------------
 
 static func _append_guides(bucket: Array, edge_rows: Array, height_at: Callable) -> void:

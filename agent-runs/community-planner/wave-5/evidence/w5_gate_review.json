@@ -1,0 +1,153 @@
+{
+  "cases": {
+    "courts": {
+      "blocks": 2,
+      "failures": [],
+      "gate_failed": 0,
+      "kernel_failed": 0,
+      "tolerated": 0,
+      "tolerated_gap_m2": 0.0,
+      "untyped_kind_blocks": 0
+    },
+    "cp55_bug2_case3_mixed_alleys": {
+      "blocks": 1,
+      "failures": [
+        {
+          "area_error_ratio": 0.000252407260624578,
+          "area_m2": 1067.45399175846,
+          "commons_m2": 338.008040165325,
+          "gate_blocking": true,
+          "gate_reason": "Block 'block_6d26b117' has lots overlapping by 1.0 m².",
+          "items": 18,
+          "kernel_blocking": true,
+          "key": "block_6d26b117",
+          "outside": 0,
+          "outside_m2": 0.0,
+          "overlap_m2": 0.999271289212629,
+          "overlaps": 1,
+          "uncovered_m2": 0.0,
+          "uncovered_ratio": 0.0,
+          "untyped_reasons": []
+        }
+      ],
+      "gate_failed": 1,
+      "kernel_failed": 1,
+      "tolerated": 0,
+      "tolerated_gap_m2": 0.0,
+      "untyped_kind_blocks": 0
+    },
+    "cp55_scenario2_alleys": {
+      "blocks": 3,
+      "failures": [
+        {
+          "area_error_ratio": 0.0212703669434372,
+          "area_m2": 309.017095124233,
+          "commons_m2": 37.1546243027842,
+          "gate_blocking": true,
+          "gate_reason": "Block 'block_2ba21e98' has lots overlapping by 3.5 m².",
+          "items": 10,
+          "kernel_blocking": true,
+          "key": "block_2ba21e98",
+          "outside": 0,
+          "outside_m2": 0.0,
+          "overlap_m2": 10.5087493679894,
+          "overlaps": 3,
+          "uncovered_m2": 0.0,
+          "uncovered_ratio": 0.0,
+          "untyped_reasons": []
+        },
+        {
+          "area_error_ratio": 0.00809992237855224,
+          "area_m2": 13845.4914524379,
+          "commons_m2": 11512.5526233008,
+          "gate_blocking": true,
+          "gate_reason": "Block 'block_a4a86021' has 111.2 m² of lots outside its buildable area.",
+          "items": 34,
+          "kernel_blocking": true,
+          "key": "block_a4a86021",
+          "outside": 1,
+          "outside_m2": 111.246124797326,
+          "overlap_m2": 0.0,
+          "overlaps": 0,
+          "uncovered_m2": 0.0,
+          "uncovered_ratio": 0.0,
+          "untyped_reasons": []
+        }
+      ],
+      "gate_failed": 2,
+      "kernel_failed": 2,
+      "tolerated": 0,
+      "tolerated_gap_m2": 0.0,
+      "untyped_kind_blocks": 0
+    },
+    "grid_150": {
+      "blocks": 4,
+      "failures": [],
+      "gate_failed": 0,
+      "kernel_failed": 0,
+      "tolerated": 0,
+      "tolerated_gap_m2": 0.0,
+      "untyped_kind_blocks": 0
+    },
+    "mixed_400": {
+      "blocks": 54,
+      "failures": [
+        {
+          "area_error_ratio": 0.0152575146448345,
+          "area_m2": 74866.7920017255,
+          "commons_m2": 29288.4053569212,
+          "gate_blocking": true,
+          "gate_reason": "Block 'block_250e5383/alley_a' has 2560.1 m² of lots outside its buildable area.",
+          "items": 325,
+          "kernel_blocking": true,
+          "key": "block_250e5383/alley_a",
+          "outside": 6,
+          "outside_m2": 2560.05775748551,
+          "overlap_m2": 0.0,
+          "overlaps": 0,
+          "uncovered_m2": 0.0,
+          "uncovered_ratio": 0.0,
+          "untyped_reasons": []
+        },
+        {
+          "area_error_ratio": 0.0146122893015528,
+          "area_m2": 791.719818963553,
+          "commons_m2": 2.44681203144137,
+          "gate_blocking": true,
+          "gate_reason": "Block 'block_b15f463f' has lots overlapping by 12.1 m².",
+          "items": 13,
+          "kernel_blocking": true,
+          "key": "block_b15f463f",
+          "outside": 0,
+          "outside_m2": 0.0,
+          "overlap_m2": 12.1325933592161,
+          "overlaps": 1,
+          "uncovered_m2": 0.0,
+          "uncovered_ratio": 0.0,
+          "untyped_reasons": []
+        }
+      ],
+      "gate_failed": 2,
+      "kernel_failed": 2,
+      "tolerated": 0,
+      "tolerated_gap_m2": 0.0,
+      "untyped_kind_blocks": 0
+    }
+  },
+  "slack_ratio": 0.005,
+  "sweep": {
+    "blocks": 745,
+    "cases": 480,
+    "cases_with_tolerated": [],
+    "gate_failed": 48,
+    "kernel_failed": 48,
+    "tolerated": 0,
+    "tolerated_gap_m2": 0.0,
+    "tolerated_max_ratio": 0.0,
+    "tolerated_with_commons": 0,
+    "tolerated_without_commons": 0,
+    "uncovered_over_slack": 0,
+    "uncovered_within_slack": 0,
+    "untyped_kind_blocks": 0
+  }
+}

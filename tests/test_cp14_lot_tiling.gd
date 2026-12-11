@@ -264,6 +264,67 @@ func test_alley_block_lots_back_onto_the_alley() -> void:
 		check_eq(((refused["issues"] as Array)[0] as Dictionary)["code"], &"alley_too_shallow", "with an issue")
 
 
+## DESIGN §6.1: `rear_alley` is forced on an alley lot unless the garage is pinned, and
+## `side_turn` belongs to ordinary street corners - it does not survive an alley access.
+## `PlanParams.GARAGES` is front/rear_alley/side_turn only, so there is no third option.
+func test_alley_access_forces_rear_alley_unless_pinned() -> void:
+	var blocks := _extract_rect(120.0, 70.0, {"rear_alleys": true})
+	if blocks.is_empty():
+		return
+	var carved := AlleyCarver.carve(blocks[0], _params({"garage": "side_turn"}))
+	if not bool(carved.get("ok", false)):
+		return
+	var alley_key := StringName((carved["alley"] as Dictionary).get("key", &""))
+	var alley_lots := 0
+	var street_corners := 0
+	for raw_half in carved["halves"] as Array:
+		var half: Dictionary = raw_half
+		var lots := LotTiler.tile(half, _params({"garage": "side_turn"}))
+		for raw_lot in lots:
+			var lot: Dictionary = raw_lot
+			if StringName(lot.get("kind", &"")) != &"lot":
+				continue
+			if StringName(lot.get("access_edge", &"")) == alley_key:
+				alley_lots += 1
+				check_eq(StringName(lot.get("garage", &"")), &"rear_alley",
+					"an alley access forces the rear garage even under side_turn")
+			elif bool(lot.get("corner", false)) and StringName(lot.get("access_edge", &"")) != alley_key:
+				street_corners += 1
+				check_eq(StringName(lot.get("garage", &"")), &"side_turn",
+					"an ordinary street corner keeps its side-turn garage")
+	check_true(alley_lots > 0, "the fixture really has alley-access lots (got %d)" % alley_lots)
+	check_true(street_corners > 0, "and street corners to compare against (got %d)" % street_corners)
+
+	# An explicit pin is the one thing that outranks the rule.
+	var pinned_id := StringName("")
+	var pinned_block := StringName("")
+	for raw_half in carved["halves"] as Array:
+		var half: Dictionary = raw_half
+		for raw_lot in LotTiler.tile(half, _params({"garage": "side_turn"})):
+			var lot: Dictionary = raw_lot
+			if StringName(lot.get("kind", &"")) != &"lot":
+				continue
+			if StringName(lot.get("access_edge", &"")) == alley_key and pinned_id == &"":
+				pinned_id = StringName(lot.get("key", &""))
+				pinned_block = StringName(half.get("key", &""))
+	if pinned_id == &"":
+		return
+	var pin := {
+		"kind": &"set_lot_garage", "block_key": pinned_block,
+		"lot_key": pinned_id, "garage": &"front",
+	}
+	for raw_half in carved["halves"] as Array:
+		var half: Dictionary = raw_half
+		if StringName(half.get("key", &"")) != pinned_block:
+			continue
+		for raw_lot in LotTiler.tile(half, _params({"garage": "side_turn"}), [pin]):
+			var lot: Dictionary = raw_lot
+			if StringName(lot.get("key", &"")) != pinned_id:
+				continue
+			check_eq(StringName(lot.get("garage", &"")), &"front", "the pin wins over the alley rule")
+			check_true(bool(lot.get("pinned", false)), "and the lot reads as pinned")
+
+
 func test_corner_lots_span_two_street_stretches() -> void:
 	var blocks := _extract_rect(120.0, 70.0)
 	if blocks.is_empty():

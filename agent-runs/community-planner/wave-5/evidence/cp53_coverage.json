@@ -1,0 +1,35 @@
+{
+  "fixtures": {
+    "courts": {
+      "blocks": 2,
+      "failed_blocks": 0,
+      "failures": [],
+      "overlap_pairs": 0,
+      "worst_area_error": 0.000167338084753401
+    },
+    "grid_150": {
+      "blocks": 4,
+      "failed_blocks": 0,
+      "failures": [],
+      "overlap_pairs": 0,
+      "worst_area_error": 0.00229453178968829
+    },
+    "mixed_400": {
+      "blocks": 54,
+      "failed_blocks": 1,
+      "failures": [
+        {
+          "alley_half": false,
+          "area_error_ratio": 0.0146122893015528,
+          "area_m2": 791.719818963553,
+          "key": "block_b15f463f",
+          "lots": 13,
+          "overlaps": 1,
+          "untyped_m2": 0.0
+        }
+      ],
+      "overlap_pairs": 1,
+      "worst_area_error": 0.0146122893015528
+    }
+  }
+}

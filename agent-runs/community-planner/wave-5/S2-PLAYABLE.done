@@ -1,0 +1,7 @@
+HANDOFF (connected fixture, commit proof left to QA)
+Fixture: 200x120 boundary, one ROAD entry edge0 t=0.5, 25 add_edge records (12 horizontals y=+/-36 split at x -100,-76,-4,0,4,76,100; 12 verticals x=-76,-4,4,76 split at y -60,-36,36,60; 1 connector entry(0,-60)->(0,-36)) with shared coordinate-derived nodes, plus delete_edge on every generated g: edge. rear_alleys=true, greenway=false, grid, seed 9.
+Measured: 14 blocks, 120 lots, 2 alley edges (a:block_c44e75e4, a:block_e8c8c3ba), Gate 3 90.0/90.0 both, 24 alley-access lots ALL garage=rear_alley (0 mismatches), land 0 bad/0 overlaps/0.00 outside, Gate 2 entry connected (no no_road_entry, no streets_disconnected).
+No-entry variant had 12 front garages; connected fixture has none, so nothing for the tiler owner.
+Commit proof not run: -s probe has no autoloads; acceptance list handed to QA in S2-PLAYABLE.report.md section 5. Not a release claim.
+Kernel note: streets that stop inside the area become a hole (no split); they must reach the boundary.
+Details: S2-PLAYABLE.report.md; replay: S2-PLAYABLE.probe.gd

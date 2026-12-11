@@ -1,0 +1,2 @@
+check.sh: parse errors in the project
+check_exit=1

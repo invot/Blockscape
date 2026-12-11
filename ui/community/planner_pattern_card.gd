@@ -17,10 +17,15 @@ const LABEL_INSET := 12.0
 const LABEL_GAP := 3.0
 const LABEL_BASELINE_INSET := 7.0
 const LINE_WIDTH := 1.5
+## A presets row has no thumbnail to show; a full 84 px card for a word would push
+## the bottom panel past 720p (CP5.4 probe). Compact keeps the same button, tooltip
+## and press path and draws one label line.
+const COMPACT_HEIGHT := 28.0
 
 var id: StringName = &""
 var _label_text := ""
 var _polylines: Array[PackedVector2Array] = []
+var _compact := false
 
 
 func _ready() -> void:
@@ -48,6 +53,17 @@ func setup(card_id: StringName, label: String, preview: Variant) -> void:
 	_polylines = _normalise(preview)
 	tooltip_text = "%s pattern" % (label if not label.is_empty() else String(card_id))
 	queue_redraw()
+
+
+## Label-only height, for a preset with no thumbnail polylines.
+func set_compact(value: bool) -> void:
+	_compact = value
+	custom_minimum_size = Vector2(CARD_WIDTH, COMPACT_HEIGHT if value else CARD_HEIGHT)
+	queue_redraw()
+
+
+func is_compact() -> bool:
+	return _compact
 
 
 func _card_box(bg: Color, border: Color, border_width: int = 1) -> StyleBoxFlat:
@@ -92,6 +108,20 @@ func _notification(what: int) -> void:
 func _draw() -> void:
 	var ink := Tokens.PEARL_0 if button_pressed else Tokens.BLUE_600
 	var card := get_card_size()
+	var text_color := Tokens.PEARL_0 if button_pressed else Tokens.TEXT_900
+	if _compact:
+		var compact_font := get_theme_font("font")
+		var compact_size := get_theme_font_size("font_size")
+		draw_string(
+			compact_font,
+			Vector2(LABEL_INSET, floorf(card.y * 0.5 + compact_size * 0.35)),
+			_label_text,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			maxf(card.x - LABEL_INSET * 2.0, 1.0),
+			compact_size,
+			text_color
+		)
+		return
 	var thumb := get_thumbnail_rect()
 	for line in _polylines:
 		if line.size() < 2:
@@ -99,7 +129,6 @@ func _draw() -> void:
 		draw_polyline(_fit(line, thumb), ink, LINE_WIDTH, true)
 	var font := get_theme_font("font")
 	var font_size := get_theme_font_size("font_size")
-	var text_color := Tokens.PEARL_0 if button_pressed else Tokens.TEXT_900
 	draw_string(
 		font,
 		Vector2(LABEL_INSET, card.y - LABEL_BASELINE_INSET),

@@ -42,6 +42,10 @@ const ANGLE_EPSILON_DEG := 0.01
 const MIN_LOT_WIDTH_M := 9.1
 const MIN_LOT_AREA_RATIO := 0.4
 const OVERLAP_TOLERANCE_M2 := 0.5
+## DESIGN §6.4: `area(block) = sum(lots) + sum(gaps) + sum(paths) + sum(commons)`
+## within 0.5 %, and no two items overlap by more than 0.05 m². Restated here rather
+## than read from `LotTiler` so a kernel relaxation cannot silently relax the gate.
+const COVERAGE_TOLERANCE_RATIO := 0.005
 
 const DEFAULT_LOT_WIDTH_M := 15.2
 const DEFAULT_LOT_DEPTH_M := 33.5
@@ -347,14 +351,9 @@ static func _parcels(
 			))
 			continue
 		var coverage := LotTiler.check_coverage(block, block_lots)
-		if not bool(coverage.get("ok", false)):
-			issues.append(make_issue(
-				&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
-				"The lots do not cover block '%s' (%.1f%% off)." % [
-					str(block_key), float(coverage.get("area_error_ratio", 0.0)) * 100.0,
-				],
-				block_key, _step_fix(&"lots", block_key)
-			))
+		var coverage_issue := _coverage_issue(block_key, block, coverage)
+		if not coverage_issue.is_empty():
+			issues.append(coverage_issue)
 	for raw in lots:
 		var lot: Dictionary = raw
 		if StringName(str(lot.get("kind", &"lot"))) != &"lot":
@@ -405,6 +404,74 @@ static func _parcels(
 			"An edit no longer applies to anything; reset it or leave it.",
 			key, {"action": &"reset_overrides"}
 		))
+
+
+## Gate 4's reading of `LotTiler.check_coverage()` (CP5.5 Bug 2 owner follow-through).
+##
+## DESIGN §6.4 is a coverage *invariant with slack*: the items sum to the block within
+## 0.5 % and no two overlap by more than 0.05 m². It does not require a byte-exact
+## partition, so a residual `uncovered` piece inside that slack is the float/Clipper
+## noise the invariant allows (measured on the shipped generator: 0.07-0.4 % leftovers
+## from clipped wedges) and must not refuse a plan the player just previewed. Everything
+## the slack cannot explain still blocks, and the classification fails closed:
+##   * an item whose `kind` is empty or not one of the four DESIGN kinds (reasons
+##     `untyped_kind` / `unknown_kind`) is untyped land, not noise - blocking at any size;
+##   * any unrecognised `untyped` reason - blocking, so a future kernel finding cannot be
+##     laundered as tolerance;
+##   * occupancy outside the block or inside a hole (`outside`) - blocking at any size,
+##     which is why the 0.5 % slack cannot hide a lot that covers a zone hole;
+##   * an overlap over 0.05 m² - blocking;
+##   * a leftover over 0.5 % of the block (the 2.1 % alley scenario) or an area error over
+##     0.5 % - blocking with the measured ratio.
+## Returns `{}` when the block is covered within the DESIGN invariant.
+static func _coverage_issue(
+	block_key: StringName, block: Dictionary, coverage: Dictionary
+) -> Dictionary:
+	var uncovered := 0.0
+	for row in _rows(coverage.get("untyped", [])):
+		var reason := StringName(str(row.get("reason", &"")))
+		if reason != &"uncovered":
+			var untyped_kind := StringName(str(row.get("kind", &"")))
+			var detail := "untyped" if untyped_kind == &"" else "'%s'" % str(untyped_kind)
+			return make_issue(
+				&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
+				"Block '%s' has %.1f m² of %s area." % [
+					str(block_key), absf(float(row.get("area_m2", 0.0))), detail,
+				],
+				block_key, _step_fix(&"lots", block_key)
+			)
+		uncovered += absf(float(row.get("area_m2", 0.0)))
+	var outside := _rows(coverage.get("outside", []))
+	if not outside.is_empty():
+		var outside_area := 0.0
+		for row in outside:
+			outside_area += absf(float(row.get("area_m2", 0.0)))
+		return make_issue(
+			&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
+			"Block '%s' has %.1f m² of lots outside its buildable area." % [
+				str(block_key), outside_area,
+			],
+			block_key, _step_fix(&"lots", block_key)
+		)
+	var overlaps := _rows(coverage.get("overlaps", []))
+	if not overlaps.is_empty():
+		var worst_overlap := 0.0
+		for row in overlaps:
+			worst_overlap = maxf(worst_overlap, absf(float(row.get("area_m2", 0.0))))
+		return make_issue(
+			&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
+			"Block '%s' has lots overlapping by %.1f m²." % [str(block_key), worst_overlap],
+			block_key, _step_fix(&"lots", block_key)
+		)
+	var area_error := float(coverage.get("area_error_ratio", 1.0))
+	var slack := maxf(_block_area(block), 0.0) * COVERAGE_TOLERANCE_RATIO
+	if area_error > COVERAGE_TOLERANCE_RATIO or uncovered > slack:
+		return make_issue(
+			&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
+			"The lots do not cover block '%s' (%.1f%% off)." % [str(block_key), area_error * 100.0],
+			block_key, _step_fix(&"lots", block_key)
+		)
+	return {}
 
 
 ## Net buildable area of a block: outline minus its holes.

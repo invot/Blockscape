@@ -1,0 +1,19 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+SAVE-PROBE begin
+PROBE registry load error=0 stored=true
+PROBE key_to_segment_ids before_keys=String after_keys=StringName
+PROBE key_to_segment_ids before_ids=StringName after_ids=StringName
+PROBE key_to_segment_ids order_preserved=true
+PROBE key_to_segment_ids semantic_equal=true var_to_str_equal=false deep_equal=true
+PROBE key_to_segment_ids first_key=g:link:0 StringName_lookup=true String_lookup=true
+PROBE key_to_parcel_ids before_keys=String after_keys=StringName
+PROBE key_to_parcel_ids before_ids=StringName after_ids=StringName
+PROBE key_to_parcel_ids order_preserved=true
+PROBE key_to_parcel_ids semantic_equal=true var_to_str_equal=false deep_equal=true
+PROBE key_to_parcel_ids first_key=block_fbe87d3e/lot_0 StringName_lookup=true String_lookup=true
+PROBE roads segment_preserved=true node_preserved=true
+PROBE roads captured_segment_id=seg_1
+PROBE envelope created_at=1234 version=2 section=true provider_version=1
+PROBE envelope created_at_after_new=0 (load path never reads it; SaveService.apply_save uses sections/versions only)
+SAVE-PROBE end

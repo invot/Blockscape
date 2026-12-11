@@ -1,0 +1,160 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:900)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:812)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:42)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:900)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:812)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:42)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _cover_parts (res://systems/community/generation/LotTiler.gd:711)
+       [3] _residual_parts (res://systems/community/generation/LotTiler.gd:742)
+       [4] _cover_residue (res://systems/community/generation/LotTiler.gd:689)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:654)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [7] tile (res://systems/community/generation/LotTiler.gd:300)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:42)
+       [10] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:900)
+       [3] check_coverage (res://systems/community/generation/LotTiler.gd:1944)
+       [4] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:78)
+       [5] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+VERIFY s2 seed=1: blocks=9 lots=101 alley_edges=[] alley_lots=0 wrong_garage=0 cover_bad=2 overlaps=2 outside=0.00 other_refusals={ "endpoint_not_a_street": 2, "no_opposing_frontages": 2, "endpoint_off_frontage": 2, "split_not_clean": 2, "too_short": 1 }
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:900)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:812)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:42)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:900)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:812)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:42)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _cover_parts (res://systems/community/generation/LotTiler.gd:711)
+       [3] _residual_parts (res://systems/community/generation/LotTiler.gd:742)
+       [4] _cover_residue (res://systems/community/generation/LotTiler.gd:689)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:654)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [7] tile (res://systems/community/generation/LotTiler.gd:300)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:42)
+       [10] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:900)
+       [3] check_coverage (res://systems/community/generation/LotTiler.gd:1944)
+       [4] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:78)
+       [5] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+VERIFY s2 seed=9: blocks=9 lots=101 alley_edges=[] alley_lots=0 wrong_garage=0 cover_bad=2 overlaps=2 outside=0.00 other_refusals={ "endpoint_not_a_street": 2, "no_opposing_frontages": 2, "endpoint_off_frontage": 2, "split_not_clean": 2, "too_short": 1 }
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:900)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:812)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:646)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:42)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:900)
+       [3] _emit_leftover (res://systems/community/generation/LotTiler.gd:812)
+       [4] _append_core (res://systems/community/generation/LotTiler.gd:651)
+       [5] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [6] tile (res://systems/community/generation/LotTiler.gd:300)
+       [7] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [8] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:42)
+       [9] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _cover_parts (res://systems/community/generation/LotTiler.gd:711)
+       [3] _residual_parts (res://systems/community/generation/LotTiler.gd:742)
+       [4] _cover_residue (res://systems/community/generation/LotTiler.gd:689)
+       [5] _append_core (res://systems/community/generation/LotTiler.gd:654)
+       [6] tile_with_stations (res://systems/community/generation/LotTiler.gd:425)
+       [7] tile (res://systems/community/generation/LotTiler.gd:300)
+       [8] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [9] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:42)
+       [10] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:983)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:941)
+       [2] _leftover_parts (res://systems/community/generation/LotTiler.gd:900)
+       [3] check_coverage (res://systems/community/generation/LotTiler.gd:1944)
+       [4] _s2 (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:78)
+       [5] _initialize (res://agent-runs/community-planner/wave-6/RELEASE-FIXTURES.verify.gd:29)
+VERIFY s2 seed=42: blocks=9 lots=101 alley_edges=[] alley_lots=0 wrong_garage=0 cover_bad=2 overlaps=2 outside=0.00 other_refusals={ "endpoint_not_a_street": 2, "no_opposing_frontages": 2, "endpoint_off_frontage": 2, "split_not_clean": 2, "too_short": 1 }
+VERIFY s3: blocks=2 lots=74 entries=3 zones=["zone_park:park:2024 m2", "zone_shops:commercial:3480 m2"] paths=2
+   path g:path:greenway:1:0 class=bike length=41.0
+   path g:path:greenway:1:2 class=bike length=60.0
+VERIFY s3 block land: cover_bad=0 overlaps=0 outside=0.00
+VERIFY s3 layout zone_park: trails=3 pads=2 parking=0 parking_stalls=0
+   pads: ["amenity 400 m2", "amenity 64 m2"]
+VERIFY s3 layout zone_shops: trails=0 pads=3 parking=1 parking_stalls=52
+   pads: ["pad 360 m2", "pad 360 m2", "pad 349 m2"]

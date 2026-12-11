@@ -1,0 +1,56 @@
+# CP55-LAND-MATRIX fixtures - one replayable line per distinct (seed, pattern, alleys).
+# Source: CP55-LAND-MATRIX.log run on the fingerprint below. Replay any line with:
+#   "$(bash scripts/godot.sh)" --headless --path . -s res://agent-runs/community-planner/wave-5/CP55-LAND-MATRIX.run.gd -- case=<n> pattern=<p> alleys=<0|1>
+# Every failure was identical with alleys=0 and alleys=1, so 42 fixtures = 21 base cases x 2.
+# FP res://tests/test_cp55_invariants.gd md5=75b6e47825f4ae359c93a11554ff012c
+# FP res://systems/community/pipeline/PlanEvaluator.gd md5=0f6cb1ec6ede3854872a20609eff9d0d
+# FP res://systems/community/generation/StreetSynth.gd md5=a79e76cc69e01854a593a5f30109e121
+# FP res://systems/community/generation/BlockExtractor.gd md5=0ae624574e940e06df050d7a113e540d
+# FP res://systems/community/generation/LotTiler.gd md5=655dba7fe53887053bad52989d31b0aa
+# FP res://systems/community/generation/AlleyCarver.gd md5=5f8c8189e32bb94acdc7270a5b3c8f91
+# FP res://systems/community/geometry/ArcEdgeMath.gd md5=cecb382ecb9e433309bd20bda9925141
+# FP res://core/Geom2D.gd md5=c844efcb45ffaab5f8bdc5d3f8ac1048
+# FP runner=CP55-LAND-MATRIX.run.gd
+#
+case=1 rng_seed=94731740 pattern=courts alleys=0 checks=overlaps failures=1
+case=1 rng_seed=94731740 pattern=courts alleys=1 checks=overlaps failures=1
+case=3 rng_seed=94747578 pattern=courts alleys=0 checks=overlaps failures=1
+case=3 rng_seed=94747578 pattern=courts alleys=1 checks=overlaps failures=1
+case=19 rng_seed=94874282 pattern=mixed alleys=0 checks=coverage,overlaps failures=3
+case=19 rng_seed=94874282 pattern=mixed alleys=1 checks=coverage,overlaps failures=3
+case=61 rng_seed=95206880 pattern=curving alleys=0 checks=coverage,overlaps failures=3
+case=61 rng_seed=95206880 pattern=curving alleys=1 checks=coverage,overlaps failures=3
+case=61 rng_seed=95206880 pattern=mixed alleys=0 checks=coverage,overlaps failures=3
+case=61 rng_seed=95206880 pattern=mixed alleys=1 checks=coverage,overlaps failures=3
+case=68 rng_seed=95262313 pattern=curving alleys=0 checks=coverage,overlaps failures=3
+case=68 rng_seed=95262313 pattern=curving alleys=1 checks=coverage,overlaps failures=3
+case=90 rng_seed=95436531 pattern=mixed alleys=0 checks=coverage,overlaps failures=3
+case=90 rng_seed=95436531 pattern=mixed alleys=1 checks=coverage,overlaps failures=3
+case=94 rng_seed=95468207 pattern=grid alleys=0 checks=coverage,overlaps failures=3
+case=94 rng_seed=95468207 pattern=grid alleys=1 checks=coverage,overlaps failures=3
+case=95 rng_seed=95476126 pattern=mixed alleys=0 checks=coverage,overlaps failures=3
+case=95 rng_seed=95476126 pattern=mixed alleys=1 checks=coverage,overlaps failures=3
+case=112 rng_seed=95610749 pattern=courts alleys=0 checks=coverage,untyped failures=2
+case=112 rng_seed=95610749 pattern=courts alleys=1 checks=coverage,untyped failures=2
+case=112 rng_seed=95610749 pattern=curving alleys=0 checks=coverage,untyped failures=2
+case=112 rng_seed=95610749 pattern=curving alleys=1 checks=coverage,untyped failures=2
+case=112 rng_seed=95610749 pattern=grid alleys=0 checks=coverage,untyped failures=2
+case=112 rng_seed=95610749 pattern=grid alleys=1 checks=coverage,untyped failures=2
+case=112 rng_seed=95610749 pattern=mixed alleys=0 checks=coverage,untyped failures=2
+case=112 rng_seed=95610749 pattern=mixed alleys=1 checks=coverage,untyped failures=2
+case=119 rng_seed=95666182 pattern=grid alleys=0 checks=coverage,overlaps failures=3
+case=119 rng_seed=95666182 pattern=grid alleys=1 checks=coverage,overlaps failures=3
+case=129 rng_seed=95745372 pattern=grid alleys=0 checks=coverage,outside failures=2
+case=129 rng_seed=95745372 pattern=grid alleys=1 checks=coverage,outside failures=2
+case=149 rng_seed=95903752 pattern=grid alleys=0 checks=coverage,overlaps failures=5
+case=149 rng_seed=95903752 pattern=grid alleys=1 checks=coverage,overlaps failures=5
+case=151 rng_seed=95919590 pattern=courts alleys=0 checks=coverage,overlaps failures=3
+case=151 rng_seed=95919590 pattern=courts alleys=1 checks=coverage,overlaps failures=3
+case=182 rng_seed=96165079 pattern=curving alleys=0 checks=coverage,overlaps failures=3
+case=182 rng_seed=96165079 pattern=curving alleys=1 checks=coverage,overlaps failures=3
+case=198 rng_seed=96291783 pattern=grid alleys=0 checks=coverage,overlaps failures=3
+case=198 rng_seed=96291783 pattern=grid alleys=1 checks=coverage,overlaps failures=3
+case=201 rng_seed=96315540 pattern=grid alleys=0 checks=coverage,overlaps failures=3
+case=201 rng_seed=96315540 pattern=grid alleys=1 checks=coverage,overlaps failures=3
+case=226 rng_seed=96513515 pattern=mixed alleys=0 checks=coverage,overlaps failures=3
+case=226 rng_seed=96513515 pattern=mixed alleys=1 checks=coverage,overlaps failures=3

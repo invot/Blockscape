@@ -1,0 +1,842 @@
+{
+  "scenario_2": {
+    "s2_160x120_two_adjacent": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 2,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 3621.39,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.00000330066312172253,
+          "coverage_ok": true,
+          "key": "block_9e3980bb",
+          "lot_area_m2": 3621.4,
+          "lots": 20,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        },
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 12470.44,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.00000509119352003265,
+          "coverage_ok": true,
+          "key": "block_d8460d22",
+          "lot_area_m2": 12470.38,
+          "lots": 45,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 2,
+        "block_too_deep": 9,
+        "street_acute_junction_pruned": 2,
+        "street_disconnected": 4
+      },
+      "lot_kinds": {
+        "commons": 40,
+        "lot": 25
+      },
+      "lots": 65,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_180x120_two_opposite": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 2,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 9158.64,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.0000105608546287882,
+          "coverage_ok": true,
+          "key": "block_9ae74e0c",
+          "lot_area_m2": 9140.42,
+          "lots": 36,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        },
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 9028.87,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.0000000118266755669181,
+          "coverage_ok": true,
+          "key": "block_c2916420",
+          "lot_area_m2": 9013.24,
+          "lots": 32,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 2,
+        "block_too_deep": 6
+      },
+      "lot_kinds": {
+        "commons": 39,
+        "lot": 29
+      },
+      "lots": 68,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_200x140_two_opposite": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 24118.58,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.0000269631627108738,
+          "coverage_ok": true,
+          "key": "block_619cfed9",
+          "lot_area_m2": 23913.3,
+          "lots": 74,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 1,
+        "block_too_deep": 2
+      },
+      "lot_kinds": {
+        "commons": 41,
+        "lot": 33
+      },
+      "lots": 74,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_200x140_two_opposite_no_greenway": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 24118.58,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.0000269631627108738,
+          "coverage_ok": true,
+          "key": "block_619cfed9",
+          "lot_area_m2": 23913.3,
+          "lots": 74,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 1,
+        "block_too_deep": 2
+      },
+      "lot_kinds": {
+        "commons": 41,
+        "lot": 33
+      },
+      "lots": 74,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_200x140_two_opposite_perimeter": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 26069.59,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.00541303610917865,
+          "coverage_ok": false,
+          "key": "block_d9b07b04",
+          "lot_area_m2": 20262.59,
+          "lots": 122,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 1,
+        "block_too_deep": 65,
+        "lot_oversized": 1,
+        "street_acute_junction_pruned": 15,
+        "street_components_linked": 9
+      },
+      "lot_kinds": {
+        "commons": 105,
+        "lot": 17
+      },
+      "lots": 122,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_200x60_two_opposite": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 11690.98,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.0000000303246509861271,
+          "coverage_ok": true,
+          "key": "block_8cffadc8",
+          "lot_area_m2": 8768.97,
+          "lots": 37,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 1,
+        "block_too_deep": 2,
+        "lot_oversized": 1,
+        "street_acute_junction_pruned": 2,
+        "street_disconnected": 4
+      },
+      "lot_kinds": {
+        "commons": 32,
+        "lot": 5
+      },
+      "lots": 37,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_200x80_two_opposite": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 15690.98,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.0000000136962559950894,
+          "coverage_ok": true,
+          "key": "block_8cffadc8",
+          "lot_area_m2": 12369.05,
+          "lots": 42,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 1,
+        "block_too_deep": 5,
+        "lot_oversized": 1,
+        "street_acute_junction_pruned": 2,
+        "street_disconnected": 4
+      },
+      "lot_kinds": {
+        "commons": 37,
+        "lot": 5
+      },
+      "lots": 42,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_220x160_two_opposite": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 30878.65,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.00000805618963857561,
+          "coverage_ok": true,
+          "key": "block_619cfed9",
+          "lot_area_m2": 30473.83,
+          "lots": 88,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 1,
+        "block_too_deep": 9
+      },
+      "lot_kinds": {
+        "commons": 54,
+        "lot": 34
+      },
+      "lots": 88,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_220x90_two_opposite": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 2,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 8274.76,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.00000631830001754296,
+          "coverage_ok": true,
+          "key": "block_350fd8ad",
+          "lot_area_m2": 8274.71,
+          "lots": 31,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        },
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 8199.93,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.0000157981391246084,
+          "coverage_ok": true,
+          "key": "block_350fd8ad_b2",
+          "lot_area_m2": 8199.8,
+          "lots": 28,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 2,
+        "block_too_deep": 1,
+        "lot_oversized": 2,
+        "street_disconnected": 4,
+        "streets_disconnected": 1
+      },
+      "lot_kinds": {
+        "commons": 35,
+        "lot": 24
+      },
+      "lots": 59,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_220x90_two_opposite_mixed": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 4,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 238.83,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.000000231792760957416,
+          "coverage_ok": true,
+          "key": "block_1354778a",
+          "lot_area_m2": 238.83,
+          "lots": 7,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        },
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 5222.83,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.0000466402513428637,
+          "coverage_ok": true,
+          "key": "block_6a530daf",
+          "lot_area_m2": 4265.95,
+          "lots": 40,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        },
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 772.56,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.00000446809914903536,
+          "coverage_ok": true,
+          "key": "block_d20c60fd",
+          "lot_area_m2": 772.55,
+          "lots": 10,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        },
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 6850.26,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.000190257003123486,
+          "coverage_ok": true,
+          "key": "block_fdba677a",
+          "lot_area_m2": 4470.34,
+          "lots": 51,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 4,
+        "block_too_deep": 16,
+        "street_acute_junction_pruned": 3,
+        "street_components_linked": 2
+      },
+      "lot_kinds": {
+        "commons": 54,
+        "lot": 54
+      },
+      "lots": 108,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_240x180_two_opposite": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 38432.96,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.00000835476402235204,
+          "coverage_ok": true,
+          "key": "block_619cfed9",
+          "lot_area_m2": 37828.13,
+          "lots": 97,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 1,
+        "block_too_deep": 8
+      },
+      "lot_kinds": {
+        "commons": 57,
+        "lot": 40
+      },
+      "lots": 97,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "s2_original_140x100_one_entry": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 13845.49,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.00036633010298188,
+          "coverage_ok": false,
+          "key": "block_a4a86021",
+          "lot_area_m2": 11625.42,
+          "lots": 42,
+          "outside_area_m2": 4.26,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "alley_refused": 1,
+        "block_too_deep": 9,
+        "street_disconnected": 4,
+        "streets_disconnected": 1
+      },
+      "lot_kinds": {
+        "commons": 39,
+        "lot": 3
+      },
+      "lots": 42,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {},
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    }
+  },
+  "scenario_2_original": {
+    "alley_blocks": 0,
+    "alley_edges": 0,
+    "alley_garage_wrong": 0,
+    "alley_lot_keys": [],
+    "blocks": 1,
+    "blocks_detail": [
+      {
+        "alley": false,
+        "alley_edges": 0,
+        "area_m2": 13845.49,
+        "carve_ok": false,
+        "carve_reason": "no_opposing_frontages",
+        "coverage_error_ratio": 0.00036633010298188,
+        "coverage_ok": false,
+        "key": "block_a4a86021",
+        "lot_area_m2": 11625.42,
+        "lots": 42,
+        "outside_area_m2": 4.26,
+        "overlaps": 0,
+        "untyped": 0
+      }
+    ],
+    "issue_codes": {
+      "alley_refused": 1,
+      "block_too_deep": 9,
+      "street_disconnected": 4,
+      "streets_disconnected": 1
+    },
+    "lot_kinds": {
+      "commons": 39,
+      "lot": 3
+    },
+    "lots": 42,
+    "lots_access_alley": 0,
+    "lots_fronting_alley": 0,
+    "lots_rear_garage": 0,
+    "path_classes": {},
+    "zone_lots": 0,
+    "zone_modules": {
+      "carver": true,
+      "layouts": true
+    },
+    "zones": []
+  },
+  "scenario_3": {
+    "no_zones": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 18645.36,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.00965492682216357,
+          "coverage_ok": false,
+          "key": "block_5bae3956",
+          "lot_area_m2": 13200.89,
+          "lots": 74,
+          "outside_area_m2": 15.94,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "block_too_deep": 35,
+        "street_acute_junction_pruned": 10,
+        "street_components_linked": 4,
+        "street_stub_removed": 3
+      },
+      "lot_kinds": {
+        "commons": 51,
+        "lot": 23
+      },
+      "lots": 74,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {
+        "bike": 2
+      },
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": []
+    },
+    "zones_d": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 15421.07,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.000036693737643594,
+          "coverage_ok": true,
+          "key": "block_7bb96533",
+          "lot_area_m2": 10510.09,
+          "lots": 55,
+          "outside_area_m2": 0.0,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "amenity_no_fit": 2,
+        "block_too_deep": 6,
+        "street_acute_junction_pruned": 10,
+        "street_components_linked": 4,
+        "street_stub_removed": 3
+      },
+      "lot_kinds": {
+        "commons": 20,
+        "gap": 8,
+        "lot": 27
+      },
+      "lots": 55,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {
+        "bike": 2
+      },
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": [
+        {
+          "area_m2": 1760.0,
+          "category": "park",
+          "key": "zone_park"
+        },
+        {
+          "area_m2": 3248.0,
+          "category": "commercial",
+          "key": "zone_shops"
+        }
+      ]
+    },
+    "zones_e": {
+      "alley_blocks": 0,
+      "alley_edges": 0,
+      "alley_garage_wrong": 0,
+      "alley_lot_keys": [],
+      "blocks": 1,
+      "blocks_detail": [
+        {
+          "alley": false,
+          "alley_edges": 0,
+          "area_m2": 15257.21,
+          "carve_ok": false,
+          "carve_reason": "no_opposing_frontages",
+          "coverage_error_ratio": 0.000106790975947399,
+          "coverage_ok": false,
+          "key": "block_73b20b57",
+          "lot_area_m2": 10545.42,
+          "lots": 54,
+          "outside_area_m2": 1.41,
+          "overlaps": 0,
+          "untyped": 0
+        }
+      ],
+      "issue_codes": {
+        "amenity_no_fit": 2,
+        "block_too_deep": 5,
+        "street_acute_junction_pruned": 10,
+        "street_components_linked": 4,
+        "street_stub_removed": 3
+      },
+      "lot_kinds": {
+        "commons": 20,
+        "gap": 4,
+        "lot": 30
+      },
+      "lots": 54,
+      "lots_access_alley": 0,
+      "lots_fronting_alley": 0,
+      "lots_rear_garage": 0,
+      "path_classes": {
+        "bike": 2
+      },
+      "zone_lots": 0,
+      "zone_modules": {
+        "carver": true,
+        "layouts": true
+      },
+      "zones": [
+        {
+          "area_m2": 2024.0,
+          "category": "park",
+          "key": "zone_park"
+        },
+        {
+          "area_m2": 3480.0,
+          "category": "commercial",
+          "key": "zone_shops"
+        }
+      ]
+    }
+  }
+}

@@ -80,8 +80,8 @@ static func extract(
 	if not Geom2D.is_simple(area_poly):
 		return []
 
-	var pieces: Array[PackedVector2Array] = [area_poly]
 	var cutters: Array[PackedVector2Array] = []
+	var zone_cutters: Array[PackedVector2Array] = []
 
 	var node_map := {}
 	var nodes: Array = street_graph.get("nodes", []) as Array
@@ -127,28 +127,111 @@ static func extract(
 		var zone: Dictionary = raw
 		var zone_poly := FrontageLoop.polygon_of(zone.get("polygon", PackedVector2Array()))
 		if zone_poly.size() >= 3:
-			cutters.append(Geom2D.to_ccw(FrontageLoop.clean_ring(zone_poly)))
+			zone_cutters.append(Geom2D.to_ccw(FrontageLoop.clean_ring(zone_poly)))
 
-	for cutter in cutters:
-		pieces = _subtract(pieces, cutter)
-
-	var outers: Array[PackedVector2Array] = []
-	var holes: Array[PackedVector2Array] = []
-	for piece in pieces:
-		if Geom2D.signed_area(piece) >= 0.0:
-			outers.append(piece)
-		else:
-			holes.append(piece)
+	# Road bands and junction discs of one street overlap each other, and subtracting them
+	# one at a time leaves the band as a HOLE in the block (a hole is not frontage: the
+	# 140 x 100 m release scenario reported 31.29 m of street frontage on 13845.49 m² and
+	# 23 hole fragments). Subtract the road network once, as a union.
+	var street := _union_parts(cutters)
+	var regions := _regions_after(area_poly, street["outers"])
+	# Zones are reserved land and stay separate cutters: they must be excluded even when
+	# they sit inside a road-loop island, so they are applied after the street union.
+	for raw_zone in zone_cutters:
+		var zone_ring: PackedVector2Array = raw_zone
+		var kept: Array[Dictionary] = []
+		for region in regions:
+			kept.append_array(_subtract_region(region, zone_ring))
+		regions = kept
+	# A negative ring out of the road union is a CANDIDATE land component, not final land.
+	# The union treats every outer it has merged so far as filled, so a candidate recorded
+	# before a later road merged into that outer can be crossed by that road. Re-subtract
+	# the FULL road set and the zones from every candidate, keep EVERY surviving fragment
+	# (a concave boundary splits one island in two, and both halves are land), and subtract
+	# the land that already exists instead of guessing from one sample point.
+	for raw_island in (street["islands"] as Array):
+		var island: PackedVector2Array = raw_island
+		if island.size() < 3 or Geom2D.signed_area(island) <= 0.01:
+			continue
+		var parts: Array[Dictionary] = []
+		for part in Geometry2D.intersect_polygons(area_poly, island):
+			var cleaned := FrontageLoop.clean_ring(part)
+			if cleaned.size() >= 3 and Geom2D.signed_area(cleaned) > 0.01:
+				parts.append({"outer": cleaned, "holes": [] as Array[PackedVector2Array]})
+		for raw_cutter in cutters:
+			var cutter: PackedVector2Array = raw_cutter
+			var next: Array[Dictionary] = []
+			for piece in parts:
+				next.append_array(_subtract_region(piece, cutter))
+			parts = next
+		for raw_zone in zone_cutters:
+			var zone_ring: PackedVector2Array = raw_zone
+			var next: Array[Dictionary] = []
+			for piece in parts:
+				next.append_array(_subtract_region(piece, zone_ring))
+			parts = next
+		for region in regions:
+			var outer: PackedVector2Array = region["outer"]
+			var region_holes: Array = region["holes"] as Array
+			var next: Array[Dictionary] = []
+			for piece in parts:
+				# Emitted land is the region's USABLE geometry: `outer` minus its holes. A
+				# closed street loop is normal `[+boundary, -road]` (the road ring is a hole),
+				# and the land the loop encloses sits INSIDE that hole - subtracting the raw
+				# outer deleted it (measured: a 20 x 20 m manual loop lost its 8 x 8 m
+				# interior, and every loop case came back as one whole-boundary block).
+				next.append_array(_subtract_region(piece, outer))
+				for raw_hole in region_holes:
+					var hole: PackedVector2Array = raw_hole
+					for part in Geometry2D.intersect_polygons(piece["outer"], hole):
+						var cleaned := FrontageLoop.clean_ring(part)
+						if cleaned.size() < 3 or Geom2D.signed_area(cleaned) <= 0.01:
+							continue
+						# The restored piece keeps its OWN holes: a zone reserved out of the
+						# loop's interior is a hole in the piece, and dropping it here would
+						# hand that land back (measured: a 40 x 40 m zone inside a 108 x 108 m
+						# interior came back as buildable land).
+						var own_holes: Array[PackedVector2Array] = []
+						for raw_own in (piece.get("holes", []) as Array):
+							for piece_of_hole in Geometry2D.intersect_polygons(cleaned, raw_own):
+								var kept := FrontageLoop.clean_ring(piece_of_hole)
+								if kept.size() >= 3 and Geom2D.signed_area(kept) > 0.01:
+									own_holes.append(kept)
+						next.append({"outer": cleaned, "holes": own_holes})
+			parts = next
+		for piece in parts:
+			if Geom2D.signed_area(piece["outer"]) > 0.01:
+				regions.append(piece)
 
 	var min_area := float(params.get("min_block_area_m2", MIN_BLOCK_AREA_M2))
 	var blocks: Array[Dictionary] = []
-	for outer in outers:
+	# CP5.3 follow-up: two DIFFERENT components can front the same edge set - the two
+	# sides of one street, or two sides of a loop - so an edge-set hash alone is not a
+	# unique identity. Measured on the 400 x 400 mixed plan: two pairs of blocks shared a
+	# key, which aliased their lot keys (one `set_lot_garage` hit both), their override
+	# scoping, the walk-gap index and the per-block coverage bucket. The base key stays
+	# exactly what it was (a moved street keeps it, so pins survive, DESIGN §6.4); only a
+	# colliding twin is disambiguated, deterministically, by the order the extractor
+	# already produces.
+	var taken: Dictionary = {}
+	var remnants: Array[Dictionary] = []
+	for region in regions:
+		var outer: PackedVector2Array = region["outer"]
 		if absf(Geom2D.signed_area(outer)) < min_area:
+			# DESIGN §6.4 keeps every remaining polygon typed. A piece under the block
+			# cutoff cannot carry lots, so it leaves as a `commons` remnant block
+			# (LotTiler emits exactly one commons item for it) instead of being dropped.
+			# Dropped pieces are the whole of the grid_150 leak: 17.84 m2 at
+			# (57.2-59.1, 70.3-72.2), gone when `min_block_area_m2` is 0.
+			# A region whose holes already cancel it has no land to type (`check_coverage()`
+			# reports err 1.0 for a zero buildable area); do not emit a block for it.
+			if _buildable_area(outer, region["holes"]) <= 0.5:
+				continue
+			remnants.append({"outer": outer, "holes": region["holes"]})
 			continue
 		var block_holes: Array[PackedVector2Array] = []
-		for hole in holes:
-			if hole.size() >= 3 and Geom2D.point_in_polygon(hole[0], outer):
-				block_holes.append(hole)
+		for hole in (region["holes"] as Array):
+			block_holes.append(_clockwise(hole))
 		var candidate := {
 			"key": &"",
 			"polygon": outer,
@@ -160,9 +243,33 @@ static func extract(
 		loop_params["zones"] = all_zones
 		var loop := FrontageLoop.build(candidate, street_graph, loop_params, area_poly)
 		candidate["loop"] = loop
-		candidate["key"] = _block_key(loop)
+		candidate["key"] = _unique_block_key(_block_key(loop), taken)
 		candidate["rear_line"] = FrontageLoop.rear_line(loop)
 		blocks.append(candidate)
+
+	for region in remnants:
+		var outer: PackedVector2Array = region["outer"]
+		var centre := Vector2.ZERO
+		for point in outer:
+			centre += point
+		centre /= float(maxi(outer.size(), 1))
+		var signature := "%.1f,%.1f,%.1f" % [
+			centre.x, centre.y, absf(Geom2D.signed_area(outer)),
+		]
+		var remnant_holes: Array[PackedVector2Array] = []
+		for hole in (region["holes"] as Array):
+			remnant_holes.append(_clockwise(hole))
+		blocks.append({
+			"key": _unique_block_key(
+				StringName("remnant_%s" % stable_hash(signature)), taken),
+			"polygon": outer,
+			"holes": remnant_holes,
+			"street_graph": street_graph,
+			"alley": false,
+			"remnant": true,
+			"loop": {},
+			"rear_line": {},
+		})
 
 	blocks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["key"]) < String(b["key"]))
 	return blocks
@@ -176,6 +283,22 @@ static func _edge_endpoints(edge: Dictionary, node_map: Dictionary) -> PackedVec
 	if pa is Vector2 and pb is Vector2:
 		return PackedVector2Array([pa, pb])
 	return PackedVector2Array()
+
+
+## `base`, or `base` with the smallest free `_bN` suffix when another component already
+## claimed it this pass. Deterministic: the caller walks a deterministic component order.
+static func _unique_block_key(base: StringName, taken: Dictionary) -> StringName:
+	if not taken.has(base):
+		taken[base] = true
+		return base
+	var index := 2
+	while true:
+		var candidate := StringName("%s_b%d" % [String(base), index])
+		if not taken.has(candidate):
+			taken[candidate] = true
+			return candidate
+		index += 1
+	return base
 
 
 static func _block_key(loop: Dictionary) -> StringName:
@@ -202,14 +325,147 @@ static func _block_key(loop: Dictionary) -> StringName:
 	return StringName("block_%s" % stable_hash(joined))
 
 
-## Subtract one polygon from every piece. Geometry2D.clip_polygons returns the
-## subject minus the clip polygon, with each hole ring wound opposite to its outer
-## ring, which is exactly the explicit-hole representation this module keeps.
-static func _subtract(pieces: Array[PackedVector2Array], cutter: PackedVector2Array) -> Array[PackedVector2Array]:
-	var out: Array[PackedVector2Array] = []
-	for piece in pieces:
-		for result in Geometry2D.clip_polygons(piece, cutter):
+# --- subtraction --------------------------------------------------------------------
+
+
+## The road cutters as one geometry. Overlapping bands and junction discs merge into a
+## single outer; a road loop that encloses land hands that land back as a NEGATIVE ring
+## (`merge_polygons()` returns `[outer, -island]`), which is kept in `islands` because it
+## is buildable land, not road.
+static func _union_parts(rings: Array[PackedVector2Array]) -> Dictionary:
+	var outers: Array[PackedVector2Array] = []
+	var islands: Array[PackedVector2Array] = []
+	for ring in rings:
+		var current := ring
+		var merged_into := true
+		while merged_into:
+			merged_into = false
+			for i in outers.size():
+				var positives: Array[PackedVector2Array] = []
+				var negatives: Array[PackedVector2Array] = []
+				for part in Geometry2D.merge_polygons(outers[i], current):
+					var cleaned := FrontageLoop.clean_ring(part)
+					if cleaned.size() < 3:
+						continue
+					var area := Geom2D.signed_area(cleaned)
+					if area > 0.01:
+						positives.append(cleaned)
+					elif area < -0.01:
+						negatives.append(Geom2D.to_ccw(cleaned))
+				# Two positives means the rings are disjoint: they stay separate outers.
+				if positives.size() != 1:
+					continue
+				current = positives[0]
+				islands.append_array(negatives)
+				outers.remove_at(i)
+				merged_into = true
+				break
+		outers.append(current)
+	return {"outers": outers, "islands": islands}
+
+
+static func _regions_after(
+	area_poly: PackedVector2Array,
+	cutters: Array[PackedVector2Array]
+) -> Array[Dictionary]:
+	var regions: Array[Dictionary] = [{"outer": area_poly, "holes": [] as Array[PackedVector2Array]}]
+	for cutter in cutters:
+		var next: Array[Dictionary] = []
+		for region in regions:
+			next.append_array(_subtract_region(region, cutter))
+		regions = next
+		if regions.is_empty():
+			break
+	return regions
+
+
+## `region` minus `cutter`, with every hole that survives still attached to the outer
+## piece that contains it. The clip is NOT skipped for a disjoint cutter, on purpose:
+## `clip_polygons()` re-starts the output ring at a different vertex even when the
+## cutter misses the piece (measured: a square comes back rotated, same points), so
+## pruning the call would rename every downstream polygon and move the golden hashes.
+static func _subtract_region(region: Dictionary, cutter: PackedVector2Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var outers: Array[PackedVector2Array] = []
+	var fresh_holes: Array[PackedVector2Array] = []
+	for result in Geometry2D.clip_polygons(region["outer"], cutter):
+		var cleaned := FrontageLoop.clean_ring(result)
+		if cleaned.size() < 3:
+			continue
+		var area := Geom2D.signed_area(cleaned)
+		if absf(area) <= 0.01:
+			continue
+		if area > 0.0:
+			outers.append(cleaned)
+		else:
+			fresh_holes.append(Geom2D.to_ccw(cleaned))
+	var kept_holes: Array[PackedVector2Array] = []
+	for hole in (region["holes"] as Array):
+		for result in Geometry2D.clip_polygons(hole, cutter):
 			var cleaned := FrontageLoop.clean_ring(result)
-			if cleaned.size() >= 3 and absf(Geom2D.signed_area(cleaned)) > 0.01:
-				out.append(cleaned)
+			if cleaned.size() >= 3 and Geom2D.signed_area(cleaned) > 0.01:
+				kept_holes.append(cleaned)
+	for outer in outers:
+		var attached: Array[PackedVector2Array] = []
+		for hole in kept_holes:
+			if _hole_belongs(hole, outer):
+				attached.append(hole)
+		for hole in fresh_holes:
+			if _hole_belongs(hole, outer):
+				attached.append(hole)
+		out.append({"outer": outer, "holes": attached})
 	return out
+
+
+## The region's area with each hole subtracted where it lies inside. Used to decide whether a
+## sub-threshold remnant has any land to type at all.
+static func _buildable_area(
+	outer: PackedVector2Array, holes: Array
+) -> float:
+	var area := absf(Geom2D.signed_area(outer))
+	for raw in holes:
+		var hole: PackedVector2Array = raw
+		if hole.size() < 3:
+			continue
+		for part in Geometry2D.intersect_polygons(outer, hole):
+			area -= absf(Geom2D.signed_area(part))
+	return area
+
+
+## A hole belongs to the piece that contains it. Its FIRST vertex is not enough: on a
+## crescent the average point (and often the first vertex) sits on the cutter that made
+## it, so a one-point test dropped the hole - measured on the 140 x 100 m release
+## scenario as a 4.71 m² junction sliver that a lot then covered. Any strictly interior
+## vertex decides it.
+static func _hole_belongs(hole: PackedVector2Array, outer: PackedVector2Array) -> bool:
+	for point in hole:
+		if Geom2D.point_in_polygon(point, outer):
+			return true
+	return false
+
+
+## The block schema's hole winding: clockwise, i.e. a negative signed area, so a caller
+## that sums `signed_area(outer) + signed_area(hole)` gets the region's true area.
+static func _clockwise(ring: PackedVector2Array) -> PackedVector2Array:
+	var out := ring.duplicate()
+	if Geom2D.signed_area(out) > 0.0:
+		out.reverse()
+	return out
+
+
+## The AABB of a ring. Empty rings return an inverted rect, which `bounds_overlap()`
+## treats as touching nothing.
+static func polygon_bounds(polygon: PackedVector2Array) -> Rect2:
+	if polygon.is_empty():
+		return Rect2()
+	var bounds := Rect2(polygon[0], Vector2.ZERO)
+	for point in polygon:
+		bounds = bounds.expand(point)
+	return bounds
+
+
+## True when two AABBs share any point. Conservative on purpose: a false positive only
+## costs a clip that changes nothing.
+static func bounds_overlap(a: Rect2, b: Rect2) -> bool:
+	return a.position.x <= b.end.x and b.position.x <= a.end.x \
+		and a.position.y <= b.end.y and b.position.y <= a.end.y

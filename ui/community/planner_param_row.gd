@@ -47,12 +47,13 @@ func setup(spec: Dictionary) -> void:
 	_show_feet = bool(spec.get("show_feet", false))
 	_value = spec.get("value", null)
 
+	var tooltip := _tooltip(spec)
 	var label := Label.new()
 	label.text = str(spec.get("label", id))
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.custom_minimum_size.x = 118.0
-	label.tooltip_text = str(spec.get("hint", ""))
+	label.tooltip_text = tooltip
 	label.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
 	label.add_theme_color_override("font_color", Tokens.TEXT_900)
 	add_child(label)
@@ -112,7 +113,7 @@ func _build_control(spec: Dictionary) -> Control:
 			_slider.custom_minimum_size = Vector2(CONTROL_MIN_WIDTH, 20.0)
 			_slider.focus_mode = Control.FOCUS_ALL
 			_slider.mouse_filter = Control.MOUSE_FILTER_STOP
-			_slider.tooltip_text = str(spec.get("hint", ""))
+			_slider.tooltip_text = _tooltip(spec)
 			_slider.value_changed.connect(_on_slider_changed)
 			_value_label = Label.new()
 			_value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -127,7 +128,7 @@ func _build_control(spec: Dictionary) -> Control:
 			_select.custom_minimum_size = Vector2(CONTROL_MIN_WIDTH, 24.0)
 			_select.focus_mode = Control.FOCUS_ALL
 			_select.mouse_filter = Control.MOUSE_FILTER_STOP
-			_select.tooltip_text = str(spec.get("hint", ""))
+			_select.tooltip_text = _tooltip(spec)
 			var options: Variant = spec.get("options", [])
 			if options is PackedStringArray or options is Array:
 				for option in options:
@@ -140,7 +141,7 @@ func _build_control(spec: Dictionary) -> Control:
 			_toggle.text = "On" if bool(_value) else "Off"
 			_toggle.focus_mode = Control.FOCUS_ALL
 			_toggle.mouse_filter = Control.MOUSE_FILTER_STOP
-			_toggle.tooltip_text = str(spec.get("hint", ""))
+			_toggle.tooltip_text = _tooltip(spec)
 			_toggle.toggled.connect(_on_toggle_changed)
 			return _toggle
 		KIND_STEPPER:
@@ -169,10 +170,21 @@ func _build_control(spec: Dictionary) -> Control:
 			button.theme_type_variation = &"PillButton"
 			button.focus_mode = Control.FOCUS_ALL
 			button.mouse_filter = Control.MOUSE_FILTER_STOP
-			button.tooltip_text = str(spec.get("hint", ""))
+			button.tooltip_text = _tooltip(spec)
 			button.pressed.connect(_on_button_pressed)
 			return button
 	return null
+
+
+## CP5.4: a spec without a hint still gets a useful tooltip, and the lot brush names
+## its two keys. No control in the planner is allowed an empty tooltip.
+func _tooltip(spec: Dictionary) -> String:
+	var hint := str(spec.get("hint", "")).strip_edges()
+	if not hint.is_empty():
+		return hint
+	if id == &"brush_width_m":
+		return "Lot brush width in metres. Narrower: [ · Wider: ]"
+	return "%s · use the arrow keys to change it" % str(spec.get("label", id))
 
 
 func _icon_step_button(icon_name: StringName, tooltip: String) -> IconButton:
