@@ -254,10 +254,14 @@ func _button(position: Vector2, pressed: bool, mask: int) -> void:
 
 
 ## Plan metres -> window pixels, through the live camera and the stretch mapping.
+## The host transform gives root-canvas units; the root's final transform then
+## applies the canvas_items stretch, so injected events land on the same pixel
+## at any window size (1600x900 native, 1280x720 at 0.8, ...).
 func _screen_at(plan: Vector2) -> Vector2:
 	var viewport_pos := _camera.unproject_position(Vector3(plan.x, PLANE_Y, plan.y))
 	var host_pos := _view_input.viewport_to_host(viewport_pos)
-	return _host.get_global_transform_with_canvas() * host_pos
+	var canvas_pos := _host.get_global_transform_with_canvas() * host_pos
+	return get_tree().root.get_final_transform() * canvas_pos
 
 
 # --- helpers -----------------------------------------------------------------

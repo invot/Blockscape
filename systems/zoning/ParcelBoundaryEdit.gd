@@ -12,7 +12,8 @@ extends RefCounted
 ## (CR-052) and downgraded to the pure statics when the key is absent:
 ##   blocking   invalid_geometry, lot_too_small, outside_district,
 ##              overlaps_neighbor_parcel, overlaps_neighbor_building, overlaps_road,
-##              stale_target
+##              stale_target, outside_community (when the district enforces
+##              communities)
 ##   advisory   outside_parcel (an associated building now outside the lot),
 ##              no_site_access (no road frontage in the supplied snapshot)
 ## Advisories are overridable: the tool's direct drag passes allow_advisories, while a
@@ -38,6 +39,8 @@ const KIND_SET := &"set"
 ## The policy's access rule is 30 m; querying a little wider keeps a lot that has
 ## lost its frontage inside the snapshot, so the advisory can fire.
 const ROAD_QUERY_MARGIN := 40.0
+## Blocking: the proposed outline leaves every zoned community.
+const CODE_OUTSIDE_COMMUNITY := &"outside_community"
 
 var manager: ParcelManager = null
 var parcel_id: StringName = &""
@@ -135,6 +138,18 @@ func _apply_result(parcel: ZoneParcel, request: Dictionary) -> void:
 	if result.is_empty():
 		result = BuildingLotPolicy.evaluate_boundary(after_polygon, parcel, request)
 	issues = _issue_array(result.get("issues", []))
+	# Lots exist only inside a zoned community (user decision 2026-12-10). Drawing a
+	# lot already clips to the communities; a moved or reshaped line must not carry
+	# the lot outside them either. Only enforced when the district enforces it.
+	if manager != null and is_instance_valid(manager) and manager.enforce_communities \
+			and after_polygon.size() >= 3 and not manager.is_inside_communities(after_polygon):
+		issues.append(BuildingLotPolicy.make_issue(
+			CODE_OUTSIDE_COMMUNITY,
+			BuildingLotPolicy.SEVERITY_BLOCKING,
+			"Lots go inside a zoned community.",
+			parcel.id,
+			&"parcel"
+		))
 	_split()
 
 

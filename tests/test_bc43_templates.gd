@@ -1039,6 +1039,9 @@ func test_a_write_by_the_published_handle_keeps_one_file() -> void:
 		return
 	var handle := StringName(str(saved["template_id"]))
 	var canonical := StringName(str(saved["blueprint_id"]))
+	# Registered for run_all()'s cleanup: without it every run left a
+	# bp_bc43_handle_* template in the player's user library.
+	_keep(saved)
 
 	var renamed := BlueprintLibrary.rename_template(handle, "Handle rename")
 	check_true(bool(renamed["ok"]), "a rename by the handle works: %s" % renamed["reason"])

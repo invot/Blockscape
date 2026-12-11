@@ -82,7 +82,10 @@ func _run() -> void:
 
 	# --- two blocks, drawn with the mouse -----------------------------------
 	await _drag(Vector2(0, 0), Vector2(6, 4))
-	await _drag(Vector2(6, 0), Vector2(12, 4))
+	# Start the second block at its free corner: a press on block 1's corner is
+	# a resize handle (its pick radius is a few pixels, so wider in metres in a
+	# smaller window). Ending on the shared corner gives the same rectangle.
+	await _drag(Vector2(12, 4), Vector2(6, 0))
 	var blocks: Array[Dictionary] = _session.draft.get_blocks(story_id)
 	_check(blocks.size() == 2, "two mouse drags author two blocks")
 	if blocks.size() != 2:
@@ -198,10 +201,14 @@ func _button(position: Vector2, pressed: bool, mask: int) -> void:
 
 
 ## Plan metres -> window pixels, through the live camera and the stretch mapping.
+## The host transform gives root-canvas units; the root's final transform then
+## applies the canvas_items stretch, so injected events land on the same pixel
+## at any window size (1600x900 native, 1280x720 at 0.8, ...).
 func _screen_at(plan: Vector2) -> Vector2:
 	var viewport_pos := _camera.unproject_position(Vector3(plan.x, PLANE_Y, plan.y))
 	var host_pos := _view_input.viewport_to_host(viewport_pos)
-	return _host.get_global_transform_with_canvas() * host_pos
+	var canvas_pos := _host.get_global_transform_with_canvas() * host_pos
+	return get_tree().root.get_final_transform() * canvas_pos
 
 
 func _select_tool(tool_id: StringName) -> void:

@@ -1,159 +1,167 @@
-## BC7.1 — Integrator: ship the complete creator: report
+## BC7.1 — Integrator: ship the complete creator: report (re-run)
 
-- Workspace: `D:/projects/Blockscape` (Git Bash `/d/projects/Blockscape`), branch `main`.
-- Observed HEAD: `522ffe6` (`begin bc71`). The requested baseline `6a88c78` is its parent. This run
-  did not create a branch, stage, commit, push or tag.
-- The checkout changed concurrently during validation. `522ffe6` contains the BC7.1 implementation;
-  after it, files outside this task changed (`scenes/Main.gd`, `ui/HUDRoot.gd`,
-  `systems/scenarios/ScenarioService.gd`, title-screen files and others). Those changes are not
-  part of this report and were not edited by this run.
-- Status: **FAIL.** The production seams are implemented and the focused headless gate passes, but
-  the four-scenario windowed release is not complete and the final integrated full suite is red.
+- Workspace: `D:/projects/Blockscape`, branch `main`, HEAD `f02038d`. No branch, stage, commit,
+  push or tag.
+- Date: 2026-12-11.
+- Supersedes the earlier FAIL report for this prompt. That run delivered the production growth
+  provider/facade (`BuildingRoot.place_growth`) and the mounted `RuntimeBakeDistrict`, but its tree
+  was red (20 full-suite failures) and three of the four release scenarios were only partly run.
+- **Status: PASS.** The headless gates and all four DESIGN.md release scenarios pass in a window on
+  the integrated tree. The run found 6 product defects and 2 test-isolation leaks, and fixed them.
+- A community-planner Wave 0 was editing this checkout at the same time (`AGENTS.md`,
+  `CONTROLS.md`, `docs/CONTRACT-REQUESTS.md`, `skills/**`, `scenes/Main.gd`,
+  `tests/test_architecture.gd`, `tests/test_scene.gd`, `tests/test_cp01_baseline.gd`). This run did
+  not touch those files. Commit by explicit path.
 
 ### 1. Files
 
-In `522ffe6` (implementation), all inside the BC7.1 grant:
+Product fixes. These are outside the original BC7.1 grant. The user asked for the remaining work to
+be finished, so they were made in integrator mode:
 
 | Path | Change |
 |---|---|
-| `systems/building_editor/BuildingRoot.gd` | +331 lines: `GrowthLibraryProvider`, service registration, `place_growth` facade and strict checks |
-| `systems/building_editor/BuildingRegistry.gd` | +83/−13: mounted `RuntimeBakeDistrict`, lifecycle, bulk-load and `get_bake_district()` |
-| `tests/test_bc71_release.gd` | new 408-line release seam suite |
-| `tests/test_bc71_release.gd.uid` | generated sidecar |
+| `systems/zoning/ParcelBoundaryEdit.gd` | New blocking `outside_community` issue. Moving or reshaping a lot line can no longer carry the lot outside a zoned community when the district enforces the rule (Sandbox). |
+| `systems/building_editor/StudioFeatureTools.gd` | Skybridge: the depth is clamped to the descriptor's own range (0.2–0.4 m), not a blanket 0.5–8 m, and the far anchor (`span`) comes from the wall under the release point. Stairs/ramps need only a split-level pad edge, not a wall, and they preview without one. The arc wall is as tall as its story. New `copy_story_curves()` method. |
+| `systems/building_editor/BuildingStudio.gd` | Duplicate Story also copies the story's curved walls and re-anchors the copied glazing on them, as one undo entry. Frame view frames the active story's plane (new `FRAME_TARGET_LIFT`); the ground story frames as before. |
+| `systems/building_editor/features/details/details_solver.gd` | `_find_wall` resolves a block's own wall (the edge nearest the anchor, facing outward). Before this, every Studio detail on a block wall fell back to the slab edge with a "Wall … is missing" warning. |
 
-Uncommitted fixes made in this run:
+Tests and tooling:
 
-- `systems/building_editor/BuildingRoot.gd`: insert growth silently through `registry.restore()`,
-  emit `building_placed` only after the lot association settles, and refuse a request that names a
-  template/variant/colorway when the resolved blueprint has no matching identity.
-- `tests/test_bc71_release.gd`: free the manual-test registry (removes the focused leak) and assert
-  that a failed reciprocal association announces no placement.
+| Path | Change |
+|---|---|
+| `tests/acceptance/creator_release_acceptance.{gd,tscn,sh}` | New windowed release gate: title screen → Sandbox → all four scenarios. Throwaway `APPDATA`; it removes everything it writes. |
+| `tests/acceptance/studio_legacy_acceptance.gd`, `studio_pointer_acceptance.gd` | Mouse mapping applies the root stretch transform, so the drivers pass at any window size. The pointer driver starts its second block at the block's free corner. |
+| `tests/test_bc71_release.gd` | +52 assertions: community rule on lot-line edits, skybridge/balcony anchoring, the curve through Duplicate Story, stairs on a pad edge, Frame view on a tall design. |
+| `tests/test_bc43_templates.gd` | The published-handle test registers its save for cleanup. Each run used to leave a `bp_bc43_handle_*` template in the user library. |
+| `tests/test_bc61_workflows.gd` | `run_all()` removes the user-library files the file creates (a fork, a duplicate, `bc61_plain`). |
+| `docs/building-creator/README.md` | Names the Wave 7 windowed gate command. |
 
-Diagnostics are under ignored `shots/bc71/`. No production file outside the grant was edited.
+### 2. Defects found by the release run, all fixed and pinned by a test
 
-### 2. What is implemented
+Each fix was checked by swapping the old file back in: the new tests fail 13 times on the old code
+(17 with the community check) and pass on the fix.
 
-- The growth library provider lists and resolves through the same `BlueprintLibrary` rows the
-  Templates tab uses. It is registered as `building_library`; `BuildingRoot` is `building_placement`.
-- `place_growth(request)` resolves the live `parcels` and `buildings` services on every call. It
-  checks the target, protection, occupancy, lot revision, blueprint validity, exact template /
-  variant / colorway identity, finite `placement_transform`, shell outline, live road
-  revision/signature and the strict `BuildingLotPolicy.evaluate_for_growth` verdict.
-- It copies the resolver blueprint, keeps the request transform and seed, sets `instance.parcel_id`,
-  inserts, assigns the reciprocal lot association with `protect=false`, verifies both sides and
-  detaches a partial insert. Growth charges no money, adds no undo entry, sets no manual lock and
-  emits no toast.
-- `BuildingRegistry.setup()` mounts a `RuntimeBakeDistrict` child with collision off and occluders
-  on. Normal views use the bake; `get_mesh_for()` remains the ghost/test fallback. `shutdown()` and
-  `_exit_tree()` free the bake.
+1. **Lot line could leave the community.** In Sandbox, drawing a lot clips it to communities, but the
+   Lots move/reshape tool and the live-lot boundary edit did not check. With the old code a 50 m lot
+   widened to 90 m and ended up outside the community.
+2. **Skybridge could never be placed from the Studio.** The deck depth was clamped to at least 0.5 m
+   against a 0.2–0.4 m rule ("Skybridge depth is limited to 0.20–0.40 m"), and no far anchor was set
+   ("The skybridge has no second anchor").
+3. **Every Studio detail on a block wall warned "Wall block_x is missing"** and attached to the slab
+   edge. The solver looked up walls only among standalone runs.
+4. **Stairs/ramps on a split-level pad were refused** with "Point at a wall face on the active story"
+   unless a wall was within 1.2 m. That contradicted the tool's own "Point at a split-level pad edge".
+5. **Arc walls were always 2.8 m.** On a 4.5 m lobby the curve left a gap and could not take
+   storefront glazing ("A 2.60 m opening … is taller than this 2.80 m wall").
+6. **Duplicate Story after glazing a curve made the design unsaveable** ("The wall that held this
+   opening was removed"). The opening was copied but its curve was not.
+7. **Frame view ignored the active story.** On a 20-story design it framed the ground, so the
+   isolated top story could not be seen or clicked without manual camera work.
 
-### 3. Headless gates (real output)
+Test isolation: `bc43` and `bc61` leaked designs into `user://blueprints` on every run. The full
+suite now leaves the library empty (checked with a fresh `APPDATA`). The developer's real profile
+still holds earlier leftovers (`bp_bc43_handle_*`, `bc61_plain`, `bp_*`). They were not deleted:
+that is the user's call.
+
+### 3. Headless gates (final tree, fresh APPDATA)
 
 | Command | Result | Exit |
 |---|---|---|
-| `bash scripts/check.sh` | `check: 363 scripts, 0 parse failures`; `check.sh: OK` | 0 |
-| `bash scripts/test.sh bc71_release` | `65 assertions, 0 failures`; `test.sh: OK` | 0 |
-| `bash scripts/test.sh` | `38,479 assertions, 20 failures`; `test.sh: FAILED` | 1 |
-| `bash scripts/test.sh architecture` | `636 assertions, 0 failures`; `test.sh: OK` | 0 |
+| `bash scripts/check.sh` | `check: 369 scripts, 0 parse failures` | 0 |
+| `bash scripts/test.sh bc71_release` | `117 assertions, 0 failures` | 0 |
+| `bash scripts/test.sh` | `38,703 assertions, 0 failures` | 0 |
+| `bash scripts/test.sh architecture` | `646 assertions, 0 failures` | 0 |
 
-The 20 final full-suite failures are all outside BC7.1:
-
-- `test_bc52_curb.gd` (2): road root rebuild/render.
-- `test_contract.gd` (2): `GameState` mode names and cycle.
-- `test_hud_binding.gd` (9): live road-profile library.
-- `test_p61_systems.gd` (5): `GameState` mode cycle.
-- `test_road_math.gd` (2): scene road facade wiring.
-
-They appeared after the concurrent `GameState` / road / HUD edits. Before those edits, the same
-checkout passed the full suite (`38,536` assertions clean APPDATA; `38,539` after the title-screen
-edits). The focused BC7.1 suite and architecture check are green on the final tree.
-
-Full-suite history from the default user directory: one run failed 7 assertions in
-`test_bc61_workflows.gd` because stale test `.tres` files in `user://blueprints` changed the
-template reload result. A unique `APPDATA` run passed. This is test isolation, not a production
-regression. Logs: `shots/bc71/full-suite-final.log`, `shots/bc71/full-suite-clean.log`.
+The 20 failures in the earlier report (GameState modes, road profiles, HUD binding) were fixed by
+later commits (`53121da`, `5477a05`). The full suite still prints `3 RIDs of type "CanvasItem"` and
+`6 ObjectDB instances` leaked at exit, as before. Neither comes from a BC7.1 suite: the focused
+`bc71_release` run exits clean.
 
 ### 4. Windowed release evidence
 
-Renderer on every run: `Vulkan 1.4.359 - Forward+`, AMD Radeon RX 9060 XT, window 1280×720.
-Each run used a fresh Windows `APPDATA`.
+Pinned Godot 4.8-beta3, `Vulkan 1.4.359 - Forward+`, AMD Radeon RX 9060 XT. Each run used a fresh
+`APPDATA`. The canvas is 1600×900 with `canvas_items` stretch.
 
-- **Scenario 1 (first build).** `studio_placement_acceptance` passes **43/0** at 1280×720. The
-  legacy and pointer acceptances fail at 1280×720 because they use fixed pixel positions calibrated
-  for 1600×900: legacy **39 checks, 7 failures**, pointer **41 checks, 9 failures**. At 1600×900 the
-  same scripts passed 39/0 and 41/0 earlier. Logs: `shots/bc71/{legacy,placement,pointer}-1280.log`.
-- **BC7.1 probe.** `shots/bc71/bc71_probe.gd` starts real `Main.tscn`, enters Build, opens Studio,
-  creates lots and a street, runs real growth and live-lot edits, saves and reloads. Result:
-  **57 checks, 0 failures**. Log: `shots/bc71/probe-final.log`.
-- **Scenario 2 (complex build).** Only partial. The probe builds a stepped 20-storey shell, opens
-  its Studio preview, saves/reloads and checks the bake. Screenshots:
-  `shots/bc71/02-city-20-storey.png`, `03-studio-20-storey.png`. It does **not** contain linked
-  middle floors plus a detached layer, curved storefront glazing, split-level podium with stairs,
-  balcony/skybridge, site parking/loading, or isolation/picking at three storeys. The isolated BC3.5
-  massing harness does show 20 stories, 2 curves, 2 split levels, 1 detached layer and 2 access
-  anchors (`shots/bc71/massing-preview00000005.png`), but it is not the city building or a
-  city-versus-Studio comparison.
-- **Scenario 3 (live buildings and lots).** The probe opens a live lot, stages the exact storefront
-  variant/colorway, applies once, checks the exact charge, undoes and redoes the charge and building
-  identity, and cancels a second edit. `shots/bc71/06-live-lot-applied.png`. It does not cover a
-  sloped occupied lot, parcel-line resize, setback override, obstructed move, stale quote or
-  unaffordable apply in the window.
-- **Scenario 4 (templates and growth).** The probe runs strict growth on a real pool, checks the
-  lot and reciprocal association, no manual lock/undo/toast, places a specific variant/colorway
-  manually and survives save/load with its template, variant, colorway and pool.
-  `shots/bc71/04-strict-growth.png`, `05-manual-variant-reload.png`. It does not compare identical
-  seeds or prove manual-lock filtering, two colorways or shared/custom openings in the window.
+| Run | 1280×720 | 1920×1080 |
+|---|---|---|
+| `creator_release_acceptance` | **200 checks, 0 failures** | 199/0 (before the lobby-height reorder) |
+| `studio_legacy_acceptance` | 39/0 | 39/0 |
+| `studio_pointer_acceptance` | 41/0 | 41/0 |
+| `studio_placement_acceptance` | 43/0 | — |
 
-Performance observations from the probe, at 1280×720:
+Screenshots: `shots/bc71_release/01…07*.png` (ignored folder). The release driver starts the real
+`TitleScreen.tscn`, presses **Sandbox**, and plays in the resulting district. The community rule is
+on, the edge avenue and live lane roots are present, and the street and slope are added through the
+live road network and terrain canvas.
 
-| View | Draw calls | Process time |
-|---|---:|---:|
-| 20-storey city | 283 | 3.25 ms |
-| strict-growth city | 356 | 2138 ms |
-| live-lot city | 368 | 2071 ms |
+1. **First build.** The Build mode button and a real click on the Build sheet's Studio tile open a
+   blank Studio. Two mouse-drawn blocks compile to one 6-vertex L. A standalone wall, a half wall and
+   a fence share the story. A window is placed, then a mouse resize widens its block to 10 m and the
+   window stays placed. Gable roof and finish swatch, each one undo entry; undo/redo restore the exact
+   draft. **Save to Library**, reload, reopen at the same price. **Save & Place** on a sloped community
+   lot charges exactly the quote, grading included.
+2. **Complex build.** A 20-story stepped mixed-use tower. Four podium floors, then the lobby alone is
+   raised to 4.5 m. A curved storefront wall as tall as the lobby, with storefront glazing on the
+   curve. A split-level pad stepped 1.2 m with stairs. A two-tower shaft to 20 stories; the 21st is
+   refused. The top four stories step back. Twelve middle floors link and one layer detaches, leaving
+   11 linked. A balcony and a skybridge on story 11. Parking and loading on the site. The design is
+   saveable with no issues. At stories 1, 11 and 20: isolation shows only that story, the others stay
+   visible but dimmed, and after **Frame view** a real mouse click picks the block on that story.
+   Built through a live lot, the district saved and reloaded, and the tower reopened with 20 stories.
+   City vs Studio: the heights match (57.97 m both), and the baked roof sits on the Studio footprint
+   (24.24 × 12.24 m) at the Studio height.
+3. **Live buildings and lots.** A residential, sloped, occupied lot with a storefront and a built
+   neighbour. In one edit the block is resized (the quote moves) and the lot line is staged. The
+   treasury, city geometry and undo stack stay unchanged while staging. The quote raises
+   `zone_mismatch` and the player explicitly overrides it. One apply charges exactly the quote and is
+   one undo entry. Building id kept, lot line moved, lock kept, pad graded to the quoted level. One
+   undo restores lot, building, lock and ground exactly, with the refund. One redo restores the
+   applied state with the same charge. A cancelled second edit changes nothing. Refused: a lot line
+   over the neighbour's building, and a lot line past the community edge (fix 1). An outside lot
+   change marks the open quote stale, and the old revision cannot apply. An unaffordable apply is
+   refused with no spend and no history.
+4. **Templates and growth.** The stock storefront is saved as a player template. A duplicated variant
+   takes custom openings and a second colorway; the record keeps shared and custom variants and 2+
+   colorways. Templates reopens the custom variant and switches to the shared one in metal. The exact
+   custom variant/colorway is built on a lot. After save/load the building keeps its exact
+   variant/colorway and lot protection, and the pool (3 entries, seed 9091) and growth seed survive.
+   Strict growth run twice from the same save chooses the same lots, templates, variants and
+   colorways, leaves the manually locked empty lot alone and does not touch the manual building.
 
-The long process samples include save/load and screenshot stalls; they are not frame-time
-benchmarks. FPS samples are not usable evidence for the same reason.
+Performance (machine-dependent, per the repo's warning guidance; Debug build, vsync on, 30-frame
+average after the scene settles):
 
-### 5. Lifetimes and teardown
+| View (1280×720) | Buildings | Draw calls | Primitives | Frame time | Bake draw-call estimate |
+|---|---:|---:|---:|---:|---:|
+| 20-story tower in the city | 2 | 288 | 262,376 | 17.3 ms | 32 |
+| District after strict growth | 7 | 418 | 182,615 | 14.8 ms | 240 |
 
-- Focused `bc71_release`: **0 leaked objects** after the manual-test registry fix.
-- Windowed probe: no leaked-object warning at exit.
-- Full suite: still reports `3 RIDs of type "CanvasItem"` and `6 ObjectDB instances` at exit. The
-  focused BC7.1 path is clean; these full-suite leaks remain unresolved.
+### 5. Interface handoffs
 
-### 6. Interface handoffs
+The earlier BC7.1 handoffs are unchanged (`GrowthLibraryProvider`, `BuildingRoot.place_growth`,
+`BuildingRegistry.get_bake_district`). Additive only:
 
-- `GrowthLibraryProvider.list_templates()` / `resolve_template()` over the existing library.
-- `BuildingRoot.place_growth(request) -> Dictionary` with `ok`, `building_id`, `parcel_id`,
-  `variant_id`, `colorway_id`, `reason_code`, `reason`.
-- `DistrictBuildingGrowth` runner keys `building_library` and `building_placement`.
-- `BuildingRegistry.get_bake_district()`, `RuntimeBakeDistrict.set_entries()`, `stats()`.
-- `ParcelManager.assign_building(..., false)` and `ZoneParcel` reciprocal records.
-- `SaveService` / `BlueprintLibrary.resolve_template` unchanged.
+- `ParcelBoundaryEdit.CODE_OUTSIDE_COMMUNITY` (`&"outside_community"`, blocking).
+- `StudioFeatureTools.copy_story_curves(source_story, target_story) -> bool`, called from
+  `StudioSession.duplicate_story()` inside its gesture.
+- `BuildingStudio.FRAME_TARGET_LIFT`.
+- `DetailsSolver._find_wall(story, source_id, near := Vector2(INF, INF))` (private) also resolves
+  block walls.
 
-### 7. Contract requests
+### 6. Contract requests
 
-None. No frozen public signature changed. Scenario 1 needs its acceptance input coordinates made
-viewport-relative, but `tests/acceptance/studio_legacy_acceptance.gd` and
-`studio_pointer_acceptance.gd` are outside the BC7.1 grant; route that fix to their owner (BC2.1)
-before accepting at 1280×720.
+None. No frozen signature changed; everything above is additive or private.
 
-### 8. Remaining work
+### 7. Remaining gaps (not blocking this gate)
 
-1. Fix the final tree's 20 full-suite failures from the concurrent `GameState` / road / HUD edits;
-   rerun the full suite after they settle.
-2. Make the scenario 1 legacy and pointer acceptances viewport-relative and rerun them at
-   1280×720.
-3. Build one fully authored 20-storey complex building in the city and compare the same design in
-   Studio and baked city views; cover isolation and picking.
-4. Finish the scenario 3 sloped-lot, boundary, override, obstructed, stale and unaffordable windowed
-   checks.
-5. Finish scenario 4's two colorways, shared/custom openings, identical-seed growth and manual-lock
-   filtering windowed checks.
-6. Resolve or record the full-suite RID/ObjectDB leaks.
+- **Setback warnings are not part of normal play.** `LiveLotQuote` accepts `rules.setback_m`, but no
+  player path supplies it: the Local laws "Front setback" slider is a 0.1 stub. Scenario 3 overrides
+  the warning a player can actually raise (`zone_mismatch`). Wiring the Local laws setback into live
+  quotes is a design decision (default 3 m).
+- The full-suite RID/ObjectDB leak warnings at exit remain (pre-existing, not BC7.1).
+- The developer's real `user://blueprints` holds leftover test designs from earlier runs.
 
-### 9. Verdict
+### 8. Verdict
 
-**FAIL.** Core implementation and focused gates are credible, but the final integrated tree is red
-and the four-scenario windowed release is incomplete.
+**PASS.** The integration gates and all four windowed release scenarios pass on the integrated
+tree.

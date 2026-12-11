@@ -413,3 +413,179 @@ func test_a_manual_building_keeps_protection_and_variant_through_save_and_load()
 			"the manual design identity survives")
 	restored_registry.shutdown()
 	_finish()
+
+
+# --- community rule on lot-line edits ---------------------------------------
+
+
+## Sandbox districts enforce "lots only inside a zoned community". Drawing a lot
+## already clips to the communities; moving or reshaping an existing lot line
+## must not carry it outside them either, and must still work inside them.
+func test_a_lot_line_edit_cannot_leave_the_zoned_community() -> void:
+	_begin()
+	var manager := _make_manager()
+	var community := manager.add_community(PackedVector2Array([
+		Vector2(-10.0, -10.0), Vector2(70.0, -10.0), Vector2(70.0, 70.0), Vector2(-10.0, 70.0),
+	]), "BC71 community")
+	check_false(String(community).is_empty(), "the community exists")
+	var lot := _make_lot(manager)
+	check_true(lot != null, "the lot exists inside the community")
+	if lot == null:
+		_finish()
+		return
+	manager.enforce_communities = true
+	var before := lot.get_polygon()
+
+	var inside := ParcelBoundaryEdit.prepare(manager, lot.id, PackedVector2Array([
+		Vector2(0.0, 0.0), Vector2(60.0, 0.0), Vector2(60.0, 50.0), Vector2(0.0, 50.0),
+	]), {"kind": ParcelBoundaryEdit.KIND_SET, "allow_advisories": true})
+	check_false(inside.has_code(ParcelBoundaryEdit.CODE_OUTSIDE_COMMUNITY),
+		"a line kept inside the community is not refused for it")
+
+	var outside := ParcelBoundaryEdit.prepare(manager, lot.id, PackedVector2Array([
+		Vector2(0.0, 0.0), Vector2(90.0, 0.0), Vector2(90.0, 50.0), Vector2(0.0, 50.0),
+	]), {"kind": ParcelBoundaryEdit.KIND_SET, "allow_advisories": true})
+	check_true(outside.has_code(ParcelBoundaryEdit.CODE_OUTSIDE_COMMUNITY),
+		"a line pushed past the community edge names the rule")
+	check_false(outside.is_valid(), "and it is blocking")
+	check_false(outside.apply(), "so it cannot apply")
+	check_eq(manager.get_parcel(lot.id).get_polygon(), before, "the refused edit changes no lot")
+
+	manager.enforce_communities = false
+	var unenforced := ParcelBoundaryEdit.prepare(manager, lot.id, PackedVector2Array([
+		Vector2(0.0, 0.0), Vector2(90.0, 0.0), Vector2(90.0, 50.0), Vector2(0.0, 50.0),
+	]), {"kind": ParcelBoundaryEdit.KIND_SET, "allow_advisories": true})
+	check_false(unenforced.has_code(ParcelBoundaryEdit.CODE_OUTSIDE_COMMUNITY),
+		"a district without the rule keeps the old behaviour")
+	_finish()
+
+
+# --- Studio authoring found by the windowed release run ----------------------
+
+
+func _studio_draw(session: BuildingStudio.StudioSession, tool_id: StringName, a: Vector2, b: Vector2) -> bool:
+	if not session.select_tool(tool_id) or not session.begin_gesture(a, {}):
+		return false
+	session.update_gesture(b)
+	return session.end_gesture()
+
+
+func _story_details(session: BuildingStudio.StudioSession) -> Array:
+	var features: Variant = session.draft.get_story(session.active_story_id()).get("features", {})
+	return (features as Dictionary).get("details", []) if features is Dictionary else []
+
+
+## Two towers on an upper storey: a balcony anchors exactly on its block wall and
+## faces out, and a skybridge spans the gap between the towers.
+func test_studio_balcony_and_skybridge_anchor_on_block_walls() -> void:
+	_begin()
+	var session := BuildingStudio.StudioSession.new(null)
+	check_true(_studio_draw(session, &"block", Vector2(0, 0), Vector2(10, 12)), "the west tower is drawn")
+	check_true(session.request_editor_action(&"add_block", {
+		"story_id": session.active_story_id(), "rect": Rect2(14, 0, 10, 12)}), "the east tower is added")
+	for _i in 3:
+		session.duplicate_story()
+	check_true(session.select_story_by_index(3), "an upper storey is active")
+	check_true(_studio_draw(session, &"balcony", Vector2(5, 12), Vector2(5, 12)), "a balcony places on the wall")
+	check_true(_studio_draw(session, &"bridge", Vector2(10, 6), Vector2(14, 6)),
+		"a skybridge places between the towers: %s" % session.features.get_refusal())
+	var context := ExteriorDetails.context_from_stories(session.draft.get_stories(), 0.0)
+	var seen := {}
+	for row in _story_details(session):
+		var placement := DetailPlacement.from_dict(row)
+		var result := ExteriorDetails.evaluate(placement, context)
+		seen[placement.descriptor_id] = true
+		check_eq(StringName(str(result["anchor"].get("status", ""))), &"exact",
+			"the %s anchors exactly on its block wall" % placement.descriptor_id)
+		check_true(bool(result.get("usable", false)), "the %s is usable" % placement.descriptor_id)
+		check_false(_has_fallback(result), "the %s raises no missing-wall warning" % placement.descriptor_id)
+		if placement.descriptor_id == &"balcony":
+			var normal: Vector2 = result["anchor"]["normal"]
+			check_true(normal.dot(Vector2(0, 1)) > 0.99, "the balcony faces out of the tower")
+		if placement.descriptor_id == &"bridge":
+			check_almost(float((result.get("quantities", {}) as Dictionary).get("span_m", 0.0)), 4.0, 0.01,
+				"the skybridge spans the 4 m gap")
+	check_true(seen.has(&"balcony") and seen.has(&"bridge"), "both details are stored")
+	_finish()
+
+
+func _has_fallback(result: Dictionary) -> bool:
+	for issue in result.get("issues", []) as Array:
+		if StringName(str((issue as Dictionary).get("code", ""))) == DetailsSolver.ISSUE_ATTACHMENT_FALLBACK:
+			return true
+	return false
+
+
+## A curved storefront on a 4.5 m lobby is 4.5 m tall and takes glazing; Duplicate
+## Story copies the curve with the glazing, so the design stays saveable, and one
+## undo removes the whole copy.
+func test_studio_curve_follows_the_story_and_survives_duplicate_story() -> void:
+	_begin()
+	var session := BuildingStudio.StudioSession.new(null)
+	check_true(_studio_draw(session, &"block", Vector2(0, 0), Vector2(24, 12)), "the podium is drawn")
+	check_true(session.request_editor_action(&"feature_action", {"op": &"set_story_height",
+		"story_id": session.active_story_id(), "height": 4.5, "propagate": false}), "the lobby is 4.5 m")
+	check_true(_studio_draw(session, MassingCatalog.TOOL_ARC, Vector2(4, 12), Vector2(20, 12)), "the arc is drawn")
+	var curves: Array = session.features.plan()[MassingPlan.BUCKET_CURVES]
+	check_eq(curves.size(), 1, "one curve")
+	if curves.size() != 1:
+		_finish()
+		return
+	check_almost(float((curves[0] as Dictionary)["height"]), 4.5, 0.001, "the curve is as tall as the lobby")
+	var apex := MassingCurve.handle_point(curves[0], MassingCurve.HANDLE_BULGE)
+	check_true(_studio_draw(session, &"storefront", apex, apex),
+		"storefront glazing fits the curve: %s" % session.features.get_refusal())
+	var undo_before := session.history.get_undo_count()
+	check_true(session.duplicate_story(), "the lobby duplicates")
+	check_eq(session.history.get_undo_count(), undo_before + 1, "the duplicate is one undo entry")
+	curves = session.features.plan()[MassingPlan.BUCKET_CURVES]
+	check_eq(curves.size(), 2, "the copy has its own curve")
+	check_true(session.can_save(), "the duplicated design is saveable: %s" % session.blocking_reason())
+	check_true(session.history.undo(), "one undo")
+	check_eq(session.draft.get_story_count(), 1, "the copied storey is gone")
+	check_eq((session.features.plan()[MassingPlan.BUCKET_CURVES] as Array).size(), 1, "and so is its curve")
+	_finish()
+
+
+## Stairs anchor on a split-level pad edge, even away from every wall.
+func test_studio_stairs_anchor_on_a_pad_edge_away_from_walls() -> void:
+	_begin()
+	var session := BuildingStudio.StudioSession.new(null)
+	check_true(_studio_draw(session, &"block", Vector2(0, 0), Vector2(24, 12)), "the podium is drawn")
+	check_true(_studio_draw(session, MassingCatalog.TOOL_PLATFORM, Vector2(24, 0), Vector2(32, 8)), "a pad is drawn")
+	check_true(session.select_tool(MassingCatalog.TOOL_ACCESS), "the access tool selects")
+	check_false(session.hover_preview(Vector2(28, 8)).is_empty(), "hovering a pad edge previews the stair")
+	check_true(session.begin_gesture(Vector2(28, 8), {}) and session.end_gesture(),
+		"stairs place on the pad edge 4 m from the wall: %s" % session.features.get_refusal())
+	check_eq((session.features.plan()[MassingPlan.BUCKET_ACCESS] as Array).size(), 1, "the stair is stored")
+	check_true(session.select_tool(MassingCatalog.TOOL_ACCESS), "the access tool is still armed")
+	check_false(session.begin_gesture(Vector2(60, 60), {}), "open ground with no pad is refused")
+	check_true(session.features.get_refusal().contains("pad"), "and the refusal names the pad edge")
+	_finish()
+
+
+## Frame view on a tall design frames the active storey, not the ground.
+func test_studio_frame_view_follows_the_active_storey() -> void:
+	_begin()
+	var packed := load("res://systems/building_editor/BuildingStudio.tscn") as PackedScene
+	var studio := packed.instantiate() as BuildingStudio
+	get_tree_root().add_child(studio)
+	_nodes.append(studio)
+	studio.open(null)
+	var session := studio.get_session()
+	check_true(_studio_draw(session, &"block", Vector2(0, 0), Vector2(12, 8)), "a block is drawn")
+	while session.draft.get_story_count() < 12:
+		session.duplicate_story()
+	check_true(session.select_story_by_index(0), "the ground storey is active")
+	check_true(session.request_editor_action(&"frame_view"), "Frame view runs")
+	check_almost(studio.studio_camera.target.y, BuildingStudio.FRAME_TARGET_LIFT, 0.001,
+		"the ground storey frames at the old height")
+	check_true(session.select_story_by_index(11), "the top storey is active")
+	check_true(session.request_editor_action(&"frame_view"), "Frame view runs again")
+	check_almost(studio.studio_camera.target.y, session.story_base_y() + BuildingStudio.FRAME_TARGET_LIFT, 0.001,
+		"the top storey is framed at its own height")
+	var plane := studio.studio_camera.unproject_position(Vector3(6, session.story_base_y(), 4))
+	var size := Vector2(studio.studio_viewport.size)
+	check_true(Rect2(Vector2.ZERO, size).has_point(plane), "the top storey's plan is on screen")
+	studio.close()
+	_finish()

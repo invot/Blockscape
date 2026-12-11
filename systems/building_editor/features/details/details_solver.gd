@@ -400,11 +400,12 @@ static func _resolve_anchor(
 		return terrain_anchor
 
 	if requested == DetailPlacement.ANCHOR_WALL:
-		var run := _find_wall(story, placement.anchor_source_id)
+		var run := _find_wall(story, placement.anchor_source_id, placement.anchor_point)
 		if not run.is_empty():
 			var chord: Vector2 = (run["b"] as Vector2) - (run["a"] as Vector2)
 			var tangent := chord.normalized()
-			var point: Vector2 = (run["a"] as Vector2) + chord * clampf(placement.anchor_t, 0.0, 1.0)
+			var t := clampf(float(run.get("t", placement.anchor_t)), 0.0, 1.0)
+			var point: Vector2 = (run["a"] as Vector2) + chord * t
 			anchor["kind"] = &"wall"
 			anchor["point"] = point
 			anchor["tangent"] = tangent
@@ -643,9 +644,25 @@ static func _nearest_edge(candidates: Array[Dictionary], point: Vector2, face: i
 	return best
 
 
-static func _find_wall(story: Dictionary, source_id: StringName) -> Dictionary:
+## The wall a detail anchors on: a standalone run by its component id, or one of a
+## block's own walls by the block id (the Studio anchors on block walls, so without
+## this every balcony, awning and skybridge on a block fell back to the slab edge
+## with a "wall is missing" warning). A block wall is the edge nearest `near`,
+## oriented so its (tangent.y, -tangent.x) normal faces out of the block, with `t`
+## the projection of `near` on it.
+static func _find_wall(story: Dictionary, source_id: StringName, near: Vector2 = Vector2(INF, INF)) -> Dictionary:
 	if String(source_id).is_empty():
 		return {}
+	var blocks: Variant = story.get("blocks", [])
+	if blocks is Array:
+		for raw in blocks as Array:
+			if not (raw is Dictionary):
+				continue
+			if StringName(str((raw as Dictionary).get("block_id", ""))) != source_id:
+				continue
+			var rect_value: Variant = (raw as Dictionary).get("rect", null)
+			if rect_value is Rect2:
+				return _block_wall(rect_value, near)
 	var components: Variant = story.get("components", [])
 	if not (components is Array):
 		return {}
@@ -663,6 +680,32 @@ static func _find_wall(story: Dictionary, source_id: StringName) -> Dictionary:
 			continue
 		return {"a": a, "b": b}
 	return {}
+
+
+static func _block_wall(rect: Rect2, near: Vector2) -> Dictionary:
+	var corners: Array[Vector2] = [
+		rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y),
+	]
+	var centre := rect.get_center()
+	var finite := is_finite(near.x) and is_finite(near.y)
+	var best: Dictionary = {}
+	var best_distance := INF
+	for index in corners.size():
+		var a: Vector2 = corners[index]
+		var b: Vector2 = corners[(index + 1) % corners.size()]
+		if a.distance_to(b) < 0.25:
+			continue
+		var tangent := (b - a).normalized()
+		if Vector2(tangent.y, -tangent.x).dot((a + b) * 0.5 - centre) < 0.0:
+			var swap := a
+			a = b
+			b = swap
+		var closest := Geometry2D.get_closest_point_to_segment(near, a, b) if finite else (a + b) * 0.5
+		var distance := closest.distance_to(near) if finite else 0.0
+		if distance < best_distance:
+			best_distance = distance
+			best = {"a": a, "b": b, "t": a.distance_to(closest) / a.distance_to(b)}
+	return best
 
 
 ## A courtyard loop in plan space is clockwise. Keep it that way (a CCW source is

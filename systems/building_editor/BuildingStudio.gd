@@ -33,6 +33,9 @@ const GRID_STEP := 1.0
 const HALF_GRID_MAX_DISTANCE := 32.0
 const HALF_DASH := 0.12
 const GROUND_SIZE := 3000.0
+## Frame view aims this far above the active storey's plane (StudioCamera's
+## default target height), so framing the ground storey is unchanged.
+const FRAME_TARGET_LIFT := 1.6
 const GRASS_SHADER_PATH := "res://systems/building_editor/studio_grass.gdshader"
 const GROUND_COLOR := Color(0.30, 0.45, 0.22)
 const GRID_LINE := Color(1.0, 1.0, 1.0, 0.42)
@@ -1123,11 +1126,18 @@ class StudioSession extends RefCounted:
 	func duplicate_story() -> bool:
 		if not history.begin_gesture(&"duplicate_story"):
 			return false
+		var source_story := draft.get_active_story_id()
 		var duplicated := history.apply_intent(&"duplicate_story", {
-			"story_id": draft.get_active_story_id(),
+			"story_id": source_story,
 			"above": true,
 		})
 		if not duplicated:
+			history.cancel_gesture()
+			editor_state_changed.emit()
+			return false
+		# Curved walls live in the massing plan, not the story row: copy them too, so
+		# glazing on a curve still has its wall on the copy.
+		if not features.copy_story_curves(source_story, draft.get_active_story_id()):
 			history.cancel_gesture()
 			editor_state_changed.emit()
 			return false
@@ -2871,6 +2881,10 @@ func _frame_lot() -> void:
 	var plan := _draft_bounds(value["stories"])
 	if plan.size.x > 0.0 and plan.size.y > 0.0:
 		bounds = plan
+	# Frame the storey being edited, not the ground: on a tall design the active
+	# (often isolated) storey would otherwise stay above the view. The lift is the
+	# camera's own default target height, so the ground storey frames as before.
+	studio_camera.target.y = _session.story_base_y() + FRAME_TARGET_LIFT
 	studio_camera.frame_rect(bounds)
 
 

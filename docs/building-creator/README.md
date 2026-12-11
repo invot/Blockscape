@@ -105,7 +105,7 @@
 
 ## Reports
 
-Agents write their own report and one-line PASS/FAIL marker under `agent-runs/building-creator/`. A headless PASS requires the parse gate, scoped checks, and the full suite. Record whether windowed smoke passed or was unavailable. When a test must be reviewed with integrated output or a desktop session, the integrator runs it at the wave gate. Approve the wave only when its windowed acceptance passes.
+Agents write their own report and one-line PASS/FAIL marker under `agent-runs/building-creator/`. The Wave 7 windowed gate is `bash tests/acceptance/creator_release_acceptance.sh [WIDTHxHEIGHT]`: it starts at the title screen's Sandbox button and plays all four release scenarios with a throwaway `APPDATA`. A headless PASS requires the parse gate, scoped checks, and the full suite. Record whether windowed smoke passed or was unavailable. When a test must be reviewed with integrated output or a desktop session, the integrator runs it at the wave gate. Approve the wave only when its windowed acceptance passes.
 
 ## Verification baseline
 

@@ -657,13 +657,14 @@ func hover(point: Vector2) -> Dictionary:
 		return {}
 	_story_id = _active_story_id()
 	_runs = _collect_runs()
-	if _needs_face_for(mode):
-		var hit := _nearest_run(point)
-		if hit.is_empty():
-			_preview = {}
-			_guides = []
-			return _preview
-		_face_pick = hit
+	if _needs_face_for(mode) or mode == Mode.PLACE_ACCESS:
+		if _needs_face_for(mode):
+			var hit := _nearest_run(point)
+			if hit.is_empty():
+				_preview = {}
+				_guides = []
+				return _preview
+			_face_pick = hit
 		_press = point
 		_current = point
 		return _preview_for_face(mode, point, true)
@@ -700,9 +701,12 @@ func _needs_face() -> bool:
 	return _needs_face_for(_mode)
 
 
+## Openings, paint and details anchor on a wall face. Access (stairs and ramps)
+## anchors on a split-level pad edge instead, which begin() checks on its own, so a
+## stair on a pad edge away from the building is not refused for want of a wall.
 static func _needs_face_for(mode: int) -> bool:
 	return mode == Mode.PLACE_OPENING or mode == Mode.PAINT_FACE \
-		or mode == Mode.PLACE_DETAIL or mode == Mode.PLACE_ACCESS
+		or mode == Mode.PLACE_DETAIL
 
 
 func _reset() -> void:
@@ -789,14 +793,16 @@ func _preview_for_arc() -> void:
 
 func _preview_for_face(mode: int, point: Vector2, hover: bool) -> Dictionary:
 	var run: Dictionary = _face_pick.get("run", {})
-	if run.is_empty():
+	if run.is_empty() and mode != Mode.PLACE_ACCESS:
 		_preview = {}
 		_guides = []
 		return _preview
 	var offset := float(_face_pick.get("offset_m", 0.0))
-	var start := FacadeRuns.point_at(run, 0.0)
-	var finish := FacadeRuns.point_at(run, float(run.get("length", 0.0)))
-	_guides = [{"axis": &"run", "from": start, "to": finish}]
+	_guides = []
+	if not run.is_empty():
+		var start := FacadeRuns.point_at(run, 0.0)
+		var finish := FacadeRuns.point_at(run, float(run.get("length", 0.0)))
+		_guides = [{"axis": &"run", "from": start, "to": finish}]
 	var result := {}
 	match mode:
 		Mode.PLACE_OPENING:
@@ -985,13 +991,47 @@ func _make_detail(run: Dictionary, point: Vector2) -> DetailPlacement:
 		anchor_kind = DETAIL_ANCHOR_WALL
 		source_id = StringName(str(run.get("source_id", &"")))
 		anchor_point = FacadeRuns.point_at(run, float(run.get("length", 0.0)) * 0.5)
+	var descriptor := ExteriorDetails.descriptor(_tool)
+	var spans := descriptor != null and descriptor.family == DetailsCatalog.FAMILY_SPAN
+	# A span (skybridge) runs between two faces: its near anchor is where the drag
+	# started, not the middle of that wall, so the deck lines up with the far end.
+	if spans and not run.is_empty() and _face_pick.has("point"):
+		anchor_point = _face_pick["point"]
 	var placement := ExteriorDetails.make_placement(_tool, _story_id, anchor_kind, anchor_point, source_id)
 	if placement == null:
 		return null
 	placement.width = clampf(float(_controls.get(&"width", placement.width)), 0.5, 20.0)
-	placement.depth = clampf(float(_controls.get(&"depth", placement.depth)), 0.5, 8.0)
+	# Each descriptor owns its depth range (a skybridge deck is 0.2–0.4 m thick); a
+	# blanket 0.5 m floor made every skybridge refuse itself.
+	var depth := float(_controls.get(&"depth", placement.depth))
+	placement.depth = descriptor.clamp_depth(depth) if descriptor != null else clampf(depth, 0.5, 8.0)
 	placement.elevation_offset = float(_controls.get(&"elevation_offset", placement.elevation_offset))
+	if spans:
+		placement.span = _span_anchor(run, point)
 	return placement
+
+
+## The far end of a span detail: the wall face under the release point, on the
+## active story, when it is another face than the one the drag started on. Empty
+## when there is none; the solver then names the missing anchor.
+func _span_anchor(near_run: Dictionary, point: Vector2) -> Dictionary:
+	var far := _nearest_run(point)
+	if far.is_empty():
+		return {}
+	var far_run: Dictionary = far["run"]
+	var far_point: Vector2 = far["point"]
+	if not near_run.is_empty() and _face_pick.has("point") \
+			and far_point.distance_to(_face_pick["point"]) <= FACE_REACH:
+		return {}
+	var length := float(far_run.get("length", 0.0))
+	return {
+		"kind": DETAIL_ANCHOR_WALL,
+		"story_id": _story_id,
+		"point": far_point,
+		"source_id": StringName(str(far_run.get("source_id", &""))),
+		"t": clampf(float(far["offset_m"]) / length, 0.0, 1.0) if length > 0.0 else 0.5,
+		"face": 1,
+	}
 
 
 func _centre_of(run: Dictionary, point: Vector2) -> Vector2:
@@ -1035,8 +1075,11 @@ func _commit_pad() -> bool:
 
 
 func _commit_arc() -> bool:
+	# The curved wall is as tall as the story it stands on (a 4.5 m lobby gets a
+	# 4.5 m curve), unless a control asks otherwise.
+	var story_height := float(_draft.get_story(_story_id).get("height", ExteriorDraft.DEFAULT_STORY_HEIGHT))
 	var row := MassingCurve.make(_story_id, _press, _current, float(_controls.get(&"bulge", 0.2)), {
-		"height": float(_controls.get(&"height", ExteriorDraft.DEFAULT_STORY_HEIGHT)),
+		"height": float(_controls.get(&"height", story_height)),
 		"thickness": float(_controls.get(&"thickness", ExteriorDraft.WALL_THICKNESS)),
 		"segments": int(_controls.get(&"segments", MassingCurve.DEFAULT_SEGMENTS)),
 	})
@@ -1196,6 +1239,70 @@ func _apply_massing(envelope: Dictionary, label: StringName) -> bool:
 		_refuse("That edit changed nothing.")
 		return false
 	return true
+
+
+## Duplicate Story's second half. The draft copies a story's blocks, runs and
+## feature rows, but curved walls live in the massing plan, so a copy that carried
+## glazing on a curve pointed at a wall its story did not have and the design could
+## not save. This copies every curve of `source_story` onto `target_story` with a
+## fresh id and points the copied rows that anchor on it at the new curve. Runs
+## inside the caller's open gesture, so the whole duplicate is one undo entry.
+func copy_story_curves(source_story: StringName, target_story: StringName) -> bool:
+	if _draft == null or not _draft.has_story(source_story) or not _draft.has_story(target_story):
+		return false
+	_plan_dirty = true
+	var working := plan()
+	var remap := {}
+	for raw in (working.get(MassingPlan.BUCKET_CURVES, []) as Array).duplicate(true):
+		var curve: Dictionary = raw
+		if StringName(str(curve.get("story_id", &""))) != source_story:
+			continue
+		var row := MassingCurve.make(target_story, curve.get("a", Vector2.ZERO), curve.get("b", Vector2.ZERO),
+			float(curve.get("bulge", MassingCurve.DEFAULT_BULGE)), {
+				"height": float(curve.get("height", ExteriorDraft.DEFAULT_STORY_HEIGHT)),
+				"thickness": float(curve.get("thickness", ExteriorDraft.WALL_THICKNESS)),
+				"segments": int(curve.get("segments", MassingCurve.DEFAULT_SEGMENTS)),
+			})
+		if row.is_empty():
+			continue
+		var envelope := MassingPlan.add_curve(working, row)
+		if not bool(envelope.get("ok", false)):
+			continue
+		working = envelope.get("plan", working)
+		remap[String(curve.get("curve_id", ""))] = String(row.get("curve_id", ""))
+	if remap.is_empty():
+		return true
+	var candidate := _candidate()
+	candidate.features[String(&"massing")] = MassingPlan.to_feature(working)
+	for story_value in candidate.stories:
+		var story: Dictionary = story_value
+		if StringName(str(story.get("story_id", &""))) == target_story:
+			story["features"] = _remap_sources(story.get("features", {}), remap)
+	var stored := _draft.restore(candidate)
+	_plan_dirty = true
+	return stored
+
+
+## A deep copy of `value` with every anchor source that names a key of `remap`
+## pointed at its value.
+static func _remap_sources(value: Variant, remap: Dictionary) -> Variant:
+	if value is Dictionary:
+		var out := {}
+		for key in (value as Dictionary).keys():
+			var item: Variant = (value as Dictionary)[key]
+			var name := String(key)
+			if (name == "source" or name == "source_id" or name == "anchor_source_id") \
+					and (item is String or item is StringName) and remap.has(String(item)):
+				out[key] = StringName(remap[String(item)]) if item is StringName else remap[String(item)]
+			else:
+				out[key] = _remap_sources(item, remap)
+		return out
+	if value is Array:
+		var rows: Array = []
+		for item in value as Array:
+			rows.append(_remap_sources(item, remap))
+		return rows
+	return value
 
 
 func _store_plan(plan_value: Dictionary) -> bool:

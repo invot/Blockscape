@@ -99,6 +99,16 @@ var _toasts: Array = []
 # --- harness ----------------------------------------------------------------
 
 
+## The templates test saves forks, a duplicate and a plain shell to the user
+## library. Files the run creates are removed afterwards, so the suite never
+## leaves designs in the player's Templates tab.
+func run_all() -> Dictionary:
+	var user_files_before := _user_blueprints()
+	var result: Dictionary = super()
+	_remove_new_user_blueprints(user_files_before)
+	return result
+
+
 func _begin() -> void:
 	_ids = Ids.snapshot()
 	CommandStack.clear()
