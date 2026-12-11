@@ -1159,7 +1159,7 @@ func test_session_pairs_entries_and_publishes_them_to_the_pipeline() -> void:
 	check_true(pair_id != &"", "the pair has an id")
 	var own_row: Dictionary = (site.get("entries", []) as Array)[0]
 	check_eq(StringName(str(own_row.get("pair_id", ""))), pair_id, "our site row carries it")
-	check_eq(own_entry.get_meta("pair_id", &""), &"", "the plan's entry is not rewritten")
+	check_eq(session.plan.entries[0].pair_id, pair_id, "the plan's entry now carries the pair id")
 
 	var preview := session.build_preview_snapshot()
 	check_true(preview.has("site"), "the generator snapshot carries the site")

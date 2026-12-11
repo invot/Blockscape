@@ -14,6 +14,12 @@ plus hardening.
 - Added `assets/CREDITS.md` rows for the font licence text and the audio pack.
 - Added `agent-runs/.gdignore`, so Godot stops importing prompts, reports and probe scripts.
 - P6.1 adds test hardening in the same wave; its report and results land in `agent-runs/wave6/`.
+- CP6.1 ships the Community Planner through its normal entry points: park trails now reach the
+  preview/quote (`polyline`), a commit/revision/delete keeps the zoning community row so both save
+  providers are populated, and `EntryNode.pair_id` survives save/load. Added
+  `tests/test_cp61_release.gd`: four release scenarios through the real root/HUD, two-provider
+  save/load/save with stable ids and no duplicates, the empty-save case, and the neighbour/draft
+  actions. Contract v7 (CR-074).
 
 ## Wave 5 — 2026-12-09 — Scenarios, economy, polish
 

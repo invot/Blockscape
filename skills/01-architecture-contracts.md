@@ -1,4 +1,10 @@
-# 01 — Architecture & Cross-Lane Contracts (v6, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v7, FROZEN)
+
+> v7 is an additive, documentation-only bump for CP6.1 (CR-074): `EntryNode.pair_id` is now saved
+> with the entry row (old saves load it empty), and a commit/revision/delete keeps the zoning
+> community row (`ParcelManager`'s optional `communities` section) in step with the plan. No frozen
+> name, parameter or return type is renamed or removed; a caller that ignores `pair_id` keeps its
+> v6 behaviour.
 
 > v6 is a documentation-only bump for Community Planner Wave 5 integration (CR-070–CR-073).
 > Additive only: `PlanEvaluator.evaluate()` gains an optional cancellation token
@@ -804,7 +810,9 @@ worker's authoritative result).
 The planner snapshot's four v6 keys and the session's site/revision methods are described in
 §14.2. `site` keys are `boundary`, `neighbours`, `adoption`, `links`, `pairs`, `entries`, `ok` and
 `issues`; the generator snapshot may additionally carry `params.adopted_edges` and
-`entries[].pair_id`. Pairing is published, not persisted (`EntryNode` has no `pair_id`).
+`entries[].pair_id`. Since v7 (CR-074) the pairing is also stored on `EntryNode.pair_id`, and the
+commit/revision/delete commands upsert the zoning community row (`{id: plan.id, name, polygon}`)
+so both save providers carry the community.
 
 Private by design, **no contract**: the `remnant: true` flag on a sub-`min_block_area_m2` block
 (`BlockExtractor` → `LotTiler`; public block rows stay `{key, polygon, holes, alley}`), Gate 4's

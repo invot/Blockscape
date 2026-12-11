@@ -1148,6 +1148,7 @@ func get_site_metadata() -> Dictionary:
 		return _site_cache.duplicate(true)
 	_site_revision = revision
 	_site_cache = _site_for(plan)
+	_apply_pair_ids(plan, _site_cache)
 	return _site_cache.duplicate(true)
 
 
@@ -1233,6 +1234,26 @@ func _site_for(source: CommunityPlan) -> Dictionary:
 	out["issues"] = issues
 	out["ok"] = bool(snap.get("ok", false))
 	return out
+
+
+## CP6.1: persist the live pairing on the plan's entries. It is derived metadata, so it
+## does not create a history entry or dirty the draft; a save/load round trip keeps it and
+## the generator still gets the same id through `entries[].pair_id`.
+static func _apply_pair_ids(source: CommunityPlan, site: Dictionary) -> void:
+	if source == null:
+		return
+	var pair_by_entry := {}
+	for raw in site.get("pairs", []) as Array:
+		if raw is Dictionary:
+			var pair: Dictionary = raw
+			pair_by_entry[StringName(str(pair.get("a_id", &"")))] = StringName(str(pair.get("pair_id", &"")))
+			pair_by_entry[StringName(str(pair.get("b_id", &"")))] = StringName(str(pair.get("pair_id", &"")))
+	for entry in source.entries:
+		if entry == null:
+			continue
+		var pair_id := StringName(str(pair_by_entry.get(entry.id, &"")))
+		if entry.pair_id != pair_id:
+			entry.pair_id = pair_id
 
 
 ## This plan's entries as site rows (`id`, `mode`, `pos`, `inward`), in plan order.

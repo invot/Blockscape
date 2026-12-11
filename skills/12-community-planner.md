@@ -72,7 +72,7 @@ tool, via `InteractionController._on_ui_mode_changed()` in the normal path and t
 | Lots | CP1.4 | `BlockExtractor.extract(...)`, `LotTiler.tile(...)`, `LotTiler.check_coverage(...)` |
 | Zones | CP2.5 | `ZoneCarver.carve(...)`, `ZoneLayouts.layout(...)` |
 | Session | CP2.1 | `get_planner_snapshot()`, `request_planner_action(action, payload) -> bool`, `signal planner_state_changed`; Wave 3 adds `handle_key(event) -> bool`, `replace_overrides(rows, label)` and the snapshot keys `step_options`, `access_suggestions`, `context_actions` (v5, CR-069); v6 adds the snapshot keys `area_closed`, `entry_accepted`, `pattern_chosen`, `site` and the methods `get_site_metadata()`, `open_revision(source)`, `is_revision()`, `get_revision_base()`, `adopted_segment_ids(source)` (CR-071–CR-073) |
-| Site metadata | CP4.2/CP5.1 | `get_site_metadata() -> Dictionary`; optional snapshot `site` (`boundary`, `neighbours`, `adoption`, `links`, `pairs`, `entries`, `ok`, `issues`); generator `params.adopted_edges`, `entries[].pair_id`. Absent when there is no neighbour/road/entry; pairing is published, not persisted |
+| Site metadata | CP4.2/CP5.1 | `get_site_metadata() -> Dictionary`; optional snapshot `site` (`boundary`, `neighbours`, `adoption`, `links`, `pairs`, `entries`, `ok`, `issues`); generator `params.adopted_edges`, `entries[].pair_id`. Absent when there is no neighbour/road/entry. `EntryNode.pair_id` persists the pairing (v7, CR-074; old saves load it empty) |
 | Revision | CP5.1 | `open_revision(source) -> bool`, `is_revision() -> bool`, `get_revision_base() -> CommunityPlan`, `adopted_segment_ids(source) -> Array[StringName]`; `commit` routes to `CommunityReviseCommand` |
 | HUD host | CP1.5 | `bind_session(session) -> bool`, `unbind_session()` |
 | Editing | CP2.1 + Wave 3 | `PlanEditModule` (§5); session loads `EDIT_MODULE_PATHS`, skipping missing files |
@@ -80,7 +80,10 @@ tool, via `InteractionController._on_ui_mode_changed()` in the normal path and t
 | Road batch | CP2.3 | `&"road_batch"`: `profile_table`, `sample_draft_2d`, `plan`, `apply`, `revert`, `reapply`; profile `&"alley"` |
 | Parcel batch | CP2.4 | `ParcelManager.register_batch`, `remove_batch`, `community_parcels`; additive `ZoneParcel` fields |
 
-Defaults (v6): `area_closed` / `entry_accepted` / `pattern_chosen` are `false` when absent,
+Commit, revise and delete also keep the zoning community row (`{id: plan.id, name, polygon}`) in
+`ParcelManager`'s optional `communities` section, so a saved district populates both providers.
+
+Defaults (v6/v7): `area_closed` / `entry_accepted` / `pattern_chosen` are `false` when absent,
 `site` is omitted rather than empty and the generator snapshot is byte-identical when there is
 nothing to snap or adopt; `evaluate(snapshot, previous)` with no `job` is the v5 path, a cancelled
 result carries `cancelled: true` while a normal one omits it, and `preview_drag()` returns `{}`

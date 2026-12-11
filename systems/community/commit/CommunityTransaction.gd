@@ -195,6 +195,14 @@ func apply(prepared: Dictionary, registry: CommunityRegistry = null) -> Dictiona
 		if parcel is ZoneParcel:
 			parcel_ids.append((parcel as ZoneParcel).id)
 	_state["parcel_ids"] = parcel_ids
+	# CP6.1: the zoning lane's optional `communities` section is a second provider. A
+	# community row with the plan's id makes the committed lots one zoning community and
+	# is what ParcelManager saves under `&"parcels"`; without it the second provider stays
+	# empty. Written before the lots so an enforcing manager already sees the area.
+	var community := upsert_zoning_community(lots, plan)
+	_state["community"] = community
+	if not bool(community.get("ok", false)):
+		return _rollback_roads("The community could not be zoned.")
 	_state["registry"] = book
 	var stored := plan.duplicate_plan()
 	stored.is_committed = true
@@ -263,6 +271,7 @@ func revert() -> bool:
 		book.remove(plan.id)
 	if lots != null and not ids.is_empty():
 		lots.call("remove_batch", ids)
+	restore_zoning_community(lots, _state.get("community", {}))
 	if charged > 0:
 		EconomyManager.credit(charged, REFUND_REASON % plan.name)
 	plan.is_committed = bool(_state.get("plan_was_committed", false))
@@ -295,9 +304,15 @@ func reapply() -> bool:
 	var deferred := roads.has_method("reapply_deferred") and lots.has_method("register_batch_deferred")
 	if not bool(roads.call("reapply_deferred" if deferred else "reapply", _state.get("road_after", {}))):
 		return false
+	var community := upsert_zoning_community(lots, plan)
+	if not bool(community.get("ok", false)):
+		roads.call("revert", _state.get("road_before", {}))
+		_cancel_road_publish(roads)
+		return false
 	if not bool(lots.call("register_batch_deferred" if deferred else "register_batch", parcels)):
 		roads.call("revert", _state.get("road_before", {}))
 		_cancel_road_publish(roads)
+		restore_zoning_community(lots, _state.get("community", {}))
 		return false
 	var stored := plan.duplicate_plan()
 	stored.is_committed = true
@@ -314,6 +329,7 @@ func reapply() -> bool:
 		_unstage_parcels(lots, ids, deferred)
 		roads.call("revert", _state.get("road_before", {}))
 		_cancel_road_publish(roads)
+		restore_zoning_community(lots, _state.get("community", {}))
 		return false
 	var charged := int(_state.get("charged_cents", 0))
 	if charged > 0 and not EconomyManager.deduct(charged, CHARGE_REASON % stored.name):
@@ -321,6 +337,7 @@ func reapply() -> bool:
 		_unstage_parcels(lots, ids, deferred)
 		roads.call("revert", _state.get("road_before", {}))
 		_cancel_road_publish(roads)
+		restore_zoning_community(lots, _state.get("community", {}))
 		return false
 	plan.is_committed = true
 	plan.is_draft = false
@@ -396,6 +413,7 @@ func _rollback_roads(reason: String) -> Dictionary:
 		roads.call("revert", _state.get("road_before", {}))
 	_cancel_road_publish(roads)
 	var plan: CommunityPlan = _state.get("plan") as CommunityPlan
+	restore_zoning_community(ServiceLocator.get_service(PARCELS_KEY), _state.get("community", {}))
 	_restore_ids(
 		_state.get("ids_before", {}) as Dictionary, plan,
 		StringName(_state.get("plan_id_before", &""))
@@ -425,6 +443,7 @@ func _rollback_all(reason: String) -> Dictionary:
 	if roads != null and roads.has_method("revert"):
 		roads.call("revert", _state.get("road_before", {}))
 	_cancel_road_publish(roads)
+	restore_zoning_community(lots, _state.get("community", {}))
 	if plan != null:
 		_restore_plan_key_maps(plan)
 		plan.is_committed = bool(_state.get("plan_was_committed", false))
@@ -605,6 +624,72 @@ static func fill_parcel(parcel: ZoneParcel, row: Dictionary, community_id: Strin
 ## One row from `parcel_rows()` as the `ZoneParcel` the commit takes.
 static func _parcel_from_row(row: Dictionary, community_id: StringName) -> ZoneParcel:
 	return parcel_from_row(row, community_id)
+
+
+## CP6.1: add or replace the zoning community row for a committed plan. Returns
+## `{ok, previous, index, id}`; `previous` is the row that was there (a revision of an
+## existing community), so a rollback or undo can restore it exactly. A lane-Z service
+## without the community methods is tolerated: the planner still commits, only the second
+## provider stays empty (an early checkout/test double).
+static func upsert_zoning_community(lots: Object, plan: CommunityPlan) -> Dictionary:
+	var out := {"ok": true, "previous": {}, "index": -1, "id": &""}
+	if lots == null or plan == null or plan.id == &"":
+		return out
+	if not lots.has_method("add_community") or not lots.has_method("remove_community"):
+		return out
+	out["id"] = plan.id
+	if lots.has_method("get_community"):
+		var previous: Variant = lots.call("get_community", plan.id)
+		if previous is Dictionary:
+			out["previous"] = (previous as Dictionary).duplicate(true)
+	if lots.has_method("get_community_index"):
+		out["index"] = int(lots.call("get_community_index", plan.id))
+	if not (out["previous"] as Dictionary).is_empty():
+		lots.call("remove_community", plan.id)
+	var polygon := _clean_ring(WorldSnapshot.plan_polygon(plan))
+	var made := StringName(str(lots.call("add_community", polygon, plan.name, plan.id)))
+	if made == &"":
+		var simp := Geometry2D.simplify_polygon(polygon, 0.05)
+		print("CP6.1 DEBUG failed points=%d simp=%d simp_clip=%d raw_ix=%d" % [
+			polygon.size(), simp.size(), ZoneGeom.clip_to_rect(simp, GridManager.get_bounds()).size(),
+			Geometry2D.intersect_polygons(Geom2D.to_ccw(polygon), ZoneGeom.rect_polygon(GridManager.get_bounds())).size(),
+		])
+		_restore_community_row(lots, out)
+		out["ok"] = false
+	return out
+
+
+## Arc-sampled boundary rings repeat a vertex at a station, and Godot's polygon clip
+## returns nothing for a ring with a zero-length edge. Drop those repeats (and a closing
+## duplicate) before the row is clipped to the district.
+static func _clean_ring(points: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for point in points:
+		if out.is_empty() or out[out.size() - 1].distance_squared_to(point) > 0.000001:
+			out.append(point)
+	while out.size() > 1 and out[0].distance_squared_to(out[out.size() - 1]) <= 0.000001:
+		out.remove_at(out.size() - 1)
+	return out
+
+
+## Undo `upsert_zoning_community()`: remove the current row and put the captured one
+## back at its original index, or leave the list empty when there was none.
+static func restore_zoning_community(lots: Object, snapshot: Variant) -> void:
+	if lots == null or not (snapshot is Dictionary):
+		return
+	var state: Dictionary = snapshot
+	var id := StringName(str(state.get("id", &"")))
+	if id != &"" and lots.has_method("remove_community"):
+		lots.call("remove_community", id)
+	_restore_community_row(lots, state)
+
+
+static func _restore_community_row(lots: Object, state: Dictionary) -> void:
+	var previous: Variant = state.get("previous", {})
+	if not (previous is Dictionary) or (previous as Dictionary).is_empty():
+		return
+	if lots.has_method("insert_community"):
+		lots.call("insert_community", int(state.get("index", 0)), previous)
 
 
 ## The outward normal of a lot's reference edge: perpendicular to the edge, pointing

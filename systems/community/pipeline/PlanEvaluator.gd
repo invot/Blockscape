@@ -993,15 +993,27 @@ static func _carve_zones(
 				continue
 			extra_lots.append(extra)
 		for extra in _rows(row.get("paths", [])):
-			var points := _polyline(extra.get("points", extra.get("polygon", PackedVector2Array())))
+			# CP2.5 layouts emit `polyline` (a closed loop is not repeated); the shipped
+			# walk/greenway rows use `points`. Accept both, and close a closed ring so the
+			# quoted length includes the last segment.
+			var source: Variant = extra.get("polyline", null)
+			if source == null:
+				source = extra.get("points", extra.get("polygon", PackedVector2Array()))
+			var points := _polyline(source)
 			if points.size() < 2:
 				continue
+			if bool(extra.get("closed", false)) and points[0].distance_to(points[points.size() - 1]) > 0.01:
+				points.append(points[0])
+			var half_width := float(extra.get("half_width", -1.0))
+			if half_width < 0.0:
+				half_width = maxf(float(extra.get("width_m", 3.0)), 0.0) * 0.5
 			extra_paths.append({
 				"key": StringName(str(extra.get("key", &""))),
 				"class": StringName(str(extra.get("class", &"walk"))),
+				"kind": StringName(str(extra.get("kind", &""))),
 				"points": points,
 				"length_m": RoadDraftMath.polyline_length(points),
-				"half_width": float(extra.get("half_width", 1.5)),
+				"half_width": half_width,
 			})
 		for extra in _rows(row.get("issues", [])):
 			issues.append(extra.duplicate(true))

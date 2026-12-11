@@ -22,6 +22,9 @@ const EXTERNAL_KINDS: Array[StringName] = [&"", &"node", &"segment", &"community
 ## &"", &"node", &"segment" or &"community".
 @export var external_kind: StringName = &""
 @export var external_id: StringName = &""
+## CP6.1: the neighbour entry this one pairs with (published to StreetSynth as
+## `g:pair:<pair_id>`). Additive: an old save has no key and loads empty.
+@export var pair_id: StringName = &""
 
 
 ## Clamp the anchor and drop an unknown link kind, so a stale save cannot make the
@@ -35,6 +38,7 @@ func sanitise() -> void:
 	if not EXTERNAL_KINDS.has(external_kind):
 		external_kind = &""
 		external_id = &""
+	pair_id = StringName(str(pair_id))
 
 
 func is_linked() -> bool:
@@ -49,6 +53,7 @@ func to_dict() -> Dictionary:
 		"mode": int(mode),
 		"external_kind": String(external_kind),
 		"external_id": String(external_id),
+		"pair_id": String(pair_id),
 	}
 
 
@@ -66,6 +71,7 @@ static func from_dict(d: Dictionary) -> EntryNode:
 		out.mode = clampi(int(mode_value), 0, Mode.size() - 1)
 	out.external_kind = StringName(str(d.get("external_kind", "")))
 	out.external_id = StringName(str(d.get("external_id", "")))
+	out.pair_id = StringName(str(d.get("pair_id", "")))
 	out.sanitise()
 	return out
 
@@ -78,4 +84,5 @@ func duplicate_own() -> EntryNode:
 	copy.mode = mode
 	copy.external_kind = external_kind
 	copy.external_id = external_id
+	copy.pair_id = pair_id
 	return copy

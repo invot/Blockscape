@@ -859,10 +859,10 @@ Rules for the integrator:
   `boundary`, `neighbours`, `adoption`, `links`, `pairs`, `entries`, `ok`, `issues` as plain data and
   is deterministic for an equal plan/world. It is published only when there is something to say (a
   snapped neighbour, an adopted road or a linked/unlinked entry), so a plan with no neighbour, road
-  or entry keeps its old byte-identical snapshot. Pairing is **published, not persisted**: `EntryNode`
-  has no `pair_id`, so a reload drops it (still open, not a promise of this contract). Evidence:
-  `tests/test_cp51_revise.gd`, `tests/test_cp42_site.gd`.
-- **Blocks:** nothing. The entry-pair persistence field remains a separate `data/` question.
+  or entry keeps its old byte-identical snapshot. Pairing is published on the site rows and, since
+  CR-074, also persisted on `EntryNode.pair_id` (an old save loads it empty). Evidence:
+  `tests/test_cp51_revise.gd`, `tests/test_cp42_site.gd`, `tests/test_cp61_release.gd`.
+- **Blocks:** nothing. Pair persistence was closed by CR-074.
 - **Blast radius:** lane P (session/site) and lane H (HUD may read `site`); existing callers unchanged.
 
 ### CR-073 — Planner revision surface and commands
@@ -883,3 +883,23 @@ Rules for the integrator:
 - **Blocks:** nothing.
 - **Blast radius:** lane P (session, commit commands); lane H uses the existing
   `request_planner_action`/snapshot surface only.
+
+### CR-074 — Entry pair persistence and the zoning community row
+- **Requested by:** integrator (CP6.1)
+- **Status:** resolved (integrator, CP6.1)
+- **Why:** a paired entry across a shared community edge lost its `pair_id` on save/load, so the
+  generator re-paired from geometry after a reload. Separately, a commit registered community
+  parcels but never created the zoning community row, so `ParcelManager`'s optional `communities`
+  section (the second save provider, CR-062) stayed empty for a committed plan.
+- **Proposed signature:** additive `EntryNode.pair_id: StringName` (serialised as `pair_id` in the
+  entry row; old saves default to `&""`), and the commit/revision/delete commands call the existing
+  `ParcelManager.add_community/remove_community/insert_community` with the plan's own id. No frozen
+  signature is renamed or removed.
+- **Resolution:** `CommunityPlannerSession._apply_pair_ids()` writes the derived pairing onto the
+  plan entries when site metadata is rebuilt, so it survives a save. `CommunityTransaction` upserts
+  `{id: plan.id, name, polygon}` before registering lots (and restores it on rollback/undo/redo);
+  `CommunityReviseCommand` and `DeleteCommunityCommand` do the same. Evidence:
+  `tests/test_cp61_release.gd` (pair round trip, two-provider save, ids, duplicates, empty save).
+- **Blocks:** nothing.
+- **Blast radius:** planner data/session and the planner commands; lane Z's manager methods are
+  called as already published, not changed.

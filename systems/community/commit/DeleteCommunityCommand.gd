@@ -54,6 +54,11 @@ func execute() -> bool:
 		_refusal = REFUSAL_BUILDING % [str(occupied.get("building", "A building")), str(occupied.get("lot", ""))]
 		EventBus.toast.emit(1, _refusal)
 		return false
+	# CP6.1: the zoning community row is part of the committed community (the second
+	# save provider). Capture it before any write so a refusal and an undo restore it.
+	var community := _take_community(lots, stored.id)
+	if not bool(community.get("ok", false)):
+		return _refuse("The community's zoning area could not be read.")
 	var parcel_ids := _community_parcel_ids(stored, lots)
 	var old_parcels: Array[ZoneParcel] = []
 	var old_indices: Array[int] = []
@@ -66,6 +71,7 @@ func execute() -> bool:
 	var additions: Array[Dictionary] = []
 	var captured := CommunityRoadEdit.capture(roads, additions)
 	if not bool(captured.get("ok", false)):
+		CommunityTransaction.restore_zoning_community(lots, community)
 		return _refuse(str(captured.get("reason", "The streets could not be read.")))
 	var remove_ids := CommunityRoadEdit.owned_segment_ids(stored, keep_segment_ids)
 	var road_state: Dictionary = captured.get("state", {})
@@ -73,6 +79,7 @@ func execute() -> bool:
 		var trimmed := CommunityRoadEdit.trim(road_state, remove_ids)
 		if not CommunityRoadEdit.install(roads, trimmed):
 			CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
+			CommunityTransaction.restore_zoning_community(lots, community)
 			return _refuse(REFUSAL_WORLD)
 		road_state = trimmed
 	if not parcel_ids.is_empty():
@@ -80,10 +87,12 @@ func execute() -> bool:
 		if not (removed_now is Array) or (removed_now as Array).size() != parcel_ids.size():
 			_restore_lots(lots, old_parcels, old_indices)
 			CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
+			CommunityTransaction.restore_zoning_community(lots, community)
 			return _refuse("The community's lots could not be removed.")
 	if not book.remove(stored.id):
 		_restore_lots(lots, old_parcels, old_indices)
 		CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
+		CommunityTransaction.restore_zoning_community(lots, community)
 		return _refuse("The community could not be removed from the registry.")
 	_state = {
 		"road_before": captured.get("before_state", {}),
@@ -91,6 +100,7 @@ func execute() -> bool:
 		"removed_parcels": old_parcels,
 		"removed_indices": old_indices,
 		"registry_previous": stored.duplicate_plan().to_save_dict(),
+		"community": community,
 		"plan": stored,
 		"deferred": bool(captured.get("deferred", false)),
 	}
@@ -123,6 +133,7 @@ func undo() -> bool:
 	if previous is Dictionary and not (previous as Dictionary).is_empty():
 		book.add(CommunityPlan.from_save_dict(previous as Dictionary))
 	_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
+	CommunityTransaction.restore_zoning_community(lots, _state.get("community", {}))
 	cost_cents = 0
 	_is_reverted = true
 	return true
@@ -149,17 +160,24 @@ func redo() -> bool:
 	var deferred := roads.has_method("reapply_deferred") and bool(_state.get("deferred", false))
 	if not bool(roads.call("reapply_deferred" if deferred else "reapply", _state.get("road_after", {}))):
 		return false
+	var community := _take_community(lots, plan_ref.id)
+	if not bool(community.get("ok", false)):
+		roads.call("revert", _state.get("road_before", {}))
+		CommunityRoadEdit.publish(roads)
+		return false
 	var parcel_ids := _ids_of(_state.get("removed_parcels", []))
 	if not parcel_ids.is_empty():
 		var removed_now: Variant = lots.call("remove_batch_deferred", parcel_ids)
 		if not (removed_now is Array) or (removed_now as Array).size() != parcel_ids.size():
 			roads.call("revert", _state.get("road_before", {}))
 			CommunityRoadEdit.publish(roads)
+			CommunityTransaction.restore_zoning_community(lots, community)
 			return false
 	if not book.remove(plan_ref.id):
 		_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 		roads.call("revert", _state.get("road_before", {}))
 		CommunityRoadEdit.publish(roads)
+		CommunityTransaction.restore_zoning_community(lots, community)
 		return false
 	lots.call("announce_removed_batch", parcel_ids)
 	if deferred:
@@ -216,6 +234,22 @@ static func _building_name(id: StringName) -> String:
 			if named != null and not str(named).is_empty():
 				return str(named)
 	return String(id)
+
+
+## Remove and return the zoning community row so a delete/undo pair can restore it.
+static func _take_community(lots: Object, id: StringName) -> Dictionary:
+	var out := {"ok": true, "id": id, "previous": {}, "index": -1}
+	if lots == null or id == &"" or not lots.has_method("get_community"):
+		return out
+	var previous: Variant = lots.call("get_community", id)
+	if not (previous is Dictionary) or (previous as Dictionary).is_empty():
+		return out
+	out["previous"] = (previous as Dictionary).duplicate(true)
+	if lots.has_method("get_community_index"):
+		out["index"] = int(lots.call("get_community_index", id))
+	if not bool(lots.call("remove_community", id)):
+		out["ok"] = false
+	return out
 
 
 static func _community_parcel_ids(stored: CommunityPlan, lots: Object) -> Array[StringName]:
