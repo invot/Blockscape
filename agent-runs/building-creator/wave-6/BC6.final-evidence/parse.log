@@ -1,0 +1,20 @@
+== BC6 final replay — parse gates (final tree) ==
+Thu Dec 10 23:07:46 CST 2026
+
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+check: 352 scripts, 0 parse failures
+check.sh: OK (project parse)
+project_exit=0
+
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+check: 1 script, 0 parse failures
+check.sh: OK (res://shots/bc6_review/probe_final.gd)
+probe_final_exit=0
+
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+check: 1 script, 0 parse failures
+check.sh: OK (res://shots/bc6_review/probe_final_recover.gd)
+probe_recover_exit=0

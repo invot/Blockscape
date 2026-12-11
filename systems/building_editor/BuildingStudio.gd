@@ -112,6 +112,17 @@ class StudioSession extends RefCounted:
 	## Studio controls. The session keeps one independent copy of the rows it
 	## opened with and hands that copy to every rebuild and save.
 	var _props: Array[Dictionary] = []
+	## BC6.1 template state. A template shares its plan across variants; the
+	## session keeps the record it opened or saved, the selected variant and
+	## colorway, and both browse catalogs. Template switching is an undoable draft
+	## edit like any other, so it never leaves the player's previous shell behind.
+	var template_id: StringName = &""
+	var variant_id: StringName = &""
+	var colorway_id: StringName = &""
+	var opening_layout: StringName = TemplateSchema.LAYOUT_SHARED
+	var _template_record: Dictionary = {}
+	var _template_rows_cache: Array[Dictionary] = []
+	var _library_rows_cache: Array[Dictionary] = []
 
 
 	func _init(source: BuildingBlueprint = null) -> void:
@@ -141,6 +152,15 @@ class StudioSession extends RefCounted:
 		# edit of the source resource cannot change the session's rows.
 		var prop_source: Variant = source.props if source != null else snapshot.get("props", [])
 		_props = _copy_props(prop_source)
+		_template_record = TemplateSchema.read(source) if source != null else {}
+		if not _template_record.is_empty():
+			TemplateSchema.observe_ids(_template_record)
+			template_id = StringName(str(_template_record.get("template_id", "")))
+			var selected := TemplateSchema.selected(_template_record)
+			variant_id = StringName(str(selected.get("variant_id", "")))
+			colorway_id = StringName(str(selected.get("colorway_id", "")))
+			opening_layout = _layout_of_variant(_template_record, variant_id)
+		_refresh_library_cache()
 		history = ExteriorDraftHistory.new(draft)
 		history.bind_guard(Callable(self, "_refuse_geometry"))
 		history.bind_settings(
@@ -219,6 +239,468 @@ class StudioSession extends RefCounted:
 		return tool.get_tool_id()
 
 
+	func get_template_id() -> StringName:
+		return template_id
+
+
+	func get_variant_id() -> StringName:
+		return variant_id
+
+
+	func get_colorway_id() -> StringName:
+		return colorway_id
+
+
+	func get_opening_layout() -> StringName:
+		return opening_layout
+
+
+	## The template record this session holds, or {}. A copy, so a caller cannot
+	## edit the session's parked variant data.
+	func get_template_record() -> Dictionary:
+		return _template_record.duplicate(true)
+
+
+	## The assembled shell's authoring with this session's template record attached.
+	## A live transaction stores this value, so the record survives the assembly that
+	## rebuilds `authoring` without it. Without a record the authoring is unchanged.
+	func template_authoring() -> Dictionary:
+		if blueprint == null:
+			return {}
+		if _template_record.is_empty():
+			return blueprint.authoring.duplicate(true)
+		return TemplateSchema.attach(blueprint.authoring, _template_record)
+
+
+	# --- template library (BC6.1) -------------------------------------------
+
+
+	## Every stored template as a catalog row, plus one row per variant and one per
+	## colorway. The tiles are the browse surface: selecting a template tile opens
+	## it, a variant tile selects that exact variant, and a colorway tile remaps
+	## the named slots. Composite ids use `template_id:variant_id`.
+	func template_rows(include_variants: bool = true) -> Array[Dictionary]:
+		if _template_rows_cache.is_empty():
+			_refresh_library_cache()
+		var out: Array[Dictionary] = []
+		for row in _template_rows_cache:
+			out.append(row.duplicate(true))
+		if not include_variants:
+			return out
+		for raw in _template_rows_cache:
+			var row: Dictionary = raw
+			var handle := StringName(str(row.get("template_id", "")))
+			if String(handle).is_empty():
+				continue
+			var variants: Variant = row.get("variants", [])
+			if variants is Array:
+				for item in variants as Array:
+					if not (item is Dictionary):
+						continue
+					var variant: Dictionary = item
+					out.append({
+						"id": StringName("%s:%s" % [handle, str(variant.get("variant_id", ""))]),
+						"label": str(variant.get("name", "Variant")),
+						"icon": &"ti-home-2",
+						"family": "variants",
+						"hint": "%s openings · %s" % [
+							str(variant.get("layout", "shared")).capitalize(),
+							str(variant.get("roof", "")).capitalize(),
+						],
+						"template_id": handle,
+						"variant_id": StringName(str(variant.get("variant_id", ""))),
+					})
+			var colorways: Variant = row.get("colorways", [])
+			if colorways is Array:
+				for item in colorways as Array:
+					if not (item is Dictionary):
+						continue
+					var colorway: Dictionary = item
+					out.append({
+						"id": StringName("%s:%s" % [handle, str(colorway.get("colorway_id", ""))]),
+						"label": str(colorway.get("name", "Colorway")),
+						"icon": &"ti-droplet",
+						"family": "colorways",
+						"hint": "%d material slots" % int(colorway.get("slot_count", 0)),
+						"template_id": handle,
+						"colorway_id": StringName(str(colorway.get("colorway_id", ""))),
+					})
+		return out
+
+
+	## Library shells that are not templates, so the Templates tab can browse every
+	## saved design and reopen it. A template is already listed through its rows.
+	func library_rows() -> Array[Dictionary]:
+		if _library_rows_cache.is_empty():
+			_refresh_library_cache()
+		var out: Array[Dictionary] = []
+		for row in _library_rows_cache:
+			out.append(row.duplicate(true))
+		return out
+
+
+	func _refresh_library_cache() -> void:
+		_template_rows_cache.clear()
+		_library_rows_cache.clear()
+		var template_blueprints: Dictionary = {}
+		for raw in BlueprintLibrary.list_templates():
+			var row: Dictionary = raw
+			var handle := StringName(str(row.get("template_id", "")))
+			if String(handle).is_empty():
+				continue
+			template_blueprints[str(row.get("blueprint_id", ""))] = true
+			_template_rows_cache.append({
+				"id": handle,
+				"label": str(row.get("name", "Template")),
+				"icon": &"ti-grid-dots",
+				"family": "templates",
+				"hint": "%d variants · %d colorways" % [
+					int(row.get("variant_count", 0)), int(row.get("colorway_count", 0)),
+				],
+				"template_id": handle,
+				"blueprint_id": StringName(str(row.get("blueprint_id", ""))),
+				"stock_only": bool(row.get("stock_only", false)),
+				"variants": (row.get("variants", []) as Array).duplicate(true),
+				"colorways": (row.get("colorways", []) as Array).duplicate(true),
+				"selected": (row.get("selected", {}) as Dictionary).duplicate(true),
+			})
+		for blueprint in BlueprintLibrary.list_all():
+			if template_blueprints.has(String(blueprint.id)):
+				continue
+			_library_rows_cache.append({
+				"id": blueprint.id,
+				"label": blueprint.name,
+				"icon": &"ti-building",
+				"family": "library",
+				"hint": "%d storeys · %s" % [blueprint.storeys(), EconomyManager.format_cents(blueprint.calculate_base_cost())],
+				"blueprint_id": blueprint.id,
+				"stock_only": BlueprintLibrary.is_stock_only(blueprint.id),
+			})
+
+
+	static func _layout_of_variant(record: Dictionary, p_variant_id: StringName) -> StringName:
+		var variant := TemplateSchema.find_variant(record, p_variant_id)
+		if variant.is_empty():
+			return TemplateSchema.LAYOUT_SHARED
+		var layout := StringName(str(variant.get("layout", TemplateSchema.LAYOUT_SHARED)))
+		return layout if TemplateSchema.LAYOUTS.has(layout) else TemplateSchema.LAYOUT_SHARED
+
+
+	## Open a stored template (blueprint id or template handle) at an exact variant
+	## and colorway. Empty ids mean the stored selection.
+	func open_template(
+		p_template_id: StringName,
+		p_variant_id: StringName = &"",
+		p_colorway_id: StringName = &""
+	) -> bool:
+		var resolved := BlueprintLibrary.resolve_template(p_template_id, p_variant_id, p_colorway_id)
+		if not bool(resolved.get("ok", false)):
+			EventBus.toast.emit(1, str(resolved.get("reason", "That template could not be opened.")))
+			return false
+		return _adopt_template_result(resolved)
+
+
+	func open_library_blueprint(p_blueprint_id: StringName) -> bool:
+		var blueprint_value := BlueprintLibrary.load_blueprint(p_blueprint_id)
+		if blueprint_value == null:
+			EventBus.toast.emit(1, "That design is no longer in the library.")
+			return false
+		var record := TemplateSchema.read(blueprint_value)
+		var opened := _adopt_blueprint(blueprint_value)
+		if not opened:
+			return false
+		_template_record = record
+		template_id = StringName(str(record.get("template_id", "")))
+		var selected := TemplateSchema.selected(record) if not record.is_empty() else {}
+		variant_id = StringName(str(selected.get("variant_id", "")))
+		colorway_id = StringName(str(selected.get("colorway_id", "")))
+		opening_layout = _layout_of_variant(record, variant_id)
+		_refresh_library_cache()
+		editor_state_changed.emit()
+		return true
+
+
+	func select_variant(p_variant_id: StringName, p_colorway_id: StringName = &"") -> bool:
+		if String(p_variant_id).is_empty():
+			return false
+		var next_colorway := p_colorway_id if String(p_colorway_id) != "" else colorway_id
+		var resolved := _resolve_template(p_variant_id, next_colorway)
+		if not bool(resolved.get("ok", false)):
+			EventBus.toast.emit(1, str(resolved.get("reason", "That variant cannot be shown.")))
+			return false
+		if not _adopt_template_result(resolved, false):
+			return false
+		_persist_selection(p_variant_id, next_colorway)
+		return true
+
+
+	func select_colorway(p_colorway_id: StringName) -> bool:
+		if String(p_colorway_id).is_empty():
+			return false
+		var resolved := _resolve_template(variant_id, p_colorway_id)
+		if not bool(resolved.get("ok", false)):
+			EventBus.toast.emit(1, str(resolved.get("reason", "That colorway cannot be shown.")))
+			return false
+		if not _adopt_template_result(resolved, false):
+			return false
+		_persist_selection(variant_id, p_colorway_id)
+		return true
+
+
+	## Switch the selected variant between Shared and Custom openings. A custom
+	## layout starts from a deep copy of the shared rows; switching back parks it.
+	func set_opening_layout(p_layout: StringName) -> bool:
+		if not TemplateSchema.LAYOUTS.has(p_layout) or _template_record.is_empty():
+			return false
+		if String(opening_layout) == String(p_layout):
+			return true
+		var changed := TemplateSchema.set_layout(_template_record, variant_id, p_layout)
+		if not bool(changed.get("ok", false)):
+			EventBus.toast.emit(1, str(changed.get("reason", "That opening layout cannot be used.")))
+			return false
+		_template_record = (changed["template"] as Dictionary).duplicate(true)
+		var resolved := VariantResolver.resolve_record(_template_record_blueprint(), _template_record, variant_id, colorway_id)
+		if not bool(resolved.get("ok", false)):
+			EventBus.toast.emit(1, str(resolved.get("reason", "That opening layout cannot be shown.")))
+			return false
+		if not _adopt_template_result(resolved, false):
+			return false
+		if not BlueprintLibrary.is_stock_only(blueprint.id):
+			var saved := BlueprintLibrary.set_template_opening_layout(template_id, variant_id, p_layout)
+			if not bool(saved.get("ok", false)):
+				EventBus.toast.emit(1, str(saved.get("reason", "The layout was not saved.")))
+		opening_layout = p_layout
+		_refresh_library_cache()
+		editor_state_changed.emit()
+		return true
+
+
+	## A deep copy of one variant under fresh ids. Stock templates refuse until a
+	## copy is saved; the refusal carries the library's own words.
+	func duplicate_variant(p_new_name: String = "") -> bool:
+		if String(template_id).is_empty() or String(variant_id).is_empty():
+			return false
+		var duplicated := BlueprintLibrary.duplicate_template_variant(template_id, variant_id, p_new_name)
+		if not bool(duplicated.get("ok", false)):
+			EventBus.toast.emit(1, str(duplicated.get("reason", "That variant cannot be duplicated.")))
+			return false
+		# The stored record now holds the new elevation. Adopt that record before
+		# selecting it, or the in-memory resolver would not know the new id.
+		var stored: Variant = duplicated.get("template", null)
+		if stored is Dictionary and not (stored as Dictionary).is_empty():
+			_template_record = (stored as Dictionary).duplicate(true)
+		template_id = StringName(str(duplicated.get("template_id", template_id)))
+		_refresh_library_cache()
+		return select_variant(StringName(str(duplicated.get("variant_id", ""))))
+
+
+	## Save the current shell to the library and persist its template record. A
+	## repeated save keeps the stored variants, colorways and selected handle; the
+	## shared plan follows the edited shell.
+	func save_template() -> bool:
+		var saved := _commit_save("save")
+		if saved == null:
+			return false
+		var recorded := _save_template_record(saved)
+		if recorded:
+			EventBus.toast.emit(0, "Saved %s and its template to the library." % saved.name)
+		else:
+			EventBus.toast.emit(0, "Saved %s to the library." % saved.name)
+		editor_state_changed.emit()
+		return true
+
+
+	## Save the shell under a fresh id, so editing a stock design never shadows it.
+	func duplicate_blueprint(p_new_name: String = "") -> bool:
+		if blueprint == null or blueprint.floors.is_empty():
+			return false
+		var copy := blueprint.duplicate_blueprint()
+		if copy == null:
+			return false
+		copy.id = Ids.next(&"bp")
+		var wanted := p_new_name.strip_edges()
+		copy.name = wanted if not wanted.is_empty() else "%s copy" % blueprint.name
+		var error := BlueprintLibrary.save_user(copy)
+		if error != OK:
+			EventBus.toast.emit(2, "Could not duplicate %s (error %d)." % [blueprint.name, error])
+			return false
+		_refresh_library_cache()
+		return open_library_blueprint(copy.id)
+
+
+	## True when the id names a Templates-tab row. Runs an open/select action and
+	## reports whether it handled the id; a real tool id returns false.
+	func _catalog_tool(tool_id: StringName) -> bool:
+		var text := String(tool_id)
+		if text.contains(":"):
+			var parts := text.split(":")
+			if parts.size() != 2:
+				return false
+			var handle := StringName(parts[0])
+			var target := StringName(parts[1])
+			if not open_template(handle):
+				return true
+			if String(target).begins_with("var_"):
+				select_variant(target)
+			else:
+				select_colorway(target)
+			return true
+		for raw in _template_rows_cache:
+			if StringName(str((raw as Dictionary).get("template_id", ""))) == tool_id:
+				open_template(tool_id)
+				return true
+		if _template_rows_cache.is_empty():
+			_refresh_library_cache()
+			for raw in _template_rows_cache:
+				if StringName(str((raw as Dictionary).get("template_id", ""))) == tool_id:
+					open_template(tool_id)
+					return true
+		for raw in _library_rows_cache:
+			if StringName(str((raw as Dictionary).get("blueprint_id", ""))) == tool_id:
+				open_library_blueprint(tool_id)
+				return true
+		return false
+
+
+	func _resolve_template(p_variant_id: StringName, p_colorway_id: StringName) -> Dictionary:
+		if _template_record.is_empty():
+			return BlueprintLibrary.resolve_variant(blueprint, p_variant_id, p_colorway_id)
+		return VariantResolver.resolve_record(
+			_template_record_blueprint(), _template_record, p_variant_id, p_colorway_id
+		)
+
+
+	## The authoring source for a local resolve. The session's assembled blueprint
+	## carries the plan; the record supplies the variant deltas.
+	func _template_record_blueprint() -> BuildingBlueprint:
+		return blueprint
+
+
+	func _persist_selection(p_variant_id: StringName, p_colorway_id: StringName) -> void:
+		if String(template_id).is_empty() or blueprint == null:
+			return
+		if BlueprintLibrary.is_stock_only(blueprint.id):
+			return
+		var saved := BlueprintLibrary.select_template(template_id, p_variant_id, p_colorway_id)
+		if not bool(saved.get("ok", false)):
+			EventBus.toast.emit(1, str(saved.get("reason", "The variant choice was not saved.")))
+
+
+	func _adopt_template_result(resolved: Dictionary, refresh_catalog: bool = true) -> bool:
+		var next_blueprint: Variant = resolved.get("blueprint", null)
+		if not (next_blueprint is BuildingBlueprint):
+			return false
+		if not _adopt_blueprint(next_blueprint as BuildingBlueprint):
+			return false
+		var record: Variant = resolved.get("template", null)
+		if record is Dictionary and not (record as Dictionary).is_empty():
+			_template_record = (record as Dictionary).duplicate(true)
+		template_id = StringName(str(resolved.get("template_id", template_id)))
+		variant_id = StringName(str(resolved.get("variant_id", variant_id)))
+		colorway_id = StringName(str(resolved.get("colorway_id", colorway_id)))
+		var layout := StringName(str(resolved.get("openings_layout", "")))
+		opening_layout = layout if TemplateSchema.LAYOUTS.has(layout) else _layout_of_variant(_template_record, variant_id)
+		if refresh_catalog:
+			_refresh_library_cache()
+		editor_state_changed.emit()
+		return true
+
+
+	## Replace the session's draft with an independent copy of one library shell.
+	## One history gesture, so the player can undo a template switch. The session id
+	## forks away from a stock id: saving must never shadow the shipped design.
+	func _adopt_blueprint(source: BuildingBlueprint) -> bool:
+		if source == null:
+			return false
+		var snapshot := ExteriorAssembly.snapshot_from_blueprint(source)
+		if snapshot.is_empty():
+			return false
+		if not history.begin_gesture(&"open_template"):
+			return false
+		if not ExteriorAssembly.apply_snapshot(draft, snapshot):
+			history.cancel_gesture()
+			return false
+		var options: Dictionary = snapshot.get("options", {})
+		lot_id = ExteriorAssembly.lot_id_option(options)
+		roof_type = ExteriorAssembly.roof_option(options)
+		facade = ExteriorAssembly.facade_option(options)
+		wall_thickness = ExteriorAssembly.thickness_option(options)
+		use_tag = ExteriorAssembly.use_tag_option(options)
+		legacy_exact = bool(snapshot.get("legacy_exact", true))
+		legacy_reason = str(snapshot.get("legacy_reason", ""))
+		_props = _copy_props(snapshot.get("props", []))
+		_source_shell = null
+		source_id = source.id
+		if String(source_id).is_empty() or BlueprintLibrary.is_stock_only(source_id):
+			source_id = Ids.next(&"bp")
+		var wanted_name := source.name
+		var wanted_style := source.style_id
+		_reproject()
+		if blueprint != null:
+			blueprint.id = source_id
+			blueprint.name = wanted_name
+			blueprint.style_id = wanted_style
+		history.end_gesture()
+		# A library shell is the Templates surface: make the session snapshot say so,
+		# or the HUD keeps the previous tab and the opened design has no visible home.
+		# After the gesture, so the switch is a session intent and not an undo entry.
+		history.apply_intent(&"select_tab", {"tab_id": &"templates"})
+		return true
+
+
+	func _save_template_record(saved: BuildingBlueprint) -> bool:
+		var captured := BlueprintLibrary.capture_template(saved)
+		if not bool(captured.get("ok", false)):
+			return false
+		var record: Dictionary = (captured["template"] as Dictionary).duplicate(true)
+		if not _template_record.is_empty():
+			record = _merge_template_record(record, _template_record)
+		if not String(template_id).is_empty():
+			record["template_id"] = String(template_id)
+		# Save the selection the player is looking at, not the one the stored record
+		# happened to carry. Save & Place depends on this round trip.
+		if not String(variant_id).is_empty():
+			record["selected"] = {
+				"variant_id": String(variant_id),
+				"colorway_id": String(colorway_id),
+			}
+		var saved_record := BlueprintLibrary.save_template(saved, record)
+		if not bool(saved_record.get("ok", false)):
+			EventBus.toast.emit(1, str(saved_record.get("reason", "The template was not saved.")))
+			return false
+		var stored: Variant = saved_record.get("template", {})
+		if stored is Dictionary and not (stored as Dictionary).is_empty():
+			_template_record = (stored as Dictionary).duplicate(true)
+		template_id = StringName(str(saved_record.get("template_id", template_id)))
+		var selected := TemplateSchema.selected(_template_record)
+		variant_id = StringName(str(selected.get("variant_id", variant_id)))
+		colorway_id = StringName(str(selected.get("colorway_id", colorway_id)))
+		opening_layout = _layout_of_variant(_template_record, variant_id)
+		_refresh_library_cache()
+		return true
+
+
+	## Keep every stored variant/colorway, update the shared plan and the selected
+	## variant's own roof/facade from the shell that was just saved.
+	static func _merge_template_record(captured: Dictionary, existing: Dictionary) -> Dictionary:
+		var merged := existing.duplicate(true)
+		merged["shared_openings"] = (captured.get("shared_openings", {}) as Dictionary).duplicate(true)
+		var selected := TemplateSchema.selected(merged)
+		var variant_handle := StringName(str(selected.get("variant_id", "")))
+		var index := TemplateSchema.variant_index(merged, variant_handle)
+		var captured_variants: Variant = captured.get("variants", [])
+		if index >= 0 and captured_variants is Array and not (captured_variants as Array).is_empty():
+			var source: Dictionary = (captured_variants as Array)[0]
+			var variant: Dictionary = (merged["variants"] as Array)[index]
+			variant["roof"] = str(source.get("roof", variant.get("roof", "FLAT")))
+			variant["facade"] = str(source.get("facade", variant.get("facade", "brick")))
+		merged["selected"] = {
+			"variant_id": str(selected.get("variant_id", "")),
+			"colorway_id": str(selected.get("colorway_id", "")),
+		}
+		return merged
+
+
 	## Who owns the pointer for the active tool: &"feature" for a Wave 3 tool,
 	## &"structure" for block, wall, half wall, fence and select.
 	func tool_owner() -> StringName:
@@ -230,6 +712,10 @@ class StudioSession extends RefCounted:
 	## Select a tool from either catalog. A feature id also selects its tab, so the
 	## catalog and the tool agree; the story and the selection never move.
 	func select_tool(tool_id: StringName) -> bool:
+		# BC6.1: a Templates-tab tile opens a design, chooses an exact variant or
+		# applies a colorway. Composite ids are `template_id:variant_id`.
+		if _catalog_tool(tool_id):
+			return true
 		if StudioStructureTool.TOOL_IDS.has(tool_id):
 			if not history.apply_intent(&"select_tool", {"tool_id": tool_id}):
 				return false
@@ -386,6 +872,8 @@ class StudioSession extends RefCounted:
 		snapshot["feature_context"] = features.context_rows()
 		snapshot["feature_controls"] = features.get_controls()
 		snapshot["feature_issues"] = features.issues()
+		snapshot["template"] = template_snapshot()
+		snapshot["templates"] = template_snapshot()
 		snapshot["settings"] = get_settings()
 		snapshot["massing"] = features.massing_snapshot()
 		snapshot["tool_owner"] = tool_owner()
@@ -399,7 +887,7 @@ class StudioSession extends RefCounted:
 			return false
 		match action:
 			&"save_template":
-				return save_to_library()
+				return save_template()
 			&"save_and_place":
 				return save_and_place()
 			&"request_close":
@@ -407,6 +895,32 @@ class StudioSession extends RefCounted:
 				return true
 			&"apply_lot":
 				return false
+			&"open_template":
+				var handle := StringName(str(payload.get("template_id", payload.get("id", &""))))
+				var variant := StringName(str(payload.get("variant_id", &"")))
+				var colorway := StringName(str(payload.get("colorway_id", &"")))
+				if open_template(handle, variant, colorway):
+					return true
+				# The Templates surface also lists saved shells that carry no template
+				# record. They open through the library path, not as a broken row.
+				if String(variant).is_empty() and String(colorway).is_empty():
+					return open_library_blueprint(handle)
+				return false
+			&"select_variant":
+				return select_variant(
+					StringName(str(payload.get("variant_id", &""))),
+					StringName(str(payload.get("colorway_id", &"")))
+				)
+			&"select_colorway":
+				return select_colorway(StringName(str(payload.get("colorway_id", payload.get("value", &"")))))
+			&"duplicate_variant":
+				return duplicate_variant(str(payload.get("name", "")))
+			&"set_opening_layout":
+				return set_opening_layout(StringName(str(payload.get("layout", payload.get("value", &"")))))
+			&"open_library":
+				return open_library_blueprint(StringName(str(payload.get("blueprint_id", payload.get("id", &"")))))
+			&"duplicate_blueprint":
+				return duplicate_blueprint(str(payload.get("name", "")))
 			&"delete_selection":
 				return delete_selection()
 			&"frame_view", &"top_view", &"oblique_view":
@@ -815,7 +1329,21 @@ class StudioSession extends RefCounted:
 		var saved := _commit_save("place this shell")
 		if saved == null:
 			return false
-		place_requested.emit(saved.duplicate_blueprint())
+		# The handoff keeps this exact selection: the saved shell already carries the
+		# resolved variant's geometry, and the template record is persisted so a
+		# later reopen returns to the same elevation and colorway.
+		var recorded := false
+		if not _template_record.is_empty() or not String(template_id).is_empty():
+			recorded = _save_template_record(saved)
+		var handoff := saved
+		if recorded:
+			# _save_template_record writes the record onto the stored .tres, not the
+			# in-memory copy. Reload it so the placed building remembers its variant
+			# and BC6.2 can read the same selection from the district.
+			var stored := BlueprintLibrary.load_blueprint(saved.id)
+			if stored != null:
+				handoff = stored
+		place_requested.emit(handoff.duplicate_blueprint())
 		return true
 
 
@@ -960,6 +1488,10 @@ class StudioSession extends RefCounted:
 			# The static catalog also provides browse-only finish swatches.
 			if tab_id != &"finishes":
 				merged[tab_id] = (base[raw_tab] as Array).duplicate(true)
+		# BC4.1 pins `catalog.templates` to the empty base rows; BC6.1's Templates
+		# surface is the dedicated `templates` snapshot block the panel consumes,
+		# not a catalog replacement. Keep the pinned shape and let the panel read
+		# its own rows.
 		var extra := feature_catalog()
 		for raw_tab in extra.keys():
 			var tab_id := StringName(str(raw_tab))
@@ -980,6 +1512,65 @@ class StudioSession extends RefCounted:
 				seen[row_id] = true
 				rows.append(row.duplicate(true))
 		return merged
+
+
+	## The selected template, variant and colorway, with their browsable rows. A
+	## HUD can render a chooser without scanning the library itself. The shape is
+	## the BC6.3 panel contract: rows carry `name` and their own variants/colorways,
+	## and the selected ids are published beside them.
+	func template_snapshot() -> Dictionary:
+		var record := _template_record.duplicate(true)
+		var variants: Array[Dictionary] = []
+		for raw in TemplateSchema.variants(record):
+			variants.append((raw as Dictionary).duplicate(true))
+		var colorways: Array[Dictionary] = []
+		for raw in TemplateSchema.colorways(record):
+			colorways.append((raw as Dictionary).duplicate(true))
+		if _template_rows_cache.is_empty():
+			_refresh_library_cache()
+		var rows: Array[Dictionary] = []
+		for raw in _template_rows_cache:
+			var row: Dictionary = raw
+			rows.append({
+				"template_id": StringName(str(row.get("template_id", ""))),
+				"blueprint_id": row.get("blueprint_id", &""),
+				"name": str(row.get("label", "Template")),
+				"stock_only": bool(row.get("stock_only", false)),
+				"variant_count": (row.get("variants", []) as Array).size(),
+				"colorway_count": (row.get("colorways", []) as Array).size(),
+				"variants": (row.get("variants", []) as Array).duplicate(true),
+				"colorways": (row.get("colorways", []) as Array).duplicate(true),
+				"selected": (row.get("selected", {}) as Dictionary).duplicate(true),
+			})
+		for raw in _library_rows_cache:
+			var row: Dictionary = raw
+			rows.append({
+				"template_id": StringName(str(row.get("blueprint_id", ""))),
+				"blueprint_id": row.get("blueprint_id", &""),
+				"name": str(row.get("label", "Design")),
+				"stock_only": bool(row.get("stock_only", false)),
+				"variant_count": 0,
+				"colorway_count": 0,
+				"variants": [],
+				"colorways": [],
+			})
+		return {
+			"rows": rows,
+			"selected_id": template_id,
+			"template_id": template_id,
+			"variant_id": variant_id,
+			"colorway_id": colorway_id,
+			"opening_layout": opening_layout,
+			"layout": opening_layout,
+			"name": str(record.get("name", blueprint.name if blueprint != null else "")),
+			"stock_only": BlueprintLibrary.is_stock_only(blueprint.id) if blueprint != null else false,
+			"variants": variants,
+			"colorways": colorways,
+			"has_record": not record.is_empty(),
+			"can_save": can_save(),
+			"can_duplicate": not String(template_id).is_empty() and not String(variant_id).is_empty(),
+			"dirty": history.is_dirty() if history != null else false,
+		}
 
 
 	## The strip's state line, in words. A legacy lock or a refused press is
@@ -1187,6 +1778,12 @@ class StudioSession extends RefCounted:
 		if not _ready:
 			return
 		features.invalidate()
+		# The history guard refuses a geometry intent on a shell the draft cannot
+		# rebuild. The document signal still fires, so reprojecting here would
+		# replace the opened shell with the draft's bounding box and drop its
+		# openings. Keep the source shell until a geometry edit is allowed.
+		if not legacy_exact and _source_shell != null and _geometry_signature() == _source_geometry:
+			return
 		_reproject()
 
 
@@ -1255,6 +1852,28 @@ var _hover_pick: Dictionary = {}
 ## The feature tool's hover preview and its guide lines, drawn like a gesture.
 var _hover_preview: Dictionary = {}
 var _hover_guides: Array[Dictionary] = []
+## BC6.1 live-lot state. A live session hides the Studio backdrop and viewport,
+## keeps the real district on screen, ghosts the shell being edited and draws the
+## staged draft in the district. The camera is borrowed and restored exactly.
+var _lot: StudioLotContext = null
+var _live := false
+var _live_root: Node3D = null
+var _live_pressed := false
+var _live_drag_kind: StringName = &""
+var _live_drag_start := Vector2.ZERO
+var _live_move_origin := Transform3D.IDENTITY
+var _live_boundary_start := Vector2.ZERO
+var _live_camera: Camera3D = null
+var _live_camera_transform := Transform3D.IDENTITY
+var _live_camera_saved := false
+# The district camera is an RTSCamera3D: it derives its transform from focus/yaw/
+# pitch/elevation every frame, so adapting it means saving and moving that state,
+# not assigning a transform the next frame will overwrite.
+var _live_camera_rts := false
+var _live_camera_focus := Vector3.ZERO
+var _live_camera_yaw := 0.0
+var _live_camera_pitch := 60.0
+var _live_camera_elevation := 350.0
 
 
 func _ready() -> void:
@@ -1306,6 +1925,7 @@ func _mount_view_input() -> void:
 func open(blueprint: BuildingBlueprint = null) -> void:
 	if _open:
 		return
+	_exit_live_view()
 	_session = StudioSession.new(blueprint)
 	_session.editor_state_changed.connect(_on_session_state)
 	_session.place_requested.connect(_on_session_place_requested)
@@ -1335,11 +1955,74 @@ func open(blueprint: BuildingBlueprint = null) -> void:
 func request_close() -> void:
 	if not _open:
 		return
-	if _session != null and _session.history.is_dirty():
+	var history := _active_history()
+	if history != null and history.is_dirty():
 		_view_input.set_modal_open(true)
 		discard_dialog.popup_centered()
 		return
 	close()
+
+
+## Open the scene as a live-lot session. The real district stays visible, the
+## draft is staged against the target lot and the creator HUD binds the lot
+## context. Nothing is charged or written until Apply. Returns null when the
+## target is not a parcel or placed building.
+func open_live_lot(target: Object, registry: BuildingRegistry) -> StudioLotContext:
+	if _open:
+		close()
+	var parcels := ServiceLocator.get_service(&"parcels")
+	var context: StudioLotContext = StudioLotContext.open(registry, parcels, TerrainService, target, RoadService)
+	if context == null:
+		EventBus.toast.emit(1, "That lot cannot be edited right now.")
+		return null
+	_lot = context
+	_session = context.session
+	_live = true
+	_open = true
+	_hover_pick = {}
+	_speed_before = GameClock.get_speed_index()
+	GameClock.set_speed(0)
+	_set_district_hud_visible(false)
+	visible = true
+	title_label.text = "LIVE LOT · %s" % _session.blueprint.name
+	if not _lot.editor_state_changed.is_connected(_on_lot_state):
+		_lot.editor_state_changed.connect(_on_lot_state)
+	if not _lot.applied.is_connected(_on_lot_applied):
+		_lot.applied.connect(_on_lot_applied)
+	if not _lot.close_requested.is_connected(request_close):
+		_lot.close_requested.connect(request_close)
+	if not _lot.view_requested.is_connected(_on_lot_view_requested):
+		_lot.view_requested.connect(_on_lot_view_requested)
+	if not _session.editor_state_changed.is_connected(_on_session_state):
+		_session.editor_state_changed.connect(_on_session_state)
+	if not _session.draft.document_changed.is_connected(_on_document_changed):
+		_session.draft.document_changed.connect(_on_document_changed)
+	_enter_live_view()
+	_sync_controls()
+	_update_cost()
+	_bind_hud()
+	_frame_live_camera()
+	_refresh_live_scene()
+	_refresh_overlay()
+	return _lot
+
+
+func is_live() -> bool:
+	return _live
+
+
+func get_lot_context() -> StudioLotContext:
+	return _lot
+
+
+func get_live_quote() -> Dictionary:
+	return _lot.quote.duplicate(true) if _lot != null else {}
+
+
+func _active_history() -> ExteriorDraftHistory:
+	if _lot != null and _lot.session != null:
+		return _lot.session.history
+	return _session.history if _session != null else null
 
 
 func close() -> void:
@@ -1350,14 +2033,268 @@ func close() -> void:
 	if _view_input != null:
 		_view_input.set_modal_open(false)
 		_view_input.set_active(false)
-	_unbind_hud()
-	GameClock.set_speed(_speed_before)
-	_set_district_hud_visible(true)
 	if _session != null:
 		if _session.draft.document_changed.is_connected(_on_document_changed):
 			_session.draft.document_changed.disconnect(_on_document_changed)
-		_session = null
+		if _session.editor_state_changed.is_connected(_on_session_state):
+			_session.editor_state_changed.disconnect(_on_session_state)
+	_unbind_hud()
+	if _lot != null:
+		if _lot.editor_state_changed.is_connected(_on_lot_state):
+			_lot.editor_state_changed.disconnect(_on_lot_state)
+		if _lot.applied.is_connected(_on_lot_applied):
+			_lot.applied.disconnect(_on_lot_applied)
+		if _lot.close_requested.is_connected(request_close):
+			_lot.close_requested.disconnect(request_close)
+		if _lot.view_requested.is_connected(_on_lot_view_requested):
+			_lot.view_requested.disconnect(_on_lot_view_requested)
+		_lot.close()
+		_lot = null
+	_exit_live_view()
+	GameClock.set_speed(_speed_before)
+	_set_district_hud_visible(true)
+	_session = null
 	_clear_model()
+
+
+func _enter_live_view() -> void:
+	var backdrop := get_node_or_null("Backdrop") as CanvasItem
+	if backdrop != null:
+		backdrop.visible = false
+	if view != null:
+		view.visible = false
+	var host := get_node_or_null("ViewportHost") as CanvasItem
+	if host != null:
+		host.visible = false
+	if _view_input != null:
+		_view_input.set_active(false)
+	var display := _district_display()
+	if display != null:
+		_live_root = Node3D.new()
+		_live_root.name = "LiveLotPreview"
+		display.add_child(_live_root)
+
+
+func _exit_live_view() -> void:
+	_live = false
+	_live_pressed = false
+	_restore_live_camera()
+	if _live_root != null and is_instance_valid(_live_root):
+		var display := _live_root.get_parent()
+		if display != null:
+			display.remove_child(_live_root)
+		_live_root.free()
+	_live_root = null
+	var backdrop := get_node_or_null("Backdrop") as CanvasItem
+	if backdrop != null:
+		backdrop.visible = true
+	if view != null:
+		view.visible = true
+	var host := get_node_or_null("ViewportHost") as CanvasItem
+	if host != null:
+		host.visible = true
+
+
+func _district_display() -> Node3D:
+	var root := get_parent()
+	while root != null:
+		if root is BuildingRoot:
+			return (root as BuildingRoot).get_display_root()
+		root = root.get_parent()
+	var refs := WorldRefs.current
+	if refs != null:
+		var layer := refs.get_layer_root(&"BuildingRoot")
+		if layer != null:
+			return layer
+	return null
+
+
+func _on_lot_state() -> void:
+	if not _live or _lot == null:
+		return
+	_sync_controls()
+	_update_cost()
+	_refresh_live_scene()
+
+
+func _on_lot_applied() -> void:
+	if _lot == null:
+		return
+	close()
+	EventBus.toast.emit(0, "Lot edit applied. Undo restores the building and the lot.")
+
+
+func _on_lot_view_requested(view_id: StringName) -> void:
+	match view_id:
+		&"frame_view":
+			_frame_live_camera()
+		&"top_view":
+			_aim_live_camera(true)
+		&"oblique_view":
+			_aim_live_camera(false)
+
+
+## Draw the staged shell and the original in the real district. The draft uses
+## the shared ghost shader (valid colour while the quote can apply, invalid while
+## it cannot); the original is a neutral translucent copy so the player can see
+## what is being changed.
+func _refresh_live_scene() -> void:
+	if _live_root == null or not is_instance_valid(_live_root):
+		return
+	for child in _live_root.get_children():
+		child.free()
+	if _lot == null or _session == null or _session.blueprint == null:
+		return
+	if _session.blueprint.floors.is_empty():
+		return
+	var quote: Dictionary = _lot.quote
+	var transform: Variant = quote.get("transform", null)
+	var staged: Transform3D = transform as Transform3D if transform is Transform3D else Transform3D.IDENTITY
+	var valid: bool = _lot.can_apply()
+	if not bool(quote.get("ok", false)):
+		valid = false
+	var ghost := BuildingGhost.new()
+	ghost.name = "DraftGhost"
+	_live_root.add_child(ghost)
+	ghost.setup(_live_root, _session.blueprint, null)
+	ghost.update({"valid": valid, "transform": staged})
+	var outline := _live_outline(_lot.get_parcel_polygon())
+	if outline != null:
+		_live_root.add_child(outline)
+	if _lot.instance != null and _lot.instance.blueprint != null:
+		var original := MeshInstance3D.new()
+		original.name = "OriginalGhost"
+		original.mesh = BuildingShellBuilder.build_mesh(_lot.instance.blueprint)
+		original.transform = _lot.instance.transform
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color = Color(1.0, 1.0, 1.0, 0.28)
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		original.material_override = material
+		original.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_live_root.add_child(original)
+
+
+## Borrow the district camera and frame the lot plus its neighbours. The first
+## call saves the camera; later calls re-aim from the saved state, so close can
+## put it back exactly.
+## One cyan line loop around the staged lot outline. A line primitive is enough:
+## the point is where the line is, not how thick it is, and it never blocks input.
+func _live_outline(polygon: PackedVector2Array) -> MeshInstance3D:
+	if polygon.size() < 3:
+		return null
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(0.35, 0.86, 1.0, 0.95)
+	material.no_depth_test = true
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, material)
+	for point in polygon:
+		mesh.surface_add_vertex(Vector3(point.x, 0.08, point.y))
+	var first := polygon[0]
+	mesh.surface_add_vertex(Vector3(first.x, 0.08, first.y))
+	mesh.surface_end()
+	var instance := MeshInstance3D.new()
+	instance.name = "LotOutline"
+	instance.mesh = mesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return instance
+
+
+func _frame_live_camera() -> void:
+	var camera := _district_camera()
+	if camera == null:
+		return
+	_save_live_camera(camera)
+	var polygon: PackedVector2Array = _lot.get_parcel_polygon() if _lot != null else PackedVector2Array()
+	if polygon.size() < 3 and _lot != null:
+		var footprint: Variant = _lot.quote.get("footprint", PackedVector2Array())
+		if footprint is PackedVector2Array:
+			polygon = footprint
+	if polygon.size() < 3:
+		return
+	var bounds := _bounds_of(polygon)
+	var center := bounds.get_center()
+	var span := maxf(bounds.size.x, bounds.size.y)
+	var distance := maxf(40.0, span * 2.2 + 25.0)
+	_place_live_camera(Vector3(center.x, 0.0, center.y), 45.0, 55.0, distance)
+
+
+func _aim_live_camera(top: bool) -> void:
+	var camera := _district_camera()
+	if camera == null:
+		return
+	_save_live_camera(camera)
+	var polygon: PackedVector2Array = _lot.get_parcel_polygon() if _lot != null else PackedVector2Array()
+	if polygon.size() < 3:
+		return
+	var bounds := _bounds_of(polygon)
+	var center := bounds.get_center()
+	var span := maxf(bounds.size.x, bounds.size.y)
+	var height := maxf(40.0, span * 2.4 + 20.0)
+	_place_live_camera(Vector3(center.x, 0.0, center.y), 45.0, 80.0 if top else 55.0, height)
+
+
+func _place_live_camera(center: Vector3, yaw: float, pitch: float, elevation: float) -> void:
+	var camera := _district_camera()
+	if camera == null:
+		return
+	var rts := camera as RTSCamera3D
+	if rts != null:
+		rts.set_view(center, yaw, pitch, elevation)
+		return
+	var eye := Vector3(center.x, elevation, center.z + elevation * 0.9)
+	camera.look_at_from_position(eye, center, Vector3.UP)
+
+
+func _save_live_camera(camera: Camera3D) -> void:
+	if _live_camera_saved:
+		return
+	_live_camera = camera
+	_live_camera_transform = camera.transform
+	_live_camera_saved = true
+	var rts := camera as RTSCamera3D
+	if rts != null:
+		_live_camera_rts = true
+		_live_camera_focus = rts.get_focus()
+		_live_camera_yaw = rts.get_yaw_degrees()
+		_live_camera_pitch = rts.get_pitch_degrees()
+		_live_camera_elevation = rts.get_elevation()
+
+
+func _district_camera() -> Camera3D:
+	var refs := WorldRefs.current
+	if refs == null or refs.world_viewport == null or not is_instance_valid(refs.world_viewport):
+		return null
+	return refs.world_viewport.get_camera_3d()
+
+
+func _restore_live_camera() -> void:
+	if _live_camera_saved and _live_camera != null and is_instance_valid(_live_camera):
+		var rts := _live_camera as RTSCamera3D
+		if _live_camera_rts and rts != null:
+			rts.set_view(
+				_live_camera_focus, _live_camera_yaw, _live_camera_pitch, _live_camera_elevation
+			)
+		else:
+			_live_camera.transform = _live_camera_transform
+	_live_camera_saved = false
+	_live_camera_rts = false
+	_live_camera = null
+
+
+static func _bounds_of(polygon: PackedVector2Array) -> Rect2:
+	if polygon.is_empty():
+		return Rect2()
+	var low := polygon[0]
+	var high := polygon[0]
+	for point in polygon:
+		low.x = minf(low.x, point.x)
+		low.y = minf(low.y, point.y)
+		high.x = maxf(high.x, point.x)
+		high.y = maxf(high.y, point.y)
+	return Rect2(low, high - low)
 
 
 func is_open() -> bool:
@@ -1387,6 +2324,11 @@ func save_and_place() -> void:
 func _on_session_state() -> void:
 	if not _open or _session == null:
 		return
+	if _live:
+		_sync_controls()
+		_update_cost()
+		_refresh_live_scene()
+		return
 	_sync_controls()
 	_update_cost()
 	_view_input.set_story_plane_y(_session.story_base_y())
@@ -1398,6 +2340,10 @@ func _on_session_state() -> void:
 
 func _on_document_changed() -> void:
 	if not _open or _session == null:
+		return
+	if _live:
+		_update_cost()
+		_refresh_live_scene()
 		return
 	_refresh_model_all()
 	_update_cost()
@@ -1416,13 +2362,14 @@ func _on_discard_canceled() -> void:
 
 
 func _bind_hud() -> void:
-	if _session == null:
+	var target: Object = _lot if _live and _lot != null else _session
+	if target == null:
 		return
 	var existing := BuildingCreatorHudHost.find_registered()
 	_hud_host = existing if existing != null else BuildingCreatorHudHost.ensure(_studio_host())
 	_hud_owned = existing == null
 	if _hud_host != null:
-		var bound := _hud_host.bind_session(_session)
+		var bound := _hud_host.bind_session(target)
 		_set_chrome_visible(not bound)
 	else:
 		_set_chrome_visible(true)
@@ -1462,6 +2409,9 @@ func _studio_host() -> Node:
 ## host without a SubViewport camera). The Studio view routes through
 ## StudioViewInput, so this never competes with the tool gesture.
 func _gui_input(event: InputEvent) -> void:
+	if _live:
+		_handle_live_pointer(event)
+		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		match button.button_index:
@@ -1480,6 +2430,108 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
+## In live mode the district is the view, so the root receives the same pointer
+## contract the isolated viewport gets: left drag edits the draft, Esc cancels.
+func _handle_live_pointer(event: InputEvent) -> void:
+	if _session == null or _lot == null:
+		return
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if button.pressed:
+			var hit := _live_ground_hit(button.position)
+			if not bool(hit.get("hit", false)):
+				return
+			var point := _plan_point(hit)
+			# The live block's Move and Lot boundary modes own the drag before the
+			# draft tools: one gesture, one staged quote, no city write.
+			if _lot.is_boundary_mode():
+				_live_pressed = true
+				_live_drag_kind = &"boundary"
+				_live_boundary_start = point
+				accept_event()
+				return
+			if _lot.is_move_mode() and _lot.instance != null:
+				_live_pressed = true
+				_live_drag_kind = &"move"
+				_live_drag_start = point
+				_live_move_origin = _lot.instance.transform
+				accept_event()
+				return
+			var story := _session.active_story_row()
+			var radius := _handle_radius()
+			_session.tool.set_handle_radius(radius)
+			var pick := StudioSelection.pick(story, point, _session.selected_object_id(), radius)
+			_session.apply_pick(pick)
+			_live_pressed = true
+			_live_drag_kind = &"draft"
+			_session.begin_gesture(point, pick)
+			accept_event()
+			return
+		if _live_pressed:
+			_live_pressed = false
+			var hit := _live_ground_hit(button.position)
+			var point: Variant = _plan_point(hit) if bool(hit.get("hit", false)) else null
+			if _live_drag_kind == &"draft":
+				_session.end_gesture(point)
+			elif _live_drag_kind == &"boundary" and point != null:
+				_apply_boundary_drag(point)
+			_live_drag_kind = &""
+			_refresh_live_scene()
+			accept_event()
+		return
+	if event is InputEventMouseMotion and _live_pressed:
+		var motion := event as InputEventMouseMotion
+		var hit := _live_ground_hit(motion.position)
+		if not bool(hit.get("hit", false)):
+			return
+		var point := _plan_point(hit)
+		match _live_drag_kind:
+			&"draft":
+				_session.update_gesture(point)
+			&"move":
+				var delta := point - _live_drag_start
+				var moved := _live_move_origin
+				moved.origin.x += delta.x
+				moved.origin.z += delta.y
+				_lot.move_building({"transform": moved})
+			&"boundary":
+				_apply_boundary_drag(point)
+		accept_event()
+
+
+func _apply_boundary_drag(point: Vector2) -> void:
+	var low := Vector2(minf(_live_boundary_start.x, point.x), minf(_live_boundary_start.y, point.y))
+	var high := Vector2(maxf(_live_boundary_start.x, point.x), maxf(_live_boundary_start.y, point.y))
+	if high.x - low.x < 0.5 or high.y - low.y < 0.5:
+		return
+	var polygon := PackedVector2Array([
+		low,
+		Vector2(high.x, low.y),
+		high,
+		Vector2(low.x, high.y),
+	])
+	_lot.set_boundary(polygon)
+
+
+## Project the creator-canvas pointer through the district camera. The world
+## viewport is stretched to the same canvas, so plan coordinates are shared.
+func _live_ground_hit(screen_position: Vector2) -> Dictionary:
+	var camera := _district_camera()
+	if camera == null:
+		return {"hit": false}
+	return TerrainService.raycast_ground(
+		camera.project_ray_origin(screen_position),
+		camera.project_ray_normal(screen_position)
+	)
+
+
+static func _plan_point(hit: Dictionary) -> Vector2:
+	var position: Vector3 = hit.get("position", Vector3.ZERO)
+	return Vector2(position.x, position.z)
+
+
 func _on_view_gui_input(event: InputEvent) -> void:
 	if _view_input == null or not _open:
 		return
@@ -1495,10 +2547,26 @@ func _on_view_gui_input(event: InputEvent) -> void:
 ## also answers Esc (with request_close) and may sit later in the tree, so this
 ## runs in the _input pass, ahead of every _unhandled_input listener.
 func _input(event: InputEvent) -> void:
-	if not _open or _view_input == null or not (event is InputEventKey):
+	if not _open or not (event is InputEventKey):
 		return
 	var key := event as InputEventKey
 	if not key.pressed or key.echo or key.keycode != KEY_ESCAPE:
+		return
+	if _live:
+		var dragging := _live_pressed or _live_drag_kind != &""
+		if _session != null and _session.is_gesture_active():
+			dragging = true
+			_session.cancel_gesture()
+		if not dragging:
+			# No live gesture owns the key: let the creator HUD's Esc close the
+			# session through its normal request_close path.
+			return
+		_live_pressed = false
+		_live_drag_kind = &""
+		_refresh_live_scene()
+		get_viewport().set_input_as_handled()
+		return
+	if _view_input == null:
 		return
 	if _view_input.is_capturing():
 		_view_input.cancel_capture(&"escape")
@@ -2343,14 +3411,16 @@ func _on_delete_floor() -> void:
 func _on_save() -> void:
 	if _session == null:
 		return
-	_session.save_to_library()
+	_session.save_template()
 
 
 func _update_cost() -> void:
 	if _cost_value == null:
 		return
 	var cents := 0
-	if _session != null:
+	if _live and _lot != null:
+		cents = int(_lot.quote.get("charge_cents", 0))
+	elif _session != null:
 		cents = _session.estimated_cents
 	if _cost_value.text == EconomyManager.format_cents(cents):
 		return

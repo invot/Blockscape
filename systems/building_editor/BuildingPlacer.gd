@@ -10,6 +10,8 @@ extends RefCounted
 ## yet", never a crash.
 
 const ROAD_CLEARANCE := 3.0 ## half a 6 m cross-section, metres
+## Area slack for an authored site loop inside an outline, in square metres.
+const SITE_CONTAINMENT_TOLERANCE_M2 := 0.01
 const GRADING_CLEARANCE_PIXELS := 1.5 ## the halo's farthest pixel cell
 const REASON_OK := &"ok"
 ## The policy's access rule is 30 m; querying wider keeps a lost frontage visible.
@@ -257,6 +259,76 @@ static func world_polygon(local: PackedVector2Array, anchor: Vector2, rotation: 
 	return out
 
 
+## The blueprint's authored site work in world space under one instance transform.
+## The plan-space loops come from the growth policy's own
+## site_polygons_from_blueprint(), so a quote, a growth plan and the rendered
+## instance describe one set of pads. Returns an empty list for a shell with no
+## site items, which leaves every site-less placement unchanged.
+static func world_site_polygons(
+	blueprint: BuildingBlueprint,
+	xform: Transform3D
+) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if blueprint == null:
+		return out
+	var centroid := blueprint.footprint_centroid()
+	for site in DistrictBuildingGrowthPolicy.site_polygons_from_blueprint(blueprint):
+		var polygon := PackedVector2Array()
+		for point in site:
+			var rotated := xform.basis * Vector3(point.x - centroid.x, 0.0, point.y - centroid.y)
+			polygon.append(Vector2(xform.origin.x + rotated.x, xform.origin.z + rotated.z))
+		if polygon.size() >= 3:
+			out.append(polygon)
+	return out
+
+
+## One outline for a policy that reads a single site polygon: the piece itself, a
+## merged loop when the pieces touch, or the largest piece when they stay apart.
+## This is the same rule the growth plan applies to its site field, so a quote and
+## a plan never describe two different shapes.
+static func combined_site_polygon(polygons: Array[PackedVector2Array]) -> PackedVector2Array:
+	if polygons.is_empty():
+		return PackedVector2Array()
+	if polygons.size() == 1:
+		return polygons[0]
+	var merged := SiteGeom.union(polygons)
+	if merged.size() == 1:
+		return merged[0]
+	var largest := PackedVector2Array()
+	var best_area := 0.0
+	for piece in merged:
+		var value := absf(Geom2D.signed_area(piece))
+		if value > best_area:
+			best_area = value
+			largest = piece
+	return largest
+
+
+## True when every authored site loop lies inside `outline`, by the same area
+## coverage test the lot policy applies: area slack only, never a hull. A staged
+## boundary is not the live outline yet, so the quote checks the shape the edit
+## will leave before the boundary policy writes it (BC6 F5 review pass).
+static func site_inside_outline(
+	site_polygons: Array[PackedVector2Array],
+	outline: PackedVector2Array
+) -> bool:
+	if outline.size() < 3:
+		return true
+	for polygon in site_polygons:
+		if polygon.size() < 3:
+			continue
+		var area := absf(Geom2D.signed_area(polygon))
+		if area <= SITE_CONTAINMENT_TOLERANCE_M2:
+			continue
+		var covered := 0.0
+		for raw in Geometry2D.intersect_polygons(Geom2D.to_ccw(polygon), Geom2D.to_ccw(outline)):
+			var piece: PackedVector2Array = raw
+			covered += maxf(0.0, Geom2D.signed_area(piece))
+		if area - covered > SITE_CONTAINMENT_TOLERANCE_M2:
+			return false
+	return true
+
+
 # --- live-lot gate (BC5.1) ----------------------------------------------------
 
 ## Evaluate the approved lot policy over one world-space footprint. Pure: it reads
@@ -301,7 +373,9 @@ func gate_footprint(
 			return _gate_fail(result, BuildingLotPolicy.CODE_STALE_TARGET, "The target lot is no longer available.")
 		return result
 	result["parcel_id"] = lot.id
-	result["parcel_revision"] = _parcel_revision()
+	# The lot's own counter, not the manager-wide one: a quote stamps the lot it
+	# targets, so another lot's edit must not make this proposal stale (BC6 F2).
+	result["parcel_revision"] = _parcel_revision(lot.id)
 
 	var request: Dictionary = {}
 	request[BuildingLotPolicy.KEY_USE_TAG] = blueprint.use_tag
@@ -328,7 +402,11 @@ func gate_footprint(
 		request[BuildingLotPolicy.KEY_IGNORE_IDS] = [ignore]
 
 	var shells: Array[PackedVector2Array] = [Geom2D.to_ccw(polygon)]
-	var evaluated := _evaluate_policy(shells, request, lot)
+	var site := PackedVector2Array()
+	var site_value: Variant = options.get("site_polygon", PackedVector2Array())
+	if site_value is PackedVector2Array and (site_value as PackedVector2Array).size() >= 3:
+		site = site_value as PackedVector2Array
+	var evaluated := _evaluate_policy(shells, request, lot, site)
 	result["ok"] = bool(evaluated.get("ok", true))
 	result["can_apply"] = bool(evaluated.get("can_apply", true))
 	result["issues"] = evaluated.get("issues", [])
@@ -361,7 +439,11 @@ func _resolve_lot(parcel_id: StringName, polygon: PackedVector2Array) -> ZonePar
 	return found as ZoneParcel if found is ZoneParcel else null
 
 
-func _parcel_revision() -> int:
+## The revision of the named lot when the manager tracks one; otherwise the
+## manager-wide counter, so a simple test double keeps its old answer.
+func _parcel_revision(lot_id: StringName = &"") -> int:
+	if lot_id != &"" and parcels != null and parcels.has_method("get_parcel_revision"):
+		return int(parcels.call("get_parcel_revision", lot_id))
 	if parcels != null and parcels.has_method("get_revision"):
 		return int(parcels.call("get_revision"))
 	return -1
@@ -432,14 +514,15 @@ func _policy_neighbors(polygon: PackedVector2Array, lot_id: StringName, options:
 func _evaluate_policy(
 	shells: Array[PackedVector2Array],
 	request: Dictionary,
-	lot: ZoneParcel
+	lot: ZoneParcel,
+	site: PackedVector2Array = PackedVector2Array()
 ) -> Dictionary:
 	var policy: Object = ServiceLocator.get_service(&"lot_policy")
 	if policy != null and policy.has_method("evaluate"):
-		var raw: Variant = policy.call("evaluate", shells, PackedVector2Array(), lot, request)
+		var raw: Variant = policy.call("evaluate", shells, site, lot, request)
 		if raw is Dictionary:
 			return raw
-	return BuildingLotPolicy.evaluate(shells, PackedVector2Array(), lot, request)
+	return BuildingLotPolicy.evaluate(shells, site, lot, request)
 
 
 func _lot_options(

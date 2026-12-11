@@ -1,0 +1,30 @@
+== BC6 final replay — source pin and drift ==
+Thu Dec 10 23:08:57 CST 2026
+
+gate: PASS written 2026-12-10 22:54:25
+
+review manifest comparison (BC6.review-evidence/producer.sha256.txt):
+CHANGED systems/building_editor/BuildingStudio.gd
+  review 67837782a2177f5a0dc1348a80a1e90531fcbd4e07667462134b0869bda8786c
+  now    48408d1c47f3b12a9596e49ffc99255fcc3c1d04c055a94a8ac5e8517562b1fd
+CHANGED ui/building_creator/building_creator_hud.gd
+  review ef490c11154b25010355dbdbf219894fb84936cbae3dc577e14f980278f5c793
+  now    7d0736ad4f6138e68f15c335d3676f0fe41f7541800aae63fa2d539a2b1060a6
+same    ui/building_creator/creator_live_block.gd
+same    ui/building_creator/creator_templates_panel.gd
+same    ui/inspector/inspector_card.gd
+same    systems/building_editor/BuildingRoot.gd
+same    systems/building_editor/PlaceBuildingTool.gd
+same    ui/building_pool/building_pool_host.gd
+same    ui/building_pool/building_pool_panel.gd
+
+not in the review manifest:
+5c5e681f4329aa7f85622b5418dff6a455e065c88d23eb8c83adc633e11a0b5d *systems/building_editor/StudioLotContext.gd
+
+mtimes of the repaired tree:
+-rw-r--r-- 1 invot 197609 123416 2026-12-10 22:46:47.781275700 -0600 systems/building_editor/BuildingStudio.gd
+-rw-r--r-- 1 invot 197609  24595 2026-12-10 23:00:53.422288700 -0600 systems/building_editor/StudioLotContext.gd
+-rw-r--r-- 1 invot 197609  88250 2026-12-10 23:00:53.730305500 -0600 ui/building_creator/building_creator_hud.gd
+
+final run: journey 2026-12-10 23:06-23:07, recovery 23:07:39; post-run hashes in producer.final.sha256.txt
+the two 23:00:53 writes landed before the run and did not change during or after it

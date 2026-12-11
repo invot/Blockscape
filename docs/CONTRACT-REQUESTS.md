@@ -278,6 +278,18 @@ Rules for the integrator:
 - **Why:** District transactions need to stage, apply and reverse curb changes alongside lot edits.
 - **Approved scope:** Lane R may add a public preparation method on RoadService and supply a reversible result with serializable data and stale-target detection. Existing signatures and road topology stay stable. BC5.1 consumes an optional caller-supplied plan through the existing lane seam, with a test double during parallel implementation. Record the concrete adapter signature in the BC5.2 report.
 
+### CR-060 — District Terraform entry
+- **Requested by:** BC6.1.
+- **Status:** open (deferred from Building Creator Wave 6).
+- **Why:** The district Terraform tile opens its configuration sheet. The request proposes routing to the existing terrain brush instead.
+- **Fallback:** The configuration route and the existing terrain and Studio tool actions remain available. This change is independent of the live-lot transaction and the Allowed Pool route.
+
+### CR-061 — District growth placement handoff
+- **Requested by:** Building Creator Wave 6 integration for BC7.1.
+- **Status:** accepted (Building Creator Wave 7).
+- **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
+- **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
+
 ## Resolved
 
 ### CR-001 — One cents formatter in `core` for P0.1
@@ -706,3 +718,9 @@ Rules for the integrator:
 - **Resolution:** `ParcelManager.begin_batch()`, `end_batch(commit)`, `is_batching()`, and `get_parcel_revision(parcel_id)` are additive. Composite commands defer parcel publication until commit and restore parcel state before discarding a failed batch. Existing calls outside a batch keep their behavior.
 - **Resolution:** `CurbSitePlanAdapter.prepare(road_service, request)` provides the pure quote and the `is_stale()`, `get_quote()`, `apply()`, and `revert()` seam over existing CR-057 methods. Undo reverses the owned plan only. `get_reason()` and `get_code()` expose specific refusals. `LiveLotQuote` publishes `site_stale`, `site_code`, `site_reason`, and `lot_revision` without changing existing keys.
 - **Verification:** `test_bc51_transactions`, `test_bc51_curb_delta`, and `test_bc52_curb`. The mixed-use stock tower is admitted by the Commercial zone through the existing shared use table.
+
+### CR-059 — Live-lot stale quote review
+- **Requested by:** BC6.1, with the BC6.3 HUD consumer.
+- **Status:** resolved (Building Creator Wave 6).
+- **Resolution:** A target-lot change publishes a stale quote and labels a recoverable proposal `reviewable`. The existing Apply intent first refreshes the proposal without charging, then applies the displayed revision from the confirmation control. A stale site plan or unavailable target remains a hard block.
+- **Verification:** `test_bc61_workflows`, `test_bc63_hud_workflows`, and the windowed player replay.

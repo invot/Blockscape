@@ -840,6 +840,7 @@ func test_a_fresh_process_write_mints_new_ids() -> void:
 	check_true(bool(saved["ok"]), "the restart fixture saves: %s" % saved["reason"])
 	if not bool(saved["ok"]):
 		return
+	_keep(saved)
 	var baseline := Ids.snapshot()
 
 	# A second process: every counter is at zero, the .tres is the only memory.
@@ -947,26 +948,67 @@ func test_a_fresh_process_write_mints_new_ids() -> void:
 		"the copy never overwrites an unrelated blueprint")
 	check_true(bool(BlueprintLibrary.resolve_template(handle)["ok"]), "the source template still resolves")
 
-	# A capture mints `tmpl_1` again in the restarted process; saving it must not
-	# share the stored template's identity.
-	Ids.restore({})
+	# The fixture owns its conflict: it stores a template under the id a restarted
+	# capture mints, then removes it before the next test runs. The id comes from a
+	# counter above every live fixture, so the clash holds whatever counter the
+	# suite left behind and whichever test stored what.
+	var clash_counter := 4096
+	var clash_handle := &""
+	for _attempt in 4096:
+		Ids.restore({&"tmpl": clash_counter})
+		var candidate := Ids.next(&"tmpl")
+		var blueprint_taken := BlueprintLibrary.load_blueprint(candidate) != null
+		var template_taken := bool(BlueprintLibrary.resolve_template(candidate)["ok"])
+		if not blueprint_taken and not template_taken:
+			clash_handle = candidate
+			break
+		clash_counter += 1
+	if String(clash_handle).is_empty():
+		check_true(false, "the clash fixture finds a free template id")
+		Ids.restore(baseline)
+		return
+	var holder_blueprint := _blueprint("clash_holder")
+	var holder_capture := BlueprintLibrary.capture_template(holder_blueprint, "Restart clash holder")
+	check_true(bool(holder_capture["ok"]), "the clash fixture builds a template: %s" % holder_capture["reason"])
+	if not bool(holder_capture["ok"]):
+		Ids.restore(baseline)
+		return
+	var holder_record: Dictionary = holder_capture["template"]
+	holder_record["template_id"] = String(clash_handle)
+	var holder := BlueprintLibrary.save_template(holder_blueprint, holder_record)
+	check_true(bool(holder["ok"]), "the clash fixture stores a template: %s" % holder["reason"])
+	if not bool(holder["ok"]):
+		Ids.restore(baseline)
+		return
+	check_eq(StringName(str(holder["template_id"])), clash_handle,
+		"the clash fixture owns the id a restart mints")
+
+	# A capture in the restarted process mints the stored id again; saving it must
+	# not share the stored template's identity.
+	Ids.restore({&"tmpl": clash_counter})
 	var second_blueprint := _blueprint("clash")
 	var second_capture := BlueprintLibrary.capture_template(second_blueprint, "Restart clash")
 	check_true(bool(second_capture["ok"]), "the second capture is built: %s" % second_capture["reason"])
+	var clash_file := &""
 	if bool(second_capture["ok"]):
-		check_eq(StringName(str(second_capture["template_id"])), StringName("tmpl_1"),
+		check_eq(StringName(str(second_capture["template_id"])), clash_handle,
 			"the fresh capture re-mints the stored template id")
 		var clash := BlueprintLibrary.save_template(second_blueprint, second_capture["template"])
 		check_true(bool(clash["ok"]), "the clashing capture saves: %s" % clash["reason"])
 		if bool(clash["ok"]):
-			_keep(clash)
-			check_true(StringName(str(clash["template_id"])) != StringName("tmpl_1"),
+			clash_file = StringName(str(clash["blueprint_id"]))
+			check_true(StringName(str(clash["template_id"])) != clash_handle,
 				"the saved clash takes a free template id")
 			var clash_row := BlueprintLibrary.template_row(StringName(str(clash["blueprint_id"])))
 			check_eq(StringName(str(clash_row["template_id"])), StringName(str(clash["template_id"])),
 				"the stored clash record matches the returned id")
 			check_true(bool(BlueprintLibrary.resolve_template(
 				StringName(str(clash["template_id"])))["ok"]), "the clash resolves by its new id")
+	# Remove the fixture files now: a later test observes every stored template id
+	# when it assembles, and these two are far above this file's normal range.
+	BlueprintLibrary.delete_user(StringName(str(holder["blueprint_id"])))
+	if not String(clash_file).is_empty():
+		BlueprintLibrary.delete_user(clash_file)
 	Ids.restore(baseline)
 
 

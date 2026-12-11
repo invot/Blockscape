@@ -111,6 +111,11 @@ var _pending_game_action := &""
 ## CanvasLayer: the Studio hides the district HUD, and the creator must stay usable.
 var _building_creator_host: BuildingCreatorHudHost = null
 var _owns_building_creator_host := false
+## BC6.3 fix (F2): the Allowed Pool host is mounted once here, so the Community >
+## District row and the approved `building_pool` action work in a new district
+## before the Studio has ever opened. It is inert while closed.
+var _building_pool_host: BuildingPoolHost = null
+var _owns_building_pool_host := false
 
 
 func _enter_tree() -> void:
@@ -151,6 +156,7 @@ func _ready() -> void:
 	_build_scenario_hud()
 	_build_economy_card()
 	_build_building_creator_host()
+	_build_building_pool_host()
 	apply_layer_order()
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(GameState.get_mode_name())
@@ -300,6 +306,17 @@ func _build_building_creator_host() -> void:
 	_owns_building_creator_host = _building_creator_host != null
 
 
+## One mount (BC6.3 fix, F2): the approved action and the district row must have a
+## listener from startup. Reuses a host another lane mounted first.
+func _build_building_pool_host() -> void:
+	var existing := BuildingPoolHost.find_registered()
+	if existing != null:
+		_building_pool_host = existing
+		return
+	_building_pool_host = BuildingPoolHost.ensure(_building_creator_anchor())
+	_owns_building_pool_host = _building_pool_host != null
+
+
 ## Prefer the scene root (Main) and never this Control's own CanvasLayer.
 func _building_creator_anchor() -> Node:
 	var tree := get_tree()
@@ -316,6 +333,10 @@ func _building_creator_anchor() -> Node:
 
 
 func _exit_tree() -> void:
+	# The pool host listens to the creator host's `session_unbound`, so it goes first.
+	if _owns_building_pool_host and _building_pool_host != null and is_instance_valid(_building_pool_host):
+		_building_pool_host.queue_free()
+	_building_pool_host = null
 	if not _owns_building_creator_host:
 		return
 	if _building_creator_host != null and is_instance_valid(_building_creator_host):

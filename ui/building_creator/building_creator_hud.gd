@@ -116,6 +116,13 @@ var _quote_meta: Label = null
 var _ack_button: Button = null
 var _save_button: Button = null
 var _primary_button: Button = null
+## BC6.3 — the live-lot price block and the Templates tab surface.
+var _live_block: CreatorLiveLotBlock = null
+var _templates_panel: CreatorTemplatesPanel = null
+## True after a refused Apply: the next Apply carries an explicit confirmation of
+## the changed quote (DESIGN.md "require another confirmation when the price or
+## issues change"). A fresh session clears it.
+var _quote_review_required := false
 
 var _catalog_title: Label = null
 var _tab_hint: Label = null
@@ -345,7 +352,14 @@ func catalog_fit_height(width: float) -> float:
 	height += 1.0 + 8.0 # rule
 	if _tool_panel.visible:
 		height += _tool_panel.get_preferred_height(inner) + 8.0
-	if _empty_center.visible:
+	if _templates_panel != null and _templates_panel.visible:
+		height += maxf(_templates_panel.get_combined_minimum_size().y, 120.0) + 8.0
+		# The Templates surface has a caption and a row for each choice (browse,
+		# elevation, openings, colorway, save). It is taller than the tile grid and
+		# must not be clipped, so it gets its full height; layout_for_size still
+		# keeps the panel above the bottom edge.
+		return maxf(height, maxf(_catalog_panel.get_combined_minimum_size().y, 180.0))
+	elif _empty_center.visible:
 		height += maxf(_empty_center.get_combined_minimum_size().y, 96.0)
 	else:
 		var count := maxi(_tool_tiles.size(), 1)
@@ -492,6 +506,32 @@ func get_tool_state_text() -> String:
 func get_panel_controls() -> CreatorPanelControls:
 	_ensure_built()
 	return _tool_panel
+
+
+func get_live_block() -> CreatorLiveLotBlock:
+	_ensure_built()
+	return _live_block
+
+
+func get_templates_panel() -> CreatorTemplatesPanel:
+	_ensure_built()
+	return _templates_panel
+
+
+## Called by the host after a refused intent. A refused Apply means the session
+## revalidated and something moved; the next Apply names that confirmation.
+func note_refused_action(action: StringName) -> void:
+	if action != &"apply_lot":
+		return
+	_quote_review_required = true
+	_sync_live_block()
+	_sync_actions()
+
+
+## A fresh session starts with no pending confirmation, so a refusal in the last
+## session cannot color the next one.
+func reset_live_review() -> void:
+	_quote_review_required = false
 
 
 func get_family_button(family: StringName) -> Button:
@@ -801,6 +841,15 @@ func _build_side_panel() -> void:
 	_issues_box.add_theme_constant_override("separation", 3)
 	column.add_child(_issues_box)
 
+	# BC6.3: the live-lot block lives with the selection it prices. In Studio it
+	# hides itself, so the same shell serves both sessions.
+	column.add_child(_hrule())
+	_live_block = CreatorLiveLotBlock.new()
+	_live_block.name = "CreatorLiveBlock"
+	_live_block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_live_block.intent_requested.connect(_on_live_intent)
+	column.add_child(_live_block)
+
 	column.add_child(_hrule())
 
 	_paint_picker = CreatorPaintPicker.new()
@@ -930,6 +979,17 @@ func _build_catalog_panel() -> void:
 	_tool_panel.property_changed.connect(_on_property_changed)
 	column.add_child(_tool_panel)
 
+	# BC6.3: the Templates tab browses the library in the catalog's own space. It
+	# only replaces the tile grid when the session publishes a `templates` block,
+	# so an older session keeps its catalog rows untouched.
+	_templates_panel = CreatorTemplatesPanel.new()
+	_templates_panel.name = "CreatorTemplatesPanel"
+	_templates_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_templates_panel.intent_requested.connect(_on_templates_intent)
+	_templates_panel.pool_requested.connect(_on_pool_requested)
+	_templates_panel.visible = false
+	column.add_child(_templates_panel)
+
 	_tool_scroll = ScrollContainer.new()
 	_tool_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
 	_tool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1002,11 +1062,13 @@ func _refresh() -> void:
 	_sync_family_filter()
 	_sync_tool_state()
 	_sync_paint()
+	_sync_templates()
 	_sync_tools()
 	_sync_tool_panel()
 	_sync_stories()
 	_sync_story_link_note()
 	_sync_context()
+	_sync_live_block()
 	_sync_cost()
 	_sync_actions()
 	_sync_status()
@@ -1036,7 +1098,12 @@ func _sync_catalog_header() -> void:
 	if _catalog_title == null:
 		return
 	_catalog_title.text = CreatorCatalog.tab_label(_active_tab)
-	_tab_hint.text = CreatorCatalog.tab_hint(_active_tab)
+	var hint := CreatorCatalog.tab_hint(_active_tab)
+	if _active_tab == &"templates" and not _templates_data().is_empty():
+		# The Templates tab arms no tool, so the generic "pick a tool" hint would
+		# point at another tab's work.
+		hint = "Choose a design, then its elevation, openings and colorway."
+	_tab_hint.text = hint
 	_empty_icon.texture = Icons.get_icon(CreatorCatalog.tab_icon(_active_tab))
 
 
@@ -1131,6 +1198,43 @@ func _armed_tab() -> StringName:
 	return StringName(str(found.get("tab", _active_tab))) if not found.is_empty() else _active_tab
 
 
+## BC6.3: the Templates tab browses the library when the session publishes a
+## `templates` block. Rows keep the BC4.3 shape; a session without the block is
+## untouched and keeps its catalog tiles.
+func _sync_templates() -> void:
+	if _templates_panel == null:
+		return
+	var data := _templates_data()
+	var show := not data.is_empty() and _active_tab == &"templates" and not _catalog_collapsed
+	if show:
+		_templates_panel.apply(data)
+	_templates_panel.visible = show
+
+
+## True while the Templates surface owns the catalog space. The tool strip hides
+## then: its "pick a tool" hint would describe the wrong tab.
+func _templates_showing() -> bool:
+	return _templates_panel != null and _templates_panel.visible
+
+
+func _templates_data() -> Dictionary:
+	var raw: Variant = _snapshot.get("templates", null)
+	var data: Dictionary = {}
+	if raw is Array:
+		data = {"rows": raw}
+	elif raw is Dictionary:
+		data = (raw as Dictionary).duplicate(true)
+	if data.is_empty():
+		return {}
+	if not (data.get("rows", null) is Array):
+		return {}
+	if not data.has("can_save"):
+		data["can_save"] = bool(_snapshot.get("can_save", true))
+	if not data.has("dirty"):
+		data["dirty"] = bool(_snapshot.get("dirty", false))
+	return data
+
+
 func _sync_tools() -> void:
 	if _tool_grid == null:
 		return
@@ -1149,6 +1253,12 @@ func _sync_tools() -> void:
 				shown["swatch"] = material
 		tile_entries.append(shown)
 	var signature := _tool_signature_for(tile_entries)
+	# Visibility is cheap and must follow the Templates surface even when the tile
+	# signature did not change (leaving the tab, or a session dropping `templates`).
+	var empty := entries.is_empty()
+	var templates := _templates_showing()
+	_tool_scroll.visible = not empty and not _catalog_collapsed and not templates
+	_empty_center.visible = empty and not _catalog_collapsed and not templates
 	if signature == _tool_signature:
 		_sync_tool_selection()
 		return
@@ -1168,9 +1278,6 @@ func _sync_tools() -> void:
 		var tool_id := StringName(str(entry.get("id", &"")))
 		_tool_tiles[tool_id] = tile
 
-	var empty := tile_entries.is_empty()
-	_tool_scroll.visible = not empty and not _catalog_collapsed
-	_empty_center.visible = empty and not _catalog_collapsed
 	if empty:
 		_empty_title.text = CreatorCatalog.empty_title(_active_tab)
 		_empty_body.text = CreatorCatalog.empty_body(_active_tab)
@@ -1537,7 +1644,7 @@ func _sync_tool_panel() -> void:
 					chosen = StringName(str(row.get("id", &"")))
 					break
 		_chosen_swatches[owner_tab] = chosen
-	_tool_panel.visible = not _catalog_collapsed
+	_tool_panel.visible = not _catalog_collapsed and not _templates_showing()
 	_tool_panel.apply(tool, _panel_entries(entries), owner_tab, _tool_state(), get_chosen_finish(owner_tab), _paint_scope)
 	# The strip's height changed with the tab (a swatch row appears on Finishes).
 	# _sync_tools laid the catalog out before this ran, so re-fit once here or the
@@ -1648,10 +1755,11 @@ func _apply_catalog_collapsed() -> void:
 	if _tool_scroll == null:
 		return
 	var empty := _tool_tiles.is_empty()
-	_tool_scroll.visible = not _catalog_collapsed and not empty
-	_empty_center.visible = not _catalog_collapsed and empty
+	var templates := _templates_panel != null and _templates_panel.visible
+	_tool_scroll.visible = not _catalog_collapsed and not empty and not templates
+	_empty_center.visible = not _catalog_collapsed and empty and not templates
 	if _tool_panel != null:
-		_tool_panel.visible = not _catalog_collapsed
+		_tool_panel.visible = not _catalog_collapsed and not _templates_showing()
 	if _catalog_collapse != null:
 		_catalog_collapse.setup(
 			COLLAPSE_ICON if _catalog_collapsed else EXPAND_ICON,
@@ -1743,6 +1851,167 @@ func get_paint_scope() -> StringName:
 	return _paint_scope
 
 
+## BC6.3: the live-lot price block. Studio estimate, the charge Apply takes, the
+## line items, the status in words and the edit/move/boundary controls.
+func _sync_live_block() -> void:
+	if _live_block == null:
+		return
+	if _mode_id() != LIVE_MODE:
+		_live_block.apply({})
+		return
+	_live_block.apply(_live_block_data())
+
+
+func _live_block_data() -> Dictionary:
+	var quote := _quote()
+	var estimated := _estimated_cents()
+	if quote.get("estimated_cents", null) is int or quote.get("estimated_cents", null) is float:
+		estimated = int(quote.get("estimated_cents"))
+	var charge := estimated
+	if quote.get("charge_cents", null) is int or quote.get("charge_cents", null) is float:
+		charge = int(quote.get("charge_cents"))
+	elif quote.get("total_cents", null) is int or quote.get("total_cents", null) is float:
+		charge = int(quote.get("total_cents"))
+	var retained := 0
+	if quote.get("retained_cents", null) is int or quote.get("retained_cents", null) is float:
+		retained = int(quote.get("retained_cents"))
+	var target := _live_target()
+	var status := _quote_status(quote)
+	return {
+		"mode_label": "Live lot",
+		"target_label": str(target.get("label", "This lot")),
+		"target_meta": str(target.get("meta", "")),
+		"estimated_cents": estimated,
+		"charge_cents": charge,
+		"retained_cents": retained,
+		"items": _quote_issue_list(quote, "items"),
+		"price_note": _price_note(quote, estimated, charge),
+		"status": status.get("status", &"ready"),
+		"status_text": status.get("text", ""),
+		"actions": _snapshot.get("lot_actions", null),
+		# BC6.1 publishes the pointer modes it arms on the lot view. The block names
+		# them so a pressed control never looks like a no-op.
+		"move_mode": bool(_snapshot.get("move_mode", false)),
+		"boundary_mode": bool(_snapshot.get("boundary_mode", false)),
+		"boundary_staged": bool(_snapshot.get("boundary_staged", false)),
+		"moving": bool(_snapshot.get("moving", false)),
+	}
+
+
+## The selected parcel or building as one label plus one size line. A session may
+## publish `live_target`; otherwise the snapshot's `lot` preset and the selection
+## carry the same facts.
+func _live_target() -> Dictionary:
+	var out := {"label": "This lot", "meta": ""}
+	var raw: Variant = _snapshot.get("live_target", null)
+	if raw is Dictionary and not (raw as Dictionary).is_empty():
+		var row: Dictionary = raw
+		var label := str(row.get("label", row.get("name", ""))).strip_edges()
+		if not label.is_empty():
+			out["label"] = label
+		var meta := str(row.get("meta", row.get("summary", ""))).strip_edges()
+		if meta.is_empty():
+			meta = _lot_size_text(row)
+		out["meta"] = meta
+		return out
+	var selection := _selection()
+	var selection_label := str(selection.get("label", selection.get("title", ""))).strip_edges()
+	if not selection_label.is_empty():
+		out["label"] = selection_label
+	var lot: Variant = _snapshot.get("lot", null)
+	if lot is Dictionary:
+		out["meta"] = _lot_size_text(lot)
+	return out
+
+
+func _lot_size_text(lot: Dictionary) -> String:
+	var bounds: Variant = lot.get("bounds", null)
+	if bounds is Rect2:
+		var rect := bounds as Rect2
+		if rect.size.x > 0.0 and rect.size.y > 0.0:
+			return "%.0f × %.0f m lot" % [rect.size.x, rect.size.y]
+	var width: Variant = lot.get("width", lot.get("size_x", 0.0))
+	var depth: Variant = lot.get("depth", lot.get("size_z", 0.0))
+	if (width is int or width is float) and (depth is int or depth is float):
+		if float(width) > 0.0 and float(depth) > 0.0:
+			return "%.0f × %.0f m lot" % [float(width), float(depth)]
+	var area: Variant = lot.get("area_m2", 0.0)
+	if (area is int or area is float) and float(area) > 0.0:
+		return "%s m² lot" % HudFormat.format_grouped(roundi(float(area)))
+	return ""
+
+
+## The one sentence under the two prices. It says why the charge differs from the
+## Studio value, so a new player never has to infer the economy rules.
+func _price_note(quote: Dictionary, estimate: int, charge: int) -> String:
+	if quote.is_empty():
+		return "The session has not quoted this lot yet."
+	if bool(quote.get("is_noop", false)):
+		return "Nothing changed yet, so nothing is charged."
+	var kind := StringName(str(quote.get("kind", &"")))
+	if charge <= 0 and estimate > 0:
+		return "No charge: a same-price swap keeps the construction value."
+	if kind == &"revision":
+		return "You pay the positive difference plus any new site work; trimming pays no refund."
+	if kind == &"relocate":
+		return "Moving the shell charges the destination site work only."
+	return "Construction plus site work; site work covers grading and demolition."
+
+
+## BC5.1 publishes `site_stale` with its own `site_reason`; older quotes use
+## `reason`. One helper so the status line and the button agree.
+func _stale_reason(quote: Dictionary) -> String:
+	var reason := str(quote.get("reason", "")).strip_edges()
+	if reason.is_empty() and bool(quote.get("site_stale", false)):
+		reason = str(quote.get("site_reason", "")).strip_edges()
+	if reason.is_empty():
+		reason = "the lot changed since this quote"
+	return reason
+
+
+## Blocking and overridable issues are different states, and the block says which.
+func _quote_status(quote: Dictionary) -> Dictionary:
+	if quote.is_empty():
+		return {"status": &"noop", "text": "Waiting for the session's quote."}
+	var blocking := _quote_issue_list(quote, "blocking")
+	if not blocking.is_empty():
+		var reason := _first_issue_reason(blocking)
+		var more := blocking.size() - 1
+		return {
+			"status": &"blocking",
+			"text": "Blocked: %s%s" % [reason, " (+%d more)" % more if more > 0 else ""],
+		}
+	if bool(quote.get("stale", false)) or bool(quote.get("site_stale", false)):
+		var stale_reason := _stale_reason(quote)
+		return {"status": &"stale", "text": "Quote is stale: %s" % stale_reason}
+	if quote.has("affordable") and not bool(quote.get("affordable")):
+		return {"status": &"unaffordable", "text": "The treasury cannot cover this charge."}
+	if bool(quote.get("is_noop", false)):
+		return {"status": &"noop", "text": "Nothing has changed yet."}
+	if _quote_review_required:
+		return {
+			"status": &"review",
+			"text": "The quote changed. Check the new price, then apply again.",
+		}
+	var warnings := _quote_unacknowledged(quote)
+	if warnings > 0:
+		return {
+			"status": &"advisory",
+			"text": "%d %s %s your OK before Apply." % [
+				warnings,
+				"warning" if warnings == 1 else "warnings",
+				"needs" if warnings == 1 else "need",
+			],
+		}
+	if not bool(quote.get("can_apply", true)):
+		var reason := str(quote.get("reason", "")).strip_edges()
+		return {
+			"status": &"review",
+			"text": reason if not reason.is_empty() else "Review the quote before you apply.",
+		}
+	return {"status": &"ready", "text": "Ready to apply."}
+
+
 func _sync_cost() -> void:
 	if _cost_label == null:
 		return
@@ -1750,10 +2019,12 @@ func _sync_cost() -> void:
 	_cost_label.text = HudFormat.format_money(cents)
 	var quote := _quote()
 	var live := _mode_id() == LIVE_MODE
-	_quote_box.visible = live or not quote.is_empty()
+	# In live mode the price block owns the charge: the footer quote is the Studio
+	# placement quote and must not read as a second, competing price.
+	_quote_box.visible = not live and not quote.is_empty()
 	if not _quote_box.visible:
 		return
-	_quote_caption.text = "APPLIED CHARGE" if live else "SITE-ADJUSTED QUOTE"
+	_quote_caption.text = "SITE-ADJUSTED QUOTE"
 	var total: Variant = quote.get("total_cents", cents)
 	_quote_label.text = HudFormat.format_money(int(total) if total is int or total is float else cents)
 	var revision: Variant = quote.get("revision", null)
@@ -1772,20 +2043,105 @@ func _sync_actions() -> void:
 	_primary_button.tooltip_text = (
 		"Apply this draft as one city change" if live else "Place this design in the district"
 	)
-	var can_apply := false
-	var raw: Variant = _snapshot.get("can_apply", null)
-	if raw != null:
-		can_apply = bool(raw)
-	_primary_button.disabled = live and not can_apply
-	if live and not can_apply:
-		_primary_button.tooltip_text = "Apply is not available for this draft yet"
+	if live:
+		var gate := _apply_gate(quote)
+		_primary_button.disabled = not bool(gate.get("enabled", false))
+		_primary_button.text = str(gate.get("text", "Apply to district"))
+		_primary_button.tooltip_text = str(gate.get("tooltip", _primary_button.tooltip_text))
+	else:
+		_primary_button.disabled = false
 
-	_ack_button.visible = live and _has_advisory and not quote.is_empty()
+	# The warning count comes from the quote when it publishes one; a session that
+	# only raises issues in `issues` still gets the accept control.
+	var warnings := _quote_unacknowledged(quote)
+	_ack_button.visible = live and (warnings > 0 or _has_advisory) and not quote.is_empty()
+	_ack_button.text = (
+		"Accept warnings (%d)" % warnings if warnings > 0 else "Accept warnings"
+	)
+	_ack_button.tooltip_text = "Accept the advisory warnings for this exact quote, then Apply"
 
 	_undo_button.disabled = not _can_undo()
 	_redo_button.disabled = not _can_redo()
 	_undo_button.refresh_tint()
 	_redo_button.refresh_tint()
+
+
+## What the primary action may do right now. Blocking issues and a stale quote
+## disable Apply; overridable warnings gate it behind the accept control; a quote
+## that changed after a refusal becomes one explicit confirmation press.
+func _apply_gate(quote: Dictionary) -> Dictionary:
+	var text := "Apply to district"
+	var tooltip := "Apply this draft as one city change"
+	if quote.is_empty():
+		var pending := _can_apply_flag()
+		return {
+			"enabled": pending,
+			"text": text,
+			"tooltip": tooltip if pending else "The session has not quoted this lot yet",
+		}
+	var blocking := _quote_issue_list(quote, "blocking")
+	if not blocking.is_empty():
+		var blocked_reason := _first_issue_reason(blocking)
+		var more := blocking.size() - 1
+		return {
+			"enabled": false,
+			"text": "Blocked",
+			"tooltip": "Fix the blocking issues first: %s%s" % [
+				blocked_reason,
+				" (+%d more)" % more if more > 0 else "",
+			],
+		}
+	# The specific states come before the generic can_apply refusal: "accept the
+	# warnings" is the next step, not "apply is unavailable".
+	if bool(quote.get("stale", false)) or bool(quote.get("site_stale", false)):
+		var stale_reason := _stale_reason(quote)
+		# A target revision the session can re-read is refreshed by the same Apply
+		# press; the host then asks the existing "Confirm new price" question. A
+		# site plan that cannot refresh stays a hard block.
+		if bool(quote.get("reviewable", false)) and not bool(quote.get("site_stale", false)):
+			return {
+				"enabled": true,
+				"text": "Review the quote",
+				"tooltip": "The quote is stale: %s Press to refresh it, then confirm the new price." % stale_reason,
+			}
+		return {
+			"enabled": false,
+			"text": "Review the quote",
+			"tooltip": "The quote is stale: %s" % stale_reason,
+		}
+	if quote.has("affordable") and not bool(quote.get("affordable")):
+		var short_reason := str(quote.get("reason", "")).strip_edges()
+		if short_reason.is_empty():
+			short_reason = "The treasury cannot cover this charge."
+		return {"enabled": false, "text": "Not enough funds", "tooltip": short_reason}
+	if bool(quote.get("is_noop", false)):
+		return {
+			"enabled": false,
+			"text": "Nothing to apply",
+			"tooltip": "This edit changes nothing yet.",
+		}
+	if _quote_unacknowledged(quote) > 0:
+		return {
+			"enabled": false,
+			"text": "Accept warnings first",
+			"tooltip": "Accept the advisory warnings for this quote first.",
+		}
+	if not bool(quote.get("can_apply", _can_apply_flag())):
+		var reason := str(quote.get("reason", "")).strip_edges()
+		if reason.is_empty():
+			reason = "the session has not cleared this draft"
+		return {
+			"enabled": false,
+			"text": text,
+			"tooltip": "Apply is not available: %s" % reason,
+		}
+	if _quote_review_required:
+		return {
+			"enabled": true,
+			"text": "Confirm new price",
+			"tooltip": "The quote changed since your last Apply. Confirm to apply at the new price.",
+		}
+	return {"enabled": true, "text": text, "tooltip": tooltip}
 
 
 func _sync_status() -> void:
@@ -1978,9 +2334,37 @@ func _on_ack_pressed() -> void:
 
 func _on_primary_pressed() -> void:
 	if _mode_id() == LIVE_MODE:
-		intent.emit(&"apply_lot", {"quote_revision": _quote_revision()})
+		var payload := {"quote_revision": _quote_revision()}
+		if _quote_review_required:
+			# The explicit second confirmation DESIGN.md requires when the price or
+			# the issue set changed under the player.
+			payload["confirm_quote_change"] = true
+		intent.emit(&"apply_lot", payload)
 	else:
 		intent.emit(&"save_and_place", {})
+
+
+func _on_live_intent(action: StringName, payload: Dictionary) -> void:
+	intent.emit(action, payload)
+
+
+func _on_templates_intent(action: StringName, payload: Dictionary) -> void:
+	intent.emit(action, payload)
+
+
+## The Community pool is district state, not draft state. The button mounts the
+## self-registering host and hands it the session's own library rows, so the pool
+## is reachable in the real game without a separate library service. The
+## `building_pool` action remains the way any other lane opens the same card.
+func _on_pool_requested() -> void:
+	var pool_host := BuildingPoolHost.ensure()
+	if pool_host == null:
+		push_warning("BC6.3: no node to mount the building pool under.")
+		return
+	var raw: Variant = _templates_data().get("rows", [])
+	if raw is Array and not (raw as Array).is_empty():
+		pool_host.get_panel().set_template_rows(raw as Array)
+	pool_host.open_pool()
 
 
 func _on_close_pressed() -> void:
@@ -2039,6 +2423,42 @@ func _quote_revision() -> int:
 	if revision is int or revision is float:
 		return int(revision)
 	return 0
+
+
+## An issue list on the quote. Missing or malformed reads as empty, never as a
+## false "no issues" that enables a broken Apply.
+func _quote_issue_list(quote: Dictionary, key: String) -> Array:
+	var raw: Variant = quote.get(key, null)
+	if raw is Array:
+		return raw as Array
+	return []
+
+
+func _quote_unacknowledged(quote: Dictionary) -> int:
+	var raw: Variant = quote.get("unacknowledged", null)
+	if raw is int or raw is float:
+		return maxi(int(raw), 0)
+	if raw is Array:
+		var count := 0
+		for entry in raw as Array:
+			if entry is Dictionary:
+				count += 1
+		return count
+	return 0
+
+
+func _first_issue_reason(issues: Array) -> String:
+	for entry in issues:
+		if not (entry is Dictionary):
+			continue
+		var reason := str((entry as Dictionary).get("reason", "")).strip_edges()
+		if not reason.is_empty():
+			return reason
+	return "check the issues list"
+
+
+func _can_apply_flag() -> bool:
+	return bool(_snapshot.get("can_apply", false))
 
 
 func _selection() -> Dictionary:

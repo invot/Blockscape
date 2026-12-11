@@ -200,6 +200,17 @@ static func community_tabs(context: Dictionary) -> Array:
 			&"ti-home",
 			ConfigSchemas.hoa_rules()
 		),
+		# BC6.3 fix (F1): the district's own route to the Allowed Building Pool.
+		# The `launch:` prefix lets the HUD forward the approved action id without
+		# knowing what it means.
+		_tile(
+			&"building_pool",
+			"Allowed pool",
+			&"ti-grid-dots",
+			{},
+			"Designs automatic growth may build",
+			launch_action_id(&"building_pool")
+		),
 	]
 	return [
 		{"id": &"district", "label": "District", "rows": district_rows},

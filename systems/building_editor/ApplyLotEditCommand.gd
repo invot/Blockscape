@@ -59,6 +59,10 @@ var _blueprint: BuildingBlueprint = null
 var _previous_blueprint: BuildingBlueprint = null
 var _previous_transform := Transform3D.IDENTITY
 var _previous_parcel_id: StringName = &""
+## The live edit counters when this command first touched the building and the
+## registry. A failed apply restores both exactly; an undo never does (BC6 G1).
+var _previous_building_revision := -1
+var _registry_revision_before := -1
 var _target_transform := Transform3D.IDENTITY
 var _target_footprint := PackedVector2Array()
 var _target_y := 0.0
@@ -291,6 +295,10 @@ func _apply_redo() -> bool:
 	if not EconomyManager.can_afford(charge_cents):
 		EventBus.insufficient_funds.emit(charge_cents, EconomyManager.get_balance_cents())
 		return false
+	# Redo starts from the state the undo left: the exact-rollback snapshot must
+	# name that state, or a failed redo would also hide the undo's revision bump.
+	if instance != null:
+		_previous_building_revision = instance.revision
 	if not _apply_body():
 		return false
 	_publish_applied()
@@ -305,6 +313,9 @@ func _apply_body() -> bool:
 	_boundary_applied = false
 	_site_applied = false
 	_grading_token = null
+	# One snapshot for the whole synchronous window: no other writer can land
+	# between here and a rollback, so restoring it cannot hide an external edit.
+	_registry_revision_before = registry.get_revision()
 
 	# Every lot write lands inside one batch: a failure announces nothing and bumps
 	# no revision, so a failed apply is invisible (BC5 review D4).
@@ -350,13 +361,20 @@ func _rollback() -> void:
 		_boundary_applied = false
 		_boundary_applied_plan = null
 	if _building_applied:
-		_revert_building()
+		# Exact restore: a failed apply must leave the same content and the same
+		# counters, or the identical retry with its original stamp would be stale.
+		_revert_building(true)
+	elif instance != null and kind != LiveLotQuote.KIND_NEW:
+		# _store_plan() moved the live record before the first substep failed. The
+		# registry still holds the old shell, so put the record back on the old spot.
+		instance.transform = _previous_transform
 	if _replaced_detached:
 		_restore_replaced()
 	_revert_grading()
 	# A curb that cannot be removed keeps its charge: the city still has the work.
 	var site_ok := _revert_site_plan()
 	_restore_parcel_states(_parcel_before)
+	_restore_registry_revision()
 	_end_parcels(false)
 	if site_ok:
 		_refund()
@@ -397,6 +415,7 @@ func _prepare_instance() -> bool:
 			_previous_blueprint = instance.blueprint
 			_previous_transform = instance.transform
 			_previous_parcel_id = instance.parcel_id
+			_previous_building_revision = instance.revision
 			var value: Variant = request.get("blueprint", null)
 			if value is BuildingBlueprint:
 				_blueprint = value as BuildingBlueprint
@@ -411,6 +430,7 @@ func _prepare_instance() -> bool:
 			_previous_blueprint = instance.blueprint
 			_previous_transform = instance.transform
 			_previous_parcel_id = instance.parcel_id
+			_previous_building_revision = instance.revision
 			_blueprint = instance.blueprint
 		_:
 			_toast(2, "Unknown lot action.")
@@ -563,7 +583,10 @@ func _apply_building() -> bool:
 	return true
 
 
-func _revert_building() -> void:
+## Undo reverses the steps and keeps the new counters, so a quote stamped before
+## the edit stays stale. `exact` is only for a failed apply's rollback, which must
+## put the same content and the same counters back in place (BC6 G1).
+func _revert_building(exact := false) -> void:
 	if not _building_applied or instance == null:
 		return
 	match kind:
@@ -572,11 +595,21 @@ func _revert_building() -> void:
 			instance.parcel_id = &""
 		LiveLotQuote.KIND_REVISION:
 			if _previous_blueprint != null:
-				registry.replace_blueprint(building_id, _previous_blueprint, instance.transform)
+				registry.replace_blueprint(building_id, _previous_blueprint, _previous_transform)
 			instance.parcel_id = _previous_parcel_id
 		LiveLotQuote.KIND_RELOCATE:
 			registry.move(building_id, _previous_transform)
 	_building_applied = false
+	if exact and _previous_building_revision >= 0:
+		instance.revision = _previous_building_revision
+
+
+## Put the registry counter back after the content it counted was restored. A
+## registry without the additive API keeps its old monotonic behaviour.
+func _restore_registry_revision() -> void:
+	if _registry_revision_before < 0 or registry == null:
+		return
+	registry.restore_revision(_registry_revision_before)
 
 
 func _apply_boundary() -> bool:

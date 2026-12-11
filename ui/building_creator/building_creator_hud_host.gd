@@ -107,8 +107,10 @@ func bind_session(session: Object) -> bool:
 	hud.set_input_enabled(true)
 	hud.visible = true
 	hud.set_status("")
-	# A fresh session owns its own story; never inherit the last pick.
+	# A fresh session owns its own story and its own quote; never inherit the last
+	# pick or a pending price confirmation.
 	hud.clear_pending_story()
+	hud.reset_live_review()
 	set_process(true)
 	refresh()
 	_on_viewport_resized()
@@ -170,6 +172,9 @@ func submit(action: StringName, payload: Dictionary = {}) -> bool:
 		var hud := _ensure_hud()
 		# An optimistic story pick must fall back to the snapshot on a refusal.
 		hud.clear_pending_story()
+		# A refused Apply was revalidated and refused: the next press confirms the
+		# refreshed price instead of silently retrying it (DESIGN.md live lots).
+		hud.note_refused_action(action)
 		hud.set_status("That action is not available right now.", 2)
 		refresh()
 		return false

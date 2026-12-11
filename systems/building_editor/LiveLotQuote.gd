@@ -34,7 +34,9 @@ extends RefCounted
 ## site_cents, grading_cents, demolition_cents, site_delta_cents, charge_cents,
 ## total_cents, estimated_cents, retained_cents, revision, issue_revision,
 ## building_id, parcel_id, blueprint_id, building_revision, parcel_revision,
-## footprint, transform, target_y, site, replaced, boundary, policy.
+## lot_revision, footprint, transform, target_y, site, replaced, boundary, policy.
+## `parcel_revision` is the manager-wide counter; `lot_revision` is the target
+## lot's own counter, which the gate and a stale check compare.
 
 const KIND_NEW := &"new"
 const KIND_REVISION := &"revision"
@@ -59,6 +61,7 @@ const REASON_SITE_PLAN := &"site_plan"
 const CODE_SITE_STALE := &"site_stale"
 const CODE_SITE_REFUSED := &"site_refused"
 const CODE_STEEP := &"steep"
+const CODE_HARDSCAPE_FIT := &"hardscape_fit"
 
 const SEVERITY_BLOCKING := &"blocking"
 const SEVERITY_ADVISORY := &"advisory"
@@ -214,11 +217,31 @@ static func compute(request: Dictionary) -> Dictionary:
 	var replace_ids: Array[StringName] = []
 	for blocker in replaced:
 		replace_ids.append(blocker.id)
-	var gate := placer.gate_footprint(
-		blueprint, polygon, parcel_id, no_codes, _gate_options(request, building_id, replace_ids)
-	)
+	var gate_options := _gate_options(request, building_id, replace_ids)
+	# Authored site work is part of the proposal, exactly as it is for growth: the
+	# blueprint's own driveway and yard join the physical plan the lot policy sees.
+	# An explicit curb apron still reaches its road through the policy's apron
+	# reach; independent hardscape may not leave the lot (BC6 F5).
+	var site_polygons := BuildingPlacer.world_site_polygons(blueprint, xform)
+	var site_polygon := BuildingPlacer.combined_site_polygon(site_polygons)
+	if site_polygon.size() >= 3:
+		gate_options["site_polygon"] = site_polygon
+	var gate := placer.gate_footprint(blueprint, polygon, parcel_id, no_codes, gate_options)
 	var boundary := _boundary_of(request)
-	var issues := _issue_array(gate.get("issues", []))
+	var issues := _authored_site_issues(gate.get("issues", []))
+	# A staged lot line is the site the edit will leave, not the live one: authored
+	# hardscape must fit the final outline too (BC6 F5 review pass).
+	var after_value: Variant = boundary.get("after", null)
+	if after_value is PackedVector2Array and not site_polygons.is_empty():
+		var after: PackedVector2Array = after_value
+		if after.size() >= 3 and not BuildingPlacer.site_inside_outline(site_polygons, after):
+			if not _has_issue_code(issues, CODE_HARDSCAPE_FIT):
+				issues.append({
+					"code": CODE_HARDSCAPE_FIT,
+					"severity": SEVERITY_BLOCKING,
+					"reason": "The hardscape does not fit inside the lot.",
+					"target": parcel_id,
+				})
 	for issue in _issue_array(boundary.get("issues", [])):
 		issues.append(issue)
 	# The 25 % rule the ordinary placer enforces applies to a live lot too, or a
@@ -600,6 +623,29 @@ static func _issue_array(value: Variant) -> Array[Dictionary]:
 		if raw is Dictionary:
 			out.append((raw as Dictionary).duplicate(true))
 	return out
+
+
+## The lot policy treats site work that leaves the lot as an advisory, because a
+## manual caller may override it. Authored hardscape is not a choice at apply
+## time: the blueprint always builds it, so the live quote refuses it with the same
+## words growth uses. The policy has already allowed the part that reaches its own
+## road through the apron reach, so this promotion never blocks a valid curb.
+static func _authored_site_issues(value: Variant) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for issue in _issue_array(value):
+		if StringName(issue.get("code", &"")) == BuildingLotPolicy.CODE_SITE_OUTSIDE_PARCEL:
+			issue["code"] = CODE_HARDSCAPE_FIT
+			issue["severity"] = SEVERITY_BLOCKING
+			issue["reason"] = "The hardscape does not fit inside the lot."
+		out.append(issue)
+	return out
+
+
+static func _has_issue_code(issues: Array[Dictionary], code: StringName) -> bool:
+	for issue in issues:
+		if StringName(issue.get("code", &"")) == code:
+			return true
+	return false
 
 
 static func _string_name_array(value: Variant) -> Array[StringName]:
