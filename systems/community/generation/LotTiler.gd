@@ -277,16 +277,17 @@ static func _kind_for_stretch(stretch: Dictionary) -> StringName:
 ## Tile a block. `overrides` are the DESIGN §6.6 records; they are applied in order
 ## before tiling, and `set_lot_garage` / `freeform_lot` are honoured after.
 static func tile(block: Dictionary, params: Dictionary = {}, overrides: Array = []) -> Array[Dictionary]:
-	var p := resolve_params(params)
-	var loop := loop_for(block, params)
-	var stations := stations_for(block, params)
-	stations = _apply_overrides(block, loop, stations, overrides, p)
+	# `set_block_depth` is an override (DESIGN §6.6), so it resolves before the depth is
+	# read, and the committed path and PlanEvaluator's `_block_params` agree.
+	var effective := block_params(block, params, overrides)
+	var p := resolve_params(effective)
+	var stations := applied_stations(block, effective, overrides)
 	var freeform: Array[Dictionary] = []
 	for raw in overrides:
 		if raw is Dictionary and StringName((raw as Dictionary).get("kind", &"")) == &"freeform_lot":
 			if _matches_block(raw, block):
 				freeform.append(raw)
-	var lots := tile_with_stations(block, params, stations, freeform)
+	var lots := tile_with_stations(block, effective, stations, freeform)
 	var garage_by_key := {}
 	for raw in overrides:
 		if not (raw is Dictionary):
@@ -459,7 +460,13 @@ static func _make_lot(
 	index: int,
 	key_override: StringName = &""
 ) -> Dictionary:
-	var lot_key := key_override if key_override != &"" else StringName("%s/lot_%d" % [String(block_key), index])
+	var lot_key := key_override
+	if lot_key == &"":
+		var key_id := String(station.get("key_id", ""))
+		if key_id != "":
+			lot_key = StringName("%s/place_%s" % [String(block_key), key_id])
+		else:
+			lot_key = StringName("%s/lot_%d" % [String(block_key), index])
 	var midpoint_s := s0 + (s1 - s0) * 0.5
 	var spans: Array[Dictionary] = []
 	if s1 > s0:
@@ -756,57 +763,203 @@ static func _apply_overrides(
 		elif kind == &"move_station":
 			var move_index := int(record.get("index", -1))
 			if move_index >= 0 and move_index < working.size():
-				var target_s := snappedf(_record_s(loop, record, length), 0.5)
+				var target_s := _record_s(loop, record, length)
+				# A clamped drag stores its exact clamped position; snapping it again here
+				# would walk it back off min_width by up to half a step.
+				if not record.has("s"):
+					target_s = snappedf(target_s, 0.5)
 				working[move_index]["s"] = FrontageLoop.wrap_s(loop, target_s)
 				working[move_index]["pinned"] = true
 				var anchor := FrontageLoop.anchor_for(loop, working[move_index]["s"])
 				working[move_index]["edge_key"] = StringName(anchor["edge_key"])
 				working[move_index]["t"] = float(anchor["t"])
+				# A dragged lot line changes only its two lots: freeze the rest so re-flow
+				# cannot re-space them.
+				for i in working.size():
+					working[i]["pinned"] = true
 		elif kind == &"place_lot":
 			var center := _record_s(loop, record, length)
 			var width := float(record.get("width", p.lot_width_m))
-			working = _insert_pair(loop, working, center - width * 0.5, center + width * 0.5, &"lot", p)
+			var start := center - width * 0.5
+			var end := center + width * 0.5
+			# Stations that fall inside the placed lot become its interior; keeping them
+			# would split the 20 m lot into two and break "exactly 20 m".
+			working = _drop_between(loop, working, start, end, width)
+			# The start station carries the manual lot's anchor identity, so a later
+			# placement elsewhere cannot re-key it from the lot list index.
+			var key_id := place_key_id(FrontageLoop.anchor_for(loop, center))
+			working = _insert_pair(loop, working, start, end, &"lot", p, key_id)
 		elif kind == &"merge_lots":
-			var merge_index := int(record.get("station_index", -1))
-			if merge_index >= 0 and merge_index < working.size():
-				working.remove_at(merge_index)
+			# Remove the divider between the two lots, resolved from their stable keys;
+			# `station_index` is only the fallback for a record with no usable key.
+			var index_a := int(record.get("station_index", -1))
+			if index_a < 0 or index_a >= working.size():
+				index_a = _station_index_of_lot_key(block, p, working, overrides, record.get("lot_a", &""))
+			if index_a < 0 or index_a >= working.size():
+				continue
+			var index_b := _station_index_of_lot_key(block, p, working, overrides, record.get("lot_b", &""))
+			var count := working.size()
+			var remove_index := (index_a + 1) % count
+			if index_b >= 0 and index_b != (index_a + 1) % count:
+				# The keys say these lots are not adjacent, so the record is stale.
+				continue
+			working.remove_at(remove_index)
 		elif kind == &"split_lot":
-			var lot_index := int(record.get("lot_index", -1))
-			var parts := maxi(2, int(record.get("parts", 2)))
-			if lot_index >= 0 and lot_index < working.size():
-				var next: Dictionary = working[(lot_index + 1) % working.size()]
-				var start := float(working[lot_index]["s"])
-				var span := float(next["s"]) - start
-				if span <= 0.0:
-					span += length
-				var added: Array[Dictionary] = []
-				for k in range(1, parts):
-					added.append(_station_at(loop, FrontageLoop.wrap_s(loop, start + span * float(k) / float(parts)), p))
-				working.append_array(added)
+			# A lot key resolves geometrically, so a split still lands after the new
+			# anchor keys; `station_index` remains the fallback.
+			var lot_index := _station_index_of_lot_key(block, p, working, overrides, record.get("lot_key", &""))
+			if lot_index < 0:
+				lot_index = int(record.get("station_index", record.get("lot_index", -1)))
+			if lot_index < 0 or lot_index >= working.size():
+				continue
+			var next: Dictionary = working[(lot_index + 1) % working.size()]
+			var start := float(working[lot_index]["s"])
+			var span := float(next["s"]) - start
+			if span <= 0.0:
+				span += length
+			# `parts` is an Array of cuts in (0, 1) per PlanRecords; an int still works.
+			var cuts: Array = []
+			var raw_parts: Variant = record.get("parts", 2)
+			if raw_parts is Array:
+				cuts = raw_parts
+			else:
+				var pieces := maxi(2, int(raw_parts))
+				for k in range(1, pieces):
+					cuts.append(float(k) / float(pieces))
+			var added: Array[Dictionary] = []
+			for raw_cut in cuts:
+				var cut := clampf(float(raw_cut), 0.001, 0.999)
+				added.append(_station_at(loop, FrontageLoop.wrap_s(loop, start + span * cut), p))
+			working.append_array(added)
+			working[lot_index]["pinned"] = true
 		elif kind == &"add_gap":
+			# A frozen record may carry only (edge_key, t0, t1, gap_kind); the anchored
+			# span is resolved to the same two stations either way.
 			var gap_start := _record_s(loop, record, length, "s0")
 			var gap_end := _record_s(loop, record, length, "s1")
-			working = _insert_pair(loop, working, gap_start, gap_end, StringName(record.get("kind_after", &"gap")), p)
+			var gap_span := fposmod(gap_end - gap_start, length)
+			if gap_span <= 0.01:
+				continue
+			# Drop the stations strictly inside the span (across the loop seam too), so the
+			# replay is one gap item of the authored width, not a run of re-cut wedges.
+			working = _drop_between(loop, working, gap_start, gap_end, gap_span)
+			# Only the start station is the gap; the end closes it with a lot, exactly as
+			# `LotReflow.add_gap` inserts its pair (a shared kind would give two wedges).
+			working = _pin_at(loop, working, gap_start, _gap_item_kind(record), p)
+			working = _pin_at(loop, working, gap_end, &"lot", p)
 		elif kind == &"remove_gap":
-			var keep: Array[Dictionary] = []
-			for station in working:
-				if StringName(station.get("kind", &"lot")) != &"gap":
-					keep.append(station)
-			working = keep
+			# Only the targeted gap: its start station goes, the span joins the next lot and
+			# the rest of the ring keeps its pins. Never strip every gap station.
+			var gap_index := _station_index_of_lot_key(block, p, working, overrides, record.get("gap_key", &""))
+			if gap_index < 0:
+				var parsed := _key_index(record.get("gap_key", &""))
+				if parsed >= 0 and parsed < working.size() \
+					and _gap_station_kind(StringName(working[parsed].get("kind", &""))):
+					gap_index = parsed
+			if gap_index >= 0 and gap_index < working.size():
+				working.remove_at(gap_index)
 	working.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["s"]) < float(b["s"]))
 	return _dedupe_stations(working)
 
 
+## Resolve a record's loop position. `key` is the stored s field (`s`, `s0` or `s1`);
+## when it is absent the record's matching `t` (`t`, `t0`, `t1`, `t_center`) anchors to
+## its `edge_key`. A frozen `add_gap(edge_key, t0, t1, gap_kind)` therefore replays its
+## exact span instead of collapsing both edges onto s = 0.
 static func _record_s(loop: Dictionary, record: Dictionary, length: float, key: String = "s") -> float:
 	if record.has(key):
 		return float(record[key])
-	if record.has("t") and record.has("edge_key"):
-		var anchored := FrontageLoop.s_for(loop, StringName(record["edge_key"]), float(record["t"]))
-		if anchored >= 0.0:
-			return anchored
+	if key == "s" and record.has("s_center"):
+		return float(record["s_center"])
+	var edge_key := StringName(record.get("edge_key", &""))
+	if edge_key != &"" and record.has("edge_key"):
+		var t_key := "t"
+		match key:
+			"s0":
+				t_key = "t0"
+			"s1":
+				t_key = "t1"
+			"s":
+				if record.has("t_center"):
+					t_key = "t_center"
+		if record.has(t_key):
+			var anchored := FrontageLoop.s_for(loop, edge_key, float(record[t_key]))
+			if anchored >= 0.0:
+				return anchored
+	if key == "s" and record.has("t") and edge_key != &"":
+		var bare := FrontageLoop.s_for(loop, edge_key, float(record["t"]))
+		if bare >= 0.0:
+			return bare
 	if record.has("s_center"):
 		return float(record["s_center"])
 	return 0.0
+
+
+## The item kind a gap record becomes: a walk is a path wedge, green and easement are
+## gaps (DESIGN §6.4 step 5's wedge kinds). Accepts a frozen `gap_kind` field too.
+static func _gap_item_kind(record: Dictionary) -> StringName:
+	var kind := StringName(record.get("kind_after", &""))
+	if kind != &"":
+		if kind == &"green" or kind == &"easement" or kind == &"walk":
+			return &"path" if kind == &"walk" else &"gap"
+		return kind
+	var gap_kind := StringName(record.get("gap_kind", &"green"))
+	return &"path" if gap_kind == &"walk" else &"gap"
+
+
+static func _gap_station_kind(kind: StringName) -> bool:
+	return kind == &"gap" or kind == &"path" or kind == &"walk" or kind == &"green" or kind == &"easement"
+
+
+## A `lot_<n>` or `<block>/lot_<n>` key's numeric suffix, or -1.
+static func _key_index(value: Variant) -> int:
+	var text := str(value)
+	var slash := text.rfind("/lot_")
+	if slash >= 0:
+		return int(text.substr(slash + 5))
+	if text.begins_with("lot_"):
+		return int(text.substr(4))
+	return -1
+
+
+## The station that starts `lot_key`, resolved from the current station set (so a key
+## keeps naming the same lot after new stations arrive). -1 when the lot is gone or is
+## not a station item.
+static func _station_index_of_lot_key(
+	block: Dictionary,
+	params: Dictionary,
+	stations: Array[Dictionary],
+	overrides: Array,
+	lot_key: Variant
+) -> int:
+	var key := StringName(str(lot_key))
+	if key == &"" or stations.is_empty():
+		return -1
+	var loop := loop_for(block, params)
+	var lots := tile_with_stations(block, params, stations, _freeform_lots(block, overrides))
+	for raw in lots:
+		var lot: Dictionary = raw
+		if StringName(lot.get("key", &"")) != key:
+			continue
+		if StringName(lot.get("kind", &"")) == &"commons":
+			return -1
+		var s0 := float(lot.get("s0", 0.0))
+		var index := nearest_station(loop, stations, s0)
+		if index >= 0 and absf(FrontageLoop.cyclic_delta(loop, float(stations[index]["s"]) - s0)) <= 0.6:
+			return index
+		return -1
+	return -1
+
+
+## The freeform records a replay will add before the station wedges, so a key lookup
+## sees the same lot order the committed tiling does.
+static func _freeform_lots(block: Dictionary, overrides: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for raw in overrides:
+		if raw is Dictionary and StringName((raw as Dictionary).get("kind", &"")) == &"freeform_lot" \
+			and _matches_block(raw, block):
+			out.append(raw)
+	return out
 
 
 static func nearest_station(loop: Dictionary, stations: Array[Dictionary], s: float) -> int:
@@ -838,19 +991,180 @@ static func _insert_pair(
 	start_s: float,
 	end_s: float,
 	kind: StringName,
-	p: Dictionary
+	p: Dictionary,
+	start_key_id: String = ""
+) -> Array[Dictionary]:
+	var out := _pin_at(loop, stations, start_s, kind, p, start_key_id)
+	return _pin_at(loop, out, end_s, kind, p)
+
+
+## Pin the station at `s`, reusing one already within 0.1 m instead of stacking a second
+## station on it. LotReflow's in-memory helpers do the same, which is what makes a brush
+## preview and the committed override produce the same station set.
+static func _pin_at(
+	loop: Dictionary,
+	stations: Array[Dictionary],
+	s: float,
+	kind: StringName,
+	p: Dictionary,
+	key_id: String = ""
 ) -> Array[Dictionary]:
 	var out := stations.duplicate()
-	var a := _station_at(loop, start_s, p)
-	var b := _station_at(loop, FrontageLoop.wrap_s(loop, end_s), p)
-	a["pinned"] = true
-	b["pinned"] = true
-	a["kind"] = kind
-	a["garage_pinned"] = false
-	out.append(a)
-	out.append(b)
-	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x["s"]) < float(y["s"]))
+	var index := nearest_station(loop, out, s)
+	if index >= 0 and absf(FrontageLoop.cyclic_delta(loop, float(out[index]["s"]) - s)) <= 0.1:
+		out[index]["pinned"] = true
+		out[index]["kind"] = kind
+		if key_id != "":
+			out[index]["key_id"] = key_id
+		_refresh_station_anchor(loop, out[index])
+		return _sort_stations(out)
+	var station := _station_at(loop, s, p)
+	station["pinned"] = true
+	station["kind"] = kind
+	if key_id != "":
+		station["key_id"] = key_id
+	out.append(station)
+	return _sort_stations(out)
+
+
+## Anchor identity for a manually placed lot: its centre as (edge key, t). Iteration
+## order and station count cannot change it, so two sequential placements keep their
+## exact keys; a street move re-anchors it like every other pinned station.
+static func place_key_id(center_anchor: Dictionary) -> String:
+	var edge_key := String(center_anchor.get("edge_key", ""))
+	if edge_key.is_empty():
+		return ""
+	return "%s_%d" % [edge_key, int(round(float(center_anchor.get("t", 0.0)) * 10000.0))]
+
+
+## Stations strictly inside (start, end) on the ring; the two ends are kept.
+static func _drop_between(
+	loop: Dictionary,
+	stations: Array[Dictionary],
+	start: float,
+	end: float,
+	span: float
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var length := float(loop.get("length", 1.0))
+	for station in stations:
+		var offset := fposmod(float(station["s"]) - start, length)
+		if offset > 0.1 and offset < span - 0.1:
+			continue
+		out.append(station)
 	return out
+
+
+static func _sort_stations(stations: Array[Dictionary]) -> Array[Dictionary]:
+	var out := stations.duplicate()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["s"]) < float(b["s"]))
+	return out
+
+
+static func _refresh_station_anchor(loop: Dictionary, station: Dictionary) -> void:
+	var anchor := FrontageLoop.anchor_for(loop, float(station["s"]))
+	station["edge_key"] = StringName(anchor["edge_key"])
+	station["t"] = float(anchor["t"])
+	station["anchor"] = anchor
+
+
+# --- depth and re-flow ------------------------------------------------------
+
+
+## The station set of a block after every stored record has been applied and re-flow
+## has run. Wave 3's edit helpers resolve an index against this, so a second edit in a
+## sequence sees the same stations a replay will.
+static func applied_stations(
+	block: Dictionary,
+	params: Dictionary,
+	overrides: Array = []
+) -> Array[Dictionary]:
+	var effective := block_params(block, params, overrides)
+	var p := resolve_params(effective)
+	var loop := loop_for(block, effective)
+	var stations := stations_for(block, effective)
+	stations = _apply_overrides(block, loop, stations, overrides, p)
+	# DESIGN §6.4 step 6: pinned stations are fixed and the unpinned stations between
+	# them are spaced evenly. With no pin (a fresh block) this is a no-op.
+	return reflow_stations(stations, loop, p)
+
+
+## Block parameters with this block's `set_block_depth` records applied. Returns the
+## caller's dictionary unchanged when no record matches, so the tiler keeps sharing it.
+static func block_params(block: Dictionary, params: Dictionary, overrides: Array = []) -> Dictionary:
+	var out := params
+	var depth := NAN
+	for raw in overrides:
+		if not (raw is Dictionary):
+			continue
+		var record: Dictionary = raw
+		if StringName(record.get("kind", &"")) != &"set_block_depth":
+			continue
+		if not _matches_block(record, block):
+			continue
+		depth = float(record.get("depth_m", params.get("lot_depth_m", DEFAULT_LOT_DEPTH_M)))
+	if is_nan(depth):
+		return out
+	out = params.duplicate(true)
+	out["lot_depth_m"] = depth
+	return out
+
+
+## DESIGN §6.4 step 6. Pinned stations are fixed; the unpinned stations between two
+## pins are spaced evenly by arc length. A slot narrower than `min_width` absorbs its
+## station, and an absorbed slot still leaves a partition, never an untyped interval.
+static func reflow_stations(
+	stations: Array[Dictionary],
+	loop: Dictionary,
+	params: Dictionary
+) -> Array[Dictionary]:
+	var working := _sort_stations(stations)
+	var length := float(loop.get("length", 0.0))
+	if length <= STATION_EPSILON or working.size() < 2:
+		return working
+	var pinned: Array[int] = []
+	for i in working.size():
+		if bool(working[i].get("pinned", false)):
+			pinned.append(i)
+	if pinned.size() < 2:
+		return working
+	var min_width := float(resolve_params(params).min_width_m)
+	var drops := {}
+	var updates := {}
+	for k in pinned.size():
+		var a: int = pinned[k]
+		var b: int = pinned[(k + 1) % pinned.size()]
+		if a == b:
+			continue
+		var between: Array[int] = []
+		var cursor := (a + 1) % working.size()
+		while cursor != b and between.size() < working.size():
+			between.append(cursor)
+			cursor = (cursor + 1) % working.size()
+		if between.is_empty():
+			continue
+		var start := float(working[a]["s"])
+		var span := float(working[b]["s"]) - start
+		if span <= 0.0:
+			span += length
+		var slots := between.size()
+		var slot := span / float(slots + 1)
+		while slots > 0 and slot < min_width - 0.0001:
+			drops[between[slots - 1]] = true
+			slots -= 1
+			slot = span / float(slots + 1)
+		for j in slots:
+			updates[between[j]] = FrontageLoop.wrap_s(loop, start + slot * float(j + 1))
+	var out: Array[Dictionary] = []
+	for i in working.size():
+		if drops.has(i):
+			continue
+		var station: Dictionary = working[i].duplicate()
+		if updates.has(i):
+			station["s"] = updates[i]
+			_refresh_station_anchor(loop, station)
+		out.append(station)
+	return _sort_stations(out)
 
 
 # --- coverage invariant -----------------------------------------------------

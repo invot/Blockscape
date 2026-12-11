@@ -22,6 +22,8 @@ var _min := 0.0
 var _max := 1.0
 var _step := 0.1
 var _unit := ""
+## CP3.5: metric lengths also state the imperial measure, e.g. `15.2 m (50 ft)`.
+var _show_feet := false
 var _control: Control = null
 var _slider: HSlider = null
 var _select: OptionButton = null
@@ -42,6 +44,7 @@ func setup(spec: Dictionary) -> void:
 	_max = float(spec.get("max_value", 1.0))
 	_step = maxf(float(spec.get("step", 0.1)), 0.001)
 	_unit = str(spec.get("unit", ""))
+	_show_feet = bool(spec.get("show_feet", false))
 	_value = spec.get("value", null)
 
 	var label := Label.new()
@@ -69,6 +72,17 @@ func get_control() -> Control:
 
 func get_value() -> Variant:
 	return _value
+
+
+## The value as the row shows it, including the unit and the imperial suffix.
+func get_value_text() -> String:
+	if _value_label != null:
+		return _value_label.text
+	if _stepper_label != null:
+		return _stepper_label.text
+	if _value == null:
+		return ""
+	return _format_number(float(_value))
 
 
 func set_value(value: Variant) -> void:
@@ -221,6 +235,8 @@ func _format_number(value: float) -> String:
 		text = text.substr(0, text.length() - 1)
 	if not _unit.is_empty():
 		text += " " + _unit
+	if _show_feet and _unit == "m":
+		text += " (%d ft)" % roundi(value / 0.3048)
 	return text
 
 

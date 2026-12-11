@@ -89,6 +89,15 @@ const PARAM_LABELS := {
 	"greenway": "Greenway",
 }
 
+## The HUD's control ids for step options, mapped to the id the module publishes.
+## Both spellings are accepted by `set_param`; the alias list is the whole public set.
+const STEP_OPTION_ALIASES := {
+	&"gap_width_m": &"gap_width",
+	&"brush_width_m": &"brush_width",
+	&"access_mode": &"entry_mode",
+	&"access_entry_mode": &"entry_mode",
+}
+
 const STEP_HINTS := {
 	&"area": "Click to place points. Close on the first vertex or double-click.",
 	&"access": "Click the perimeter to add a road, bike or walk entry.",
@@ -228,6 +237,11 @@ func get_planner_snapshot() -> Dictionary:
 		"selection": selection.duplicate(true),
 		"params": _params_view(),
 		"param_specs": _param_specs(),
+		# Authoritative step surface (CP3.6): the active module's options, the access
+		# step's accepted-entry ghosts, and the selected item's context actions.
+		"step_options": _step_options_view(),
+		"access_suggestions": _access_suggestions_view(),
+		"context_actions": _context_actions_view(),
 		"patterns": _patterns(),
 		"counts": _counts(),
 		"quote": get_quote(),
@@ -317,9 +331,15 @@ func request_planner_action(action: StringName, payload: Dictionary) -> bool:
 			planner_state_changed.emit()
 			return true
 		&"context_action":
-			if _payload_name(payload, "action") == &"" or _payload_name(payload, "key") == &"":
+			var context_action := _payload_name(payload, "action")
+			var context_key := _payload_name(payload, "key")
+			if context_action == &"" or context_key == &"":
 				return _refuse("context_action needs 'action' and 'key'.")
-			return _refuse("Context actions arrive with the editing modules.")
+			# Routed to the step that owns the item, never to a fixed module: merge/split/
+			# pin/unpin/reset/garage belong to Lots, delete to Streets/Gaps/Zones.
+			if _active_module == null or not _active_module.has_method("handle_context_action"):
+				return _refuse("The %s step has no context actions." % step)
+			return _active_module.handle_context_action(context_action, context_key)
 		&"fix_issue":
 			if _payload_name(payload, "code") == &"":
 				return _refuse("fix_issue needs 'code'.")
@@ -513,6 +533,17 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	return _active_module.handle_pointer(event, ground_hit)
 
 
+## Keyboard events for the active step (Del/Backspace to delete the selected item,
+## `[`/`]` to step a brush width). The root calls this BEFORE any global world delete,
+## so a selected lot line, gap, zone or street is what the key acts on.
+func handle_key(event: InputEvent) -> bool:
+	if not active or _active_module == null:
+		return false
+	if not (event is InputEventKey):
+		return false
+	return _active_module.handle_key(event)
+
+
 func get_hover() -> Dictionary:
 	if _active_module == null:
 		return {"key": &"", "kind": &"", "handle": &"", "cursor_hint": "", "guides": []}
@@ -551,6 +582,33 @@ func set_option(id: StringName, value: Variant) -> void:
 		planner_state_changed.emit()
 		return
 	_set_param(id, value)
+
+
+## Replace the whole override list in one history entry. Lot reset/merge produce a
+## reduced list, and "Reset to automatic" must be exact rather than a stack of
+## cancelling records.
+func replace_overrides(rows: Variant, label: String = "Reset overrides") -> bool:
+	if not active:
+		return _refuse("The planner is not open.")
+	if not rows is Array:
+		return _refuse("replace_overrides needs an Array.")
+	_ensure_plan()
+	var before := plan.to_snapshot()
+	var copied: Array[Dictionary] = []
+	for row in rows as Array:
+		var plain: Variant = PlanParams.copy_plain(row)
+		if plain is Dictionary:
+			copied.append(plain)
+	plan.overrides = copied
+	plan.sanitise()
+	if plan.to_snapshot() == before:
+		return true
+	_history.push(before)
+	_last_edit_label = label
+	dirty = true
+	_refresh_preview()
+	planner_state_changed.emit()
+	return true
 
 
 # --- preview ----------------------------------------------------------------
@@ -763,11 +821,15 @@ func _apply_record(record: Dictionary) -> bool:
 		&"set_name":
 			return _rename(str(record["name"]), false, false)
 		&"set_edges":
-			return _replace_edges(record.get("edges"))
+			# Additive (wave 3): the optional `entries` key lands in the same mutation, so a
+			# gesture that re-indexes the boundary and re-anchors its entries is one undo.
+			return _replace_edges(record.get("edges"), _optional_field(record, "entries"))
 		&"set_entries":
 			return _replace_entries(record.get("entries"))
-		&"set_zone", &"remove_zone":
-			return _refuse("Zone records arrive with CP2.5.")
+		&"set_zone":
+			return _apply_zone(record)
+		&"remove_zone":
+			return _remove_zone(StringName(str(record.get("key", ""))))
 	var copied: Variant = PlanParams.copy_plain(record)
 	if not copied is Dictionary:
 		return _refuse("That record is not plain data.")
@@ -775,7 +837,11 @@ func _apply_record(record: Dictionary) -> bool:
 	return true
 
 
-func _replace_edges(rows: Variant) -> bool:
+## Boundary replacement. `entry_rows` is the additive wave-3 companion: when it is not
+## null the entries are replaced in the same assignment, so the caller gets one history
+## entry and one undo for "boundary + re-anchored entries". An empty boundary is refused
+## (a plan with no area is not a valid destination), while an empty entry list is legal.
+func _replace_edges(rows: Variant, entry_rows: Variant = null) -> bool:
 	if not rows is Array:
 		return _refuse("set_edges needs an Array.")
 	var edges: Array[CommunityEdge] = []
@@ -784,9 +850,153 @@ func _replace_edges(rows: Variant) -> bool:
 			edges.append(CommunityEdge.from_dict(row))
 	if edges.is_empty():
 		return _refuse("set_edges needs at least one edge.")
+	var entries: Array[EntryNode] = []
+	if entry_rows != null:
+		if not entry_rows is Array:
+			return _refuse("set_edges 'entries' must be an Array.")
+		for row in entry_rows as Array:
+			if not row is Dictionary:
+				continue
+			var entry := EntryNode.from_dict(row)
+			# Every re-anchored entry must point at an edge of THIS boundary; checked before
+			# anything is assigned, so a refused record leaves the plan and history untouched.
+			if entry.edge_index < 0 or entry.edge_index >= edges.size():
+				return _refuse(
+					"Entry '%s' anchors to edge %d, which this boundary does not have." % [
+						entry.id, entry.edge_index,
+					]
+				)
+			entries.append(entry)
+	if entry_rows != null and entries.size() != (entry_rows as Array).size():
+		return _refuse("set_edges 'entries' must contain only dictionaries.")
 	plan.edges = edges
+	if entry_rows != null:
+		plan.entries = entries
 	plan.sanitise()
 	return true
+
+
+## Create or replace one custom zone from a `set_zone` record (DESIGN §6.7). The geometry
+## and parameters are the wave-3 additive keys; a key+category record from before the
+## extension still updates an existing zone's category. New zones need their boundary,
+## and zones need a closed community area, so an empty initial plan cannot grow a zone.
+func _apply_zone(record: Dictionary) -> bool:
+	if plan.edges.size() < 3:
+		return _refuse("Close the area before drawing zones.")
+	var key := StringName(str(record.get("key", "")))
+	if key == &"":
+		return _refuse("A zone needs a key.")
+	var category := int(record.get("category", CustomZonePlan.Category.RESIDENTIAL))
+	var rows: Variant = _optional_field(record, "edges")
+	var zone_edges: Array[CommunityEdge] = []
+	if rows != null:
+		if not rows is Array:
+			return _refuse("set_zone 'edges' must be an Array.")
+		for row in rows as Array:
+			if row is Dictionary:
+				zone_edges.append(CommunityEdge.from_dict(row))
+		if zone_edges.size() < 3:
+			return _refuse("A zone needs at least three edges.")
+		if not _zone_geometry_ok(zone_edges):
+			return _refuse("The zone boundary crosses itself.")
+		# The module's own policy, shared rather than duplicated: a structurally valid ring
+		# outside the plan or over another zone is refused here too. The zone being replaced
+		# is excluded by key, so a drag can never collide with its own previous geometry.
+		var edge_rows: Array = []
+		for edge in zone_edges:
+			edge_rows.append(edge.to_dict())
+		var problem := ZoneShapeModule.zone_problem(
+			edge_rows, _boundary_polygon(), _zone_rows(), key
+		)
+		if not problem.is_empty():
+			return _refuse(problem)
+	var index := -1
+	for i in plan.zones.size():
+		var candidate: CustomZonePlan = plan.zones[i]
+		if candidate != null and candidate.key == key:
+			index = i
+			break
+	if index < 0 and rows == null:
+		return _refuse("A new zone needs its boundary.")
+	var zone: CustomZonePlan = plan.zones[index] if index >= 0 else CustomZonePlan.new()
+	if zone == null:
+		return _refuse("That zone could not be read.")
+	zone.key = key
+	if rows != null:
+		zone.edges = zone_edges
+	zone.category = clampi(category, 0, CustomZonePlan.Category.size() - 1)
+	var params: Variant = _optional_field(record, "params")
+	if params is Dictionary:
+		zone.params = PlanParams.copy_plain(params)
+	elif zone.params.is_empty():
+		zone.params = CustomZonePlan.default_params(zone.category)
+	zone.sanitise()
+	if index < 0:
+		plan.zones.append(zone)
+	return true
+
+
+func _remove_zone(key: StringName) -> bool:
+	if key == &"":
+		return _refuse("A zone needs a key.")
+	for index in plan.zones.size():
+		var zone: CustomZonePlan = plan.zones[index]
+		if zone != null and zone.key == key:
+			plan.zones.remove_at(index)
+			return true
+	return _refuse("That zone no longer exists.")
+
+
+## Structural zone validity: a closed chain of three or more edges and a simple sampled
+## polygon. Inside-the-boundary and overlap policy is not duplicated here: it comes from
+## `ZoneShapeModule.zone_problem()`, the same pure predicate the module drags through, so a
+## direct record and a live gesture can never disagree.
+func _zone_geometry_ok(edges: Array[CommunityEdge]) -> bool:
+	if edges.size() < 3:
+		return false
+	var rows: Array = []
+	for index in edges.size():
+		var edge: CommunityEdge = edges[index]
+		if edge == null:
+			return false
+		if index > 0:
+			var previous: CommunityEdge = edges[index - 1]
+			if previous.end.distance_to(edge.start) > CommunityPlan.EDGE_JOIN_TOLERANCE_M:
+				return false
+		rows.append(edge.to_dict())
+	if edges[edges.size() - 1].end.distance_to(edges[0].start) > CommunityPlan.EDGE_JOIN_TOLERANCE_M:
+		return false
+	var polygon := ArcEdgeMath.boundary_polygon(rows)
+	if polygon.size() < 3:
+		return false
+	return Geom2D.is_simple(Geom2D.resample_polyline(polygon, 2.0, true))
+
+
+## The community outline as plain sampled points, the input the zone policy takes.
+func _boundary_polygon() -> PackedVector2Array:
+	var rows: Array = []
+	for edge in plan.edges:
+		if edge != null:
+			rows.append(edge.to_dict())
+	return ArcEdgeMath.boundary_polygon(rows)
+
+
+## Existing custom zones as plain rows, for the shared overlap predicate.
+func _zone_rows() -> Array:
+	var rows: Array = []
+	for zone in plan.zones:
+		if zone != null:
+			rows.append(zone.to_dict())
+	return rows
+
+
+## A record key may be spelled as String or StringName. Null means "absent".
+func _optional_field(record: Dictionary, key: String) -> Variant:
+	if record.has(key):
+		return record[key]
+	if record.has(StringName(key)):
+		return record[StringName(key)]
+	return null
 
 
 func _replace_entries(rows: Variant) -> bool:
@@ -802,6 +1012,20 @@ func _replace_entries(rows: Variant) -> bool:
 
 
 func _set_param(key: StringName, value: Variant, emit_change: bool = true, record_history: bool = true) -> bool:
+	# Step options come first: the HUD's control ids name the active module's options
+	# (or one of STEP_OPTION_ALIASES), never a plan parameter, so `set_param` must not
+	# answer "Unknown plan parameter" for them.
+	var step_option := _step_option_key(key)
+	if step_option != &"":
+		_active_module.set_option(step_option, value)
+		if emit_change:
+			planner_state_changed.emit()
+		return true
+	if key == &"accept_suggestions":
+		return _accept_suggestions()
+	var zone_param := _zone_param_id(key)
+	if not zone_param.is_empty():
+		return _set_zone_param(zone_param, value, emit_change)
 	_ensure_plan()
 	var before := plan.to_snapshot()
 	match key:
@@ -1011,7 +1235,99 @@ func _params_view() -> Dictionary:
 	values[&"setbacks_front_m"] = plan.params.setbacks_m.x
 	values[&"setbacks_side_m"] = plan.params.setbacks_m.y
 	values[&"setbacks_rear_m"] = plan.params.setbacks_m.z
+	# The active step's own options, so the HUD re-values from one authoritative
+	# snapshot. The HUD's spellings ride along as aliases of the same value.
+	if _active_module != null:
+		for option in _active_module.get_option_specs():
+			values[option.id] = option.value
+	for alias in STEP_OPTION_ALIASES.keys():
+		var source: StringName = STEP_OPTION_ALIASES[alias]
+		if values.has(source):
+			values[alias] = values[source]
 	return values
+
+
+# --- step surface ------------------------------------------------------------
+
+
+## The alias-resolved id when `id` names one of the active module's options.
+func _step_option_key(id: StringName) -> StringName:
+	if _active_module == null:
+		return &""
+	var alias := StringName(str(STEP_OPTION_ALIASES.get(id, id)))
+	return alias if _active_module.owns_option(alias) else &""
+
+
+## `{category, param}` for the HUD's `zone_<category>_<param>` ids; `{}` otherwise.
+func _zone_param_id(id: StringName) -> Dictionary:
+	var text := String(id)
+	if not text.begins_with("zone_") or text == "zone_category":
+		return {}
+	var rest := text.substr(5)
+	for index in ZoneShapeModule.CATEGORY_NAMES.size():
+		var name: String = ZoneShapeModule.CATEGORY_NAMES[index]
+		var prefix := name + "_"
+		if rest.begins_with(prefix) and rest.length() > prefix.length():
+			return {"category": index, "param": StringName(rest.substr(prefix.length()))}
+	return {}
+
+
+func _set_zone_param(info: Dictionary, value: Variant, emit_change: bool) -> bool:
+	if _active_module == null or not _active_module.has_method("set_zone_param"):
+		return _refuse("Zone parameters are only available on the Zones step.")
+	if not bool(_active_module.call("set_zone_param", int(info["category"]), StringName(info["param"]), value)):
+		return false
+	if emit_change:
+		planner_state_changed.emit()
+	return true
+
+
+func _accept_suggestions() -> bool:
+	if _active_module == null or not _active_module.has_method("accept_suggestions"):
+		return _refuse("There are no entry suggestions on this step.")
+	return bool(_active_module.call("accept_suggestions"))
+
+
+## The active step's options as plain rows; the HUD never has to guess an id.
+func _step_options_view() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for option in get_option_specs():
+		out.append({
+			"id": option.id,
+			"label": option.label,
+			"kind": option.kind,
+			"value": option.value,
+			"min_value": option.min_value,
+			"max_value": option.max_value,
+			"step": option.step,
+			"options": Array(option.options),
+			"unit": option.unit,
+		})
+	return out
+
+
+func _access_suggestions_view() -> Array:
+	var out: Array = []
+	if _active_module == null or not _active_module.has_method("get_suggestions"):
+		return out
+	var rows: Variant = _active_module.call("get_suggestions")
+	if not rows is Array:
+		return out
+	for row in rows as Array:
+		if row is Dictionary:
+			out.append((row as Dictionary).duplicate(true))
+	return out
+
+
+func _context_actions_view() -> Array:
+	var out: Array = []
+	if _active_module == null:
+		return out
+	var key := StringName(str(selection.get("key", &"")))
+	for row in _active_module.get_context_actions(key):
+		if row is Dictionary:
+			out.append((row as Dictionary).duplicate(true))
+	return out
 
 
 func _param_specs() -> Array[Dictionary]:

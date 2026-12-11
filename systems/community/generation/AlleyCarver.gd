@@ -236,6 +236,299 @@ static func _alley_edge(alley_key: StringName, spine: PackedVector2Array, half_w
 	}
 
 
+# --- CP3.4: per-block toggle, garage assignment and drawn alleys ----------------
+
+
+## The join rule for a drawn alley (DESIGN §6.4 step 2, Gate 3): an alley meets a
+## street or another alley at 45 degrees or more and leaves the minimum lot depth on
+## both sides.
+const MIN_JOIN_DEG := 45.0
+const ENDPOINT_TOLERANCE_M := 4.0
+const MIN_DRAWN_LENGTH_M := 8.0
+const DEFAULT_MIN_LOT_DEPTH_M_CP34 := 15.2
+
+
+## The block's effective rear-alley decision. The last `set_block_alley` record for
+## the block wins, so the "All blocks" toggle (`params.rear_alleys`) never erases a
+## per-block override.
+static func alley_enabled(block_key: StringName, params: Dictionary, overrides: Array = []) -> bool:
+	var on := bool(params.get("rear_alleys", false))
+	for raw in overrides:
+		if not (raw is Dictionary):
+			continue
+		var record: Dictionary = raw
+		if StringName(str(record.get("kind", &""))) != &"set_block_alley":
+			continue
+		var target := StringName(str(record.get("block_key", &"")))
+		if target != &"" and target != block_key:
+			continue
+		on = bool(record.get("on", false))
+	return on
+
+
+## Lots for a block, with its rear alley carved when the toggle is on. This is the
+## geometry the garage flip rides on: every lot whose rear point is within
+## `alley_access_tolerance_m` of the alley edge comes back with
+## `access_edge = alley key` and `garage = &"rear_alley"` (LotTiler), unless the plan
+## pins a garage with `set_lot_garage`, which the rekeyed record keeps.
+## Returns `{ok, reason, enabled, lots, alley, halves, coverage, issues}`.
+static func alley_lots(block: Dictionary, params: Dictionary, overrides: Array = []) -> Dictionary:
+	var block_key := StringName(block.get("key", &"block"))
+	if not alley_enabled(block_key, params, overrides):
+		var plain := LotTiler.tile(block, params, _parent_only(overrides, block_key))
+		return {
+			"ok": true, "reason": "", "enabled": false, "lots": plain,
+			"alley": {}, "halves": [], "coverage": LotTiler.check_coverage(block, plain), "issues": [],
+		}
+	var carved := carve(block, params)
+	if not bool(carved.get("ok", false)):
+		return {
+			"ok": false,
+			"reason": str(carved.get("reason", "alley_refused")),
+			"enabled": true,
+			"lots": LotTiler.tile(block, params, _parent_only(overrides, block_key)),
+			"alley": {},
+			"halves": [],
+			"coverage": {},
+			"issues": carved.get("issues", []),
+		}
+	var lots: Array[Dictionary] = []
+	var coverage_ok := true
+	var coverage: Dictionary = {}
+	var halves: Array = carved.get("halves", []) as Array
+	for raw in halves:
+		var half: Dictionary = raw
+		var half_lots := LotTiler.tile(half, params, _half_garage_records(half, block, params, overrides))
+		lots.append_array(half_lots)
+		var half_coverage := LotTiler.check_coverage(half, half_lots)
+		if not bool(half_coverage.get("ok", false)):
+			coverage_ok = false
+			coverage = half_coverage
+	if coverage.is_empty():
+		coverage = {"ok": coverage_ok}
+	return {
+		"ok": coverage_ok,
+		"reason": "" if coverage_ok else "coverage",
+		"enabled": true,
+		"lots": lots,
+		"alley": carved.get("alley", {}),
+		"halves": halves,
+		"coverage": coverage,
+		"issues": [],
+	}
+
+
+## Validate a drawn alley polyline against a block. The line must reach a street or
+## alley frontage at both ends, join it at 45 degrees or more, cross the block, and
+## leave at least the minimum lot depth on both sides. Returns
+## `{ok, code, reason, points, length_m, join_deg_a, join_deg_b, depth_a, depth_b}`.
+static func validate_alley_line(
+	block: Dictionary,
+	points: PackedVector2Array,
+	params: Dictionary = {}
+) -> Dictionary:
+	var out := {
+		"ok": false, "code": &"", "reason": "",
+		"points": PackedVector2Array(), "length_m": 0.0,
+		"join_deg_a": 0.0, "join_deg_b": 0.0, "depth_a": 0.0, "depth_b": 0.0,
+	}
+	var ring := FrontageLoop.clean_ring(FrontageLoop.polygon_of(block.get("polygon", PackedVector2Array())))
+	if ring.size() < 3:
+		return _line_refused(out, &"no_block", "There is no block under the line.")
+	var line := FrontageLoop.clean_ring(points)
+	if line.size() < 2:
+		return _line_refused(out, &"too_short", "Draw the alley from a street to a street or an alley.")
+	var a: Vector2 = line[0]
+	var b: Vector2 = line[line.size() - 1]
+	var length := a.distance_to(b)
+	if length < MIN_DRAWN_LENGTH_M:
+		return _line_refused(out, &"too_short", "A drawn alley needs at least %.1f m." % MIN_DRAWN_LENGTH_M)
+	var loop := LotTiler.loop_for(block, params)
+	if float(loop.get("length", 0.0)) <= 0.0:
+		return _line_refused(out, &"no_loop", "That block has no frontage loop.")
+	var s_a := nearest_s(loop, a)
+	var s_b := nearest_s(loop, b)
+	var point_a := FrontageLoop.point_at(loop, s_a)
+	var point_b := FrontageLoop.point_at(loop, s_b)
+	if point_a.distance_to(a) > ENDPOINT_TOLERANCE_M or point_b.distance_to(b) > ENDPOINT_TOLERANCE_M:
+		return _line_refused(out, &"endpoint_off_frontage", "Both ends of the alley must sit on a frontage.")
+	var kind_a := _frontage_kind(StringName(FrontageLoop.stretch_at(loop, s_a).get("kind", &"")))
+	var kind_b := _frontage_kind(StringName(FrontageLoop.stretch_at(loop, s_b).get("kind", &"")))
+	if kind_a == &"" or kind_b == &"":
+		return _line_refused(out, &"endpoint_not_a_street", "An alley joins a street to a street or to another alley.")
+	var direction := (b - a).normalized()
+	var join_a := _join_deg(direction, FrontageLoop.tangent_at(loop, s_a))
+	var join_b := _join_deg(-direction, FrontageLoop.tangent_at(loop, s_b))
+	out["join_deg_a"] = join_a
+	out["join_deg_b"] = join_b
+	if join_a < MIN_JOIN_DEG or join_b < MIN_JOIN_DEG:
+		return _line_refused(
+			out, &"alley_join_too_sharp",
+			"The alley joins at %.0f degrees; junctions must be %.0f degrees or more." % [minf(join_a, join_b), MIN_JOIN_DEG]
+		)
+	var clearance := _line_clearance(ring, a, direction)
+	out["depth_a"] = float(clearance["left"])
+	out["depth_b"] = float(clearance["right"])
+	var min_depth := float(params.get("min_lot_depth_m", DEFAULT_MIN_LOT_DEPTH_M_CP34))
+	if float(clearance["left"]) <= 0.0 or float(clearance["right"]) <= 0.0:
+		return _line_refused(out, &"not_across_the_block", "The alley must cross the block.")
+	var tight := minf(float(clearance["left"]), float(clearance["right"]))
+	if tight < min_depth:
+		return _line_refused(
+			out, &"alley_sliver",
+			"The alley leaves a %.1f m sliver; the minimum lot depth is %.1f m." % [tight, min_depth]
+		)
+	out["ok"] = true
+	out["code"] = &""
+	out["reason"] = ""
+	out["points"] = PackedVector2Array([point_a, point_b])
+	out["length_m"] = point_a.distance_to(point_b)
+	return out
+
+
+## Nearest loop parameter `s` of a world point, by projecting it on every ring edge.
+## Public because the editing modules and this file's validation share one answer.
+static func nearest_s(loop: Dictionary, point: Vector2) -> float:
+	var ring: PackedVector2Array = loop.get("perimeter", PackedVector2Array())
+	var count := ring.size()
+	if count < 2:
+		return 0.0
+	var s_at: Variant = loop.get("s_at", null)
+	var best := INF
+	var best_s := 0.0
+	var running := 0.0
+	for i in count:
+		var a: Vector2 = ring[i]
+		var b: Vector2 = ring[(i + 1) % count]
+		var closest := Geometry2D.get_closest_point_to_segment(point, a, b)
+		var distance := point.distance_squared_to(closest)
+		var segment := a.distance_to(b)
+		if distance < best:
+			best = distance
+			var t := 0.0 if segment <= 0.0001 else a.distance_to(closest) / segment
+			var base := running
+			if s_at is PackedFloat32Array:
+				var rows: PackedFloat32Array = s_at
+				if i < rows.size():
+					base = rows[i]
+			best_s = base + segment * t
+		running += segment
+	return FrontageLoop.wrap_s(loop, best_s)
+
+
+static func _line_refused(out: Dictionary, code: StringName, reason: String) -> Dictionary:
+	out["ok"] = false
+	out["code"] = code
+	out["reason"] = reason
+	return out
+
+
+static func _frontage_kind(kind: StringName) -> StringName:
+	if kind == FrontageLoop.KIND_STREET or kind == FrontageLoop.KIND_ALLEY:
+		return kind
+	return &""
+
+
+## Acute angle between a line direction and a frontage tangent, 0-90 degrees.
+static func _join_deg(direction: Vector2, tangent: Vector2) -> float:
+	if direction.length_squared() <= 0.0001 or tangent.length_squared() <= 0.0001:
+		return 0.0
+	return rad_to_deg(acos(clampf(absf(direction.normalized().dot(tangent.normalized())), 0.0, 1.0)))
+
+
+## Farthest ring vertex on each side of the line through `origin` along `direction`.
+## A side with no vertex means the line does not cross the block.
+static func _line_clearance(ring: PackedVector2Array, origin: Vector2, direction: Vector2) -> Dictionary:
+	var normal := Vector2(-direction.y, direction.x)
+	var left := 0.0
+	var right := 0.0
+	for point in ring:
+		var signed := normal.dot(point - origin)
+		if signed > 0.0:
+			left = maxf(left, signed)
+		elif signed < 0.0:
+			right = maxf(right, -signed)
+	return {"left": left, "right": right}
+
+
+## Records that already target this block can be handed to `LotTiler.tile()` as-is.
+static func _parent_only(overrides: Array, block_key: StringName) -> Array:
+	var out: Array = []
+	for raw in overrides:
+		if not (raw is Dictionary):
+			continue
+		var record: Dictionary = raw
+		var target := StringName(str(record.get("block_key", &"")))
+		if target == &"" or target == block_key:
+			out.append(record)
+	return out
+
+
+## Garage pins survive the carve. A `set_lot_garage` record keyed on the parent
+## block names an old lot; the old lot's centre says which half took it, and the half
+## lot containing that centre gets the pin, re-keyed to its own `block/alley_x` key.
+## The pin is therefore positional, not an index that the carve renumbers.
+static func _half_garage_records(
+	half: Dictionary,
+	parent: Dictionary,
+	params: Dictionary,
+	overrides: Array
+) -> Array:
+	var out: Array = []
+	var half_key := StringName(half.get("key", &""))
+	var parent_key := StringName(parent.get("key", &""))
+	for raw in overrides:
+		if not (raw is Dictionary):
+			continue
+		var record: Dictionary = raw
+		if StringName(str(record.get("kind", &""))) != &"set_lot_garage":
+			continue
+		var target := StringName(str(record.get("block_key", &"")))
+		if target == half_key:
+			out.append(record)
+			continue
+		if target != &"" and target != parent_key:
+			continue
+		var lot_key := StringName(str(record.get("lot_key", &"")))
+		var centre: Variant = _lot_centre(parent, params, lot_key)
+		if centre == null:
+			continue
+		var mapped := _lot_key_at(half, params, centre)
+		if mapped == &"":
+			continue
+		out.append({
+			"kind": &"set_lot_garage",
+			"block_key": half_key,
+			"lot_key": mapped,
+			"garage": StringName(str(record.get("garage", &"front"))),
+		})
+	return out
+
+
+static func _lot_centre(parent: Dictionary, params: Dictionary, lot_key: StringName) -> Variant:
+	for raw in LotTiler.tile(parent, params):
+		var lot: Dictionary = raw
+		if StringName(lot.get("key", &"")) != lot_key:
+			continue
+		var polygon := FrontageLoop.polygon_of(lot.get("polygon", PackedVector2Array()))
+		if polygon.is_empty():
+			return null
+		var sum := Vector2.ZERO
+		for point in polygon:
+			sum += point
+		return sum / float(polygon.size())
+	return null
+
+
+static func _lot_key_at(half: Dictionary, params: Dictionary, point: Vector2) -> StringName:
+	for raw in LotTiler.tile(half, params):
+		var lot: Dictionary = raw
+		var polygon := FrontageLoop.polygon_of(lot.get("polygon", PackedVector2Array()))
+		if polygon.size() >= 3 and Geom2D.point_in_polygon(point, polygon):
+			return StringName(lot.get("key", &""))
+	return &""
+
+
 static func _augmented_graph(block: Dictionary, alley_edge: Dictionary) -> Dictionary:
 	var source: Variant = block.get("street_graph", {})
 	var graph: Dictionary = (source as Dictionary).duplicate(true) if source is Dictionary else {"version": 1, "nodes": [], "edges": [], "issues": []}

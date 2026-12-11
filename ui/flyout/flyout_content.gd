@@ -274,6 +274,15 @@ static func community_tabs(context: Dictionary) -> Array:
 	]
 	var community_count := int(context.get("community_count", 0))
 	var community_rows: Array = [
+		# CP3.5: the planner's tool entry. The tile forwards `tool:community_planner`
+		# through the shared tool-tile helper; the planner root answers the action.
+		_tool_tile(
+			&"community_planner",
+			"Plan community",
+			&"ti-vector-bezier-2",
+			&"community_planner",
+			"Draw an area; streets and lots fill in"
+		),
 		_tool_tile(&"community_zone", "Zone community", &"ti-home-2", &"community", "Drag an area: lots and buildings may only go inside a community"),
 		_stat("Communities", "%d" % community_count),
 	]

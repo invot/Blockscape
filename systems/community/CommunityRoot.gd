@@ -26,6 +26,9 @@ const COMMUNITIES_KEY := &"communities"
 const SESSION_KEY := &"community_planner"
 const HUD_KEY := &"community_planner_hud"
 const SAVE_PROVIDER_KEY := &"communities"
+## The preview overlay (CP2.2). Loaded by path, like the edit modules, so this file never
+## takes a compile-time dependency on `PlanOverlay` and the autoload it reads (`TerrainService`).
+const OVERLAY_PATH := "res://systems/community/preview/PlanOverlay.gd"
 ## The district bar's height in design-space pixels (`BottomBar.HEIGHT` =
 ## `Tokens.MODE_HEIGHT` 34 + 2 * `BAR_PADDING_V` 3). A systems file may not import
 ## `ui/`, so the number is stated here with its source.
@@ -40,6 +43,7 @@ var session: CommunityPlannerSession = null
 var tool: CommunityPlannerTool = null
 
 var _hud_host: Object = null
+var _overlay: Node3D = null
 
 
 func _ready() -> void:
@@ -70,6 +74,7 @@ func _exit_tree() -> void:
 	_forget(EventBus.ui_mode_changed, _on_ui_mode_changed)
 	if session != null:
 		_forget(session.planner_state_changed, _on_session_changed)
+	_hide_overlay()
 	_unbind_hud()
 	# Owner-guarded: a newer registration under the same key survives this.
 	if session != null:
@@ -138,6 +143,18 @@ func handle_input(event: InputEvent) -> bool:
 		ToolService.cancel()
 		_consume()
 		return true
+	# Step keys (Del/Backspace, `[`/`]`) belong to the active tool before any global
+	# world delete: with a lot line, gap, zone or street selected the key acts on that
+	# item. Text focus (a name field, a search box) and another mode keep their keys.
+	if event is InputEventKey and not _text_focus():
+		if (
+			GameState.mode == GameState.Mode.COMMUNITY
+			and ToolService.get_active_tool() == tool
+			and session != null
+			and session.handle_key(event)
+		):
+			_consume()
+			return true
 	if ServiceLocator.get_service(&"interaction") != null:
 		return false
 	if GameState.mode != GameState.Mode.COMMUNITY:
@@ -156,6 +173,14 @@ func handle_input(event: InputEvent) -> bool:
 		_consume()
 		return true
 	return false
+
+
+## True when a text field owns the keyboard: the planner must not steal Del or a
+## bracket while the player is naming a community.
+func _text_focus() -> bool:
+	var tree := get_tree()
+	var focus: Control = tree.root.gui_get_focus_owner() if tree != null else null
+	return focus is LineEdit or focus is TextEdit
 
 
 func _select_planner_tool(event: InputEvent) -> bool:
@@ -233,6 +258,49 @@ func _unbind_hud() -> void:
 ## with nothing to author. The host also hides itself when `active` is false.
 func _on_session_changed() -> void:
 	if session == null or not session.is_active():
+		_hide_overlay()
 		_unbind_hud()
 		if ToolService.get_active_tool() == tool:
 			ToolService.deactivate()
+		return
+	# The live preview: the newest evaluator result on the real terrain, refreshed on
+	# every submitted/delivered revision. The overlay owns its meshes and height probe.
+	_refresh_overlay()
+
+
+# --- overlay (lane P's own preview, CP2.2's layers) -------------------------
+
+func _refresh_overlay() -> void:
+	if session == null or not session.is_active():
+		_hide_overlay()
+		return
+	var result: Dictionary = session.get_preview_result()
+	if result.is_empty():
+		return
+	if not _mount_overlay():
+		return
+	_overlay.visible = true
+	_overlay.call("set_result", result, session.get_planner_snapshot())
+
+
+func _mount_overlay() -> bool:
+	if _overlay != null and is_instance_valid(_overlay):
+		return true
+	var script := load(OVERLAY_PATH) as GDScript
+	if script == null or not script.can_instantiate():
+		return false
+	var node: Variant = script.new()
+	if not (node is Node3D):
+		return false
+	_overlay = node as Node3D
+	_overlay.name = "PlanOverlay"
+	add_child(_overlay)
+	return true
+
+
+func _hide_overlay() -> void:
+	if _overlay == null or not is_instance_valid(_overlay):
+		return
+	if _overlay.has_method("clear"):
+		_overlay.call("clear")
+	_overlay.visible = false

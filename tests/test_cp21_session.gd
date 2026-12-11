@@ -581,6 +581,9 @@ func test_hud_root_leaves_ordinary_modes_unchanged() -> void:
 func test_inactive_session_consumes_no_pointer_events() -> void:
 	var session := CommunityPlannerSession.new()
 	session.setup(null, _square_plan())
+	# Wave 3 ships real modules for the same steps; isolate the fake so the test proves the
+	# session's routing rather than which module happened to be loaded first.
+	session.clear_modules()
 	var module := FakeModule.new()
 	session.register_module(module)
 	var motion := InputEventMouseMotion.new()

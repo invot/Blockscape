@@ -784,3 +784,31 @@ Rules for the integrator:
 - **Why:** the contract was already v3 when CP0.1 ran, and the names above need a version marker.
 - **Resolution:** skills/01 is now v4. Every change since v3 is an addition: four ServiceLocator keys, the `CommunityRoot.tscn` lane root and §14's planner seam. No frozen name, parameter or return type was renamed or removed.
 - **Blocks:** nothing.
+
+### CR-069 — Planner session: step options, context routing, step keys and pending sections
+- **Requested by:** lane P (CP3.6 integration)
+- **Status:** resolved (integrator, CP3.6)
+- **Why:** the six steps' controls are module options, not plan parameters, so the HUD's
+  `set_param` ids (`brush_width_m`, `gap_width_m`, `gap_kind`, `access_mode`, `zone_category`,
+  `zone_<category>_<param>`, `accept_suggestions`) were refused as unknown plan parameters;
+  `context_action` had no route; `CommunityRoot` forwarded no keyboard events, so Del and `[`/`]`
+  could not reach a step; and a pending `set_edges`/`set_entries`/`set_zone`/`remove_zone` was
+  appended to the override list, which is not what those records mean.
+- **Proposed signature:** no frozen signature changes; additions only:
+  `CommunityPlannerSession.handle_key(event) -> bool`,
+  `CommunityPlannerSession.replace_overrides(rows, label) -> bool`,
+  `PlanEditModule.owns_option(id)`, `get_option_value(id)`, `get_context_actions(key)`,
+  `handle_context_action(action, key)`, `handle_key(event)`,
+  `PlanEvaluator.pending_snapshot(snapshot) -> Dictionary`, and the additive snapshot keys
+  `step_options`, `access_suggestions`, `context_actions`.
+- **Resolution:** implemented in this wave with no frozen signature change; every default keeps a
+  module or caller written against v4 working unchanged. Evidence: `tests/test_cp36_integration.gd`
+  (real session + real modules, one undo per gesture, stepped `set_param`/context/keys), the full
+  suite (44,688 assertions, 0 failures) and `ui/community/dev/cp36_probe.gd` (`PROBE PASS`, two
+  1600×900 captures under `agent-runs/community-planner/wave-3/evidence/`, panels and footer
+  asserted above the district bar, resolved quote and counts after async delivery). skills/01 is
+  v5 (§14.2, §14.4) and skills/12 §4/§5 document the additions.
+- **Blocks:** nothing. Lane H may adopt `step_options`/`context_actions`/`access_suggestions` to
+  stop hard-coding control ids; the HUD's current ids already work through the alias table.
+- **Blast radius:** lane P (session, root, evaluator, editing modules) only; no other lane's call
+  site changes, and every existing record, snapshot key and method keeps its meaning.

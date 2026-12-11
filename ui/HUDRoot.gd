@@ -125,6 +125,12 @@ var _owns_community_planner_host := false
 ## The drawer state to restore when the planner closes (CP1.5: it ghosts through
 ## the pearl glass while the planner is open).
 var _planner_drawer_was_open := false
+## CP3.5 follow-up: lane I's tool options bar duplicates the planner's own step
+## controls and ghosts through the pearl glass, so it is hidden while a planner
+## session is bound and restored to the visibility it had before.
+var _tool_bar_was_visible := false
+var _tool_bar_suppressed := false
+var _tool_bar_visibility_hook: Control = null
 
 
 func _enter_tree() -> void:
@@ -377,6 +383,7 @@ func _on_planner_bound(_session: Object) -> void:
 	_planner_drawer_was_open = _flyout.is_open()
 	if _planner_drawer_was_open:
 		_flyout.close()
+	_suppress_tool_options_bar()
 	_apply_planner_inset(_active_community_planner_host())
 
 
@@ -384,6 +391,60 @@ func _on_planner_unbound() -> void:
 	if _planner_drawer_was_open and not _planner_bound() and is_inside_tree():
 		_flyout.open_with(GameState.get_mode_name())
 	_planner_drawer_was_open = false
+	_restore_tool_options_bar()
+
+
+## Lane I mounts its bar into this Control; the planner's own panels already carry
+## the same options (Access modes, gap kind, brush width), so the bar is hidden while
+## a session is bound instead of ghosting through the glass.
+func _tool_options_bar() -> Control:
+	return get_node_or_null("ToolOptionsBar") as Control
+
+
+func _suppress_tool_options_bar() -> void:
+	var bar := _tool_options_bar()
+	if bar == null:
+		return
+	if not _tool_bar_suppressed:
+		_tool_bar_was_visible = bar.visible
+		_tool_bar_suppressed = true
+	bar.visible = false
+	# Lane I shows the bar when its tool activates, which can land after the bind.
+	# Re-hide it on every visibility change until the planner closes.
+	if _tool_bar_visibility_hook != bar:
+		_disconnect_tool_bar_hook()
+		_tool_bar_visibility_hook = bar
+		bar.visibility_changed.connect(_on_tool_bar_visibility_changed)
+
+
+func _on_tool_bar_visibility_changed() -> void:
+	if not _tool_bar_suppressed or not _planner_bound():
+		return
+	var bar := _tool_options_bar()
+	if bar != null and bar.visible:
+		bar.visible = false
+
+
+func _disconnect_tool_bar_hook() -> void:
+	if _tool_bar_visibility_hook == null or not is_instance_valid(_tool_bar_visibility_hook):
+		_tool_bar_visibility_hook = null
+		return
+	if _tool_bar_visibility_hook.visibility_changed.is_connected(_on_tool_bar_visibility_changed):
+		_tool_bar_visibility_hook.visibility_changed.disconnect(_on_tool_bar_visibility_changed)
+	_tool_bar_visibility_hook = null
+
+
+func _restore_tool_options_bar() -> void:
+	if not _tool_bar_suppressed:
+		return
+	_disconnect_tool_bar_hook()
+	var bar := _tool_options_bar()
+	if bar != null:
+		# Only bring it back if it was showing and a tool is still active; closing the
+		# planner deactivates its tool, and an empty options bar is worse than none.
+		bar.visible = _tool_bar_was_visible and ToolService.get_active_tool() != null
+	_tool_bar_suppressed = false
+	_tool_bar_was_visible = false
 
 
 func _active_creator_host() -> BuildingCreatorHudHost:
@@ -570,6 +631,10 @@ func apply_layer_order() -> void:
 func _on_child_entered_tree(node: Node) -> void:
 	_apply_layer_to(node)
 	_sort_children_by_band.call_deferred()
+	# A bar mounted after the planner opened (lane I mounts a frame after _ready) is
+	# hidden once its own _ready has run, so it never flashes through the glass.
+	if node.name == &"ToolOptionsBar" and _planner_bound():
+		_suppress_tool_options_bar.call_deferred()
 
 
 ## Controls only: MusicPlayer, GameSettings and AudioHooks are plain Nodes and have

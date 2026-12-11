@@ -1,0 +1,1 @@
+PASS — CP3.4 gaps/alleys/garages implemented; headless gates green (check.sh 0, test.sh cp34_gaps_alleys 0: 111 assertions 0 failures, cp14 0, architecture 0). Windowed check NOT RUN (report §Visual check).

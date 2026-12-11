@@ -32,6 +32,40 @@ const TEXT_MUTED := Tokens.TEXT_500
 ## spells it `target`. Both are read (skills/01 §13.4).
 const TARGET_KEYS: Array[StringName] = [&"target_key", &"target_id", &"target"]
 
+## CP3.5: which generic parameter belongs to which step, and which of its step's rows
+## live behind the Advanced disclosure. A spec id no step names is shown on every step,
+## so a later prompt can publish a new parameter without a HUD edit (DESIGN §11 is
+## additive).
+const STEP_PRIMARY_IDS := {
+	&"area": [],
+	&"access": [],
+	&"streets": [&"pattern", &"seed", &"block_length_m", &"lot_width_m", &"lot_depth_m", &"curviness"],
+	&"lots": [&"lot_width_m", &"lot_depth_m", &"garage"],
+	&"gaps_alleys": [&"rear_alleys"],
+	&"zones": [],
+	&"review": [],
+}
+const STEP_ADVANCED_IDS := {
+	&"streets": [
+		&"collector_profile", &"local_profile", &"alley_profile",
+		&"perimeter_street", &"grid_angle_deg", &"greenway",
+	],
+	&"lots": [&"setbacks_front_m", &"setbacks_side_m", &"setbacks_rear_m"],
+}
+## Lengths that also state the imperial measure in the value label.
+const FEET_IDS: Array[StringName] = [
+	&"lot_width_m", &"lot_depth_m", &"setbacks_front_m", &"setbacks_side_m",
+	&"setbacks_rear_m", &"brush_width_m", &"gap_width_m",
+]
+## Step-owned option ids the session may not hold as PlanParams yet. They are sent as
+## the documented `set_param` intent; until CR-A routes them to the active module the
+## session refuses them and the HUD shows that refusal (no second entry point).
+const STEP_OPTION_IDS: Array[StringName] = [
+	&"access_mode", &"accept_suggestions", &"brush_width_m", &"gap_width_m",
+	&"gap_kind", &"zone_category",
+]
+const PARAM_LABEL_OVERRIDES := {&"rear_alleys": "All blocks alleys"}
+
 const CONTEXT_ACTIONS: Array[Dictionary] = [
 	{"id": &"merge", "label": "Merge lots"},
 	{"id": &"split", "label": "Split lot"},
@@ -83,6 +117,9 @@ var _status_text := ""
 var _status_tone := 0
 var _quote_expanded := false
 var _last_viewport := Vector2.ZERO
+## A container's minimum size only settles after its children are laid out, so one
+## deferred pass re-docks the bottom panel once that height is known.
+var _dock_queued := false
 ## Space the world's own bottom bar occupies. The planner runs over the live district,
 ## so the session owner (CP2.1) sets this to the district chrome's height; zero in a
 ## bare test or a district without a bottom bar.
@@ -94,6 +131,15 @@ var _panels: Array[Control] = []
 var _param_rows: Dictionary = {}
 var _pattern_cards: Dictionary = {}
 var _context_buttons: Dictionary = {}
+
+var _full_builds := 0
+var _param_builds := 0
+var _advanced_open := false
+var _step_panel: PlannerStepPanel = null
+var _advanced_button: Button = null
+var _advanced_box: VBoxContainer = null
+var _advanced_scroll: ScrollContainer = null
+var _selection_card: PlannerSelectionCard = null
 
 var _rail_panel: GlassPanel = null
 var _rail: PlannerStepRail = null
@@ -181,6 +227,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_sync_quote()
 	_sync_counts()
 	_sync_header()
+	_sync_step_panel()
 	_sync_params()
 	_sync_patterns()
 	_sync_issues()
@@ -221,6 +268,10 @@ func select_step(step: StringName) -> void:
 	_snapshot["step"] = step
 	_sync_rail()
 	_sync_header()
+	_advanced_open = false
+	_sync_step_panel()
+	_sync_params()
+	_sync_patterns()
 	_sync_empty_state()
 	intent.emit(&"select_step", {"step": step})
 
@@ -229,6 +280,10 @@ func select_step(step: StringName) -> void:
 ## bound, so a closed planner never takes Ctrl+Z from the district.
 func handle_shortcut(event: InputEvent) -> bool:
 	if not _input_enabled or event == null:
+		return false
+	# A focused text field owns every key, including Enter and the undo/redo chords,
+	# so typing in a name field never rewinds or commits the district.
+	if _text_field_has_focus():
 		return false
 	if event.is_action_pressed(&"ui_cancel"):
 		if _context_panel != null and _context_panel.visible:
@@ -288,12 +343,19 @@ func layout_for_size(viewport: Vector2) -> void:
 	var needed := maxf(_content_panel.get_combined_minimum_size().y, CONTENT_MIN_HEIGHT)
 	var content_height := clampf(viewport.y * 0.30, needed, maxf(CONTENT_MAX_HEIGHT, needed))
 	var bottom := maxf(viewport.y - _bottom_inset, 0.0)
-	_hint_panel.position = Vector2(0.0, bottom - content_height - HINT_HEIGHT)
-	_hint_panel.size = Vector2(viewport.x, HINT_HEIGHT)
-	_content_panel.position = Vector2(0.0, bottom - content_height)
+	# A Control's size is clamped up to its combined minimum, so the dock is placed
+	# from the height it actually took: a step with more rows grows upward instead of
+	# hanging past the bottom edge and over the district bar.
 	_content_panel.size = Vector2(viewport.x, content_height)
+	var docked_height := maxf(_content_panel.size.y, content_height)
+	_hint_panel.position = Vector2(0.0, bottom - docked_height - HINT_HEIGHT)
+	_hint_panel.size = Vector2(viewport.x, HINT_HEIGHT)
+	_content_panel.position = Vector2(0.0, bottom - docked_height)
+	_content_panel.size = Vector2(viewport.x, docked_height)
 	_apply_dock_corners()
 	_layout_context()
+	if _selection_card != null:
+		_selection_card.layout_for_size(viewport, _content_panel.position.y)
 	if is_modal_open():
 		_layout_modal(viewport)
 
@@ -351,6 +413,10 @@ func get_balance_after_text() -> String:
 
 func get_quote_expand_button() -> IconButton:
 	return _quote_expand
+
+
+func get_seed_text() -> String:
+	return _seed_label.text if _seed_label != null else ""
 
 
 func is_quote_expanded() -> bool:
@@ -468,6 +534,57 @@ func get_active_step() -> StringName:
 	return _active_step
 
 
+# --- CP3.5 step panels -------------------------------------------------------
+
+func get_step_panel() -> PlannerStepPanel:
+	_ensure_built()
+	return _step_panel
+
+
+func get_advanced_button() -> Button:
+	return _advanced_button
+
+
+func is_advanced_open() -> bool:
+	return _advanced_open
+
+
+func set_advanced_open(value: bool) -> void:
+	_advanced_open = value
+	_sync_advanced()
+	if _last_viewport.x > 0.0:
+		layout_for_size(_last_viewport)
+
+
+## The rows the current step actually shows: a built row another step owns is hidden.
+func get_visible_param_ids() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for id in _param_rows.keys():
+		var row := _param_rows[id] as PlannerParamRow
+		if row != null and row.is_visible_in_tree():
+			out.append(StringName(str(id)))
+	return out
+
+
+func get_selection_card() -> PlannerSelectionCard:
+	_ensure_built()
+	return _selection_card
+
+
+## Counters for the no-full-rebuild assertion (CP3.5). Each only moves when the tree
+## or a panel really is rebuilt, never on a value change.
+func get_full_build_count() -> int:
+	return _full_builds
+
+
+func get_param_rebuild_count() -> int:
+	return _param_builds
+
+
+func get_step_panel_build_count() -> int:
+	return _step_panel.get_build_count() if _step_panel != null else 0
+
+
 ## Open the selection's context menu. False when the snapshot carries no selection
 ## key: there is nothing to act on, so no invented menu.
 func open_context_menu() -> bool:
@@ -493,12 +610,14 @@ func _ensure_built() -> void:
 	if _built:
 		return
 	_built = true
+	_full_builds += 1
 	_build_rail()
 	_build_quote()
 	_build_counts()
 	_build_hint()
 	_build_content()
 	_build_context_menu()
+	_build_selection_card()
 	_build_modal()
 
 
@@ -590,6 +709,13 @@ func _build_content() -> void:
 	header.add_child(_selection_button)
 	box.add_child(header)
 
+	# CP3.5: one full-width strip of step-specific controls under the header, so the
+	# three generic columns keep the width they had.
+	_step_panel = PlannerStepPanel.new()
+	_step_panel.name = "StepPanel"
+	_step_panel.intent.connect(_on_step_intent)
+	box.add_child(_step_panel)
+
 	var body := HBoxContainer.new()
 	body.name = "Body"
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -602,7 +728,21 @@ func _build_content() -> void:
 	_params_box.name = "Params"
 	_params_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_params_box.add_theme_constant_override("separation", 4)
-	_params_section.add_child(_scroll(_params_box))
+	_params_section.add_child(_scroll(_params_box, 54.0))
+	_advanced_button = _text_button("Advanced", &"PillButton", "Show the step's advanced settings")
+	_advanced_button.name = "Advanced"
+	_advanced_button.tooltip_text = "Profiles, angle, greenway and setbacks"
+	_advanced_button.visible = false
+	_advanced_button.pressed.connect(_toggle_advanced)
+	_params_section.add_child(_advanced_button)
+	_advanced_box = VBoxContainer.new()
+	_advanced_box.name = "AdvancedRows"
+	_advanced_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_advanced_box.add_theme_constant_override("separation", 4)
+	_advanced_box.visible = false
+	_advanced_scroll = _scroll(_advanced_box, 54.0)
+	_advanced_scroll.visible = false
+	_params_section.add_child(_advanced_scroll)
 
 	_patterns_section = _section(body, "Pattern", 1.35)
 	var vary_row := HBoxContainer.new()
@@ -659,6 +799,7 @@ func _build_content() -> void:
 	body.add_child(_empty_state)
 
 	_issues_section = _section(body, "Issues", 1.0)
+	_issues_section.name = "IssuesSection"
 	_issues_box = VBoxContainer.new()
 	_issues_box.name = "Issues"
 	_issues_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -714,6 +855,13 @@ func _build_context_menu() -> void:
 		button.pressed.connect(_on_context_action.bind(action))
 		actions.add_child(button)
 		_context_buttons[action] = button
+
+
+func _build_selection_card() -> void:
+	_selection_card = PlannerSelectionCard.new()
+	_selection_card.name = "SelectionCard"
+	_selection_card.intent.connect(_on_context_action_intent)
+	add_child(_selection_card)
 
 
 func _build_modal() -> void:
@@ -884,7 +1032,8 @@ func _sync_rail() -> void:
 	else:
 		_rail.set_states(steps, _active_step)
 	var known := _rail.get_step_ids()
-	if not known.is_empty() and not known.has(_active_step):
+	# Review is the commit surface: a valid step the rail does not render (CP2.1).
+	if not known.is_empty() and not known.has(_active_step) and _active_step != &"review":
 		_active_step = known[0]
 		_rail.set_states(steps, _active_step)
 
@@ -994,29 +1143,39 @@ func _step_label(step: StringName) -> String:
 	return String(step).replace("_", " ").capitalize()
 
 
+## The active step's rows are visible; a spec another step owns stays built (so the
+## CP1.5 accessors keep working and a spec change never re-creates a row mid-drag) but
+## is hidden. A spec no step names is shown everywhere: DESIGN §11 is additive.
 func _sync_params() -> void:
 	var specs: Variant = _snapshot.get("param_specs", [])
 	if not specs is Array:
 		specs = []
-	var signature := ""
+	var signature := "%s|" % String(_active_step)
 	for spec in specs:
 		if spec is Dictionary:
 			signature += "%s:%s;" % [str(spec.get("id", "")), str(spec.get("kind", ""))]
 	if signature != _param_signature:
 		_param_signature = signature
-		for child in _params_box.get_children():
-			_params_box.remove_child(child)
-			child.free()
-		_param_rows.clear()
+		_param_builds += 1
+		_clear_param_rows()
 		for spec in specs:
 			if not spec is Dictionary:
 				continue
+			var row_spec := _row_spec(spec)
+			var id := StringName(str(row_spec.get("id", &"")))
+			# Pattern and seed are presented by the cards and the header seed readout.
+			if id == &"pattern" or id == &"seed":
+				continue
 			var row := PlannerParamRow.new()
-			row.name = "Param_%s" % str(spec.get("id", ""))
-			row.setup(spec)
+			row.name = "Param_%s" % String(id)
+			row.setup(row_spec)
 			row.changed.connect(_on_param_changed)
-			_params_box.add_child(row)
-			_param_rows[StringName(str(spec.get("id", &"")))] = row
+			if _is_advanced_id(id):
+				_advanced_box.add_child(row)
+			else:
+				_params_box.add_child(row)
+				row.visible = _row_on_step(id)
+			_param_rows[id] = row
 	else:
 		var params: Dictionary = _snapshot.get("params", {})
 		for spec in specs:
@@ -1026,7 +1185,108 @@ func _sync_params() -> void:
 			var row := _param_rows.get(id) as PlannerParamRow
 			if row == null:
 				continue
-			row.set_value(params.get(id, spec.get("value")))
+			row.set_value(params.get(id, params.get(String(id), spec.get("value"))))
+	_sync_advanced()
+
+
+func _clear_param_rows() -> void:
+	for box in [_params_box, _advanced_box]:
+		if box == null:
+			continue
+		for child in box.get_children():
+			box.remove_child(child)
+			child.free()
+	_param_rows.clear()
+
+
+## A copy of the session's spec with the HUD's label and imperial suffix applied; the
+## session's spec is never mutated.
+func _row_spec(spec: Dictionary) -> Dictionary:
+	var out: Dictionary = spec.duplicate(true)
+	var id := StringName(str(out.get("id", &"")))
+	if PARAM_LABEL_OVERRIDES.has(id):
+		out["label"] = str(PARAM_LABEL_OVERRIDES[id])
+	if FEET_IDS.has(id):
+		out["show_feet"] = true
+	return out
+
+
+func _step_ids(step: StringName, table: Dictionary) -> Array:
+	var rows: Variant = table.get(step, [])
+	return rows if rows is Array else []
+
+
+func _is_advanced_id(id: StringName) -> bool:
+	return _step_ids(_active_step, STEP_ADVANCED_IDS).has(id)
+
+
+## True for any id a step claims, so an unclaimed (newer) spec can show everywhere.
+func _known_step_id(id: StringName) -> bool:
+	for step in STEP_PRIMARY_IDS.keys():
+		if _step_ids(StringName(str(step)), STEP_PRIMARY_IDS).has(id):
+			return true
+	for step in STEP_ADVANCED_IDS.keys():
+		if _step_ids(StringName(str(step)), STEP_ADVANCED_IDS).has(id):
+			return true
+	return false
+
+
+func _row_on_step(id: StringName) -> bool:
+	if _step_ids(_active_step, STEP_PRIMARY_IDS).has(id):
+		return true
+	if _step_ids(_active_step, STEP_ADVANCED_IDS).has(id):
+		return true
+	return not _known_step_id(id)
+
+
+func _has_advanced() -> bool:
+	return not _step_ids(_active_step, STEP_ADVANCED_IDS).is_empty()
+
+
+func _sync_advanced() -> void:
+	if _advanced_button == null:
+		return
+	_advanced_button.visible = _has_advanced()
+	_advanced_button.text = "Hide advanced" if _advanced_open else "Advanced"
+	var shown := _advanced_open and _has_advanced()
+	_advanced_box.visible = shown
+	if _advanced_scroll != null:
+		_advanced_scroll.visible = shown
+	for child in _advanced_box.get_children():
+		var row := child as PlannerParamRow
+		if row != null:
+			row.visible = _row_on_step(row.id)
+
+
+func _toggle_advanced() -> void:
+	_advanced_open = not _advanced_open
+	_sync_advanced()
+	if _last_viewport.x > 0.0:
+		layout_for_size(_last_viewport)
+
+
+func _sync_step_panel() -> void:
+	if _step_panel == null:
+		return
+	_step_panel.setup(_active_step, _snapshot)
+	_queue_dock()
+
+
+## Re-run the layout on the next idle frame. The bottom panel's height comes from its
+## children's minimum size; measuring it before they sort made the dock hang past the
+## screen edge and over the district bar (CP3.5 windowed probe).
+func _queue_dock() -> void:
+	if _dock_queued or not is_inside_tree():
+		return
+	_dock_queued = true
+	_deferred_dock.call_deferred()
+
+
+func _deferred_dock() -> void:
+	_dock_queued = false
+	if not is_inside_tree():
+		return
+	layout_for_size(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
 
 
 func _sync_patterns() -> void:
@@ -1063,6 +1323,8 @@ func _sync_patterns() -> void:
 		var card := _pattern_cards[id] as PlannerPatternCard
 		if card != null:
 			card.set_pattern_active(id == active)
+	# Patterns are the Streets step's own panel, not a permanent column.
+	_patterns_section.visible = not _pattern_cards.is_empty() and _active_step == &"streets"
 
 
 func _sync_issues() -> void:
@@ -1085,11 +1347,34 @@ func _sync_issues() -> void:
 		clear.add_theme_color_override("font_color", TEXT_MUTED)
 		_issues_box.add_child(clear)
 		return
+	# CP3.5: blocking first, then advisory, each under a heading. The heading is a
+	# label, never an issue row, so the row count stays the number of issues.
+	var blocking: Array = []
+	var advisory: Array = []
 	for entry in issues:
 		if not entry is Dictionary:
 			continue
-		_add_issue_row(entry)
-		_issue_count += 1
+		if String(str((entry as Dictionary).get("severity", "advisory"))) == "blocking":
+			blocking.append(entry)
+		else:
+			advisory.append(entry)
+	if not blocking.is_empty():
+		_issues_box.add_child(_issue_group_heading("Blocking", &"IssuesBlocking", Tokens.RED_500))
+		for entry in blocking:
+			_add_issue_row(entry)
+			_issue_count += 1
+	if not advisory.is_empty():
+		_issues_box.add_child(_issue_group_heading("Advisory", &"IssuesAdvisory", Tokens.GOLD_500))
+		for entry in advisory:
+			_add_issue_row(entry)
+			_issue_count += 1
+
+
+func _issue_group_heading(text: String, node_name: StringName, tint: Color) -> Label:
+	var label := _label(text, &"TrackedLabel", Tokens.FS_MICRO)
+	label.name = String(node_name)
+	label.add_theme_color_override("font_color", tint)
+	return label
 
 
 func _add_issue_row(issue: Dictionary) -> void:
@@ -1157,7 +1442,10 @@ func _sync_selection() -> void:
 	var selection: Variant = _snapshot.get("selection", {})
 	if not selection is Dictionary:
 		selection = {}
-	var key := StringName(str(selection.get("key", &"")))
+	var rows: Dictionary = selection
+	if _selection_card != null:
+		_selection_card.setup(rows)
+	var key := StringName(str(rows.get("key", &"")))
 	_selection_button.visible = key != &""
 	_selection_button.tooltip_text = (
 		"Actions for %s" % str(selection.get("label", key)) if key != &"" else "No selection"
@@ -1168,8 +1456,16 @@ func _sync_selection() -> void:
 
 func _sync_empty_state() -> void:
 	var has_params := _param_rows.size() > 0
-	var has_patterns := _pattern_cards.size() > 0
-	_params_section.visible = has_params
+	# Pattern cards are the Streets step's own panel, not a permanent column.
+	var has_patterns := _pattern_cards.size() > 0 and _active_step == &"streets"
+	# A section whose rows all belong to another step is not shown at all, so a
+	# Review or Access panel is not left with an empty "Settings" caption.
+	var has_visible_rows := false
+	for id in _param_rows.keys():
+		if _row_on_step(StringName(str(id))) and not _is_advanced_id(StringName(str(id))):
+			has_visible_rows = true
+			break
+	_params_section.visible = has_visible_rows
 	_patterns_section.visible = has_patterns
 	_empty_state.visible = not has_params and not has_patterns
 	if not _empty_state.visible:
@@ -1241,7 +1537,40 @@ func _toggle_quote() -> void:
 
 
 func _on_param_changed(id: StringName, value: Variant) -> void:
-	intent.emit(&"set_param", {"id": id, "value": value})
+	# The session reads `key`; `id` stays for the CP1.5 tests and older fakes.
+	intent.emit(&"set_param", {"id": id, "key": id, "value": value})
+
+
+func _on_step_intent(action: StringName, payload: Dictionary) -> void:
+	if action == &"set_snap":
+		# Grid snap is the district's own setting, not plan state.
+		GridManager.set_snap_increment(float(payload.get("value", GridManager.snap_increment)))
+		if _step_panel != null:
+			_step_panel.setup(_active_step, _snapshot)
+		return
+	if action == &"set_param":
+		var id := StringName(str(payload.get("id", &"")))
+		if id == &"":
+			return
+		intent.emit(&"set_param", {"id": id, "key": id, "value": payload.get("value")})
+		return
+	if action == &"context_action":
+		intent.emit(&"context_action", payload.duplicate(true))
+
+
+func _on_context_action_intent(action: StringName, payload: Dictionary) -> void:
+	if action == &"context_action":
+		intent.emit(&"context_action", payload.duplicate(true))
+
+
+func _text_field_has_focus() -> bool:
+	if not is_inside_tree():
+		return false
+	var viewport := get_viewport()
+	if viewport == null:
+		return false
+	var focus := viewport.gui_get_focus_owner()
+	return focus is LineEdit or focus is TextEdit
 
 
 func _on_pattern_selected(id: StringName) -> void:

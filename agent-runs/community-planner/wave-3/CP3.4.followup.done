@@ -1,0 +1,1 @@
+PASS — per-block set_block_alley in PlanEvaluator (cache-invalidating), garage pin replay onto carved halves; real-evaluator tests green (check.sh 0; cp34_gaps_alleys 143/0; cp22_preview 151/0; cp14 130/0; cp33 133/0; cp25 265/0; architecture 787/0). Full suite red on other lanes only (bc43 8, bc61 2, cp31 3). add_gap span left to CP3.3, reported. Windowed check NOT RUN.

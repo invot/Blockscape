@@ -23,6 +23,12 @@ const ZONE_CARVER_PATH := "res://systems/community/generation/ZoneCarver.gd"
 const ZONE_LAYOUTS_PATH := "res://systems/community/generation/ZoneLayouts.gd"
 const MODE_NAMES: Array[StringName] = [&"road", &"bike", &"walk"]
 const LOT_KINDS: Array[StringName] = [&"lot", &"gap", &"path", &"commons"]
+## Pending records that replace whole plan sections. They are applied to a scratch copy of
+## the snapshot before evaluation (CP3.6) instead of being appended to the override list,
+## because they are not override rows at all.
+const PENDING_STRUCTURE_KINDS: Array[StringName] = [
+	&"set_edges", &"set_entries", &"set_zone", &"remove_zone",
+]
 
 ## Loaded once per process. `null` means "CP2.5 is not in this checkout yet"; zones are then
 ## subtracted by BlockExtractor (which already understands zone polygons) and their interior
@@ -35,11 +41,16 @@ static var _zone_layouts: GDScript = null
 ## The seam frozen in DESIGN §10. Pure and deterministic for equal input.
 static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Dictionary:
 	var started := Time.get_ticks_usec()
+	# A live drag of the boundary, of the entries or of a zone is previewed on a scratch
+	# copy: the caller's snapshot is never mutated, no history is recorded, and the
+	# revision/quote stay the plan's.
+	snapshot = pending_snapshot(snapshot)
 	var edges := _rows(snapshot.get("edges", []))
 	var params := worker_params(snapshot)
 	var boundary := ArcEdgeMath.boundary_polygon(edges)
 	var issues: Array[Dictionary] = []
 	var entries := _resolve_entries(edges, _rows(snapshot.get("entries", [])), boundary)
+	var overrides := effective_overrides(snapshot)
 	var zones := _resolve_zones(_rows(snapshot.get("zones", [])))
 	if not zones.is_empty():
 		var zone_rows: Array[Dictionary] = []
@@ -57,12 +68,12 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 	var graph := StreetSynth.generate(boundary, entries, params, _existing_rows(snapshot))
 	timings["generate"] = Time.get_ticks_usec() - mark
 	mark = Time.get_ticks_usec()
-	graph = StreetOverrides.apply(graph, _rows(snapshot.get("overrides", [])))
+	graph = StreetOverrides.apply(graph, overrides)
 	timings["overrides"] = Time.get_ticks_usec() - mark
 	mark = Time.get_ticks_usec()
 	_append_issues(issues, graph.get("issues", []))
 
-	var blocks_stage := _build_blocks(boundary, graph, zones, params, edges, previous)
+	var blocks_stage := _build_blocks(boundary, graph, zones, params, edges, previous, overrides)
 	var blocks: Array[Dictionary] = blocks_stage["blocks"]
 	_append_issues(issues, blocks_stage["boundary_issues"])
 	_append_issues(issues, blocks_stage["issues"])
@@ -72,7 +83,6 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 	timings["blocks"] = Time.get_ticks_usec() - mark
 	mark = Time.get_ticks_usec()
 
-	var overrides := _rows(snapshot.get("overrides", []))
 	var previous_cache := _dict(previous.get("_block_cache", {}))
 	var block_cache: Dictionary = {}
 	var lots: Array[Dictionary] = []
@@ -80,9 +90,12 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 	for block in blocks:
 		var block_key := StringName(str(block.get("key", &"block")))
 		var block_params := _block_params(params, block_key, overrides)
+		# A carved half also replays the garage pins that were written against its
+		# parent block key (CP3.4): the garage flip must not lose a player's pin.
+		var block_overrides := _block_override_rows(overrides, block)
 		var block_hash := BlockExtractor.stable_hash(
 			var_to_str([block.get("polygon", PackedVector2Array()), block.get("holes", []),
-				block_params, _lot_overrides(overrides, block_key)])
+				block_params, _lot_overrides(block_overrides, block_key)])
 		)
 		var block_lots: Array = []
 		if previous_cache.has(block_hash):
@@ -91,7 +104,7 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 				block_lots = cached
 				reused_blocks += 1
 		if block_lots.is_empty():
-			block_lots = LotTiler.tile(block, block_params, overrides)
+			block_lots = LotTiler.tile(block, block_params, block_overrides)
 		for raw in block_lots:
 			if raw is Dictionary:
 				lots.append(raw as Dictionary)
@@ -110,6 +123,11 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 	mark = Time.get_ticks_usec()
 	for raw in zone_lots:
 		lots.append(raw)
+	# A walk gap is a real walkway, not only a hover guide. This runs AFTER block
+	# extraction and lot tiling, so the walk band is never carved out of the block a second
+	# time: the tiler's `path` item stays the corridor's only footprint in the lots, and the
+	# edge added here is what `paths`, `path_m` and the quote read.
+	_append_walk_gaps(graph, blocks, params, overrides)
 	var paths := _collect_paths(graph)
 	paths.append_array(zone_paths)
 	var counts := _counts(boundary, graph, blocks, lots, paths)
@@ -158,6 +176,89 @@ static func evaluate(snapshot: Dictionary, previous: Dictionary = {}) -> Diction
 	timings["evaluate"] = timings["total"]
 	result["timings_usec"] = timings
 	return result
+
+
+## The stored overrides plus the pending override record the session attaches as
+## `preview_edit` (CP3.2). Built on a copy, so `evaluate()` never appends to the caller's
+## array and a live preview stays ephemeral: nothing is persisted and no session history is
+## recorded. A pending record that `PlanRecords` rejects is ignored rather than failing the
+## whole preview. A pending section replacement (edges/entries/zones) is NOT an override:
+## `pending_snapshot()` has already applied it to the scratch copy, so it is skipped here.
+static func effective_overrides(snapshot: Dictionary) -> Array:
+	var overrides: Array = _rows(snapshot.get("overrides", [])).duplicate()
+	var pending: Variant = snapshot.get("preview_edit", {})
+	if not (pending is Dictionary):
+		return overrides
+	var record: Dictionary = pending
+	if record.is_empty() or not PlanRecords.validate(record).is_empty():
+		return overrides
+	if PENDING_STRUCTURE_KINDS.has(StringName(str(record.get("kind", &"")))):
+		return overrides
+	overrides.append(record.duplicate(true))
+	return overrides
+
+
+## The snapshot with the pending section replacement applied to a COPY (CP3.6).
+## `set_edges` (with its optional `entries`), `set_entries`, `set_zone` and `remove_zone`
+## replace plan sections, so appending them to the override list would be wrong; applying
+## them here is what makes a boundary/entry/zone drag move the preview while the pointer
+## moves. Returns the caller's snapshot untouched when there is nothing to do.
+static func pending_snapshot(snapshot: Dictionary) -> Dictionary:
+	var pending: Variant = snapshot.get("preview_edit", {})
+	if not (pending is Dictionary):
+		return snapshot
+	var record: Dictionary = pending
+	if record.is_empty() or not PlanRecords.validate(record).is_empty():
+		return snapshot
+	var kind := StringName(str(record.get("kind", &"")))
+	if not PENDING_STRUCTURE_KINDS.has(kind):
+		return snapshot
+	var out := snapshot.duplicate(true)
+	match kind:
+		&"set_edges":
+			out["edges"] = _rows(record.get("edges", [])).duplicate(true)
+			if record.has("entries") or record.has(&"entries"):
+				var rows: Variant = record["entries"] if record.has("entries") else record[&"entries"]
+				out["entries"] = _rows(rows).duplicate(true)
+		&"set_entries":
+			out["entries"] = _rows(record.get("entries", [])).duplicate(true)
+		&"set_zone":
+			var key := StringName(str(record.get("key", &"")))
+			var zones: Array = _rows(out.get("zones", [])).duplicate(true)
+			var replaced := false
+			for index in zones.size():
+				var zone: Dictionary = zones[index]
+				if StringName(str(zone.get("key", &""))) != key:
+					continue
+				zones[index] = _zone_with(zone, record)
+				replaced = true
+				break
+			if not replaced:
+				zones.append(_zone_with({}, record))
+			out["zones"] = zones
+		&"remove_zone":
+			var gone := StringName(str(record.get("key", &"")))
+			var kept: Array = []
+			for row in _rows(out.get("zones", [])):
+				if row is Dictionary and StringName(str((row as Dictionary).get("key", &""))) != gone:
+					kept.append((row as Dictionary).duplicate(true))
+			out["zones"] = kept
+	# Only the section the record owns is replaced; everything else is the plan's.
+	out.erase("preview_edit")
+	return out
+
+
+static func _zone_with(base: Dictionary, record: Dictionary) -> Dictionary:
+	var zone: Dictionary = base.duplicate(true)
+	zone["key"] = StringName(str(record.get("key", zone.get("key", &""))))
+	zone["category"] = int(record.get("category", zone.get("category", 0)))
+	if record.has("edges") or record.has(&"edges"):
+		zone["edges"] = _rows(record.get("edges", zone.get("edges", []))).duplicate(true)
+	if record.has("params") or record.has(&"params"):
+		zone["params"] = _dict(record.get("params", {})).duplicate(true)
+	elif not zone.has("params"):
+		zone["params"] = {}
+	return zone
 
 
 ## Parameters with the snapshot's profile table applied. `profile_half_widths` is derived
@@ -296,9 +397,10 @@ static func _build_blocks(
 	zones: Array[Dictionary],
 	params: Dictionary,
 	edges: Array,
-	previous: Dictionary
+	previous: Dictionary,
+	overrides: Array[Dictionary] = []
 ) -> Dictionary:
-	var key := _blocks_hash(boundary, graph, zones, params)
+	var key := _blocks_hash(boundary, graph, zones, params, overrides)
 	var edges_key := str(hash(edges))
 	var cached := _dict(previous.get("_blocks_cache", {}))
 	if String(cached.get("hash", "")) == key and String(cached.get("edges_hash", "")) == edges_key:
@@ -324,7 +426,7 @@ static func _build_blocks(
 		if raw is Dictionary:
 			boundary_issues.append((raw as Dictionary).duplicate(true))
 	var blocks := BlockExtractor.extract(boundary, graph, zones, params)
-	blocks = _carve_alleys(blocks, params, graph, stage_issues)
+	blocks = _carve_alleys(blocks, params, graph, stage_issues, overrides)
 	var zone_stage := _carve_zones(blocks, zones, graph, stage_issues)
 	var alley_edges: Array[Dictionary] = []
 	for edge in _rows(graph.get("edges", [])):
@@ -344,10 +446,16 @@ static func _build_blocks(
 
 
 static func _blocks_hash(
-	boundary: PackedVector2Array, graph: Dictionary, zones: Array[Dictionary], params: Dictionary
+	boundary: PackedVector2Array,
+	graph: Dictionary,
+	zones: Array[Dictionary],
+	params: Dictionary,
+	overrides: Array[Dictionary] = []
 ) -> String:
 	# `hash()` recurses through arrays/dictionaries and is stable for one run, which is all
 	# an in-memory cache needs; `var_to_str` on the whole graph cost ~14 ms per evaluation.
+	# The `set_block_alley` records are part of the key: they change which blocks are carved
+	# even when the boundary, the graph and the params are untouched (CP3.4).
 	return str(hash([
 		boundary,
 		graph.get("nodes", []),
@@ -356,6 +464,7 @@ static func _blocks_hash(
 		float(params.get("tag_tolerance_m", 1.5)),
 		float(params.get("min_block_area_m2", 0.0)),
 		bool(params.get("rear_alleys", false)),
+		_alley_override_rows(overrides),
 	]))
 
 
@@ -385,6 +494,128 @@ static func _lot_overrides(overrides: Array[Dictionary], block_key: StringName) 
 	return out
 
 
+## The `set_block_alley` records only. They change which blocks are carved, so they go
+## into the block-stage hash; they are not lot records, so `_lot_overrides()` skips them.
+static func _alley_override_rows(overrides: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for row in overrides:
+		if StringName(str(row.get("kind", &""))) == &"set_block_alley":
+			out.append(row)
+	return out
+
+
+## The override list a block is tiled with: the plan's records plus, for a carved half,
+## the garage pins re-keyed for it (see `_rekey_garage_records`). Returns the caller's
+## array unchanged when there is nothing extra, so the common path allocates nothing.
+static func _block_override_rows(
+	overrides: Array[Dictionary], block: Dictionary
+) -> Array[Dictionary]:
+	var extra: Variant = block.get("garage_records", null)
+	if not (extra is Array) or (extra as Array).is_empty():
+		return overrides
+	var out: Array[Dictionary] = overrides.duplicate()
+	for row in extra as Array:
+		if row is Dictionary:
+			out.append(row as Dictionary)
+	return out
+
+
+## A garage pin is written against the lot the player clicked, which is a parent-block
+## lot key. A carved half renumbers its lots, so the pin is carried over positionally:
+## the old lot's centre says which half took it, and the half lot containing that centre
+## receives the pin under its own key. Without this the alley flip silently drops every
+## pinned front/side garage (`garage_pinned` never reaches `LotTiler._make_lot`).
+## Returns `{half_key: Array[Dictionary]}`; empty when the plan has no garage pins.
+static func _rekey_garage_records(
+	parent: Dictionary,
+	halves: Array,
+	params: Dictionary,
+	overrides: Array[Dictionary]
+) -> Dictionary:
+	var parent_key := StringName(str(parent.get("key", &"")))
+	var rows: Array[Dictionary] = []
+	for row in overrides:
+		if StringName(str(row.get("kind", &""))) != &"set_lot_garage":
+			continue
+		var row_block := StringName(str(row.get("block_key", &"")))
+		if row_block != &"" and row_block != parent_key:
+			continue
+		rows.append(row)
+	if rows.is_empty():
+		return {}
+	var base_lots := LotTiler.tile(parent, params)
+	var out := {}
+	for raw in halves:
+		if not (raw is Dictionary):
+			continue
+		var half: Dictionary = raw
+		var half_key := StringName(str(half.get("key", &"")))
+		var half_lots := LotTiler.tile(half, params)
+		var mapped: Array[Dictionary] = []
+		for row in rows:
+			var base_lot := _lot_by_key(base_lots, StringName(str(row.get("lot_key", &""))))
+			if base_lot.is_empty():
+				continue
+			var aim: Variant = _lot_aim(parent, params, base_lot)
+			if aim == null:
+				continue
+			var lot_key := _lot_key_at(half_lots, aim)
+			if lot_key == &"":
+				continue
+			mapped.append({
+				"kind": &"set_lot_garage",
+				"block_key": half_key,
+				"lot_key": lot_key,
+				"garage": StringName(str(row.get("garage", &"front"))),
+			})
+		if not mapped.is_empty():
+			out[half_key] = mapped
+	return out
+
+
+static func _lot_by_key(lots: Array, lot_key: StringName) -> Dictionary:
+	for raw in lots:
+		if not (raw is Dictionary):
+			continue
+		var lot: Dictionary = raw
+		if StringName(str(lot.get("key", &""))) == lot_key:
+			return lot
+	return {}
+
+
+## A point just inside a lot from the middle of its frontage. A whole-polygon centroid
+## is the wrong probe for a re-key: a corner lot's centre can fall in the alley band or
+## in the other half, while a frontage point is always in the half that took the lot.
+static func _lot_aim(parent: Dictionary, params: Dictionary, lot: Dictionary) -> Variant:
+	var s0 := float(lot.get("s0", -1.0))
+	var s1 := float(lot.get("s1", -1.0))
+	var loop := LotTiler.loop_for(parent, params)
+	if s1 > s0 and float(loop.get("length", 0.0)) > 0.0:
+		var ray := FrontageLoop.inward_ray(loop, (s0 + s1) * 0.5)
+		var origin: Vector2 = ray.get("origin", Vector2.ZERO)
+		var direction: Vector2 = ray.get("direction", Vector2.ZERO)
+		if direction.length_squared() > 0.0001:
+			return origin + direction.normalized() * 1.5
+	var polygon := FrontageLoop.polygon_of(lot.get("polygon", PackedVector2Array()))
+	if polygon.size() < 3:
+		return null
+	var sum := Vector2.ZERO
+	for point in polygon:
+		sum += point
+	return sum / float(polygon.size())
+
+
+static func _lot_key_at(lots: Array, point: Vector2) -> StringName:
+	for raw in lots:
+		if not (raw is Dictionary):
+			continue
+		var lot: Dictionary = raw
+		var polygon := FrontageLoop.polygon_of(lot.get("polygon", PackedVector2Array()))
+		if polygon.size() >= 3 and Geom2D.point_in_polygon(point, polygon):
+			return StringName(str(lot.get("key", &"")))
+	return &""
+
+
 ## Lot keys are `"<block_key>/lot_<n>"` (LotTiler), so a lot-keyed record can be scoped
 ## to its block instead of invalidating every block's cached lots. An unrecognised key
 ## returns empty, which keeps the record global (the conservative choice).
@@ -398,23 +629,40 @@ static func _block_of_lot_key(value: Variant) -> StringName:
 
 # --- generation stages ---------------------------------------------------------------------
 
+## Per-block rear alley. `params.rear_alleys` is the default; a `set_block_alley` record
+## overrides it for its block and never the other way round, so the "All blocks" toggle
+## (`set_param rear_alleys`) leaves a block's own off/on override intact. Each half also
+## carries the garage pins written against the parent key, re-keyed to its own lots.
 static func _carve_alleys(
-	blocks: Array[Dictionary], params: Dictionary, graph: Dictionary, issues: Array[Dictionary]
+	blocks: Array[Dictionary],
+	params: Dictionary,
+	graph: Dictionary,
+	issues: Array[Dictionary],
+	overrides: Array[Dictionary] = []
 ) -> Array[Dictionary]:
 	if blocks.is_empty():
 		return blocks
 	var out: Array[Dictionary] = []
 	for block in blocks:
-		var wanted := bool(block.get("alley", false))
+		var block_key := StringName(str(block.get("key", &"")))
+		var wanted := AlleyCarver.alley_enabled(block_key, params, overrides)
+		if wanted != bool(block.get("alley", false)):
+			block["alley"] = wanted
 		if not wanted:
 			out.append(block)
 			continue
 		var carve := AlleyCarver.carve(block, params)
 		if bool(carve.get("ok", false)):
 			var halves: Array = carve.get("halves", []) as Array
+			var pins := _rekey_garage_records(block, halves, params, overrides)
 			for raw in halves:
-				if raw is Dictionary:
-					out.append(raw as Dictionary)
+				if not (raw is Dictionary):
+					continue
+				var half: Dictionary = raw
+				var half_key := StringName(str(half.get("key", &"")))
+				if pins.has(half_key):
+					half["garage_records"] = pins[half_key]
+				out.append(half)
 			var alley: Variant = carve.get("alley", null)
 			if alley is Dictionary:
 				_append_alley_edge(graph, alley as Dictionary)
@@ -495,6 +743,142 @@ static func _append_alley_edge(graph: Dictionary, alley: Dictionary) -> void:
 			return
 	edges.append(alley.duplicate(true))
 	graph["edges"] = edges
+
+
+## Walkway profile the walk gaps are priced at (`QuoteEstimator.PROFILE_TABLE`).
+const WALK_GAP_PROFILE := &"walkway"
+const WALK_GAP_HALF_WIDTH_M := 1.5
+
+
+## Append one `walk` edge (plus its two end nodes) per valid ground-to-ground walk gap.
+## A gap is ground-to-ground when both ends land on a street or an alley: a walk that stops
+## at a block in its interior stays a drawing guide and is not built or charged. A record
+## whose block is gone (street moved, lots merged away) is skipped, so removing the gap or
+## invalidating it removes the path with no extra bookkeeping - the path list is derived
+## from the records on every pass.
+static func _append_walk_gaps(
+	graph: Dictionary,
+	blocks: Array[Dictionary],
+	params: Dictionary,
+	overrides: Array[Dictionary]
+) -> void:
+	var rows := _walk_gap_rows(blocks, params, overrides)
+	if rows.is_empty():
+		return
+	var edges: Array = graph.get("edges", []) as Array
+	var nodes: Array = graph.get("nodes", []) as Array
+	var known := {}
+	for raw in edges:
+		if raw is Dictionary:
+			known[StringName(str((raw as Dictionary).get("key", &"")))] = true
+	for row in rows:
+		var key := StringName(str(row.get("key", &"")))
+		if key == &"" or known.has(key):
+			continue
+		known[key] = true
+		edges.append(row["edge"])
+		nodes.append_array(row["nodes"] as Array)
+	graph["edges"] = edges
+	graph["nodes"] = nodes
+
+
+static func _walk_gap_rows(
+	blocks: Array[Dictionary], params: Dictionary, overrides: Array[Dictionary]
+) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if overrides.is_empty() or blocks.is_empty():
+		return out
+	var by_key := {}
+	var by_source := {}
+	for block in blocks:
+		by_key[StringName(str(block.get("key", &"")))] = block
+		var source := StringName(str(block.get("source_block_key", &"")))
+		if source != &"" and not by_source.has(source):
+			by_source[source] = block
+	for record in overrides:
+		if StringName(str(record.get("kind", &""))) != &"add_gap":
+			continue
+		if StringName(str(record.get("gap_kind", &""))) != &"walk":
+			continue
+		var record_block := StringName(str(record.get("block_key", &"")))
+		var block: Dictionary = {}
+		if by_key.has(record_block):
+			block = by_key[record_block]
+		elif by_source.has(record_block):
+			block = by_source[record_block]
+		if block.is_empty():
+			continue
+		var block_key := StringName(str(block.get("key", &"")))
+		var block_params := _block_params(params, block_key, overrides)
+		var loop := LotTiler.loop_for(block, block_params)
+		var s_center := _gap_center(loop, record)
+		if s_center < 0.0:
+			continue
+		# `walk_span()` is the built line: frontage to frontage across the block, only when
+		# both ends are on ground. A walk that would stop at the block's spine is refused
+		# there (it stays a hover guide), so nothing half-built reaches the paths or the quote.
+		var walk := GapAlleyModule.walk_span(block, block_params, s_center)
+		if not bool(walk.get("ok", false)):
+			continue
+		var points: PackedVector2Array = walk.get("points", PackedVector2Array())
+		if points.size() < 2:
+			continue
+		var far_kind := StringName(str(walk.get("far_kind", &"")))
+		var key := StringName("w:%s:%s" % [
+			block_key, BlockExtractor.stable_hash("walk:%.3f" % s_center),
+		])
+		var node_a := StringName("%s:a" % String(key))
+		var node_b := StringName("%s:b" % String(key))
+		out.append({
+			"key": key,
+			"edge": {
+				"key": key,
+				"a": node_a,
+				"b": node_b,
+				"class": &"walk",
+				"profile_id": WALK_GAP_PROFILE,
+				"is_curve": false,
+				"bulge": 0.0,
+				"points": points,
+				"half_width": WALK_GAP_HALF_WIDTH_M,
+				"source": &"walk_gap",
+				"existing_segment_id": &"",
+				"gap_block_key": block_key,
+				"gap_far_kind": far_kind,
+			},
+			"nodes": [
+				{
+					"key": node_a, "pos": points[0], "kind": &"end",
+					"entry_id": &"", "external_node_id": &"", "pinned": false,
+				},
+				{
+					"key": node_b, "pos": points[1], "kind": &"end",
+					"entry_id": &"", "external_node_id": &"", "pinned": false,
+				},
+			],
+		})
+	return out
+
+
+## The gap's centre in loop space, from the record's `s0`/`s1` span or its anchored `t0`/`t1`.
+static func _gap_center(loop: Dictionary, record: Dictionary) -> float:
+	var length := float(loop.get("length", 0.0))
+	if length <= 0.0:
+		return -1.0
+	if record.has("s0") and record.has("s1"):
+		var s0 := float(record["s0"])
+		var span := float(record["s1"]) - s0
+		if span < 0.0:
+			span += length
+		return FrontageLoop.wrap_s(loop, s0 + span * 0.5)
+	var edge_key := StringName(str(record.get("edge_key", &"")))
+	var t0 := float(record.get("t0", -1.0))
+	var t1 := float(record.get("t1", -1.0))
+	if edge_key != &"" and t1 > t0:
+		var centred := FrontageLoop.s_for(loop, edge_key, (t0 + t1) * 0.5)
+		if centred >= 0.0:
+			return centred
+	return -1.0
 
 
 static func _collect_paths(graph: Dictionary) -> Array[Dictionary]:

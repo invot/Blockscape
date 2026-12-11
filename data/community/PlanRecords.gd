@@ -215,12 +215,35 @@ static func _check_values(kind: StringName, record: Dictionary) -> String:
 			var depth := float(record["depth_m"])
 			if not is_finite(depth) or depth <= 0.0:
 				return "set_block_depth: 'depth_m' must be > 0 (got %s)" % depth
+		&"set_edges":
+			var edge_reason := _check_edge_rows(kind, record.get("edges", []), "edges", false)
+			if not edge_reason.is_empty():
+				return edge_reason
+			# Additive (wave 3): the same record carries the re-anchored entries, so one
+			# completed gesture that shifts edge indices stays one mutation and one undo.
+			if _has_field(record, "entries"):
+				var entry_reason := _check_entry_rows(kind, _field(record, "entries"), "entries")
+				if not entry_reason.is_empty():
+					return entry_reason
+				# Cross-field: an anchor must exist on the boundary carried by the same
+				# record, or the whole record is refused before anything is applied.
+				return _check_entry_anchors(record.get("edges", []), _field(record, "entries"))
+		&"set_entries":
+			return _check_entry_rows(kind, record.get("entries", []), "entries")
 		&"set_zone":
 			var category := int(record["category"])
 			if category < 0 or category >= CustomZonePlan.Category.size():
 				return "set_zone: 'category' must be in [0, %d] (got %d)" % [
 					CustomZonePlan.Category.size() - 1, category,
 				]
+			# Additive (wave 3): a zone carries its geometry and parameters. Both keys stay
+			# optional, so a key+category record from before this extension still validates.
+			if _has_field(record, "edges"):
+				var zone_reason := _check_edge_rows(kind, _field(record, "edges"), "edges", true)
+				if not zone_reason.is_empty():
+					return zone_reason
+			if _has_field(record, "params") and not (_field(record, "params") is Dictionary):
+				return "set_zone: 'params' must be a Dictionary"
 		&"set_param":
 			var param_key := StringName(str(record["key"]))
 			if not PlanParams.param_keys().has(param_key):
@@ -231,6 +254,85 @@ static func _check_values(kind: StringName, record: Dictionary) -> String:
 			if str(record["name"]).is_empty():
 				return "set_name: 'name' must not be empty"
 	return ""
+
+
+## Boundary/zone edge rows: `{start: Vector2, end: Vector2, curve_t: float, bulge_h: float}`.
+## `curve_t` and `bulge_h` are optional here (a caller may omit a straight default); the
+## session materialises them through `CommunityEdge.from_dict()`. `require_three` is the
+## closed-polygon rule a zone boundary needs.
+static func _check_edge_rows(kind: StringName, value: Variant, field: String, require_three: bool) -> String:
+	if not (value is Array):
+		return "%s: '%s' must be an Array (got %s)" % [kind, field, type_string(typeof(value))]
+	var rows: Array = value
+	if require_three and rows.size() < 3:
+		return "%s: '%s' needs 3 or more edges (got %d)" % [kind, field, rows.size()]
+	for index in rows.size():
+		var row: Variant = rows[index]
+		if not (row is Dictionary):
+			return "%s: '%s[%d]' must be a Dictionary" % [kind, field, index]
+		var entry: Dictionary = row
+		for end_key in ["start", "end"]:
+			var point: Variant = entry.get(end_key)
+			if not _is_finite_point(point):
+				return "%s: '%s[%d].%s' must be a finite Vector2" % [kind, field, index, end_key]
+		for number_key in ["curve_t", "bulge_h"]:
+			if not entry.has(number_key):
+				continue
+			var number: Variant = entry[number_key]
+			if not (number is float or number is int) or not is_finite(float(number)):
+				return "%s: '%s[%d].%s' must be a finite number" % [kind, field, index, number_key]
+	return ""
+
+
+## Entry rows: `edge_index` is a non-negative int, `t_along_edge` is in [0, 1], and the
+## identity fields stay optional so a caller may omit a default link.
+static func _check_entry_rows(kind: StringName, value: Variant, field: String) -> String:
+	if not (value is Array):
+		return "%s: '%s' must be an Array (got %s)" % [kind, field, type_string(typeof(value))]
+	var rows: Array = value
+	for index in rows.size():
+		var row: Variant = rows[index]
+		if not (row is Dictionary):
+			return "%s: '%s[%d]' must be a Dictionary" % [kind, field, index]
+		var entry: Dictionary = row
+		var edge_index: Variant = entry.get("edge_index")
+		if not (edge_index is int or edge_index is float):
+			return "%s: '%s[%d].edge_index' must be an int" % [kind, field, index]
+		if int(edge_index) < 0:
+			return "%s: '%s[%d].edge_index' must be >= 0" % [kind, field, index]
+		var t_value: Variant = entry.get("t_along_edge")
+		if not (t_value is int or t_value is float):
+			return "%s: '%s[%d].t_along_edge' must be a number" % [kind, field, index]
+		var t := float(t_value)
+		if not is_finite(t) or t < 0.0 or t > 1.0:
+			return "%s: '%s[%d].t_along_edge' must be in [0, 1] (got %s)" % [kind, field, index, t]
+	return ""
+
+
+## Every anchor in a combined record must exist on the boundary that record carries. An
+## out-of-range `edge_index` would otherwise be silently clamped by the entry loader, so the
+## record is refused whole: no mutation, no history entry.
+static func _check_entry_anchors(edge_rows: Variant, entry_rows: Variant) -> String:
+	if not (edge_rows is Array) or not (entry_rows is Array):
+		return ""
+	var edge_count := (edge_rows as Array).size()
+	var rows: Array = entry_rows
+	for index in rows.size():
+		var entry: Dictionary = rows[index]
+		var anchored := int(entry.get("edge_index", 0))
+		if anchored >= edge_count:
+			return "set_edges: 'entries[%d].edge_index' %d has no edge (the record has %d)" % [
+				index, anchored, edge_count,
+			]
+	return ""
+
+
+static func _has_field(record: Dictionary, field: String) -> bool:
+	return record.has(field) or record.has(StringName(field))
+
+
+static func _field(record: Dictionary, field: String) -> Variant:
+	return record[field] if record.has(field) else record[StringName(field)]
 
 
 static func _check_unit(kind: StringName, record: Dictionary, field: String) -> String:

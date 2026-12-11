@@ -1,4 +1,13 @@
-# 01 — Architecture & Cross-Lane Contracts (v4, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v5, FROZEN)
+
+> v5 is a documentation-only bump for Community Planner Wave 3 integration (CR-069). Additive
+> only: the session gained `handle_key()`, `replace_overrides()`, step-option routing in
+> `set_param`, `context_action` routing, and the snapshot keys `step_options`,
+> `access_suggestions` and `context_actions`; `PlanEvaluator` gained `pending_snapshot()`; the
+> `set_edges` record gained optional `entries` and `set_zone` gained optional `edges`/`params`;
+> `PlanEditModule` gained `owns_option()`, `get_option_value()`, `get_context_actions()`,
+> `handle_context_action()` and `handle_key()`. No frozen name, parameter or return type was
+> renamed or removed since v4, and a record without the new keys keeps its old meaning.
 
 > v4 is a documentation-only bump for the Community Planner pack: four ServiceLocator keys
 > (`&"communities"`, `&"community_planner"`, `&"community_planner_hud"`, `&"road_batch"`), the
@@ -484,7 +493,7 @@ exists (`systems/terrain/TerrainRoot.tscn`, `systems/roads/RoadRoot.tscn`, `syst
 `systems/economy/EconomyRoot.tscn` — CR-040; and from Community Planner Wave 2
 `systems/community/CommunityRoot.tscn` — CR-063). No lane edits `Main.tscn`; adding a root means showing up in a list
 that is already there. The list is `Main.LANE_ROOTS` in the order above — 12 paths, verified
-against `scenes/Main.gd` at v4.
+against `scenes/Main.gd` at v5.
 
 The world lives in a `SubViewport` for three reasons: the glass shader needs a texture to blur,
 render resolution stays independent of the 2D UI scale, and a fixed-size render target makes
@@ -641,7 +650,7 @@ extends the implementation without changing this signature.
   owns the fix and the three local builders retire afterwards.
 - Template, variant and colorway storage (BC4.3) is not frozen until it ships.
 
-## 14. Community Planner seam (additive, CR-065 / CR-067)
+## 14. Community Planner seam (additive, CR-065 / CR-067 / CR-069)
 
 New lane **P (Planner)**. `skills/12-community-planner.md` is its operating manual;
 `docs/community-planner/DESIGN.md` §10–§12 is the detailed contract.
@@ -665,10 +674,26 @@ signal planner_state_changed
 
 func bind_session(session: Object) -> bool     # HUD host
 func unbind_session() -> void
+
+# Wave 3 integration additions (v5, CR-069), all additive:
+func handle_key(event: InputEvent) -> bool                              # Del/Backspace, [ ]
+func replace_overrides(rows: Array, label: String = "Reset overrides") -> bool
+func build_preview_snapshot(extra: Dictionary = {}) -> Dictionary      # + `preview_edit`
 ```
 
 Snapshot and intent keys are in DESIGN.md §11. An unknown action or malformed payload returns
-`false`; the HUD re-reads the snapshot.
+`false`; the HUD re-reads the snapshot. Three additive snapshot keys (v5): `step_options`
+(`[{id, label, kind, value, min_value, max_value, step, options, unit}]`, the active module's own
+options), `access_suggestions` (the Access step's accepted-entry ghosts) and `context_actions`
+(`[{id, label}]` for the current selection). A caller that ignores them sees exactly the v4
+snapshot.
+
+`set_param` accepts the active step's option ids and these HUD spellings:
+`access_mode` → `entry_mode`, `brush_width_m` → `brush_width`, `gap_width_m` → `gap_width`,
+plus `gap_kind`, `zone_category`, `accept_suggestions` and `zone_<category>_<param>` (applied to
+the selected zone as one `set_zone` record, or kept as the next zone's default).
+`context_action` is routed to the module that owns the active step; a step with no selection
+refuses. `handle_key` is what `CommunityRoot` forwards before any global world delete.
 
 ### 14.3 Pre-approved additive seams (Waves 2–5, CR-067)
 
@@ -693,6 +718,33 @@ func community_parcels(community_id: StringName) -> Array[ZoneParcel]
 ```
 
 `EventBus.action_requested` ids: `tool:community_planner`, `edit_community`, `delete_community`.
+
+### 14.4 Planner records and module surface (v5, CR-069)
+
+The Wave 3 records are additive to the DESIGN §6.6 set; validation is shape-only and a record
+without the new keys keeps its old meaning:
+
+```gdscript
+set_edges  {edges: Array, entries:    Array = []}   # entries = EntryNode.to_dict() rows;
+                                                    # one record = one mutation = one undo
+set_zone   {key, category, edges: Array = [], params: Dictionary = {}}
+```
+
+`PlanEditModule` additions (every one has a safe default, so a module authored against v4 still
+loads unchanged):
+
+```gdscript
+func owns_option(id: StringName) -> bool
+func get_option_value(id: StringName) -> Variant
+func get_context_actions(key: StringName) -> Array[Dictionary]
+func handle_context_action(action: StringName, key: StringName) -> bool
+func handle_key(event: InputEvent) -> bool          # default: handle_pointer(event, {})
+```
+
+A pending `set_edges`/`set_entries`/`set_zone`/`remove_zone` arrives at the evaluator as
+`snapshot["preview_edit"]`; `PlanEvaluator.pending_snapshot()` applies it to a **copy** before
+evaluation, so a live drag moves the preview while the plan, the revision and the history stay
+untouched.
 
 **Existing zoning communities do not move.** `ParcelManager` keeps owning them (CR-062: the optional
 `communities` key inside its `&"parcels"` save section, and `add_community` / `get_communities` /

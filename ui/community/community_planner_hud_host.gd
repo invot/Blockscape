@@ -177,8 +177,10 @@ func refresh() -> void:
 		_ensure_hud().apply_snapshot({})
 
 
-## Send one named intent to the session. A refusal is a clean false: the HUD keeps
-## the last snapshot, states the refusal in words and the host stays bound.
+## Send one named intent to the session. The session's `request_planner_action`
+## result is authoritative: a refusal is a clean false, the HUD keeps the last
+## snapshot, states the refusal in words and the host stays bound. Nothing is
+## retried through a second entry point, so one click can never apply twice.
 func submit(action: StringName, payload: Dictionary = {}) -> bool:
 	if not is_bound():
 		if _session != null:
@@ -186,17 +188,25 @@ func submit(action: StringName, payload: Dictionary = {}) -> bool:
 		return false
 	var accepted: Variant = _session.call(&"request_planner_action", action, payload)
 	var ok := accepted is bool and bool(accepted)
+	var hud := _ensure_hud()
 	if not ok:
-		var hud := _ensure_hud()
-		hud.set_status("That action is not available right now.", 2)
+		hud.set_status(_refusal_text(action), 2)
 		refresh()
 		return false
-	_ensure_hud().set_status("")
+	hud.set_status("")
 	if ENDING_ACTIONS.has(action):
 		unbind_session()
 	else:
 		refresh()
 	return true
+
+
+## A refused `set_param` is a step option the session has not published yet (CR-A);
+## say so instead of pretending it worked.
+func _refusal_text(action: StringName) -> String:
+	if action == &"set_param":
+		return "That setting is not available yet."
+	return "That action is not available right now."
 
 
 ## Lay the HUD out in design-space units, public so the acceptance sizes are testable.

@@ -71,7 +71,7 @@ tool, via `InteractionController._on_ui_mode_changed()` in the normal path and t
 | Streets | CP1.3 | `StreetSynth.generate(boundary, entries, params, existing) -> Dictionary` |
 | Lots | CP1.4 | `BlockExtractor.extract(...)`, `LotTiler.tile(...)`, `LotTiler.check_coverage(...)` |
 | Zones | CP2.5 | `ZoneCarver.carve(...)`, `ZoneLayouts.layout(...)` |
-| Session | CP2.1 | `get_planner_snapshot()`, `request_planner_action(action, payload) -> bool`, `signal planner_state_changed` |
+| Session | CP2.1 | `get_planner_snapshot()`, `request_planner_action(action, payload) -> bool`, `signal planner_state_changed`; Wave 3 adds `handle_key(event) -> bool`, `replace_overrides(rows, label)` and the snapshot keys `step_options`, `access_suggestions`, `context_actions` (v5, CR-069) |
 | HUD host | CP1.5 | `bind_session(session) -> bool`, `unbind_session()` |
 | Editing | CP2.1 + Wave 3 | `PlanEditModule` (§5); session loads `EDIT_MODULE_PATHS`, skipping missing files |
 | Preview | CP2.2 | `PreviewPipeline.submit/evaluate_now/get_latest`, `signal result_ready(revision, result)`; `PlanEvaluator.evaluate(snapshot, previous)` |
@@ -94,11 +94,31 @@ func get_hover() -> Dictionary          # {key, kind, handle, cursor_hint, guide
 func get_option_specs() -> Array[ToolOption]
 func set_option(id: StringName, value: Variant) -> void
 func cancel() -> void
+# Wave 3 integration (v5, CR-069), each with a safe default in the base class:
+func owns_option(id: StringName) -> bool
+func get_option_value(id: StringName) -> Variant
+func get_context_actions(key: StringName) -> Array[Dictionary]
+func handle_context_action(action: StringName, key: StringName) -> bool
+func handle_key(event: InputEvent) -> bool
 ```
 
 Modules change the plan only through `ctx.apply_edit(record, label)` (one history entry per
 gesture) and `ctx.preview_edit(record)` (live, no history). A module never touches `CommandStack`,
 `RoadService` or `ParcelManager` directly.
+
+**`set_param` is not only plan parameters.** The session first asks the active module whether it
+owns the id (`owns_option`); the HUD's spellings ride along as aliases (`access_mode` →
+`entry_mode`, `brush_width_m` → `brush_width`, `gap_width_m` → `gap_width`), and
+`zone_<category>_<param>` is applied through `ZoneShapeModule.set_zone_param()` — a `set_zone`
+record on the selected zone, or the next zone's default. `accept_suggestions` accepts every ghost
+in one `set_entries` record. `context_action` is routed to the active module only, never to a fixed
+one, so merge/split/pin/unpin/reset/garage stay with Lots, and delete with Streets/Gaps/Zones.
+
+**Records (additive, v5):** `set_edges` carries optional `entries` (validated against the same
+record's boundary, applied in the same mutation), and `set_zone` carries optional `edges`/`params`.
+A pending record of those kinds reaches the evaluator as `snapshot["preview_edit"]` and
+`PlanEvaluator.pending_snapshot()` applies it to a copy, so a live drag never touches the plan,
+the revision or the history.
 
 ## 6. Tests
 

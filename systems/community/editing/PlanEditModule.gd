@@ -51,6 +51,38 @@ func set_option(_id: StringName, _value: Variant) -> void:
 	pass
 
 
+## True when `id` is one of this step's own options, so the session can route a
+## `set_param` that names it instead of treating it as a plan parameter.
+func owns_option(id: StringName) -> bool:
+	for option in get_option_specs():
+		if option.id == id:
+			return true
+	return false
+
+
+## A step option's current value (for the snapshot's `params`), or null.
+func get_option_value(_id: StringName) -> Variant:
+	return null
+
+
+## DESIGN §11 `context_action` surface for `key`: `[{id, label}]`, empty when the
+## item has none. The session publishes this and routes the chosen action back.
+func get_context_actions(_key: StringName) -> Array[Dictionary]:
+	return []
+
+
+## Route one context action. False means refused; the module's own reason (if any)
+## is already in the session through `apply_edit`/`refuse`.
+func handle_context_action(_action: StringName, _key: StringName) -> bool:
+	return false
+
+
+## Keyboard events for this step. The pointer surface already accepts `InputEventKey`,
+## so a module with no separate key path inherits this and needs no edit.
+func handle_key(event: InputEvent) -> bool:
+	return handle_pointer(event, {})
+
+
 func cancel() -> void:
 	pass
 
