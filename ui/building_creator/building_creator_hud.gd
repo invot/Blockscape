@@ -119,6 +119,7 @@ var _primary_button: Button = null
 ## BC6.3 — the live-lot price block and the Templates tab surface.
 var _live_block: CreatorLiveLotBlock = null
 var _templates_panel: CreatorTemplatesPanel = null
+var _templates_scroll: ScrollContainer = null
 ## True after a refused Apply: the next Apply carries an explicit confirmation of
 ## the changed quote (DESIGN.md "require another confirmation when the price or
 ## issues change"). A fresh session clears it.
@@ -353,12 +354,11 @@ func catalog_fit_height(width: float) -> float:
 	if _tool_panel.visible:
 		height += _tool_panel.get_preferred_height(inner) + 8.0
 	if _templates_panel != null and _templates_panel.visible:
-		height += maxf(_templates_panel.get_combined_minimum_size().y, 120.0) + 8.0
 		# The Templates surface has a caption and a row for each choice (browse,
-		# elevation, openings, colorway, save). It is taller than the tile grid and
-		# must not be clipped, so it gets its full height; layout_for_size still
-		# keeps the panel above the bottom edge.
-		return maxf(height, maxf(_catalog_panel.get_combined_minimum_size().y, 180.0))
+		# elevation, openings, colorway, save). It scrolls inside the drawer, so the
+		# drawer keeps main's compact cap instead of growing over the camera.
+		height += 200.0
+		return clampf(height, 180.0, CATALOG_HEIGHT)
 	elif _empty_center.visible:
 		height += maxf(_empty_center.get_combined_minimum_size().y, 96.0)
 	else:
@@ -981,14 +981,26 @@ func _build_catalog_panel() -> void:
 
 	# BC6.3: the Templates tab browses the library in the catalog's own space. It
 	# only replaces the tile grid when the session publishes a `templates` block,
-	# so an older session keeps its catalog rows untouched.
+	# so an older session keeps its catalog rows untouched. The surface scrolls in
+	# the drawer's remaining height: a full browse list must not lift the compact
+	# cap or push the drawer over the camera at 720 px.
+	_templates_scroll = ScrollContainer.new()
+	_templates_scroll.name = "CreatorTemplatesScroll"
+	_templates_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
+	_templates_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_templates_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_templates_scroll.follow_focus = true
+	_templates_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_templates_scroll.custom_minimum_size.y = 120.0
+	_templates_scroll.visible = false
+	column.add_child(_templates_scroll)
 	_templates_panel = CreatorTemplatesPanel.new()
 	_templates_panel.name = "CreatorTemplatesPanel"
 	_templates_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_templates_panel.intent_requested.connect(_on_templates_intent)
 	_templates_panel.pool_requested.connect(_on_pool_requested)
 	_templates_panel.visible = false
-	column.add_child(_templates_panel)
+	_templates_scroll.add_child(_templates_panel)
 
 	_tool_scroll = ScrollContainer.new()
 	_tool_scroll.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1209,6 +1221,8 @@ func _sync_templates() -> void:
 	if show:
 		_templates_panel.apply(data)
 	_templates_panel.visible = show
+	if _templates_scroll != null:
+		_templates_scroll.visible = show
 
 
 ## True while the Templates surface owns the catalog space. The tool strip hides
@@ -1758,6 +1772,8 @@ func _apply_catalog_collapsed() -> void:
 	var templates := _templates_panel != null and _templates_panel.visible
 	_tool_scroll.visible = not _catalog_collapsed and not empty and not templates
 	_empty_center.visible = not _catalog_collapsed and empty and not templates
+	if _templates_scroll != null:
+		_templates_scroll.visible = not _catalog_collapsed and templates
 	if _tool_panel != null:
 		_tool_panel.visible = not _catalog_collapsed and not _templates_showing()
 	if _catalog_collapse != null:
