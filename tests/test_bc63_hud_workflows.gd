@@ -1165,7 +1165,7 @@ func test_small_screen_layout_keeps_the_price_block_readable() -> void:
 	var viewport := Vector2(1280, 720)
 	hud.layout_for_size(viewport)
 	var rects := hud.get_panel_rects()
-	check_eq(rects.size(), 3, "three panels dock on screen")
+	check_eq(rects.size(), 4, "four panels dock on screen")
 	for rect in rects:
 		check_true(rect.position.x >= 0.0 and rect.position.y >= 0.0, "a panel starts on screen")
 		check_true(rect.end.x <= viewport.x + 0.5, "a panel ends inside the width")

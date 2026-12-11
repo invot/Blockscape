@@ -587,7 +587,7 @@ func test_pointer_passes_over_the_camera_canvas() -> void:
 	hud.layout_for_size(Vector2(1280, 720))
 	check_eq(hud.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the root is a pass-through")
 	var panels := hud.get_panels()
-	check_eq(panels.size(), 3, "top bar, side panel and catalog panel")
+	check_eq(panels.size(), 4, "top bar, utility bar, side panel and catalog panel")
 	for panel in panels:
 		check_eq(panel.mouse_filter, Control.MOUSE_FILTER_STOP, "%s stops its own background" % panel.name)
 		check_true(panel.visible, "%s is visible" % panel.name)
@@ -654,7 +654,9 @@ func test_real_pointer_events_pass_between_chrome_and_world() -> void:
 	# the compact theme made it shorter and 75 % down now misses its top edge.
 	_push_click(root, Vector2(viewport.x * 0.15, viewport.y * 0.85))
 	check_eq(clicks.size(), 1, "a click on the catalog panel is consumed by the creator")
-	_push_click(root, Vector2(viewport.x * 0.5, viewport.y * 0.06))
+	# The top bar is the docked chip in the top-left corner now; the top centre is
+	# open canvas, like the district HUD.
+	_push_click(root, Vector2(40.0, 20.0))
 	check_eq(clicks.size(), 1, "a click on the top bar is consumed by the creator")
 
 	host.unbind_session()
@@ -722,7 +724,9 @@ func test_layout_holds_at_laptop_and_desktop_sizes() -> void:
 	for viewport: Vector2 in [Vector2(1280, 720), Vector2(2560, 1440)]:
 		hud.layout_for_size(viewport)
 		var rects := hud.get_panel_rects()
-		check_eq(rects.size(), 3, "three panels at %s" % viewport)
+		# Docked like the district HUD (2026-12-10): top-left chip, top-right
+		# utility bar, side panel on the right edge, catalog along the bottom.
+		check_eq(rects.size(), 4, "four docked panels at %s" % viewport)
 		for rect in rects:
 			check_true(rect.position.x >= 0.0 and rect.position.y >= 0.0, "inside the top-left at %s" % viewport)
 			check_true(
@@ -730,13 +734,19 @@ func test_layout_holds_at_laptop_and_desktop_sizes() -> void:
 				"inside the bottom-right at %s" % viewport
 			)
 		var top := rects[0]
-		var side := rects[1]
-		var catalog := rects[2]
+		var top_right := rects[1]
+		var side := rects[2]
+		var catalog := rects[3]
 		check_false(top.intersects(side), "the top bar clears the side panel at %s" % viewport)
+		check_false(top.intersects(top_right), "the two corner bars stay apart at %s" % viewport)
+		check_false(top_right.intersects(side), "the utility bar clears the side panel at %s" % viewport)
 		check_false(top.intersects(catalog), "the top bar clears the catalog at %s" % viewport)
 		check_false(side.intersects(catalog), "the side panel clears the catalog at %s" % viewport)
-		check_true(catalog.size.x >= 420.0, "the catalog keeps its tool width at %s" % viewport)
-		check_true(catalog.size.x <= 760.0, "the catalog stays capped at %s" % viewport)
+		check_almost(top.position.y, 0.0, 0.01, "the chip is flush with the top edge at %s" % viewport)
+		check_almost(top_right.end.x, viewport.x, 0.5, "the utility bar is flush right at %s" % viewport)
+		check_almost(side.end.x, viewport.x, 0.5, "the side panel is flush right at %s" % viewport)
+		check_almost(catalog.end.y, viewport.y, 0.5, "the catalog is flush with the bottom at %s" % viewport)
+		check_almost(catalog.size.x, viewport.x, 0.5, "the catalog spans the bottom edge at %s" % viewport)
 		check_true(
 			catalog.size.y >= 180.0 and catalog.size.y <= 300.0 + 0.01,
 			"the catalog fits its content within the 300 px cap at %s" % viewport

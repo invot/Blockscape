@@ -203,17 +203,20 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 		"population": 12,
 	}
 	var tabs := FlyoutContent.tabs_for(&"build", context)
-	check_eq(tabs.size(), 2, "build has Tools and Roads tabs")
+	# Roads and Detailing moved to Landscape mode (user decision 2026-12-10).
+	check_eq(tabs.size(), 1, "build has one Tools tab")
 	if tabs.is_empty():
 		return
 	var tools: Array = tabs[0]["rows"] as Array
-	check_eq(tools.size(), 10, "seven tiles, two stats and the road-profile row")
+	check_eq(tools.size(), 7, "five tiles and two stats")
 	var ids: Array[StringName] = []
 	for row in tools:
 		if row is Dictionary and (row as Dictionary).has("id"):
 			ids.append(StringName(str((row as Dictionary)["id"])))
-	for wanted in [&"roads", &"buildings", &"studio", &"lots_tool", &"bulldoze", &"lots", &"detailing"]:
+	for wanted in [&"buildings", &"studio", &"lots_tool", &"bulldoze", &"lots"]:
 		check_true(ids.has(wanted), "build tools include %s" % wanted)
+	for moved in [&"roads", &"detailing"]:
+		check_false(ids.has(moved), "%s is in Landscape, not Build" % moved)
 	var studio_tile: Dictionary = {}
 	for row in tools:
 		if row is Dictionary and StringName(str((row as Dictionary).get("id", ""))) == &"studio":
@@ -235,9 +238,8 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 		if row is Dictionary and StringName(str((row as Dictionary).get("id", ""))) == &"bulldoze":
 			bulldoze = row
 	check_eq(StringName(str(bulldoze.get("action", ""))), &"tool:demolish", "the Bulldoze tile arms the demolish tool")
-	check_eq((tabs[1]["rows"] as Array).size(), 3, "two profiles plus the shared config row")
-	var roads_row: Dictionary = tools[1] as Dictionary
-	check_eq(StringName(str(roads_row.get("id", ""))), &"buildings", "second tile is Buildings")
+	var roads_row: Dictionary = tools[0] as Dictionary
+	check_eq(StringName(str(roads_row.get("id", ""))), &"buildings", "first tile is Buildings")
 	check_eq(
 		(roads_row.get("schema", {}) as Dictionary).get("fields", []).size(),
 		3,
@@ -251,12 +253,12 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 	# The pure builder must work with no autoload data at all: an empty context is
 	# every value a missing Wave-1 service produces.
 	var empty := FlyoutContent.tabs_for(&"build", {})
-	check_eq((empty[0]["rows"] as Array).size(), 10, "an empty context still builds ten rows")
-	check_eq((empty[1]["rows"] as Array).size(), 2, "no profiles means a note plus the config row")
+	check_eq((empty[0]["rows"] as Array).size(), 7, "an empty context still builds seven rows")
+	var no_community := FlyoutContent.tabs_for(&"build", {"community_count": 0})
 	check_eq(
-		StringName(str(((empty[1]["rows"] as Array)[0] as Dictionary).get("kind", ""))),
+		StringName(str(((no_community[0]["rows"] as Array)[0] as Dictionary).get("kind", ""))),
 		&"note",
-		"the empty roads tab explains itself"
+		"with no community the Build drawer says where lots may go"
 	)
 
 	var source := FileAccess.get_file_as_string("res://ui/flyout/flyout_content.gd")
@@ -264,7 +266,7 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 	check_false(source.contains("res://systems/"), "flyout content imports no system")
 
 	var defaults := FlyoutContent.tabs_for(&"build", {})
-	var default_kinds: Array = (((defaults[0]["rows"] as Array)[1] as Dictionary)["schema"] as Dictionary)["fields"][0]["options"]
+	var default_kinds: Array = (((defaults[0]["rows"] as Array)[0] as Dictionary)["schema"] as Dictionary)["fields"][0]["options"]
 	check_eq(default_kinds.size(), 4, "an empty registry falls back to the four stock types")
 
 
@@ -350,17 +352,23 @@ func test_community_flyout_is_parcel_derived_and_adr_018() -> void:
 		"building_count": 0,
 	}
 	var tabs := FlyoutContent.tabs_for(&"community", context)
-	check_eq(tabs.size(), 2, "community has District and Zones")
+	# Terraform moved to Landscape; Communities is the zoning tab (2026-12-10).
+	check_eq(tabs.size(), 3, "community has District, Communities and Zones")
 	var district: Array = tabs[0]["rows"] as Array
-	check_eq(district.size(), 7, "two stats, Terraform, three policy cards and the Allowed pool")
-	var text := JSON.stringify(district + (tabs[1]["rows"] as Array))
+	check_eq(district.size(), 6, "two stats, three policy cards and the Allowed pool")
+	var community_ids: Array[StringName] = []
+	for row in tabs[1]["rows"] as Array:
+		community_ids.append(StringName(str((row as Dictionary).get("id", ""))))
+	check_true(community_ids.has(&"community_zone"), "the Communities tab zones a community")
+	var text := JSON.stringify(district + (tabs[2]["rows"] as Array))
 	for forbidden in ["Subdivision", "Shopping", "Amenit"]:
 		check_false(text.contains(forbidden), "ADR-018 keeps %s out of community" % forbidden)
 	var titles: Array[String] = []
 	for row in district:
 		titles.append(String((row as Dictionary).get("title", (row as Dictionary).get("label", ""))))
-	for wanted in ["Terraform", "Finances", "Local laws", "HOA rules", "Allowed pool"]:
+	for wanted in ["Finances", "Local laws", "HOA rules", "Allowed pool"]:
 		check_true(titles.has(wanted), "community offers %s" % wanted)
+	check_false(titles.has("Terraform"), "Terraform lives in Landscape now")
 	# BC6.3 fix (F1): the row must carry the approved action, not a lookalike id.
 	var pool_row: Dictionary = {}
 	for row in district:
@@ -373,7 +381,7 @@ func test_community_flyout_is_parcel_derived_and_adr_018() -> void:
 		"the row launches the approved building_pool action"
 	)
 
-	var grouped: Array = tabs[1]["rows"] as Array
+	var grouped: Array = tabs[2]["rows"] as Array
 	check_eq(grouped.size(), 2, "one row per parcel zone")
 	check_true(
 		String((grouped[0] as Dictionary).get("value", "")).contains("1,432"),
@@ -381,9 +389,9 @@ func test_community_flyout_is_parcel_derived_and_adr_018() -> void:
 	)
 
 	var empty := FlyoutContent.tabs_for(&"community", {"zones": []})
-	check_eq((empty[1]["rows"] as Array).size(), 1, "no parcels means one note row")
+	check_eq((empty[2]["rows"] as Array).size(), 1, "no parcels means one note row")
 	check_eq(
-		StringName(str(((empty[1]["rows"] as Array)[0] as Dictionary).get("kind", ""))),
+		StringName(str(((empty[2]["rows"] as Array)[0] as Dictionary).get("kind", ""))),
 		&"note",
 		"the empty zones tab explains itself"
 	)
@@ -609,7 +617,7 @@ func test_real_parcels_bind_zones_and_registry_types() -> void:
 	check_eq(WorldRead.building_types(), registry.types, "registry type ids reach the HUD")
 
 	var context := FlyoutContent.current_context()
-	var zone_rows: Array = FlyoutContent.tabs_for(&"community", context)[1]["rows"] as Array
+	var zone_rows: Array = FlyoutContent.tabs_for(&"community", context)[2]["rows"] as Array
 	check_eq(zone_rows.size(), 2, "two real zone groupings")
 	var labels: Array[String] = []
 	for row in zone_rows:
@@ -705,15 +713,31 @@ func test_road_segments_bind_profiles_and_centrelines() -> void:
 		{"id": &"street", "label": "Street"},
 		{"id": &"avenue", "label": "Avenue"},
 	]
-	var tabs := FlyoutContent.tabs_for(&"build", {
-		"road_profiles": grouped,
-		"road_profile_catalog": catalog,
+	# Roads are picked from Landscape's thumbnail grid now (2026-12-10): one row
+	# per type and width, each arming the road tool with that cross-section.
+	var picker: Array = [
+		{"id": &"street", "type": "Street", "width_label": "Standard", "profile": {}},
+		{"id": &"avenue", "type": "Avenue", "width_label": "Standard", "profile": {}},
+	]
+	var tabs := FlyoutContent.tabs_for(&"landscape", {
+		"road_picker": picker,
+		"road_picked": &"avenue",
 		"road_segment_count": 2,
 	})
-	var road_rows: Array = tabs[1]["rows"] as Array
-	check_eq(road_rows.size(), 2, "one profile tile plus the shared config row")
-	check_eq(String((road_rows[0] as Dictionary).get("label", "")), "Avenue", "the Roads tab shows the real name")
-	var schema: Dictionary = (road_rows[0] as Dictionary)["schema"] as Dictionary
+	var road_rows: Array = tabs[0]["rows"] as Array
+	check_eq(road_rows.size(), 2, "one thumbnail per picker variant")
+	check_eq(StringName(str((road_rows[1] as Dictionary).get("kind", ""))), &"road_thumb", "the rows are thumbnails")
+	check_eq(String((road_rows[1] as Dictionary).get("label", "")), "Avenue Standard", "the thumbnail names type and width")
+	check_eq(
+		StringName(str((road_rows[1] as Dictionary).get("action", ""))),
+		StringName(FlyoutContent.ROAD_PICK_PREFIX + "avenue"),
+		"a thumbnail asks for its variant"
+	)
+	check_true(bool((road_rows[1] as Dictionary).get("active", false)), "the picked variant is highlighted")
+	check_false(bool((road_rows[0] as Dictionary).get("active", true)), "the others are not")
+
+	# The shared road-profile sheet still offers the whole catalogue.
+	var schema: Dictionary = ConfigSchemas.road_profile(&"avenue", catalog)
 	var profile_field: Dictionary = (schema["fields"] as Array)[0]
 	var options: Array = profile_field["options"] as Array
 	check_eq(options.size(), catalog.size(), "the whole library catalogue is offered")
@@ -836,9 +860,8 @@ func test_road_profile_catalog_comes_from_the_live_library() -> void:
 	check_eq(
 		(context["road_profile_catalog"] as Array).size(), expected, "the live context carries the catalogue"
 	)
-	var built: Array = FlyoutContent.tabs_for(&"build", context)
-	var roads_tile: Dictionary = (built[0]["rows"] as Array)[0]
-	var schema: Dictionary = roads_tile["schema"] as Dictionary
+	check_eq((context["road_picker"] as Array).size(), 12, "the live context carries the twelve road thumbnails")
+	var schema: Dictionary = ConfigSchemas.road_profile(&"", context["road_profile_catalog"] as Array)
 	var options: Array = (schema["fields"] as Array)[0]["options"]
 	check_eq(options.size(), expected, "the Roads sheet offers the whole library")
 	var option_labels: Array[String] = []
@@ -1316,17 +1339,19 @@ func test_every_config_entry_point_uses_the_one_sheet() -> void:
 	check_eq(_collect_of_type(hud, "ModalHost").size(), 1, "one modal host")
 
 	# A tool tile opens it.
+	# Roads left Build for Landscape's thumbnail picker (2026-12-10); the Lot rules
+	# tile is Build's schema-bearing tile now.
 	hud.get_flyout().open_with(&"build")
-	var roads := _find_of_type(hud.get_flyout(), "ToolTile", "roads")
-	check_true(roads != null, "the Roads tile exists")
-	if roads != null:
-		(roads as ToolTile).activate()
+	var lots := _find_of_type(hud.get_flyout(), "ToolTile", "lots")
+	check_true(lots != null, "the Lot rules tile exists")
+	if lots != null:
+		(lots as ToolTile).activate()
 		check_eq(modal.get_modal_id(), &"config_sheet", "a tool tile opens the shared sheet")
 		var sheet := modal.get_config_sheet()
 		check_true(sheet != null, "the sheet is mounted")
 		if sheet != null:
-			check_true(sheet.get_field_count() >= 2, "the road schema renders")
-			check_eq(sheet.get_kind(&"parking"), &"range", "the sheet keeps its range control")
+			check_true(sheet.get_field_count() >= 2, "the lot schema renders")
+			check_eq(sheet.get_kind(&"frontage"), &"range", "the sheet keeps its range control")
 		modal.close()
 
 	# A policy card opens it.
@@ -1366,12 +1391,12 @@ func test_config_done_reports_its_values() -> void:
 	if hud == null:
 		return
 	hud.get_flyout().open_with(&"build")
-	var roads := _find_of_type(hud.get_flyout(), "ToolTile", &"roads")
-	check_true(roads != null, "the Roads tile exists")
-	if roads == null:
+	var lots := _find_of_type(hud.get_flyout(), "ToolTile", &"lots")
+	check_true(lots != null, "the Lot rules tile exists")
+	if lots == null:
 		_free_hud()
 		return
-	(roads as ToolTile).activate()
+	(lots as ToolTile).activate()
 	var modal := hud.get_modal_host()
 	var sheet := modal.get_config_sheet()
 	check_true(sheet != null, "the sheet is open")
@@ -1382,13 +1407,13 @@ func test_config_done_reports_its_values() -> void:
 	var handler := func(config_id: StringName, values: Dictionary) -> void:
 		applied.append({"id": config_id, "values": values})
 	modal.config_applied.connect(handler)
-	(sheet.get_control(&"lane_width") as HSlider).value = 3.5
+	(sheet.get_control(&"lot_size") as HSlider).value = 400.0
 	(modal.get_action_buttons()[0] as Button).pressed.emit()
 	check_eq(applied.size(), 1, "Done reports the sheet values once")
 	if applied.size() == 1:
 		var report: Dictionary = applied[0]
-		check_eq(StringName(str(report["id"])), &"roads", "the report keeps the intent id")
-		check_almost(float((report["values"] as Dictionary)[&"lane_width"]), 3.5, 0.001, "the edited value travels")
+		check_eq(StringName(str(report["id"])), &"lots", "the report keeps the intent id")
+		check_almost(float((report["values"] as Dictionary)[&"lot_size"]), 400.0, 0.001, "the edited value travels")
 	modal.config_applied.disconnect(handler)
 	check_false(modal.is_open(), "Done closes the sheet")
 	_free_hud()
@@ -1476,19 +1501,19 @@ func test_flyout_refreshes_when_the_world_changes() -> void:
 	var hud := _make_hud()
 	if hud == null:
 		return
-	GameState.set_mode(GameState.Mode.BUILD)
+	GameState.set_mode(GameState.Mode.LANDSCAPE)
 	var flyout := hud.get_flyout()
-	check_eq(flyout.get_title_text(), "Build", "build drawer")
-	check_true(flyout.select_tab(&"roads"), "the Roads tab exists")
-	flyout.set_search_query("profile")
+	check_eq(flyout.get_title_text(), "Landscape", "landscape drawer")
+	check_true(flyout.select_tab(&"terrain"), "the Terrain tab exists")
+	flyout.set_search_query("street")
 	var before := flyout.get_row_count()
 	var visible_before := flyout.get_visible_row_count()
-	check_true(visible_before >= 1, "the search matches the profile row")
+	check_true(visible_before >= 1, "the search matches the street network row")
 	EventBus.road_network_changed.emit()
 	check_true(flyout.is_open(), "a world change keeps the drawer open")
 	check_eq(flyout.get_row_count(), before, "rebuilding from the same data is stable")
-	check_eq(flyout.get_active_tab_id(), &"roads", "the active tab is preserved")
-	check_eq(flyout.get_search_text(), "profile", "the search query is preserved")
+	check_eq(flyout.get_active_tab_id(), &"terrain", "the active tab is preserved")
+	check_eq(flyout.get_search_text(), "street", "the search query is preserved")
 	check_eq(flyout.get_visible_row_count(), visible_before, "the filtered rows stay filtered")
 	_free_hud()
 

@@ -429,7 +429,7 @@ func test_the_creator_hud_fits_its_catalog_and_offers_delete_and_views() -> void
 	}
 	hud.apply_snapshot(snapshot)
 	hud.layout_for_size(Vector2(1366, 768))
-	var catalog := hud.get_panel_rects()[2]
+	var catalog := hud.get_panel_rects()[3]
 	check_lt(catalog.size.y, 300.0, "one row of tools no longer takes the full 300 px")
 	check_false(hud._delete_button.visible, "no selection, no delete button")
 	snapshot["selection"] = {"kind": &"block", "id": &"b1", "label": "Block", "rows": []}

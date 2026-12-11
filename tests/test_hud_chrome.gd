@@ -300,19 +300,21 @@ func test_config_row_opens_the_shared_sheet() -> void:
 	var hud := _make_hud()
 	if hud == null:
 		return
-	hud.get_flyout().open_with(&"build")
+	# The road-profile row left Build with the road picker (2026-12-10); the
+	# Community district tab's policy rows are the config rows now.
+	hud.get_flyout().open_with(&"community")
 	var rows := _collect_of_type(hud.get_flyout(), "ConfigRow")
-	check_eq(rows.size(), 1, "build tab has one config row")
+	check_eq(rows.size(), 3, "the district tab has three config rows")
 	if rows.is_empty():
 		_free_hud()
 		return
 	var row := rows[0] as ConfigRow
-	check_eq(row.get_title_text(), "Road profile", "row title")
+	check_eq(row.get_title_text(), "Finances", "row title")
 	row.pressed.emit()
 	var modal := hud.get_modal_host()
 	check_true(modal.is_open(), "config row opens the shared sheet")
 	check_eq(modal.get_modal_id(), &"config_sheet", "one sheet for every feature")
-	check_eq(modal.get_title_text(), "Road profile", "sheet keeps the row title")
+	check_eq(modal.get_title_text(), "Finances", "sheet keeps the row title")
 	check_eq(GameState.play_state, GameState.PlayState.MODAL, "the sheet owns play state")
 	(modal.get_action_buttons()[0] as Button).pressed.emit()
 	check_false(modal.is_open(), "done closes the sheet")
@@ -404,8 +406,9 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 		return
 	var flyout := hud.get_flyout()
 	flyout.open_with(&"build")
-	check_eq(flyout.get_row_count(), 10, "build tools tab has ten rows")
-	check_eq(flyout.get_visible_row_count(), 10, "all rows visible")
+	# Five tiles, two stats, and the "zone a community first" note (no community yet).
+	check_eq(flyout.get_row_count(), 8, "build tools tab has eight rows")
+	check_eq(flyout.get_visible_row_count(), 8, "all rows visible")
 
 	var field := flyout.get_search_field()
 	check_true(field != null, "drawer has a search field")
@@ -413,8 +416,8 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 		_free_hud()
 		return
 	var edit := field.get_line_edit()
-	edit.text = "detailing"
-	edit.text_changed.emit("detailing")
+	edit.text = "bulldoze"
+	edit.text_changed.emit("bulldoze")
 	field.flush()
 	check_eq(flyout.get_visible_row_count(), 1, "search keeps only the matching tile")
 	check_false(flyout.is_empty_state_visible(), "no empty state while something matches")
@@ -427,7 +430,7 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 	check_eq(flyout.get_empty_text(), "No tools match “zzz”", "mock empty-state copy")
 
 	flyout.clear_search()
-	check_eq(flyout.get_visible_row_count(), 10, "clearing the search restores every row")
+	check_eq(flyout.get_visible_row_count(), 8, "clearing the search restores every row")
 	check_false(flyout.is_empty_state_visible(), "empty state hides again")
 
 	flyout.set_tabs([{"id": &"blank", "label": "Blank", "rows": []}])

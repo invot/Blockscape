@@ -410,20 +410,22 @@ func test_compact_and_wide_layouts_keep_panels_inside_and_apart() -> void:
 	for viewport in [Vector2(1280, 720), Vector2(1920, 1080)]:
 		host.layout_for_size(viewport)
 		var rects := hud.get_panel_rects()
-		check_eq(rects.size(), 3, "three floating panels at %s" % viewport)
+		# Docked (2026-12-10): chip, utility bar, right-edge side panel, and a
+		# full-width catalog along the bottom edge.
+		check_eq(rects.size(), 4, "four docked panels at %s" % viewport)
 		var bounds := Rect2(Vector2.ZERO, viewport)
 		for rect in rects:
 			check_true(bounds.encloses(rect), "every panel stays on screen at %s" % viewport)
-		var catalog: Rect2 = rects[2]
-		var side: Rect2 = rects[1]
+		var catalog: Rect2 = rects[3]
+		var side: Rect2 = rects[2]
 		check_true(
-			catalog.position.x + catalog.size.x <= side.position.x + 0.01,
+			side.end.y <= catalog.position.y + 0.01,
 			"the catalog and the side panel stay apart at %s" % viewport
 		)
 		check_true(catalog.size.y <= hud.CATALOG_HEIGHT + 0.01, "the catalog stays at its cap")
 		check_true(catalog.size.y > 120.0, "the catalog keeps a usable height")
 		var columns := hud.get_tool_columns()
-		check_true(columns >= 3 and columns <= 8, "tile columns stay in the 3–8 band")
+		check_true(columns >= 3 and columns <= 14, "tile columns stay in the 3–14 band")
 		var hint := hud.get_tab_hint_label()
 		check_true(
 			hint.size.x <= catalog.size.x - 32.0 + 0.01,
@@ -448,7 +450,7 @@ func test_hud_clicks_never_mutate_the_preview_or_the_city() -> void:
 	check_eq(hud.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the HUD root lets the pointer through")
 	for panel in hud.get_panels():
 		check_eq(panel.mouse_filter, Control.MOUSE_FILTER_STOP, "each panel stops its own clicks")
-	var catalog: Rect2 = hud.get_panel_rects()[2]
+	var catalog: Rect2 = hud.get_panel_rects()[3]
 	var before := fake.requests.size()
 	_push_click(root, catalog.position + Vector2(5, 5))
 	check_eq(fake.requests.size(), before, "a click on the catalog chrome sends no intent")
@@ -829,7 +831,11 @@ func test_side_panel_bounds_twenty_stories_and_many_issues() -> void:
 	fake.snapshot = snap
 	host.refresh()
 	host.layout_for_size(Vector2(1600, 900))
-	check_almost(hud.get_side_panel_height(), 788.0, 1.0, "the side panel takes the designed height")
+	# Docked: the side panel fills the right edge from under the utility bar down
+	# to the catalog drawer (2026-12-10 layout).
+	var rects := hud.get_panel_rects()
+	var designed: float = rects[3].position.y - rects[2].position.y - hud.EDGE * 0.5
+	check_almost(hud.get_side_panel_height(), designed, 1.0, "the side panel takes the designed height")
 	check_true(
 		hud.get_side_min_height() <= hud.get_side_panel_height() + 0.5,
 		"the content no longer forces the panel past the screen"
