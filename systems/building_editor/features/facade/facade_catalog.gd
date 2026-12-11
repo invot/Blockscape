@@ -392,7 +392,9 @@ const TRIM_PROFILES := {
 }
 
 ## Finish rows. `field` is the wall field slot; `base`, `trim` and `cornice`
-## override it per slot. `base_material` is the BuildingCosts facade id, so one
+## override it per slot. `paint_slot` is the slot a PaintPalette colour recolours:
+## the wall field unless the row says otherwise (glass is never painted, so a
+## curtain wall takes paint on its mullion frame). `base_material` is the BuildingCosts facade id, so one
 ## price table still prices every finish.
 const FINISH_ROWS: Array[Dictionary] = [
 	{
@@ -470,6 +472,7 @@ const FINISH_ROWS: Array[Dictionary] = [
 	{
 		"id": &"curtain_glass", "label": "Curtain wall", "family": &"curtain_wall",
 		"base_material": &"concrete", "pattern": &"unitised_grid", "scale_m": 1.5,
+		"paint_slot": SLOT_TRIM,
 		"unit_cents_per_m2": 7400,
 		"field": {"albedo_hex": "#9fc3d8", "metallic": 0.1, "roughness": 0.08, "uv_per_m": 1.0},
 		"base": {"albedo_hex": "#7ea6bd"},
@@ -479,6 +482,7 @@ const FINISH_ROWS: Array[Dictionary] = [
 	{
 		"id": &"curtain_glass_tinted", "label": "Tinted curtain wall", "family": &"curtain_wall",
 		"base_material": &"concrete", "pattern": &"unitised_grid", "scale_m": 1.5,
+		"paint_slot": SLOT_TRIM,
 		"unit_cents_per_m2": 8100,
 		"field": {"albedo_hex": "#6f8f9f", "metallic": 0.15, "roughness": 0.1, "uv_per_m": 1.0},
 		"base": {"albedo_hex": "#58798a"},
@@ -668,6 +672,7 @@ static func finish(finish_id: StringName) -> Dictionary:
 			"base_material": StringName(str(raw.get("base_material", &"concrete"))),
 			"pattern": StringName(str(raw.get("pattern", &"flat"))),
 			"scale_m": float(raw.get("scale_m", 1.0)),
+			"paint_slot": StringName(str(raw.get("paint_slot", SLOT_WALL_FIELD))),
 			"unit_cents_per_m2": int(raw.get("unit_cents_per_m2", 0)),
 			"slots": slots,
 		}
@@ -793,6 +798,7 @@ static func tool_rows(tab_id: StringName) -> Array[Dictionary]:
 				"trim_swatch": str(trim_slot.get("albedo_hex", field.get("albedo_hex", "#cccccc"))),
 				"metallic": float(field.get("metallic", 0.0)),
 				"roughness": float(field.get("roughness", 0.7)),
+				"paint_slot": StringName(str(row["paint_slot"])),
 				"base_material": StringName(str(row["base_material"])),
 				"slots": PALETTE_SLOTS.duplicate(),
 				"unit_cents_per_m2": int(row["unit_cents_per_m2"]),

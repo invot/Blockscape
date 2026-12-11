@@ -1,0 +1,59 @@
+Blockscape · Community Planner Wave 4 · CP4.4
+Lane: H
+Task: Review, commit confirmation, drafts and community overview
+Working directory: D:\projects\Blockscape
+Requires: CP3.5
+Other tasks in this wave: CP4.1 Validation gates and the atomic commit command; CP4.2 Existing roads, external links and neighbouring communities; CP4.3 Lot access, garage orientation and growth rules; CP4.5 Original starter presets
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§2, §8, §11),
+and project skills 07, 08 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: ui/community/**; ui/flyout/flyout_content.gd (Community tab rows only); tests/test_cp44_hud_review.gd
+Report paths: agent-runs/community-planner/wave-4/CP4.4.report.md and agent-runs/community-planner/wave-4/CP4.4.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Finish the HUD around committing and living with communities.
+
+- Commit confirmation modal from snapshot.commit_confirm: line items, total, balance after,
+  advisories with an acknowledge checkbox, and Confirm (sends confirm_commit with quote_revision) or
+  Back. When the session refuses because the quote changed, the modal shows "The plan's cost
+  changed" and the new numbers.
+- Close with a dirty plan: a Keep draft / Discard / Cancel modal (keep_draft, discard).
+- A name field in Review (set_name) with a sensible default ("Community 3").
+- A presets row in the Streets step when snapshot.presets is non-empty (apply_preset).
+- Community overview in the Community mode flyout: one row per community from WorldRead (add the
+  read helper if needed, inside ui/) with name, lots, built lots, area, and Edit and Delete actions
+  sending edit_community and delete_community with {community_id}, plus drafts with Resume.
+
+Tests with a fake session: the confirm modal sends confirm_commit with the exact quote_revision; a
+refused confirm shows the changed-cost state; the close flow sends keep_draft or discard; presets
+render and send apply_preset; the overview lists two fake communities and sends both actions with
+the right ids. Existing flyout tests stay green. Accept when these pass. Windowed: commit a fixture
+plan through the modal.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp44_hud_review
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Commit modal, changed-cost re-confirm, Keep draft flow, overview rows.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-4/CP4.4.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-4/CP4.4.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

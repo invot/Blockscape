@@ -1,7 +1,8 @@
 class_name BottomBar
 extends GlassPanel
 ## The bottom bar, docked full-width to the bottom edge (skill 07 §3): square
-## corners, 8/18 padding, 16 gap. Height is the 52 px module row plus padding.
+## corners, 4/12 padding. Height is the 32 px module row plus padding; the minimap
+## alone rises out of the top edge (MiniMapModule).
 ##
 ## When the full row is wider than the slot (a 150 % UI scale lays the HUD out
 ## 1066 px wide), the mode buttons drop their labels and show icons with
@@ -114,6 +115,6 @@ func _divider() -> ColorRect:
 	var divider := ColorRect.new()
 	divider.color = Tokens.LINE_STRONG
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	divider.custom_minimum_size = Vector2(1, 36)
+	divider.custom_minimum_size = Vector2(1, 22)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return divider

@@ -463,12 +463,22 @@ func test_the_bottom_bar_goes_compact_so_150_percent_applies() -> void:
 	hud.layout_for_size(Vector2(1600, 900))
 	check_false(bar.is_compact(), "the full row shows at 100 %")
 	check_eq(bar.get_mode_switcher().get_buttons()[0].tooltip_text, "", "a labelled button needs no tooltip")
-	var narrow := GameSettings.design_size() / 1.5
+	var scaled := GameSettings.design_size() / 1.5
+	hud.layout_for_size(scaled)
+	# The compact bar (2026-12-10) fits the 150 % layout with its labels; whichever
+	# row it picks must fit.
+	check_eq(bar.is_compact(), bar.get_full_minimum_width() > scaled.x + 0.5, "150 % picks the row that fits")
+	check_true(
+		bar.get_combined_minimum_size().x <= scaled.x + 1.0,
+		"the bar fits the 150 %% layout (%.0f of %.0f)" % [bar.get_combined_minimum_size().x, scaled.x]
+	)
+	# Narrower than the labelled row: the buttons drop to icons and still fit.
+	var narrow := Vector2(bar.get_full_minimum_width() - 40.0, scaled.y)
 	hud.layout_for_size(narrow)
-	check_true(bar.is_compact(), "the 150 % layout switches to icon-only mode buttons")
+	check_true(bar.is_compact(), "a slot narrower than the labelled row switches to icon-only mode buttons")
 	check_true(
 		bar.get_combined_minimum_size().x <= narrow.x + 1.0,
-		"the compact bar fits the 150 %% layout (%.0f of %.0f)" % [bar.get_combined_minimum_size().x, narrow.x]
+		"the compact bar fits the narrow slot (%.0f of %.0f)" % [bar.get_combined_minimum_size().x, narrow.x]
 	)
 	check_eq(bar.get_mode_switcher().get_buttons()[0].tooltip_text, "Community", "an icon-only button names itself")
 	check_almost(GameSettings.applied_factor_for(150), 1.5, 0.001, "150 % is no longer capped at 129 %")

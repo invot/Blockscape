@@ -1,0 +1,69 @@
+Blockscape · Community Planner Wave 1 · CP1.5
+Lane: H
+Task: Community Planner HUD shell
+Working directory: D:\projects\Blockscape
+Requires: CP0.1
+Other tasks in this wave: CP1.1 Community plan data model and save format; CP1.2 Arc-edge boundary kernel, clamping and snapping; CP1.3 Deterministic street network synthesis; CP1.4 Block extraction, gap-free lot tiling and re-flow
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§2, §3, §11),
+and project skills 07, 08, 11 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: ui/community/**; tests/test_cp15_hud.gd
+Report paths: agent-runs/community-planner/wave-1/CP1.5.report.md and agent-runs/community-planner/wave-1/CP1.5.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Build the planner's pearl-glass HUD as a pure presenter of the snapshot in DESIGN.md §11. Follow
+skills/07 and reuse ui/theme, ui/widgets and the BuildingCreatorHudHost pattern for registration
+(read it; do not import anything from systems/).
+
+- CommunityPlannerHudHost registers ServiceLocator &"community_planner_hud" and exposes
+  bind_session(session: Object) -> bool (checks has_method for get_planner_snapshot and
+  request_planner_action and the planner_state_changed signal) and unbind_session(). It is inert and
+  hidden with no session. It self-mounts the way BuildingCreatorHudHost does. Do not edit
+  ui/HUDRoot.gd. The planner runs over the live district, so the host stays in the district HUD's
+  layer order and never hides the district HUD.
+- CommunityPlannerHud: a step rail (six steps with number, icon, label and enabled/done/active
+  states); a top-centre quote pill (total, expandable items, balance after, using the existing cent
+  formatter); a counts row; a bottom contextual panel per step that renders param_specs generically
+  (ToolOption-shaped dictionaries: slider, select, toggle, stepper, button); pattern cards with
+  thumbnails drawn from snapshot polylines; an issues list (severity icon plus text, never colour
+  alone, and a Fix button when fix is present); a hint strip; undo and redo; Discard and Commit; a
+  context menu for the selection; and confirm modals for discard and commit.
+- Every intent goes through request_planner_action with the names in DESIGN.md §11. Containers use
+  MOUSE_FILTER_IGNORE so empty space never steals world drags. Only real controls consume input.
+- Steps whose content lands later show useful empty states. Tooltips name shortcuts. Keyboard focus
+  order is logical. Text stays readable over bright and dark terrain. The layout works at 1280x720
+  and 2560x1440.
+
+With a fake session in the test: switch steps, set a slider and a select, pick a pattern, press
+Vary, undo, redo, Fix an issue, open the context menu and send merge, confirm Commit, and Discard.
+Assert the exact action and payload each time. Assert a mouse event over empty HUD space is not
+consumed, the host is inert with no session, and rebinding a second session drops the first. Show
+the fake HUD windowed if possible.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp15_hud
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Fake-session HUD over the district at 1280x720 and 2560x1440.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-1/CP1.5.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-1/CP1.5.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

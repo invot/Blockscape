@@ -78,3 +78,7 @@ func get_pattern_index() -> int:
 
 func get_field_color() -> Color:
 	return _material.get_shader_parameter("field_color") as Color
+
+
+func get_trim_color() -> Color:
+	return _material.get_shader_parameter("trim_color") as Color

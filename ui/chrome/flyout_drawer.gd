@@ -21,19 +21,35 @@ signal action_requested(id: StringName)
 ## the control without emitting.
 signal setting_changed(id: StringName, value: Variant)
 
-## Header row (title, tabs, search) plus one content row: tiles are 82 px and
-## list columns reflow sideways, so the drawer needs no second header band.
-const HEIGHT := 162
+## Header row (title, tabs, search) plus one content band. Small rows (tiles,
+## stats, config rows) stack two to a column and list columns reflow sideways, so
+## the band is two compact rows tall (user decision 2026-12-10: less white space).
+const HEADER_HEIGHT := Tokens.SEARCH_HEIGHT
+const HEIGHT := (
+	Tokens.FLYOUT_HEAD_PAD_TOP + HEADER_HEIGHT + Tokens.FLYOUT_HEAD_PAD_BOTTOM
+	+ Tokens.CONTENT_BAND_H + Tokens.CONTENT_ROW_PAD_BOTTOM
+)
+## The bottom bar's minimap rises out of the bar into the drawer's bottom-left
+## corner, so the content band starts right of it; the header row does not reach
+## down that far and keeps the normal padding.
+const CONTENT_INSET_LEFT := (
+	Tokens.BAR_PADDING_H + Tokens.MINIMAP_SIZE + Tokens.CONTENT_ROW_PAD_H
+)
+## Row kinds short enough to stack two per column.
+const STACKED_KINDS: Array[StringName] = [&"tile", &"stat", &"config"]
+const STACK_DEPTH := 2
 const RISE_OFFSET := Vector2(0, 10)
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 const LIST_WIDTH := 184
-const LIST_ROW_HEIGHT := 24
+const LIST_ROW_HEIGHT := 20
 const LIST_GAP := 3
 
 var _tabs: Array = []
 var _active_index := 0
 var _query := ""
 var _rows: Array[Dictionary] = []
+## The two-high column wrappers, hidden when the search hides both their rows.
+var _stacks: Array[VBoxContainer] = []
 var _open := false
 var _has_layout := false
 var _target_position := Vector2.ZERO
@@ -352,7 +368,7 @@ func _build() -> void:
 	_header_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_header_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_header_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_header_icon.custom_minimum_size = Vector2(18, 18)
+	_header_icon.custom_minimum_size = Vector2(16, 16)
 	_header_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_header_material = ShaderMaterial.new()
 	_header_material.shader = ICON_TINT
@@ -371,7 +387,7 @@ func _build() -> void:
 	var tab_divider := ColorRect.new()
 	tab_divider.color = Tokens.LINE
 	tab_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tab_divider.custom_minimum_size = Vector2(1, 20)
+	tab_divider.custom_minimum_size = Vector2(1, 16)
 	tab_divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head_row.add_child(tab_divider)
 
@@ -395,12 +411,12 @@ func _build() -> void:
 	var close_button := IconButton.new()
 	head_row.add_child(close_button)
 	close_button.custom_minimum_size = Vector2(Tokens.CLOSE_BUTTON_SIZE, Tokens.CLOSE_BUTTON_SIZE)
-	close_button.setup(&"ti-x", "Close", 14.0)
+	close_button.setup(&"ti-x", "Close", 13.0)
 	close_button.pressed.connect(close)
 
 	var content_margin := MarginContainer.new()
 	content_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content_margin.add_theme_constant_override("margin_left", Tokens.CONTENT_ROW_PAD_H)
+	content_margin.add_theme_constant_override("margin_left", CONTENT_INSET_LEFT)
 	content_margin.add_theme_constant_override("margin_right", Tokens.CONTENT_ROW_PAD_H)
 	content_margin.add_theme_constant_override("margin_bottom", Tokens.CONTENT_ROW_PAD_BOTTOM)
 	content_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -413,6 +429,7 @@ func _build() -> void:
 
 	_tiles = ScrollRow.new()
 	content_host.add_child(_tiles)
+	_tiles.custom_minimum_size.y = Tokens.CONTENT_BAND_H
 	_tiles.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# The filled triangle is in the shipped icon set; mirrored, it points back.
 	_scroll_back = _scroll_chevron(content_host, &"ti-player-play-filled", "Scroll back", -1)
@@ -479,14 +496,31 @@ func _rebuild_rows(tab: Dictionary) -> void:
 	for entry in _rows:
 		(entry["control"] as Control).free()
 	_rows.clear()
+	_stacks.clear()
 	var items: Array[Control] = []
+	var stack: VBoxContainer = null
+	var stack_kind := &""
 	for row in tab.get("rows", []):
 		if not (row is Dictionary):
 			continue
 		var control := _build_row(row as Dictionary)
 		if control == null:
 			continue
-		items.append(control)
+		# Consecutive short rows of one kind share a column, two high; anything
+		# taller (cards, lists, notes) takes a column of its own.
+		var kind := StringName(str((row as Dictionary).get("kind", "tile")))
+		if STACKED_KINDS.has(kind):
+			if stack == null or stack_kind != kind or stack.get_child_count() >= STACK_DEPTH:
+				stack = VBoxContainer.new()
+				stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				stack.add_theme_constant_override("separation", Tokens.CONTENT_GAP)
+				stack_kind = kind
+				_stacks.append(stack)
+				items.append(stack)
+			stack.add_child(control)
+		else:
+			stack = null
+			items.append(control)
 		_rows.append({
 			"control": control,
 			"text": _row_search_text(row as Dictionary),
@@ -558,26 +592,29 @@ func _build_list(row: Dictionary) -> Control:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.custom_minimum_size.x = LIST_WIDTH
 	column.add_theme_constant_override("separation", LIST_GAP)
+	# The caption and the pill strip share one line, so a column holds one more row.
 	var caption := String(row.get("title", ""))
+	var controls: Array = row.get("controls", [])
+	var strip := HBoxContainer.new()
+	strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_theme_constant_override("separation", 4)
+	if not caption.is_empty() or not controls.is_empty():
+		column.add_child(strip)
 	if not caption.is_empty():
 		var label := Label.new()
 		label.text = caption
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.clip_text = true
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
 		label.add_theme_color_override("font_color", Tokens.TEXT_500)
-		column.add_child(label)
-	var controls: Array = row.get("controls", [])
+		strip.add_child(label)
 	if not controls.is_empty():
-		var strip := HBoxContainer.new()
-		strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		strip.add_theme_constant_override("separation", 4)
 		for entry in controls:
 			if entry is Dictionary:
 				var pill := _list_button(entry as Dictionary, false)
 				if pill != null:
 					strip.add_child(pill)
-		column.add_child(strip)
 	for entry in row.get("items", []):
 		if entry is Dictionary:
 			var button := _list_button(entry as Dictionary, true)
@@ -651,7 +688,7 @@ func _build_actions(actions: Array) -> Control:
 		var button := Button.new()
 		button.text = String(entry.get("label", String(action_id).capitalize()))
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(92, 28)
+		button.custom_minimum_size = Vector2(0, 24)
 		button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
 		if bool(entry.get("primary", false)):
 			button.theme_type_variation = &"PrimaryButton"
@@ -729,6 +766,11 @@ func _apply_filter() -> void:
 		control.visible = matches
 		if matches:
 			visible_count += 1
+	for stack in _stacks:
+		var shown := false
+		for child in stack.get_children():
+			shown = shown or (child as Control).visible
+		stack.visible = shown
 	var empty := visible_count == 0
 	_empty.visible = empty
 	_tiles.visible = not empty

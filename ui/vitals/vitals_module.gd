@@ -230,53 +230,44 @@ func _build() -> void:
 	if not _meters.is_empty():
 		return
 
-	# Two columns of meters (3 + 2) fit the bar's 52 px row; five stacked rows
-	# needed the old 76 px module.
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 3)
-	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	add_child(grid)
+	# Five short vertical meters side by side, each with its icon beneath it; the
+	# label and the reading live in the column's tooltip (user decision 2026-12-10).
+	var meters := HBoxContainer.new()
+	meters.add_theme_constant_override("separation", 6)
+	meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meters.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add_child(meters)
 
-	# Fill column-major so the reading order stays Happy, Safety, School | Green, Water.
-	var rows := ceili(_vitals.size() / 2.0)
-	var cells: Array[Control] = []
-	cells.resize(rows * 2)
 	for i in _vitals.size():
 		var spec: Dictionary = _vitals[i]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 5)
-		row.mouse_filter = Control.MOUSE_FILTER_PASS
-		row.tooltip_text = "%s · no data yet" % String(spec["label"])
-		_rows.append(row)
-		row.add_child(_make_icon(spec["icon"]))
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 1)
+		column.mouse_filter = Control.MOUSE_FILTER_PASS
+		column.tooltip_text = "%s · no data yet" % String(spec["label"])
+		_rows.append(column)
+		meters.add_child(column)
 
-		# The icon names the meter; the row's tooltip spells it out, which keeps the
-		# bar narrow enough for the smallest logical width GameSettings allows.
 		var meter := PipMeter.new()
+		meter.vertical = true
 		meter.value = 0.0
-		meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(meter)
+		meter.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		column.add_child(meter)
 		_meters.append(meter)
-		cells[(i % rows) * 2 + int(i / rows)] = row
-	for cell in cells:
-		if cell == null:
-			cell = Control.new()
-			cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		grid.add_child(cell)
+
+		var icon := _make_icon(spec["icon"])
+		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		column.add_child(icon)
 
 	var divider := ColorRect.new()
 	divider.color = Tokens.LINE
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	divider.custom_minimum_size = Vector2(Tokens.STATUS_BORDER, 36)
+	divider.custom_minimum_size = Vector2(Tokens.STATUS_BORDER, 22)
 	divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(divider)
 
 	# Treasury on top, date and time on one line beneath it.
 	var status := VBoxContainer.new()
-	status.add_theme_constant_override("separation", 0)
+	status.add_theme_constant_override("separation", -3)
 	status.mouse_filter = Control.MOUSE_FILTER_PASS
 	status.tooltip_text = "Treasury"
 	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -327,7 +318,7 @@ func _make_icon(icon_name: StringName) -> TextureRect:
 	# EXPAND_IGNORE_SIZE keeps the 48 px SVG from becoming a 48 px row height.
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.custom_minimum_size = Vector2(14, 14)
+	icon.custom_minimum_size = Vector2(Tokens.VITAL_ICON, Tokens.VITAL_ICON)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var material := ShaderMaterial.new()
 	material.shader = ICON_TINT

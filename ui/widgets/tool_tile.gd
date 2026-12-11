@@ -1,6 +1,7 @@
 class_name ToolTile
 extends Control
-## 92 x 82 tool tile: icon, label, selected state; emits pressed(id).
+## Compact drawer tile: icon beside the label, one content row (31 px) tall and as
+## wide as its label needs; selected state; emits pressed(id).
 ## The icon uses a tint shader because the SVGs are black and modulate cannot lighten.
 
 signal pressed(id: StringName)
@@ -20,7 +21,7 @@ var _hovered := false
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(Tokens.TOOL_TILE_W, Tokens.TOOL_TILE_H)
+	custom_minimum_size = Vector2(Tokens.ROW_TILE_MIN_W, Tokens.CONTENT_ROW_H)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_box = StyleBoxFlat.new()
 	_box.set_corner_radius_all(Tokens.TOOL_TILE_RADIUS)
@@ -29,7 +30,7 @@ func _ready() -> void:
 
 	_icon_rect = TextureRect.new()
 	_icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# The 48 px SVG import must not force a 48 px icon inside a 20 px slot.
+	# The 48 px SVG import must not force a 48 px icon inside a 16 px slot.
 	_icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon_material = ShaderMaterial.new()
@@ -39,9 +40,10 @@ func _ready() -> void:
 
 	_label = Label.new()
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+	_label.clip_text = true
+	_label.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
 	add_child(_label)
 
 	resized.connect(_layout)
@@ -106,6 +108,7 @@ func _on_hover(value: bool) -> void:
 func _apply() -> void:
 	if _label != null:
 		_label.text = _label_text
+		_fit_width()
 		_label.add_theme_color_override("font_color", Tokens.PEARL_0 if selected else Tokens.TEXT_900)
 	if _icon_rect != null:
 		_icon_rect.texture = _icon
@@ -113,14 +116,24 @@ func _apply() -> void:
 		_icon_material.set_shader_parameter("tint", Tokens.PEARL_0 if selected else Tokens.INK_700)
 
 
+## As wide as icon + label + padding, never narrower than the row minimum.
+func _fit_width() -> void:
+	var font := _label.get_theme_font("font")
+	var font_size := _label.get_theme_font_size("font_size")
+	var text_width := 0.0
+	if font != null:
+		text_width = font.get_string_size(_label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var wanted := Tokens.ROW_TILE_PAD_H * 2 + Tokens.ROW_TILE_ICON + 6 + ceilf(text_width) + 2
+	custom_minimum_size.x = maxf(float(Tokens.ROW_TILE_MIN_W), wanted)
+
+
 func _layout() -> void:
 	if _icon_rect == null or _label == null:
 		return
-	var icon_size := float(Tokens.TOOL_TILE_ICON)
-	_icon_rect.position = Vector2((size.x - icon_size) * 0.5, 12.0)
+	var icon_size := float(Tokens.ROW_TILE_ICON)
+	var pad := float(Tokens.ROW_TILE_PAD_H)
+	_icon_rect.position = Vector2(pad, roundf((size.y - icon_size) * 0.5))
 	_icon_rect.size = Vector2(icon_size, icon_size)
-	_label.position = Vector2(4.0, 12.0 + icon_size + float(Tokens.TOOL_TILE_GAP))
-	_label.size = Vector2(
-		size.x - 8.0,
-		size.y - (12.0 + icon_size + float(Tokens.TOOL_TILE_GAP)) - 6.0
-	)
+	var label_x := pad + icon_size + 6.0
+	_label.position = Vector2(label_x, 0.0)
+	_label.size = Vector2(maxf(size.x - label_x - pad * 0.5, 0.0), size.y)

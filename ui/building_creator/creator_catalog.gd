@@ -227,6 +227,8 @@ static func swatch_of(row: Dictionary) -> Dictionary:
 		"scale_m": clampf(_number(row.get("pattern_scale_m", 1.0), 1.0), 0.02, 20.0),
 		"metallic": clampf(_number(row.get("metallic", 0.0), 0.0), 0.0, 1.0),
 		"roughness": clampf(_number(row.get("roughness", 0.8), 0.8), 0.0, 1.0),
+		# The slot a paint colour recolours (CreatorPalette.painted_swatch).
+		"paint_slot": StringName(str(row.get("paint_slot", "wall_field")).strip_edges()),
 	}
 
 

@@ -1,11 +1,12 @@
 class_name ModeButton
 extends Button
-## One of the four 110 x 52 mode buttons (skill 07 §1, compacted). The Button draws the themed
-## background (transparent normal, ink pressed); the icon and two labels are children
-## laid out in one row, so the active state recolours them explicitly.
+## One of the four 104 x 34 mode buttons (skill 07 §1, compacted). The Button draws the themed
+## background (transparent normal, ink pressed); the icon and the one label are children
+## laid out in one row, so the active state recolours them explicitly. The mock's
+## uppercase sub-caption is gone (user decision 2026-12-10).
 
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
-const WIDTH := 110
+const WIDTH := 104
 const HEIGHT := Tokens.MODE_HEIGHT
 ## Icon-only width. The bottom bar switches to it when the full row does not fit
 ## (a 150 % UI scale lays the HUD out 1066 px wide).
@@ -15,11 +16,10 @@ var mode: int = 0
 var active := false
 var compact := false
 
-var _content: VBoxContainer = null
+var _content: Control = null
 var _icon: TextureRect = null
 var _icon_material: ShaderMaterial = null
 var _label: Label = null
-var _caption: Label = null
 
 
 func _ready() -> void:
@@ -32,11 +32,10 @@ func _ready() -> void:
 	_apply()
 
 
-func setup(p_mode: int, text: String, caption: String, icon_name: StringName) -> void:
+func setup(p_mode: int, text: String, icon_name: StringName) -> void:
 	mode = p_mode
 	_build()
 	_label.text = text
-	_caption.text = caption.to_upper()
 	_icon.texture = Icons.get_icon(icon_name)
 	_apply_compact()
 	_apply()
@@ -69,15 +68,10 @@ func get_label_text() -> String:
 	return _label.text if _label != null else ""
 
 
-func get_caption_text() -> String:
-	return _caption.text if _caption != null else ""
-
-
 func _build() -> void:
 	if _content != null:
 		return
-	# Icon beside a two-line label: the bar stays one compact row instead of the
-	# old 76 px stacked tile.
+	# Icon beside one label: the bar stays a single 34 px row.
 	var center := CenterContainer.new()
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -85,7 +79,7 @@ func _build() -> void:
 
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6)
 	center.add_child(row)
 
 	_icon = TextureRect.new()
@@ -100,29 +94,17 @@ func _build() -> void:
 	_icon.material = _icon_material
 	row.add_child(_icon)
 
-	_content = VBoxContainer.new()
-	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_content.alignment = BoxContainer.ALIGNMENT_CENTER
-	_content.add_theme_constant_override("separation", -2)
-	_content.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(_content)
-
 	_label = Label.new()
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.add_theme_font_size_override("font_size", Tokens.FS_LABEL)
-	_content.add_child(_label)
-
-	_caption = Label.new()
-	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_caption.theme_type_variation = &"TrackedLabel"
-	_content.add_child(_caption)
+	_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_label)
+	_content = _label
 
 
 func _apply() -> void:
 	if _label == null:
 		return
 	var foreground := Tokens.PEARL_0 if active else Tokens.TEXT_900
-	var caption_color := Color(1, 1, 1, 0.72) if active else Tokens.TEXT_500
 	_label.add_theme_color_override("font_color", foreground)
-	_caption.add_theme_color_override("font_color", caption_color)
 	_icon_material.set_shader_parameter("tint", Tokens.PEARL_0 if active else Tokens.INK_700)

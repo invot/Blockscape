@@ -1,0 +1,82 @@
+Blockscape · Community Planner Wave 1 · CP1.3
+Lane: P · streets
+Task: Deterministic street network synthesis
+Working directory: D:\projects\Blockscape
+Requires: CP0.1
+Other tasks in this wave: CP1.1 Community plan data model and save format; CP1.2 Arc-edge boundary kernel, clamping and snapping; CP1.4 Block extraction, gap-free lot tiling and re-flow; CP1.5 Community Planner HUD shell
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§2, §4, §6.1-6.3),
+and project skills 03, 04, 08 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+This task is algorithm-heavy. Escalate to Tier 3 only after two failed local attempts, and name
+the failing test in the report (AGENTS.md §4.1, §4.5).
+
+Write grant: systems/community/generation/StreetSynth.gd; systems/community/generation/StreetGraph.gd; systems/community/generation/PathSynth.gd; systems/community/generation/RoadDraftMath.gd; systems/community/generation/street_patterns/**; tests/test_cp13_street_synth.gd
+Report paths: agent-runs/community-planner/wave-1/CP1.3.report.md and agent-runs/community-planner/wave-1/CP1.3.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Build StreetSynth.generate(boundary, entries, params, existing) -> Dictionary returning the street
+graph schema in DESIGN.md §6.3 exactly. Everything is pure, static and deterministic. Do not import
+systems/roads: road half widths arrive in params.profile_half_widths ({street, avenue, alley,
+walkway, bike}). Keep a default table as a constant for tests.
+
+- Inputs: boundary is a CCW PackedVector2Array. entries is [{id, mode: &"road"|&"bike"|&"walk", pos,
+  inward: Vector2}]. existing is [{segment_id, points, half_width, profile_id}] for roads already
+  inside.
+- StreetGraph.gd: node and edge helpers, merge nodes within 8 m, remove stubs shorter than
+  lot_width, enforce 30 m spacing between intersections, junction angle check (vectors pointing away
+  from the node; read skills/03 §5), connectivity (BFS), and to_dict().
+- RoadDraftMath.gd: a 2D copy of RoadNetwork._build_draft's cubic Bezier (bulge at 1/3 and 2/3,
+  MAX_CURVE_BULGE_RATIO 0.6, 2 m samples), so edge points match what the road lane will build. CP2.3
+  adds a parity test against the road lane's public sampler.
+- Collector per DESIGN.md §6.2: MST over road entries plus the centroid, A* on a 5 m grid inside the
+  boundary inset by setback + lot_depth with a boundary-distance penalty, then smoothing into
+  straight and bulged edges that respect the 60 m collector radius. One road entry gives a trunk
+  ending in a loop (area >= 15,000 m2) or a cul-de-sac bulb (R >= 12.5 m) with a "bulb" node.
+- street_patterns/GridPattern.gd, CurvingPattern.gd, CourtsPattern.gd and MixedPattern.gd fill the
+  remaining area as DESIGN.md §6.2 describes. Grid angle auto-aligns to the longest boundary chord
+  unless params.grid_angle_deg is set. Curving uses Geometry2D.offset_polygon rings plus connectors,
+  warped by curviness with an RNG seeded from hash([params.seed, pattern]). perimeter_street adds a
+  ring at the inset.
+- PathSynth.gd: one bike or walk entry gives the shortest collision-free path to the nearest street
+  sidewalk (grid A* is fine). Two or more give a greenway along rear-lot zones or park zones (zone
+  polygons arrive in params.zone_polygons when present) with spurs every 60-100 m.
+- Existing roads become edges with source &"existing" and class &"existing". New streets join them
+  at 45 degrees or more.
+- Every junction is >= 45 degrees (target 90, oblique >= 60). Every edge fits one road segment
+  (|bulge| <= 0.6 * chord). Keys are structural and deterministic.
+
+Tests on a 200 x 150 m rectangle with two road entries, for every pattern: the graph is connected
+from the entries, all junctions >= 45 degrees, intersections >= 30 m apart, no edge < 2 m, every
+point inside the inset boundary, two runs give byte-identical var_to_str output, and keys survive a
+lot_width change for the collector. Also: one entry on 12,000 m2 gives a bulb with R >= 12.5 m; one
+entry on 30,000 m2 gives a loop; curving on a near-circular boundary gives at least one ring; an
+existing road is kept with source existing; two bike entries give a greenway with spurs 60-100 m
+apart. Accept when these pass and a 400 x 400 m grid plan generates in under 150 ms (advisory
+timing, report it).
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp13_street_synth
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+No windowed check applies to this headless task; write NOT APPLICABLE in the report.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-1/CP1.3.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-1/CP1.3.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

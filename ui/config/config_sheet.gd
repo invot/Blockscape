@@ -33,7 +33,7 @@ func setup(schema: Dictionary) -> void:
 
 
 func _apply_layout() -> void:
-	add_theme_constant_override("separation", 12)
+	add_theme_constant_override("separation", 8)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -104,7 +104,7 @@ func _add_field(field: Dictionary) -> void:
 		return
 	var kind := StringName(str(field.get("kind", "slider")))
 	var block := VBoxContainer.new()
-	block.add_theme_constant_override("separation", 4)
+	block.add_theme_constant_override("separation", 2)
 	block.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(block)
 

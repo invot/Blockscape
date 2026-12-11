@@ -1,0 +1,74 @@
+Blockscape · Community Planner Wave 2 · CP2.3
+Lane: R
+Task: Road batch planning, alley profile and draft sampler
+Working directory: D:\projects\Blockscape
+Requires: CP0.1
+Other tasks in this wave: CP2.1 Planner root, tool, session, history and registry; CP2.2 Preview pipeline, blueprint overlay and live quote; CP2.4 Community lot fields, parcel batches and overlay styling; CP2.5 Custom zone carving and zone layouts
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§6.2, §8, §10),
+and project skills 03, 08 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: systems/roads/RoadBatchPlanner.gd (new); systems/roads/RoadNetwork.gd (additive public helpers only); systems/roads/RoadProfileLibrary.gd; systems/roads/RoadRoot.gd; data/RoadProfile.gd (additive enum value only, if needed); tests/test_cp23_road_batch.gd
+Report paths: agent-runs/community-planner/wave-2/CP2.3.report.md and agent-runs/community-planner/wave-2/CP2.3.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Give the planner one safe way to quote and build many streets as part of a single city command.
+
+- Add an &"alley" profile to RoadProfileLibrary.builtin_profiles(): one shared carriageway about
+  5.5-6 m wide, no sidewalks, no parking, no centre markings. Add a Kind value at the end of the
+  enum only if the existing kinds cannot express it. Alleys must still pass RoadProfile.sanitise()
+  and mesh correctly.
+- RoadNetwork: add public static sample_draft_2d(a, b, is_curve, bulge) -> PackedVector2Array with
+  exactly _build_draft's cubic semantics. Make _build_draft call it so there is one formula.
+- RoadBatchPlanner, registered by RoadRoot under ServiceLocator &"road_batch" (unregistered in
+  _exit_tree), with the surface in DESIGN.md §10:
+  - profile_table(): built-in plus user profiles.
+  - plan(edges): a dry run on a scratch RoadNetwork copy (capture_state/apply_state into a fresh
+    instance outside the tree, with no EventBus emissions and no mesh work). It sums plan_placement
+    charges in order, resolving each edge's a/b to node ids created earlier in the batch or to
+    external node or segment links (T splits and crossings come from plan_placement). It must not
+    advance core/ids.gd counters. If it cannot avoid that, snapshot and restore the counters, and
+    say which.
+  - apply(edges): runs on the live network inside the caller's command. It captures before_state,
+    applies every edge, and captures after_state. It returns key-to-segment and key-to-node maps
+    (one key may map to several segments after splits). On any failure it restores before_state and
+    returns ok false with failed_key.
+  - revert(before_state) and reapply(after_state) restore exactly, ids included.
+  - Charges equal the sum of single plan_placement charges for the same edges.
+- Do not create a command here and never call CommandStack. The planner's command owns the
+  transaction.
+
+Tests: alley profile width, bands and cost are sane and it sanitises; sample_draft_2d matches the
+old private formula for 20 random inputs; parity with systems/community/generation/RoadDraftMath.gd
+if that file exists (skip with a note if not); plan() on a 6-edge grid with one T onto an existing
+road returns the exact charge of applying it and leaves the live network and id counters untouched;
+apply() then revert() restores segment and node ids and counts exactly; reapply() reproduces
+identical ids; a failing middle edge rolls everything back; the &"road_batch" key registers and
+unregisters. Accept when these pass and road tests (road_math, road_math_rings) stay green.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp23_road_batch
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Build > Roads offers the Alley profile; a drawn alley renders with no sidewalks or markings.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-2/CP2.3.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-2/CP2.3.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

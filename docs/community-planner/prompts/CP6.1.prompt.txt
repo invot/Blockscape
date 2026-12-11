@@ -1,0 +1,57 @@
+Blockscape · Community Planner Wave 6 · CP6.1
+Lane: Integrator · serial
+Task: Ship the planner through normal entry points
+Working directory: D:\projects\Blockscape
+Requires: CP5.1-CP5.5 and their fixes
+Other tasks in this wave: none (serial)
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (all),
+and project skills 00, 08, 10 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+This is a serial integrator task: no other Community Planner or Building Creator task runs
+while it does. You may edit docs/CONTRACT-REQUESTS.md and the shared files in your grant.
+
+Write grant: any community-planner path (systems/community/**, data/community/**, ui/community/**); minimal wiring fixes in lanes R, Z, B, H only where a wave report names the gap; docs/CONTRACT-REQUESTS.md; skills/12-community-planner.md; CHANGELOG.md; tests/test_cp61_release.gd
+Report paths: agent-runs/community-planner/wave-6/CP6.1.report.md and agent-runs/community-planner/wave-6/CP6.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Integrate, close the remaining gaps and prove the four release scenarios.
+
+1. Read every wave report and check file. List open bugs, NOT RUN windowed checks and pending hooks
+   (for example the BC6.2 growth hook from CP4.3). Fix wiring gaps with the smallest change in the
+   owning path. A real feature gap goes into your report as a follow-up prompt, not a rewrite here.
+2. Resolve any open CRs serially and bump skills/01 if a signature was added.
+3. tests/test_cp61_release.gd: headless versions of release scenarios 1-4 using the real roots in a
+   test tree. Assert treasury, road ids, parcel ids, registry and garages at every step.
+4. Windowed: run all four scenarios through the normal UI (Community mode, P, the flyout tile), then
+   save, reload and compare the plan, quote and parcels. Record exactly what you saw.
+5. Update skills/12-community-planner.md with anything agents got wrong during the pack, and add a
+   CHANGELOG entry.
+
+Accept when all gates pass, tests/test_cp61_release.gd passes, and the four windowed scenarios pass
+or each failure is listed with its owner and a follow-up prompt.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp61_release
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Release scenarios 1-4 end to end through the normal UI, plus save and reload.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-6/CP6.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-6/CP6.1.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

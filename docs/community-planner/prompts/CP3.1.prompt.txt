@@ -1,0 +1,71 @@
+Blockscape · Community Planner Wave 3 · CP3.1
+Lane: P · area editing
+Task: Draw and sculpt the area, entries and zone shapes
+Working directory: D:\projects\Blockscape
+Requires: CP2.1, CP1.2
+Other tasks in this wave: CP3.2 Drag, draw and reshape streets with the angle guard; CP3.3 Lot brush, lot lines, merge, split and freeform lots; CP3.4 Gaps, walk-throughs, rear alleys and garages; CP3.5 Planner panels wired to the live session
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§2, §3, §5, §6.6),
+and project skills 08, 11 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: systems/community/editing/AreaEditModule.gd; systems/community/editing/AccessEditModule.gd; systems/community/editing/ZoneShapeModule.gd; systems/community/editing/PolygonDrawController.gd; systems/community/editing/EntrySuggest.gd; tests/test_cp31_area_edit.gd
+Report paths: agent-runs/community-planner/wave-3/CP3.1.report.md and agent-runs/community-planner/wave-3/CP3.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Make drawing a community feel effortless. All three modules implement PlanEditModule, use only the
+session context API, and produce records through ctx.apply_edit (one per completed gesture) and
+ctx.preview_edit (during drags). Read DESIGN.md §3 for controls and §5 for geometry.
+
+- PolygonDrawController (shared by the area and zone modules) handles the click-to-add loop, the
+  live rubber-band edge, closing on the first vertex or by double-click (refused with a reason if
+  the shape is not simple), Backspace, Shift (no snap), Ctrl (0/45/90 relative to the previous
+  edge), snap guides from BoundarySnap, and hover info (key, handle, cursor_hint, guides) for the
+  overlay.
+- AreaEditModule: create, then edit. Vertex drag; the edge "+" ghost with click to insert; Del on a
+  vertex deletes and heals, refused if the result is invalid. Arc handle drag decomposed into the
+  along-chord component (curve_t in [0.15, 0.85]) and the perpendicular component (bulge_h) with
+  ArcEdgeMath.clamp_bulge every frame. The handle visibly stops at the limit and the hint shows the
+  reason. Snap-to-straight below 0.25 m with a small detent feel (hold at 0 until the cursor leaves
+  0.5 m). Drag the area's centre handle to move the whole shape, keeping it valid.
+- AccessEditModule: EntrySuggest proposes ghost Road entries where the perimeter comes within 30 m
+  of an existing road (one per 40 m, nearest point), plus bike and walk entries near existing paths.
+  Click a ghost to accept it. Click the perimeter to add an entry of the selected mode (options
+  Road, Bike, Walk). Drag an entry along the perimeter (t), and Del removes it. Each entry shows its
+  link preview: join an external node, T onto a segment, or none (advisory).
+- ZoneShapeModule: draw or edit a zone polygon with the same controller, constrained inside the
+  boundary. Pick the category from the options, and refuse overlaps with a reason.
+
+Tests drive the modules with synthetic InputEvents and ground hits through a fake ctx: a five-click
+area plus double-click gives one set_edges record; closing a bow-tie is refused; insert then delete
+restores the shape; an arc drag past the limit stops at clamp_bulge's value; Backspace removes the
+last point; Shift disables snapping; EntrySuggest returns the nearest point for a road 20 m away and
+nothing for one 50 m away; dragging an entry changes only t; a zone outside the boundary is refused.
+Accept when these pass. Windowed: draw a five-point area with one curved edge beside an existing
+road and accept the suggested entry.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp31_area_edit
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Draw, close, curve an edge, accept a suggested entry; handles and guides are readable.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-3/CP3.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-3/CP3.1.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

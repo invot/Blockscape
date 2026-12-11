@@ -109,6 +109,21 @@ HUDRoot (Control, full rect, mouse_filter = IGNORE)
 └─ ModalHost                 one modal at a time
 ```
 
+**Compact layout (user decision, 2026-12-10; supersedes the §1 spacing values).** Less white
+space everywhere; `ui/theme/tokens.gd` is the source of truth for the numbers.
+
+- Bottom bar is one 34 px row (40 px with padding). Mode buttons show icon + label only, no
+  uppercase sub-caption. The minimap (68 px) rises out of the bar's top edge; the drawer's content
+  band starts right of it and `ToolOptionsBar` docks above it.
+- Vitals are five short vertical pip meters side by side, icon beneath each; the label and value
+  live in the tooltip. No "Treasury" caption.
+- Drawer: tabs sit beside the title; the content band is two 31 px rows. Tiles (icon beside label),
+  stats (label + value on one line) and config rows (title + description on one line) stack two
+  per column; cards put their control beside the title.
+- Tool options bar: title, options ("label control") and costs on one line, wrapping only when
+  the screen is too narrow.
+- `TOOL_TILE_*` tokens remain for the building creator's swatch tiles; the drawer uses `ROW_TILE_*`.
+
 `HUDRoot.mouse_filter = IGNORE` and every panel `STOP` on its own background so clicks reach the
 camera between panels. This is the difference between a HUD and a shield.
 

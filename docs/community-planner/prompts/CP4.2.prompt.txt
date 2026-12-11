@@ -1,0 +1,61 @@
+Blockscape · Community Planner Wave 4 · CP4.2
+Lane: P · site
+Task: Existing roads, external links and neighbouring communities
+Working directory: D:\projects\Blockscape
+Requires: Waves 1-3
+Other tasks in this wave: CP4.1 Validation gates and the atomic commit command; CP4.3 Lot access, garage orientation and growth rules; CP4.4 Review, commit confirmation, drafts and community overview; CP4.5 Original starter presets
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§5.3, §6.2, §9),
+and project skills 03, 04, 08 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: systems/community/site/**; systems/community/generation/StreetSynth.gd; systems/community/generation/street_patterns/**; systems/community/WorldSnapshot.gd; tests/test_cp42_site.gd
+Report paths: agent-runs/community-planner/wave-4/CP4.2.report.md and agent-runs/community-planner/wave-4/CP4.2.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Make communities fit the world around them.
+
+- site/ExistingRoadAdoption.gd: roads inside or along the boundary become existing edges. Their
+  nodes join the graph and new streets connect to them at 45 degrees or more, without overlapping
+  them. Lots front onto them. They cost nothing and are never deleted by a commit or revision.
+- site/ExternalLinker.gd: resolve each entry's external link as join to node, T onto a segment, a
+  4-way crossing when a road continues across the boundary, or a curb transition for bike and walk
+  entries onto sidewalks or paths. Return preview geometry and the road_batch edge descriptors the
+  commit needs.
+- site/NeighbourSnap.gd: shared edges with another community weld vertices exactly. Slivers under
+  0.5 m between neighbours snap shut. Two entries within 5 m across a shared edge pair into one
+  through street.
+- Update StreetSynth and the patterns to accept adopted edges and paired entries. Extend
+  WorldSnapshot with what these need. Keep StreetSynth's determinism tests green.
+
+Tests: an existing road crossing the area is kept, joined at >= 45 degrees, and charged 0; an entry
+3 m off a segment produces a T link and a straight-through road produces a crossing; a bike entry
+produces a curb transition; a second community drawn against the first shares vertices exactly with
+zero overlap area; paired entries make one through street; CP1.3's tests still pass. Accept when
+these pass. Windowed: release scenario 4's second community.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp42_site
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Second community snapped to the first; shared vertices; paired entries make a through street.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-4/CP4.2.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-4/CP4.2.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

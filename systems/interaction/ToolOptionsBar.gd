@@ -23,8 +23,10 @@ const EDGE := 24.0
 const DOCK_GAP := 10.0
 const FLYOUT_NAME := &"FlyoutDrawer"
 const BOTTOM_BAR_NAME := &"BottomBar"
-const MIN_WIDTH := 360.0
+const MIN_WIDTH := 280.0
 const ROW_GAP := 14.0
+## The bottom bar's minimap rises above the bar's top edge; the bar docks above it.
+const MINI_MAP_NAME := "MiniMapView"
 ## Propagate-tool previews follow the pointer; no signal fires per motion, and one
 ## would rebuild the bar every frame. A 10 Hz poll of the preview text is the middle
 ## ground: the rows update when the lot, the count, the price or the validity changes.
@@ -34,8 +36,12 @@ const GOOD := Color("2f9e63")
 
 var _panel: PanelContainer = null
 var _title: Label = null
-var _options_row: HBoxContainer = null
-var _cost_box: VBoxContainer = null
+var _row: HFlowContainer = null
+## The option rows live directly in the flow, between the title and the costs, so
+## a narrow screen wraps them one by one.
+var _option_rows: Array[Control] = []
+var _cost_box: HBoxContainer = null
+var _reason_host: VBoxContainer = null
 var _built_signature := ""
 var _controls: Dictionary = {} ## StringName -> Control (the editable one)
 var _updating := false
@@ -151,28 +157,39 @@ func _build_layout() -> void:
 	add_child(_panel)
 
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
+	# CardPanel already pads the content; the margin only evens out the edges.
+	margin.add_theme_constant_override("margin_left", 4)
+	margin.add_theme_constant_override("margin_right", 2)
+	margin.add_theme_constant_override("margin_top", 0)
+	margin.add_theme_constant_override("margin_bottom", 0)
 	_panel.add_child(margin)
 
+	# One line (user decision 2026-12-10): title, each option as "label control",
+	# then the costs and the total. It wraps only when the screen is too narrow.
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", 2)
 	margin.add_child(column)
+
+	_row = HFlowContainer.new()
+	_row.add_theme_constant_override("h_separation", ROW_GAP)
+	_row.add_theme_constant_override("v_separation", 4)
+	column.add_child(_row)
 
 	_title = Label.new()
 	_title.theme_type_variation = &"TrackedLabel"
 	_title.add_theme_font_size_override("font_size", 12)
-	column.add_child(_title)
+	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_row.add_child(_title)
 
-	_options_row = HBoxContainer.new()
-	_options_row.add_theme_constant_override("separation", ROW_GAP)
-	column.add_child(_options_row)
+	_cost_box = HBoxContainer.new()
+	_cost_box.add_theme_constant_override("separation", 10)
+	_cost_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_row.add_child(_cost_box)
 
-	_cost_box = VBoxContainer.new()
-	_cost_box.add_theme_constant_override("separation", 2)
-	column.add_child(_cost_box)
+	_reason_host = VBoxContainer.new()
+	column.add_child(_reason_host)
+	_panel.minimum_size_changed.connect(_place, CONNECT_DEFERRED)
 
 
 func _place() -> void:
@@ -185,10 +202,30 @@ func _place() -> void:
 	# The root is a bare Control, so its own combined minimum size ignores its child
 	# panel (a Control is not a container). Ask the PanelContainer instead, or the bar
 	# is placed at zero height and its content draws off the bottom of the screen.
+	# The flow row's minimum is its widest item, not the line it wants: ask for the
+	# one-line width, cap it at the screen, then let the flow wrap inside that.
 	var wanted := _panel.get_combined_minimum_size()
-	var width := minf(maxf(wanted.x, MIN_WIDTH), maxf(area.size.x - EDGE * 2.0, MIN_WIDTH))
-	_panel.size = Vector2(width, wanted.y)
-	_panel.global_position = Vector2(area.position.x + EDGE, _dock_top(area, wanted.y))
+	var width := minf(maxf(_natural_width(), MIN_WIDTH), maxf(area.size.x - EDGE * 2.0, MIN_WIDTH))
+	# A wrap changes the flow's height a sort later; minimum_size_changed places
+	# the bar again then (_build_layout).
+	var height := wanted.y
+	_panel.size = Vector2(width, height)
+	_panel.global_position = Vector2(area.position.x + EDGE, _dock_top(area, height))
+
+
+## The panel's width with everything on one line.
+func _natural_width() -> float:
+	var total := 0.0
+	var count := 0
+	for child in _row.get_children():
+		var control := child as Control
+		if control == null or not control.visible:
+			continue
+		total += control.get_combined_minimum_size().x
+		count += 1
+	total += ROW_GAP * maxf(float(count - 1), 0.0)
+	var chrome := _panel.get_combined_minimum_size().x - _row.get_combined_minimum_size().x
+	return ceilf(total + chrome)
 
 
 ## The bar's top edge. While the drawer is visible its full-width rect is the ceiling,
@@ -199,6 +236,9 @@ func _dock_top(area: Rect2, height: float) -> float:
 	var limit := area.end.y - BOTTOM_OFFSET
 	if _bottom_bar != null and is_instance_valid(_bottom_bar) and _bottom_bar.is_visible_in_tree():
 		limit = _bottom_bar.get_global_rect().position.y - DOCK_GAP
+		var map := _bottom_bar.find_child(MINI_MAP_NAME, true, false) as Control
+		if map != null and map.is_visible_in_tree():
+			limit = minf(limit, map.get_global_rect().position.y - DOCK_GAP)
 	if _flyout != null and is_instance_valid(_flyout) and _flyout.is_visible_in_tree():
 		var flyout_rect := _flyout.get_global_rect()
 		if flyout_rect.size.y > 0.0:
@@ -218,25 +258,35 @@ func _hud_panel(host: Control, node_name: StringName) -> Control:
 # --- rows -------------------------------------------------------------------
 
 func _build_rows(specs: Array[ToolOption]) -> void:
-	for child in _options_row.get_children():
-		_options_row.remove_child(child)
-		child.queue_free()
+	for child in _option_rows:
+		if is_instance_valid(child):
+			_row.remove_child(child)
+			child.queue_free()
+	_option_rows.clear()
 	_controls.clear()
 	for spec in specs:
 		if spec == null:
 			continue
-		var row := VBoxContainer.new()
-		row.add_theme_constant_override("separation", 1)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
 		var label := Label.new()
 		label.text = spec.label
-		label.add_theme_font_size_override("font_size", 10)
+		label.add_theme_font_size_override("font_size", 11)
+		label.add_theme_color_override("font_color", Color("5b7290"))
+		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		# A button already says its label.
+		label.visible = spec.kind != ToolOption.Kind.BUTTON
 		row.add_child(label)
 		var control := _build_control(spec)
 		if control == null:
 			row.queue_free()
 			continue
+		control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(control)
-		_options_row.add_child(row)
+		row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_row.add_child(row)
+		_row.move_child(row, _cost_box.get_index())
+		_option_rows.append(row)
 		_controls[spec.id] = control
 
 
@@ -269,13 +319,14 @@ func _build_slider(spec: ToolOption) -> Control:
 	slider.max_value = spec.max_value
 	slider.step = maxf(spec.step, 0.001)
 	slider.value = clampf(float(spec.value), spec.min_value, spec.max_value)
-	slider.custom_minimum_size = Vector2(110, 20)
+	slider.custom_minimum_size = Vector2(90, 18)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(slider)
 	var value := Label.new()
 	value.theme_type_variation = &"NumericLabel"
 	value.text = _format_number(float(spec.value), spec.unit)
-	value.custom_minimum_size = Vector2(54, 0)
+	value.custom_minimum_size = Vector2(38, 0)
 	box.add_child(value)
 	slider.value_changed.connect(func(number: float) -> void:
 		value.text = _format_number(number, spec.unit)
@@ -290,7 +341,7 @@ func _build_select(spec: ToolOption) -> Control:
 	for option in spec.options:
 		picker.add_item(option)
 	picker.selected = _selected_index(spec)
-	picker.custom_minimum_size = Vector2(120, 0)
+	picker.custom_minimum_size = Vector2(96, 0)
 	var value_is_label := spec.value is String or spec.value is StringName
 	picker.item_selected.connect(func(index: int) -> void:
 		_push(spec.id, picker.get_item_text(index) if value_is_label else index)
@@ -399,6 +450,9 @@ func _update_cost(tool: ToolBase) -> void:
 	for child in _cost_box.get_children():
 		_cost_box.remove_child(child)
 		child.queue_free()
+	for child in _reason_host.get_children():
+		_reason_host.remove_child(child)
+		child.queue_free()
 	_total_label = null
 	_reason_label = null
 	_total_red = false
@@ -416,21 +470,24 @@ func _update_cost(tool: ToolBase) -> void:
 	var valid := bool(preview.get("valid", true))
 	var reason := str(preview.get("reason", ""))
 	if not valid and not reason.is_empty():
-		_cost_box.add_child(_reason_row(reason))
+		_reason_host.add_child(_reason_row(reason))
 	_total_cents = int(preview.get("total_cents", 0))
 	# An invalid spot is red even when it is affordable: the click will refuse it, so a
 	# green total would be a lie the player only learns after pressing.
 	_total_red = not bool(preview.get("affordable", true)) or not valid
 	var total_row := HBoxContainer.new()
+	total_row.add_theme_constant_override("separation", 4)
 	var caption := Label.new()
 	caption.text = "Total"
-	caption.add_theme_font_size_override("font_size", 10)
-	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caption.add_theme_font_size_override("font_size", 11)
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	total_row.add_child(caption)
 	_total_label = Label.new()
 	_total_label.theme_type_variation = &"NumericStrong"
 	_total_label.text = EconomyManager.format_cents(_total_cents)
 	_total_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_total_label.add_theme_font_size_override("font_size", 14)
+	_total_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_total_label.add_theme_color_override("font_color", BAD if _total_red else GOOD)
 	total_row.add_child(_total_label)
 	_cost_box.add_child(total_row)
@@ -440,7 +497,7 @@ func _update_cost(tool: ToolBase) -> void:
 func _reason_row(text: String) -> Control:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_font_size_override("font_size", 11)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_color_override("font_color", BAD)
 	_reason_label = label
@@ -449,17 +506,16 @@ func _reason_row(text: String) -> Control:
 
 func _cost_row(label_text: String, cents: int, _tone: int) -> Control:
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
 	var label := Label.new()
 	label.text = label_text
-	label.add_theme_font_size_override("font_size", 10)
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.clip_text = true
+	label.add_theme_font_size_override("font_size", 11)
+	label.add_theme_color_override("font_color", Color("5b7290"))
 	row.add_child(label)
 	var money := Label.new()
 	money.theme_type_variation = &"NumericLabel"
 	money.text = EconomyManager.format_cents(cents)
-	money.add_theme_font_size_override("font_size", 10)
-	money.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	money.add_theme_font_size_override("font_size", 11)
 	row.add_child(money)
 	return row
 

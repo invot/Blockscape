@@ -1,0 +1,85 @@
+Blockscape · Community Planner Wave 2 · CP2.1
+Lane: P · session
+Task: Planner root, tool, session, history and registry
+Working directory: D:\projects\Blockscape
+Requires: CP1.1, CP1.2, CP1.5 seam
+Other tasks in this wave: CP2.2 Preview pipeline, blueprint overlay and live quote; CP2.3 Road batch planning, alley profile and draft sampler; CP2.4 Community lot fields, parcel batches and overlay styling; CP2.5 Custom zone carving and zone layouts
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§3, §6.6, §8, §10-12),
+and project skills 01, 08, 10, 11 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: systems/community/CommunityRoot.gd; systems/community/CommunityRoot.tscn; systems/community/CommunityPlannerSession.gd; systems/community/CommunityPlannerTool.gd; systems/community/PlanHistory.gd; systems/community/CommunityRegistry.gd; systems/community/WorldSnapshot.gd; systems/community/editing/PlanEditModule.gd; tests/test_cp21_session.gd
+Report paths: agent-runs/community-planner/wave-2/CP2.1.report.md and agent-runs/community-planner/wave-2/CP2.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Create the planner's runtime spine. Copy ParcelRoot's patterns (action routing, key, mode gate,
+pointer fallback, ServiceLocator registration in _ready, removal in _exit_tree) rather than
+inventing new ones.
+
+- CommunityRoot (Node3D, the scene reserved in Main.LANE_ROOTS): owns CommunityRegistry, the session
+  and CommunityPlannerTool. Registers &"communities", &"community_planner" and SaveService provider
+  &"communities". Arms the tool on EventBus.action_requested tool:community_planner and on key P in
+  Community mode only. Binds the HUD host from &"community_planner_hud" when present; tolerate null.
+  When leaving Community mode with a dirty plan, keep it as a draft (never lose work silently).
+- CommunityPlannerTool (ToolBase, tool_id &"community_planner"): forwards handle_pointer to the
+  session, and forwards get_option_specs, set_option and get_cost_preview (quote total). cancel()
+  maps to the Esc cascade.
+- CommunityPlannerSession: holds the draft CommunityPlan, step, selection and hover. Implements
+  get_planner_snapshot(), request_planner_action(action, payload) for every intent in DESIGN.md §11
+  (commit returns false with reason "Commit arrives in CP4.1" for now), and signal
+  planner_state_changed. Steps other than Area are disabled until the boundary is closed. Implements
+  the module context API from §11: get_plan_snapshot(), get_preview_result(), apply_edit(record,
+  label) -> bool (validated by PlanRecords, one history entry per completed gesture) and
+  preview_edit(record) (no history). Loads modules from const EDIT_MODULE_PATHS (AreaEditModule,
+  AccessEditModule, ZoneShapeModule, StreetEditModule, LotEditModule, GapAlleyModule under
+  systems/community/editing/), skipping missing files, and routes pointer events to the module
+  registered for the current step. Keep a `load_plan` intent for fixtures and drafts.
+- Preview: load res://systems/community/pipeline/PreviewPipeline.gd by path when it exists (CP2.2
+  lands in parallel). Otherwise run with an inert pipeline. Tests inject a fake with submit,
+  evaluate_now, get_latest and result_ready. Add the three main-thread context keys from DESIGN.md
+  §7 to every submitted snapshot: profile_table (from &"road_batch", or defaults when it is absent),
+  terrain_grid (cached by terrain revision and plan bounds) and world (WorldSnapshot).
+- PlanHistory: snapshot-based undo and redo of plan snapshots, capped at 200, ignored during an
+  unfinished gesture.
+- CommunityRegistry: committed plans and drafts. get_communities(), get_community(id),
+  community_at(xz), get_drafts(), and add/replace/remove (used only by commands later).
+  save_state/load_state version 1, tolerant of missing and unknown keys.
+- WorldSnapshot.build(rect) -> Dictionary of plain data for snapping and gates: other community
+  polygons, vertices and edges; parcel polygons (via &"parcels"); road edges (RoadService.
+  query_edges_in_rect); world bounds. Each missing service yields empty data.
+- PlanEditModule.gd: the interface in DESIGN.md §11 as a base class with no-op methods.
+
+Tests with fake modules and a fake pipeline: step gating before and after closing; apply_edit makes
+one history entry and undo/redo restore the exact snapshot; preview_edit makes none; Ctrl+Z
+mid-gesture is ignored; unknown or malformed intents return false; Esc cascade order; the registry
+and a draft round-trip through save_state/load_state; the tool arms by action and by P only in
+Community mode; the HUD bind tolerates a missing host; and with the tool inactive the session
+consumes no pointer events. Accept when these pass and the game boots with CommunityRoot installed.
+Windowed: press P in Community mode, the (fake or real) HUD binds, and Esc leaves cleanly.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp21_session
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: P in Community mode arms the planner; Esc leaves; Build mode tools unaffected.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-2/CP2.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-2/CP2.1.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

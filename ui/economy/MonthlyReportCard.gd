@@ -191,15 +191,15 @@ func _ensure_built() -> void:
 
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 14)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	add_child(margin)
 
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 5)
 	margin.add_child(column)
 
 	var head := HBoxContainer.new()
@@ -285,7 +285,7 @@ func _ensure_built() -> void:
 
 	_loan_box = HBoxContainer.new()
 	_loan_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_loan_box.add_theme_constant_override("separation", 6)
+	_loan_box.add_theme_constant_override("separation", 4)
 	_loan_box.visible = false
 	column.add_child(_loan_box)
 
@@ -305,7 +305,7 @@ func _section_header(text: String) -> Label:
 func _new_box() -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 3)
+	box.add_theme_constant_override("separation", 1)
 	return box
 
 

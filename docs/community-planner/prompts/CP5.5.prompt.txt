@@ -1,0 +1,58 @@
+Blockscape · Community Planner Wave 5 · CP5.5
+Lane: QA
+Task: Cross-system invariants, fuzzing and save safety
+Working directory: D:\projects\Blockscape
+Requires: Wave 4
+Other tasks in this wave: CP5.1 Revise and delete committed communities, drafts and protection; CP5.2 Snapping guides, dimensions, magnetism and motion; CP5.3 Incremental regeneration and threading hardening; CP5.4 HUD polish, onboarding and player docs
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§6.4, §8, §9, §12, §13),
+and project skills 08 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: tests/test_cp55_invariants.gd; tests/fixtures/community/** (if the repo keeps fixtures under tests/fixtures)
+Report paths: agent-runs/community-planner/wave-5/CP5.5.report.md and agent-runs/community-planner/wave-5/CP5.5.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Prove the planner's promises hold across systems. Write tests only. Do not edit production code.
+Each failure goes into your report as a bug with a minimal reproduction and the owning prompt id
+(CP1.x to CP4.x).
+
+- Fuzz: 300 seeded random boundaries (3-9 vertices, random arcs within clamp) x four patterns x
+  alleys on and off. For each, assert coverage, no overlaps, every junction >= 45 degrees, every lot
+  with street or alley access, garage rear_alley on every non-pinned alley lot, and determinism.
+- Quote equals commit charge for 20 random plans. Commit, save, reload, then regenerate: identical
+  parcels (ids, polygons within 1e-3), roads (ids, counts) and registry.
+- Undo and redo chains interleaved with unrelated commands (a road, a parcel, a building) never
+  corrupt state. A redo after an external change is refused cleanly.
+- An old save without the communities provider, or without the new ZoneParcel fields, loads cleanly.
+- Release scenarios 1-3 from DESIGN.md §13 run headless as far as they can (scenario 4 belongs to
+  CP5.1).
+
+Accept when the suite runs to completion. PASS means no invariant failures. FAIL with a precise bug
+list is the right result if any invariant breaks; do not weaken an assertion to get a PASS.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp55_invariants
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+No windowed check applies to this headless task; write NOT APPLICABLE in the report.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-5/CP5.5.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-5/CP5.5.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

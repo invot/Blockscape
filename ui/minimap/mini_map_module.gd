@@ -1,6 +1,6 @@
 class_name MiniMapModule
 extends HBoxContainer
-## 52 x 52 minimap, the mock's 2 x 2 view controls, and the play / speed pair wired
+## 68 x 68 minimap rising out of the bar's top edge, one row of view controls, and the play / speed pair wired
 ## to GameClock. Camera calls are duck-typed through WorldRefs so ui/ never imports
 ## systems/.
 ##
@@ -9,12 +9,12 @@ extends HBoxContainer
 ## the bar keeps its height; the legend is hidden unless an overlay is active, so an
 ## unused HUD keeps the width it had.
 ##
-## The 52 px map is too small to read, so resting the pointer on it opens a larger
+## The small map is too small to read, so resting the pointer on it opens a larger
 ## copy above the bar (the popover). It pans and picks like the small map, follows
 ## the layer toggles, and closes when the pointer leaves both.
 
 const CLUSTER_BUTTON := Tokens.VIEW_BUTTON_SIZE
-const LAYER_BUTTON := 20
+const LAYER_BUTTON := Tokens.VIEW_BUTTON_SIZE
 const POPOVER_SIZE := 260.0
 const POPOVER_GAP := 8.0
 const POPOVER_DELAY_MSEC := 350
@@ -32,7 +32,7 @@ var _hover_since := -1
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 8)
+	add_theme_constant_override("separation", 6)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_build()
@@ -177,26 +177,37 @@ func get_legend_chip() -> OverlayLegendChip:
 func _build() -> void:
 	if _view != null:
 		return
+	# The map is taller than the bar and rises out of its top edge (user decision
+	# 2026-12-10): the holder reserves only the row's height, and the view hangs
+	# from its bottom, so the bar stays one 34 px row.
+	var holder := Control.new()
+	holder.name = "MiniMapHolder"
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.custom_minimum_size = Vector2(Tokens.MINIMAP_SIZE, Tokens.MODE_HEIGHT)
+	holder.size_flags_vertical = Control.SIZE_SHRINK_END
+	add_child(holder)
 	_view = MiniMapView.new()
 	_view.name = "MiniMapView"
-	_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	add_child(_view)
+	holder.add_child(_view)
+	_view.custom_minimum_size = Vector2(Tokens.MINIMAP_SIZE, Tokens.MINIMAP_SIZE)
+	_view.size = _view.custom_minimum_size
+	_view.position = Vector2(0.0, Tokens.MODE_HEIGHT - Tokens.MINIMAP_SIZE)
 	_view.mouse_entered.connect(_on_view_mouse_entered)
 	_view.mouse_exited.connect(_on_view_mouse_exited)
 
-	var layers := VBoxContainer.new()
+	# Layers, view controls and the clock share one row of 24 px buttons instead
+	# of the stacked 2 x 2 clusters.
+	var layers := HBoxContainer.new()
 	layers.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layers.add_theme_constant_override("separation", 4)
+	layers.add_theme_constant_override("separation", 2)
 	layers.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(layers)
 	_add_layer_button(layers, MiniMapRenderModel.LAYER_PARCELS, &"ti-square", "Parcel layer")
 	_add_layer_button(layers, MiniMapRenderModel.LAYER_ROADS, &"ti-road", "Road layer")
 
-	var cluster := GridContainer.new()
-	cluster.columns = 2
+	var cluster := HBoxContainer.new()
 	cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cluster.add_theme_constant_override("h_separation", 4)
-	cluster.add_theme_constant_override("v_separation", 4)
+	cluster.add_theme_constant_override("separation", 2)
 	cluster.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(cluster)
 	_add_view_button(cluster, &"ti-zoom-in", "Zoom in", func() -> void: _camera_call(&"zoom_by", 0.88))
@@ -204,10 +215,8 @@ func _build() -> void:
 	_add_view_button(cluster, &"ti-rotate", "Rotate 45°", func() -> void: _camera_call(&"step_yaw", 1))
 	_add_view_button(cluster, &"ti-target-arrow", "Frame district", func() -> void: _camera_call(&"frame", null))
 
-	var controls := VBoxContainer.new()
-	# 3 px, not 4: the speed button's text makes it 25 px, and the pair must fit
-	# the 52 px row.
-	controls.add_theme_constant_override("separation", 3)
+	var controls := HBoxContainer.new()
+	controls.add_theme_constant_override("separation", 2)
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(controls)
@@ -232,7 +241,7 @@ func _build() -> void:
 	_speed_button.text = "1×"
 	_speed_button.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
 	controls.add_child(_speed_button)
-	_speed_button.custom_minimum_size = Vector2(34, CLUSTER_BUTTON)
+	_speed_button.custom_minimum_size = Vector2(30, CLUSTER_BUTTON)
 	_speed_button.pressed.connect(_on_speed_pressed)
 
 	_legend = OverlayLegendChip.new()
@@ -242,7 +251,7 @@ func _build() -> void:
 
 
 func _add_view_button(
-	parent: GridContainer, icon_name: StringName, tooltip: String, action: Callable
+	parent: HBoxContainer, icon_name: StringName, tooltip: String, action: Callable
 ) -> void:
 	var button := IconButton.new()
 	parent.add_child(button)
@@ -253,7 +262,7 @@ func _add_view_button(
 
 
 func _add_layer_button(
-	parent: VBoxContainer, layer: StringName, icon_name: StringName, tooltip: String
+	parent: HBoxContainer, layer: StringName, icon_name: StringName, tooltip: String
 ) -> void:
 	var button := IconButton.new()
 	parent.add_child(button)

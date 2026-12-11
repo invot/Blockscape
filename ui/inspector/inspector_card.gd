@@ -283,15 +283,15 @@ func _ensure_built() -> void:
 
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 12)
-	margin.add_theme_constant_override("margin_bottom", 12)
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 12)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
 	add_child(margin)
 
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 4)
 	margin.add_child(column)
 
 	var head := HBoxContainer.new()
@@ -329,7 +329,7 @@ func _ensure_built() -> void:
 
 	_rows_box = VBoxContainer.new()
 	_rows_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rows_box.add_theme_constant_override("separation", 4)
+	_rows_box.add_theme_constant_override("separation", 1)
 	column.add_child(_rows_box)
 
 	_actions_box = HFlowContainer.new()

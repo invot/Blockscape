@@ -16,7 +16,7 @@ func _ready() -> void:
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	follow_focus = true
-	custom_minimum_size.y = 110
+	custom_minimum_size.y = Tokens.CONTENT_BAND_H
 	_build_row()
 	var bar := get_h_scroll_bar()
 	if bar != null:

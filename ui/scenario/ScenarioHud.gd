@@ -15,8 +15,8 @@ extends Control
 
 const SERVICE_KEY := &"scenarios"
 const REFRESH_SECONDS := 0.2
-const PANEL_POS := Vector2(24.0, 56.0)
-const PANEL_MIN_WIDTH := 300.0
+const PANEL_POS := Vector2(12.0, 46.0)
+const PANEL_MIN_WIDTH := 240.0
 const PICKER_WIDTH := 520.0
 
 var _panel: PanelContainer = null
@@ -281,26 +281,40 @@ func _build_panel() -> void:
 	add_child(_panel)
 
 	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 10)
+	margin.add_theme_constant_override("margin_left", 12)
+	margin.add_theme_constant_override("margin_right", 6)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 6)
 	_panel.add_child(margin)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
+	box.add_theme_constant_override("separation", 2)
 	margin.add_child(box)
 
-	_title = _make_label(box, 14, true)
-	_summary = _make_label(box, 12, false)
+	# Name and status on the left, the picker button on the right: one line.
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	box.add_child(head)
 
-	_rows_box = VBoxContainer.new()
-	_rows_box.add_theme_constant_override("separation", 2)
-	box.add_child(_rows_box)
+	var names := VBoxContainer.new()
+	names.add_theme_constant_override("separation", -3)
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(names)
+	_title = _make_label(names, 13, true)
+	_summary = _make_label(names, 11, false)
 
 	var choose := Button.new()
 	choose.text = "Scenarios"
 	choose.focus_mode = Control.FOCUS_NONE
+	choose.theme_type_variation = &"PillButton"
+	choose.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	choose.pressed.connect(open_picker)
-	box.add_child(choose)
+	head.add_child(choose)
+
+	_rows_box = VBoxContainer.new()
+	_rows_box.add_theme_constant_override("separation", 0)
+	box.add_child(_rows_box)
 
 
 func _make_label(parent: Node, font_size: int, strong: bool) -> Label:
@@ -333,7 +347,7 @@ func _set_rows(rows: Array) -> void:
 		var row: Dictionary = raw
 		var label := Label.new()
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.add_theme_font_size_override("font_size", 12)
+		label.add_theme_font_size_override("font_size", 11)
 		label.add_theme_color_override("font_color", Color(0.20, 0.28, 0.38, 1.0))
 		label.text = "%s  -  %d%%%s" % [
 			str(row.get("label", "")),

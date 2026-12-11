@@ -650,7 +650,9 @@ func test_real_pointer_events_pass_between_chrome_and_world() -> void:
 	_push_click(root, free_point)
 	check_eq(clicks.size(), 1, "a click in the free canvas reaches the lower layer")
 
-	_push_click(root, Vector2(viewport.x * 0.15, viewport.y * 0.75))
+	# The catalog hugs the bottom edge and is at least 180 px tall, so aim low in it:
+	# the compact theme made it shorter and 75 % down now misses its top edge.
+	_push_click(root, Vector2(viewport.x * 0.15, viewport.y * 0.85))
 	check_eq(clicks.size(), 1, "a click on the catalog panel is consumed by the creator")
 	_push_click(root, Vector2(viewport.x * 0.5, viewport.y * 0.06))
 	check_eq(clicks.size(), 1, "a click on the top bar is consumed by the creator")

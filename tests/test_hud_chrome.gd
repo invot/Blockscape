@@ -800,7 +800,7 @@ func test_icon_slots_never_draw_the_raw_48_px_svg() -> void:
 	var tile_icon := tile.get_child(0) as TextureRect
 	check_true(tile_icon != null, "tile icon exists")
 	if tile_icon != null:
-		check_eq(tile_icon.size, Vector2(20, 20), "tile glyph fits its 20 px slot")
+		check_eq(tile_icon.size, Vector2(Tokens.ROW_TILE_ICON, Tokens.ROW_TILE_ICON), "tile glyph fits its 16 px slot")
 
 	var button := IconButton.new()
 	root.add_child(button)
@@ -812,7 +812,7 @@ func test_icon_slots_never_draw_the_raw_48_px_svg() -> void:
 	var field_icon := field.get_child(1) as TextureRect
 	check_true(field_icon != null, "search icon exists")
 	if field_icon != null:
-		check_eq(field_icon.size, Vector2(16, 16), "search glyph fits its 16 px slot")
+		check_eq(field_icon.size, Vector2(14, 14), "search glyph fits its 14 px slot")
 	tile.free()
 	button.free()
 	field.free()

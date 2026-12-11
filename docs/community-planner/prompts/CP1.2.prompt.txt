@@ -1,0 +1,87 @@
+Blockscape · Community Planner Wave 1 · CP1.2
+Lane: P · geometry
+Task: Arc-edge boundary kernel, clamping and snapping
+Working directory: D:\projects\Blockscape
+Requires: CP0.1
+Other tasks in this wave: CP1.1 Community plan data model and save format; CP1.3 Deterministic street network synthesis; CP1.4 Block extraction, gap-free lot tiling and re-flow; CP1.5 Community Planner HUD shell
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§4, §5),
+and project skills 02, 04, 08 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+This task is algorithm-heavy. Escalate to Tier 3 only after two failed local attempts, and name
+the failing test in the report (AGENTS.md §4.1, §4.5).
+
+Write grant: systems/community/geometry/**; tests/test_cp12_arc_edges.gd
+Report paths: agent-runs/community-planner/wave-1/CP1.2.report.md and agent-runs/community-planner/wave-1/CP1.2.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Implement the pure boundary maths in systems/community/geometry/ as static functions over plain
+values (edges are Dictionaries {start, end, curve_t, bulge_h} so workers and tests need no
+Resources).
+
+ArcEdgeMath.gd:
+- sample_edge(start, end, curve_t, bulge_h, max_step := 1.0) -> PackedVector2Array: straight when
+  bulge_h == 0. A circular arc when curve_t == 0.5. Otherwise a bi-arc per DESIGN.md §5.1. The
+  circle tangent to direction d at apex P and passing through Q has centre C = P + n*r, where n is
+  the unit normal to d toward Q and r = |Q-P|^2 / (2 * (Q-P).dot(n)). Sample uniformly by angle
+  (equal to arc length on a circle), at least 8 samples, at most max_step apart. Include start,
+  exclude end so edges concatenate without duplicates.
+- apex(start, end, curve_t, bulge_h, outward_normal) -> Vector2. departure_angles(...) -> Vector2
+  (start, end) in radians.
+- boundary_polygon(edges) -> PackedVector2Array, CCW via Geom2D.to_ccw. Orient "outward" from the
+  edges' winding, not from the centroid (a concave shape breaks the centroid test).
+- clamp_bulge(edges, index, requested_h, context) -> {h, limited: bool, reason: String}. Context
+  holds world_rect and others: Array[PackedVector2Array]. Apply the side-aware analytic limit from
+  DESIGN.md §5.2, then the simplicity/overlap/bounds bisection (at most 12 steps). The spec's
+  min(pi/2, alpha) rule is wrong for outward bulges; do not copy it.
+- param_to_point(edges, edge_index, t) and point_to_param(edges, point) -> {edge_index, t, distance,
+  point}, using arc length along the sampled edge.
+- insert_vertex(edges, index, t) -> Array: splits a curved edge so the sampled curve moves less than
+  0.05 m (same circle for a symmetric arc; refit each half as a symmetric arc through that half's
+  midpoint for a bi-arc). delete_vertex(edges, index) -> Array heals with a straight edge.
+- hit_test(edges, point, radius) -> {kind: &"vertex"|&"arc_handle"|&"edge"|&"", index, t}, with
+  vertex > arc handle > edge priority. The arc handle sits at the apex (chord midpoint when
+  straight).
+- validate_boundary(edges, context) -> Array[Dictionary] of issues (shape from DESIGN.md §9): not
+  simple, area < 2,500 m2, outside world bounds, overlaps another polygon (shared edges and vertices
+  within 0.05 m are allowed).
+
+BoundarySnap.gd: snap_point(point, context) -> {point, kind:
+&"vertex"|&"edge"|&"road"|&"grid"|&"none", target_key, guide: PackedVector2Array}. Context holds
+vertices, edges as polylines with keys, road_edges in RoadService.query_edges_in_rect format (snap
+to the right-of-way line = centreline offset by half_width), grid_step and disabled. Priority and
+radii follow DESIGN.md §5.3. Also constrain_angle(prev, point, step_deg) for Ctrl.
+
+Tests: straight below 0.25 m; symmetric arc points equidistant from the centre (1e-4) and through
+the apex; bi-arc passes both ends and the apex with tangent continuity under 0.5 degrees; uniform
+spacing within 5 %; theta = 2*atan(2|h|/L) for symmetric arcs; inward bulge at a 60 degree corner is
+limited and outward is not; a curved neighbour reduces the limit; 200 seeded random pentagons with
+random requests stay simple after clamping; boundary_polygon is CCW for CW and CCW input;
+insert_vertex preserves shape within 0.05 m; point_to_param/param_to_point round-trip; snap priority
+vertex > edge > road > grid, and disabled returns the raw point. Accept when these pass.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp12_arc_edges
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+No windowed check applies to this headless task; write NOT APPLICABLE in the report.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-1/CP1.2.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-1/CP1.2.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

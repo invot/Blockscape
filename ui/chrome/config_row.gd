@@ -2,8 +2,9 @@ class_name ConfigRow
 extends Button
 ## A flyout row that opens the one shared ConfigSheet (P1.5 item 5, skill 07 §6).
 ## The row carries the schema as data; it never knows which feature it configures.
+## One content row tall: icon, title, then the description muted on the same line.
 
-const WIDTH := 230
+const WIDTH := 260
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 
 var row_id: StringName = &""
@@ -17,7 +18,7 @@ var _description_text := ""
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(WIDTH, 56)
+	custom_minimum_size = Vector2(WIDTH, Tokens.CONTENT_ROW_H)
 	focus_mode = Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	text = ""
@@ -39,7 +40,7 @@ func setup(
 	_title.text = title
 	_description.text = description
 	_icon.texture = Icons.get_icon(icon_name)
-	tooltip_text = title
+	tooltip_text = "%s · %s" % [title, description] if not description.is_empty() else title
 
 
 func get_title_text() -> String:
@@ -60,10 +61,10 @@ func _build() -> void:
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 0)
+	margin.add_theme_constant_override("margin_bottom", 0)
 	add_child(margin)
 
 	var row := HBoxContainer.new()
@@ -83,17 +84,13 @@ func _build() -> void:
 	_icon.material = material
 	row.add_child(_icon)
 
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 1)
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(column)
+	var column := row
 
 	_title = Label.new()
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title.add_theme_font_size_override("font_size", Tokens.FS_BODY)
 	_title.add_theme_color_override("font_color", Tokens.TEXT_900)
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	column.add_child(_title)
 
 	_description = Label.new()
@@ -101,4 +98,7 @@ func _build() -> void:
 	_description.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
 	_description.add_theme_color_override("font_color", Tokens.TEXT_500)
 	_description.clip_text = true
+	_description.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_description.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	column.add_child(_description)

@@ -63,17 +63,17 @@ static func build() -> Theme:
 	var focus := _box(Color(1, 1, 1, 0), Tokens.R_SM, Tokens.BLUE_500, 2)
 	var disabled := _box(_alpha(Tokens.PEARL_100, 0.7), Tokens.R_SM, Tokens.LINE, 1)
 	for button_style in [normal, hover, pressed, focus, disabled]:
-		button_style.content_margin_left = 12
-		button_style.content_margin_right = 12
-		button_style.content_margin_top = 6
-		button_style.content_margin_bottom = 6
+		button_style.content_margin_left = 10
+		button_style.content_margin_right = 10
+		button_style.content_margin_top = 3
+		button_style.content_margin_bottom = 3
 	theme.set_stylebox("normal", "Button", normal)
 	theme.set_stylebox("hover", "Button", hover)
 	theme.set_stylebox("pressed", "Button", pressed)
 	theme.set_stylebox("focus", "Button", focus)
 	theme.set_stylebox("disabled", "Button", disabled)
 	theme.set_font("font", "Button", display_semibold)
-	theme.set_font_size("font_size", "Button", Tokens.FS_LABEL)
+	theme.set_font_size("font_size", "Button", Tokens.FS_BODY)
 	theme.set_color("font_color", "Button", Tokens.TEXT_900)
 	theme.set_color("font_hover_color", "Button", Tokens.INK_900)
 	theme.set_color("font_pressed_color", "Button", Tokens.INK_900)
@@ -145,13 +145,13 @@ static func build() -> Theme:
 	var input := _box(Tokens.PEARL_0, Tokens.R_PILL, Tokens.LINE, 1)
 	input.content_margin_left = 34
 	input.content_margin_right = 14
-	input.content_margin_top = 6
-	input.content_margin_bottom = 6
+	input.content_margin_top = 3
+	input.content_margin_bottom = 3
 	var input_focus := _box(Tokens.PEARL_0, Tokens.R_PILL, Tokens.BLUE_500, 2)
 	input_focus.content_margin_left = 34
 	input_focus.content_margin_right = 14
-	input_focus.content_margin_top = 6
-	input_focus.content_margin_bottom = 6
+	input_focus.content_margin_top = 3
+	input_focus.content_margin_bottom = 3
 	theme.set_stylebox("normal", "LineEdit", input)
 	theme.set_stylebox("focus", "LineEdit", input_focus)
 	theme.set_font("font", "LineEdit", body)
@@ -161,14 +161,16 @@ static func build() -> Theme:
 	theme.set_color("caret_color", "LineEdit", Tokens.BLUE_500)
 	theme.set_color("selection_color", "LineEdit", Tokens.BLUE_100)
 
+	# OptionButton and CheckButton inherit Button's padding; the slider grabber
+	# stays default. Compact rows depend on these staying short.
 	theme.set_font("font", "CheckButton", display)
 	theme.set_font_size("font_size", "CheckButton", Tokens.FS_CAPTION)
 
 	var tooltip := _box(Tokens.INK_900, Tokens.R_SM, Color(1, 1, 1, 0), 0)
 	tooltip.content_margin_left = 10
 	tooltip.content_margin_right = 10
-	tooltip.content_margin_top = 6
-	tooltip.content_margin_bottom = 6
+	tooltip.content_margin_top = 4
+	tooltip.content_margin_bottom = 4
 	theme.set_stylebox("panel", "TooltipPanel", tooltip)
 	theme.set_font("font", "TooltipLabel", body_semibold)
 	theme.set_font_size("font_size", "TooltipLabel", Tokens.FS_MICRO)

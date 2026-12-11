@@ -8,7 +8,7 @@ signal selection_changed(selected: Array[StringName])
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 const ICON_SIZE := 14.0
 const ICON_GAP := 6.0
-const ROW_INSET := 13.0
+const ROW_INSET := float(Tokens.TAB_PILL_PAD_H)
 
 var multi: bool = false
 
@@ -50,7 +50,7 @@ func _add_chip(option: Dictionary) -> void:
 	var button := Button.new()
 	button.toggle_mode = true
 	button.button_pressed = _selected.has(id)
-	button.custom_minimum_size.y = 30
+	button.custom_minimum_size.y = 24
 	button.theme_type_variation = &"PillButton"
 	button.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
 	button.toggled.connect(_on_toggled.bind(id))

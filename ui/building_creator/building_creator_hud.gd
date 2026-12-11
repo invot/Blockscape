@@ -85,6 +85,9 @@ var _context_kind: Label = null
 var _context_title: Label = null
 var _context_rows: VBoxContainer = null
 var _issues_box: VBoxContainer = null
+## The Finishes tab's named paint colours; hidden on every other tab.
+var _paint_picker: CreatorPaintPicker = null
+var _paint_rule: ColorRect = null
 var _story_count: Label = null
 var _story_scroll: ScrollContainer = null
 var _story_list: VBoxContainer = null
@@ -359,6 +362,10 @@ func get_visible_tabs() -> int:
 	return _tabs.size()
 
 
+func get_paint_picker() -> CreatorPaintPicker:
+	return _paint_picker
+
+
 func get_tool_tile(id: StringName) -> CreatorToolTile:
 	return _tool_tiles.get(id) as CreatorToolTile
 
@@ -477,6 +484,7 @@ func _ensure_built() -> void:
 	_sync_tabs()
 	_sync_catalog_header()
 	_sync_tool_state()
+	_sync_paint()
 	_sync_tools()
 	_sync_stories()
 	_sync_cost()
@@ -592,6 +600,19 @@ func _build_side_panel() -> void:
 	column.add_child(_issues_box)
 
 	column.add_child(_hrule())
+
+	_paint_picker = CreatorPaintPicker.new()
+	_paint_picker.name = "PaintPicker"
+	_paint_picker.visible = false
+	# The colour list takes most of the spare height while it is shown; the story
+	# list keeps its minimum and a share.
+	_paint_picker.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_paint_picker.size_flags_stretch_ratio = 3.0
+	_paint_picker.color_picked.connect(_on_paint_picked)
+	column.add_child(_paint_picker)
+	_paint_rule = _hrule()
+	_paint_rule.visible = false
+	column.add_child(_paint_rule)
 
 	var story_head := HBoxContainer.new()
 	story_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -747,6 +768,7 @@ func _refresh() -> void:
 	_sync_tabs()
 	_sync_catalog_header()
 	_sync_tool_state()
+	_sync_paint()
 	_sync_tools()
 	_sync_stories()
 	_sync_context()
@@ -803,10 +825,36 @@ func _sync_tool_state() -> void:
 	_tool_label.text = label if not label.is_empty() else "No tool"
 
 
+## The paint section shows on the Finishes tab whenever the session publishes a
+## palette. The pick itself is the snapshot's `paint_color`.
+func _sync_paint() -> void:
+	if _paint_picker == null:
+		return
+	var palette := CreatorPalette.normalize(_snapshot.get("paint_palette", null))
+	var shown := _active_tab == &"finishes" and not palette.is_empty()
+	_paint_picker.visible = shown
+	_paint_rule.visible = shown
+	if shown:
+		_paint_picker.apply(palette, CreatorPalette.selection(palette, _snapshot.get("paint_color", null)))
+
+
+## The paint colour the finish swatches preview, or null for natural colours.
+func _paint_preview() -> Variant:
+	var palette := CreatorPalette.normalize(_snapshot.get("paint_palette", null))
+	if palette.is_empty():
+		return null
+	var pick := CreatorPalette.selection(palette, _snapshot.get("paint_color", null))
+	return pick.get("color", null)
+
+
 func _sync_tools() -> void:
 	if _tool_grid == null:
 		return
 	var entries := CreatorCatalog.entries_for(_snapshot.get("catalog", {}), _active_tab)
+	var paint: Variant = _paint_preview()
+	if paint is Color:
+		for entry in entries:
+			entry["swatch"] = CreatorPalette.painted_swatch(entry.get("swatch", {}), paint as Color)
 	var signature := _tool_signature_for(entries)
 	if signature == _tool_signature:
 		_sync_tool_selection()
@@ -1184,6 +1232,10 @@ func _on_tab_pressed(id: StringName) -> void:
 
 func _on_tool_pressed(id: StringName) -> void:
 	intent.emit(&"select_tool", {"tool_id": id})
+
+
+func _on_paint_picked(color_id: StringName) -> void:
+	intent.emit(&"select_paint_color", {"color_id": color_id})
 
 
 func _on_story_pressed(id: StringName) -> void:

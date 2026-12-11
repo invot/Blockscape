@@ -1,0 +1,82 @@
+Blockscape · Community Planner Wave 1 · CP1.4
+Lane: P · lots
+Task: Block extraction, gap-free lot tiling and re-flow
+Working directory: D:\projects\Blockscape
+Requires: CP0.1
+Other tasks in this wave: CP1.1 Community plan data model and save format; CP1.2 Arc-edge boundary kernel, clamping and snapping; CP1.3 Deterministic street network synthesis; CP1.5 Community Planner HUD shell
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§1, §4, §6.4-6.6, §9),
+and project skills 04, 08 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+This task is algorithm-heavy. Escalate to Tier 3 only after two failed local attempts, and name
+the failing test in the report (AGENTS.md §4.1, §4.5).
+
+Write grant: systems/community/generation/BlockExtractor.gd; systems/community/generation/FrontageLoop.gd; systems/community/generation/LotTiler.gd; systems/community/generation/LotReflow.gd; systems/community/generation/AlleyCarver.gd; tests/test_cp14_lot_tiling.gd
+Report paths: agent-runs/community-planner/wave-1/CP1.4.report.md and agent-runs/community-planner/wave-1/CP1.4.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+This is the heart of "lots always line up". Implement DESIGN.md §6.4 exactly, as pure static
+functions. The street graph input follows §6.3. Build fixtures by hand in the test; do not depend on
+StreetSynth.
+
+- BlockExtractor.extract(boundary, street_graph, zones, params) -> Array[Dictionary]. Each block is
+  {key (deterministic: hash of its sorted frontage edge keys), polygon (CCW), holes, loop, alley:
+  bool, rear_line}. Subtract right-of-way bands (centreline buffered by half_width, plus junction
+  discs) and zone polygons with Geometry2D.clip_polygons. Keep holes explicit.
+- FrontageLoop.gd: parameterise a block perimeter by arc length s and tag stretches {s0, s1, kind:
+  street|alley|boundary|zone|gap, edge_key} by proximity to right-of-way lines. Provide point_at(s),
+  inward_ray(s) (bisector within 4 m of a corner), and the rear line (block spine or alley edge).
+- AlleyCarver.gd: split a block along its spine with an alley band (half_width from
+  params.profile_half_widths.alley, default 3.0 m). Return the two half-blocks and the alley
+  centreline as a street-graph edge with class &"alley" and a key derived from the block key. Refuse
+  (with an issue) when either side would be shallower than the minimum lot depth.
+- LotTiler.tile(block, params, overrides) -> Array[Dictionary] in the §6.5 schema: place stations,
+  build wedges (perimeter chain plus two divider rays plus the rear line, intersected with the
+  block), then type each wedge as lot, gap, path or commons. Corner lots span corners. Deep cores
+  become commons or ask for a cross street (an issue with code &"block_too_deep" and a suggested cut
+  line).
+- LotReflow.gd: pure edit helpers the Wave 3 modules call, each returning {ok, reason, overrides,
+  lots}. The helpers are place_lot(block, s_center, width), move_station(block, index, new_s)
+  quantised to 0.5 m, merge(block, lot_a, lot_b), split(block, lot, parts := 2), add_gap(block, s0,
+  s1, kind), remove_gap, pin and unpin, set_garage, and freeform_to_stations(block, polygon).
+  Re-flow follows §6.4 step 6. Stations are anchored as (frontage edge key, t), so a moved street
+  keeps pins.
+- check_coverage(block, lots) -> {ok, area_error_ratio, overlaps, untyped} implements the coverage
+  invariant. Garage assignment follows §6.4 step 8. min_width = max(0.6 * lot_width, 9.1 m). Lots
+  wider than 2 * lot_width get an advisory &"lot_oversized" with a split fix.
+
+Tests: a 120 x 70 m block between four streets gives back-to-back lots sharing one rear line,
+coverage within 0.5 % and no overlaps; a curved street frontage still covers; an L-shaped block and
+a block with a zone hole; an alley block where every lot has an alley access edge and garage
+rear_alley; corner lots with two street stretches; place_lot(20 m) is exactly 20 +/- 0.01 m with
+neighbours re-flowed and no gap; move_station keeps the pair's total width and quantises to 0.5 m;
+merge then split restores the count; a 6 m gap is typed gap with width 6; a pin survives the
+fronting street moving 5 m; a deep block yields commons or a cut suggestion, never untyped area; 100
+seeded random blocks all pass check_coverage; and equal input gives equal output. Accept when these
+pass.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp14_lot_tiling
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+No windowed check applies to this headless task; write NOT APPLICABLE in the report.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-1/CP1.4.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-1/CP1.4.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

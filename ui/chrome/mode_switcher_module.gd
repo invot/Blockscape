@@ -83,34 +83,28 @@ func _build() -> void:
 		{
 			"mode": GameState.Mode.COMMUNITY,
 			"label": "Community",
-			"caption": "Plan",
 			"icon": &"ti-users",
 		},
 		{
 			"mode": GameState.Mode.BUILD,
 			"label": "Build",
-			"caption": "Create",
 			"icon": &"ti-hammer",
 		},
 		{
 			"mode": GameState.Mode.DATA,
 			"label": "Data",
-			"caption": "Insight",
 			"icon": &"ti-trending-up",
 		},
 		{
 			"mode": GameState.Mode.SETTINGS,
 			"label": "Settings",
-			"caption": "Rules",
 			"icon": &"ti-settings",
 		},
 	]
 	for spec in specs:
 		var button := ModeButton.new()
 		add_child(button)
-		button.setup(
-			int(spec["mode"]), String(spec["label"]), String(spec["caption"]), spec["icon"]
-		)
+		button.setup(int(spec["mode"]), String(spec["label"]), spec["icon"])
 		button.set_compact(_compact)
 		button.pressed.connect(_on_button_pressed.bind(button))
 		_buttons.append(button)

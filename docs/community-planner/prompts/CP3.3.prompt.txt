@@ -1,0 +1,67 @@
+Blockscape · Community Planner Wave 3 · CP3.3
+Lane: P · lot editing
+Task: Lot brush, lot lines, merge, split and freeform lots
+Working directory: D:\projects\Blockscape
+Requires: CP2.1, CP2.2, CP1.4
+Other tasks in this wave: CP3.1 Draw and sculpt the area, entries and zone shapes; CP3.2 Drag, draw and reshape streets with the angle guard; CP3.4 Gaps, walk-throughs, rear alleys and garages; CP3.5 Planner panels wired to the live session
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§1, §2, §3, §6.4-6.6),
+and project skills 04, 08, 11 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: systems/community/editing/LotEditModule.gd; systems/community/editing/LotBrush.gd; systems/community/generation/LotReflow.gd; systems/community/generation/LotTiler.gd; tests/test_cp33_lot_edit.gd
+Report paths: agent-runs/community-planner/wave-3/CP3.3.report.md and agent-runs/community-planner/wave-3/CP3.3.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+The player places lots by hand, and the rest always re-flows with no gaps. You own LotReflow and
+LotTiler this wave. CP3.4 must not edit them; fix any kernel issue it reports here or in its report.
+
+- Select a lot with a click; Shift adds to the selection. Hovering a lot line shows a divider
+  handle. Drag it in 0.5 m steps with live width labels for both neighbours (hover info carries the
+  label positions and text for the overlay). The divider is clamped so neither lot goes under
+  min_width.
+- LotBrush: hovering a frontage shows a ghost lot of the brush width centred on the cursor, snapped
+  to 0.5 m, with the predicted re-flow of the neighbours already drawn (LotReflow.place_lot
+  preview). Click commits. [ and ] change the width by the snap step. The ghost turns to its refused
+  state, with a reason, where it cannot fit.
+- Freeform lot: drag a rectangle or click a polygon on a block. It converts to stations with
+  freeform_to_stations, and the snapped result is previewed before release. This is how manual lots
+  "always line up".
+- Context actions: merge (two adjacent selected lots), split (balanced, or into N with a stepper),
+  pin, unpin, reset to automatic, set garage (front, rear_alley only when the lot backs onto an
+  alley, side_turn only on corners), and block depth (a set_block_depth record; add tiler support).
+- Every completed gesture is one history entry. A reset_all of lots removes every lot override and
+  nothing else.
+
+Tests: placing a 20 m lot between two automatic lots yields exactly 20 m with the neighbours
+re-flowed and coverage intact; a lot line drag changes only its two lots; the divider stops at
+min_width; merge then split restores the count; a freeform rectangle snaps to stations; the brush
+preview equals the committed result; set_garage rear_alley is refused on a lot without an alley; and
+50 seeded random edit sequences keep coverage. Accept when these pass. Windowed: place two 20 m lots
+by hand and drag a lot line.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp33_lot_edit
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Lot brush ghost shows neighbour re-flow before the click; lot line drag shows both widths.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-3/CP3.3.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-3/CP3.3.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

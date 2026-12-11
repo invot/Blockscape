@@ -1,0 +1,64 @@
+Blockscape · Community Planner Wave 3 · CP3.2
+Lane: P · street editing
+Task: Drag, draw and reshape streets with the angle guard
+Working directory: D:\projects\Blockscape
+Requires: CP2.1, CP2.2, CP1.3
+Other tasks in this wave: CP3.1 Draw and sculpt the area, entries and zone shapes; CP3.3 Lot brush, lot lines, merge, split and freeform lots; CP3.4 Gaps, walk-throughs, rear alleys and garages; CP3.5 Planner panels wired to the live session
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§2, §3, §6.2, §6.6, §9),
+and project skills 03, 08, 11 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: systems/community/editing/StreetEditModule.gd; systems/community/editing/AngleGuard.gd; systems/community/pipeline/StreetOverrides.gd; tests/test_cp32_street_edit.gd
+Report paths: agent-runs/community-planner/wave-3/CP3.2.report.md and agent-runs/community-planner/wave-3/CP3.2.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Every generated street is grabbable, and the lots follow it live.
+
+- Pick priority: nodes, then edge mid handles, then edges. Drag a node: ctx.preview_edit(move_node)
+  every frame, and the commit on release is one record. The lots re-slice through the pipeline.
+- AngleGuard.project(node_pos, neighbours, proposed) -> {pos, clamped: bool}: if any incident pair
+  drops below 45 degrees, the node highlights amber during the drag, and on release projects to the
+  nearest position where all pairs are >= 45 degrees (search outward on rings, then bisect). Pinned
+  positions that are no longer valid after regeneration become an advisory, never an invalid graph.
+- Drag on an edge's mid handle curves it (bulge, limited to 0.6 x chord, radius >= class minimum).
+- Draw a new street by dragging from a node or an edge into the plan (a T split with the 45 degree
+  rule), ending on a node, an edge (junction) or open ground (a dead end gets a bulb if longer than
+  60 m). Crossing an existing plan street creates a junction. Records use add_edge with manual keys.
+- Context actions: change class or profile, delete (spur removal fuses or re-fronts lots through
+  regeneration; deleting a street that disconnects others shows the blocking issue from
+  StreetOverrides before release), reset to automatic, and pin.
+- Extend pipeline/StreetOverrides.gd for any record kind you add. Keep the orphan behaviour.
+
+Tests: dragging a node 10 m changes only that node and its edges, and history gets one entry; a drag
+that makes a 30 degree junction is projected to >= 45 degrees and every incident angle is checked;
+drawing from an edge creates a T and splits it; a crossing creates a 4-way junction; deleting a spur
+removes its lots' frontage and the tiler re-fronts or merges them with coverage intact; reset
+removes the override; an orphaned move_node after a pattern change is reported, not applied. Accept
+when these pass. Windowed: drag a junction and watch the lots follow at an interactive rate.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp32_street_edit
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Drag a junction; lots re-slice live; amber guard appears below 45 degrees and the drop snaps back.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-3/CP3.2.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-3/CP3.2.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

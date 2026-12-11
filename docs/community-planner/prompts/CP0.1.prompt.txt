@@ -1,0 +1,84 @@
+Blockscape · Community Planner Wave 0 · CP0.1
+Lane: Integrator · serial
+Task: Reserve the planner lane, keys and seams
+Working directory: D:\projects\Blockscape
+Requires: Accepted clean baseline
+Other tasks in this wave: none (serial)
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§1, §3, §10, §11, §12),
+and project skills 00, 07, 08, 11 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+This is a serial integrator task: no other Community Planner or Building Creator task runs
+while it does. You may edit docs/CONTRACT-REQUESTS.md and the shared files in your grant.
+
+Write grant: scenes/Main.gd (LANE_ROOTS only); skills/01-architecture-contracts.md; skills/10-agent-lanes-and-handoffs.md; skills/11-tools-and-input.md; skills/12-community-planner.md (new); skills/README.md; AGENTS.md (§9 table only); CONTROLS.md; docs/CONTRACT-REQUESTS.md; tests/test_architecture.gd; tests/test_cp01_baseline.gd
+Report paths: agent-runs/community-planner/wave-0/CP0.1.report.md and agent-runs/community-planner/wave-0/CP0.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+You are the serial integrator. Nothing else runs during this wave. Your job is to make Waves 1-5
+safe to run five-wide by reserving every shared name before any planner code exists.
+
+1. Baseline. On the clean checkout, run the three gates and record the summary lines and assertion
+   counts in your report. If the baseline is red, stop and report: do not start the pack on a red
+   tree.
+2. Contract requests. Append these to docs/CONTRACT-REQUESTS.md using the next free CR ids, mark
+   each resolved, and apply them in this same pass:
+   a. Main.LANE_ROOTS gains "res://systems/community/CommunityRoot.tscn" after the Wave 5 roots.
+      Confirm Main.install_lane_root skips a missing file without an error (it must, the file lands
+      in CP2.1). If it does not, make it skip quietly and say so.
+   b. ServiceLocator keys in skills/01 §9: &"communities" (CommunityRegistry), &"community_planner"
+      (the planner session), &"community_planner_hud" (HUD host), &"road_batch" (lane R batch
+      planner).
+   c. Lane P (Planner) in skills/10 §1 with the path table from DESIGN.md §10, and the exception
+      that ui/community/** is lane H.
+   d. tool_id &"community_planner" in skills/11 §9. Key P opens the planner in Community mode: add
+      it to the frozen map in skills/11 §8 and to CONTROLS.md, after checking that no existing
+      binding, InputMap action or _unhandled_key_input handler uses P (grep for KEY_P and "P"). The
+      binding is handled inside CommunityRoot like ParcelRoot's KEY_L, so project.godot does not
+      change.
+   e. Pre-approve the additive seams in DESIGN.md §10 so Wave 2 needs no mid-wave CR: the
+      &"road_batch" service surface and the &"alley" road profile (lane R), the additive ZoneParcel
+      fields and ParcelManager.register_batch/remove_batch/community_parcels (lane Z), the save
+      provider id &"communities", and the EventBus.action_requested ids tool:community_planner,
+      edit_community and delete_community. Record the exact signatures from DESIGN.md.
+   f. Bump skills/01 to v3 with a one-line note that the bump is additive only.
+3. Architecture test. Make sure data/community/** is covered by the data-layer rule (no
+   res://systems/ or res://ui/ references) and systems/community/** by the systems rule. Extend the
+   scan if it does not already recurse into subfolders. Do not loosen any rule.
+4. Write skills/12-community-planner.md (at most 150 lines): what the planner is, the path ownership
+   table, the invariants agents keep breaking (CCW plan polygons via Geom2D, stable keys vs Ids.next
+   ids, int cents, no nested CommandStack commits, no scene or service access from worker threads,
+   coverage invariant, 45 degree junctions), the seam table, and the test commands. Add it to
+   skills/README.md and to the AGENTS.md §9 table (that row only).
+5. tests/test_cp01_baseline.gd: assert the LANE_ROOTS entry exists, Main tolerates the missing
+   scene, the four ServiceLocator keys are unregistered at boot, and the P key is not bound to
+   anything else.
+
+Accept when all three gates pass, every CR above is recorded as resolved with its signature,
+skills/01 reads v3, and tests/test_cp01_baseline.gd passes. Launch the game windowed once and
+confirm it boots with no new errors while CommunityRoot.tscn does not exist yet.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp01_baseline
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: The game boots with no new errors and Community mode works while CommunityRoot.tscn is absent.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-0/CP0.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-0/CP0.1.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

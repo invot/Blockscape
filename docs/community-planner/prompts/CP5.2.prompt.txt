@@ -1,0 +1,62 @@
+Blockscape · Community Planner Wave 5 · CP5.2
+Lane: P · feel
+Task: Snapping guides, dimensions, magnetism and motion
+Working directory: D:\projects\Blockscape
+Requires: Wave 4
+Other tasks in this wave: CP5.1 Revise and delete committed communities, drafts and protection; CP5.3 Incremental regeneration and threading hardening; CP5.4 HUD polish, onboarding and player docs; CP5.5 Cross-system invariants, fuzzing and save safety
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§2, §3),
+and project skills 07, 08, 11 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: systems/community/preview/**; systems/community/editing/**; tests/test_cp52_feel.gd
+Report paths: agent-runs/community-planner/wave-5/CP5.2.report.md and agent-runs/community-planner/wave-5/CP5.2.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Make the planner feel great in the hand. You own preview/ and editing/ this wave.
+
+- Guides: dashed alignment lines when a dragged item aligns with a street, a boundary edge or a lot
+  line (parallel, perpendicular, equal spacing), with magnetic snapping to them inside 1.5 m; Shift
+  suspends it.
+- Dimensions: pooled Label3D (at most 64, billboard, scaled by camera distance) for lot widths
+  during lot edits, street length and angle during street drags, edge length and radius during area
+  edits, and gap width.
+- Affordances: hover outlines, handle growth on hover, cursor hints per handle (grab, insert, curve,
+  refuse), and a short refusal nudge animation instead of silent failure.
+- Motion: after regeneration, changed lots grow from their frontage over at most 150 ms and removed
+  ones fade. Respect a reduce-motion setting if the settings service has one. Animation never delays
+  input.
+- Keep the frame budget: no per-frame allocations in the drag path, and labels and guide meshes are
+  reused.
+
+Tests: guides appear for a parallel and a perpendicular case and snap within 1.5 m; Shift disables
+them; the label pool never exceeds 64 and labels show the expected text for a lot line drag;
+animation state completes in <= 150 ms and is skipped under reduce motion; drag-path allocations
+stay flat over 300 simulated frames (advisory). Accept when these pass. Windowed: an area draw, a
+street drag and a lot line drag feel smooth with guides and labels.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp52_feel
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Guides, dimension labels and grow-in motion; smooth at 60 fps on a mid plan.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-5/CP5.2.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-5/CP5.2.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

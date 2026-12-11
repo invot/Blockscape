@@ -1,0 +1,64 @@
+Blockscape · Community Planner Wave 4 · CP4.3
+Lane: Z + B · lot access
+Task: Lot access, garage orientation and growth rules
+Working directory: D:\projects\Blockscape
+Requires: CP2.4, Wave 3
+Other tasks in this wave: CP4.1 Validation gates and the atomic commit command; CP4.2 Existing roads, external links and neighbouring communities; CP4.4 Review, commit confirmation, drafts and community overview; CP4.5 Original starter presets
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§1, §6.4, §8, §12),
+and project skills 04, 05, 08 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: systems/zoning/ParcelTool.gd; systems/zoning/BuildingLotPolicy.gd; systems/building_editor/LotAccessOrientation.gd (new); systems/building_editor/BuildingPlacer.gd; systems/building_editor/PlaceBuildingTool.gd; the growth staging file named in agent-runs/building-creator/wave-6/BC6.2.report.md, if it exists; tests/test_cp43_lot_access.gd
+Report paths: agent-runs/community-planner/wave-4/CP4.3.report.md and agent-runs/community-planner/wave-4/CP4.3.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+A lot that backs onto an alley grows a house whose garage faces the alley. This prompt has an
+integrator-approved dual grant (Z and B). Touch nothing else in either lane.
+
+- ParcelTool refuses to reshape or erase a lot with a community_id. It toasts "Part of <community>.
+  Edit it in the planner" and emits EventBus.action_requested(&"edit_community", {community_id}).
+- LotAccessOrientation.orient(parcel, footprint) -> {rotation_y, garage_side, issues}: the
+  building's front faces frontage_dir. For garage rear_alley, the garage door faces access_dir; for
+  side_turn, the side street with the 7.5 m apron. Read the blueprint's garage feature (Building
+  Creator BC3.4 data) when present. With no garage in the design, return an advisory
+  &"no_garage_for_alley", never a block.
+- PlaceBuildingTool and BuildingPlacer: hovering a community lot defaults the ghost's rotation from
+  orient(). R and the 15 degree keys still rotate freely, and the advisory shows when the result no
+  longer matches.
+- BuildingLotPolicy: add a &"garage_access" rule, advisory for manual placement and a strict filter
+  for growth, so automatic growth only picks orientations whose garage faces the lot's access. If
+  the BC6.2 growth staging file exists, route its candidate orientation through orient(). If it does
+  not exist yet, report that the growth hook is pending and leave the policy rule ready.
+
+Tests: ParcelTool refuses a community lot and emits edit_community; orient() on alley, front and
+corner fixtures returns the right rotation and garage side; a blueprint without a garage yields the
+advisory; the policy's garage_access is advisory for manual placement and filters growth;
+test_zoning and the Building Creator policy tests stay green. Accept when these pass. Windowed:
+place a house on an alley lot and confirm the default rotation faces the garage to the alley.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp43_lot_access
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: House on an alley lot defaults to garage-to-alley; R still rotates; advisory appears when wrong.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-4/CP4.3.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-4/CP4.3.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.

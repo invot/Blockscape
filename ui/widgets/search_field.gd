@@ -59,8 +59,8 @@ func _build() -> void:
 	_icon.texture = Icons.get_icon(&"ti-search")
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon.position = Vector2(13, 9)
-	_icon.size = Vector2(16, 16)
+	_icon.size = Vector2(14, 14)
+	_icon.position = Vector2(12, (Tokens.SEARCH_HEIGHT - 14) * 0.5)
 	add_child(_icon)
 
 

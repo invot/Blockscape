@@ -22,6 +22,8 @@ const VERSION := 1
 const TAB_OPENINGS := &"openings"
 const TAB_FINISHES := &"finishes"
 const TAB_IDS: Array[StringName] = [TAB_OPENINGS, TAB_FINISHES]
+## The paint pick that keeps every finish in its own colours.
+const PAINT_NATURAL := PaintPalette.NATURAL
 
 
 # --- catalog -----------------------------------------------------------------
@@ -45,6 +47,19 @@ static func finish_descriptors() -> Array[Dictionary]:
 
 static func has_tab(tab_id: StringName) -> bool:
 	return TAB_IDS.has(tab_id)
+
+
+## The named paint colours the Finishes tab offers (PaintPalette.snapshot()).
+static func paint_palette() -> Dictionary:
+	return PaintPalette.snapshot()
+
+
+static func has_paint_color(color_id: StringName) -> bool:
+	return PaintPalette.has_color(color_id)
+
+
+static func paint_selection(color_id: StringName) -> Dictionary:
+	return PaintPalette.selection(color_id)
 
 
 # --- evaluation --------------------------------------------------------------

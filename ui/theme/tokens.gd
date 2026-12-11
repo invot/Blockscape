@@ -62,23 +62,23 @@ const CHIP_TOP := 22
 const CHIP_LEFT := 24
 const FLYOUT_MARGIN_BOTTOM := 12
 const R_BAR := 26
-const BAR_PADDING_H := 18
-const BAR_PADDING_V := 8
-const BAR_GAP := 12
+const BAR_PADDING_H := 12
+const BAR_PADDING_V := 3
+const BAR_GAP := 10
 
 const CHIP_PADDING_H := 16
 const CHIP_PADDING_V := 10
 const CHIP_DOT := 9
 
-const MINIMAP_SIZE := 52
+const MINIMAP_SIZE := 68
 const MINIMAP_RADIUS := 11
 const MINIMAP_RING := 3
 const VIEW_BUTTON_SIZE := 24
 
-const MODE_HEIGHT := 52
-const MODE_PADDING_H := 16
+const MODE_HEIGHT := 34
+const MODE_PADDING_H := 12
 const MODE_RADIUS := 12
-const MODE_ICON := 18
+const MODE_ICON := 16
 
 const STATUS_BORDER := 1
 const STATUS_PADDING_LEFT := 14
@@ -88,47 +88,62 @@ const PIP_SIZE := 8
 const PIP_GAP := 3
 const PIP_RADIUS := 2
 const PIP_LABEL_WIDTH := 50
+## Compact vertical vitals meter (user decision 2026-12-10): eight short pips
+## stacked bottom-up, the icon beneath, label + value in the tooltip.
+const VPIP_WIDTH := 10
+const VPIP_HEIGHT := 2
+const VPIP_GAP := 1
+const VITAL_ICON := 10
 
 ## Docked drawer: square corners (HUDRoot also squares them on every layout).
 const FLYOUT_RADIUS := 0
-const FLYOUT_HEAD_PAD_H := 20
-const FLYOUT_HEAD_PAD_TOP := 12
-const FLYOUT_HEAD_PAD_BOTTOM := 8
+const FLYOUT_HEAD_PAD_H := 14
+const FLYOUT_HEAD_PAD_TOP := 6
+const FLYOUT_HEAD_PAD_BOTTOM := 6
 const TAB_ROW_PAD_TOP := 2
-const TAB_ROW_PAD_BOTTOM := 10
-const TAB_GAP := 6
-const TAB_PILL_PAD_H := 13
-const TAB_PILL_PAD_V := 7
-const CONTENT_ROW_PAD_H := 20
-const CONTENT_ROW_PAD_BOTTOM := 12
-const CONTENT_GAP := 10
+const TAB_ROW_PAD_BOTTOM := 6
+const TAB_GAP := 4
+const TAB_PILL_PAD_H := 10
+const TAB_PILL_PAD_V := 3
+const CONTENT_ROW_PAD_H := 14
+const CONTENT_ROW_PAD_BOTTOM := 8
+const CONTENT_GAP := 6
+## The drawer's content band: two compact rows (tiles, stats, config rows) stack
+## in one column, so the band is two of them plus the gap.
+const CONTENT_ROW_H := 31
+const CONTENT_BAND_H := CONTENT_ROW_H * 2 + CONTENT_GAP
 
 const TOOL_TILE_W := 92
 const TOOL_TILE_H := 82
 const TOOL_TILE_RADIUS := 10
 const TOOL_TILE_ICON := 20
 const TOOL_TILE_GAP := 7
+## The drawer's compact tile: icon beside the label, one content row tall. The
+## TOOL_TILE_* tokens above stay for the building creator's swatch tiles.
+const ROW_TILE_MIN_W := 96
+const ROW_TILE_ICON := 16
+const ROW_TILE_PAD_H := 10
 
 const SETTING_CARD_WIDTH := 230
-const SETTING_CARD_PAD_H := 14
-const SETTING_CARD_PAD_V := 12
+const SETTING_CARD_PAD_H := 10
+const SETTING_CARD_PAD_V := 6
 
 const MODAL_WIDTH := 480
 const MODAL_RADIUS := 22
-const MODAL_HEAD_PAD_H := 20
-const MODAL_HEAD_PAD_TOP := 18
-const MODAL_HEAD_PAD_BOTTOM := 10
-const MODAL_BODY_PAD_H := 20
-const MODAL_BODY_PAD_TOP := 6
-const MODAL_BODY_PAD_BOTTOM := 8
-const MODAL_ACTIONS_PAD_H := 20
-const MODAL_ACTIONS_PAD_TOP := 14
-const MODAL_ACTIONS_PAD_BOTTOM := 20
+const MODAL_HEAD_PAD_H := 16
+const MODAL_HEAD_PAD_TOP := 12
+const MODAL_HEAD_PAD_BOTTOM := 6
+const MODAL_BODY_PAD_H := 16
+const MODAL_BODY_PAD_TOP := 2
+const MODAL_BODY_PAD_BOTTOM := 6
+const MODAL_ACTIONS_PAD_H := 16
+const MODAL_ACTIONS_PAD_TOP := 8
+const MODAL_ACTIONS_PAD_BOTTOM := 12
 
-const SEARCH_MAX_WIDTH := 260
-const SEARCH_HEIGHT := 34
-const CLOSE_BUTTON_SIZE := 28
-const CLOSE_BUTTON_RADIUS := 9
+const SEARCH_MAX_WIDTH := 220
+const SEARCH_HEIGHT := 26
+const CLOSE_BUTTON_SIZE := 24
+const CLOSE_BUTTON_RADIUS := 8
 
 const SHEEN_HEIGHT := 2
 const SHEEN_INSET := 0.06

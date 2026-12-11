@@ -94,6 +94,10 @@ class StudioSession extends RefCounted:
 	var legacy_reason := ""
 	var isolated := false
 	var isolated_story_id: StringName = &""
+	## The Finishes tab's paint colour (a PaintPalette id). A tool option, like the
+	## snap step: it previews on the catalog swatches, is not a draft edit and has
+	## no undo entry.
+	var paint_color_id: StringName = FacadeModule.PAINT_NATURAL
 
 	var _ready := false
 	## A legacy shell has no authoring data to rebuild from; this pristine copy is
@@ -249,6 +253,8 @@ class StudioSession extends RefCounted:
 		snapshot["selection"] = StudioSelection.describe(draft, draft.get_selection())
 		snapshot["lot"] = ExteriorAssembly.lot_preset(lot_id)
 		snapshot["snap_step"] = tool.get_snap_step()
+		snapshot["paint_palette"] = FacadeModule.paint_palette()
+		snapshot["paint_color"] = FacadeModule.paint_selection(paint_color_id)
 		snapshot["isolated"] = isolated
 		snapshot["can_save"] = can_save()
 		snapshot["legacy_locked"] = not legacy_exact
@@ -274,6 +280,8 @@ class StudioSession extends RefCounted:
 			&"frame_view", &"top_view", &"oblique_view":
 				view_requested.emit(action)
 				return true
+			&"select_paint_color":
+				return set_paint_color(StringName(str(payload.get("color_id", &""))))
 			&"select_tool":
 				var tool_id := StringName(payload.get("tool_id", &""))
 				if not StudioStructureTool.TOOL_IDS.has(tool_id):
@@ -492,6 +500,16 @@ class StudioSession extends RefCounted:
 			"property": "story_height",
 			"value": height,
 		})
+
+
+	## Pick the Finishes paint colour; `natural` clears it. Unknown ids are refused.
+	func set_paint_color(color_id: StringName) -> bool:
+		if not FacadeModule.has_paint_color(color_id):
+			return false
+		if color_id != paint_color_id:
+			paint_color_id = color_id
+			editor_state_changed.emit()
+		return true
 
 
 	func set_snap_step(step: float) -> bool:

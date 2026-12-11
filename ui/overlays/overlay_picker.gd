@@ -14,9 +14,9 @@ extends GlassPanel
 ## for the HUD and the tests; no test waits on wall-clock time.
 
 const PANEL_WIDTH := 320.0
-const PAD_H := 14
-const PAD_V := 12
-const CHIP_SEPARATION := 6
+const PAD_H := 10
+const PAD_V := 8
+const CHIP_SEPARATION := 4
 
 var _chips: Dictionary = {}  ## StringName -> Button
 var _note: Label = null
@@ -132,7 +132,7 @@ func _build() -> void:
 
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 4)
 	margin.add_child(column)
 
 	var head := HBoxContainer.new()
@@ -173,19 +173,22 @@ func _build() -> void:
 
 
 func _add_group(parent: VBoxContainer, caption: String, group: StringName) -> void:
-	var label := Label.new()
-	label.text = caption.to_upper()
-	label.theme_type_variation = &"TrackedLabel"
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
-	label.add_theme_color_override("font_color", Tokens.TEXT_400)
-	parent.add_child(label)
-
 	var flow := HFlowContainer.new()
 	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flow.add_theme_constant_override("h_separation", CHIP_SEPARATION)
 	flow.add_theme_constant_override("v_separation", CHIP_SEPARATION)
 	parent.add_child(flow)
+
+	# The group caption leads its own chip line instead of taking a line above it.
+	var label := Label.new()
+	label.text = caption.to_upper()
+	label.theme_type_variation = &"TrackedLabel"
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.custom_minimum_size = Vector2(38, 24)
+	label.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
+	label.add_theme_color_override("font_color", Tokens.TEXT_400)
+	flow.add_child(label)
 
 	for id in OverlayCatalog.picker_ids():
 		var spec := OverlayCatalog.spec(id)

@@ -1,0 +1,67 @@
+Blockscape · Community Planner Wave 3 · CP3.5
+Lane: H
+Task: Planner panels wired to the live session
+Working directory: D:\projects\Blockscape
+Requires: CP1.5, CP2.1, CP2.2
+Other tasks in this wave: CP3.1 Draw and sculpt the area, entries and zone shapes; CP3.2 Drag, draw and reshape streets with the angle guard; CP3.3 Lot brush, lot lines, merge, split and freeform lots; CP3.4 Gaps, walk-throughs, rear alleys and garages
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/12-community-planner.md (from CP0.1 on), docs/community-planner/DESIGN.md (§2, §3, §6.1, §11),
+and project skills 07, 08, 11 before editing. docs/community-planner/SPEC.md is background only;
+DESIGN.md §4 lists where the repository overrides it.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Implement in typed GDScript
+using Godot-native geometry (Geometry2D and core/Geom2D.gd) and existing Resource persistence.
+Keep all money in integer cents. Plan polygons are CCW in (x, z) per Geom2D.signed_area.
+
+Write grant: ui/community/**; ui/flyout/flyout_content.gd (Community tab row only); tests/test_cp35_hud_panels.gd
+Report paths: agent-runs/community-planner/wave-3/CP3.5.report.md and agent-runs/community-planner/wave-3/CP3.5.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs stay frozen. Record proposed exceptions in your report using skills/01 §11, with
+concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Fill the HUD shell with the real step content and bind it to the live session.
+
+- Community mode flyout: add a "Plan community" tool tile (icon from the existing set, description
+  "Draw an area; streets and lots fill in") that sends tool:community_planner through the existing
+  tool-tile helper. Touch only the Community tab rows.
+- Step panels:
+  - Area: hint and grid snap step.
+  - Access: Road, Bike and Walk mode cards, plus the suggestion count with "Accept all".
+  - Streets: four pattern cards with thumbnails, the four big sliders (block length, lot width, lot
+    depth, curviness), Vary plus a seed readout, and an Advanced disclosure (profiles, perimeter
+    street, grid angle, greenway).
+  - Lots: brush width, lot width and depth, default garage, and setbacks under Advanced.
+  - Gaps & Alleys: gap width and kind, and the All blocks alleys toggle.
+  - Zones: category cards and per-category parameters with units (metric with feet in parentheses
+    for lot sizes and setbacks).
+  - Review: issues grouped by blocking and advisory with Fix buttons, the quote breakdown and
+    counts.
+- Selection card: title, rows and context actions from snapshot.selection.
+- Live: rebind on planner_state_changed without rebuilding the whole tree each frame; diff, or
+  rebuild only changed panels. Typing in a field never triggers world shortcuts.
+
+Tests with a fake session for each step assert the controls present and the exact intents sent. Also
+assert the Community flyout contains the Plan community tile with action tool:community_planner, and
+existing flyout tests stay green. A snapshot burst of 60 updates causes no full rebuild when only
+the quote changed. Accept when these pass. Windowed: open the planner with P, walk all six steps on
+a fixture plan.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh cp35_hud_panels
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: All six step panels with a fixture plan at 1280x720; no overlap with the bottom bar or minimap.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting.
+
+Write the report to agent-runs/community-planner/wave-3/CP3.5.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/community-planner/wave-3/CP3.5.done.
+Use PASS only for a completed implementation with passing headless gates.
+Wave completion also requires the integrated windowed check.
