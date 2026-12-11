@@ -20,6 +20,11 @@ const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 const SWATCH_INSET := 8.0
 const SWATCH_H := 36.0
 const SWATCH_GAP := 4.0
+## A tile without a swatch is the district drawer's compact pill: icon beside the
+## label, one content row tall (user decision 2026-12-10: the Studio's menus look
+## like the other modes' menus). Finish tiles keep the tall swatch card.
+const COMPACT_W := 136.0
+const COMPACT_H := float(Tokens.CONTENT_ROW_H)
 
 var id: StringName = &""
 var available := true
@@ -39,7 +44,8 @@ var _hovered := false
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(Tokens.TOOL_TILE_W, Tokens.TOOL_TILE_H)
+	if id == &"":
+		custom_minimum_size = Vector2(Tokens.TOOL_TILE_W, Tokens.TOOL_TILE_H)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
 	_layout()
@@ -66,6 +72,7 @@ func setup(entry: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP if available else Control.MOUSE_FILTER_PASS
 	focus_mode = Control.FOCUS_ALL if available else Control.FOCUS_NONE
 	tooltip_text = _tooltip()
+	custom_minimum_size = tile_size_for(entry)
 	_build()
 	_apply()
 	_layout()
@@ -77,6 +84,18 @@ func set_selected(value: bool) -> void:
 	selected = value
 	_apply()
 	queue_redraw()
+
+
+## The tile size a catalog row asks for: the tall swatch card, or the compact pill.
+static func tile_size_for(entry: Dictionary) -> Vector2:
+	var swatch: Variant = entry.get("swatch", {})
+	if swatch is Dictionary and not (swatch as Dictionary).is_empty():
+		return Vector2(Tokens.TOOL_TILE_W, Tokens.TOOL_TILE_H)
+	return Vector2(COMPACT_W, COMPACT_H)
+
+
+func is_compact() -> bool:
+	return not has_swatch()
 
 
 ## True when a click or Enter would send the tool intent.
@@ -232,6 +251,24 @@ func _layout() -> void:
 	# reports one line per character.
 	var tile_width := maxf(size.x, custom_minimum_size.x)
 	var tile_height := maxf(size.y, custom_minimum_size.y)
+	if is_compact():
+		var small := float(Tokens.ROW_TILE_ICON)
+		_icon_rect.position = Vector2(Tokens.ROW_TILE_PAD_H, (tile_height - small) * 0.5)
+		_icon_rect.size = Vector2(small, small)
+		var text_left := Tokens.ROW_TILE_PAD_H + small + 7.0
+		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_label.clip_text = true
+		_label.max_lines_visible = 1
+		_label.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+		_label.position = Vector2(text_left, 0.0)
+		_label.size = Vector2(maxf(tile_width - text_left - 6.0, 8.0), tile_height)
+		return
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label.clip_text = false
+	_label.max_lines_visible = 2
+	_label.add_theme_font_size_override("font_size", Tokens.FS_TINY)
 	var icon_size := float(Tokens.TOOL_TILE_ICON)
 	_icon_rect.position = Vector2((size.x - icon_size) * 0.5, 12.0)
 	_icon_rect.size = Vector2(icon_size, icon_size)

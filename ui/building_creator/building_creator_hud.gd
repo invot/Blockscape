@@ -18,7 +18,11 @@ extends Control
 signal intent(action: StringName, payload: Dictionary)
 
 const EDGE := 16.0
-const TOP_BAR_HEIGHT := 64.0
+## Docked chrome (user decision 2026-12-10): the Studio uses the district HUD's
+## layout. A chip in the top-left corner, a utility bar in the top-right corner,
+## the context panel down the right edge and the catalog drawer full width along
+## the bottom, all flush with the screen edges and rounded only toward the world.
+const TOP_BAR_HEIGHT := 48.0
 const SIDE_WIDTH := 320.0
 ## Main's compact cap: the drawer never grows past 300 px, and a tab with more
 ## rows scrolls inside it instead of covering the camera canvas.
@@ -66,6 +70,7 @@ var _status_text := ""
 var _status_tone := 0
 
 var _top_bar: GlassPanel = null
+var _top_right: GlassPanel = null
 var _side_panel: GlassPanel = null
 ## The context column scrolls inside the panel; the primary actions stay pinned
 ## below it. A 20-story draft with dozens of issues must not push its buttons off screen.
@@ -307,31 +312,67 @@ func layout_for_size(viewport: Vector2) -> void:
 	if viewport.x <= 0.0 or viewport.y <= 0.0:
 		return
 	_last_viewport = viewport
-	_top_bar.position = Vector2(EDGE, EDGE)
-	_top_bar.size = Vector2(maxf(viewport.x - EDGE * 2.0, 200.0), TOP_BAR_HEIGHT)
-
-	var side_width := clampf(viewport.x * 0.28, 260.0, SIDE_WIDTH)
-	if viewport.x < 760.0:
-		side_width = maxf(viewport.x * 0.34, 220.0)
-	var catalog_width := clampf(
-		viewport.x - side_width - EDGE * 3.0, MIN_CATALOG_WIDTH, MAX_CATALOG_WIDTH
-	)
-	catalog_width = minf(catalog_width, maxf(viewport.x - EDGE * 2.0, 200.0))
-	var columns := int(floor((catalog_width - 32.0 + TILE_GAP) / (float(Tokens.TOOL_TILE_W) + TILE_GAP)))
-	_tool_grid.columns = clampi(columns, 3, 8)
-	var catalog_height := minf(
-		catalog_fit_height(catalog_width), maxf(viewport.y - TOP_BAR_HEIGHT - EDGE * 3.0, 180.0)
-	)
-	_catalog_panel.position = Vector2(EDGE, viewport.y - EDGE - catalog_height)
-	_catalog_panel.size = Vector2(catalog_width, catalog_height)
-
-	_side_panel.position = Vector2(viewport.x - EDGE - side_width, EDGE + TOP_BAR_HEIGHT + EDGE)
-	_side_panel.size = Vector2(
-		side_width, maxf(viewport.y - (EDGE * 2.0 + TOP_BAR_HEIGHT + EDGE), 200.0)
-	)
-
 	_brand_caption.visible = viewport.x >= 980.0
 	_status_label.visible = viewport.x >= 1140.0 and not _status_text.is_empty()
+
+	# Corner chips, flush with the top edge like the district chip and utility bar.
+	var right_width := _top_right.get_combined_minimum_size().x
+	var left_width := minf(
+		_top_bar.get_combined_minimum_size().x, maxf(viewport.x - right_width - 8.0, 160.0)
+	)
+	_top_bar.position = Vector2.ZERO
+	_top_bar.size = Vector2(left_width, TOP_BAR_HEIGHT)
+	_top_right.position = Vector2(viewport.x - right_width, 0.0)
+	_top_right.size = Vector2(right_width, TOP_BAR_HEIGHT)
+
+	# The catalog drawer spans the bottom edge, like the district flyout.
+	var catalog_width := viewport.x
+	var tile_width := _tile_width()
+	var columns := int(floor((catalog_width - 32.0 + TILE_GAP) / (tile_width + TILE_GAP)))
+	_tool_grid.columns = clampi(columns, 3, 14)
+	var catalog_height := minf(
+		catalog_fit_height(catalog_width), maxf(viewport.y - TOP_BAR_HEIGHT - 160.0, 180.0)
+	)
+	_catalog_panel.position = Vector2(0.0, viewport.y - catalog_height)
+	_catalog_panel.size = Vector2(catalog_width, catalog_height)
+
+	# The context panel runs down the right edge between the utility bar and the drawer.
+	var side_width := clampf(viewport.x * 0.24, 260.0, SIDE_WIDTH)
+	if viewport.x < 760.0:
+		side_width = maxf(viewport.x * 0.34, 220.0)
+	var side_top := TOP_BAR_HEIGHT + EDGE * 0.5
+	_side_panel.position = Vector2(viewport.x - side_width, side_top)
+	_side_panel.size = Vector2(
+		side_width, maxf(_catalog_panel.position.y - side_top - EDGE * 0.5, 160.0)
+	)
+	_apply_dock_corners()
+
+
+## Square where a panel meets a screen edge, rounded where it faces the world.
+func _apply_dock_corners() -> void:
+	var r := Tokens.DOCK_RADIUS
+	_top_bar.set_corner_radii(0, 0, r, 0)
+	_top_right.set_corner_radii(0, 0, 0, r)
+	_side_panel.set_corner_radii(r, 0, 0, r)
+	_catalog_panel.set_corner_radii(0, 0, 0, 0)
+
+
+## The grid's cell width: the swatch card when the tab shows finishes, else the
+## compact pill.
+func _tile_width() -> float:
+	return float(Tokens.TOOL_TILE_W) if _tab_has_swatches() else CreatorToolTile.COMPACT_W
+
+
+func _tile_height() -> float:
+	return float(Tokens.TOOL_TILE_H) if _tab_has_swatches() else CreatorToolTile.COMPACT_H
+
+
+func _tab_has_swatches() -> bool:
+	for id in _tool_tiles:
+		var tile := _tool_tiles[id] as CreatorToolTile
+		if tile != null and tile.has_swatch():
+			return true
+	return false
 
 
 ## The catalog's height for its content at `width`, capped at CATALOG_HEIGHT. A
@@ -345,7 +386,7 @@ func catalog_fit_height(width: float) -> float:
 		height += _flow_height(_tab_row, inner) + 8.0
 		height += 1.0 + 8.0 # rule
 		height = maxf(height, _catalog_panel.get_combined_minimum_size().y)
-		return clampf(height, 120.0, CATALOG_HEIGHT)
+		return clampf(height, 96.0, CATALOG_HEIGHT)
 	height += _text_height(_tab_hint, inner) + 8.0
 	height += _flow_height(_tab_row, inner) + 8.0
 	if _family_row.visible:
@@ -364,10 +405,10 @@ func catalog_fit_height(width: float) -> float:
 	else:
 		var count := maxi(_tool_tiles.size(), 1)
 		var rows := ceili(float(count) / float(maxi(_tool_grid.columns, 1)))
-		height += float(rows) * float(Tokens.TOOL_TILE_H) + float(rows - 1) * TILE_GAP + 4.0
+		height += float(rows) * _tile_height() + float(rows - 1) * TILE_GAP + 4.0
 	# Never below what the panel itself needs, or Godot grows it past the bottom edge.
 	height = maxf(height, _catalog_panel.get_combined_minimum_size().y)
-	return clampf(height, 180.0, CATALOG_HEIGHT)
+	return clampf(height, 150.0, CATALOG_HEIGHT)
 
 
 func _text_height(label: Label, width: float) -> float:
@@ -715,7 +756,7 @@ func _ensure_built() -> void:
 
 func _build_top_bar() -> void:
 	_top_bar = _make_panel("CreatorTopBar")
-	var margin := _margin(16, 10)
+	var margin := _margin(14, 6)
 	_top_bar.add_child(margin)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -732,7 +773,7 @@ func _build_top_bar() -> void:
 	brand.add_child(_label("Building Creator", &"DisplayLabel", Tokens.FS_HEAD, Tokens.TEXT_900))
 	_brand_caption = _label("Studio", &"NumericLabel", Tokens.FS_MICRO, TEXT_SMALL)
 	_brand_caption.clip_text = true
-	_brand_caption.custom_minimum_size.x = 196.0
+	_brand_caption.custom_minimum_size.x = 150.0
 	brand.add_child(_brand_caption)
 
 	row.add_child(_vrule(30.0))
@@ -753,10 +794,14 @@ func _build_top_bar() -> void:
 	_tool_label = _label("No tool", &"NumericStrong", Tokens.FS_CAPTION, Tokens.TEXT_900)
 	tool_box.add_child(_tool_label)
 
-	var spacer := Control.new()
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
+	# The rest is the top-right utility bar, docked into the other corner.
+	_top_right = _make_panel("CreatorUtilityBar")
+	var right_margin := _margin(14, 6)
+	_top_right.add_child(right_margin)
+	row = HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 8)
+	right_margin.add_child(row)
 
 	_status_label = _label("", &"NumericLabel", Tokens.FS_TINY, TEXT_SMALL)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
