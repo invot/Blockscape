@@ -1,0 +1,77 @@
+class_name WorldDressing
+extends RefCounted
+## Scenery that is not part of the playable district: the animated sky (clouds, sun)
+## and the countryside that runs past the fence to the horizon. Main and the title
+## screen both call apply(); nothing here takes input or saves.
+
+const SKY_SHADER := preload("res://scenes/world/sky_clouds.gdshader")
+const GROUND_SHADER := preload("res://scenes/world/outer_ground.gdshader")
+## The countryside ring runs from just inside the fence to this distance.
+const OUTER_HALF := 2400.0
+const RING_NAME := "OuterGround"
+
+
+## Give `environment` the animated sky and a light distance fog that melts the far
+## ground into the horizon. Ambient light keeps its configured colour source.
+static func apply_sky(environment: Environment) -> void:
+	if environment == null:
+		return
+	var material := ShaderMaterial.new()
+	material.shader = SKY_SHADER
+	var sky := Sky.new()
+	sky.sky_material = material
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	environment.sky = sky
+	environment.background_mode = Environment.BG_SKY
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.70, 0.80, 0.90)
+	environment.fog_density = 0.00007
+	environment.fog_sky_affect = 0.0
+	environment.fog_aerial_perspective = 0.04
+
+
+## A flat ring of countryside around the district: inner edge `inner_half` (the
+## district half-size), outer edge OUTER_HALF. It sits a few centimetres under y=0
+## so the district terrain always wins where they meet.
+static func build_outer_ground(parent: Node3D, inner_half: float, depth: float = -0.06) -> MeshInstance3D:
+	if parent == null:
+		return null
+	var existing := parent.get_node_or_null(RING_NAME) as MeshInstance3D
+	if existing != null:
+		return existing
+	var mesh := ArrayMesh.new()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var inner := inner_half
+	var outer := OUTER_HALF
+	var ring := [
+		[Vector2(-outer, -outer), Vector2(outer, -outer), Vector2(-inner, -inner), Vector2(inner, -inner)],
+		[Vector2(outer, -outer), Vector2(outer, outer), Vector2(inner, -inner), Vector2(inner, inner)],
+		[Vector2(outer, outer), Vector2(-outer, outer), Vector2(inner, inner), Vector2(-inner, inner)],
+		[Vector2(-outer, outer), Vector2(-outer, -outer), Vector2(-inner, inner), Vector2(-inner, -inner)],
+	]
+	for quad in ring:
+		var base := vertices.size()
+		for corner in quad:
+			var point: Vector2 = corner
+			vertices.append(Vector3(point.x, depth, point.y))
+			normals.append(Vector3.UP)
+		# outer a, outer b, inner a, inner b: two triangles facing up.
+		indices.append_array(PackedInt32Array([base, base + 2, base + 1, base + 1, base + 2, base + 3]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var material := ShaderMaterial.new()
+	material.shader = GROUND_SHADER
+	var instance := MeshInstance3D.new()
+	instance.name = RING_NAME
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance

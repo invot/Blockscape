@@ -13,6 +13,8 @@ extends Node
 
 signal parcel_added(parcel_id: StringName)
 signal parcel_removed(parcel_id: StringName)
+## The zoned communities changed (one was zoned, removed or the set was replaced).
+signal communities_changed()
 
 const INDEX_CELL_SIZE := 10.0
 ## The parcel section's own format version. v2 adds the association/protection keys;
@@ -50,6 +52,14 @@ var _batch_depth: int = 0
 var _batch_touched: Array[StringName] = []
 ## District Allowed Building Pool, restored by load_state() and edited by BC6.3.
 var _building_pool: DistrictBuildingPool = DistrictBuildingPool.new()
+## Zoned communities (user decision 2026-12-10): every lot and every building must
+## sit inside one. Roads and paths may go anywhere. Each entry is
+## {"id": StringName, "name": String, "polygon": PackedVector2Array}.
+var _communities: Array[Dictionary] = []
+var _community_revision := 0
+## The rule is enforced in a played district (Main turns it on at launch). A bare
+## manager, as the unit tests build it, keeps the old free-lot behaviour.
+var enforce_communities := false
 
 
 func _ready() -> void:
@@ -377,10 +387,156 @@ func clear() -> void:
 	_index_dirty = false
 	_revision += 1
 	_parcel_revisions.clear()
+	if not _communities.is_empty():
+		_communities.clear()
+		_community_revision += 1
+		communities_changed.emit()
 	_batch_touched.clear()
 	for id in removed:
 		parcel_removed.emit(id)
 		EventBus.parcel_removed.emit(id)
+
+
+# --- zoned communities -------------------------------------------------------
+
+func get_communities() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for community in _communities:
+		out.append(community.duplicate())
+	return out
+
+
+func get_community_count() -> int:
+	return _communities.size()
+
+
+func get_community_revision() -> int:
+	return _community_revision
+
+
+func get_community(id: StringName) -> Dictionary:
+	for community in _communities:
+		if community["id"] == id:
+			return community.duplicate()
+	return {}
+
+
+## Zone a community over `polygon` (clipped to the district). Returns its id, or an
+## empty id when the area is too small. `forced_id` restores a saved or undone one.
+func add_community(polygon: PackedVector2Array, community_name: String = "", forced_id: StringName = &"") -> StringName:
+	var clipped := ZoneGeom.clip_to_rect(polygon, GridManager.get_bounds())
+	if clipped.size() < 3 or absf(Geom2D.signed_area(clipped)) < 25.0:
+		return &""
+	var id := forced_id if forced_id != &"" else Ids.next(&"community")
+	if community_name.is_empty():
+		community_name = "Community %d" % (_communities.size() + 1)
+	_communities.append({"id": id, "name": community_name, "polygon": clipped})
+	_community_revision += 1
+	communities_changed.emit()
+	return id
+
+
+## Insert a community at `index` (an undo restores the original order).
+func insert_community(index: int, community: Dictionary) -> bool:
+	if community.is_empty() or not community.has("id"):
+		return false
+	_communities.insert(clampi(index, 0, _communities.size()), community.duplicate())
+	_community_revision += 1
+	communities_changed.emit()
+	return true
+
+
+func get_community_index(id: StringName) -> int:
+	for i in _communities.size():
+		if _communities[i]["id"] == id:
+			return i
+	return -1
+
+
+func remove_community(id: StringName) -> bool:
+	var index := get_community_index(id)
+	if index < 0:
+		return false
+	_communities.remove_at(index)
+	_community_revision += 1
+	communities_changed.emit()
+	return true
+
+
+## The community under a district point, or {}.
+func community_at(world_xz: Vector2) -> Dictionary:
+	for i in range(_communities.size() - 1, -1, -1):
+		if Geometry2D.is_point_in_polygon(world_xz, _communities[i]["polygon"]):
+			return _communities[i].duplicate()
+	return {}
+
+
+## True when every corner of `polygon` lies inside some community (a lot or a
+## footprint never straddles open land). Always true while the rule is off.
+func is_inside_communities(polygon: PackedVector2Array) -> bool:
+	if not enforce_communities:
+		return true
+	if polygon.is_empty():
+		return false
+	var remaining: Array[PackedVector2Array] = [polygon]
+	for community in _communities:
+		var next: Array[PackedVector2Array] = []
+		for piece in remaining:
+			for left in Geometry2D.clip_polygons(piece, community["polygon"]):
+				if absf(Geom2D.signed_area(left)) > 0.25:
+					next.append(left)
+		remaining = next
+		if remaining.is_empty():
+			return true
+	return remaining.is_empty()
+
+
+## The parts of `polygon` that fall inside a community, largest first. Returns
+## [polygon] unchanged while the rule is off.
+func clip_to_communities(polygon: PackedVector2Array) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if not enforce_communities:
+		out.append(polygon)
+		return out
+	for community in _communities:
+		# Two simple polygons intersect into outlines only, never holes.
+		for piece in Geometry2D.intersect_polygons(polygon, community["polygon"]):
+			out.append(piece)
+	return out
+
+
+## Lots that already exist outside every community (a scenario's starting layout or
+## an older save) get a community drawn around them, so the rule never strands them.
+func ensure_communities_cover_parcels(margin: float = 6.0) -> int:
+	var added := 0
+	for id in _ids:
+		var parcel := get_parcel(id)
+		if parcel == null:
+			continue
+		var polygon := parcel.get_polygon()
+		if is_inside_communities_ignoring_rule(polygon):
+			continue
+		var bounds := Rect2(polygon[0], Vector2.ZERO)
+		for point in polygon:
+			bounds = bounds.expand(point)
+		bounds = bounds.grow(margin)
+		var rect := PackedVector2Array([
+			bounds.position,
+			Vector2(bounds.end.x, bounds.position.y),
+			bounds.end,
+			Vector2(bounds.position.x, bounds.end.y),
+		])
+		if add_community(rect) != &"":
+			added += 1
+	return added
+
+
+func is_inside_communities_ignoring_rule(polygon: PackedVector2Array) -> bool:
+	var was := enforce_communities
+	enforce_communities = true
+	var inside := is_inside_communities(polygon)
+	enforce_communities = was
+	return inside
 
 
 # --- district building pool (BC5.3) -----------------------------------------
@@ -439,6 +595,16 @@ func save_state() -> Dictionary:
 	# so a Wave 4 section is byte-identical and loads with an empty pool.
 	if not _building_pool.is_empty() or _building_pool.get_seed() != 0:
 		section["district_pool"] = _building_pool.to_state()
+	# Optional and additive, like the pool: a district with no community writes no key.
+	if not _communities.is_empty():
+		var communities: Array = []
+		for community in _communities:
+			communities.append({
+				"id": String(community["id"]),
+				"name": str(community.get("name", "")),
+				"polygon": community["polygon"],
+			})
+		section["communities"] = communities
 	return section
 
 
@@ -454,6 +620,17 @@ func load_state(state: Dictionary) -> Error:
 	var pool_value: Variant = state.get("district_pool", {})
 	if pool_value is Dictionary and not (pool_value as Dictionary).is_empty():
 		_building_pool.load_state(pool_value as Dictionary)
+	var community_rows: Variant = state.get("communities", [])
+	if community_rows is Array:
+		for raw in community_rows:
+			if not (raw is Dictionary):
+				continue
+			var polygon: Variant = (raw as Dictionary).get("polygon", PackedVector2Array())
+			if polygon is PackedVector2Array:
+				var loaded_id := StringName(str((raw as Dictionary).get("id", "")))
+				add_community(polygon, str((raw as Dictionary).get("name", "")), loaded_id)
+				if loaded_id != &"":
+					Ids.observe(loaded_id)
 	for row in rows:
 		if not (row is Dictionary):
 			push_warning("ParcelManager.load_state(): skipping a non-dictionary row.")

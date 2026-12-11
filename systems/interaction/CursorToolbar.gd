@@ -12,6 +12,8 @@ extends Control
 const TOOL_ACTION_PREFIX := "tool:"
 const GAP := 24.0
 const EDGE := 12.0
+## Keep clear of the district chip and the scenario card in the top-left corner.
+const TOP_CLEAR := 110.0
 const ICON_DIR := "res://assets/icons/"
 
 const TOOLS := [
@@ -48,50 +50,35 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
-	var visible_now := GameState.mode == GameState.Mode.BUILD \
+	# Docked, not pointer-following: a menu that chases the pointer can never be
+	# clicked. It sits on the left screen edge, centred between the top-left chips
+	# and the bottom drawer, in the two authoring modes.
+	var visible_now := is_mode_shown(GameState.mode) \
 		and GameState.play_state != GameState.PlayState.MODAL
-	var refs := WorldRefs.current
-	if visible_now and refs == null:
+	if visible_now and WorldRefs.current == null:
 		visible_now = false
-	if visible_now and refs != null and refs.world_viewport == null:
-		visible_now = false
-	if visible_now:
-		var tool := ToolService.get_active_tool()
-		if tool != null and tool.is_armed():
-			visible_now = false
 	if not visible_now:
 		visible = false
 		return
-	var viewport := refs.world_viewport
-	var host := viewport.get_parent() as Control
-	if host == null:
-		visible = false
-		return
-	var mouse := viewport.get_mouse_position()
-	var world_size := Vector2(viewport.size)
-	if world_size.x <= 0.0 or world_size.y <= 0.0:
-		visible = false
-		return
-	if not Rect2(Vector2.ZERO, world_size).has_point(mouse):
-		visible = false
-		return
-	var host_rect := host.get_global_rect()
-	var screen_scale := host_rect.size / world_size
-	var point := host_rect.position + mouse * screen_scale
 	var parent := get_parent_control()
-	if parent != null:
-		point -= parent.global_position
-	# The root is a bare Control, so its own minimum size ignores the panel child.
-	# Without the panel's extent the clamp lets the toolbar run off the right or bottom
-	# edge, which is exactly what the edge clamp exists to prevent.
+	var area := parent.size if parent != null else get_viewport_rect().size
 	var wanted := _panel.get_combined_minimum_size()
-	var limit := host_rect.size - wanted - Vector2(EDGE, EDGE)
 	size = wanted
-	position = Vector2(
-		clampf(point.x + GAP, EDGE, maxf(limit.x, EDGE)),
-		clampf(point.y + GAP, EDGE, maxf(limit.y, EDGE))
-	)
+	position = dock_position(area, wanted)
+	_panel.position = Vector2.ZERO
+	_panel.size = wanted
 	visible = true
+
+
+## Modes that author the world and so get the toolbar.
+static func is_mode_shown(mode: int) -> bool:
+	return mode == GameState.Mode.BUILD or mode == GameState.Mode.LANDSCAPE
+
+
+## Flush with the left edge, vertically centred in `area`, never above TOP_CLEAR.
+static func dock_position(area: Vector2, wanted: Vector2) -> Vector2:
+	var y := roundf((area.y - wanted.y) * 0.5)
+	return Vector2(0.0, maxf(y, TOP_CLEAR))
 
 
 # --- public surface ---------------------------------------------------------
@@ -112,19 +99,21 @@ func is_tool_enabled(id: StringName) -> bool:
 # --- build ------------------------------------------------------------------
 
 func _build() -> void:
-	_panel = PanelContainer.new()
-	_panel.name = "Panel"
-	_panel.theme_type_variation = &"CardPanel"
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(_panel)
+	var glass := GlassPanel.new()
+	glass.name = "Panel"
+	glass.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(glass)
+	# Docked into the left edge: square where it touches the edge, round facing the world.
+	glass.set_corner_radii(0, Tokens.DOCK_RADIUS, Tokens.DOCK_RADIUS, 0)
+	_panel = glass
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 6)
-	margin.add_theme_constant_override("margin_right", 6)
-	margin.add_theme_constant_override("margin_top", 4)
-	margin.add_theme_constant_override("margin_bottom", 4)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 10)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	_panel.add_child(margin)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 2)
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
 	margin.add_child(row)
 	for entry in TOOLS:
 		var button := Button.new()
@@ -137,6 +126,9 @@ func _build() -> void:
 		button.disabled = not bool(entry["enabled"])
 		button.icon = _icon(StringName(entry["icon"]))
 		button.add_theme_font_size_override("font_size", 11)
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_constant_override("icon_max_width", 16)
+		button.custom_minimum_size = Vector2(104.0, 30.0)
 		var tool_id: StringName = entry["id"]
 		button.pressed.connect(func() -> void: _request(tool_id))
 		row.add_child(button)
@@ -144,10 +136,7 @@ func _build() -> void:
 
 
 func _icon(key: StringName) -> Texture2D:
-	var path := ICON_DIR + String(key) + ".svg"
-	if not ResourceLoader.exists(path):
-		return null
-	return load(path) as Texture2D
+	return Icons.get_icon(key)
 
 
 func _request(tool_id: StringName) -> void:

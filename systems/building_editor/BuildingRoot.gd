@@ -375,7 +375,10 @@ func place_growth(request: Dictionary) -> Dictionary:
 	instance.transform = placement
 	instance.variation_seed = int(request.get("seed", 0))
 	instance.parcel_id = parcel_id
-	if not registry.add(instance):
+	# Insert silently and announce only after the lot side settles. `add()` would
+	# publish building_placed before the reciprocal association, so a refused lot
+	# write would leave listeners believing a building exists that does not.
+	if not registry.restore(instance):
 		return _growth_refusal(&"registry_refused", "The building registry refused the insert.")
 	if not manager.assign_building(parcel_id, instance.id, false):
 		registry.detach(instance.id)
@@ -390,6 +393,7 @@ func place_growth(request: Dictionary) -> Dictionary:
 		registry.detach(instance.id)
 		return _growth_refusal(&"association_failed", "The building and lot association did not settle.")
 
+	EventBus.building_placed.emit(instance.id)
 	return {
 		"ok": true,
 		"building_id": instance.id,
@@ -418,13 +422,14 @@ func _growth_identity_matches(blueprint: BuildingBlueprint, request: Dictionary)
 	var actual_template := StringName(str(identity.get("template_id", "")))
 	var actual_variant := StringName(str(identity.get("variant_id", "")))
 	var actual_colorway := StringName(str(identity.get("colorway_id", "")))
-	# A legacy design has no stamped identity. It can still be placed, but a design
-	# that names a template must resolve to that exact variant/colorway.
-	if wanted_template != &"" and actual_template != &"" and actual_template != wanted_template:
+	# A request that names a template must resolve to that exact variant/colorway.
+	# A legacy design with no stamped identity is only placeable for a request that
+	# names none; otherwise the selected elevation would not be the placed one.
+	if wanted_template != &"" and actual_template != wanted_template:
 		return false
-	if wanted_variant != &"" and actual_variant != &"" and actual_variant != wanted_variant:
+	if wanted_variant != &"" and actual_variant != wanted_variant:
 		return false
-	if wanted_colorway != &"" and actual_colorway != &"" and actual_colorway != wanted_colorway:
+	if wanted_colorway != &"" and actual_colorway != wanted_colorway:
 		return false
 	return true
 

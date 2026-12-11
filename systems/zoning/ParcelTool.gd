@@ -402,6 +402,12 @@ func _free_lot(raw: PackedVector2Array) -> Dictionary:
 	if clipped.is_empty():
 		return {"clipped": false, "piece": PackedVector2Array()}
 	var pieces: Array[PackedVector2Array] = [clipped]
+	# Lots exist only inside a zoned community (user decision 2026-12-10).
+	var registry := _manager()
+	if registry != null and registry.enforce_communities:
+		pieces = registry.clip_to_communities(clipped)
+		if pieces.is_empty():
+			return {"clipped": true, "piece": PackedVector2Array(), "outside_community": true}
 	pieces = ZoneGeom.subtract(pieces, _nearby_polygons(clipped))
 	pieces = ZoneGeom.subtract(pieces, _road_bands(clipped))
 	return {"clipped": true, "piece": ZoneGeom.largest(pieces)}
@@ -416,7 +422,9 @@ func _create_lot(raw: PackedVector2Array) -> bool:
 	var free := _free_lot(raw)
 	var best: PackedVector2Array = free.get("piece", PackedVector2Array())
 	if best.size() < 3:
-		if bool(free.get("clipped", false)):
+		if bool(free.get("outside_community", false)):
+			EventBus.toast.emit(1, "Lots go inside a zoned community. Zone one in Community mode first.")
+		elif bool(free.get("clipped", false)):
 			EventBus.toast.emit(1, "No free land there.")
 		else:
 			EventBus.toast.emit(1, "Lot too small.")

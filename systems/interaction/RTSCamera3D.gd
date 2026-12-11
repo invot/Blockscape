@@ -174,6 +174,14 @@ func _text_input_has_focus() -> bool:
 	return focus is LineEdit or focus is TextEdit
 
 
+## Grab-and-drag the map by `relative` screen pixels: the ground follows the pointer.
+## The left-drag pan of the pointer pipeline calls this when no tool is armed.
+func drag_pan(relative: Vector2) -> void:
+	var speed := _elevation * DRAG_METRES_PER_PIXEL
+	_target_focus -= (_right() * relative.x - _forward() * relative.y) * speed
+	_target_focus = clamp_focus(_target_focus)
+
+
 func _drag_pan(relative: Vector2) -> void:
 	var speed := _elevation * DRAG_METRES_PER_PIXEL
 	_target_focus -= (_right() * relative.x - _forward() * relative.y) * speed

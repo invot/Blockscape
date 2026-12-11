@@ -56,6 +56,8 @@ static func tabs_for(mode: StringName, context: Dictionary) -> Array:
 	match mode:
 		&"build":
 			return build_tabs(context)
+		&"landscape":
+			return landscape_tabs(context)
 		&"data":
 			return data_tabs(context)
 		&"settings":
@@ -69,6 +71,9 @@ static func current_context() -> Dictionary:
 	return {
 		"road_profiles": WorldRead.road_profiles(),
 		"road_profile_catalog": WorldRead.road_profile_catalog(),
+		"road_picker": WorldRead.road_picker_variants(),
+		"road_picked": WorldRead.road_picked_variant(),
+		"community_count": WorldRead.community_count(),
 		"road_segment_count": WorldRead.road_segments().size(),
 		"building_count": WorldRead.building_count(),
 		"building_types": WorldRead.building_types(),
@@ -109,13 +114,11 @@ static func build_tabs(context: Dictionary) -> Array:
 	var building_count := int(context.get("building_count", 0))
 	var building_types: Array = context.get("building_types", []) as Array
 	var tools_rows: Array = [
-		_tile(&"roads", "Roads", &"ti-road", ConfigSchemas.road_profile(&"", catalog)),
 		_tile(&"buildings", "Buildings", &"ti-building-community", ConfigSchemas.buildings(building_types)),
 		_tile(&"studio", "Studio", &"ti-building-cottage", {}, "Open the building studio", launch_action_id(&"edit_shell")),
 		_tool_tile(&"lots_tool", "Lots", &"ti-square", &"parcel", "Draw, select and erase parcels"),
 		_tool_tile(&"bulldoze", "Bulldoze", &"ti-bulldozer", &"demolish", "Remove roads, lots and buildings; drag to clear a row"),
 		_tile(&"lots", "Lot rules", &"ti-crop", ConfigSchemas.lot_tools()),
-		_tile(&"detailing", "Detailing", &"ti-plant-2", ConfigSchemas.detailing()),
 		_stat(
 			"Street network",
 			"%d %s · %d %s" % [
@@ -126,18 +129,76 @@ static func build_tabs(context: Dictionary) -> Array:
 			]
 		),
 		_stat("Buildings placed", "%d" % building_count),
-		_config(
-			&"road_profile",
-			"Road profile",
-			"Lanes, parking and median",
-			&"ti-arrows-horizontal",
-			ConfigSchemas.road_profile(&"", catalog)
-		),
 	]
+	if int(context.get("community_count", 1)) <= 0:
+		tools_rows.insert(0, _note("Lots and buildings go inside a zoned community. Zone one in Community > Communities first."))
 	return [
 		{"id": &"tools", "label": "Tools", "rows": tools_rows},
-		{"id": &"roads", "label": "Roads", "rows": _road_rows(context)},
 	]
+
+
+# --- landscape --------------------------------------------------------------
+
+const ROAD_PICK_PREFIX := "road_pick:"
+const PROP_PICK_PREFIX := "prop_pick:"
+
+
+## Terrain, roads and props: shaping the land between and around the communities.
+static func landscape_tabs(context: Dictionary) -> Array:
+	var segment_count := int(context.get("road_segment_count", 0))
+	var terrain_rows: Array = [
+		_tool_tile(&"terrain_tool", "Terraform", &"ti-mountain", &"terrain_brush", "Raise, lower, smooth and flatten the ground"),
+		_tool_tile(&"landscape_bulldoze", "Bulldoze", &"ti-bulldozer", &"demolish", "Remove roads and props; drag to clear a row"),
+		_stat("Street network", "%d %s" % [segment_count, _plural(segment_count, "segment")]),
+	]
+	return [
+		{"id": &"roads", "label": "Roads", "rows": road_picker_rows(context)},
+		{"id": &"terrain", "label": "Terrain", "rows": terrain_rows},
+		{"id": &"props", "label": "Props", "rows": prop_rows()},
+	]
+
+
+## One thumbnail per road type and width. Picking one arms the road tool with that
+## cross-section; the player then drags the segment on the map.
+static func road_picker_rows(context: Dictionary) -> Array:
+	var rows: Array = []
+	var variants: Array = context.get("road_picker", []) as Array
+	var picked := StringName(str(context.get("road_picked", "")))
+	for raw in variants:
+		if not (raw is Dictionary):
+			continue
+		var variant: Dictionary = raw
+		var variant_id := StringName(str(variant.get("id", "")))
+		if variant_id == &"":
+			continue
+		rows.append({
+			"kind": &"road_thumb",
+			"id": StringName("road:" + String(variant_id)),
+			"label": "%s %s" % [str(variant.get("type", "")), str(variant.get("width_label", ""))],
+			"variant": variant,
+			"active": variant_id == picked,
+			"action": StringName(ROAD_PICK_PREFIX + String(variant_id)),
+		})
+	if rows.is_empty():
+		rows.append(_note("The road lane is not loaded, so there is nothing to pick."))
+	return rows
+
+
+static func prop_rows() -> Array:
+	var rows: Array = []
+	var icons := {&"bench": &"ti-armchair", &"bin": &"ti-trash", &"streetlamp": &"ti-bulb", &"tree": &"ti-tree"}
+	for entry in PropCatalog.ENTRIES:
+		var prop_id: StringName = entry["id"]
+		var row := _tile(
+			StringName("prop:" + String(prop_id)),
+			str(entry["label"]),
+			icons.get(prop_id, &"ti-plant-2"),
+			{},
+			"Place %s · %s each" % [str(entry["label"]).to_lower(), HudFormat.format_money(int(entry["cost_cents"]))]
+		)
+		row["action"] = StringName(PROP_PICK_PREFIX + String(prop_id))
+		rows.append(row)
+	return rows
 
 
 static func _road_rows(context: Dictionary) -> Array:
@@ -178,7 +239,6 @@ static func community_tabs(context: Dictionary) -> Array:
 	var district_rows: Array = [
 		_stat("Population", "%d" % int(context.get("population", 0))),
 		_stat("Parcels", "%d" % int(context.get("parcel_count", 0))),
-		_tile(&"terrain", "Terraform", &"ti-mountain", ConfigSchemas.terrain()),
 		_config(
 			&"finances",
 			"Finances",
@@ -212,8 +272,16 @@ static func community_tabs(context: Dictionary) -> Array:
 			launch_action_id(&"building_pool")
 		),
 	]
+	var community_count := int(context.get("community_count", 0))
+	var community_rows: Array = [
+		_tool_tile(&"community_zone", "Zone community", &"ti-home-2", &"community", "Drag an area: lots and buildings may only go inside a community"),
+		_stat("Communities", "%d" % community_count),
+	]
+	if community_count <= 0:
+		community_rows.append(_note("No communities yet. Roads and paths can go anywhere; lots and buildings need a community."))
 	return [
 		{"id": &"district", "label": "District", "rows": district_rows},
+		{"id": &"communities", "label": "Communities", "rows": community_rows},
 		{"id": &"zones", "label": "Zones", "rows": _zone_rows(context)},
 	]
 

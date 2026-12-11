@@ -114,6 +114,10 @@ func compute(
 					return _refuse(result, &"overlap", "Too close to an existing building.")
 	if _road_overlaps(polygon):
 		return _refuse(result, &"road", "Too close to a road.")
+	# Every structure sits inside a zoned community (user decision 2026-12-10).
+	if parcels != null and parcels.has_method("is_inside_communities") \
+			and not bool(parcels.call("is_inside_communities", polygon)):
+		return _refuse(result, &"community", "Buildings go inside a zoned community.")
 	if lot.is_empty():
 		var zone_reason := _zone_refusal(snapped_anchor, blueprint)
 		if not zone_reason.is_empty():

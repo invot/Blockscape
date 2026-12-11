@@ -147,6 +147,7 @@ func _ready() -> void:
 	EventBus.building_removed.connect(_on_world_changed_id)
 	EventBus.overlay_toggled.connect(_on_overlay_toggled)
 	EventBus.save_completed.connect(_on_save_completed)
+	_watch_communities()
 	_build_popover_blocker()
 	_build_inspector()
 	_build_overlay_picker()
@@ -893,6 +894,12 @@ func _on_flyout_action(action_id: StringName) -> void:
 		)
 		_flyout.close()
 		return
+	# A road thumbnail or a prop tile (Landscape): the owning lane arms its tool with
+	# that choice. The drawer stays open so the player can compare and re-pick.
+	if action_text.begins_with(FlyoutContent.ROAD_PICK_PREFIX) \
+			or action_text.begins_with(FlyoutContent.PROP_PICK_PREFIX):
+		EventBus.action_requested.emit(action_id, null)
+		return
 	# An overlay tile (Data > Overlays): the service owns the switch, and the sheet
 	# stays open so a player can compare fields without reopening it.
 	if action_text.begins_with(FlyoutContent.OVERLAY_ACTION_PREFIX):
@@ -915,7 +922,14 @@ func _forward_game_action(action_id: StringName) -> bool:
 			return true
 		SaveService.GAME_ACTION_QUIT_MENU, SaveService.GAME_ACTION_QUIT_DESKTOP:
 			EventBus.action_requested.emit(action_id, null)
-			EventBus.toast.emit(0, "Quitting is not available yet")
+			# A headless run (the test suite) must never end or change scene from a
+			# button: it answers with the old toast instead.
+			if DisplayServer.get_name() == "headless" or not is_inside_tree():
+				EventBus.toast.emit(0, "Quitting is not available yet")
+			elif action_id == SaveService.GAME_ACTION_QUIT_MENU:
+				LaunchOptions.go_to_title(get_tree())
+			else:
+				get_tree().quit()
 			return true
 	return false
 
@@ -972,6 +986,18 @@ func _on_world_changed() -> void:
 
 func _on_world_changed_id(_id: StringName) -> void:
 	_refresh_flyout()
+
+
+## The Community and Build drawers count zoned communities; the parcels service
+## announces a change on its own signal, read duck-typed (ui/ imports no system).
+func _watch_communities() -> void:
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels != null and parcels.has_signal("communities_changed"):
+		parcels.connect("communities_changed", _refresh_flyout_deferred)
+
+
+func _refresh_flyout_deferred() -> void:
+	_refresh_flyout.call_deferred()
 
 
 func _refresh_flyout() -> void:

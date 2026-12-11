@@ -13,6 +13,7 @@ extends Node3D
 ## either names one of lane I's tools or is resolved by scanning the world for a
 ## ToolBase with that tool_id. Adding a tool in another lane needs no edit here.
 
+const PROP_PICK_PREFIX := "prop_pick:"
 const TOOL_ACTION_PREFIX := "tool:"
 const DEMOLISH_ACTION := &"demolish"
 const PAINT_TOOL_ID := &"paint"
@@ -161,6 +162,17 @@ func arm_tool(tool_id: StringName) -> bool:
 
 ## Lane I's four first, then any ToolBase in the tree. Depth-first from the scene
 ## root is cheap here (a tool action is a click, not a frame) and lane-neutral.
+## Landscape > Props: a tile names a catalog entry; the prop tool takes it and arms.
+func pick_prop(prop_id: StringName) -> bool:
+	if prop_tool == null or not is_instance_valid(prop_tool):
+		return false
+	var index := PropCatalog.index_of(prop_id)
+	if index < 0:
+		return false
+	prop_tool.set_option(&"prop", index)
+	return ToolService.activate_tool(prop_tool)
+
+
 func find_tool(tool_id: StringName) -> ToolBase:
 	for tool in [select_tool, eyedropper_tool, demolish_tool, prop_tool]:
 		if tool != null and is_instance_valid(tool) and tool.tool_id == tool_id:
@@ -185,6 +197,9 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 	var text := String(action_id)
 	if text.begins_with(TOOL_ACTION_PREFIX):
 		arm_tool(StringName(text.trim_prefix(TOOL_ACTION_PREFIX)))
+		return
+	if text.begins_with(PROP_PICK_PREFIX):
+		pick_prop(StringName(text.trim_prefix(PROP_PICK_PREFIX)))
 		return
 	if action_id == DEMOLISH_ACTION and target is PropHandle:
 		if prop_field != null and is_instance_valid(prop_field):

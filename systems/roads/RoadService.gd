@@ -103,6 +103,12 @@ func nearest_segment(world_xz: Vector2, max_distance: float = 60.0) -> Dictionar
 	return network.nearest_segment(world_xz, max_distance)
 
 
+## The Landscape > Roads picker rows (RoadProfileLibrary.picker_variants()). The HUD
+## reads them through WorldRead; it never imports the library.
+func get_picker_variants() -> Array[Dictionary]:
+	return RoadProfileLibrary.picker_variants()
+
+
 func get_revision() -> int:
 	var network := get_network()
 	if network == null:

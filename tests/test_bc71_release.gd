@@ -356,7 +356,12 @@ func test_a_failed_reciprocal_association_removes_the_registry_insert() -> void:
 	if request.is_empty():
 		_finish()
 		return
+	var announced: Array[StringName] = []
+	var spy := func(placed_id: StringName) -> void: announced.append(placed_id)
+	EventBus.building_placed.connect(spy)
 	var result := root.place_growth(request)
+	EventBus.building_placed.disconnect(spy)
+	check_true(announced.is_empty(), "a failed reciprocal association announces no placement")
 	check_eq(StringName(str(result.get("reason_code", ""))), &"assign_failed",
 		"the facade reports the refused association")
 	check_eq(root.registry.get_count(), 0, "the failed insert is removed from the registry")
@@ -379,7 +384,9 @@ func test_a_manual_building_keeps_protection_and_variant_through_save_and_load()
 		_finish()
 		return
 	var registry := BuildingRegistry.new()
+	registry.name = "BC71ManualRegistry"
 	registry.setup(null)
+	_nodes.append(registry)
 	var instance := _instance(&"bc71_manual", blueprint, Vector3(20.0, 0.0, 20.0))
 	instance.parcel_id = lot.id
 	check_true(registry.add(instance), "the manual building inserts")

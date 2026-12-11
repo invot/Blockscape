@@ -51,10 +51,24 @@ var growth: DistrictBuildingGrowth = null
 @onready var overlay: ZoneOverlayMesh = %ZoneOverlay
 @onready var lot_tool: ParcelTool = %ParcelTool
 
+## Community mode's zoning tool and its ground overlay, built in code so the scene
+## file stays as the earlier waves left it.
+var community_tool: CommunityTool = null
+var community_overlay: CommunityOverlay = null
+
 
 func _ready() -> void:
 	overlay.manager = parcels
 	lot_tool.manager = parcels
+	community_overlay = CommunityOverlay.new()
+	community_overlay.name = "CommunityOverlay"
+	community_overlay.manager = parcels
+	add_child(community_overlay)
+	community_tool = CommunityTool.new()
+	community_tool.name = "CommunityTool"
+	community_tool.manager = parcels
+	add_child(community_tool)
+	community_tool.preview_changed.connect(community_overlay.set_draft)
 	overlay.request_rebuild()
 	lot_tool.preview_changed.connect(_on_preview_changed)
 	lot_tool.hovered_changed.connect(_on_hovered_changed)
@@ -195,6 +209,10 @@ func _sync_from_selection() -> void:
 ## and hover outline stay on screen with nothing able to clear them.
 func _on_ui_mode_changed(_mode: StringName) -> void:
 	if GameState.mode != GameState.Mode.BUILD and ToolService.get_active_tool() == lot_tool:
+		ToolService.deactivate()
+	# Communities are zoned in Community mode only.
+	if GameState.mode != GameState.Mode.COMMUNITY and community_tool != null \
+			and ToolService.get_active_tool() == community_tool:
 		ToolService.deactivate()
 
 

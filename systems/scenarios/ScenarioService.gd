@@ -185,6 +185,75 @@ func start_sandbox(infinite_funds: bool = false, generated_terrain: bool = true)
 	return true
 
 
+## A road counts as the edge avenue when it is at least this wide and both ends sit
+## this close to the same district edge.
+const EDGE_AVENUE_MIN_WIDTH := 18.0
+const EDGE_AVENUE_REACH := 30.0
+
+
+## Every playable map has an avenue along at least one edge (the player's link to
+## the wider city). True when one is already there or one was laid now. It is free
+## and not an undo step: it is part of the map, like the terrain preset.
+func ensure_edge_avenue() -> bool:
+	var network: RoadNetwork = RoadService.get_network()
+	if network == null:
+		return false
+	if has_edge_avenue(network):
+		return true
+	var profile := _profile_for(&"avenue")
+	if profile == null:
+		return false
+	profile.sanitise()
+	profile.recompute_cost()
+	var bounds := GridManager.get_bounds()
+	var inset := profile.get_total_width() * 0.5 + 1.0
+	var far := bounds.end
+	var near := bounds.position
+	# South first (the default camera looks north over it), then the other three.
+	var edges := [
+		[Vector2(near.x + 1.0, far.y - inset), Vector2(far.x - 1.0, far.y - inset)],
+		[Vector2(near.x + 1.0, near.y + inset), Vector2(far.x - 1.0, near.y + inset)],
+		[Vector2(near.x + inset, near.y + 1.0), Vector2(near.x + inset, far.y - 1.0)],
+		[Vector2(far.x - inset, near.y + 1.0), Vector2(far.x - inset, far.y - 1.0)],
+	]
+	for edge in edges:
+		var a: Vector2 = edge[0]
+		var b: Vector2 = edge[1]
+		var start := Vector3(a.x, TerrainService.get_height_at(a.x, a.y), a.y)
+		var end := Vector3(b.x, TerrainService.get_height_at(b.x, b.y), b.y)
+		var plan := network.plan_placement(&"", start, end, profile, false, 0.0, &"")
+		if not bool(plan.get("ok", false)):
+			continue
+		if network.apply_plan(plan):
+			return true
+	return false
+
+
+static func has_edge_avenue(network: RoadNetwork) -> bool:
+	if network == null:
+		return false
+	var bounds := GridManager.get_bounds()
+	for segment in network.get_segments():
+		if segment.profile == null or segment.profile.get_total_width() < EDGE_AVENUE_MIN_WIDTH:
+			continue
+		var a := network.get_road_node(segment.start_node_id)
+		var b := network.get_road_node(segment.end_node_id)
+		if a == null or b == null:
+			continue
+		var pa := a.get_position_2d()
+		var pb := b.get_position_2d()
+		var reach := EDGE_AVENUE_REACH
+		if absf(pa.y - bounds.end.y) < reach and absf(pb.y - bounds.end.y) < reach:
+			return true
+		if absf(pa.y - bounds.position.y) < reach and absf(pb.y - bounds.position.y) < reach:
+			return true
+		if absf(pa.x - bounds.position.x) < reach and absf(pb.x - bounds.position.x) < reach:
+			return true
+		if absf(pa.x - bounds.end.x) < reach and absf(pb.x - bounds.end.x) < reach:
+			return true
+	return false
+
+
 func get_active_def() -> ScenarioDef:
 	return _active
 

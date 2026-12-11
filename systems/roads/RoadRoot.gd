@@ -10,6 +10,8 @@ extends Node3D
 ## therefore the shader's divider uniforms) per profile.
 
 const SHADER_PATH := "res://systems/roads/road_surface.gdshader"
+## Landscape > Roads thumbnail action: `road_pick:<variant id>`.
+const PICK_ACTION_PREFIX := "road_pick:"
 const MARKINGS_SHADER_PATH := "res://systems/roads/road_markings.gdshader"
 ## Baked by scripts/bake_road_textures.gd from local-ComfyUI grain (assets/CREDITS.md).
 const TEXTURE_DIR := "res://assets/generated/roads"
@@ -106,7 +108,7 @@ func _exit_tree() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if ServiceLocator.get_service(&"interaction") != null:
 		return
-	if GameState.mode != GameState.Mode.BUILD:
+	if not GameState.is_authoring_mode(GameState.mode):
 		return
 	if ToolService.get_active_tool() != road_tool:
 		return
@@ -171,12 +173,32 @@ func _on_terrain_edited(rect: Rect2) -> void:
 ## The Bulldoze tool (and any inspector) asks for demolition through the bus; a road segment is
 ## this lane's to remove.
 func _on_action_requested(action_id: StringName, target: Object) -> void:
+	var text := String(action_id)
+	if text.begins_with(PICK_ACTION_PREFIX):
+		pick_variant(StringName(text.trim_prefix(PICK_ACTION_PREFIX)))
+		return
 	if action_id != DEMOLISH_ACTION or not (target is RoadSegment):
 		return
 	var segment := target as RoadSegment
 	if network.get_segment(segment.id) != segment:
 		return
 	CommandStack.commit(RemoveRoadCommand.new(network, segment.id))
+
+
+## Landscape > Roads: a thumbnail names a cross-section; it becomes the draft and the
+## road tool arms, ready for the drag that lays the segment.
+func pick_variant(variant_id: StringName) -> bool:
+	var profile := RoadProfileLibrary.picker_profile(variant_id)
+	if profile == null or road_tool == null:
+		return false
+	road_tool.use_profile(profile)
+	if ToolService.get_active_tool() != road_tool:
+		ToolService.activate_tool(road_tool)
+	return true
+
+
+func get_picked_variant_id() -> StringName:
+	return road_tool.draft.profile_id if road_tool != null and road_tool.draft != null else &""
 
 
 func _rebuild_deferred() -> void:

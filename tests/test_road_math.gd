@@ -1045,21 +1045,16 @@ func test_tool_options_match_the_skill_table() -> void:
 	var ids: Array = []
 	for option in tool.get_option_specs():
 		ids.append(option.id)
-	check_eq(ids, [
-		&"mode", &"snap", &"angle_step", &"elevation_step", &"profile",
-		&"lane_fwd", &"lane_back", &"lane_width", &"sidewalk_l", &"sidewalk_r",
-		&"parking_l", &"parking_r", &"median_type", &"median_width", &"save_profile",
-	], "the option table matches skills/03 §7 exactly")
+	# User decision 2026-12-10: the cross-section is picked from the Landscape >
+	# Roads thumbnail grid, so the bar keeps only the gesture options.
+	check_eq(ids, [&"mode", &"snap", &"angle_step"], "the bar keeps only the gesture options")
 
 	var specs: Array[ToolOption] = tool.get_option_specs()
 	var by_id: Dictionary = {}
 	for option in specs:
 		by_id[option.id] = option
 	check_eq(by_id[&"mode"].kind, ToolOption.Kind.SELECT, "mode is a select")
-	check_eq(by_id[&"lane_fwd"].kind, ToolOption.Kind.STEPPER, "lane count is a stepper")
-	check_eq(by_id[&"lane_width"].kind, ToolOption.Kind.SLIDER, "lane width is a slider")
-	check_eq(by_id[&"save_profile"].kind, ToolOption.Kind.BUTTON, "save-as-profile is a button")
-	check_eq(by_id[&"lane_width"].unit, "m", "lane width is in metres")
+	check_eq(by_id[&"snap"].kind, ToolOption.Kind.TOGGLE, "snap is a toggle")
 
 	tool.set_option(&"mode", "Curve")
 	check_eq(tool.mode, 1, "a label selects a mode")

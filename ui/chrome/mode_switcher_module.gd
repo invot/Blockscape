@@ -1,6 +1,6 @@
 class_name ModeSwitcherModule
 extends HBoxContainer
-## Community | Build | Data | Settings (ADR-012). Emits the intent; HUDRoot owns
+## Community | Landscape | Build | Data | Settings (ADR-012 + Landscape). Emits the intent; HUDRoot owns
 ## GameState.set_mode so the HUD never mutates state directly.
 
 signal mode_requested(mode: int)
@@ -12,13 +12,16 @@ var _compact := false
 
 
 func _ready() -> void:
-	alignment = BoxContainer.ALIGNMENT_CENTER
+	# Docked to the left of the bottom bar (user decision 2026-12-10).
+	alignment = BoxContainer.ALIGNMENT_BEGIN
 	add_theme_constant_override("separation", SEPARATION)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_build()
 	set_active(GameState.mode)
+	# The stand-alone builder (title screen > Builder) has no district: no modes.
+	visible = not LaunchOptions.builder_session
 
 
 func set_active(mode: int) -> void:
@@ -79,11 +82,18 @@ func get_button(mode: int) -> ModeButton:
 func _build() -> void:
 	if not _buttons.is_empty():
 		return
+	# Presentation order (GameState.MODE_ORDER): Landscape sits between the
+	# district's people (Community) and its buildings (Build).
 	var specs := [
 		{
 			"mode": GameState.Mode.COMMUNITY,
 			"label": "Community",
 			"icon": &"ti-users",
+		},
+		{
+			"mode": GameState.Mode.LANDSCAPE,
+			"label": "Landscape",
+			"icon": &"ti-trees",
 		},
 		{
 			"mode": GameState.Mode.BUILD,

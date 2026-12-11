@@ -2,7 +2,13 @@ extends Node
 ## Session-level state: HUD mode, scenario identity, district metadata, play state.
 ## Contract: skills/01-architecture-contracts.md §2, docs/04 ADR-012.
 
-enum Mode { COMMUNITY, BUILD, DATA, SETTINGS }
+## LANDSCAPE is appended, not inserted: a saved or tested mode number keeps its
+## meaning. Presentation order lives in MODE_ORDER.
+enum Mode { COMMUNITY, BUILD, DATA, SETTINGS, LANDSCAPE }
+
+## The order the bottom bar shows and Tab cycles through.
+const MODE_ORDER: Array[int] = [Mode.COMMUNITY, Mode.LANDSCAPE, Mode.BUILD, Mode.DATA, Mode.SETTINGS]
+const MODE_MAX := Mode.LANDSCAPE
 enum PlayState { PLAYING, PAUSED, MODAL }
 
 var mode: int = Mode.COMMUNITY
@@ -14,7 +20,7 @@ var population: int = 0
 
 
 func set_mode(new_mode: int) -> void:
-	var clamped := clampi(new_mode, Mode.COMMUNITY, Mode.SETTINGS)
+	var clamped := clampi(new_mode, Mode.COMMUNITY, MODE_MAX)
 	if clamped == mode:
 		return
 	mode = clamped
@@ -22,7 +28,14 @@ func set_mode(new_mode: int) -> void:
 
 
 func cycle_mode() -> void:
-	set_mode((mode + 1) % (Mode.SETTINGS + 1))
+	var index := MODE_ORDER.find(mode)
+	set_mode(MODE_ORDER[(index + 1) % MODE_ORDER.size()])
+
+
+## Modes whose tools author the world (and so keep an armed tool and show the
+## docked tool strip): Landscape (terrain, roads, props) and Build (lots, buildings).
+static func is_authoring_mode(value: int) -> bool:
+	return value == Mode.BUILD or value == Mode.LANDSCAPE
 
 
 func get_mode_name(for_mode: int = -1) -> StringName:
@@ -35,6 +48,8 @@ func get_mode_name(for_mode: int = -1) -> StringName:
 			return &"data"
 		Mode.SETTINGS:
 			return &"settings"
+		Mode.LANDSCAPE:
+			return &"landscape"
 	return &"community"
 
 
@@ -69,7 +84,7 @@ func save_state() -> Dictionary:
 
 func load_state(state: Dictionary) -> Error:
 	var previous_mode := mode
-	mode = clampi(int(state.get("mode", Mode.COMMUNITY)), Mode.COMMUNITY, Mode.SETTINGS)
+	mode = clampi(int(state.get("mode", Mode.COMMUNITY)), Mode.COMMUNITY, MODE_MAX)
 	play_state = clampi(int(state.get("play_state", PlayState.PLAYING)), PlayState.PLAYING, PlayState.MODAL)
 	scenario_id = StringName(str(state.get("scenario_id", "sandbox")))
 	district_name = str(state.get("district_name", "Blockscape"))

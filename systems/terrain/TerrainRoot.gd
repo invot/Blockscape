@@ -43,6 +43,15 @@ func _ready() -> void:
 	tool.set_canvas(canvas)
 	add_child(tool)
 
+	# Deferred: the interaction lane is installed after this one in the same frame,
+	# and the brush must not sit armed in a game that has a real toolbar (it made
+	# the first left-drag sculpt the ground instead of moving the map).
+	_activate_fallback_tool.call_deferred()
+
+
+func _activate_fallback_tool() -> void:
+	if not is_inside_tree() or tool == null:
+		return
 	if ServiceLocator.get_service(&"interaction") == null:
 		ToolService.activate_tool(tool)
 
@@ -78,7 +87,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if ServiceLocator.get_service(&"interaction") != null:
 		return
-	if GameState.mode != GameState.Mode.BUILD:
+	if not GameState.is_authoring_mode(GameState.mode):
 		return
 	if ToolService.get_active_tool() != tool:
 		return

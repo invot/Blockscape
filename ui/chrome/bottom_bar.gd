@@ -98,10 +98,25 @@ func _build() -> void:
 
 	_mini_map = MiniMapModule.new()
 	row.add_child(_mini_map)
-	row.add_child(_divider())
 
+	# The modes sit on the left of the bar, right after the minimap that rises out
+	# of the corner (user decision 2026-12-10). They are slotted into the map
+	# module's row after its holder, so the map keeps its corner and the map
+	# controls follow the modes.
 	_modes = ModeSwitcherModule.new()
-	row.add_child(_modes)
+	_mini_map.add_child(_modes)
+	_mini_map.move_child(_modes, 1)
+	var before := _divider()
+	_mini_map.add_child(before)
+	_mini_map.move_child(before, 1)
+	var after := _divider()
+	_mini_map.add_child(after)
+	_mini_map.move_child(after, 3)
+
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
 	row.add_child(_divider())
 
 	_vitals = VitalsModule.new()

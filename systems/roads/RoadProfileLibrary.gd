@@ -59,6 +59,53 @@ static func builtin_profiles() -> Array[RoadProfile]:
 	return out
 
 
+## The Landscape > Roads thumbnail grid: every road type in two or three widths,
+## each a complete cross-section, so the player picks a picture instead of tuning
+## sliders. {"id", "type", "width_label", "profile": RoadProfile.to_dict()}.
+## The ids are stable: the picker sends `road_pick:<id>`.
+static func picker_variants() -> Array[Dictionary]:
+	var P := RoadProfile.Parking
+	var M := RoadProfile.Median
+	var K := RoadProfile.Kind
+	var rows: Array[Dictionary] = []
+	rows.append(_variant(&"street_narrow", "Street", "Narrow", K.STREET, 1, 1, 3.0, 1.5, 1.5, P.NONE, P.NONE, M.NONE, 0.0))
+	rows.append(_variant(&"street", "Street", "Standard", K.STREET, 1, 1, 3.4, 2.0, 2.0, P.PARALLEL, P.PARALLEL, M.NONE, 0.0))
+	rows.append(_variant(&"street_wide", "Street", "Wide", K.STREET, 1, 1, 3.6, 3.0, 3.0, P.ANGLED, P.ANGLED, M.NONE, 0.0))
+	rows.append(_variant(&"avenue", "Avenue", "Standard", K.STREET, 2, 2, 3.5, 3.0, 3.0, P.NONE, P.NONE, M.PAINTED, 0.6))
+	rows.append(_variant(&"avenue_wide", "Avenue", "Wide", K.STREET, 2, 2, 3.6, 4.0, 4.0, P.PARALLEL, P.PARALLEL, M.RAISED, 2.0))
+	rows.append(_variant(&"boulevard", "Boulevard", "Standard", K.STREET, 3, 3, 3.6, 4.0, 4.0, P.NONE, P.NONE, M.PLANTED, 3.0))
+	rows.append(_variant(&"boulevard_grand", "Boulevard", "Grand", K.STREET, 3, 3, 3.6, 5.0, 5.0, P.PARALLEL, P.PARALLEL, M.PLANTED, 6.0))
+	rows.append(_variant(&"lane", "Rural lane", "Single", K.STREET, 1, 1, 3.0, 0.0, 0.0, P.NONE, P.NONE, M.NONE, 0.0))
+	rows.append(_variant(&"lane_wide", "Rural lane", "Wide", K.STREET, 1, 1, 3.4, 1.0, 1.0, P.NONE, P.NONE, M.NONE, 0.0))
+	rows.append(_variant(&"walkway_narrow", "Footpath", "Narrow", K.WALKWAY, 0, 0, 3.4, 1.0, 1.0, P.NONE, P.NONE, M.NONE, 0.0))
+	rows.append(_variant(&"walkway", "Footpath", "Wide", K.WALKWAY, 0, 0, 3.4, 1.6, 1.6, P.NONE, P.NONE, M.NONE, 0.0))
+	rows.append(_variant(&"bike", "Bike path", "Standard", K.BIKE, 0, 0, 3.4, 1.2, 1.2, P.NONE, P.NONE, M.NONE, 0.0))
+	return rows
+
+
+static func picker_profile(variant_id: StringName) -> RoadProfile:
+	for row in picker_variants():
+		if StringName(str(row.get("id", ""))) == variant_id:
+			return RoadProfile.from_dict(row.get("profile", {}) as Dictionary)
+	return null
+
+
+static func _variant(
+	id: StringName, type_label: String, width_label: String, kind: int,
+	lane_fwd: int, lane_back: int, lane_width: float, sidewalk_l: float, sidewalk_r: float,
+	parking_l: int, parking_r: int, median_type: int, median_width: float
+) -> Dictionary:
+	var profile := _make(
+		id, "%s (%s)" % [type_label, width_label.to_lower()], kind as RoadProfile.Kind,
+		lane_fwd, lane_back, lane_width, sidewalk_l, sidewalk_r,
+		parking_l as RoadProfile.Parking, parking_r as RoadProfile.Parking,
+		median_type as RoadProfile.Median, median_width
+	)
+	var data := profile.to_dict()
+	data["width_m"] = profile.get_total_width()
+	return {"id": id, "type": type_label, "width_label": width_label, "profile": data}
+
+
 func get_profiles() -> Array[RoadProfile]:
 	return _profiles
 

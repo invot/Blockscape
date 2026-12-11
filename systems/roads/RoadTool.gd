@@ -24,6 +24,12 @@ const ELEVATION_MAX := 2.0
 const KEY_MODE := KEY_M
 const KEY_ANGLE := KEY_A
 const KEY_PROFILE := KEY_P
+## A drag shorter than this on release is a click: the tool stays armed.
+const DRAG_COMMIT_M := 2.0
+## Snapping onto an existing road: a node within NODE_SNAP_M, else the nearest point
+## on a centreline when the pointer is over that road's carriageway.
+const NODE_SNAP_M := 5.0
+const SEGMENT_SNAP_SEARCH_M := 16.0
 
 var network: RoadNetwork = null
 var preview: RoadPreview = null
@@ -44,6 +50,8 @@ var _end_node_id: StringName = &""
 var _bulge := 0.0
 var _plan: Dictionary = {}
 var _reason := ""
+## True between the press that armed the tool and its release (the drag gesture).
+var _press_armed := false
 
 
 func _init() -> void:
@@ -76,25 +84,28 @@ func deactivate() -> void:
 	cancel()
 
 
+## The options bar stays short (user decision 2026-12-10): the road type and width
+## are picked from the thumbnail grid in Landscape > Roads, so only the gesture
+## choices remain here. set_option() still accepts every cross-section id, so a
+## picker variant or a test can edit the draft directly.
 func get_option_specs() -> Array[ToolOption]:
 	var specs: Array[ToolOption] = []
-	var lane_min := 0.0 if draft != null and draft.is_path() else 1.0
 	specs.append(_option(&"mode", "Mode", ToolOption.Kind.SELECT, mode, 0.0, 0.0, 0.0, PackedStringArray(MODE_OPTIONS), ""))
 	specs.append(_option(&"snap", "Snap", ToolOption.Kind.TOGGLE, snap_enabled, 0.0, 1.0, 0.0, PackedStringArray(), ""))
 	specs.append(_option(&"angle_step", "Angle", ToolOption.Kind.SELECT, angle_step, 0.0, 0.0, 0.0, PackedStringArray(ANGLE_OPTIONS), "°"))
-	specs.append(_option(&"elevation_step", "Elevation", ToolOption.Kind.STEPPER, elevation_step, ELEVATION_MIN, ELEVATION_MAX, 0.5, PackedStringArray(), "m"))
-	specs.append(_option(&"profile", "Profile", ToolOption.Kind.SELECT, _profile_index(), 0.0, 0.0, 0.0, _profile_labels(), ""))
-	specs.append(_option(&"lane_fwd", "Lanes fwd", ToolOption.Kind.STEPPER, draft.lane_fwd, lane_min, 3.0, 1.0, PackedStringArray(), ""))
-	specs.append(_option(&"lane_back", "Lanes back", ToolOption.Kind.STEPPER, draft.lane_back, lane_min, 3.0, 1.0, PackedStringArray(), ""))
-	specs.append(_option(&"lane_width", "Lane width", ToolOption.Kind.SLIDER, draft.lane_width, RoadProfile.LANE_WIDTH_MIN, RoadProfile.LANE_WIDTH_MAX, 0.05, PackedStringArray(), "m"))
-	specs.append(_option(&"sidewalk_l", "Sidewalk L", ToolOption.Kind.SLIDER, draft.sidewalk_l, RoadProfile.SIDEWALK_MIN, RoadProfile.SIDEWALK_MAX, 0.1, PackedStringArray(), "m"))
-	specs.append(_option(&"sidewalk_r", "Sidewalk R", ToolOption.Kind.SLIDER, draft.sidewalk_r, RoadProfile.SIDEWALK_MIN, RoadProfile.SIDEWALK_MAX, 0.1, PackedStringArray(), "m"))
-	specs.append(_option(&"parking_l", "Parking L", ToolOption.Kind.SELECT, int(draft.parking_l), 0.0, 0.0, 0.0, PackedStringArray(PARKING_OPTIONS), ""))
-	specs.append(_option(&"parking_r", "Parking R", ToolOption.Kind.SELECT, int(draft.parking_r), 0.0, 0.0, 0.0, PackedStringArray(PARKING_OPTIONS), ""))
-	specs.append(_option(&"median_type", "Median", ToolOption.Kind.SELECT, int(draft.median_type), 0.0, 0.0, 0.0, PackedStringArray(MEDIAN_OPTIONS), ""))
-	specs.append(_option(&"median_width", "Median width", ToolOption.Kind.SLIDER, draft.median_width, 0.0, RoadProfile.MEDIAN_WIDTH_MAX, 0.1, PackedStringArray(), "m"))
-	specs.append(_option(&"save_profile", "Save as profile", ToolOption.Kind.BUTTON, false, 0.0, 0.0, 0.0, PackedStringArray(), ""))
 	return specs
+
+
+## Use `profile` (a picker variant) as the draft. The tool keeps its own copy.
+func use_profile(profile: RoadProfile) -> void:
+	if profile == null:
+		return
+	draft = profile.copy()
+	draft.sanitise()
+	draft.recompute_cost()
+	if _armed:
+		_refresh()
+	EventBus.tool_options_changed.emit()
 
 
 func set_option(id: StringName, value: Variant) -> void:
@@ -147,11 +158,23 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 				cancel()
 				return true
 			return false
-		if button.button_index != MOUSE_BUTTON_LEFT or not button.pressed:
+		if button.button_index != MOUSE_BUTTON_LEFT:
+			return false
+		if not button.pressed:
+			# Press, drag, release: a release far enough from the start places the
+			# segment. A release in place leaves the tool armed, so click, move,
+			# click still works.
+			if _armed and _press_armed and _start.distance_to(_end) >= DRAG_COMMIT_M:
+				_press_armed = false
+				_commit()
+				return true
+			_press_armed = false
 			return false
 		if _armed:
 			return _commit()
-		return _arm(ground_hit)
+		var armed := _arm(ground_hit)
+		_press_armed = armed
+		return armed
 	return false
 
 
@@ -203,6 +226,7 @@ func commit() -> bool:
 
 func cancel() -> void:
 	_armed = false
+	_press_armed = false
 	_plan = {}
 	_reason = ""
 	if preview != null:
@@ -300,15 +324,39 @@ func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool)
 	var hit: Vector3 = position
 	var xz := GridManager.clamp_to_bounds(Vector2(hit.x, hit.z))
 	if snap_enabled and network != null:
-		var node := network.find_node_within(xz, RoadNetwork.SNAP_RADIUS_M)
+		var node := network.find_node_within(xz, NODE_SNAP_M)
 		if node != null:
 			return {"position": node.position, "node_id": node.id}
+		var on_road := snap_to_road(xz)
+		if not on_road.is_empty():
+			return on_road
 	if snap_enabled:
 		xz = GridManager.snap_position(xz)
 	var point := Vector3(xz.x, TerrainService.get_height_at(xz.x, xz.y), xz.y)
 	if use_angle and mode == 0:
 		point = _apply_angle_step(reference, point)
 	return {"position": point, "node_id": &""}
+
+
+## The nearest point on an existing road's centreline when `xz` is over that road
+## (within half its width, never less than the old 3 m snap), as a resolved point
+## with no node id: plan_placement() turns it into a T junction by splitting the
+## host. Empty when no road is under the pointer.
+func snap_to_road(xz: Vector2) -> Dictionary:
+	if network == null:
+		return {}
+	var near := network.nearest_segment(xz, SEGMENT_SNAP_SEARCH_M)
+	if near.is_empty():
+		return {}
+	var segment := network.get_segment(near.get("segment_id", &""))
+	if segment == null or segment.profile == null:
+		return {}
+	var reach := maxf(segment.profile.get_total_width() * 0.5, RoadNetwork.SNAP_RADIUS_M)
+	if float(near.get("distance", INF)) > reach:
+		return {}
+	var point: Vector2 = near["point"]
+	var height := TerrainService.get_height_at(point.x, point.y)
+	return {"position": Vector3(point.x, height, point.y), "node_id": &""}
 
 
 func _apply_angle_step(from: Vector3, to: Vector3) -> Vector3:

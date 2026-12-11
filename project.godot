@@ -130,6 +130,10 @@ mode_settings={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":52)]
 }
+mode_landscape={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":53)]
+}
 mode_cycle={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":4194306)]

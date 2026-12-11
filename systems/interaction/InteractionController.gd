@@ -47,6 +47,10 @@ var _marquee := PackedVector2Array()
 var _pending_demolish: Object = null
 var _confirm_until_msec := 0
 var _road_wrappers: Dictionary = {} ## StringName (segment id) -> RoadInspectTarget
+## Left-drag with no tool grabs the map: armed on the press, panning once the
+## pointer travels past the drag threshold. A press that never moves stays a click.
+var _pan_armed := false
+var _panning := false
 
 
 func _ready() -> void:
@@ -130,12 +134,22 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 			if tool.handle_pointer(button, hit):
 				_consume()
 			return
-		# No tool active: a click is an inspection, not an authoring gesture.
+		# No tool active: a click is an inspection, not an authoring gesture, and a
+		# drag from the same press grabs the map (see _handle_motion).
 		SelectionService.set_selection(pick(hit))
 		_set_state(DragState.COMMITTED)
+		_pan_armed = true
+		_panning = false
 		_consume()
 		return
 
+	if _pan_armed:
+		var was_panning := _panning
+		_pan_armed = false
+		_panning = false
+		if was_panning or tool == null:
+			_consume()
+			return
 	var hit := _ground_hit(button.position)
 	if _state == DragState.DRAGGING:
 		_update_marquee(button.position)
@@ -159,6 +173,15 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 
 func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 	_pointer_screen = motion.position
+	if _pan_armed and get_active_tool() == null:
+		if not _panning and motion.position.distance_to(_press_screen) >= DRAG_THRESHOLD_PX:
+			_panning = true
+		if _panning:
+			var mouse_motion := _event as InputEventMouseMotion
+			if mouse_motion != null:
+				_pan_camera(mouse_motion.relative)
+			_consume()
+			return
 	if _state == DragState.ARMED:
 		if motion.position.distance_to(_press_screen) >= DRAG_THRESHOLD_PX:
 			_set_state(DragState.DRAGGING)
@@ -193,6 +216,10 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 		return true
 	if key.is_action_pressed("mode_settings"):
 		GameState.set_mode(GameState.Mode.SETTINGS)
+		_consume()
+		return true
+	if InputMap.has_action(&"mode_landscape") and key.is_action_pressed("mode_landscape"):
+		GameState.set_mode(GameState.Mode.LANDSCAPE)
 		_consume()
 		return true
 	if key.is_action_pressed("mode_cycle"):
@@ -253,7 +280,7 @@ func _on_ui_mode_changed(_mode: StringName) -> void:
 	# Lots, roads and buildings are authored in Build mode only. Leaving the mode must
 	# drop the tool, or its draft and ghost would stay on screen with nothing to clear
 	# them (the same rule ParcelRoot applies to its own tool).
-	if GameState.mode != GameState.Mode.BUILD:
+	if not GameState.is_authoring_mode(GameState.mode):
 		if ToolService.get_active_tool() != null:
 			ToolService.deactivate()
 		_cancel_stroke()
@@ -521,6 +548,17 @@ func _clear_hover() -> void:
 
 func get_active_tool() -> ToolBase:
 	return ToolService.get_active_tool()
+
+
+## True while a no-tool left drag is moving the map.
+func is_panning() -> bool:
+	return _panning
+
+
+func _pan_camera(relative: Vector2) -> void:
+	var camera := _camera()
+	if camera != null and camera.has_method(&"drag_pan"):
+		camera.call(&"drag_pan", relative)
 
 
 func _camera() -> Camera3D:

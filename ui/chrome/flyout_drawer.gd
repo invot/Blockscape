@@ -328,6 +328,8 @@ static func mode_label(mode: StringName) -> String:
 			return "Data"
 		&"settings":
 			return "Settings"
+		&"landscape":
+			return "Landscape"
 	return "Community"
 
 
@@ -339,6 +341,8 @@ static func mode_icon(mode: StringName) -> StringName:
 			return &"ti-trending-up"
 		&"settings":
 			return &"ti-settings"
+		&"landscape":
+			return &"ti-trees"
 	return &"ti-users"
 
 
@@ -547,6 +551,13 @@ func _build_row(row: Dictionary) -> Control:
 				tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tile.pressed.connect(_on_tile_pressed)
 			return tile
+		&"road_thumb":
+			var thumb := RoadThumbTile.new()
+			var variant: Variant = row.get("variant", {})
+			thumb.setup(variant as Dictionary if variant is Dictionary else {})
+			thumb.set_selected(bool(row.get("active", false)))
+			thumb.pressed.connect(_on_thumb_pressed.bind(StringName(str(row.get("id", "")))))
+			return thumb
 		&"card":
 			var card := SettingCard.new()
 			var control := _build_card_control(row)
@@ -796,6 +807,22 @@ func _on_tile_pressed(id: StringName) -> void:
 		var action := StringName(str(row.get("action", "")))
 		if action != &"":
 			action_requested.emit(action)
+
+
+## A road thumbnail: it becomes the one selected cell and sends its action.
+func _on_thumb_pressed(_tile_id: StringName, row_id: StringName) -> void:
+	for entry in _rows:
+		var thumb := entry["control"] as RoadThumbTile
+		if thumb != null:
+			var row: Dictionary = entry.get("row", {})
+			thumb.set_selected(StringName(str(row.get("id", ""))) == row_id)
+	for entry in _rows:
+		var row: Dictionary = entry.get("row", {})
+		if StringName(str(row.get("id", ""))) == row_id:
+			var action := StringName(str(row.get("action", "")))
+			if action != &"":
+				action_requested.emit(action)
+			return
 
 
 func _on_config_pressed(row: ConfigRow) -> void:

@@ -82,6 +82,31 @@ static func building_types() -> Array[StringName]:
 	return out
 
 
+## The Landscape > Roads picker rows, or [] without a road lane.
+static func road_picker_variants() -> Array:
+	var value: Variant = read_member(RoadService, ["get_picker_variants"])
+	return value as Array if value is Array else []
+
+
+## The cross-section id the road tool will lay next, while it is the active tool.
+static func road_picked_variant() -> StringName:
+	var tool := ToolService.get_active_tool()
+	if tool == null or tool.tool_id != &"road":
+		return &""
+	var draft: Variant = read_property(tool, ["draft"])
+	if draft is Object and is_instance_valid(draft):
+		return StringName(str((draft as Object).get("profile_id")))
+	return &""
+
+
+## Zoned communities in the district (areas where lots and buildings may go).
+static func community_count() -> int:
+	var manager: Object = ServiceLocator.get_service(&"parcels")
+	if manager == null or not manager.has_method("get_community_count"):
+		return 0
+	return maxi(0, int(manager.call("get_community_count")))
+
+
 static func building_count() -> int:
 	var registry: Object = buildings()
 	if registry == null:

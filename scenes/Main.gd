@@ -41,11 +41,110 @@ const BOUNDARY_POST_SPACING := 25.0
 
 
 func _ready() -> void:
+	# The window opens on the title screen. Tests and probes instantiate Main
+	# directly (never as the startup scene, or headless), so they never see it.
+	if _should_show_title():
+		LaunchOptions.go_to_title(get_tree())
+		return
 	_build_boundary()
+	_dress_world()
 	_install_lane_roots()
 	_install_blur_chain()
 	_install_hud()
 	camera.set_view(Vector3.ZERO, 0.0, 60.0, 350.0)
+	_apply_launch.call_deferred(LaunchOptions.take())
+
+
+## True only for a windowed game that started straight into Main with no request
+## from the title screen and no CLI flag asking for the district.
+func _should_show_title() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	if LaunchOptions.kind != LaunchOptions.Kind.NONE:
+		return false
+	if LaunchOptions.has_direct_flag():
+		return false
+	var tree := get_tree()
+	return tree != null and tree.current_scene == self
+
+
+## Sky with drifting clouds and a sun, and countryside past the fence.
+func _dress_world() -> void:
+	var world_environment := get_node_or_null("%WorldEnvironment") as WorldEnvironment
+	if world_environment != null:
+		WorldDressing.apply_sky(world_environment.environment)
+	WorldDressing.build_outer_ground(world, WORLD_BOUNDARY_HALF)
+
+
+## Carry out what the title screen asked for. A NONE request (tests, probes, CLI
+## flags) leaves the district exactly as the lane roots built it.
+func _apply_launch(request: Dictionary) -> void:
+	var kind := int(request.get("kind", LaunchOptions.Kind.NONE))
+	var scenarios: Object = ServiceLocator.get_service(&"scenarios")
+	match kind:
+		LaunchOptions.Kind.SANDBOX:
+			if scenarios != null:
+				scenarios.call("start_sandbox", false, true)
+			_ensure_edge_avenue(scenarios)
+		LaunchOptions.Kind.SCENARIO:
+			var id := StringName(str(request.get("scenario_id", "")))
+			if scenarios != null and not bool(scenarios.call("start_scenario", id)):
+				scenarios.call("start_sandbox", false, true)
+			_ensure_edge_avenue(scenarios)
+		LaunchOptions.Kind.LOAD:
+			if SaveService.load_from() != OK:
+				EventBus.toast.emit(2, "No saved game could be loaded.")
+				if scenarios != null:
+					scenarios.call("start_sandbox", false, true)
+				_ensure_edge_avenue(scenarios)
+		LaunchOptions.Kind.BUILDER:
+			_open_builder_session()
+	if kind != LaunchOptions.Kind.NONE and kind != LaunchOptions.Kind.BUILDER:
+		_enable_community_rule()
+	CommandStack.clear()
+	SaveService.mark_clean()
+
+
+## Lots and buildings only inside zoned communities. A scenario's starting lots or
+## an older save's lots get a community drawn around them so none is stranded.
+func _enable_community_rule() -> void:
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels == null or not parcels.has_method("ensure_communities_cover_parcels"):
+		return
+	parcels.set("enforce_communities", true)
+	parcels.call("ensure_communities_cover_parcels")
+
+
+func _ensure_edge_avenue(scenarios: Object) -> void:
+	if scenarios != null and scenarios.has_method("ensure_edge_avenue"):
+		scenarios.call("ensure_edge_avenue")
+
+
+## The stand-alone builder: the Studio over an empty world, no district HUD and no
+## modes. Closing the Studio goes back to the title screen.
+func _open_builder_session() -> void:
+	hud.visible = false
+	EventBus.action_requested.emit(&"edit_shell", null)
+	var studio := _find_studio()
+	if studio == null:
+		EventBus.toast.emit(2, "The builder could not open.")
+		LaunchOptions.go_to_title(get_tree())
+		return
+	studio.visibility_changed.connect(_on_builder_visibility_changed.bind(studio))
+
+
+func _find_studio() -> Control:
+	for node in world.find_children("*", "BuildingRoot", true, false):
+		if node.has_method("get_studio"):
+			var studio: Variant = node.call("get_studio")
+			if studio is Control:
+				return studio as Control
+	return null
+
+
+func _on_builder_visibility_changed(studio: Control) -> void:
+	if studio != null and is_instance_valid(studio) and not studio.visible:
+		LaunchOptions.go_to_title(get_tree())
 
 
 ## A 400 m wireframe fence: two ground lines, a top ring and posts every 25 m.
