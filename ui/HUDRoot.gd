@@ -423,23 +423,68 @@ func _apply_planner_inset(host: CommunityPlannerHudHost) -> void:
 
 ## The planner owns the screen while it is open: hide the district drawer so it
 ## cannot ghost through the glass (CP1.5), and remember whether to restore it.
+## HV3.1 (PROPOSAL §3): the planner lives in the catalog while it is bound. The drawer
+## shows only the planner's columns (`set_override`), the quote is the Money panel's
+## Pending line, and closing the planner gives the catalog back to the current mode.
 func _on_planner_bound(_session: Object) -> void:
 	_planner_drawer_was_open = _flyout.is_open()
-	if _planner_drawer_was_open:
-		_flyout.close()
 	_suppress_tool_options_bar()
 	_tool_strip_was_visible = _tool_strip.visible
 	_tool_strip.visible = false
 	_apply_planner_inset(_active_community_planner_host())
+	_mount_planner_catalog()
 
 
 func _on_planner_unbound() -> void:
-	if _planner_drawer_was_open and not _planner_bound() and is_inside_tree():
-		_flyout.open_with(GameState.get_mode_name())
+	if _planner_bound():
+		return
+	_unmount_planner_catalog()
+	if is_inside_tree():
+		if _planner_drawer_was_open:
+			_flyout.open_with(GameState.get_mode_name())
+		else:
+			_flyout.close()
 	_planner_drawer_was_open = false
 	_restore_tool_options_bar()
+	_tool_strip.visible = _tool_strip_was_visible
+
+
+func _planner_hud() -> CommunityPlannerHud:
+	var host := _active_community_planner_host()
+	return host.get_hud() if host != null else null
+
+
+func _mount_planner_catalog() -> void:
+	var hud := _planner_hud()
+	if hud == null:
+		return
+	if not _flyout.is_open():
+		_flyout.open_with(GameState.get_mode_name())
+	_flyout.set_override(hud.get_catalog_content())
+	hud.set_catalog_mounted(true, _catalog_rect)
+	if not hud.quote_changed.is_connected(_on_planner_quote):
+		hud.quote_changed.connect(_on_planner_quote)
+	_on_planner_quote(hud.get_quote_total_cents())
+
+
+func _unmount_planner_catalog() -> void:
+	var hud := _planner_hud()
+	if hud != null:
+		if hud.quote_changed.is_connected(_on_planner_quote):
+			hud.quote_changed.disconnect(_on_planner_quote)
+		hud.set_catalog_mounted(false)
+	_flyout.clear_override()
+	_money_panel.clear_pending()
+
+
+func _on_planner_quote(total_cents: int) -> void:
 	if not _planner_bound():
-		_tool_strip.visible = _tool_strip_was_visible
+		return
+	# An empty plan costs nothing yet: no "Pending § 0" line.
+	if total_cents > 0:
+		_money_panel.set_pending(total_cents, "Plan")
+	else:
+		_money_panel.clear_pending()
 
 
 ## Lane I mounts its bar into this Control; the planner's own panels already carry
@@ -607,6 +652,8 @@ func layout_for_size(viewport: Vector2) -> void:
 		Vector2(maxf(viewport.x - left_width - status_width, 0.0), BAR_HEIGHT)
 	)
 	_flyout.set_panel_rect(_catalog_rect)
+	if _planner_bound() and _planner_hud() != null:
+		_planner_hud().set_catalog_rect(_catalog_rect)
 
 	_view_panel.size = _view_panel.get_combined_minimum_size()
 	_view_panel.position = Vector2.ZERO

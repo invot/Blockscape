@@ -224,6 +224,13 @@ func _session_refusal_text() -> String:
 
 
 func _refusal_text(action: StringName) -> String:
+	# HV3.1: the session's own words first ("The avenue curve is 18 m…"), so a refused
+	# Commit says why instead of a generic line.
+	if action != &"set_param" and _session != null and is_instance_valid(_session) \
+			and _session.has_method("get_last_refusal"):
+		var reason := str(_session.call("get_last_refusal")).strip_edges()
+		if not reason.is_empty():
+			return reason
 	if action == &"set_param":
 		return "That setting is not available yet."
 	if action == &"confirm_commit":

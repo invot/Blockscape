@@ -98,6 +98,7 @@ var _active_category: StringName = &"residential"
 var _quote_signature := ""
 
 var _hint: Label = null
+var _hint_visible := true
 var _lead: HFlowContainer = null
 var _rows_line: HFlowContainer = null
 var _suggestion_label: Label = null
@@ -130,6 +131,13 @@ func get_step() -> StringName:
 
 func get_build_count() -> int:
 	return _builds
+
+
+## HV3.1: the planner mounted in the catalog shows the hint once, in its strip.
+func set_hint_visible(value: bool) -> void:
+	_hint_visible = value
+	if _hint != null:
+		_hint.visible = value
 
 
 func get_hint_text() -> String:
@@ -215,6 +223,7 @@ func _rebuild(step: StringName, snapshot: Dictionary) -> void:
 	_hint.add_theme_color_override("font_color", Tokens.INK_800)
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_hint.visible = _hint_visible
 	lead_line.add_child(_hint)
 
 	_lead = HFlowContainer.new()

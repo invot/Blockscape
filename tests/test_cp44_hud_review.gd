@@ -156,7 +156,7 @@ func test_acknowledge_all_clears_every_advisory_and_the_gate() -> void:
 	var all_check := hud.get_acknowledge_all_checkbox()
 	check_true(all_check != null, "multiple advisories offer one acknowledge-all control")
 	if all_check != null:
-		check_eq(all_check.text, "Acknowledge all 3 advisories", "the control states the count")
+		check_eq(all_check.text, "Acknowledge all 3 groups", "the control states the count")
 		check_false(all_check.button_pressed, "it starts unticked while the list is unticked")
 	check_false(hud.is_modal_confirm_enabled(), "Confirm starts blocked")
 

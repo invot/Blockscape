@@ -118,6 +118,23 @@ const GROUPS := {
 	&"street_radius_tight": [&"street_curves", "Street curves tighter than allowed"],
 	&"street_acute_junction": [&"street_junctions", "Junctions under 45°"],
 	&"street_acute_junction_pruned": [&"housekeeping", "Branches pruned under 45°"],
+	# HV3.1: the evaluator's own advisories, so no group falls back to one row's sentence.
+	&"alley_refused": [&"alley_refused", "Rear alleys that do not fit"],
+	&"block_too_deep": [&"block_depth", "Blocks deeper than a lot can reach"],
+	&"entry_unlinked": [&"entries", "Road entries no road reaches yet"],
+	&"street_components_linked": [&"street_links", "Isolated streets joined up"],
+	&"streets_disconnected": [&"street_links", "Streets not connected"],
+	&"street_stub_removed": [&"street_stubs", "Dead-end stubs removed"],
+	&"street_paired_entry": [&"entries", "Entries joined by one street"],
+	&"greenway_spur_skipped": [&"greenway", "Greenway spurs skipped"],
+	&"cul_de_sac_too_small": [&"cul_de_sacs", "Cul-de-sacs too small to turn in"],
+	&"collector_route_failed": [&"collectors", "Collector routes that could not be laid"],
+	&"lot_holds_building": [&"existing_buildings", "Lots holding existing buildings"],
+	&"street_holds_building": [&"existing_buildings", "Streets crossing existing buildings"],
+	&"path_no_street": [&"paths", "Paths that reach no street"],
+	&"existing_road_outside": [&"existing_roads", "Existing roads outside the area"],
+	&"street_on_existing": [&"existing_roads", "Streets laid on existing roads"],
+	&"zone_too_small": [&"zones", "Zones too small to keep"],
 }
 const SEVERITY_INFO := &"info"
 

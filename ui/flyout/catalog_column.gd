@@ -129,19 +129,33 @@ func _make_row(index: int) -> Button:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_THEME_CHANGED and _list != null:
-		for child in _list.get_children():
-			_compact(child as Button)
+	if _list == null:
+		return
+	if what == NOTIFICATION_THEME_CHANGED:
+		_compact_all()
+	elif what == NOTIFICATION_ENTER_TREE:
+		# The column enters before its rows do: restyle once they are all in.
+		_compact_all.call_deferred()
+
+
+func _compact_all() -> void:
+	if _list == null or not is_inside_tree():
+		return
+	for child in _list.get_children():
+		_compact(child as Button)
 
 
 ## The pill theme pads a row to ~22 px; a column row keeps the pill look at ROW_H, so
 ## seven categories fit the 156 px bottom bar without a scroll.
 func _compact(row: Button) -> void:
-	if row == null:
+	if row == null or not row.is_inside_tree():
 		return
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		# Re-read the theme each time: a column built off-tree (the planner's) only
+		# finds the PillButton look once it enters the drawer.
+		row.remove_theme_stylebox_override(state)
 		var base := row.get_theme_stylebox(state, &"PillButton")
-		if base == null or row.has_theme_stylebox_override(state):
+		if base == null:
 			continue
 		var box := base.duplicate() as StyleBox
 		box.content_margin_top = 1.0

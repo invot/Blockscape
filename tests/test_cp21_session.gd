@@ -521,7 +521,9 @@ func test_hud_root_mounts_and_docks_the_real_planner() -> void:
 	check_true(community_root.handle_input(_key_p()), "P opens the planner on the normal Main")
 	check_true(host.is_bound(), "HUDRoot's host feeds the real session")
 	check_true(host.visible, "the planner HUD is visible")
-	check_false(drawer.is_open(), "the district drawer is hidden while the planner is open")
+	# HUD v2 HV3.1: the planner lives in the catalog, so the drawer stays open and shows
+	# only the planner's columns (its override) instead of hiding.
+	check_true(drawer.is_open() and drawer.has_override(), "the catalog shows the planner while it is open")
 	check_true(hud_root.owns_history_shortcuts(), "the planner owns the history shortcuts")
 	check_almost(
 		host.get_hud().get_bottom_inset(), HUDRoot.BAR_HEIGHT, 0.001,

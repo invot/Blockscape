@@ -12,6 +12,27 @@ extends Control
 ## consume pointer input.
 
 signal intent(action: StringName, payload: Dictionary)
+## HV3.1: the plan's quote total each time it changes; HUDRoot shows it as Pending.
+signal quote_changed(total_cents: int)
+## HV3.1: "Show me" framed these plan-space points (centre and radius, metres).
+signal focus_framed(center: Vector2, radius: float)
+
+## HV3.1 (PROPOSAL §3): the step option that names a step's tools, in lookup order.
+const TOOL_OPTION_IDS: Array[StringName] = [&"area_shape", &"mode", &"tool"]
+const TOOL_ICONS := {
+	&"polygon": &"ti-vector-bezier-2", &"rectangle": &"ti-square", &"circle": &"ti-circle-dot",
+	&"brush": &"ti-pencil", &"freeform": &"ti-square", &"gap": &"ti-grid-dots",
+	&"alley": &"ti-road", &"draw": &"ti-pencil",
+}
+const STEP_ICONS := {
+	&"area": &"ti-vector-bezier-2", &"access": &"ti-sign-right", &"streets": &"ti-road",
+	&"lots": &"ti-layout-grid", &"gaps_alleys": &"ti-fence", &"zones": &"ti-building-community",
+	&"review": &"ti-shield-check",
+}
+const OUTLINE_REASON := "Close the community outline first."
+const ENTRY_REASON := "Pick at least one entry point first."
+## The review card keeps this far from the screen's right edge and the status block.
+const REVIEW_GAP := 10.0
 
 const EDGE := 12.0
 ## The rail starts below the district chip and the scenario panel's secondary row
@@ -231,6 +252,8 @@ var _modal_cancel: Button = null
 var _modal_extra: Button = null
 var _modal_confirm: Button = null
 var _advisory_checks: Array[CheckBox] = []
+## HV3.1: the group id behind each acknowledge box, in order.
+var _advisory_group_ids: Array[StringName] = []
 ## CP4.4 follow-up: one accessible control that acknowledges every advisory at once,
 ## shown only when there is more than one. The individual toggles and the hard Confirm
 ## gate stay exactly as they were.
@@ -249,6 +272,16 @@ var _preset_signature := ""
 ## CP5.4 first-run guidance. It is its own panel child (not in `_panels`) so the
 ## layout and panel accessors keep their frozen meaning.
 var _tips: PlannerTips = null
+## HV3.1: the catalog the planner mounts into the drawer, and the right-side review card.
+var _catalog: PlannerCatalog = null
+var _review_card: PlannerReviewCard = null
+## The MarginContainer holding the step body; it moves between the docked panel and the
+## catalog's item area.
+var _content_margin: MarginContainer = null
+var _mounted := false
+var _catalog_rect := Rect2()
+var _streets_draw := false
+var _last_quote_total := -1
 
 
 func _enter_tree() -> void:
@@ -268,6 +301,14 @@ func _ready() -> void:
 	# An inert shell still shows the six design steps and their empty states; a
 	# session snapshot replaces this the moment it binds.
 	apply_snapshot({})
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE or _catalog == null or not is_instance_valid(_catalog):
+		return
+	if _catalog.get_parent() != null:
+		_catalog.get_parent().remove_child(_catalog)
+	_catalog.free()
 
 
 func _exit_tree() -> void:
@@ -307,6 +348,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_sync_selection()
 	_sync_empty_state()
 	_sync_tips()
+	_sync_catalog()
+	_sync_review_card()
 	_sync_focus_order()
 	if _commit_pending and _has_commit_confirm() and _modal_kind == &"":
 		_commit_pending = false
@@ -348,6 +391,9 @@ func select_step(step: StringName) -> void:
 	_sync_params()
 	_sync_patterns()
 	_sync_empty_state()
+	_streets_draw = false
+	_sync_catalog()
+	_sync_review_card()
 	_sync_focus_order()
 	intent.emit(&"select_step", {"step": step})
 
@@ -399,6 +445,9 @@ func layout_for_size(viewport: Vector2) -> void:
 	if viewport.x <= 0.0 or viewport.y <= 0.0:
 		return
 	_last_viewport = viewport
+	if _mounted:
+		_layout_mounted(viewport)
+		return
 	var rail_width := clampf(RAIL_WIDTH, 150.0, maxf(viewport.x * 0.20, 150.0))
 	_rail_panel.position = Vector2(0.0, maxf(RAIL_TOP, _top_inset))
 	_rail_panel.size = Vector2(rail_width, _rail_panel.get_combined_minimum_size().y)
@@ -440,8 +489,42 @@ func layout_for_size(viewport: Vector2) -> void:
 	_layout_context()
 	if _selection_card != null:
 		_selection_card.layout_for_size(viewport, _content_panel.position.y)
+	_layout_review_card(viewport, _hint_panel.position.y)
 	if is_modal_open():
 		_layout_modal(viewport)
+
+
+## HV3.1: mounted in the catalog, only the hint strip (over the catalog's top edge), the
+## tips, the selection card and the review card float; the rail, the quote card, the
+## counts row and the docked panel are hidden.
+func _layout_mounted(viewport: Vector2) -> void:
+	var rect := _catalog_rect
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
+		rect = Rect2(Vector2(0.0, viewport.y - _bottom_inset), Vector2(viewport.x, _bottom_inset))
+	_hint_panel.position = Vector2(rect.position.x, rect.position.y - HINT_HEIGHT)
+	_hint_panel.size = Vector2(rect.size.x, HINT_HEIGHT)
+	_hint_panel.set_corner_radii(Tokens.R_MD, Tokens.R_MD, 0, 0)
+	if _tips != null:
+		_tips.layout_for_size(viewport, Vector2(EDGE, maxf(RAIL_TOP, _top_inset)))
+	_layout_context()
+	if _selection_card != null:
+		_selection_card.layout_for_size(viewport, _hint_panel.position.y)
+	_layout_review_card(viewport, viewport.y - _bottom_inset)
+	if is_modal_open():
+		_layout_modal(viewport)
+
+
+## The review card docks on the right, its bottom just above `bottom` (the status block
+## when mounted), and never climbs past the top strip.
+func _layout_review_card(viewport: Vector2, bottom: float) -> void:
+	if _review_card == null or not _review_card.visible:
+		return
+	var width := minf(PlannerReviewCard.WIDTH, maxf(viewport.x - EDGE * 2.0, 200.0))
+	var height := _review_card.get_combined_minimum_size().y
+	var top := maxf(RAIL_TOP, _top_inset)
+	_review_card.size = Vector2(width, height)
+	var y := maxf(bottom - _review_card.size.y - REVIEW_GAP, top)
+	_review_card.position = Vector2(viewport.x - _review_card.size.x - REVIEW_GAP, y)
 
 
 ## Reserve the district's own bottom bar so the planner docks above it instead of
@@ -469,7 +552,10 @@ func get_bottom_inset() -> float:
 func get_panels() -> Array[Control]:
 	_ensure_built()
 	var out: Array[Control] = []
-	out.append_array(_panels)
+	# HV3.1: a panel the catalog replaced (hidden while mounted) is not on screen.
+	for panel in _panels:
+		if panel.visible:
+			out.append(panel)
 	return out
 
 
@@ -703,6 +789,323 @@ func get_tips() -> PlannerTips:
 	return _tips
 
 
+# --- HV3.1: the planner inside the catalog -----------------------------------------
+
+## The control HUDRoot hands to `FlyoutDrawer.set_override` while a session is bound.
+func get_catalog_content() -> Control:
+	_ensure_built()
+	return _catalog
+
+
+func get_catalog() -> PlannerCatalog:
+	_ensure_built()
+	return _catalog
+
+
+func get_review_card() -> PlannerReviewCard:
+	_ensure_built()
+	return _review_card
+
+
+func is_catalog_mounted() -> bool:
+	return _mounted
+
+
+func get_quote_total_cents() -> int:
+	var quote: Variant = _snapshot.get("quote", {})
+	return int((quote as Dictionary).get("total_cents", 0)) if quote is Dictionary else 0
+
+
+## Move the step body into the catalog (true) or back to the docked panel (false).
+## `rect` is the catalog area in this HUD's space; the hint strip sits on its top edge.
+func set_catalog_mounted(value: bool, rect: Rect2 = Rect2()) -> void:
+	_ensure_built()
+	if rect.size.x > 0.0 and rect.size.y > 0.0:
+		_catalog_rect = rect
+	if value != _mounted:
+		_mounted = value
+		var target: Control = _catalog.get_body_host() if value else _content_panel
+		if _content_margin.get_parent() != null:
+			_content_margin.get_parent().remove_child(_content_margin)
+		target.add_child(_content_margin)
+		_content_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var pad := 0 if value else 12
+		var pad_v := 0 if value else 8
+		_content_margin.add_theme_constant_override("margin_left", pad)
+		_content_margin.add_theme_constant_override("margin_right", pad)
+		_content_margin.add_theme_constant_override("margin_top", pad_v)
+		_content_margin.add_theme_constant_override("margin_bottom", pad_v)
+		for panel in [_rail_panel, _quote_panel, _counts_panel, _content_panel]:
+			(panel as Control).visible = not value
+		# The step column already names the step, and Commit lives on the review card.
+		_step_title.visible = not value
+		_commit_button.visible = not value
+		# The hint strip already says the step's sentence, and the review card lists the
+		# issues: the catalog's short item area keeps the step's own controls.
+		_step_panel.set_hint_visible(not value)
+		_issues_section.visible = not value
+		_content_scroll.custom_minimum_size.y = 0.0 if value else CONTENT_MIN_HEIGHT
+		# The Streets patterns are the tool column; the Vary button stays.
+		var pattern_scroll := _patterns_flow.get_parent() as Control
+		if pattern_scroll != null:
+			pattern_scroll.visible = not value
+		_sync_catalog()
+		_sync_review_card()
+		_sync_focus_order()
+	layout_for_size(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
+
+
+func set_catalog_rect(rect: Rect2) -> void:
+	_catalog_rect = rect
+	if _mounted:
+		layout_for_size(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
+
+
+func get_catalog_rect() -> Rect2:
+	return _catalog_rect
+
+
+## "Show me": frame the centre of `points` (plan space) with a radius that holds them all.
+func frame_focus(points: Array) -> void:
+	var valid: Array[Vector2] = []
+	for point in points:
+		if point is Vector2:
+			valid.append(point)
+	if valid.is_empty():
+		return
+	var center := Vector2.ZERO
+	for point in valid:
+		center += point
+	center /= float(valid.size())
+	var radius := 0.0
+	for point in valid:
+		radius = maxf(radius, point.distance_to(center))
+	radius = maxf(radius + 12.0, 20.0)
+	focus_framed.emit(center, radius)
+	var refs := WorldRefs.current
+	if refs != null and is_instance_valid(refs) and refs.camera != null and refs.camera.has_method(&"frame_position"):
+		refs.camera.call(&"frame_position", Vector3(center.x, 0.0, center.y), radius)
+
+
+## Every string the planner shows: the catalog, the step body, the hint, the review card
+## and an open dialog (the "no internal id" check reads this).
+func get_planner_texts() -> Array[String]:
+	_ensure_built()
+	var out: Array[String] = []
+	_collect_texts(self, out)
+	if _mounted and _catalog != null:
+		_collect_texts(_catalog, out)
+	return out
+
+
+func _collect_texts(node: Node, out: Array[String]) -> void:
+	if node is CanvasItem and not (node as CanvasItem).visible:
+		return
+	if node is Label:
+		out.append((node as Label).text)
+	elif node is Button:
+		out.append((node as Button).text)
+		out.append((node as Button).tooltip_text)
+	elif node is LineEdit:
+		out.append((node as LineEdit).text)
+	for child in node.get_children():
+		_collect_texts(child, out)
+
+
+func _build_catalog() -> void:
+	_catalog = PlannerCatalog.new()
+	_catalog.step_pressed.connect(_on_catalog_step)
+	_catalog.tool_pressed.connect(_on_catalog_tool)
+
+
+func _build_review_card() -> void:
+	_review_card = PlannerReviewCard.new()
+	_review_card.visible = false
+	add_child(_review_card)
+	_review_card.commit_pressed.connect(_open_commit_flow)
+	_review_card.show_me.connect(frame_focus)
+
+
+## The steps as catalog rows: the session's steps (or the defaults), then Review. A
+## disabled step carries the reason the session would give.
+func step_rows() -> Array:
+	var steps: Variant = _snapshot.get("steps", [])
+	if not (steps is Array) or (steps as Array).is_empty():
+		steps = []
+		(steps as Array).assign(PlannerStepRail.DEFAULT_STEPS)
+	var rows: Array = []
+	var outline_closed := true
+	var has_entry := true
+	for raw in steps as Array:
+		if not (raw is Dictionary):
+			continue
+		var entry: Dictionary = raw
+		var id := StringName(str(entry.get("id", &"")))
+		var enabled := bool(entry.get("enabled", true))
+		if id == &"access" and not enabled:
+			outline_closed = false
+		elif id != &"area" and id != &"access" and not enabled:
+			has_entry = false
+	for raw in steps as Array:
+		if not (raw is Dictionary):
+			continue
+		var entry: Dictionary = raw
+		var id := StringName(str(entry.get("id", &"")))
+		if id == &"review":
+			continue
+		var enabled := bool(entry.get("enabled", true))
+		var done := bool(entry.get("done", false))
+		if id == &"access":
+			done = outline_closed and has_entry
+		rows.append({
+			"id": id, "label": str(entry.get("label", id)), "icon": STEP_ICONS.get(id, &""),
+			"enabled": enabled, "done": done,
+			"reason": "" if enabled else (OUTLINE_REASON if not outline_closed else ENTRY_REASON),
+		})
+	var review_enabled := outline_closed and has_entry
+	rows.append({
+		"id": &"review", "label": "Review", "icon": STEP_ICONS[&"review"],
+		"enabled": review_enabled, "done": false,
+		"reason": "" if review_enabled else (OUTLINE_REASON if not outline_closed else ENTRY_REASON),
+	})
+	return rows
+
+
+## The active step's tools: Streets lists its patterns and Draw; every other step reads
+## the step option that names its tools (`area_shape`, `mode`, `tool`).
+func tool_rows() -> Array:
+	var rows: Array = []
+	if _active_step == &"streets":
+		var patterns: Variant = _snapshot.get("patterns", [])
+		if patterns is Array:
+			for raw in patterns as Array:
+				if raw is Dictionary:
+					var id := StringName(str((raw as Dictionary).get("id", &"")))
+					if id != &"":
+						rows.append({"id": id, "label": str((raw as Dictionary).get("label", _tool_label(id))), "icon": &"ti-layout-grid"})
+		if not rows.is_empty():
+			rows.append({"id": &"draw", "label": "Draw", "icon": TOOL_ICONS[&"draw"]})
+		return rows
+	var option := _tool_option()
+	for value in option.get("options", []):
+		var id := StringName(str(value))
+		rows.append({"id": id, "label": _tool_label(id), "icon": TOOL_ICONS.get(id, &"")})
+	return rows
+
+
+func active_tool() -> StringName:
+	if _active_step == &"streets":
+		if _streets_draw:
+			return &"draw"
+		var params: Dictionary = _snapshot.get("params", {}) if _snapshot.get("params", {}) is Dictionary else {}
+		return StringName(str(_snapshot.get("pattern", params.get("pattern", &""))))
+	return StringName(str(_tool_option().get("value", "")))
+
+
+func _tool_option() -> Dictionary:
+	var options: Variant = _snapshot.get("step_options", [])
+	if not (options is Array):
+		return {}
+	for wanted in TOOL_OPTION_IDS:
+		for raw in options as Array:
+			if raw is Dictionary and StringName(str((raw as Dictionary).get("id", &""))) == wanted:
+				var values: Variant = (raw as Dictionary).get("options", [])
+				if values is Array and (values as Array).size() >= 1:
+					return raw
+	return {}
+
+
+func _tool_label(id: StringName) -> String:
+	var text := String(id).replace("_", " ")
+	return text.substr(0, 1).to_upper() + text.substr(1)
+
+
+func _sync_catalog() -> void:
+	if _catalog == null:
+		return
+	_catalog.set_steps(step_rows(), _active_step)
+	_catalog.set_tools(tool_rows(), active_tool())
+	_catalog.set_counts_text(_counts_label.text if _counts_label.text != "No counts yet" else "")
+
+
+func _sync_review_card() -> void:
+	if _review_card == null:
+		return
+	_review_card.setup(_snapshot)
+	var show := _active_step == &"review"
+	if show != _review_card.visible:
+		_review_card.visible = show
+	if show:
+		_layout_review_card(
+			_last_viewport if _last_viewport.x > 0.0 else _logical_viewport(),
+			(_last_viewport.y if _last_viewport.y > 0.0 else _logical_viewport().y) - _bottom_inset
+				if _mounted else _hint_panel.position.y
+		)
+
+
+func _on_catalog_step(id: StringName) -> void:
+	for row in step_rows():
+		if StringName(str(row.get("id", &""))) != id:
+			continue
+		if not bool(row.get("enabled", true)):
+			set_status(str(row.get("reason", "")), 1)
+			_sync_catalog()
+			return
+	select_step(id)
+
+
+func _on_catalog_tool(id: StringName) -> void:
+	if _active_step == &"streets":
+		if id == &"draw":
+			_streets_draw = true
+			_sync_catalog()
+			return
+		_streets_draw = false
+		intent.emit(&"select_pattern", {"pattern": id, "id": id})
+		_sync_catalog()
+		return
+	var option := _tool_option()
+	if option.is_empty():
+		return
+	_on_param_changed(StringName(str(option.get("id", &""))), String(id))
+
+
+## The confirm dialog lists advisory groups, never one row per advisory, and starts from
+## the review card's ticks.
+func _build_advisory_groups(confirm: Dictionary) -> void:
+	var groups := PlannerReviewCard.groups_for({"commit_confirm": confirm, "issues": confirm.get("advisories", [])})
+	_advisory_group_ids.clear()
+	for group in groups:
+		var id := StringName(str(group.get("group", &"")))
+		var label := str(group.get("label", "")).strip_edges()
+		if label.is_empty():
+			continue
+		var count := int(group.get("count", 1))
+		var check := CheckBox.new()
+		check.name = "Acknowledge_%d" % _advisory_checks.size()
+		check.text = "Acknowledge: %s" % label if count <= 1 else "Acknowledge: %s ×%d" % [label, count]
+		check.tooltip_text = label
+		check.focus_mode = Control.FOCUS_ALL
+		check.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+		check.set_pressed_no_signal(_review_card != null and _review_card.is_group_acknowledged(id))
+		var index := _advisory_checks.size()
+		check.toggled.connect(func(pressed: bool) -> void:
+			_mirror_group_tick(index, pressed)
+			_on_advisory_toggled(pressed))
+		_modal_advisory_list.add_child(check)
+		_advisory_checks.append(check)
+		_advisory_group_ids.append(id)
+	_advisory_signature = _advisory_signature_of(confirm.get("advisories", []))
+	var rows := _advisory_checks.size()
+	_modal_advisory_scroll.visible = rows > 0
+	_modal_advisory_scroll.custom_minimum_size.y = minf(float(rows) * ADVISORY_ROW_HEIGHT, MAX_ADVISORY_HEIGHT)
+
+
+func _mirror_group_tick(index: int, pressed: bool) -> void:
+	if _review_card != null and index >= 0 and index < _advisory_group_ids.size():
+		_review_card.set_group_acknowledged(_advisory_group_ids[index], pressed)
+
+
 ## Reduced motion makes the tips appear instantly and leaves no tween running.
 func set_reduced_motion(value: bool) -> void:
 	_ensure_built()
@@ -745,7 +1148,30 @@ func get_focus_order() -> Array[Control]:
 
 
 ## A sentence for the row: grouped digits, capital first letter, terminal full stop.
+## HV3.1: the alley carver refuses with a code (kept as the issue's reason, which the golden
+## hashes pin); the player reads a sentence (PROPOSAL §8.5: no internal name reaches a reason).
+const ALLEY_REFUSAL_TEXT := {
+	&"no_loop": "the block has no frontage loop",
+	&"no_opposing_frontages": "the block has no two facing streets",
+	&"no_alley_band": "the block is too shallow for an alley",
+	&"alley_too_shallow": "the block is too shallow for an alley",
+	&"no_spine": "the block's shape leaves no straight spine",
+	&"split_not_clean": "the block's shape leaves no straight spine",
+	&"endpoint_off_frontage": "an end of the alley would miss the street",
+	&"endpoint_not_a_street": "an end of the alley would not meet a street",
+	&"too_short": "the alley would be too short",
+	&"alley_join_too_sharp": "the alley would meet a street too sharply",
+	&"not_across_the_block": "the alley would not cross the block",
+}
+
+
+static func alley_refusal_sentence(code: StringName) -> String:
+	return "A rear alley does not fit one block: %s." % str(ALLEY_REFUSAL_TEXT.get(code, "its shape does not allow one"))
+
+
 static func issue_sentence(issue: Dictionary) -> String:
+	if StringName(str(issue.get("code", &""))) == &"alley_refused":
+		return alley_refusal_sentence(StringName(str(issue.get("reason", ""))))
 	var reason := grouped_digits(str(issue.get("reason", issue.get("code", "Issue")))).strip_edges()
 	if reason.is_empty():
 		reason = "Issue"
@@ -917,6 +1343,8 @@ func _ensure_built() -> void:
 	_build_context_menu()
 	_build_selection_card()
 	_build_modal()
+	_build_catalog()
+	_build_review_card()
 	# IconButton's own _ready() sets FOCUS_NONE (the district chrome's behaviour), and
 	# it runs when the button enters the tree. The planner's icon buttons are part of
 	# the keyboard order, so their focus is restored once the tree is built.
@@ -999,6 +1427,7 @@ func _build_hint() -> void:
 func _build_content() -> void:
 	_content_panel = _make_panel("StepContentPanel")
 	var box := _pad(_content_panel, 12, 8, 12, 8)
+	_content_margin = box.get_parent() as MarginContainer
 
 	var header := HBoxContainer.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1468,6 +1897,9 @@ func _sync_quote() -> void:
 	if signature != _quote_signature:
 		_quote_signature = signature
 		_rebuild_quote_items(items)
+	if total != _last_quote_total:
+		_last_quote_total = total
+		quote_changed.emit(total)
 
 
 func _rebuild_quote_items(items: Array) -> void:
@@ -1986,7 +2418,9 @@ func _layout_context() -> void:
 		viewport = _logical_viewport()
 	var height := _context_panel.get_combined_minimum_size().y
 	var content_top := viewport.y - CONTENT_MAX_HEIGHT - HINT_HEIGHT
-	if _content_panel != null:
+	if _mounted:
+		content_top = _hint_panel.position.y
+	elif _content_panel != null:
 		content_top = _content_panel.position.y
 	var x := clampf(viewport.x - CONTEXT_WIDTH - 28.0, 0.0, maxf(viewport.x - CONTEXT_WIDTH, 0.0))
 	var y := clampf(RAIL_TOP + 36.0, 0.0, maxf(content_top - height - 8.0, 0.0))
@@ -2139,6 +2573,9 @@ func show_commit_refused(sent_revision: int = -1, sent_advisories: String = "") 
 		return false
 	_commit_changed = true
 	set_status("The plan's cost changed.", 2)
+	# New numbers need a fresh acknowledgement: the card's ticks do not carry over.
+	if _review_card != null:
+		_review_card.clear_acknowledgements()
 	_open_commit_modal()
 	return true
 
@@ -2247,7 +2684,7 @@ func _open_commit_modal() -> void:
 	_modal_confirm.remove_theme_color_override("font_focus_color")
 	_modal_cancel.text = "Back"
 	_modal_cancel.tooltip_text = "Back to the plan (Esc)"
-	_build_advisories(confirm.get("advisories", []))
+	_build_advisory_groups(confirm)
 	_build_acknowledge_all()
 	if _commit_changed:
 		_modal_notice.text = "The plan's cost changed"
@@ -2300,8 +2737,8 @@ func _build_acknowledge_all() -> void:
 		return
 	_modal_all_check = CheckBox.new()
 	_modal_all_check.name = "AcknowledgeAll"
-	_modal_all_check.text = "Acknowledge all %d advisories" % _advisory_checks.size()
-	_modal_all_check.tooltip_text = "Ticking this acknowledges every advisory below"
+	_modal_all_check.text = "Acknowledge all %d groups" % _advisory_checks.size()
+	_modal_all_check.tooltip_text = "Ticking this acknowledges every group below"
 	_modal_all_check.focus_mode = Control.FOCUS_ALL
 	_modal_all_check.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
 	_modal_all_check.toggled.connect(_on_acknowledge_all_toggled)
@@ -2310,9 +2747,11 @@ func _build_acknowledge_all() -> void:
 
 
 func _on_acknowledge_all_toggled(pressed: bool) -> void:
-	for check in _advisory_checks:
+	for index in _advisory_checks.size():
+		var check := _advisory_checks[index]
 		if check != null:
 			check.set_pressed_no_signal(pressed)
+			_mirror_group_tick(index, pressed)
 	_sync_confirm_gate()
 
 
@@ -2366,6 +2805,7 @@ func _open_modal(kind: StringName, title: String, lines: Array[String]) -> void:
 
 func _clear_advisories() -> void:
 	_advisory_checks.clear()
+	_advisory_group_ids.clear()
 	_modal_all_check = null
 	_advisory_signature = ""
 	for box in [_modal_advisories, _modal_advisory_list]:

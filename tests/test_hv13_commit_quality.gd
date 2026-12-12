@@ -58,8 +58,10 @@ func test_a_pinned_sliver_is_kept_and_raises_one_advisory() -> void:
 
 func test_generated_plans_keep_no_slivers_and_name_no_ids() -> void:
 	var regex := RegEx.create_from_string(ID_PATTERN)
-	for preset in [&"courts", &"grid"]:
+	# The library's real ids (an unknown id builds no plan and would test nothing).
+	for preset in [&"courts", &"alley_grid"]:
 		var snapshot := PresetLibrary.plan_snapshot(preset)
+		check_false(snapshot.is_empty(), "%s: the preset builds a plan" % preset)
 		if snapshot.is_empty():
 			continue
 		snapshot["revision"] = 1
