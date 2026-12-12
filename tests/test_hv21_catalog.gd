@@ -1,0 +1,292 @@
+extends "res://tests/TestCase.gd"
+## HUD v2 HV2.1: the Sims-style column catalog (PROPOSAL §1, §2, §8.3). Every mode's
+## tree against the §2 tables, the collapse rule on synthetic trees, community-first
+## gating with its goto, search, item actions and the Settings column shape.
+
+const MODES: Array[StringName] = [&"build", &"community", &"landscape", &"settings"]
+
+var _drawer: FlyoutDrawer = null
+
+
+func _empty_context() -> Dictionary:
+	return {"community_count": 0, "parcel_count": 0}
+
+
+func _full_context() -> Dictionary:
+	return {
+		"community_count": 2,
+		"parcel_count": 14,
+		"building_types": [&"house", &"apartment", &"shop", &"school"],
+		"planner_presets": [
+			{"id": &"grid", "label": "Grid", "description": "A street grid"},
+			{"id": &"courts", "label": "Courts", "description": "Courts and loops"},
+		],
+		"community_overviews": [
+			{"id": &"c1", "name": "Maple Court", "summary": "12 lots", "is_draft": false},
+			{"id": &"c2", "name": "Draft", "summary": "", "is_draft": true},
+		],
+		"road_picker": [
+			{"id": &"street", "type": "Street", "width_label": "Standard"},
+			{"id": &"alley", "type": "Alley", "width_label": "Shared"},
+			{"id": &"walkway", "type": "Footpath", "width_label": "Wide"},
+		],
+		"zones": [{"id": "residential", "count": 4, "area_m2": 2400.0}],
+	}
+
+
+func _ids(tree: Array) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for category in tree:
+		out.append(StringName(category["id"]))
+	return out
+
+
+func _labels(rows: Array) -> Array[String]:
+	var out: Array[String] = []
+	for row in rows:
+		out.append(CatalogTree.item_label(row))
+	return out
+
+
+func _category(tree: Array, id: StringName) -> Dictionary:
+	for category in tree:
+		if StringName(category["id"]) == id:
+			return category
+	return {}
+
+
+func _sub_labels(category: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for sub in category.get("subs", []):
+		out.append(str(sub["label"]))
+	return out
+
+
+func _actions(rows: Array) -> Array[String]:
+	var out: Array[String] = []
+	for row in rows:
+		out.append(str((row as Dictionary).get("action", "")))
+	return out
+
+
+# --- every mode against the §2 tables ---------------------------------------------
+
+func test_build_tree() -> void:
+	var tree := FlyoutContent.tree_for(&"build", _full_context())
+	check_eq(_ids(tree), [&"buildings", &"props"] as Array[StringName], "Build: Buildings, Props (no Access yet)")
+	var buildings := _category(tree, &"buildings")
+	check_eq(_sub_labels(buildings), ["Residential", "Commercial", "Civic", "My designs"] as Array[String], "Buildings subs")
+	var designs: Array = (buildings["subs"] as Array)[3]["items"]
+	check_eq(str(designs[0]["action"]), "launch:edit_shell", "New design opens the Studio")
+	var residential: Array = (buildings["subs"] as Array)[0]["items"]
+	check_eq(_labels(residential), ["House", "Apartment"] as Array[String], "residential types")
+	check_false(((residential[0] as Dictionary).get("schema", {}) as Dictionary).is_empty(), "a building opens its sheet")
+	var props := _category(tree, &"props")
+	check_false(_labels(props["items"]).has("Tree"), "the tree moved to Terrain > Plants")
+	check_true(str((props["items"] as Array)[0]["action"]).begins_with("prop_pick:"), "props keep their action")
+
+
+func test_community_tree() -> void:
+	var tree := FlyoutContent.tree_for(&"community", _full_context())
+	check_eq(_ids(tree), [&"plan", &"communities", &"streets", &"lots", &"zones", &"services", &"rules"] as Array[StringName], "Community categories")
+	var plan := _category(tree, &"plan")
+	check_eq(_sub_labels(plan), ["New", "Presets", "Drafts"] as Array[String], "Plan subs")
+	var new_items: Array = (plan["subs"] as Array)[0]["items"]
+	check_eq(_labels(new_items), ["Polygon", "Rectangle", "Circle"] as Array[String], "the three outline tools")
+	check_eq(_actions(new_items), ["planner:new:polygon", "planner:new:rectangle", "planner:new:circle"] as Array[String], "planner:new actions")
+	var presets: Array = (plan["subs"] as Array)[1]["items"]
+	check_eq(_actions(presets), ["planner:preset:grid", "planner:preset:courts"] as Array[String], "one thumbnail per preset")
+	check_eq(_category(tree, &"communities")["items"].size(), 1, "one card per committed community")
+	check_eq(_sub_labels(_category(tree, &"streets")), ["Roads", "Alleys", "Paths"] as Array[String], "Streets subs")
+	check_eq(_labels(_category(tree, &"lots")["items"]), ["Draw", "Erase", "Lot rules"] as Array[String], "Lots")
+	check_eq(str((_category(tree, &"services")["items"] as Array)[0]["action"]), "tool:utility", "Services is the utility tool")
+	check_eq(_labels(_category(tree, &"rules")["items"]), ["Local laws", "HOA rules", "Allowed pool"] as Array[String], "Rules")
+
+
+func test_terrain_tree() -> void:
+	var tree := FlyoutContent.tree_for(&"landscape", _full_context())
+	check_eq(_ids(tree), [&"shape", &"roads", &"water", &"plants"] as Array[StringName], "Terrain: no Fences yet")
+	check_eq(str((_category(tree, &"shape")["items"] as Array)[0]["action"]), "tool:terrain_brush", "Shape is the terrain brush")
+	check_eq(str((_category(tree, &"water")["items"] as Array)[0]["text"]), "Water is coming in a later update.", "Water placeholder")
+	check_eq(str((_category(tree, &"plants")["items"] as Array)[0]["action"]), "prop_pick:tree", "Plants holds the tree")
+	check_eq(str((_category(tree, &"roads")["items"] as Array)[0]["action"]), "road_pick:street", "the road picker on open land")
+	for category in tree:
+		check_true(bool(category["enabled"]), "Terrain is never gated: %s" % category["id"])
+
+
+func test_settings_tree_has_no_sub_column() -> void:
+	var tree := FlyoutContent.tree_for(&"settings", _full_context())
+	check_eq(_ids(tree), [&"game", &"graphics", &"sound", &"music", &"difficulty", &"controls"] as Array[StringName], "Settings categories")
+	for category in tree:
+		check_true((category["subs"] as Array).is_empty(), "%s goes straight to its cards" % category["id"])
+	check_false((_category(tree, &"controls")["items"] as Array).is_empty(), "a read-only key map")
+
+
+# --- the collapse rule ------------------------------------------------------------
+
+func test_collapse_single_child() -> void:
+	var tree := CatalogTree.normalize([
+		{"id": &"a", "label": "Alpha", "subs": [{"id": &"only", "label": "Only", "items": [{"label": "x"}]}]},
+		{"id": &"b", "label": "Beta", "items": [{"label": "y"}]},
+	])
+	check_true((tree[0]["subs"] as Array).is_empty(), "a category with one sub draws no sub column")
+	check_eq(_labels(tree[0]["items"]), ["x"] as Array[String], "its items move up")
+
+
+func test_collapse_repeated_label() -> void:
+	var tree := CatalogTree.normalize([
+		{"id": &"a", "label": "Streets", "subs": [
+			{"id": &"s", "label": "Streets", "items": [{"label": "x"}]},
+			{"id": &"p", "label": "Paths", "items": [{"label": "y"}]},
+		]},
+		{"id": &"b", "label": "Beta", "items": [{"label": "z"}]},
+	])
+	check_true((tree[0]["subs"] as Array).is_empty(), "a sub repeating its parent's label folds the level")
+	check_eq((tree[0]["items"] as Array).size(), 2, "every item is kept")
+
+
+func test_collapse_empty_category() -> void:
+	var tree := CatalogTree.normalize([
+		{"id": &"a", "label": "Alpha", "items": []},
+		{"id": &"b", "label": "Beta", "subs": [{"id": &"e", "label": "Empty", "items": []}]},
+		{"id": &"c", "label": "Gamma", "items": [{"label": "z"}]},
+		{"id": &"d", "label": "Delta", "enabled": false, "disabled_reason": "Why"},
+	])
+	check_eq(_ids(tree), [&"c", &"d"] as Array[StringName], "empty enabled categories go; a disabled one stays")
+	var single := CatalogTree.normalize([{"id": &"x", "label": "Build", "items": [{"label": "q"}]}], "Build")
+	check_false(CatalogTree.shows_categories(single), "one category draws no category column")
+	check_eq(str(single[0]["label"]), "", "and never repeats the mode's label")
+
+
+func test_no_label_repeats_its_parent_anywhere() -> void:
+	for context in [_empty_context(), _full_context()]:
+		for mode in MODES:
+			var tree := FlyoutContent.tree_for(mode, context)
+			for pair in CatalogTree.label_pairs(tree, FlyoutContent.mode_label_for(mode)):
+				if str(pair[1]) == "":
+					continue
+				check_ne(str(pair[1]).to_lower(), str(pair[0]).to_lower(), "%s: %s under %s" % [mode, pair[1], pair[0]])
+			for category in tree:
+				check_ne((category["subs"] as Array).size(), 1, "%s/%s: no single-child level" % [mode, category["id"]])
+
+
+# --- gating ---------------------------------------------------------------------------
+
+func test_gating_with_no_community() -> void:
+	var community := FlyoutContent.tree_for(&"community", _empty_context())
+	for category in community:
+		var is_plan := StringName(category["id"]) == &"plan"
+		check_eq(bool(category["enabled"]), is_plan, "%s enabled only when Plan" % category["id"])
+		if not is_plan:
+			check_eq(str(category["disabled_reason"]), FlyoutContent.NEED_COMMUNITY, "%s says why" % category["id"])
+			check_eq(StringName(category["cta"]["action"]), FlyoutContent.GOTO_PLAN, "%s offers Plan" % category["id"])
+	var build := FlyoutContent.tree_for(&"build", _empty_context())
+	for category in build:
+		check_false(bool(category["enabled"]), "Build is disabled as a whole")
+		check_eq(str(category["disabled_reason"]), FlyoutContent.BUILD_NEEDS_COMMUNITY, "Build's line")
+
+
+func test_gating_with_a_community_and_no_lots() -> void:
+	var context := _full_context()
+	context["parcel_count"] = 0
+	for category in FlyoutContent.tree_for(&"community", context):
+		check_true(bool(category["enabled"]), "community categories open once one exists")
+	for category in FlyoutContent.tree_for(&"build", context):
+		check_eq(str(category["disabled_reason"]), FlyoutContent.BUILD_NEEDS_LOT, "Make a lot first")
+		check_eq(StringName(category["cta"]["action"]), FlyoutContent.GOTO_LOTS, "goto Community > Lots")
+
+
+func test_gating_with_lots() -> void:
+	for category in FlyoutContent.tree_for(&"build", _full_context()):
+		check_true(bool(category["enabled"]), "Build opens once a lot exists")
+
+
+# --- the drawer -------------------------------------------------------------------
+
+func _make_drawer() -> FlyoutDrawer:
+	var root := get_tree_root()
+	if root == null:
+		return null
+	_drawer = FlyoutDrawer.new()
+	root.add_child(_drawer)
+	_drawer.set_panel_rect(Rect2(Vector2(300, 560), Vector2(780, 156)))
+	return _drawer
+
+
+func _free_drawer() -> void:
+	if _drawer != null and is_instance_valid(_drawer):
+		_drawer.free()
+	_drawer = null
+
+
+func test_the_drawer_draws_columns_and_the_cta() -> void:
+	var drawer := _make_drawer()
+	if drawer == null:
+		return
+	drawer.set_tree(FlyoutContent.tree_for(&"community", _empty_context()))
+	check_true(drawer.is_category_column_visible(), "the category column shows")
+	check_eq(drawer.get_active_category_id(), &"plan", "Plan, the one enabled category, is selected")
+	# No presets and no drafts: New is Plan's only sub, so its level is not drawn.
+	check_false(drawer.is_sub_column_visible(), "Plan with only New draws no sub column")
+	check_eq(drawer.get_active_tab_id(), &"plan", "Plan holds the outline tools itself")
+	check_eq(drawer.get_row_ids().size(), 3, "three outline tools")
+	check_true(drawer.select_tab(&"streets"), "a disabled category still selects")
+	check_true(drawer.is_cta_visible(), "its item area says why")
+	check_eq(drawer.get_cta_text(), FlyoutContent.NEED_COMMUNITY, "the one line")
+	check_false(drawer.is_sub_column_visible(), "no sub column for a disabled category")
+	var sent: Array[StringName] = []
+	drawer.action_requested.connect(func(id: StringName) -> void: sent.append(id))
+	drawer.get_cta_button().pressed.emit()
+	check_eq(drawer.get_active_category_id(), &"plan", "the goto selects Plan")
+	check_true(sent.has(FlyoutContent.GOTO_PLAN), "and sends catalog:goto:community/plan")
+	check_eq(GameState.get_mode_name(), &"community", "in Community mode")
+	_free_drawer()
+
+
+func test_the_goto_switches_mode() -> void:
+	var drawer := _make_drawer()
+	if drawer == null:
+		return
+	GameState.set_mode(GameState.Mode.BUILD)
+	drawer.goto(FlyoutContent.GOTO_PLAN)
+	check_eq(GameState.get_mode_name(), &"community", "goto switches the mode")
+	check_eq(drawer.get_active_category_id(), &"plan", "and selects Plan")
+	_free_drawer()
+
+
+func test_search_filters_and_items_send_actions() -> void:
+	var drawer := _make_drawer()
+	if drawer == null:
+		return
+	drawer.set_tree(FlyoutContent.tree_for(&"community", _full_context()))
+	drawer.set_search_query("circ")
+	check_eq(drawer.get_visible_row_count(), 1, "search filters the item area")
+	drawer.set_search_query("")
+	var sent: Array[StringName] = []
+	drawer.action_requested.connect(func(id: StringName) -> void: sent.append(id))
+	drawer.call("_on_tile_pressed", &"new_rectangle")
+	check_eq(sent, [&"planner:new:rectangle"] as Array[StringName], "an item sends its action")
+	check_true(drawer.is_sub_column_visible(), "with presets, Plan has its New/Presets/Drafts column")
+	drawer.select_tab(&"presets")
+	check_eq(drawer.get_active_category_id(), &"plan", "a sub selects through its category")
+	check_eq(drawer.get_row_ids(), [&"preset_grid", &"preset_courts"] as Array[StringName], "preset thumbnails")
+	_free_drawer()
+
+
+func test_settings_drawer_has_no_sub_column_and_overrides() -> void:
+	var drawer := _make_drawer()
+	if drawer == null:
+		return
+	drawer.set_tree(FlyoutContent.tree_for(&"settings", _full_context()))
+	for id in [&"game", &"graphics", &"sound", &"music", &"difficulty", &"controls"]:
+		drawer.select_tab(id)
+		check_false(drawer.is_sub_column_visible(), "%s: no sub-category column" % id)
+	var panel := Control.new()
+	drawer.set_override(panel)
+	check_true(drawer.has_override(), "an override is set")
+	check_false(drawer.is_category_column_visible() and drawer.get_category_column().is_visible_in_tree(), "the catalog hides under it")
+	drawer.clear_override()
+	check_false(drawer.has_override(), "cleared")
+	check_true(drawer.get_category_column().is_visible_in_tree() or not drawer.visible, "the catalog returns")
+	panel.free()
+	_free_drawer()

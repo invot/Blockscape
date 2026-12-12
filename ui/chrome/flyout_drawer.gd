@@ -13,6 +13,15 @@ extends GlassPanel
 ##
 ## Content comes from FlyoutContent, which reads systems through WorldRead. Adding a
 ## tool is a data edit in ui/flyout/, never an edit here.
+##
+## HUD v2 (HV2.1, PROPOSAL §1, §8.3): a Sims-style column catalog inside the rect
+## HUDRoot gives it. Left to right: the category column, the sub-category column (only
+## when the category has subs), then the item area (search pill on top, the thumbnails
+## below, scrolling sideways). The tree comes from `FlyoutContent.tree_for()` and is
+## normalized by `CatalogTree`, so no level with one child and no repeated label is
+## ever drawn. A disabled category's item area says why and offers its goto button.
+## The legacy tab API maps onto it: a "tab" is a category, `get_active_tab_id()` the
+## selected leaf (the sub when the category has subs).
 
 signal config_requested(id: StringName, title: String, schema: Dictionary)
 signal action_requested(id: StringName)
@@ -43,6 +52,8 @@ const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 const LIST_WIDTH := 184
 const LIST_ROW_HEIGHT := 20
 const LIST_GAP := 3
+const COLUMN_GAP := 6
+const PANEL_PAD := 8
 
 var _tabs: Array = []
 var _active_index := 0
@@ -69,6 +80,18 @@ var _empty: Label = null
 ## hidden that way (a 150 % UI scale clips the sixth tile).
 var _scroll_back: IconButton = null
 var _scroll_forward: IconButton = null
+## HV2.1 catalog state.
+var _mode := &""
+var _sub_index := 0
+var _categories: CatalogColumn = null
+var _subs: CatalogColumn = null
+var _items_column: VBoxContainer = null
+var _cta: VBoxContainer = null
+var _cta_label: Label = null
+var _cta_button: Button = null
+var _override_host: Control = null
+var _override: Control = null
+var _pending_goto := &""
 
 
 func _ready() -> void:
@@ -93,21 +116,118 @@ func get_active_tab_index() -> int:
 	return _active_index
 
 
+## The selected leaf: the sub-category when the category has subs, else the category.
 func get_active_tab_id() -> StringName:
+	if _tabs.is_empty():
+		return &""
+	var category: Dictionary = _tabs[_active_index]
+	var subs: Array = category.get("subs", [])
+	if not subs.is_empty():
+		return StringName(str((subs[clampi(_sub_index, 0, subs.size() - 1)] as Dictionary).get("id", "")))
+	return StringName(str(category.get("id", "")))
+
+
+func get_active_category_id() -> StringName:
 	if _tabs.is_empty():
 		return &""
 	return StringName(str((_tabs[_active_index] as Dictionary).get("id", "")))
 
 
-## Select a tab by id after a content refresh. False when the tab no longer
-## exists, so the caller can leave the first tab active instead of guessing.
+## Select a category, or a sub-category (and its category), by id after a content
+## refresh. False when it no longer exists, so the caller can leave the first active.
 func select_tab(tab_id: StringName) -> bool:
 	for i in _tabs.size():
 		var tab: Dictionary = _tabs[i]
 		if StringName(str(tab.get("id", ""))) == tab_id:
-			_on_tab_pressed(i)
+			_select(i, 0)
 			return true
+	for i in _tabs.size():
+		var subs: Array = (_tabs[i] as Dictionary).get("subs", [])
+		for j in subs.size():
+			if StringName(str((subs[j] as Dictionary).get("id", ""))) == tab_id:
+				_select(i, j)
+				return true
 	return false
+
+
+func get_catalog_tree() -> Array:
+	return _tabs.duplicate(true)
+
+
+func get_category_column() -> CatalogColumn:
+	return _categories
+
+
+func get_sub_column() -> CatalogColumn:
+	return _subs
+
+
+func is_category_column_visible() -> bool:
+	return _categories != null and _categories.visible
+
+
+func is_sub_column_visible() -> bool:
+	return _subs != null and _subs.visible
+
+
+func is_cta_visible() -> bool:
+	return _cta != null and _cta.visible
+
+
+func get_cta_text() -> String:
+	return _cta_label.text if _cta_label != null else ""
+
+
+func get_cta_button() -> Button:
+	return _cta_button
+
+
+## HV2.1: HUDRoot hands over the catalog rect between the two bottom blocks.
+func set_panel_rect(rect: Rect2) -> void:
+	size = rect.size
+	custom_minimum_size = Vector2.ZERO
+	set_target_position(rect.position)
+
+
+## While an override is set the catalog area shows only that control (the planner's
+## own columns in Wave 3). The drawer never frees it: the caller owns it.
+func set_override(content: Control) -> void:
+	if content == null:
+		clear_override()
+		return
+	if _override != null and _override != content and _override.get_parent() == _override_host:
+		_override_host.remove_child(_override)
+	_override = content
+	if _override_host != null:
+		if content.get_parent() != null and content.get_parent() != _override_host:
+			content.get_parent().remove_child(content)
+		if content.get_parent() == null:
+			_override_host.add_child(content)
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sync_override()
+
+
+func clear_override() -> void:
+	if _override != null and is_instance_valid(_override) and _override.get_parent() == _override_host:
+		_override_host.remove_child(_override)
+	_override = null
+	_sync_override()
+
+
+func has_override() -> bool:
+	return _override != null and is_instance_valid(_override)
+
+
+func _sync_override() -> void:
+	if _override_host == null:
+		return
+	var on := has_override()
+	_override_host.visible = on
+	_catalog_row().visible = not on
+
+
+func _catalog_row() -> Control:
+	return _categories.get_parent() as Control
 
 
 func get_title_text() -> String:
@@ -144,26 +264,47 @@ func get_empty_text() -> String:
 	return _empty.text if _empty != null else ""
 
 
-## Replace the tab schema. Safe before _ready: the schema is applied on entry.
+## Replace the content with a legacy tab list (`[{id, label, rows}]`): each tab is a
+## category of items. Safe before _ready: the schema is applied on entry.
 func set_tabs(tabs: Array) -> void:
-	_tabs = tabs.duplicate(true)
+	var tree: Array = []
+	for raw in tabs:
+		if not (raw is Dictionary):
+			continue
+		var tab: Dictionary = raw
+		if tab.has("items") or tab.has("subs"):
+			tree.append(tab)
+			continue
+		tree.append({
+			"id": tab.get("id", &""), "label": tab.get("label", ""),
+			"icon": tab.get("icon", &""), "items": tab.get("rows", []),
+		})
+	set_tree(tree)
+
+
+## Replace the catalog tree (`FlyoutContent.tree_for` shape). Normalizes it again, so
+## any data obeys the collapse rule. The first enabled category is selected.
+func set_tree(tree: Array) -> void:
+	_tabs = CatalogTree.normalize(tree, mode_label(_mode) if _mode != &"" else "")
 	_active_index = 0
+	for i in _tabs.size():
+		if bool((_tabs[i] as Dictionary).get("enabled", true)):
+			_active_index = i
+			break
+	_sub_index = 0
 	_query = ""
 	if _search != null and _search.get_line_edit() != null:
 		_search.get_line_edit().text = ""
-	if _tab_row == null:
+	if _categories == null:
 		return
-	for child in _tab_row.get_children():
-		child.free()
-	for i in _tabs.size():
-		var tab: Dictionary = _tabs[i]
-		var button := Button.new()
-		button.text = String(tab.get("label", "Tab %d" % (i + 1)))
-		button.theme_type_variation = &"PillButton"
-		button.toggle_mode = true
-		button.focus_mode = Control.FOCUS_NONE
-		button.pressed.connect(_on_tab_pressed.bind(i))
-		_tab_row.add_child(button)
+	var entries: Array = []
+	for tab in _tabs:
+		entries.append({
+			"id": tab.get("id", &""), "label": tab.get("label", ""), "icon": tab.get("icon", &""),
+			"enabled": tab.get("enabled", true), "reason": tab.get("disabled_reason", ""),
+		})
+	_categories.set_entries(entries)
+	_categories.visible = CatalogTree.shows_categories(_tabs)
 	_apply_tab()
 
 
@@ -172,7 +313,9 @@ func open_with(mode: StringName) -> void:
 		return
 	_title.text = mode_label(mode)
 	_header_icon.texture = Icons.get_icon(mode_icon(mode))
-	set_tabs(FlyoutContent.tabs_for_mode(mode))
+	_mode = mode
+	set_tree(FlyoutContent.tree_for_mode(mode))
+	_apply_pending_goto()
 	visible = true
 	var was_open := _open
 	_open = true
@@ -329,7 +472,7 @@ static func mode_label(mode: StringName) -> String:
 		&"settings":
 			return "Settings"
 		&"landscape":
-			return "Landscape"
+			return "Terrain"
 	return "Community"
 
 
@@ -350,61 +493,70 @@ func _build() -> void:
 	if _title != null:
 		return
 	_tabs = [] if _tabs == null else _tabs
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_theme_constant_override("separation", 0)
-	add_child(column)
+	var pad := MarginContainer.new()
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["margin_left", "margin_right"]:
+		pad.add_theme_constant_override(side, PANEL_PAD)
+	# Seven 19 px category rows fit the bar's height without a scroll.
+	for side in ["margin_top", "margin_bottom"]:
+		pad.add_theme_constant_override(side, PANEL_PAD - 2)
+	add_child(pad)
 
-	var head := MarginContainer.new()
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_theme_constant_override("margin_left", Tokens.FLYOUT_HEAD_PAD_H)
-	head.add_theme_constant_override("margin_right", Tokens.FLYOUT_HEAD_PAD_H)
-	head.add_theme_constant_override("margin_top", Tokens.FLYOUT_HEAD_PAD_TOP)
-	head.add_theme_constant_override("margin_bottom", Tokens.FLYOUT_HEAD_PAD_BOTTOM)
-	column.add_child(head)
+	var stage := Control.new()
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(stage)
 
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", COLUMN_GAP)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage.add_child(row)
+
+	_override_host = Control.new()
+	_override_host.name = "Override"
+	_override_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_override_host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_override_host.visible = false
+	stage.add_child(_override_host)
+
+	_categories = CatalogColumn.new()
+	_categories.name = "Categories"
+	row.add_child(_categories)
+	_categories.entry_selected.connect(func(index: int, _id: StringName) -> void: _select(index, 0))
+
+	_subs = CatalogColumn.new()
+	_subs.name = "Subcategories"
+	row.add_child(_subs)
+	_subs.visible = false
+	_subs.entry_selected.connect(func(index: int, _id: StringName) -> void: _select(_active_index, index))
+
+	_items_column = VBoxContainer.new()
+	_items_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_items_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_items_column.add_theme_constant_override("separation", 4)
+	row.add_child(_items_column)
+
+	# The item area's top line: the search pill, then the close button. The mode's
+	# name is not repeated here: the mode column beside the drawer already says it.
 	var head_row := HBoxContainer.new()
 	head_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head_row.add_theme_constant_override("separation", 10)
-	head.add_child(head_row)
+	head_row.add_theme_constant_override("separation", 6)
+	_items_column.add_child(head_row)
 
 	_header_icon = TextureRect.new()
-	_header_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_header_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_header_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_header_icon.custom_minimum_size = Vector2(16, 16)
-	_header_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_header_icon.visible = false
 	_header_material = ShaderMaterial.new()
 	_header_material.shader = ICON_TINT
-	_header_material.set_shader_parameter("tint", Tokens.BLUE_600)
 	_header_icon.material = _header_material
 	head_row.add_child(_header_icon)
-
 	_title = Label.new()
-	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title.add_theme_font_size_override("font_size", Tokens.FS_TITLE)
-	_title.add_theme_color_override("font_color", Tokens.TEXT_900)
-	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_title.visible = false
 	head_row.add_child(_title)
-
-	# Tabs sit on the header line after a hairline, not in a row of their own.
-	var tab_divider := ColorRect.new()
-	tab_divider.color = Tokens.LINE
-	tab_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tab_divider.custom_minimum_size = Vector2(1, 16)
-	tab_divider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head_row.add_child(tab_divider)
-
+	# Kept for the legacy tab buttons some callers still look for; never shown.
 	_tab_row = HBoxContainer.new()
-	_tab_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tab_row.add_theme_constant_override("separation", Tokens.TAB_GAP)
-	_tab_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tab_row.visible = false
 	head_row.add_child(_tab_row)
-
-	var spacer := Control.new()
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head_row.add_child(spacer)
 
 	_search = SearchField.new()
 	head_row.add_child(_search)
@@ -412,24 +564,22 @@ func _build() -> void:
 	_search.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_search.changed.connect(_on_search_changed)
 
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_row.add_child(spacer)
+
 	var close_button := IconButton.new()
 	head_row.add_child(close_button)
 	close_button.custom_minimum_size = Vector2(Tokens.CLOSE_BUTTON_SIZE, Tokens.CLOSE_BUTTON_SIZE)
 	close_button.setup(&"ti-x", "Close", 13.0)
 	close_button.pressed.connect(close)
 
-	var content_margin := MarginContainer.new()
-	content_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content_margin.add_theme_constant_override("margin_left", CONTENT_INSET_LEFT)
-	content_margin.add_theme_constant_override("margin_right", Tokens.CONTENT_ROW_PAD_H)
-	content_margin.add_theme_constant_override("margin_bottom", Tokens.CONTENT_ROW_PAD_BOTTOM)
-	content_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(content_margin)
-
 	var content_host := Control.new()
 	content_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content_margin.add_child(content_host)
+	content_host.custom_minimum_size.y = Tokens.CONTENT_BAND_H
+	_items_column.add_child(content_host)
 
 	_tiles = ScrollRow.new()
 	content_host.add_child(_tiles)
@@ -449,6 +599,26 @@ func _build() -> void:
 	_empty.add_theme_color_override("font_color", Tokens.TEXT_500)
 	_empty.visible = false
 	content_host.add_child(_empty)
+
+	# A disabled category's item area: one line and one button (PROPOSAL §2).
+	_cta = VBoxContainer.new()
+	_cta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cta.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_cta.alignment = BoxContainer.ALIGNMENT_CENTER
+	_cta.add_theme_constant_override("separation", 8)
+	_cta.visible = false
+	content_host.add_child(_cta)
+	_cta_label = Label.new()
+	_cta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cta_label.add_theme_font_size_override("font_size", Tokens.FS_BODY)
+	_cta_label.add_theme_color_override("font_color", Tokens.TEXT_900)
+	_cta.add_child(_cta_label)
+	_cta_button = Button.new()
+	_cta_button.theme_type_variation = &"PillButton"
+	_cta_button.focus_mode = Control.FOCUS_NONE
+	_cta_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_cta_button.pressed.connect(_on_cta_pressed)
+	_cta.add_child(_cta_button)
 
 
 func get_scroll_buttons() -> Array[IconButton]:
@@ -480,20 +650,90 @@ func _on_tiles_scroll_state(can_back: bool, can_forward: bool) -> void:
 
 
 func _on_tab_pressed(index: int) -> void:
-	_active_index = clampi(index, 0, maxi(_tabs.size() - 1, 0))
+	_select(index, 0)
+
+
+func _select(category_index: int, sub_index: int) -> void:
+	_active_index = clampi(category_index, 0, maxi(_tabs.size() - 1, 0))
+	_sub_index = maxi(sub_index, 0)
 	_apply_tab()
 
 
 func _apply_tab() -> void:
-	if _tab_row == null:
+	if _categories == null:
 		return
-	for i in _tab_row.get_child_count():
-		(_tab_row.get_child(i) as Button).set_pressed_no_signal(i == _active_index)
-	var tab: Dictionary = {}
+	_categories.select(_active_index if not _tabs.is_empty() else -1)
+	var category: Dictionary = {}
 	if not _tabs.is_empty():
-		tab = _tabs[clampi(_active_index, 0, _tabs.size() - 1)]
-	_rebuild_rows(tab)
+		category = _tabs[clampi(_active_index, 0, _tabs.size() - 1)]
+	var subs: Array = category.get("subs", [])
+	var enabled := bool(category.get("enabled", true))
+	_subs.visible = not subs.is_empty() and enabled
+	var leaf: Dictionary = category
+	if not subs.is_empty():
+		_sub_index = clampi(_sub_index, 0, subs.size() - 1)
+		var entries: Array = []
+		for sub in subs:
+			entries.append({"id": sub.get("id", &""), "label": sub.get("label", "")})
+		_subs.set_entries(entries)
+		_subs.select(_sub_index)
+		leaf = subs[_sub_index]
+	else:
+		_subs.set_entries([])
+	if not enabled:
+		_rebuild_rows({})
+		_show_cta(category)
+		return
+	_cta.visible = false
+	_rebuild_rows({"rows": leaf.get("items", [])})
 	_apply_filter()
+
+
+func _show_cta(category: Dictionary) -> void:
+	var cta: Dictionary = category.get("cta", {})
+	_tiles.visible = false
+	_empty.visible = false
+	_cta.visible = true
+	_cta_label.text = str(cta.get("text", category.get("disabled_reason", "")))
+	_cta_button.text = str(cta.get("label", ""))
+	_cta_button.visible = str(cta.get("action", "")) != ""
+	_cta_button.set_meta(&"action", StringName(str(cta.get("action", ""))))
+
+
+func _on_cta_pressed() -> void:
+	var action := StringName(str(_cta_button.get_meta(&"action", &"")))
+	if action == &"":
+		return
+	goto(action)
+	action_requested.emit(action)
+
+
+## `catalog:goto:<mode>/<category>`: switch to that mode (HUDRoot reopens the drawer
+## on the mode signal) and select the category once its tree is in.
+func goto(action: StringName) -> void:
+	var parts := FlyoutContent.goto_parts(action)
+	if parts.is_empty():
+		return
+	var target_mode: StringName = parts["mode"]
+	_pending_goto = parts["category"]
+	if target_mode == _mode:
+		_apply_pending_goto()
+		return
+	for mode_value in GameState.MODE_ORDER:
+		if GameState.get_mode_name(mode_value) == target_mode:
+			GameState.set_mode(mode_value)
+			break
+	if _mode != target_mode:
+		# No HUD reopened the drawer (a bare drawer under test): do it here.
+		open_with(target_mode)
+
+
+func _apply_pending_goto() -> void:
+	if _pending_goto == &"":
+		return
+	var category := _pending_goto
+	_pending_goto = &""
+	select_tab(category)
 
 
 func _rebuild_rows(tab: Dictionary) -> void:
@@ -769,6 +1009,8 @@ func _on_search_changed(text: String) -> void:
 
 func _apply_filter() -> void:
 	if _empty == null:
+		return
+	if _cta != null and _cta.visible:
 		return
 	var visible_count := 0
 	for entry in _rows:

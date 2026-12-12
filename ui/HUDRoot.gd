@@ -606,8 +606,7 @@ func layout_for_size(viewport: Vector2) -> void:
 		Vector2(left_width, bottom_y),
 		Vector2(maxf(viewport.x - left_width - status_width, 0.0), BAR_HEIGHT)
 	)
-	_flyout.size = _catalog_rect.size
-	_flyout.set_target_position(_catalog_rect.position)
+	_flyout.set_panel_rect(_catalog_rect)
 
 	_view_panel.size = _view_panel.get_combined_minimum_size()
 	_view_panel.position = Vector2.ZERO
@@ -1161,6 +1160,16 @@ func _on_flyout_action(action_id: StringName) -> void:
 	if _handle_music_action(action_id):
 		return
 	if _forward_game_action(action_id):
+		return
+	var planner_text := String(action_id)
+	# HV2.1: a catalog goto is the drawer's own business (it already switched mode).
+	if planner_text.begins_with(FlyoutContent.GOTO_PREFIX):
+		return
+	# HV2.1: Community > Plan items start the planner; CommunityRoot answers off the
+	# bus, and the drawer gets out of the way for the outline gesture.
+	if planner_text.begins_with("planner:"):
+		EventBus.action_requested.emit(action_id, null)
+		_flyout.close()
 		return
 	# A tool entry (Build > Lots): the owning lane arms its tool off the bus, and the
 	# sheet gets out of the way so the pointer has the world again. The HUD knows the

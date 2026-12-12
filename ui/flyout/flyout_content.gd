@@ -84,7 +84,22 @@ static func current_context() -> Dictionary:
 		"population": GameState.population,
 		"music": music_state(),
 		"display": GameSettings.state(),
+		"planner_presets": planner_presets(),
 	}
+
+
+## The planner's presets as primitives (HV2.1 Community > Plan > Presets), reached
+## duck-typed through ServiceLocator; empty when no planner is registered.
+static func planner_presets() -> Array:
+	var session: Object = ServiceLocator.get_service(&"community_planner")
+	if session == null or not session.has_method("get_preset_catalog"):
+		return []
+	var out: Array = []
+	for raw in session.call("get_preset_catalog"):
+		if raw is Dictionary:
+			var row: Dictionary = raw
+			out.append({"id": row.get("id", &""), "label": str(row.get("label", "")), "description": str(row.get("description", ""))})
+	return out
 
 
 ## The background-music state as primitives; empty when no player exists yet.
@@ -660,3 +675,284 @@ static func _title_case(id: StringName) -> String:
 	for word in words:
 		out.append(word.substr(0, 1).to_upper() + word.substr(1))
 	return " ".join(out)
+
+
+
+
+# --- HUD v2 catalog tree (HV2.1, PROPOSAL §2 and §8.3) ----------------------------
+
+## Planner actions a catalog item sends (§8.3). CommunityRoot answers them off the bus.
+const PLANNER_NEW_PREFIX := "planner:new:"
+const PLANNER_PRESET_PREFIX := "planner:preset:"
+const PLANNER_OPEN_PREFIX := "planner:open:"
+## The empty item area's call to action: switch to `<mode>` and select `<category>`.
+const GOTO_PREFIX := "catalog:goto:"
+const GOTO_PLAN := &"catalog:goto:community/plan"
+const GOTO_LOTS := &"catalog:goto:community/lots"
+
+const NEED_COMMUNITY := "Draw a community boundary and an entry first."
+const BUILD_NEEDS_COMMUNITY := "Build works on lots, and lots go inside a community."
+const BUILD_NEEDS_LOT := "Make a lot first"
+const WATER_LATER := "Water is coming in a later update."
+
+
+static func tree_for_mode(mode: StringName) -> Array:
+	return tree_for(mode, current_context())
+
+
+## The catalog for a mode, already normalized (CatalogTree). Pure: tests pass a context.
+static func tree_for(mode: StringName, context: Dictionary) -> Array:
+	var tree: Array = []
+	match mode:
+		&"build":
+			tree = build_tree(context)
+		&"landscape":
+			tree = terrain_tree(context)
+		&"settings":
+			tree = settings_tree(context)
+		_:
+			tree = community_tree(context)
+	return CatalogTree.normalize(tree, mode_label_for(mode))
+
+
+static func mode_label_for(mode: StringName) -> String:
+	match mode:
+		&"build":
+			return "Build"
+		&"landscape":
+			return "Terrain"
+		&"settings":
+			return "Settings"
+	return "Community"
+
+
+static func goto_parts(action: StringName) -> Dictionary:
+	var text := String(action)
+	if not text.begins_with(GOTO_PREFIX):
+		return {}
+	var path := text.trim_prefix(GOTO_PREFIX).split("/")
+	if path.size() != 2:
+		return {}
+	return {"mode": StringName(path[0]), "category": StringName(path[1])}
+
+
+static func _gate(category: Dictionary, reason: String, cta_label: String, cta_action: StringName) -> Dictionary:
+	category["enabled"] = false
+	category["disabled_reason"] = reason
+	category["cta"] = {"label": cta_label, "action": cta_action, "text": reason}
+	return category
+
+
+# Build (lot scale): Buildings and Props. Access waits for its system (§2).
+static func build_tree(context: Dictionary) -> Array:
+	var types: Array = context.get("building_types", []) as Array
+	var buildings_subs: Array = []
+	for group in [["residential", "Residential"], ["commercial", "Commercial"], ["civic", "Civic"]]:
+		buildings_subs.append({
+			"id": StringName(group[0]), "label": group[1],
+			"items": _building_items(types, StringName(group[0])),
+		})
+	buildings_subs.append({
+		"id": &"my_designs", "label": "My designs",
+		"items": [_tile(&"studio", "New design", &"ti-building-cottage", {}, "Open the building studio", launch_action_id(&"edit_shell"))],
+	})
+	var props_items := prop_rows().filter(func(row: Dictionary) -> bool: return str(row.get("id", "")) != "prop:tree")
+	var tree: Array = [
+		{"id": &"buildings", "label": "Buildings", "icon": &"ti-building-community", "subs": buildings_subs},
+		{"id": &"props", "label": "Props", "icon": &"ti-armchair", "items": props_items},
+	]
+	var communities := int(context.get("community_count", 0))
+	var lots := int(context.get("parcel_count", 0))
+	for category in tree:
+		if communities <= 0:
+			_gate(category, BUILD_NEEDS_COMMUNITY, "Plan a community", GOTO_PLAN)
+		elif lots <= 0:
+			_gate(category, BUILD_NEEDS_LOT, "Draw lots", GOTO_LOTS)
+	return tree
+
+
+## One tile per building type in the group. Each opens today's Buildings sheet with
+## that type chosen, so placement keeps the schema path it always had.
+const COMMERCIAL_WORDS := ["shop", "store", "office", "cafe", "market", "retail", "commercial"]
+const CIVIC_WORDS := ["school", "church", "library", "hall", "civic", "clinic", "station"]
+const DEFAULT_BUILDING_TYPES := [&"house", &"duplex", &"apartment", &"shop"]
+
+
+static func building_group(type_id: StringName) -> StringName:
+	var text := String(type_id).to_lower()
+	for word in COMMERCIAL_WORDS:
+		if text.contains(word):
+			return &"commercial"
+	for word in CIVIC_WORDS:
+		if text.contains(word):
+			return &"civic"
+	return &"residential"
+
+
+static func _building_items(types: Array, group: StringName) -> Array:
+	var source: Array = types if not types.is_empty() else DEFAULT_BUILDING_TYPES
+	var items: Array = []
+	for raw in source:
+		var type_id := StringName(str(raw))
+		if type_id == &"" or building_group(type_id) != group:
+			continue
+		var schema := ConfigSchemas.buildings([type_id])
+		items.append(_tile(StringName("building:" + String(type_id)), _title_case(type_id), &"ti-building", schema))
+	return items
+
+
+# Community (community scale): Plan first, everything else waits for a community.
+static func community_tree(context: Dictionary) -> Array:
+	var new_items: Array = []
+	for shape in [["polygon", "Polygon", &"ti-vector-bezier-2"], ["rectangle", "Rectangle", &"ti-square"], ["circle", "Circle", &"ti-circle-dot"]]:
+		var tile := _tile(StringName("new_" + shape[0]), shape[1], shape[2], {}, "Draw the outline: %s" % String(shape[1]).to_lower())
+		tile["action"] = StringName(PLANNER_NEW_PREFIX + shape[0])
+		new_items.append(tile)
+	var preset_items: Array = []
+	for raw in context.get("planner_presets", []) as Array:
+		if not (raw is Dictionary):
+			continue
+		var preset: Dictionary = raw
+		var preset_id := StringName(str(preset.get("id", "")))
+		if preset_id == &"":
+			continue
+		var tile := _tile(StringName("preset_" + String(preset_id)), str(preset.get("label", preset_id)), &"ti-layout-grid", {}, str(preset.get("description", "")))
+		tile["action"] = StringName(PLANNER_PRESET_PREFIX + String(preset_id))
+		preset_items.append(tile)
+	var draft_items: Array = []
+	var committed_items: Array = []
+	for raw in context.get("community_overviews", []) as Array:
+		if not (raw is Dictionary):
+			continue
+		var entry: Dictionary = raw
+		if bool(entry.get("is_draft", false)):
+			draft_items.append(_community_card(entry, true))
+		else:
+			committed_items.append(_community_card(entry, false))
+	var tree: Array = [
+		{"id": &"plan", "label": "Plan", "icon": &"ti-vector-bezier-2", "subs": [
+			{"id": &"new", "label": "New", "items": new_items},
+			{"id": &"presets", "label": "Presets", "items": preset_items},
+			{"id": &"drafts", "label": "Drafts", "items": draft_items},
+		]},
+		{"id": &"communities", "label": "Communities", "icon": &"ti-home-2", "items": committed_items},
+		{"id": &"streets", "label": "Streets", "icon": &"ti-road", "subs": _street_subs(context)},
+		{"id": &"lots", "label": "Lots", "icon": &"ti-crop", "items": [
+			_tool_tile(&"lots_draw", "Draw", &"ti-square", &"parcel", "Draw, select and erase lots"),
+			_tool_tile(&"lots_erase", "Erase", &"ti-eraser", &"demolish", "Remove lots; drag to clear a row"),
+			_tile(&"lots", "Lot rules", &"ti-resize", ConfigSchemas.lot_tools()),
+		]},
+		{"id": &"zones", "label": "Zones", "icon": &"ti-map-pin", "items": _zone_items(context)},
+		{"id": &"services", "label": "Services", "icon": &"ti-bulb", "items": [
+			_tool_tile(&"utility_tool", "Water and power", &"ti-bulb", &"utility", "Run water and power lines"),
+		]},
+		{"id": &"rules", "label": "Rules", "icon": &"ti-gavel", "items": [
+			_config(&"local_laws", "Local laws", "Noise, setbacks and permits", &"ti-gavel", ConfigSchemas.local_laws()),
+			_config(&"hoa_rules", "HOA rules", "Shared standards for the block", &"ti-home", ConfigSchemas.hoa_rules()),
+			_tile(&"building_pool", "Allowed pool", &"ti-grid-dots", {}, "Designs automatic growth may build", launch_action_id(&"building_pool")),
+		]},
+	]
+	if int(context.get("community_count", 0)) <= 0:
+		for category in tree:
+			if StringName(category["id"]) != &"plan":
+				_gate(category, NEED_COMMUNITY, "Plan a community", GOTO_PLAN)
+	return tree
+
+
+static func _street_subs(context: Dictionary) -> Array:
+	var groups := {&"streets": [], &"alleys": [], &"paths": []}
+	for row in road_picker_rows(context):
+		if StringName(str(row.get("kind", ""))) != &"road_thumb":
+			continue
+		var type_name := str((row.get("variant", {}) as Dictionary).get("type", "")).to_lower()
+		var group := &"streets"
+		if type_name == "alley":
+			group = &"alleys"
+		elif type_name.contains("path") or type_name.contains("walk") or type_name.contains("bike"):
+			group = &"paths"
+		(groups[group] as Array).append(row)
+	return [
+		{"id": &"street_types", "label": "Roads", "items": groups[&"streets"]},
+		{"id": &"alleys", "label": "Alleys", "items": groups[&"alleys"]},
+		{"id": &"paths", "label": "Paths", "items": groups[&"paths"]},
+	]
+
+
+static func _zone_items(context: Dictionary) -> Array:
+	var items: Array = [
+		_tool_tile(&"community_zone", "Paint zones", &"ti-pencil", &"community", "Drag an area to zone it"),
+	]
+	items.append_array(_zone_rows(context).filter(func(row: Dictionary) -> bool: return StringName(str(row.get("kind", ""))) == &"stat"))
+	return items
+
+
+# Terrain (map scale): never gated. Fences wait for their system (§2).
+static func terrain_tree(context: Dictionary) -> Array:
+	var tree_tile: Array = prop_rows().filter(func(row: Dictionary) -> bool: return str(row.get("id", "")) == "prop:tree")
+	return [
+		{"id": &"shape", "label": "Shape", "icon": &"ti-mountain", "items": [
+			_tool_tile(&"terrain_tool", "Terrain brush", &"ti-mountain", &"terrain_brush", "Raise, lower, smooth and flatten the ground"),
+		]},
+		{"id": &"roads", "label": "Roads", "icon": &"ti-road", "items": road_picker_rows(context)},
+		{"id": &"water", "label": "Water", "icon": &"ti-droplet", "items": [_note(WATER_LATER)]},
+		{"id": &"plants", "label": "Plants", "icon": &"ti-tree", "items": tree_tile},
+	]
+
+
+# Settings: six categories, each straight to its cards (no sub-category column).
+static func settings_tree(context: Dictionary) -> Array:
+	var music: Dictionary = context.get("music", {})
+	var display: Dictionary = context.get("display", {})
+	var rows := _game_rows(music, display)
+	# A card never repeats its category's label (PROPOSAL §8.3): each says what it holds.
+	rows[0]["title"] = "Display"
+	rows[1]["title"] = "Volume levels"
+	rows[3]["title"] = "Rules pressure"
+	rows[3]["description"] = "How strictly rules are enforced"
+	rows[4]["title"] = "Save and quit"
+	var music_items: Array = [rows[2]]
+	for energy in MusicLibrary.ENERGIES:
+		var set_rows := _music_rows(energy, music)
+		var head: Dictionary = set_rows[0]
+		head["title"] = "%s · %s" % [MusicLibrary.energy_label(energy), str(head.get("title", ""))]
+		set_rows.pop_back()
+		music_items.append_array(set_rows)
+	music_items.append(_note(MusicLibrary.ATTRIBUTION))
+	return [
+		{"id": &"game", "label": "Game", "icon": &"ti-device-floppy", "items": [rows[4]]},
+		{"id": &"graphics", "label": "Graphics", "icon": &"ti-device-desktop", "items": [rows[0]]},
+		{"id": &"sound", "label": "Sound", "icon": &"ti-volume", "items": [rows[1]]},
+		{"id": &"music", "label": "Music", "icon": &"ti-wave-sine", "items": music_items},
+		{"id": &"difficulty", "label": "Difficulty", "icon": &"ti-target-arrow", "items": [rows[3]]},
+		{"id": &"controls", "label": "Controls", "icon": &"ti-pointer", "items": controls_rows()},
+	]
+
+
+## The read-only key map (CONTROLS.md), as dense lists of three.
+const KEY_MAP := [
+	["1 · 2 · 3 · 4", "Build, Community, Terrain, Settings"],
+	["Tab", "Cycle the modes"],
+	["W A S D", "Pan"],
+	["Q / E", "Turn 45°"],
+	["Wheel", "Zoom"],
+	["F", "Frame the selection"],
+	["Esc", "Cancel, then put the tool away"],
+	["Ctrl+Z", "Undo"],
+	["Ctrl+Y", "Redo"],
+	["Del", "Demolish the selection"],
+	["G", "Grid snap"],
+	["Space", "Pause or resume"],
+]
+
+
+static func controls_rows() -> Array:
+	var rows: Array = []
+	var column: Array = []
+	for pair in KEY_MAP:
+		column.append({"id": StringName("key:" + String(pair[0])), "label": pair[1], "detail": pair[0], "read_only": true})
+		if column.size() == MUSIC_ROWS_PER_COLUMN:
+			rows.append({"kind": &"list", "items": column})
+			column = []
+	if not column.is_empty():
+		rows.append({"kind": &"list", "items": column})
+	return rows

@@ -316,6 +316,9 @@ func test_the_build_sheet_studio_tile_requests_the_builder() -> void:
 		return
 	var flyout := hud.get_flyout()
 	flyout.open_with(&"build")
+	# HUD v2 (HV2.1): Build > Buildings > My designs, once a lot exists.
+	flyout.set_tree(FlyoutContent.tree_for(&"build", {"community_count": 1, "parcel_count": 1}))
+	flyout.select_tab(&"my_designs")
 	var tile := _find_of_type(flyout, "ToolTile", &"studio") as ToolTile
 	check_true(tile != null, "the Build sheet has a Studio tile")
 	if tile == null:
@@ -1366,7 +1369,10 @@ func test_every_config_entry_point_uses_the_one_sheet() -> void:
 	# A tool tile opens it.
 	# Roads left Build for Landscape's thumbnail picker (2026-12-10); the Lot rules
 	# tile is Build's schema-bearing tile now.
-	hud.get_flyout().open_with(&"build")
+	# HUD v2 (HV2.1): Lot rules lives in Community > Lots.
+	hud.get_flyout().open_with(&"community")
+	hud.get_flyout().set_tree(FlyoutContent.tree_for(&"community", {"community_count": 1, "parcel_count": 1}))
+	hud.get_flyout().select_tab(&"lots")
 	var lots := _find_of_type(hud.get_flyout(), "ToolTile", "lots")
 	check_true(lots != null, "the Lot rules tile exists")
 	if lots != null:
@@ -1379,17 +1385,13 @@ func test_every_config_entry_point_uses_the_one_sheet() -> void:
 			check_eq(sheet.get_kind(&"frontage"), &"range", "the sheet keeps its range control")
 		modal.close()
 
-	# A policy card opens it.
-	hud.get_flyout().open_with(&"community")
-	var finances: ConfigRow = null
-	for row in _collect_of_type(hud.get_flyout(), "ConfigRow"):
-		if (row as ConfigRow).row_id == &"finances":
-			finances = row as ConfigRow
-	check_true(finances != null, "the Finances card exists")
-	if finances != null:
-		finances.pressed.emit()
-		check_eq(modal.get_modal_id(), &"config_sheet", "a policy card opens the same sheet")
-		check_eq(modal.get_title_text(), "Finances", "the card keeps its title")
+	# The Money panel's Budget button opens it (HUD v2: Finances left the drawer).
+	var budget := hud.get_money_panel().get_budget_button()
+	check_true(budget != null, "the Budget button exists")
+	if budget != null:
+		budget.pressed.emit()
+		check_eq(modal.get_modal_id(), &"config_sheet", "the Budget button opens the same sheet")
+		check_eq(modal.get_title_text(), "Budget", "the sheet keeps its title")
 		modal.close()
 
 	# A schema-bearing inspector action opens it.
@@ -1415,7 +1417,9 @@ func test_config_done_reports_its_values() -> void:
 	var hud := _make_hud()
 	if hud == null:
 		return
-	hud.get_flyout().open_with(&"build")
+	hud.get_flyout().open_with(&"community")
+	hud.get_flyout().set_tree(FlyoutContent.tree_for(&"community", {"community_count": 1, "parcel_count": 1}))
+	hud.get_flyout().select_tab(&"lots")
 	var lots := _find_of_type(hud.get_flyout(), "ToolTile", &"lots")
 	check_true(lots != null, "the Lot rules tile exists")
 	if lots == null:
@@ -1528,17 +1532,17 @@ func test_flyout_refreshes_when_the_world_changes() -> void:
 		return
 	GameState.set_mode(GameState.Mode.LANDSCAPE)
 	var flyout := hud.get_flyout()
-	check_eq(flyout.get_title_text(), "Landscape", "landscape drawer")
-	check_true(flyout.select_tab(&"terrain"), "the Terrain tab exists")
-	flyout.set_search_query("street")
+	check_eq(flyout.get_title_text(), "Terrain", "terrain drawer")
+	check_true(flyout.select_tab(&"shape"), "Terrain has Shape")
+	flyout.set_search_query("terrain")
 	var before := flyout.get_row_count()
 	var visible_before := flyout.get_visible_row_count()
-	check_true(visible_before >= 1, "the search matches the street network row")
+	check_true(visible_before >= 1, "the search matches the terrain brush")
 	EventBus.road_network_changed.emit()
 	check_true(flyout.is_open(), "a world change keeps the drawer open")
 	check_eq(flyout.get_row_count(), before, "rebuilding from the same data is stable")
-	check_eq(flyout.get_active_tab_id(), &"terrain", "the active tab is preserved")
-	check_eq(flyout.get_search_text(), "street", "the search query is preserved")
+	check_eq(flyout.get_active_tab_id(), &"shape", "the active category is preserved")
+	check_eq(flyout.get_search_text(), "terrain", "the search query is preserved")
 	check_eq(flyout.get_visible_row_count(), visible_before, "the filtered rows stay filtered")
 	_free_hud()
 
@@ -1578,19 +1582,16 @@ func test_economy_report_is_reachable_from_the_data_sheet() -> void:
 		return
 	check_false(card.visible, "the card starts out of sight")
 
-	var flyout := hud.get_flyout()
-	flyout.open_with(&"data")
-	check_true(flyout.select_tab(&"budget"), "Data has a Budget tab")
-	var tile := _find_of_type(flyout, "ToolTile", &"economy_report")
-	check_true(tile != null, "the Budget tab carries the report row")
+	# HUD v2: the report opens from the Money panel's treasury figure (Data left).
+	var tile := hud.get_money_panel().get_treasury_button()
+	check_true(tile != null, "the treasury figure is a button")
 	if tile != null:
 		_seen_actions.clear()
 		EventBus.action_requested.connect(_record_action)
-		(tile as ToolTile).activate()
+		tile.pressed.emit()
 		EventBus.action_requested.disconnect(_record_action)
 		var wanted: Array[StringName] = [&"economy_report"]
-		check_eq(_seen_actions, wanted, "the row asks the economy lane on EventBus")
-		check_false(flyout.is_open(), "the sheet closes so the card is visible")
+		check_eq(_seen_actions, wanted, "the click asks the economy lane on EventBus")
 		check_true(card.visible, "the mounted card answers the request")
 		check_eq(
 			String(card.call("get_title_text")), "Monthly Financial Report", "the card has its title"

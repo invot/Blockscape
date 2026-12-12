@@ -858,17 +858,19 @@ func test_data_tab_tile_renders_pressed_for_the_active_overlay() -> void:
 	if hud == null:
 		_clear_overlays()
 		return
-	hud.get_flyout().open_with(&"data")
-	var noise := _find_tile(hud.get_flyout(), &"noise")
-	var safety := _find_tile(hud.get_flyout(), &"safety")
-	check_true(noise != null, "the Noise Data tile renders")
-	check_true(safety != null, "the Safety Data tile renders")
-	if noise != null:
-		check_true(noise.selected, "the active overlay's tile is pressed")
-		check_eq(noise.get_background_color(), Tokens.INK_900, "and paints the ink fill")
-	if safety != null:
-		check_false(safety.selected, "a provider-less tile is not pressed")
-		check_eq(safety.get_background_color(), Tokens.PEARL_100, "and keeps the pearl fill")
+	# HUD v2: Data left the modes; the View panel's overlay picker holds the toggles.
+	var picker := hud.get_overlay_picker()
+	check_true(picker != null, "the overlay picker is mounted")
+	if picker != null:
+		picker.refresh()
+		var noise := picker.get_chip(&"noise")
+		var safety := picker.get_chip(&"safety")
+		check_true(noise != null, "the Noise chip renders")
+		check_true(safety != null, "the Safety chip renders")
+		if noise != null:
+			check_true(noise.button_pressed, "the active overlay's chip is pressed")
+		if safety != null:
+			check_false(safety.button_pressed, "a provider-less chip is not pressed")
 	_clear_overlays()
 	_free_hud()
 

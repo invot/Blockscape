@@ -165,13 +165,15 @@ func test_mode_switching_opens_and_closes_the_drawer() -> void:
 	check_true(flyout.is_open(), "the drawer starts open on the active mode")
 	check_true(flyout.visible, "and it is on screen")
 	check_eq(flyout.get_title_text(), "Community", "community header")
-	check_eq(flyout.get_active_tab_id(), &"district", "community tab")
+	# HUD v2 (HV2.1): no community yet, so Plan is the one open category.
+	check_eq(flyout.get_active_category_id(), &"plan", "community opens on Plan")
 
 	switcher.activate(GameState.Mode.BUILD)
 	check_eq(GameState.mode, GameState.Mode.BUILD, "build mode set")
 	check_true(flyout.is_open(), "switching mode opens the drawer")
 	check_eq(flyout.get_title_text(), "Build", "build header")
-	check_eq(flyout.get_active_tab_id(), &"tools", "build tab")
+	check_eq(flyout.get_active_category_id(), &"buildings", "build opens on Buildings")
+	check_true(flyout.is_cta_visible(), "Build waits for a community and says why")
 	check_true(switcher.get_button(GameState.Mode.BUILD).active, "build button is active")
 	check_false(switcher.get_button(GameState.Mode.COMMUNITY).active, "community button stood down")
 	check_eq(
@@ -199,7 +201,7 @@ func test_mode_switching_opens_and_closes_the_drawer() -> void:
 	switcher.activate(GameState.Mode.SETTINGS)
 	check_eq(flyout.get_title_text(), "Settings", "settings header")
 	var cards := _collect_of_type(flyout, "SettingCard")
-	check_true(cards.size() >= 2, "settings tab renders setting cards")
+	check_true(cards.size() >= 1, "Settings > Game renders its card")
 	check_eq(_count_flyouts(hud), 1, "still exactly one drawer after four switches")
 	_free_hud()
 
@@ -315,21 +317,23 @@ func test_config_row_opens_the_shared_sheet() -> void:
 	var hud := _make_hud()
 	if hud == null:
 		return
-	# The road-profile row left Build with the road picker (2026-12-10); the
-	# Community district tab's policy rows are the config rows now.
+	# HUD v2 (HV2.1): Community > Rules holds the policy rows; Finances moved to the
+	# Money panel's Budget button.
 	hud.get_flyout().open_with(&"community")
+	hud.get_flyout().set_tree(FlyoutContent.tree_for(&"community", {"community_count": 1, "parcel_count": 1}))
+	check_true(hud.get_flyout().select_tab(&"rules"), "Community has Rules")
 	var rows := _collect_of_type(hud.get_flyout(), "ConfigRow")
-	check_eq(rows.size(), 3, "the district tab has three config rows")
+	check_eq(rows.size(), 2, "Rules has two config rows")
 	if rows.is_empty():
 		_free_hud()
 		return
 	var row := rows[0] as ConfigRow
-	check_eq(row.get_title_text(), "Finances", "row title")
+	check_eq(row.get_title_text(), "Local laws", "row title")
 	row.pressed.emit()
 	var modal := hud.get_modal_host()
 	check_true(modal.is_open(), "config row opens the shared sheet")
 	check_eq(modal.get_modal_id(), &"config_sheet", "one sheet for every feature")
-	check_eq(modal.get_title_text(), "Finances", "sheet keeps the row title")
+	check_eq(modal.get_title_text(), "Local laws", "sheet keeps the row title")
 	check_eq(GameState.play_state, GameState.PlayState.MODAL, "the sheet owns play state")
 	(modal.get_action_buttons()[0] as Button).pressed.emit()
 	check_false(modal.is_open(), "done closes the sheet")
@@ -426,10 +430,12 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 		return
 	var flyout := hud.get_flyout()
 	flyout.open_with(&"build")
-	# Four tiles, two stats, and the "zone a community first" note (no community yet).
-	# The Lots tile moved to Community > Communities in HV0.1.
-	check_eq(flyout.get_row_count(), 7, "build tools tab has seven rows")
-	check_eq(flyout.get_visible_row_count(), 7, "all rows visible")
+	# HUD v2 (HV2.1): Build > Props, with a lot in place so Build is open.
+	flyout.set_tree(FlyoutContent.tree_for(&"build", {"community_count": 1, "parcel_count": 1}))
+	check_true(flyout.select_tab(&"props"), "Build has Props")
+	var all_rows := flyout.get_row_count()
+	check_true(all_rows >= 2, "Props has several tiles")
+	check_eq(flyout.get_visible_row_count(), all_rows, "all rows visible")
 
 	var field := flyout.get_search_field()
 	check_true(field != null, "drawer has a search field")
@@ -437,8 +443,8 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 		_free_hud()
 		return
 	var edit := field.get_line_edit()
-	edit.text = "bulldoze"
-	edit.text_changed.emit("bulldoze")
+	edit.text = "bench"
+	edit.text_changed.emit("bench")
 	field.flush()
 	check_eq(flyout.get_visible_row_count(), 1, "search keeps only the matching tile")
 	check_false(flyout.is_empty_state_visible(), "no empty state while something matches")
@@ -451,7 +457,7 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 	check_eq(flyout.get_empty_text(), "No tools match “zzz”", "mock empty-state copy")
 
 	flyout.clear_search()
-	check_eq(flyout.get_visible_row_count(), 7, "clearing the search restores every row")
+	check_eq(flyout.get_visible_row_count(), all_rows, "clearing the search restores every row")
 	check_false(flyout.is_empty_state_visible(), "empty state hides again")
 
 	flyout.set_tabs([{"id": &"blank", "label": "Blank", "rows": []}])

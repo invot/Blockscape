@@ -1302,6 +1302,9 @@ func test_the_studio_tile_opens_a_new_shell_end_to_end() -> void:
 
 	var flyout := hud.get_flyout()
 	flyout.open_with(&"build")
+	# HUD v2 (HV2.1): Build > Buildings > My designs, once a lot exists.
+	flyout.set_tree(FlyoutContent.tree_for(&"build", {"community_count": 1, "parcel_count": 1}))
+	flyout.select_tab(&"my_designs")
 	var tile := _find_studio_tile(flyout)
 	check_true(tile != null, "the Build sheet has the Studio tile")
 	if tile != null:

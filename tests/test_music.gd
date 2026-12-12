@@ -199,16 +199,17 @@ func test_hud_routes_music_actions_and_volume() -> void:
 	flyout.action_requested.emit(FlyoutContent.MUSIC_STOP)
 	check_eq(music.get_mode(), MusicPlayer.Mode.OFF, "Stop reaches the player")
 
+	# HUD v2 (HV2.1): Settings > Music holds the volume and every set's tracks.
+	check_true(flyout.select_tab(&"music"), "Settings has Music")
 	var slider := flyout.get_setting_control(&"music_volume") as HSlider
-	check_true(slider != null, "the Game tab has a wired volume slider")
+	check_true(slider != null, "Music has a wired volume slider")
 	if slider != null:
 		slider.value = 0.3
 		check_almost(music.get_volume(), 0.3, 0.001, "the slider sets the volume")
 
-	check_true(flyout.select_tab(&"music_calm"), "the Calm music tab exists")
 	check_true(
 		flyout.get_action_button(StringName(FlyoutContent.MUSIC_TRACK_PREFIX + "Minima")) != null,
-		"the Calm tab has a Play button per track"
+		"Music has a Play button per Calm track"
 	)
 
 	GameState.set_mode(previous_mode)
