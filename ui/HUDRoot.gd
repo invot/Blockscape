@@ -1216,7 +1216,11 @@ func _on_flyout_action(action_id: StringName) -> void:
 	# bus, and the drawer gets out of the way for the outline gesture.
 	if planner_text.begins_with("planner:"):
 		EventBus.action_requested.emit(action_id, null)
-		_flyout.close()
+		# HV3.1: an opened planner has just mounted its columns in the drawer (the
+		# bind ran inside the emit); closing now would hide them. Only an action the
+		# planner refused leaves the drawer to close.
+		if not (_planner_bound() and _flyout.has_override()):
+			_flyout.close()
 		return
 	# A tool entry (Build > Lots): the owning lane arms its tool off the bus, and the
 	# sheet gets out of the way so the pointer has the world again. The HUD knows the

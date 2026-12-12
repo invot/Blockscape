@@ -379,4 +379,48 @@ func test_layout_holds_at_three_sizes() -> void:
 		for panel in planner.get_panels():
 			var rect := Rect2(panel.position, panel.size)
 			check_true(screen.encloses(rect), "%s: %s is on screen" % [viewport, panel.name])
+		# HV4.1: the card grows after layout when the groups arrive; it must re-dock
+		# above the bottom panel and the hint strip must stop short of it.
+		var grown := _all_steps_open(_snapshot(&"review"))
+		var issues: Array = grown["issues"]
+		for index in 6:
+			issues.append({"code": StringName("extra_%d" % index), "severity": &"advisory", "reason": "Note %d." % index, "group": StringName("extra_%d" % index), "group_label": "Extra notes of kind %d" % index, "focus": Vector2(index, index)})
+		planner.apply_snapshot(grown)
+		card_rect = Rect2(card.position, card.size)
+		var status := hud.get_status_panel()
+		check_false(card_rect.grow(-0.5).intersects(Rect2(status.position, status.size)), "%s: the grown card clears the status meters" % viewport)
+		check_true(card_rect.end.y <= catalog.position.y + 0.5, "%s: the grown card sits above the bottom panel" % viewport)
+		for panel in planner.get_panels():
+			if panel == card:
+				continue
+			check_false(Rect2(panel.position, panel.size).grow(-0.5).intersects(card_rect), "%s: %s clears the review card" % [viewport, panel.name])
 		_free_hud()
+
+
+# --- release finding (HV4.1 walkthrough) ------------------------------------------------
+
+## Plan > New > Rectangle opens the planner inside the emit (CommunityRoot answers the
+## bus); HUDRoot used to close the drawer right after, hiding the columns it had mounted.
+func test_a_plan_item_keeps_the_drawer_open_for_the_planner() -> void:
+	GameState.set_mode(GameState.Mode.COMMUNITY)
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var session := FakeSession.new()
+	session.snapshot = _snapshot()
+	var opener := func(action_id: StringName, _target: Object) -> void:
+		if String(action_id).begins_with("planner:"):
+			hud.open_community_planner(session)
+	EventBus.action_requested.connect(opener)
+	var drawer := hud.get_flyout()
+	drawer.open_with(&"community")
+	hud.call("_on_flyout_action", &"planner:new:rectangle")
+	EventBus.action_requested.disconnect(opener)
+	check_true(drawer.is_open(), "the drawer stays open")
+	check_true(drawer.has_override(), "and shows the planner's columns")
+	hud.get_community_planner_host().unbind_session()
+	# A planner action nobody answers still gets the drawer out of the way.
+	drawer.open_with(&"community")
+	hud.call("_on_flyout_action", &"planner:new:circle")
+	check_false(drawer.is_open(), "an unanswered planner action closes the drawer")
+	_free_hud()

@@ -1,0 +1,106 @@
+test.sh: refreshing the script class cache…
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+test_hv41_release.gd           1163 assertions, 0 failures
+tests: 1163 assertions, 0 failures
+WARNING: 36 RIDs of type "CanvasItem" were leaked.
+   at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2735)
+WARNING: 72 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+test.sh: OK

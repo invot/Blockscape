@@ -2086,6 +2086,10 @@ func _on_pipeline_result(result_revision: int, result: Dictionary) -> void:
 	if result_revision < revision:
 		return
 	_preview_result = result
+	# The gates read this result: an answer for the current revision replaces the
+	# preview they were cached against (HV4.1: a snapshot read between the edit and
+	# this answer cached the previous preview's gates under the new revision).
+	_gate_revision = -1
 	planner_state_changed.emit()
 
 

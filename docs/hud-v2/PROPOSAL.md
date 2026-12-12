@@ -1,6 +1,6 @@
 # HUD v2: proposal after the Community Planner waves
 
-Status: **draft for review**, 2026-12-11. Nothing here is built yet. Open questions are in §7.
+Status: **built**, 2026-12-12 (HUD v2 Waves 0-4; open follow-ups in `agent-runs/hud-v2/wave-4/HV4.1.report.md`). Drafted 2026-12-11.
 
 The aim: the game should feel like **Cities: Skylines** for scale and planning, and like **The Sims 4**
 (with some Sims 2 touches) for catalog browsing and readable status. The current HUD works, but it

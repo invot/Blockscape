@@ -509,7 +509,8 @@ func _layout_mounted(viewport: Vector2) -> void:
 	_layout_context()
 	if _selection_card != null:
 		_selection_card.layout_for_size(viewport, _hint_panel.position.y)
-	_layout_review_card(viewport, viewport.y - _bottom_inset)
+	_layout_review_card(viewport, rect.position.y)
+	_fit_hint_to_card()
 	if is_modal_open():
 		_layout_modal(viewport)
 
@@ -924,6 +925,30 @@ func _build_review_card() -> void:
 	add_child(_review_card)
 	_review_card.commit_pressed.connect(_open_commit_flow)
 	_review_card.show_me.connect(frame_focus)
+	# HV4.1: groups arrive with the snapshot after the last layout; a card that grew
+	# downward from its old top ran into the status meters. Re-dock on every change.
+	_review_card.minimum_size_changed.connect(_relayout_review_card)
+	_review_card.visibility_changed.connect(_relayout_review_card)
+
+
+func _relayout_review_card() -> void:
+	if _last_viewport.x <= 0.0:
+		return
+	var bottom := _catalog_rect.position.y if _mounted and _catalog_rect.size.y > 0.0 else _last_viewport.y - _bottom_inset
+	_layout_review_card(_last_viewport, bottom)
+	if _mounted:
+		_fit_hint_to_card()
+
+
+## The hint strip runs along the catalog's top edge and stops short of the review card.
+func _fit_hint_to_card() -> void:
+	if _hint_panel == null:
+		return
+	var rect := _catalog_rect
+	var width := rect.size.x
+	if _review_card != null and _review_card.visible:
+		width = minf(width, _review_card.position.x - REVIEW_GAP - rect.position.x)
+	_hint_panel.size = Vector2(maxf(width, 0.0), HINT_HEIGHT)
 
 
 ## The steps as catalog rows: the session's steps (or the defaults), then Review. A

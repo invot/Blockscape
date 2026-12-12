@@ -290,6 +290,38 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
+### CR-076 — Build > Buildings items arm the placement tool (HUD v2)
+- **Requested by:** integrator (HV4.1 walkthrough; owning prompt HV2.1, lanes H and B)
+- **Status:** open
+- **Why:** a Build > Buildings item (`building:<type>`) carries a `ConfigSchemas.buildings` sheet,
+  so pressing it opens a settings modal whose Apply reaches nothing (`HUDRoot._on_config_applied`
+  only handles the display and audio sheets). No catalog path arms `PlaceBuildingTool`; the
+  windowed walkthrough had to call `BuildingRoot.activate_place_tool()` directly
+  (`agent-runs/hud-v2/wave-4/HV4.1.walkthrough.log`, step 4).
+- **Proposed signature:** the item sends `tool:place_building:<blueprint_id>` (the existing
+  `FlyoutContent.TOOL_ACTION_PREFIX` path, so ui/ still imports no system); `BuildingRoot` answers
+  it off `EventBus.action_requested` with `activate_place_tool(StockBlueprints.find(id))`, falling
+  back to `default_blueprint()`. Catalog rows come from the blueprint library (id, name, footprint)
+  through the existing `building_types` context key.
+- **Fallback:** My designs > New design opens the Studio, whose Place hands off to the same tool.
+- **Blocks:** HV4.1 walkthrough step 4 through the catalog alone.
+- **Blast radius:** `ui/flyout/flyout_content.gd` (item action), `systems/building_editor/BuildingRoot.gd`
+  (bus listener). No frozen signature changes.
+
+### CR-077 — Lots tools Line, Merge and Split as step tools (HUD v2 §3)
+- **Requested by:** integrator (HV3.1; owning lane P)
+- **Status:** open
+- **Why:** PROPOSAL §3 lists Brush, Line, Merge, Split and Freeform in the planner's tools column
+  for Lots. `LotEditModule` publishes only `mode` = brush | freeform; merge and split exist as
+  context actions on a lot, and there is no line tool. The tools column therefore shows two tools.
+- **Proposed signature:** `LotEditModule`'s `mode` option gains `line`, `merge`, `split` (the
+  step-option path HV3.1 already reads); merge and split become click gestures that call the
+  existing `handle_context_action`; line drags a lot line across the frontage.
+- **Fallback:** right-click a lot for Merge and Split (works today).
+- **Blocks:** nothing.
+- **Blast radius:** `systems/community/editing/LotEditModule.gd` only; the HUD needs no change
+  (`CommunityPlannerHud.TOOL_ICONS` gains three icons).
+
 ## Resolved
 
 ### CR-001 — One cents formatter in `core` for P0.1

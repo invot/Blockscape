@@ -50,17 +50,17 @@ Metre→pixel does not exist here: **CSS px == Godot Control units at 100 % UI s
 
 | Element | Spec |
 |---|---|
-| Bottom bar | **docked**: full width, flush with the bottom edge, square corners; padding `12 18`, gap `16` (the mock's floating `min(1320, vw-40)` / radius `26` is superseded — §3) |
-| Mini-map | `76 × 76`, radius `14`, inset ring `3` white 0.6 |
-| View buttons | `25 × 25`, radius `8`, 2 × 2 cluster, play button filled `INK_900` |
-| Mode button | height `76`, padding `0 16`, radius `16`, font `13.5`/500, icon `19`; active: `INK_900` bg, white text, shadow `0 10 22 rgba(10,34,64,.28)`; sub-caption `9.5` uppercase, tracking `1.4` |
-| Status module | left border `1/ LINE`, padding-left `14`, gap `20` |
-| Treasury | amount `16`/600, caption `9.5` uppercase tracking `1` |
-| Date | `12.5`/500, subtitle `9.5` |
+| Bottom panel | **HUD v2 (2026-12-12)**: one height, `Tokens.BOTTOM_PANEL_H` (156), docked to the bottom edge. `BottomBar` (map + mode column) at the left, `StatusPanel` (meters) at the right, the catalog rect between them (`HUDRoot.get_catalog_rect()`) |
+| Mini-map | `Tokens.MAP_SIZE` 140 × 140, radius `MAP_RADIUS` 14, inset ring `3` white 0.6; map only, no buttons |
+| View panel | **HUD v2**: top-left corner; breadcrumb `District › <community>`, overlay dropdown, legend chip and the camera buttons (`TOP_BUTTON` 28); row height `TOP_STRIP_H` 40, padding `TOP_PAD_H 12` / `TOP_PAD_V 5`, gap `TOP_GAP 6` |
+| Mode column | **HUD v2**: vertical, right of the map; buttons `MODE_COLUMN_W` 120 wide, gap `MODE_COLUMN_GAP` 4, icon + label (Build, Community, Terrain, Settings); active `INK_900` bg, white text. Clicking the active mode closes the catalog |
+| Status panel | **HUD v2**: bottom-right end; the five vertical pip columns with icons beneath, padding `STATUS_PANEL_PAD_H` 14; whole-map scope, no trend arrows |
+| Money panel | **HUD v2**: top-right corner; treasury (whole §), monthly net, `Pending: § … (Plan)` while a plan is quoted, date, clock, pause/play/fast. Clicking the treasury sends `launch:economy_report` |
+| Tool strip | **HUD v2**: top centre, never under its neighbours (drops under the row when there is no room); Select, Sample, Bulldoze, Undo, Redo, grid toggle + increment popover. Replaces `UtilityBar` |
 | Vitals | 5 meters; 8 pips of `8 × 8`, gap `3`, radius `2`; icon `16`; label `10`/700, width `50` |
-| Status chip | top `22`, left `24`, padding `10 16 10 12`, radius `999`, dot `9` green with glow, name `14`/600, meta `12` |
-| Flyout | same width as bar, margin-bottom `12`, radius `24`; head padding `14 20 8`; title `15`/600 + icon `18 BLUE_600`; search `max-width 340`, height `34`, radius `999`, font `12.5`; close `28 × 28`, radius `9` |
-| Tab row | padding `2 20 10`, gap `6`; pill padding `7 13`, radius `999`, font `12`; active `INK_900` |
+| Toasts | **HUD v2**: right edge, `TOAST_WIDTH` 320, newest at the bottom, rising from `TOAST_GAP` 8 above the bottom panel. (The district status chip is retired; the view panel's breadcrumb replaces it) |
+| Catalog | **HUD v2**: fills the catalog rect. Columns left to right: category, sub-category, items (Sims 4 build panel). `CatalogColumn` (`ui/flyout/catalog_column.gd`): width 128, rows 19 high, gap 1, caption font; disabled rows at alpha 0.45. A level with one child is not drawn and no label repeats its parent (`CatalogTree.normalize`) |
+| Planner in the catalog | **HUD v2**: while the planner is open the catalog shows `PlannerCatalog`: steps column, tools column (hidden with fewer than two tools), then the step's options. Review adds `PlannerReviewCard` (width 300) at the right edge above the bottom panel |
 | Content row | padding `2 20 20`, gap `10` |
 | Tool tile | `92 × 82`, radius `10`, icon `20`, font `11`, gap `7`; selected `INK_900` bg, white |
 | Setting card | width `230`, padding `12 14`, radius `10` |
@@ -93,8 +93,36 @@ take. A panel squares every corner that touches a screen edge and rounds only th
 world, with `Tokens.DOCK_RADIUS` (22) via `GlassPanel.set_corner_radii(tl, tr, br, bl)`. Transient
 surfaces (toasts, modal, inspector card, cursor toolbar) still float.
 
+**HUD v2 layout (2026-12-12; `docs/hud-v2/PROPOSAL.md` §1, §8.2; supersedes the tree below
+it).** Each region has one job. The top row is view (left), tools (centre), money and time (right);
+the bottom panel is map and modes (left), catalog (middle), status (right).
+
 ```
 HUDRoot (Control, full rect, mouse_filter = IGNORE)
+├─ ViewPanel                 top-left corner: breadcrumb, overlay dropdown, legend chip, camera buttons
+│  └─ OverlayPicker          docked under the view panel when the dropdown is open
+├─ ToolStrip                 top centre: Select, Sample, Bulldoze │ Undo, Redo │ grid
+├─ GridIncrementPopover      under the tool strip's right end
+├─ MoneyPanel                top-right corner: treasury, monthly net, Pending, date, clock, speed
+├─ ToastStack                right edge, rising from just above the bottom panel
+├─ FlyoutDrawer              the catalog rect between BottomBar and StatusPanel
+│  ├─ CatalogColumn ×≤2      category, sub-category (collapsed when a level has one child)
+│  ├─ items                  tiles, cards or presets
+│  └─ override               PlannerCatalog while the Community Planner is open
+├─ ToolOptionsBar            docks above `get_tool_bar_anchor()` when a tool is active
+├─ BottomBar                 bottom-left: MiniMapModule (140 px map) + ModeSwitcherModule (vertical)
+├─ StatusPanel               bottom-right: VitalsModule (five pip columns)
+├─ InspectorCard             floats near the selection
+├─ CommunityPlannerHud      planner overlays: hint strip on the catalog's top edge, tips, menus;
+│  └─ PlannerReviewCard     right edge above the bottom panel, Review step only
+└─ ModalHost                 one modal at a time
+```
+
+The cursor toolbar and the district status chip are retired. The superseded docked tree (2026-12-08)
+follows for history.
+
+```
+HUDRoot, 2026-12-08 (Control, full rect, mouse_filter = IGNORE)
 ├─ DistrictStatusChip        docked top-left corner at (0, 0); bottom-right corner round
 ├─ UtilityBar                docked top-right corner; bottom-left corner round (overlays, grid snap, undo/redo)
 ├─ ToastStack                top-centre, 24 from top
@@ -127,8 +155,8 @@ space everywhere; `ui/theme/tokens.gd` is the source of truth for the numbers.
 `HUDRoot.mouse_filter = IGNORE` and every panel `STOP` on its own background so clicks reach the
 camera between panels. This is the difference between a HUD and a shield.
 
-Modes: the mock has Community / Build / Settings; the design doc adds an overlays/data mode. Ship
-**four** in the mock's button style, with `Data` between Build and Settings.
+Modes (HUD v2): **Build, Community, Terrain, Settings** on `1`-`4`, in that order. Data is not a
+mode; overlays live in the view panel's dropdown.
 
 ## 4. Glass, done for real
 

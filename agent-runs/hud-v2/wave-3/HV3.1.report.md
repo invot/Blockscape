@@ -116,7 +116,7 @@ button look).
   `get_group_count`, `get_group_check(i)`, `get_show_me_button(i)`, `get_commit_button`,
   `get_blocking_count`, `get_acknowledged_groups`, `is_group_acknowledged`,
   `set_group_acknowledged`, `clear_acknowledgements`, `get_texts`.
-- `PlanEvaluator.alley_refusal_sentence(code: StringName) -> String`.
+- `CommunityPlannerHud.alley_refusal_sentence(code: StringName) -> String` (moved from PlanEvaluator at the gate; see below).
 
 ## Proposed contract requests
 

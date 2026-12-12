@@ -5,6 +5,58 @@ before that folder existed, so they come from `docs/02-PROMPT-PACK.md` §4–5 a
 The project follows waves 0 to 6, not semantic releases. The code in the tree is version 0.4 content
 plus hardening.
 
+## HUD v2 Wave 4 — 2026-12-12 — Release
+
+- HV4.1: `tests/test_hv41_release.gd` holds the release invariants. Across every mode and three
+  contexts (an empty sandbox, one community with no lots, a populated district): no label repeats
+  at two levels, no single-child level is drawn, every gated category says why and offers its
+  step, and every region docks without overlap at 1280×720, 1920×1080 and 2560×1440.
+- A windowed walkthrough at 1920×1080 drove the release path: new sandbox, Plan > New > Rectangle
+  with an entry, generate and commit, a Circle snapped beside it, a building on a lot, a road
+  between the two communities, a raised hill, then save and reload with identical communities,
+  lots, roads and money.
+- Fixed from the walkthrough:
+  - The review card no longer blocks with "A community needs at least one road entry." after an
+    entry is placed. The planner's commit gates were cached against the previous preview.
+  - Starting the planner from Plan > New keeps the catalog open with the planner's columns.
+  - The review card re-docks above the bottom panel when its groups arrive, and the hint strip
+    stops short of it.
+  - The lot tiler no longer raises out-of-bounds errors on an emptied residue.
+- Open: Build > Buildings items do not arm placement (CR-076); Lots tools Line, Merge and Split
+  (CR-077).
+
+## HUD v2 Wave 3 — 2026-12-12 — The planner inside the catalog
+
+- HV3.1: while the Community Planner is open the catalog shows it as columns: steps (a tick on a
+  finished step, and a plain reason on a locked one), tools (Area: Polygon, Rectangle, Circle;
+  Streets: the patterns plus Draw; hidden when a step has one tool), then the step's options. The
+  old step rail, quote pill and footer are gone. The running quote is **Pending** in the money panel.
+- Review is a card at the right edge: total, balance after, blocking issues, and advisories grouped
+  by kind with a count, a tick and **Show me** (frames the group on the map). Commit waits for
+  every tick; the confirm dialog shares the ticks and asks for one per group.
+- Every advisory group has a readable label, and rear-alley refusals read as sentences ("A rear
+  alley does not fit one block: an end of the alley would miss the street."). A refused Commit
+  shows the session's own reason.
+
+## HUD v2 Wave 2 — 2026-12-11 — The column catalog
+
+- HV2.1: the catalog draws category, sub-category and item columns, Sims 4 style. A level with one
+  child is not drawn and no label repeats its parent's, for any data. Build, Community, Terrain and
+  Settings follow the proposal's map; Settings goes straight to its cards.
+- Community-first gating: in an empty sandbox only Community > Plan is live; the rest say why and
+  offer **Plan a community**. Build then waits for a lot (**Draw lots**).
+
+## HUD v2 Wave 1 — 2026-12-11 — Regions, outline tools and commit quality
+
+- HV1.1: the screen has one job per region: view top left, tools top centre, money and time top
+  right, map and modes bottom left, catalog bottom middle, status bottom right. Toasts rise up the
+  right edge.
+- HV1.2: Polygon, Rectangle and Circle outline tools, opened from Plan > New or a preset.
+- HV1.3: advisories in plain language, grouped with focus points; one counted note for pruned
+  branches; sliver lots merge into their neighbour.
+- HV1.4: the cursor toolbar is retired; tool options dock above the catalog.
+- HV1.5: dimension labels on pearl pills that stay on screen and never overlap; zone-tinted lots.
+
 ## HUD v2 Wave 0 — 2026-12-11 — Modes, keys and the community-first gate
 
 - HV0.1: the modes are Build, Community, Terrain and Settings (`1`-`4`, `Tab`). Data leaves the

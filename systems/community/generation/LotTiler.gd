@@ -2697,6 +2697,10 @@ static func _intersection_area(polygon: PackedVector2Array, others: Array[Packed
 
 
 static func _bounds(polygon: PackedVector2Array) -> Rect2:
+	# `_cover_residue` can hand an emptied residue to `_overlaps_placed`. An empty
+	# box intersects nothing, which is what the out-of-bounds error used to return.
+	if polygon.is_empty():
+		return Rect2()
 	var bounds := Rect2(polygon[0], Vector2.ZERO)
 	for point in polygon:
 		bounds = bounds.expand(point)

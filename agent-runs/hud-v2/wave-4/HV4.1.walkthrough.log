@@ -1,0 +1,76 @@
+autosave backup: 0
+window (1920, 1080)
+host pos (0.0, 0.0) size (1600.0, 900.0) stretch true shrink 1; world viewport (1600, 900); camera viewport WorldViewport:<SubViewport#57378080323> current=true
+probe (0.0, 0.0) -> screen (800.0, 447.3577) -> controller hit (0.0, 3.004076, -0.000259)
+probe (-60.0, -40.0) -> screen (699.4208, 389.2491) -> controller hit (-60.00014, 3.19921, -40.00056)
+1 sandbox: communities=0 balance=25000000 catalog: Plan, Communities (off: Draw a community boundary and an entry first.), Streets (off: Draw a community boundary and an entry first.), Lots (off: Draw a community boundary and an entry first.), Zones (off: Draw a community boundary and an entry first.), Services (off: Draw a community boundary and an entry first.), Rules (off: Draw a community boundary and an entry first.)
+1 sandbox: build catalog: Buildings (off: Build works on lots, and lots go inside a community.), Props (off: Build works on lots, and lots go inside a community.)
+shot 01-sandbox-build-gated -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.01-sandbox-build-gated.png (0)
+shot 01-sandbox-community -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.01-sandbox-community.png (0)
+02-rectangle: planner active=true step=area
+02-rectangle: boundary closed=true edges=4
+shot 02-rectangle-outline -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.02-rectangle-outline.png (0)
+02-rectangle: 0 suggested entries
+02-rectangle: outline starts [(-60.0, -40.0), (40.0, -40.0), (40.0, 40.0), (-60.0, 40.0)]
+02-rectangle: no suggestion here; clicking the outline at (-10.0, -40.0) to add a road entry
+02-rectangle: active tool=community_planner, screen point (716.4641, 390.8145), hovered=ViewportHost:<SubViewportContainer#57344525884>
+02-rectangle: access refusal='' session refusal=''
+02-rectangle: entries=1
+shot 02-rectangle-generated -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.02-rectangle-generated.png (0)
+02-rectangle: review total=§ 16,163.11 blocking=0 groups=6
+shot 02-rectangle-review -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.02-rectangle-review.png (0)
+02-rectangle: confirm enabled=true
+toast[0] Community built: 9 lots
+02-rectangle: communities=1 charged=1616311 refusal=''
+shot 02-rectangle-committed -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.02-rectangle-committed.png (0)
+03-circle: planner active=true step=area
+03-circle: boundary closed=true edges=4
+shot 03-circle-outline -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.03-circle-outline.png (0)
+03-circle: 1 suggested entries
+03-circle: entries=1
+shot 03-circle-generated -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.03-circle-generated.png (0)
+03-circle: review total=§ 10,677.85 blocking=0 groups=4
+shot 03-circle-review -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.03-circle-review.png (0)
+03-circle: confirm enabled=true
+toast[0] Community built: 9 lots
+03-circle: communities=2 charged=1067785 refusal=''
+shot 03-circle-committed -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.03-circle-committed.png (0)
+3 community community_1: 4 edges, x -60.00..40.00
+3 community community_2: 4 edges, x 40.00..130.00
+4 build catalog: Buildings, Props
+4 buildings rows: [&"building:house", &"building:duplex", &"building:apartment"]
+shot 04-build-buildings -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.04-build-buildings.png (0)
+4 after pressing building:house: active tool=none
+4 BUG: the Buildings item arms no placement tool; arming BuildingRoot.activate_place_tool(StockBlueprints.default_blueprint())
+4 activate_place_tool=true
+4 lots=18
+toast[1] The building is outside the target lot.
+4 try 1: lot parcel_1 305 m² (27 vertices, triangulates=true): The building is outside the target lot.
+toast[0] Milestone grant: § 500
+4 try 2: lot parcel_4 252 m² (14 vertices, triangulates=true): placed
+shot 04-building-placed -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.04-building-placed.png (0)
+4 buildings 0 -> 1, balance=11942408
+shot 04-build-after -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.04-build-after.png (0)
+5 terrain catalog: Shape, Roads, Water, Plants
+5 road rows: [&"road:street_narrow", &"road:street", &"road:street_wide", &"road:avenue", &"road:avenue_wide", &"road:boulevard", &"road:boulevard_grand", &"road:lane", &"road:lane_wide", &"road:walkway_narrow", &"road:walkway", &"road:bike", &"road:alley"]
+5 active tool=road
+5 linking node (28.19999, 0.0) to node (72.4, 0.0)
+5 segments 17 -> 18, balance=11833676
+shot 05-road-link -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.05-road-link.png (0)
+6 active tool=terrain_brush
+6 hill screen (799.9483, 445.5701) hovered=ViewportHost:<SubViewportContainer#57344525884>
+6 armed after press=true
+6 height at (-20.0, -75.0): 3.40 -> 12.00, balance=10806757, undo depth=-1
+shot 06-hill -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.06-hill.png (0)
+7 save button=@Button@3666:<Button#943869399489>
+toast[0] Game saved
+shot 07-saved -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.07-saved.png (0)
+toast[0] Game loaded
+7 balance: identical
+7 communities: identical
+7 lots: identical
+7 segments: identical
+7 money panel (balance and net): identical
+7 community catalog: identical
+shot 07-reloaded -> D:/projects/Blockscape/agent-runs/hud-v2/wave-4/HV4.1.07-reloaded.png (0)
+autosave restore: 0

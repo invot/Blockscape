@@ -28,7 +28,21 @@ The camera stays inside the district plus 40 m and never goes below the terrain.
 | `Tab` | Cycle through Build, Community, Terrain, Settings |
 | `B` | Build mode |
 
-Data is no longer a mode.
+Data is no longer a mode: overlays open from the dropdown in the view panel, top left.
+
+## The screen
+
+| Where | What |
+|---|---|
+| Top left | The view: where you are (`District › <community>`), the overlay dropdown and its legend, and the camera buttons |
+| Top centre | Tools that work in every mode: Select, Sample, Bulldoze, Undo, Redo and grid snap |
+| Top right | Money and time: the balance, the monthly net, **Pending** while a plan is quoted, the date and clock, and pause / play / fast. Click the balance for the monthly report |
+| Bottom left | The map and the four mode buttons. Click the active mode again to close the catalog |
+| Bottom middle | The catalog. Choices narrow from left to right: category, then sub-category, then the things to place. A column only appears when it offers a real choice |
+| Bottom right | Status for the whole map: Happy, Safety, School, Green and Water |
+
+A greyed-out category says why and offers the step that unlocks it. In a new sandbox only
+**Community > Plan** is live; Build waits for a community and then for a lot.
 
 ## Editing
 
@@ -80,9 +94,10 @@ node, or onto any point of a road you release over, which makes a T junction.
 
 ## Communities
 
-Lots and buildings may only go inside a zoned community. Zone one in Community >
-Communities: drag a rectangle, then draw its lots with the **Lots** tile. Roads and paths can go
-anywhere. A community that still holds lots cannot be removed.
+Lots and buildings may only go inside a community. Start one in **Community > Plan > New**
+(Polygon, Rectangle or Circle) or from a **Preset**; committed ones are listed under
+**Community > Communities** with Edit and Delete. Lots are drawn and erased in **Community > Lots**.
+Roads and paths can go anywhere. A community that still holds lots cannot be removed.
 
 | Input | Action |
 |---|---|
@@ -90,10 +105,24 @@ anywhere. A community that still holds lots cannot be removed.
 
 ## Community Planner
 
-Open the planner from Community mode (`2`) with the **Plan community** tile, or press `P`. It
-works as one tool, and a step rail shows six steps. The **Area** step is always open, **Access**
-opens when you close the boundary, and every later step and **Review** open once you accept at
-least one entry point.
+Open the planner from **Community > Plan** (pick an outline shape or a preset), or press `P` in
+Community mode. While it is open the catalog becomes the planner: a **steps** column (Area, Access,
+Streets, Lots, Gaps & Alleys, Zones, Review), a **tools** column when the step has more than one
+tool, then the step's options. **Area** is always open, **Access** opens when you close the
+outline, and every later step and **Review** open once you accept at least one entry point; a
+locked step says which of the two it is waiting for. The running quote shows as **Pending** in the
+money panel.
+
+Outline tools (Area step):
+
+| Tool | Gesture |
+|---|---|
+| Polygon | Click points; double-click or click the first point to close |
+| Rectangle | Drag corner to corner. Hold `Ctrl` for a square |
+| Circle | Drag from the centre out to the radius |
+
+All three snap like the polygon (grid, roads and neighbouring community edges) and are one undo
+step.
 
 Planner keys apply only while the planner tool is active. They never shadow the camera keys
 (`W A S D Q E F`, middle and right drag, wheel) or the global map above.
@@ -111,8 +140,13 @@ Planner keys apply only while the planner tool is active. They never shadow the 
 | `[` / `]` | Lot brush narrower / wider by one snap step |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Planner undo / redo while the planner is open |
 | `Enter` | Go to Review. In Review, Commit with confirmation |
-| `Esc` | Cancel the gesture, then leave the step, then offer to discard; the next `Esc` closes the planner and keeps a draft |
+| `Esc` | Cancel the gesture (including a rectangle or circle drag), then leave the step, then offer to discard; the next `Esc` closes the planner and keeps a draft |
 | Right click | Cancel the gesture. On an item, open its context menu (merge, split, pin, gap, reset) |
+
+**Review** opens a card at the right edge: the total, the balance after, anything that blocks the
+commit, and the notes grouped by kind ("Lots below the minimum size ×3"). **Show me** frames a group's
+places on the map. Tick each group to acknowledge it; **Commit** is live once nothing blocks and
+every group is ticked.
 
 First-run tips name the first three moves: draw an area, accept an entry, pick a pattern. They
 never block the map, and **Skip tips** hides them for the session.
@@ -135,7 +169,7 @@ never block the map, and **Skip tips** hides them for the session.
 - `Ctrl+Z` does nothing while a drag is live. Undoing mid-stroke would corrupt the command's
   before/after snapshot.
 - `Esc` during a drag leaves nothing half-built and charges nothing.
-- The tool options bar shows the active tool's options and cost preview. It sits above the bottom
-  bar and clears the flyout when the flyout is open.
+- The tool options bar shows the active tool's options and cost preview. It docks above the
+  catalog when the catalog is open, and above the bottom panel when it is closed.
 - A road, parcel or building can be inspected with a left click when no tool is active. A walking
   citizen cannot be clicked yet.
