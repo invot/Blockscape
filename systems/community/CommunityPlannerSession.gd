@@ -401,7 +401,9 @@ func _open_commit_confirm() -> bool:
 		return false
 	_prepared_commit = prepared
 	var quote: Dictionary = prepared.get("quote", {}) if prepared.get("quote", {}) is Dictionary else {}
-	var issues: Array = prepared.get("issues", []) if prepared.get("issues", []) is Array else []
+	var raw_issues: Array = prepared.get("issues", []) if prepared.get("issues", []) is Array else []
+	# HV1.3: every issue carries group, group_label and a plan-space focus.
+	var issues: Array = ValidationGates.annotate(raw_issues, _preview_result)
 	var total := int(quote.get("total_cents", 0))
 	var items: Variant = quote.get("items", [])
 	var counts: Variant = prepared.get("counts", {})
@@ -410,6 +412,7 @@ func _open_commit_confirm() -> bool:
 		"total_cents": total,
 		"balance_after_cents": EconomyManager.get_balance_cents() - total,
 		"advisories": ValidationGates.advisories(issues),
+		"advisory_groups": ValidationGates.advisory_groups(issues),
 		"blocking": ValidationGates.blocking(issues),
 		"quote_revision": int(quote.get("revision", revision)),
 		"counts": (counts as Dictionary).duplicate(true) if counts is Dictionary else {},
@@ -989,6 +992,11 @@ func cancel_gesture() -> bool:
 	_gesture_open = false
 	_gesture_before = {}
 	_preview_record = {}
+	# HV1.2: the module's own drag must end too, or its release would still commit the
+	# cancelled gesture. Its abort calls back here and finds nothing open.
+	if _active_module != null and _active_module.has_method("is_gesture_open") \
+			and bool(_active_module.call("is_gesture_open")):
+		_active_module.cancel()
 	_refresh_preview()
 	planner_state_changed.emit()
 	return true
@@ -1480,6 +1488,18 @@ func teardown() -> void:
 ## nothing to keep: no edits, no plan or no registry.
 func keep_draft() -> bool:
 	return _keep_draft()
+
+
+## HUD v2 (HV1.2): a fresh draft for the catalog's "new community" items. A modified
+## plan is kept as a draft first (never dropped), then the session opens an empty plan on
+## the Area step, active.
+func start_new_plan() -> bool:
+	_keep_draft()
+	_discard_plan()
+	set_active(true)
+	_activate_module_for(STEP_AREA)
+	planner_state_changed.emit()
+	return true
 
 
 func request_close() -> bool:
@@ -2284,7 +2304,7 @@ func _issues() -> Array:
 	if reported is Array:
 		out = (reported as Array).duplicate(true)
 	out.append_array(_gate_issues())
-	return out
+	return ValidationGates.annotate(out, _preview_result)
 
 
 func _gate_issues() -> Array:

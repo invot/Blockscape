@@ -82,7 +82,7 @@ static func run(evaluation: Dictionary, world: Dictionary = {}) -> Array[Diction
 	_access(evaluation, issues)
 	_angles(evaluation, issues)
 	_parcels(evaluation, world, issues)
-	return issues
+	return annotate(issues, evaluation)
 
 
 static func blocking(issues: Array) -> Array[Dictionary]:
@@ -103,6 +103,102 @@ static func advisories(issues: Array) -> Array[Dictionary]:
 
 static func has_blocking(issues: Array) -> bool:
 	return not blocking(issues).is_empty()
+
+
+# --- HUD v2 grouping (HV1.3, PROPOSAL §8.5) -----------------------------------
+
+## code -> [group, player sentence]. A code not listed groups by itself under its reason.
+const GROUPS := {
+	&"lot_too_narrow": [&"lot_size", "Lots below the minimum size"],
+	&"lot_too_small": [&"lot_size", "Lots below the minimum size"],
+	&"lot_alley_only": [&"lot_alley", "Lots that face only an alley"],
+	&"lot_oversized": [&"lot_oversized", "Lots wider than twice the target width"],
+	&"override_orphaned": [&"orphaned_edits", "Edits that no longer apply"],
+	&"coverage_incomplete": [&"coverage", "Blocks the lots do not fully cover"],
+	&"street_radius_tight": [&"street_curves", "Street curves tighter than allowed"],
+	&"street_acute_junction": [&"street_junctions", "Junctions under 45°"],
+	&"street_acute_junction_pruned": [&"housekeeping", "Branches pruned under 45°"],
+}
+const SEVERITY_INFO := &"info"
+
+
+## Give every issue `group`, `group_label` and `focus` (plan space, the target's centre
+## when the evaluation knows it). Existing keys are kept. Returns new dictionaries.
+static func annotate(issues: Array, evaluation: Dictionary = {}) -> Array[Dictionary]:
+	var focus_by_key := _focus_points(evaluation)
+	var out: Array[Dictionary] = []
+	for raw in issues:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = (raw as Dictionary).duplicate(true)
+		var code := StringName(str(row.get("code", &"")))
+		var spec: Array = GROUPS.get(code, [code, str(row.get("reason", ""))])
+		if not row.has("group"):
+			row["group"] = StringName(spec[0])
+		if not row.has("group_label"):
+			row["group_label"] = str(spec[1])
+		if not row.has("focus"):
+			var key := StringName(str(row.get("target_key", &"")))
+			row["focus"] = focus_by_key.get(key, Vector2.ZERO)
+		out.append(row)
+	return out
+
+
+## `[{group, label, count, focus: Array[Vector2]}]` for the advisories, largest first
+## (ties by group id, so the order is deterministic).
+static func advisory_groups(issues: Array) -> Array[Dictionary]:
+	var by_group := {}
+	var order: Array[StringName] = []
+	for row in advisories(annotate(issues)):
+		var group := StringName(str(row.get("group", row.get("code", &""))))
+		if not by_group.has(group):
+			var focus: Array[Vector2] = []
+			by_group[group] = {"group": group, "label": str(row.get("group_label", "")), "count": 0, "focus": focus}
+			order.append(group)
+		var entry: Dictionary = by_group[group]
+		entry["count"] = int(entry["count"]) + 1
+		var point: Variant = row.get("focus", Vector2.ZERO)
+		if point is Vector2:
+			(entry["focus"] as Array).append(point)
+	var out: Array[Dictionary] = []
+	for group in order:
+		out.append(by_group[group])
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["count"]) != int(b["count"]):
+			return int(a["count"]) > int(b["count"])
+		return String(a["group"]) < String(b["group"]))
+	return out
+
+
+static func _focus_points(evaluation: Dictionary) -> Dictionary:
+	var out := {}
+	if evaluation.is_empty():
+		return out
+	for raw in _rows(evaluation.get("lots", [])):
+		var polygon := _polygon(raw.get("polygon", PackedVector2Array()))
+		if polygon.size() >= 3:
+			out[StringName(str(raw.get("key", &"")))] = _centre(polygon)
+	for raw in _rows(evaluation.get("blocks", [])):
+		var polygon := _polygon(raw.get("polygon", PackedVector2Array()))
+		if polygon.size() >= 3:
+			out[StringName(str(raw.get("key", &"")))] = _centre(polygon)
+	var graph := _dict(evaluation.get("street_graph", {}))
+	for raw in _rows(graph.get("edges", [])):
+		var points := _polygon(raw.get("points", PackedVector2Array()))
+		if points.size() >= 1:
+			out[StringName(str(raw.get("key", &"")))] = points[points.size() / 2]
+	for raw in _rows(graph.get("nodes", [])):
+		var pos: Variant = raw.get("pos", null)
+		if pos is Vector2:
+			out[StringName(str(raw.get("key", &"")))] = pos
+	return out
+
+
+static func _centre(polygon: PackedVector2Array) -> Vector2:
+	var total := Vector2.ZERO
+	for point in polygon:
+		total += point
+	return total / float(maxi(polygon.size(), 1))
 
 
 ## The stable codes of an issue list, sorted: two quotes are equivalent when this set
@@ -346,7 +442,7 @@ static func _parcels(
 				continue
 			issues.append(make_issue(
 				&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
-				"Block '%s' has no lots (%.0f m² unbuilt)." % [str(block_key), net_area],
+				"A block has no lots (%.0f m² unbuilt)." % net_area,
 				block_key, _step_fix(&"lots", block_key)
 			))
 			continue
@@ -373,7 +469,7 @@ static func _parcels(
 		if width > 0.0 and width < MIN_LOT_WIDTH_M:
 			issues.append(make_issue(
 				&"lot_too_narrow", GATE_PARCELS, SEVERITY_ADVISORY,
-				"Lot '%s' is %.1f m wide; the minimum is %.1f m." % [str(lot_key), width, MIN_LOT_WIDTH_M],
+				"A lot is %.1f m wide; the minimum is %.1f m." % [width, MIN_LOT_WIDTH_M],
 				lot_key, _step_fix(&"lots", lot_key)
 			))
 		# DESIGN §9 reads "0.4 x width x depth" against the lot's own dimensions: the
@@ -387,13 +483,13 @@ static func _parcels(
 		if min_area > 0.0 and area < min_area:
 			issues.append(make_issue(
 				&"lot_too_small", GATE_PARCELS, SEVERITY_ADVISORY,
-				"Lot '%s' is %.0f m²; the minimum is %.0f m²." % [str(lot_key), area, min_area],
+				"A lot is %.0f m²; the minimum is %.0f m²." % [area, min_area],
 				lot_key, _step_fix(&"lots", lot_key)
 			))
 		if _faces_only_an_alley(lot):
 			issues.append(make_issue(
 				&"lot_alley_only", GATE_PARCELS, SEVERITY_ADVISORY,
-				"Lot '%s' faces only an alley." % str(lot_key), lot_key,
+				"A lot faces only an alley.", lot_key,
 				_step_fix(&"lots", lot_key)
 			))
 	for raw in _rows(evaluation.get("orphaned_overrides", [])):
@@ -435,8 +531,8 @@ static func _coverage_issue(
 			var detail := "untyped" if untyped_kind == &"" else "'%s'" % str(untyped_kind)
 			return make_issue(
 				&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
-				"Block '%s' has %.1f m² of %s area." % [
-					str(block_key), absf(float(row.get("area_m2", 0.0))), detail,
+				"A block has %.1f m² of %s area." % [
+					absf(float(row.get("area_m2", 0.0))), detail,
 				],
 				block_key, _step_fix(&"lots", block_key)
 			)
@@ -448,9 +544,7 @@ static func _coverage_issue(
 			outside_area += absf(float(row.get("area_m2", 0.0)))
 		return make_issue(
 			&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
-			"Block '%s' has %.1f m² of lots outside its buildable area." % [
-				str(block_key), outside_area,
-			],
+			"A block has %.1f m² of lots outside its buildable area." % outside_area,
 			block_key, _step_fix(&"lots", block_key)
 		)
 	var overlaps := _rows(coverage.get("overlaps", []))
@@ -460,7 +554,7 @@ static func _coverage_issue(
 			worst_overlap = maxf(worst_overlap, absf(float(row.get("area_m2", 0.0))))
 		return make_issue(
 			&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
-			"Block '%s' has lots overlapping by %.1f m²." % [str(block_key), worst_overlap],
+			"A block has lots overlapping by %.1f m²." % worst_overlap,
 			block_key, _step_fix(&"lots", block_key)
 		)
 	var area_error := float(coverage.get("area_error_ratio", 1.0))
@@ -468,7 +562,7 @@ static func _coverage_issue(
 	if area_error > COVERAGE_TOLERANCE_RATIO or uncovered > slack:
 		return make_issue(
 			&"coverage_incomplete", GATE_PARCELS, SEVERITY_BLOCKING,
-			"The lots do not cover block '%s' (%.1f%% off)." % [str(block_key), area_error * 100.0],
+			"The lots do not cover a block (%.1f%% off)." % (area_error * 100.0),
 			block_key, _step_fix(&"lots", block_key)
 		)
 	return {}

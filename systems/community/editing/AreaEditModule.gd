@@ -23,6 +23,13 @@ extends PlanEditModule
 ##     not simple or leaves the district bounds.
 ##   * drag the centre handle to move the whole shape, keeping it valid.
 ##
+## HUD v2 (HV1.2, PROPOSAL §8.4): the step option `area_shape` picks the outline tool for
+## an empty area: `polygon` (the click loop above), `rectangle` (drag corner to corner,
+## Ctrl for a square) or `circle` (drag centre to radius: four vertices at 0/90/180/270
+## degrees, every edge a quarter arc with `curve_t` 0.5 and `bulge_h` r(1 - cos 45°)
+## outward). Both drags snap and clamp like the polygon, preview live, and close with one
+## `set_edges` record. Esc or a right-click mid-drag leaves nothing.
+##
 ## Records: one `set_edges` per completed gesture. When an edge edit re-indexes the boundary
 ## and entries exist, the additive `entries` key rides on that same record, so the session
 ## applies the new edges and the re-anchored entries as one mutation and one undo
@@ -44,6 +51,17 @@ const LABEL_ARC := "Bend edge"
 const LABEL_INSERT := "Insert vertex"
 const LABEL_DELETE := "Delete vertex"
 const LABEL_MOVE := "Move area"
+const LABEL_RECTANGLE := "Draw rectangle"
+const LABEL_CIRCLE := "Draw circle"
+
+const OPTION_SHAPE := &"area_shape"
+const SHAPE_POLYGON := &"polygon"
+const SHAPE_RECTANGLE := &"rectangle"
+const SHAPE_CIRCLE := &"circle"
+const SHAPES: Array[StringName] = [SHAPE_POLYGON, SHAPE_RECTANGLE, SHAPE_CIRCLE]
+const SHAPE_LABELS := ["Polygon", "Rectangle", "Circle"]
+## A rectangle side or a circle radius under this is a stray click, ignored.
+const MIN_SHAPE_M := 3.0
 
 var controller := PolygonDrawController.new()
 
@@ -52,6 +70,7 @@ var _selected: Dictionary = {}
 var _hover: Dictionary = {}
 var _world: Dictionary = {}
 var _last_reason: String = ""
+var _shape: StringName = SHAPE_POLYGON
 
 
 func get_module_id() -> StringName:
@@ -84,6 +103,10 @@ func deactivate() -> void:
 
 func is_gesture_open() -> bool:
 	return controller.is_drawing() or not _drag.is_empty()
+
+
+func get_shape() -> StringName:
+	return _shape
 
 
 func get_last_refusal() -> String:
@@ -157,6 +180,8 @@ func _edit_pointer(event: InputEvent, point: Vector2) -> bool:
 		return true
 	var edges := _edges()
 	if edges.size() < 3:
+		if _shape != SHAPE_POLYGON:
+			return _start_shape(point)
 		# Nothing authored yet: the first click starts the drawing loop.
 		return _draw_pointer(event, point)
 
@@ -209,6 +234,8 @@ func _edit_pointer(event: InputEvent, point: Vector2) -> bool:
 
 
 func _drag_pointer(event: InputEvent, point: Vector2) -> bool:
+	if StringName(str(_drag.get("kind", &""))) == &"shape":
+		return _shape_pointer(event, point)
 	if event is InputEventMouseMotion:
 		if StringName(str(_drag.get("kind", &""))) == &"arc_or_insert":
 			var press: Vector2 = _drag.get("press", point)
@@ -287,6 +314,97 @@ func _handle_key(key: InputEventKey) -> bool:
 	if is_delete:
 		return _delete_selected()
 	return false
+
+
+# --- outline shapes (HV1.2) -------------------------------------------------
+
+
+func _start_shape(point: Vector2) -> bool:
+	var snapped := _snap_point(point)
+	_drag = {"kind": &"shape", "anchor": snapped, "label": _shape_label(), "moved": false}
+	_last_reason = ""
+	return true
+
+
+func _shape_pointer(event: InputEvent, point: Vector2) -> bool:
+	if event is InputEventMouseMotion:
+		var motion: InputEventMouseMotion = event
+		var edges := shape_edges(_shape, _drag["anchor"], _snap_point(point), motion.ctrl_pressed)
+		if edges.is_empty():
+			return true
+		_drag["moved"] = true
+		_drag["ctrl"] = motion.ctrl_pressed
+		ctx.preview_edit({"kind": &"set_edges", "edges": PolygonDrawController.rows(edges)})
+		_update_drag_hover(point, {"reason": ""})
+		return true
+	if not (event is InputEventMouseButton):
+		return false
+	var button: InputEventMouseButton = event
+	if button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
+		_abort_drag()
+		return true
+	if button.button_index != MOUSE_BUTTON_LEFT or button.pressed:
+		return true
+	var anchor: Vector2 = _drag["anchor"]
+	var label := str(_drag.get("label", LABEL_RECTANGLE))
+	_drag = {}
+	var edges := shape_edges(_shape, anchor, _snap_point(point), button.ctrl_pressed)
+	if edges.is_empty():
+		# Shorter than the minimum: a stray click, not an error.
+		_abort_drag()
+		return true
+	_commit_edges(edges, label)
+	return true
+
+
+func _shape_label() -> String:
+	return LABEL_CIRCLE if _shape == SHAPE_CIRCLE else LABEL_RECTANGLE
+
+
+## The closed outline for a shape drag from `anchor` to `cursor`, or [] when the drag is
+## under `MIN_SHAPE_M`. Rectangle: corner to corner (`square` keeps the sides equal).
+## Circle: `anchor` is the centre and the cursor sets the radius.
+static func shape_edges(shape: StringName, anchor: Vector2, cursor: Vector2, square: bool = false) -> Array:
+	match shape:
+		SHAPE_RECTANGLE:
+			var delta := cursor - anchor
+			if square:
+				var side := maxf(absf(delta.x), absf(delta.y))
+				delta = Vector2(side * signf(delta.x if delta.x != 0.0 else 1.0), side * signf(delta.y if delta.y != 0.0 else 1.0))
+			if absf(delta.x) < MIN_SHAPE_M or absf(delta.y) < MIN_SHAPE_M:
+				return []
+			var far := anchor + delta
+			return PolygonDrawController.edges_from_points(PackedVector2Array([
+				anchor, Vector2(far.x, anchor.y), far, Vector2(anchor.x, far.y),
+			]))
+		SHAPE_CIRCLE:
+			var radius := anchor.distance_to(cursor)
+			if radius < MIN_SHAPE_M:
+				return []
+			return circle_edges(anchor, radius)
+	return []
+
+
+## Four quarter arcs through 0, 90, 180 and 270 degrees: `curve_t` 0.5 and
+## `bulge_h` r(1 - cos 45°), signed so each apex lies outside its chord.
+static func circle_edges(centre: Vector2, radius: float) -> Array:
+	var points := PackedVector2Array()
+	for index in 4:
+		var angle := float(index) * PI * 0.5
+		points.append(centre + Vector2(cos(angle), sin(angle)) * radius)
+	var edges := PolygonDrawController.edges_from_points(points)
+	var height := radius * (1.0 - cos(PI * 0.25))
+	for index in edges.size():
+		var edge: Dictionary = edges[index]
+		var start: Vector2 = edge["start"]
+		var end: Vector2 = edge["end"]
+		var normal := ArcEdgeMath.right_of_travel(start, end)
+		var midpoint := start.lerp(end, 0.5)
+		var sign := 1.0 if (midpoint + normal).distance_to(centre) > midpoint.distance_to(centre) else -1.0
+		edge["curve_t"] = 0.5
+		edge["bulge_h"] = height * sign
+		edges[index] = edge
+	return edges
 
 
 # --- gestures ---------------------------------------------------------------
@@ -531,11 +649,39 @@ func _idle_hover() -> Dictionary:
 
 
 func get_option_specs() -> Array[ToolOption]:
-	return []
+	var option := ToolOption.new()
+	option.id = OPTION_SHAPE
+	option.label = "Shape"
+	option.kind = ToolOption.Kind.SELECT
+	option.value = String(_shape)
+	option.options = PackedStringArray(SHAPES.map(func(id: StringName) -> String: return String(id)))
+	return [option]
 
 
-func set_option(_id: StringName, _value: Variant) -> void:
-	pass
+func get_option_value(id: StringName) -> Variant:
+	if id == OPTION_SHAPE:
+		return String(_shape)
+	return null
+
+
+## `area_shape`: a name (`polygon`, `rectangle`, `circle`, any case) or an index. A
+## change mid-gesture cancels the gesture.
+func set_option(id: StringName, value: Variant) -> void:
+	if id != OPTION_SHAPE:
+		return
+	var next := _shape
+	if value is int:
+		next = SHAPES[clampi(int(value), 0, SHAPES.size() - 1)]
+	else:
+		var name := StringName(str(value).to_lower())
+		if SHAPES.has(name):
+			next = name
+	if next == _shape:
+		return
+	if is_gesture_open():
+		_abort_drag()
+		controller.reset()
+	_shape = next
 
 
 # --- snapping and context ---------------------------------------------------

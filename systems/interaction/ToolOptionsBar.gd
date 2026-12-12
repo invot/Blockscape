@@ -31,6 +31,8 @@ const MINI_MAP_NAME := "MiniMapView"
 ## would rebuild the bar every frame. A 10 Hz poll of the preview text is the middle
 ## ground: the rows update when the lot, the count, the price or the validity changes.
 const PREVIEW_POLL_SEC := 0.1
+## HUD v2 (HV1.4): a host exposing this method gives the rect the bar docks above.
+const ANCHOR_METHOD := &"get_tool_bar_anchor"
 const BAD := Color("d1495b")
 const GOOD := Color("2f9e63")
 
@@ -53,6 +55,7 @@ var _poll_accum := 0.0
 var _preview_signature := ""
 var _flyout: Control = null
 var _bottom_bar: Control = null
+var _last_anchor := Rect2()
 
 
 func _ready() -> void:
@@ -205,12 +208,43 @@ func _place() -> void:
 	# The flow row's minimum is its widest item, not the line it wants: ask for the
 	# one-line width, cap it at the screen, then let the flow wrap inside that.
 	var wanted := _panel.get_combined_minimum_size()
+	if host != null and host.has_method(ANCHOR_METHOD):
+		_place_on_anchor(host, wanted)
+		return
 	var width := minf(maxf(_natural_width(), MIN_WIDTH), maxf(area.size.x - EDGE * 2.0, MIN_WIDTH))
 	# A wrap changes the flow's height a sort later; minimum_size_changed places
 	# the bar again then (_build_layout).
 	var height := wanted.y
 	_panel.size = Vector2(width, height)
 	_panel.global_position = Vector2(area.position.x + EDGE, _dock_top(area, height))
+
+
+## HUD v2: dock above the HUD's anchor (the catalog area while the drawer is open, the
+## bottom panel's top edge while it is closed), spanning its width. The anchor is in the
+## host's local space; the panel is placed in global space.
+func _place_on_anchor(host: Control, wanted: Vector2) -> void:
+	var anchor: Variant = host.call(ANCHOR_METHOD)
+	if not (anchor is Rect2):
+		return
+	var rect: Rect2 = anchor
+	_last_anchor = rect
+	var origin := host.get_global_rect().position + rect.position
+	var width := maxf(rect.size.x - DOCK_GAP * 2.0, MIN_WIDTH)
+	_panel.size = Vector2(width, wanted.y)
+	_panel.global_position = Vector2(origin.x + DOCK_GAP, maxf(origin.y - DOCK_GAP - wanted.y, 0.0))
+
+
+## The anchor moves without a signal (drawer open/close, relayout): a cheap per-frame
+## compare re-docks the bar only when it changed, and only while the bar is shown.
+func _follow_anchor() -> void:
+	if not visible:
+		return
+	var host := get_parent_control()
+	if host == null or not host.has_method(ANCHOR_METHOD):
+		return
+	var anchor: Variant = host.call(ANCHOR_METHOD)
+	if anchor is Rect2 and anchor != _last_anchor:
+		_place()
 
 
 ## The panel's width with everything on one line.
@@ -523,6 +557,7 @@ func _cost_row(label_text: String, cents: int, _tone: int) -> Control:
 # --- live preview -----------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_follow_anchor()
 	_poll_accum += delta
 	if _poll_accum < PREVIEW_POLL_SEC:
 		return

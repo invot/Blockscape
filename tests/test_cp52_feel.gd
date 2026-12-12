@@ -384,7 +384,9 @@ func test_overlay_feeds_the_label_pool_from_the_hover() -> void:
 		],
 	}
 	overlay.set_result(_result(), {"hover": hover})
-	var texts := overlay.get_label_pool().get_active_texts()
+	# Held, not drawn: a current camera left by an earlier suite may conceal one of the
+	# two for this frame (HV1.5 de-overlap); the hover still has to feed both.
+	var texts := overlay.get_label_pool().get_held_texts()
 	check_true(texts.has("12.0 m"), "the pool shows the west width")
 	check_true(texts.has("8.5 m"), "the pool shows the east width")
 	check_lt(float(overlay.get_label_pool().get_pool_size()), 65.0, "the pool stayed under the ceiling")

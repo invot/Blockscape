@@ -611,7 +611,7 @@ static func _orphan(
 	})
 	issues.append(_issue(
 		&"override_orphaned", &"advisory",
-		"%s target '%s' no longer exists; the edit is kept but not applied." % [kind, key],
+		"An edit's target no longer exists; the edit is kept but not applied.",
 		key
 	))
 

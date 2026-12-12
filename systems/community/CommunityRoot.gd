@@ -29,6 +29,12 @@ const TOOL_ACTION := &"tool:community_planner"
 ## (`edit_community:community_3`, CR-A's `prefix:value` fallback); an inspect target or
 ## `ParcelTool` sends the plain action with the object as `target`.
 const EDIT_ACTION := &"edit_community"
+## HUD v2 catalog actions (PROPOSAL §8.3/§8.4): `planner:new:<shape>`,
+## `planner:preset:<id>` and `planner:open:<community_id>`.
+const PLANNER_NEW_PREFIX := "planner:new:"
+const PLANNER_PRESET_PREFIX := "planner:preset:"
+const PLANNER_OPEN_PREFIX := "planner:open:"
+const AREA_SHAPES: Array[StringName] = [&"polygon", &"rectangle", &"circle"]
 const DELETE_ACTION := &"delete_community"
 const RESUME_ACTION := &"resume_draft"
 const COMMUNITIES_KEY := &"communities"
@@ -52,6 +58,8 @@ var session: CommunityPlannerSession = null
 var tool: CommunityPlannerTool = null
 
 var _hud_host: Object = null
+## A preset picked from the catalog before the boundary exists; applied once it closes.
+var _pending_preset := &""
 var _overlay: Node3D = null
 ## CP5.2 view wiring: the fingerprint of the hover last handed to the overlay, so guides and
 ## labels follow a drag at frame rate without re-sending an unchanged hover.
@@ -212,6 +220,10 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 	if action_id == TOOL_ACTION:
 		arm()
 		return
+	var text := String(action_id)
+	if text.begins_with("planner:"):
+		_on_planner_action(text)
+		return
 	var ref := _community_ref(action_id, target)
 	match ref.get("action", &""):
 		EDIT_ACTION:
@@ -220,6 +232,40 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 			delete_community(StringName(str(ref.get("id", &""))))
 		RESUME_ACTION:
 			resume_draft(StringName(str(ref.get("id", &""))))
+
+
+## The catalog's planner items. Unknown ids are ignored.
+func _on_planner_action(text: String) -> void:
+	if text.begins_with(PLANNER_NEW_PREFIX):
+		var shape := StringName(text.trim_prefix(PLANNER_NEW_PREFIX))
+		if AREA_SHAPES.has(shape):
+			open_new_plan(shape)
+	elif text.begins_with(PLANNER_PRESET_PREFIX):
+		var preset := StringName(text.trim_prefix(PLANNER_PRESET_PREFIX))
+		if preset != &"" and open_new_plan(&"polygon"):
+			_pending_preset = preset
+	elif text.begins_with(PLANNER_OPEN_PREFIX):
+		var id := StringName(text.trim_prefix(PLANNER_OPEN_PREFIX))
+		if registry == null or id == &"":
+			return
+		if registry.get_community(id) != null:
+			edit_community(id)
+		elif registry.get_draft(id) != null:
+			resume_draft(id)
+
+
+## A fresh draft on the Area step with `shape` armed (a modified plan is kept as a draft
+## first). Switches to Community mode when needed.
+func open_new_plan(shape: StringName) -> bool:
+	if session == null:
+		return false
+	_enter_community_mode()
+	_pending_preset = &""
+	session.start_new_plan()
+	if not arm():
+		return false
+	session.set_option(&"area_shape", String(shape))
+	return true
 
 
 ## Split `action:community_id` and fall back to the target object's own community id
@@ -456,6 +502,10 @@ func _on_session_changed() -> void:
 		if ToolService.get_active_tool() == tool:
 			ToolService.deactivate()
 		return
+	if _pending_preset != &"" and session.is_boundary_closed():
+		var preset := _pending_preset
+		_pending_preset = &""
+		session.request_planner_action(&"apply_preset", {"id": preset})
 	# The live preview: the newest evaluator result on the real terrain, refreshed on
 	# every submitted/delivered revision. The overlay owns its meshes and height probe.
 	_refresh_overlay()

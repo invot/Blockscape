@@ -30,7 +30,18 @@ const ALLEY_FILL := Color(0.28, 0.32, 0.40, 0.60)
 const STREET_FILL := Color(0.60, 0.67, 0.78, 0.44)
 const COLLECTOR_FILL := Color(0.52, 0.64, 0.86, 0.48)
 const EXISTING_FILL := Color(0.44, 0.46, 0.52, 0.32)
-const LOT_LINE := Color(0.75, 0.90, 1.0, 0.52)
+## HV1.5 (PROPOSAL §4 item 5): a lot reads as one flat, zone-tinted plate. One opacity
+## for every lot fill, high enough to hide the ground texture's blotches, a crisp light
+## outline, and one small tick on the frontage side.
+const LOT_FILL_ALPHA := 0.62
+const LOT_LINE := Color(0.97, 0.99, 1.0, 0.92)
+const FRONTAGE_TICK := Color(0.06, 0.16, 0.28, 0.85)
+const FRONTAGE_TICK_M := 1.6
+## The zone category palette, stated with its source (`ZoneOverlayMesh.ZONE_COLORS`) so
+## the preview never imports lane Z: residential, commercial, civic, industrial, park.
+const ZONE_TINTS := [
+	Color("6fbf73"), Color("4a8fe0"), Color("9457c9"), Color("d8a13a"), Color("3fae8f"),
+]
 const BLOCK_LINE := Color(0.55, 0.72, 0.90, 0.40)
 const HANDLE_COLOR := Color(1.0, 1.0, 1.0, 0.90)
 const ROAD_ENTRY := Color(0.95, 0.85, 0.35, 1.0)
@@ -93,7 +104,7 @@ static func build(result: Dictionary, highlights: Dictionary, height_at: Callabl
 			&"path":
 				_add(layers[&"lots"], _fill(polygon, PATH_FILL, height_at))
 			_:
-				_add(layers[&"lots"], _fill(polygon, LOT_FILL, height_at))
+				_add(layers[&"lots"], _fill(polygon, lot_fill_color(int(lot.get("zone", 0))), height_at))
 
 	# lines: block and lot outlines, a garage tick per lot, hover/selection highlights
 	for block in blocks:
@@ -104,6 +115,10 @@ static func build(result: Dictionary, highlights: Dictionary, height_at: Callabl
 		var tick := _garage_tick(lot, points_by_key, height_at)
 		if not tick.is_empty():
 			_add(layers[&"lines"], tick)
+		if StringName(str(lot.get("kind", &"lot"))) == &"lot":
+			var front := _frontage_tick(lot, points_by_key, height_at)
+			if not front.is_empty():
+				_add(layers[&"lines"], front)
 		if highlight_keys.has(StringName(str(lot.get("key", &"")))):
 			_add(layers[&"lines"], _lines(polygon, HIGHLIGHT_COLOR, height_at, true))
 	for key in highlight_keys:
@@ -361,6 +376,55 @@ static func _hatch(polygon: PackedVector2Array, spacing: float, color: Color, he
 
 
 # --- lookups -------------------------------------------------------------------------------
+
+## The one place a lot's fill colour is decided: the zone category's colour (the same
+## palette the zoning overlay uses, `ZONE_TINTS`) at `LOT_FILL_ALPHA`.
+static func lot_fill_color(zone: int) -> Color:
+	var colour: Color = ZONE_TINTS[clampi(zone, 0, ZONE_TINTS.size() - 1)]
+	colour.a = LOT_FILL_ALPHA
+	return colour
+
+
+## A short inward tick at the midpoint of the lot side that faces its frontage street.
+static func _frontage_tick(lot: Dictionary, points_by_key: Dictionary, height_at: Callable) -> Dictionary:
+	var polygon := Geom2D.to_ccw(_polyline(lot.get("polygon", PackedVector2Array())))
+	if polygon.size() < 3:
+		return {}
+	var front_key := StringName(str(lot.get("frontage_edge", &"")))
+	var target := _centroid(polygon)
+	if points_by_key.has(front_key):
+		var front_points := points_by_key[front_key] as PackedVector2Array
+		if front_points.size() >= 2:
+			target = _midpoint_of(front_points)
+	var best := -1
+	var best_distance := INF
+	for index in polygon.size():
+		var mid := polygon[index].lerp(polygon[(index + 1) % polygon.size()], 0.5)
+		var distance := _distance_to_polyline(mid, points_by_key.get(front_key, PackedVector2Array()) as PackedVector2Array, target)
+		if distance < best_distance:
+			best_distance = distance
+			best = index
+	if best < 0:
+		return {}
+	var a := polygon[best]
+	var b := polygon[(best + 1) % polygon.size()]
+	var mid := a.lerp(b, 0.5)
+	var inward := (_centroid(polygon) - mid)
+	if inward.length_squared() <= 0.0001:
+		return {}
+	var tip := mid + inward.normalized() * FRONTAGE_TICK_M
+	return _lines(PackedVector2Array([mid, tip]), FRONTAGE_TICK, height_at, false)
+
+
+static func _distance_to_polyline(point: Vector2, line: PackedVector2Array, fallback: Vector2) -> float:
+	if line.size() < 2:
+		return point.distance_to(fallback)
+	var best := INF
+	for index in line.size() - 1:
+		var closest := Geometry2D.get_closest_point_to_segment(point, line[index], line[index + 1])
+		best = minf(best, point.distance_to(closest))
+	return best
+
 
 static func _garage_tick(lot: Dictionary, points_by_key: Dictionary, height_at: Callable) -> Dictionary:
 	var polygon := _polyline(lot.get("polygon", PackedVector2Array()))

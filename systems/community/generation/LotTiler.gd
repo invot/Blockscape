@@ -311,6 +311,25 @@ static func tile(block: Dictionary, params: Dictionary = {}, overrides: Array = 
 			if _matches_block(raw, block):
 				freeform.append(raw)
 	var lots := tile_with_stations(block, effective, stations, freeform)
+	# HV1.3: a generated sliver joins its frontage neighbour by dropping the station
+	# between them and re-tiling, so the merged lot is the tiler's own exact geometry.
+	# A block the player shaped by hand keeps its lots exactly (slivers stay advisories).
+	if not _hand_shaped(block, overrides):
+		var refused: Array[int] = []
+		for _pass in stations.size() * 2:
+			var victim := _sliver_station(lots, stations, p, refused)
+			if victim < 0:
+				break
+			var fewer: Array[Dictionary] = stations.duplicate()
+			fewer.remove_at(victim)
+			var retiled := tile_with_stations(block, effective, fewer, freeform)
+			if _sliver_count(retiled, p) >= _sliver_count(lots, p) or not _partitions(block, retiled):
+				# Dropping this divider leaves as many slivers, or untyped land: keep it.
+				refused.append(int(roundf(float(stations[victim].get("s", 0.0)) * 1000.0)))
+				continue
+			stations = fewer
+			lots = retiled
+			refused.clear()
 	var garage_by_key := {}
 	for raw in overrides:
 		if not (raw is Dictionary):
@@ -326,6 +345,142 @@ static func tile(block: Dictionary, params: Dictionary = {}, overrides: Array = 
 				lot["garage"] = garage_by_key[lot_key]
 				lot["pinned"] = true
 	return lots
+
+
+const HAND_SHAPED_KINDS: Array[StringName] = [
+	&"move_station", &"pin_station", &"split_lot", &"merge_lots", &"place_lot",
+	&"freeform_lot", &"add_gap", &"remove_gap",
+]
+
+
+static func _hand_shaped(block: Dictionary, overrides: Array) -> bool:
+	for raw in overrides:
+		if not (raw is Dictionary):
+			continue
+		var record: Dictionary = raw
+		if HAND_SHAPED_KINDS.has(StringName(str(record.get("kind", &"")))) and _matches_block(record, block):
+			return true
+	return false
+
+
+# --- sliver merge (HUD v2 HV1.3, PROPOSAL §8.5) --------------------------------------
+
+## A sliver against the zone's own targets: smaller than a quarter of a target lot, or
+## narrower than half the target width and under 60 % of a target lot. A narrow-lot pattern keeps its narrow lots;
+## the 1-34 m² remnants PROPOSAL §4 measured are far under both floors.
+const SLIVER_WIDTH_RATIO := 0.5
+const SLIVER_AREA_RATIO := 0.25
+const SLIVER_NARROW_AREA_RATIO := 0.6
+## Two lots are frontage neighbours when one's s1 meets the other's s0 within this.
+const SLIVER_TOUCH_M := 0.05
+
+
+## The index of the station to drop so the smallest generated sliver joins its smaller
+## frontage neighbour, or -1. Pinned stations and non-lot items (gaps, alleys, paths)
+## never go, so a merge never crosses a gap, alley or street.
+static func _sliver_station(
+	lots: Array[Dictionary], stations: Array[Dictionary], p: Dictionary, refused: Array[int] = []
+) -> int:
+	var order: Array[int] = []
+	for index in lots.size():
+		if _is_sliver(lots[index], p) and lots[index].has("s0"):
+			order.append(index)
+	order.sort_custom(func(a: int, b: int) -> bool:
+		return float(lots[a].get("area_m2", 0.0)) < float(lots[b].get("area_m2", 0.0)))
+	for index in order:
+		var station := _sliver_merge_station(lots, stations, index, refused)
+		if station >= 0:
+			return station
+	return -1
+
+
+static func _sliver_count(lots: Array[Dictionary], p: Dictionary) -> int:
+	var count := 0
+	for lot in lots:
+		if _is_sliver(lot, p):
+			count += 1
+	return count
+
+
+## True when the items still cover the block with no overlap and no untyped land.
+static func _partitions(block: Dictionary, lots: Array[Dictionary]) -> bool:
+	var coverage := check_coverage(block, lots)
+	return bool(coverage.get("ok", false)) \
+			and (coverage.get("untyped", []) as Array).is_empty() \
+			and (coverage.get("overlaps", []) as Array).is_empty()
+
+
+static func _sliver_merge_station(
+	lots: Array[Dictionary], stations: Array[Dictionary], best_lot: int, refused: Array[int]
+) -> int:
+	var sliver := lots[best_lot]
+	var before := _lot_ending_at(lots, float(sliver["s0"]))
+	var after := _lot_starting_at(lots, float(sliver["s1"]))
+	var options: Array = []
+	if before >= 0:
+		options.append([float(lots[before].get("area_m2", 0.0)), _sliver_station_index(stations, float(sliver["s0"]))])
+	if after >= 0:
+		options.append([float(lots[after].get("area_m2", 0.0)), _sliver_station_index(stations, float(sliver["s1"]))])
+	options.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for option in options:
+		var station := int(option[1])
+		if station >= 0 and refused.has(int(roundf(float(stations[station].get("s", 0.0)) * 1000.0))):
+			continue
+		if station >= 0 and not bool(stations[station].get("pinned", false)) \
+				and StringName(str(stations[station].get("kind", &"lot"))) in [&"lot", &""]:
+			return station
+	return -1
+
+
+static func _lot_ending_at(lots: Array[Dictionary], s: float) -> int:
+	for index in lots.size():
+		var lot := lots[index]
+		if StringName(str(lot.get("kind", &"lot"))) == &"lot" and lot.has("s1") \
+				and not _is_manual(lot) and absf(float(lot["s1"]) - s) <= SLIVER_TOUCH_M:
+			return index
+	return -1
+
+
+static func _lot_starting_at(lots: Array[Dictionary], s: float) -> int:
+	for index in lots.size():
+		var lot := lots[index]
+		if StringName(str(lot.get("kind", &"lot"))) == &"lot" and lot.has("s0") \
+				and not _is_manual(lot) and absf(float(lot["s0"]) - s) <= SLIVER_TOUCH_M:
+			return index
+	return -1
+
+
+static func _sliver_station_index(stations: Array[Dictionary], s: float) -> int:
+	for index in stations.size():
+		if absf(float(stations[index].get("s", -1.0)) - s) <= SLIVER_TOUCH_M:
+			return index
+	return -1
+
+
+static func _is_sliver(lot: Dictionary, p: Dictionary) -> bool:
+	if StringName(str(lot.get("kind", &"lot"))) != &"lot":
+		return false
+	if _is_manual(lot):
+		return false
+	var width := float(lot.get("frontage_m", 0.0))
+	var area := float(lot.get("area_m2", 0.0))
+	var target_width := float(p.get("lot_width_m", 15.0))
+	var target_depth := float(p.get("lot_depth_m", 30.0))
+	var target_area := target_width * target_depth
+	if area < SLIVER_AREA_RATIO * target_area:
+		return true
+	# A cul-de-sac wedge is narrow at the street and full-sized behind it: narrow alone
+	# is not a sliver, narrow and small is.
+	return width > 0.0 and width < SLIVER_WIDTH_RATIO * target_width \
+			and area < SLIVER_NARROW_AREA_RATIO * target_area
+
+
+## Pinned lots and lots the player placed or drew are never merged.
+static func _is_manual(lot: Dictionary) -> bool:
+	if bool(lot.get("pinned", false)) or bool(lot.get("manual", false)):
+		return true
+	var key := String(lot.get("key", ""))
+	return key.contains("/freeform_") or key.contains("/place_")
 
 
 ## A remnant block - a piece under `min_block_area_m2` - is typed, not tiled: one commons

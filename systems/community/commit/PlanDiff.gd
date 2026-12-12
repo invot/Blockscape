@@ -283,8 +283,8 @@ static func _guard_built_lots(
 				continue
 			_add_blocking(
 				out["issues"], CODE_LOT_BUILT,
-				"Lot '%s' holds %s; move or demolish it before %s the lot." % [
-					str(key), _join_names(names),
+				"A lot holds %s; move or demolish it before %s the lot." % [
+					_join_names(names),
 					"reshaping" if group == "reshaped" else "removing",
 				],
 				key
@@ -315,8 +315,8 @@ static func _guard_built_streets(
 			continue
 		_add_blocking(
 			out["issues"], CODE_STREET_BUILT,
-			"Street '%s' passes %s; move the building before %s the street." % [
-				str(key), str(hit.get("name", hit.get("id", "a building"))),
+			"This street passes %s; move the building before %s the street." % [
+				str(hit.get("name", hit.get("id", "a building"))),
 				"removing" if StringName(str(touched[raw_key])) == &"removed" else "moving",
 			],
 			key
@@ -445,7 +445,7 @@ static func _guard_lost_buildings(
 		var name := str(building.get("name", building.get("id", "a building")))
 		_add_blocking(
 			out["issues"], CODE_LOT_BUILT,
-			"Lot '%s' holds %s; move or demolish it before removing the lot." % [str(old_key), name],
+			"A lot holds %s; move or demolish it before removing the lot." % name,
 			old_key
 		)
 		return

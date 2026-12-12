@@ -471,6 +471,27 @@ func enforce_spacing(spacing: float = MIN_INTERSECTION_SPACING_M) -> void:
 ## Remove the branch that breaks the acute-angle rule at a junction. The through pair (the two
 ## departures closest to 180°) is kept; ties break on the shorter edge, then on key order.
 func prune_acute_junctions(min_deg: float = MIN_JOIN_ANGLE_DEG) -> void:
+	_pruned_count = 0
+	_prune_acute(min_deg)
+	_note_pruned()
+
+
+## HV1.3: housekeeping, said once per evaluation with a count, as `info`.
+func _note_pruned() -> void:
+	if _pruned_count <= 0:
+		return
+	for row in issues:
+		if StringName(str(row.get("code", &""))) == &"street_acute_junction_pruned":
+			issues.erase(row)
+			break
+	var total := _pruned_count
+	add_issue(
+		&"street_acute_junction_pruned", &"info",
+		"Pruned 1 branch under 45°." if total == 1 else "Pruned %d branches under 45°." % total
+	)
+
+
+func _prune_acute(min_deg: float) -> void:
 	for attempt in MAX_CLEANUP_PASSES:
 		var offenders := acute_junctions(min_deg)
 		if offenders.is_empty():
@@ -486,7 +507,7 @@ func prune_acute_junctions(min_deg: float = MIN_JOIN_ANGLE_DEG) -> void:
 				node_key
 			)
 			return
-		add_issue(&"street_acute_junction_pruned", &"advisory", "Pruned a branch under 45°.", victim)
+		_pruned_count += 1
 		var tip: StringName = edges[victim]["a"]
 		edges.erase(victim)
 		if degree(tip) == 0 and nodes.has(tip) and nodes[tip]["kind"] != &"entry":
@@ -583,6 +604,9 @@ func clamp_points_inside(boundary: PackedVector2Array) -> void:
 			changed = true
 		if changed:
 			edge["points"] = points
+
+
+var _pruned_count := 0
 
 
 func add_issue(code: StringName, severity: StringName, reason: String, target_key: StringName = &"") -> void:

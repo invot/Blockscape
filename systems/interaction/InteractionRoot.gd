@@ -228,8 +228,8 @@ func _install_ui() -> void:
 		host.move_child(marquee_overlay, 0)
 	if tool_options_bar == null or not is_instance_valid(tool_options_bar):
 		tool_options_bar = _instantiate_ui(SCENE_TOOL_OPTIONS, host)
-	if cursor_toolbar == null or not is_instance_valid(cursor_toolbar):
-		cursor_toolbar = _instantiate_ui(SCENE_CURSOR_TOOLBAR, host)
+	# HUD v2 (HV1.4): the HUD's top tool strip sends the same `tool:<id>` actions, so the
+	# floating cursor toolbar is no longer mounted. The class and scene stay for tests.
 
 
 func _instantiate_ui(path: String, host: Node) -> Control:

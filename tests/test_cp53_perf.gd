@@ -37,9 +37,13 @@ extends "res://tests/TestCase.gd"
 ##     and neighbouring frontage blocks gained residual commons items (commons 327 -> 373).
 ## Lot, home, block and gap counts are unchanged on all three fixtures; measured twice in
 ## separate processes with identical results.
-const GRID_150_SIGNATURE := "107977-b764fd76-201626ce"
-const MIXED_400_SIGNATURE := "959278-2ad4489a-6a9a2cf4"
-const COURTS_SIGNATURE := "99899-865755fe-813269ca"
+## HV1.3 rebaseline: the sliver merge (PROPOSAL §8.5, a dropped divider and a re-tile) is
+## the only change. Before it:
+## grid_150 107977-b764fd76-201626ce (48 lots), mixed_400 959278-2ad4489a-6a9a2cf4 (535;
+## already stale at 959863-9fb1f94e-ef92f0ca before HV1.3), courts 99899-865755fe-813269ca (30).
+const GRID_150_SIGNATURE := "112799-99bb9e29-10aeeb35"
+const MIXED_400_SIGNATURE := "899418-3dbfceb8-8c87e5e6"
+const COURTS_SIGNATURE := "83852-dd2ea2e7-86103e97"
 const FIXTURES: Array[String] = ["grid_150", "mixed_400", "courts"]
 
 ## The plan's shape on the frozen kernel, re-recorded by CP53-REBASELINE-PREP and measured
@@ -47,9 +51,9 @@ const FIXTURES: Array[String] = ["grid_150", "mixed_400", "courts"]
 ## `test_lots_without_street_access_are_typed_commons`
 ## is what keeps them honest (no dropped area, no unserved lot).
 const PLAN_SHAPE := {
-	"grid_150": {"lots": 48, "blocks": 3},
-	"mixed_400": {"lots": 535, "blocks": 27},
-	"courts": {"lots": 30, "blocks": 4},
+	"grid_150": {"lots": 36, "blocks": 3},
+	"mixed_400": {"lots": 438, "blocks": 27},
+	"courts": {"lots": 18, "blocks": 4},
 }
 
 ## Fixtures are expensive (the 400 m plan is ~2.6 s cold) and deterministic, so the file
