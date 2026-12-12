@@ -618,21 +618,18 @@ func test_hud_layout_survives_eighty_and_one_fifty_percent() -> void:
 	hud.get_mini_map().update_minimum_size()
 	var bar := hud.get_bottom_bar()
 	bar.update_minimum_size()
-	# The constant's rationale is a measurement. Print it so the gate log carries the
-	# number the report quotes, and a wider bar fails a check instead of drifting.
-	# MIN_LOGICAL_WIDTH holds the COMPACT row (icon-only mode buttons): the bar
-	# switches to it itself when the labelled row does not fit.
-	var bar_min := bar.get_compact_minimum_width()
-	var bar_full := bar.get_full_minimum_width()
+	# HUD v2: the bottom panel is two docked blocks with the catalog area between
+	# them; the minimum is both blocks. Printed so the gate log carries the number.
+	var bar_min := bar.get_combined_minimum_size().x \
+			+ hud.get_status_panel().get_combined_minimum_size().x
 	print(
-		"PERF  live bottom bar minimum %.0f px compact, %.0f px full, with the legend chip  MIN_LOGICAL_WIDTH %.0f" % [
-			bar_min, bar_full, GameSettings.MIN_LOGICAL_WIDTH
+		"PERF  live bottom panel blocks %.0f px, with the legend chip  MIN_LOGICAL_WIDTH %.0f" % [
+			bar_min, GameSettings.MIN_LOGICAL_WIDTH
 		]
 	)
-	check_lt(bar_min, bar_full, "the compact row is narrower than the labelled one")
 	check_true(
 		bar_min <= GameSettings.MIN_LOGICAL_WIDTH + 1.0,
-		"MIN_LOGICAL_WIDTH holds the live bar (%.0f <= %.0f)" % [
+		"MIN_LOGICAL_WIDTH holds the live bottom blocks (%.0f <= %.0f)" % [
 			bar_min, GameSettings.MIN_LOGICAL_WIDTH
 		]
 	)
@@ -669,10 +666,6 @@ func test_hud_layout_survives_eighty_and_one_fifty_percent() -> void:
 				]
 			)
 			_audit_layout(hud, bar, logical, label, tool_bar)
-			check_eq(
-				bar.is_compact(), bar_full > logical.x + 0.5,
-				"%s: the bar is compact exactly when the labelled row does not fit" % label
-			)
 		check_almost(
 			GameSettings.applied_factor_for(GameSettings.UI_SCALE_MAX),
 			float(GameSettings.UI_SCALE_MAX) / 100.0, 0.001,
@@ -697,33 +690,38 @@ func _audit_layout(
 	hud: HUDRoot, bar: BottomBar, logical: Vector2, label: String, tool_bar: Control
 ) -> void:
 	var flyout := hud.get_flyout()
-	var chip := hud.get_chip()
-	var utility := hud.get_utility_bar()
+	var status := hud.get_status_panel()
+	var view := hud.get_view_panel()
+	var strip := hud.get_tool_strip()
+	var money := hud.get_money_panel()
 	flyout.finish_transition()
-	check_almost(bar.size.x, logical.x, 1.0, "%s: the bar spans the width" % label)
-	check_almost(bar.position.y + bar.size.y, logical.y, 1.0, "%s: the bar sits on the edge" % label)
+	check_almost(bar.position.x, 0.0, 1.0, "%s: the map block docks left" % label)
+	check_almost(bar.position.y + bar.size.y, logical.y, 1.0, "%s: the map block sits on the edge" % label)
+	check_almost(status.position.x + status.size.x, logical.x, 1.0, "%s: the status block docks right" % label)
 	check_true(
-		flyout.get_target_position().y + FlyoutDrawer.HEIGHT <= bar.position.y + 1.0,
-		"%s: the flyout clears the bar" % label
+		bar.get_global_rect().end.x <= status.position.x + 1.0,
+		"%s: the two bottom blocks do not overlap" % label
+	)
+	var catalog := hud.get_catalog_rect()
+	check_almost(flyout.get_target_position().x, catalog.position.x, 1.0, "%s: the drawer sits in the catalog area" % label)
+	check_true(
+		catalog.end.x <= status.position.x + 1.0,
+		"%s: the catalog area ends at the status block" % label
+	)
+	check_false(
+		Rect2(view.position, view.size).intersects(Rect2(money.position, money.size)),
+		"%s: the view panel and the money panel do not overlap" % label
+	)
+	check_false(
+		Rect2(strip.position, strip.size).intersects(Rect2(view.position, view.size)),
+		"%s: the tool strip and the view panel do not overlap" % label
+	)
+	check_false(
+		Rect2(strip.position, strip.size).intersects(Rect2(money.position, money.size)),
+		"%s: the tool strip and the money panel do not overlap" % label
 	)
 	check_true(
-		chip.position.x + chip.size.x <= utility.position.x + 1.0,
-		"%s: the chip and the utility bar do not overlap" % label
-	)
-	# Combined minimum size is what the content needs: more than the slot means
-	# clipped text or a squeezed module, which is exactly the audit's failure.
-	check_true(
-		bar.get_combined_minimum_size().x <= bar.size.x + 1.0,
-		"%s: the bottom bar content fits (needs %.0f of %.0f)" % [
-			label, bar.get_combined_minimum_size().x, bar.size.x
-		]
-	)
-	check_true(
-		chip.get_combined_minimum_size().x + utility.get_combined_minimum_size().x <= logical.x + 1.0,
-		"%s: the top chrome fits" % label
-	)
-	check_true(
-		hud.get_toast_stack().size.x <= logical.x - 2.0 * 24.0 + 1.0,
+		hud.get_toast_stack().size.x <= logical.x - 2.0 * HUDRoot.EDGE + 1.0,
 		"%s: toasts fit between the edges" % label
 	)
 	check_true(flyout.get_position().y >= 0.0, "%s: the flyout stays on screen" % label)

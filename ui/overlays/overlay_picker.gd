@@ -1,6 +1,7 @@
 class_name OverlayPicker
 extends GlassPanel
-## Data-mode overlay picker (P2.3 item 2, ADR-012). A compact docked panel with one
+## The overlay picker (P2.3 item 2), opened from the view panel's overlay dropdown and
+## docked under it (HUD v2 §8.2). A compact docked panel with one
 ## chip per overlay, grouped exactly the way `OverlayService` groups them: "info"
 ## overlays are exclusive with each other, the "grids" overlay is independent.
 ##
@@ -27,8 +28,8 @@ var _signature := ""
 
 func _ready() -> void:
 	super._ready()
-	# Docked against the right edge: square there, round toward the world.
-	set_corner_radii(Tokens.DOCK_RADIUS, 0, 0, Tokens.DOCK_RADIUS)
+	# Docked against the left edge under the view panel: round toward the world.
+	set_corner_radii(0, 0, Tokens.DOCK_RADIUS, 0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size.x = PANEL_WIDTH
 	_build()

@@ -22,6 +22,9 @@ var _heatmap: Texture2D = null
 var _draws := false
 var _built := false
 var _poll_accumulator := 0.0
+## Draw the overlay's name. The view panel turns it off: its overlay dropdown already
+## names the overlay, and the user's rule is no repeated labels (HUD v2 §1).
+var show_name := true
 
 
 func _ready() -> void:
@@ -76,6 +79,7 @@ func sync() -> void:
 	visible = true
 	var state := OverlayCatalog.state(_overlay_id)
 	_label.text = OverlayService.get_label(_overlay_id)
+	_label.visible = show_name
 	_heatmap = OverlayService.get_heatmap(_overlay_id)
 	_draws = bool(state.get("draws", false)) and _heatmap == null
 	var has_data := _heatmap != null or _draws

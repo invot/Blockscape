@@ -680,10 +680,11 @@ func test_unregistering_the_service_does_not_crash_the_hud() -> void:
 	if hud == null:
 		_end()
 		return
-	var bar := hud.get_utility_bar()
-	bar.refresh_overlay_buttons()
-	var grids := bar.get_overlay_button(&"grids")
-	check_true(grids != null, "the top-right strip has the Grids toggle")
+	# HUD v2: the overlay toggles live in the picker under the view panel's dropdown.
+	var picker := hud.get_overlay_picker()
+	picker.refresh()
+	var grids := picker.get_chip(&"grids")
+	check_true(grids != null, "the overlay picker has the Grids chip")
 	if grids == null:
 		hud.free()
 		_end()
@@ -706,11 +707,11 @@ func test_unregistering_the_service_does_not_crash_the_hud() -> void:
 	check_eq(ServiceLocator.get_service(&"utilities"), util, "registered under &\"utilities\"")
 	check_eq(OverlayService.get_provider(&"grids"), overlay, "registered as the grids provider")
 	check_true(OverlayService.is_active(&"grids"), "grids start on")
-	bar.refresh_overlay_buttons()
+	picker.refresh()
 	check_false(grids.disabled, "the provider lights the toggle")
 
 	_dispose(root)
-	bar.refresh_overlay_buttons()
+	picker.refresh()
 	check_true(grids.disabled, "losing the provider returns the toggle to disabled")
 	check_eq(ServiceLocator.get_service(&"utilities"), null, "the service unregisters in _exit_tree")
 	check_false(SaveService.has_provider(&"utilities"), "so does its save section")

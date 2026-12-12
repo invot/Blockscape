@@ -19,10 +19,13 @@ extends Control
 ## economy lane's report card and the scenario lane's panel/picker. Neither is
 ## imported from `systems/`; each one hides itself while its service is absent.
 
-const BAR_HEIGHT := BottomBar.HEIGHT
-const TOAST_TOP := 24
-const TOAST_MAX_WIDTH := 560
-const EDGE := 24
+## HUD v2 regions (docs/hud-v2/PROPOSAL.md §1, §8.2): ViewPanel top-left, ToolStrip
+## top-centre, MoneyPanel top-right, toasts on the right edge, and the bottom panel:
+## BottomBar (minimap + mode column) bottom-left, the catalog area (the drawer) in
+## the middle, StatusPanel (vitals) bottom-right.
+const BAR_HEIGHT := Tokens.BOTTOM_PANEL_H
+const TOAST_WIDTH := Tokens.TOAST_WIDTH
+const EDGE := Tokens.REGION_GAP
 const POPOVER_GAP := 8
 
 ## One explicit HUD z-order (FX2/F2). Child order is not the layer contract: lane I
@@ -31,7 +34,8 @@ const POPOVER_GAP := 8
 ## before them, so the white options bar drew over the scenario picker and the
 ## monthly report. Bottom to top:
 ##   world           below this Control's CanvasLayer
-##   Z_HUD_CHROME    chip, utility bar, flyout, popover, bottom bar, marquee
+##   Z_HUD_CHROME    view panel, tool strip, money panel, flyout, popover, bottom
+##                   panel blocks, marquee
 ##   Z_TOOL_BAR      ToolOptionsBar, CursorToolbar (lane I scenes, mounted here)
 ##   Z_MODAL_SURFACE inspector, citizen card, overlay picker, scenario HUD (its panel,
 ##                   its picker and its completion modal), monthly report
@@ -75,8 +79,10 @@ const ECONOMY_CARD_SCENE := "res://ui/economy/MonthlyReportCard.tscn"
 ## is full rect with `mouse_filter = IGNORE`, so it never takes a click from the world.
 const SCENARIO_HUD_SCENE := "res://ui/scenario/ScenarioHud.tscn"
 
-@onready var _chip: DistrictStatusChip = %DistrictStatusChip
-@onready var _utility_bar: UtilityBar = %UtilityBar
+@onready var _view_panel: ViewPanel = %ViewPanel
+@onready var _tool_strip: ToolStrip = %ToolStrip
+@onready var _money_panel: MoneyPanel = %MoneyPanel
+@onready var _status_panel: StatusPanel = %StatusPanel
 @onready var _toast_stack: ToastStack = %ToastStack
 @onready var _flyout: FlyoutDrawer = %FlyoutDrawer
 @onready var _increment_popover: GridIncrementPopover = %GridIncrementPopover
@@ -131,6 +137,13 @@ var _planner_drawer_was_open := false
 var _tool_bar_was_visible := false
 var _tool_bar_suppressed := false
 var _tool_bar_visibility_hook: Control = null
+## The tool strip hides while the planner is bound (the planner has its own history
+## buttons until HUD v2 Wave 3); this is the visibility to restore.
+var _tool_strip_was_visible := true
+## The last laid-out catalog area (between the two bottom blocks).
+var _catalog_rect := Rect2()
+## The viewport of the last layout, so a toast push between layouts docks the same way.
+var _last_viewport := Vector2.ZERO
 
 
 func _enter_tree() -> void:
@@ -144,8 +157,13 @@ func _ready() -> void:
 	# A lane mounts its surface into this Control after _ready (lane I's two bars),
 	# so the band is applied on entry, never only once at build time.
 	child_entered_tree.connect(_on_child_entered_tree)
-	_chip.overview_requested.connect(_on_overview_requested)
-	_utility_bar.increment_requested.connect(_on_increment_requested)
+	_view_panel.overview_requested.connect(_on_overview_requested)
+	_view_panel.overlay_menu_toggled.connect(_on_overlay_menu_toggled)
+	_view_panel.bind_map(get_mini_map())
+	_toast_stack.resized.connect(_place_toasts)
+	_tool_strip.increment_requested.connect(_on_increment_requested)
+	_money_panel.action_requested.connect(_on_money_action)
+	_money_panel.config_requested.connect(_on_config_requested)
 	get_mode_switcher().mode_requested.connect(_on_mode_requested)
 	_flyout.config_requested.connect(_on_config_requested)
 	_flyout.action_requested.connect(_on_flyout_action)
@@ -223,12 +241,38 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- accessors --------------------------------------------------------------
 
-func get_chip() -> DistrictStatusChip:
-	return _chip
+## Top-left: breadcrumb, overlay dropdown, legend and the view buttons (§8.2).
+func get_view_panel() -> ViewPanel:
+	return _view_panel
 
 
-func get_utility_bar() -> UtilityBar:
-	return _utility_bar
+## Top-centre: Select, Sample, Bulldoze, undo/redo and the grid (§8.2).
+func get_tool_strip() -> ToolStrip:
+	return _tool_strip
+
+
+## Top-right: treasury, net, pending, date, time and speed (§8.2).
+func get_money_panel() -> MoneyPanel:
+	return _money_panel
+
+
+## Bottom-right: the five vital meters.
+func get_status_panel() -> StatusPanel:
+	return _status_panel
+
+
+## Where the catalog area sits: between the bottom panel's two blocks, one panel
+## height tall. The drawer fills it while open.
+func get_catalog_rect() -> Rect2:
+	return _catalog_rect
+
+
+## The rect lane I's tool options bar docks above: the catalog area while the drawer
+## is open, else the bottom panel's top edge across the catalog span (zero height).
+func get_tool_bar_anchor() -> Rect2:
+	if _flyout != null and _flyout.is_open():
+		return _catalog_rect
+	return Rect2(_catalog_rect.position, Vector2(_catalog_rect.size.x, 0.0))
 
 
 func get_toast_stack() -> ToastStack:
@@ -260,16 +304,15 @@ func get_citizen_card() -> Control:
 	return _citizen_card
 
 
-## The Data-mode overlay picker (P2.3). Hidden outside Data mode, so it never covers
-## the world while the player is building or browsing the district.
+## The overlay picker (P2.3), opened from the view panel's dropdown and docked under
+## it. Hidden while the dropdown is closed, so it never covers the world.
 func get_overlay_picker() -> OverlayPicker:
 	return _overlay_picker
 
 
-## The map legend lives beside the minimap so an active overlay is named where the
-## plan view is read.
+## The map legend sits in the view panel beside the overlay dropdown.
 func get_overlay_legend() -> OverlayLegendChip:
-	return get_mini_map().get_legend_chip()
+	return _view_panel.get_legend_chip()
 
 
 func get_music_player() -> MusicPlayer:
@@ -375,6 +418,7 @@ func _apply_planner_inset(host: CommunityPlannerHudHost) -> void:
 	var hud := host.get_hud()
 	if hud != null:
 		hud.set_bottom_inset(BAR_HEIGHT)
+		hud.set_top_inset(_top_strip_bottom())
 
 
 ## The planner owns the screen while it is open: hide the district drawer so it
@@ -384,6 +428,8 @@ func _on_planner_bound(_session: Object) -> void:
 	if _planner_drawer_was_open:
 		_flyout.close()
 	_suppress_tool_options_bar()
+	_tool_strip_was_visible = _tool_strip.visible
+	_tool_strip.visible = false
 	_apply_planner_inset(_active_community_planner_host())
 
 
@@ -392,6 +438,8 @@ func _on_planner_unbound() -> void:
 		_flyout.open_with(GameState.get_mode_name())
 	_planner_drawer_was_open = false
 	_restore_tool_options_bar()
+	if not _planner_bound():
+		_tool_strip.visible = _tool_strip_was_visible
 
 
 ## Lane I mounts its bar into this Control; the planner's own panels already carry
@@ -522,7 +570,7 @@ func get_mini_map() -> MiniMapModule:
 
 
 func get_vitals() -> VitalsModule:
-	return _bottom_bar.get_vitals()
+	return _status_panel.get_vitals()
 
 
 func get_popover_blocker() -> Control:
@@ -543,46 +591,64 @@ func layout_for_size(viewport: Vector2) -> void:
 	if viewport.x <= 0.0 or viewport.y <= 0.0:
 		return
 
-	# Docked chrome (user decision): flush with the screen edges, corners square
-	# against an edge and rounded only where the panel faces the world.
-	# The bar picks its full or compact row before it is sized, so a narrow layout
-	# (150 % UI scale) gets icon-only mode buttons instead of a clipped row.
-	_bottom_bar.fit_to_width(viewport.x)
-	_bottom_bar.size = Vector2(viewport.x, BAR_HEIGHT)
-	_bottom_bar.position = Vector2(0.0, viewport.y - BAR_HEIGHT)
+	# Docked chrome: flush with the screen edges, corners square against an edge and
+	# rounded only where the panel faces the world (skills/07).
+	var bottom_y := viewport.y - BAR_HEIGHT
+	var left_width := _bottom_bar.get_combined_minimum_size().x
+	_bottom_bar.size = Vector2(left_width, BAR_HEIGHT)
+	_bottom_bar.position = Vector2(0.0, bottom_y)
 
-	_flyout.size = Vector2(viewport.x, FlyoutDrawer.HEIGHT)
-	_flyout.set_target_position(Vector2(0.0, _bottom_bar.position.y - FlyoutDrawer.HEIGHT))
+	var status_width := _status_panel.get_combined_minimum_size().x
+	_status_panel.size = Vector2(status_width, BAR_HEIGHT)
+	_status_panel.position = Vector2(viewport.x - status_width, bottom_y)
 
-	_chip.size = _chip.get_combined_minimum_size()
-	_chip.position = Vector2.ZERO
+	_catalog_rect = Rect2(
+		Vector2(left_width, bottom_y),
+		Vector2(maxf(viewport.x - left_width - status_width, 0.0), BAR_HEIGHT)
+	)
+	_flyout.size = _catalog_rect.size
+	_flyout.set_target_position(_catalog_rect.position)
 
-	var utility_size := _utility_bar.get_combined_minimum_size()
-	_utility_bar.size = utility_size
-	_utility_bar.position = Vector2(viewport.x - utility_size.x, 0.0)
+	_view_panel.size = _view_panel.get_combined_minimum_size()
+	_view_panel.position = Vector2.ZERO
+
+	var money_size := _money_panel.get_combined_minimum_size()
+	_money_panel.size = money_size
+	_money_panel.position = Vector2(viewport.x - money_size.x, 0.0)
+
+	# Centred, but never under its neighbours: when the top row has no room the
+	# strip drops under the row, still centred.
+	var strip_size := _tool_strip.get_combined_minimum_size()
+	_tool_strip.size = strip_size
+	var strip_x := roundf((viewport.x - strip_size.x) * 0.5)
+	var lo := _view_panel.size.x + EDGE
+	var hi := _money_panel.position.x - EDGE - strip_size.x
+	var strip_y := 0.0
+	if lo > hi:
+		strip_y = maxf(_view_panel.size.y, money_size.y) + EDGE
+	else:
+		strip_x = clampf(strip_x, lo, hi)
+	_tool_strip.position = Vector2(strip_x, strip_y)
 
 	var popover_size := _increment_popover.get_combined_minimum_size()
 	_increment_popover.size = popover_size
 	_increment_popover.position = Vector2(
-		viewport.x - popover_size.x, utility_size.y + POPOVER_GAP
+		clampf(
+			_tool_strip.position.x + strip_size.x - popover_size.x,
+			0.0,
+			maxf(viewport.x - popover_size.x, 0.0)
+		),
+		_tool_strip.position.y + strip_size.y + POPOVER_GAP
 	)
 
-	_toast_stack.size = Vector2(
-		minf(TOAST_MAX_WIDTH, maxf(viewport.x - EDGE * 2.0, 0.0)),
-		_toast_stack.get_combined_minimum_size().y
-	)
-	_toast_stack.position = Vector2(
-		roundf((viewport.x - _toast_stack.size.x) * 0.5), TOAST_TOP
-	)
-	_toast_stack.fit()
+	_last_viewport = viewport
+	_place_toasts()
 
 	if _overlay_picker != null:
-		# Docked under the utility bar: flush with the right edge, top corners as the
-		# bar above, rounded only where it faces the world. The panel owns its width;
-		# the HUD asks for the minimum instead of repeating the constant.
+		# Docked under the view panel, flush with the left edge.
 		var picker_size := _overlay_picker.get_combined_minimum_size()
 		_overlay_picker.size = picker_size
-		_overlay_picker.position = Vector2(viewport.x - picker_size.x, utility_size.y)
+		_overlay_picker.position = Vector2(0.0, _view_panel.size.y)
 
 	_modal.size = viewport
 	if _popover_blocker != null:
@@ -596,6 +662,31 @@ func layout_for_size(viewport: Vector2) -> void:
 
 func _relayout() -> void:
 	layout_for_size(size)
+
+
+## Toasts: right edge, newest at the bottom, rising from just above the bottom panel.
+## A push resizes the stack between layouts, so the stack's own `resized` calls this.
+func _place_toasts() -> void:
+	var viewport := _last_viewport if _last_viewport.x > 0.0 else size
+	if viewport.x <= 0.0 or viewport.y <= 0.0 or _toast_stack == null:
+		return
+	var width := minf(TOAST_WIDTH, maxf(viewport.x - EDGE * 2.0, 0.0))
+	if absf(_toast_stack.size.x - width) > 0.5:
+		_toast_stack.size = Vector2(width, _toast_stack.size.y)
+		_toast_stack.fit()
+	_toast_stack.position = Vector2(
+		viewport.x - width - EDGE,
+		viewport.y - BAR_HEIGHT - Tokens.TOAST_GAP - _toast_stack.size.y
+	)
+
+
+## The lowest edge of the top row, for the planner's top inset.
+func _top_strip_bottom() -> float:
+	var bottom := 0.0
+	for panel: Control in [_view_panel, _tool_strip, _money_panel]:
+		if panel != null and panel.visible:
+			bottom = maxf(bottom, panel.position.y + panel.size.y)
+	return bottom
 
 
 # --- layers -----------------------------------------------------------------
@@ -700,12 +791,11 @@ func _build_overlay_picker() -> void:
 	move_child(_overlay_picker, _modal.get_index())
 
 
-## ADR-012: the Data mode owns the overlay toggles. The picker disappears with the
-## mode, and the top-right strip stays available in every mode.
+## HUD v2: the view panel's overlay dropdown owns the picker in every mode.
 func _sync_overlay_picker() -> void:
 	if _overlay_picker == null:
 		return
-	var show := GameState.mode == GameState.Mode.DATA
+	var show := _view_panel != null and _view_panel.is_overlay_menu_open()
 	_overlay_picker.visible = show
 	if show:
 		_overlay_picker.refresh()
@@ -992,13 +1082,32 @@ func _on_ui_mode_changed(mode_name: StringName) -> void:
 	_relayout()
 
 
+func _on_overlay_menu_toggled(_open: bool) -> void:
+	_close_popover()
+	_sync_overlay_picker()
+	_relayout()
+
+
+## The treasury click (`launch:economy_report`): the economy lane answers the bare
+## action on the bus. Unlike a drawer launch row, nothing closes.
+func _on_money_action(action_id: StringName) -> void:
+	_close_popover()
+	var text := String(action_id)
+	if text.begins_with(FlyoutContent.LAUNCH_ACTION_PREFIX):
+		EventBus.action_requested.emit(
+			StringName(text.trim_prefix(FlyoutContent.LAUNCH_ACTION_PREFIX)), null
+		)
+		return
+	EventBus.action_requested.emit(action_id, null)
+
+
 func _on_overview_requested() -> void:
 	_close_popover()
 	var body: Array[String] = [
 		"District: %s" % GameState.district_name,
 		"Population: %d" % GameState.population,
 		"Founded: %d" % GameState.founded_year,
-		"Mode: %s" % FlyoutDrawer.mode_label(GameState.get_mode_name()),
+		"Mode: %s" % ModeSwitcherModule.label_for(GameState.mode),
 	]
 	body.append_array(_scenario_overview_lines())
 	_modal.open(

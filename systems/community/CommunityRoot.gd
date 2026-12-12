@@ -38,10 +38,10 @@ const SAVE_PROVIDER_KEY := &"communities"
 ## The preview overlay (CP2.2). Loaded by path, like the edit modules, so this file never
 ## takes a compile-time dependency on `PlanOverlay` and the autoload it reads (`TerrainService`).
 const OVERLAY_PATH := "res://systems/community/preview/PlanOverlay.gd"
-## The district bar's height in design-space pixels (`BottomBar.HEIGHT` =
-## `Tokens.MODE_HEIGHT` 34 + 2 * `BAR_PADDING_V` 3). A systems file may not import
-## `ui/`, so the number is stated here with its source.
-const BOTTOM_BAR_INSET_PX := 40.0
+## The district bottom panel's height in design-space pixels (HUD v2:
+## `Tokens.BOTTOM_PANEL_H`). A systems file may not import `ui/`, so the number is
+## stated here with its source.
+const BOTTOM_BAR_INSET_PX := 156.0
 
 @export var enable_fallback_input := true
 ## Tests inject a picker so the pointer path runs without a camera.

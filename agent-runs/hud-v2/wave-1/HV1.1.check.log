@@ -1,0 +1,6 @@
+check.sh: refreshing the script class cache…
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+check: 508 scripts, 0 parse failures
+check.sh: OK (project parse)
+check exit 0

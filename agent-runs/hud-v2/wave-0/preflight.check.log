@@ -1,0 +1,26 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+SCRIPT ERROR: Parse Error: Static function "simplify_polygon()" not found in base "GDScriptNativeClass".
+   at: GDScript::reload (res://systems/community/commit/CommunityTransaction.gd:652)
+   GDScript backtrace (most recent call first):
+       [0] _check_all_scripts_parse (res://tests/run_tests.gd:128)
+       [1] _initialize (res://tests/run_tests.gd:24)
+SCRIPT ERROR: Parse Error: Cannot infer the type of "simp" variable because the value doesn't have a set type.
+   at: GDScript::reload (res://systems/community/commit/CommunityTransaction.gd:652)
+   GDScript backtrace (most recent call first):
+       [0] _check_all_scripts_parse (res://tests/run_tests.gd:128)
+       [1] _initialize (res://tests/run_tests.gd:24)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://systems/community/CommunityPlannerSession.gd:0)
+   GDScript backtrace (most recent call first):
+       [0] _check_all_scripts_parse (res://tests/run_tests.gd:128)
+       [1] _initialize (res://tests/run_tests.gd:24)
+ERROR: Failed to load script "res://systems/community/CommunityPlannerSession.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:50)
+   GDScript backtrace (most recent call first):
+       [0] _check_all_scripts_parse (res://tests/run_tests.gd:128)
+       [1] _initialize (res://tests/run_tests.gd:24)
+PARSE FAIL  res://systems/community/commit/CommunityTransaction.gd
+check: 502 scripts, 1 parse failures
+check.sh: parse errors in the project
+check exit 1

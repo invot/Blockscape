@@ -72,9 +72,10 @@ func refresh() -> void:
 	if service == null or not service.has_method("get_active_def"):
 		_panel.visible = false
 		return
-	_panel.visible = true
-
 	var def: Variant = service.call("get_active_def")
+	# HUD v2 §8.2: the card shows only while a scenario is running; a sandbox
+	# district has nothing to track, and the overview modal still says "sandbox".
+	_panel.visible = def != null
 	var def_id := ""
 	var def_name := ""
 	var is_stub := false

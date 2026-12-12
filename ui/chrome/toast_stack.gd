@@ -1,6 +1,7 @@
 class_name ToastStack
 extends Control
-## Top-centre toast column: 3 max, 4 s lifetime, severity tones from EventBus.toast
+## Right-edge toast column (HUD v2 §1): newest at the bottom, stacking upward from
+## just above the bottom panel's right block. 3 max, 4 s lifetime, severity tones from EventBus.toast
 ## (0 info, 1 warn, 2 error — skills/01 §3).
 ## Time is advanced through advance_time() so the cap and expiry are testable headless.
 
@@ -25,7 +26,7 @@ func push_toast(severity: int, message: String) -> void:
 		return
 	var card := ToastCard.new()
 	card.setup(severity, message)
-	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	card.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_column.add_child(card)
 	_cards.append(card)
 	while _cards.size() > MAX_TOASTS:

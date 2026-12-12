@@ -24,3 +24,22 @@ static func format_delta(cents: int) -> String:
 	var sign := "−" if cents < 0 else "+"
 	var money := EconomyManager.format_cents(absi(cents))
 	return "%s%s/mo" % [sign, money.trim_prefix("§ ")]
+
+
+## Whole units for the HUD bar: "§ 12,345". The bar never shows cents (HUD v2 §8.2);
+## the fraction is dropped toward zero, so -0.50 reads "§ 0".
+static func format_money_whole(cents: int) -> String:
+	var units := absi(cents) / 100
+	var text := EconomyManager.format_cents(units * 100)
+	if cents < 0 and units > 0:
+		text = "-" + text
+	return text
+
+
+## +28,150/mo or −281,500/mo in whole units. Zero has no sign.
+static func format_delta_whole(cents: int) -> String:
+	var units := absi(cents) / 100
+	if units == 0:
+		return "0/mo"
+	var sign := "−" if cents < 0 else "+"
+	return "%s%s/mo" % [sign, format_grouped(units)]

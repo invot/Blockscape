@@ -5,8 +5,10 @@ extends "res://tests/TestCase.gd"
 ## data-driven drawer, and glass with no blur texture.
 
 const PANEL_NAMES := [
-	"DistrictStatusChip",
-	"UtilityBar",
+	"ViewPanel",
+	"ToolStrip",
+	"MoneyPanel",
+	"StatusPanel",
 	"ToastStack",
 	"FlyoutDrawer",
 	"GridIncrementPopover",
@@ -72,16 +74,20 @@ func test_scene_exposes_its_unique_panels() -> void:
 	check_eq(hud.mouse_filter, Control.MOUSE_FILTER_IGNORE, "HUD root lets the pointer through")
 	for panel_name in PANEL_NAMES:
 		check_true(hud.get_node_or_null("%" + panel_name) != null, "%s is scene-unique" % panel_name)
-	check_true(hud.get_chip() is DistrictStatusChip, "chip type")
-	check_true(hud.get_utility_bar() is UtilityBar, "utility bar type")
+	check_true(hud.get_view_panel() is ViewPanel, "view panel type")
+	check_true(hud.get_tool_strip() is ToolStrip, "tool strip type")
+	check_true(hud.get_money_panel() is MoneyPanel, "money panel type")
+	check_true(hud.get_status_panel() is StatusPanel, "status panel type")
 	check_true(hud.get_flyout() is FlyoutDrawer, "drawer type")
 	check_true(hud.get_bottom_bar() is BottomBar, "bottom bar type")
 	check_true(hud.get_toast_stack() is ToastStack, "toast stack type")
 	check_true(hud.get_modal_host() is ModalHost, "modal host type")
 	check_true(hud.get_increment_popover() is GridIncrementPopover, "popover type")
 	for panel in [
-		hud.get_chip(),
-		hud.get_utility_bar(),
+		hud.get_view_panel(),
+		hud.get_tool_strip(),
+		hud.get_money_panel(),
+		hud.get_status_panel(),
 		hud.get_flyout(),
 		hud.get_bottom_bar(),
 		hud.get_increment_popover(),
@@ -100,44 +106,51 @@ func test_layout_at_the_two_acceptance_sizes() -> void:
 	var hud := _make_hud()
 	if hud == null:
 		return
+	# HUD v2 (PROPOSAL §1): two docked bottom blocks with the drawer between them,
+	# and three docked top regions. tests/test_hv11_regions.gd covers the rest.
 	for viewport in [Vector2(1280, 720), Vector2(2560, 1440)]:
 		hud.layout_for_size(viewport)
 		var bar := hud.get_bottom_bar()
-		check_eq(bar.position, Vector2(0.0, viewport.y - bar.size.y), "bar docked to the bottom at %s" % viewport)
-		check_almost(bar.size.x, viewport.x, 0.01, "bar spans the full width at %s" % viewport)
-		check_almost(bar.size.y, float(BottomBar.HEIGHT), 0.01, "bar is %d px tall at %s" % [BottomBar.HEIGHT, viewport])
-		check_eq(bar.get_corner_radii(), Vector4i.ZERO, "bar corners are square against the edges")
+		check_eq(bar.position, Vector2(0.0, viewport.y - bar.size.y), "map block docked bottom-left at %s" % viewport)
+		check_almost(bar.size.y, float(BottomBar.HEIGHT), 0.01, "map block is %d px tall at %s" % [BottomBar.HEIGHT, viewport])
+		check_eq(bar.get_corner_radii(), Vector4i(0, Tokens.DOCK_RADIUS, 0, 0), "only the map block's inward corner is round")
+
+		var status := hud.get_status_panel()
+		check_almost(status.position.x + status.size.x, viewport.x, 0.01, "status block docked to the right edge")
+		check_almost(status.position.y + status.size.y, viewport.y, 0.01, "status block docked to the bottom edge")
+		check_eq(status.get_corner_radii(), Vector4i(Tokens.DOCK_RADIUS, 0, 0, 0), "only the status block's inward corner is round")
 
 		var flyout := hud.get_flyout()
 		var target := flyout.get_target_position()
-		check_almost(flyout.size.x, viewport.x, 0.01, "drawer spans the full width")
-		check_almost(target.x, 0.0, 0.01, "drawer touches the left edge")
-		check_almost(target.y + flyout.size.y, bar.position.y, 0.01, "drawer sits directly on the bar")
-		check_almost(flyout.size.y, float(FlyoutDrawer.HEIGHT), 0.01, "drawer is %d px tall" % FlyoutDrawer.HEIGHT)
+		var catalog := hud.get_catalog_rect()
+		check_almost(target.x, bar.size.x, 0.01, "drawer starts where the map block ends")
+		check_almost(target.x + flyout.size.x, status.position.x, 0.01, "drawer ends where the status block starts")
+		check_almost(target.y, bar.position.y, 0.01, "drawer is level with the bottom panel")
+		check_eq(Rect2(target, flyout.size), catalog, "drawer fills the catalog area")
 		check_eq(flyout.get_corner_radii(), Vector4i.ZERO, "drawer corners are square")
 
-		var chip := hud.get_chip()
-		check_eq(chip.position, Vector2.ZERO, "chip docked into the top-left corner")
-		check_eq(chip.get_corner_radii(), Vector4i(0, 0, Tokens.DOCK_RADIUS, 0), "only the chip's inward corner is round")
-		var chip_rect := Rect2(chip.position, chip.size)
-		check_false(chip_rect.intersects(Rect2(target, flyout.size)), "chip never overlaps the drawer")
-		check_true(chip.size.y > 0.0, "chip has a real height")
+		var view := hud.get_view_panel()
+		check_eq(view.position, Vector2.ZERO, "view panel docked into the top-left corner")
+		check_eq(view.get_corner_radii(), Vector4i(0, 0, Tokens.DOCK_RADIUS, 0), "only the view panel's inward corner is round")
+		var view_rect := Rect2(view.position, view.size)
+		check_false(view_rect.intersects(Rect2(target, flyout.size)), "view panel never overlaps the drawer")
+		check_true(view.size.y > 0.0, "view panel has a real height")
 
-		var utility := hud.get_utility_bar()
-		check_almost(utility.position.y, 0.0, 0.01, "utility bar docked to the top edge")
-		check_almost(utility.position.x + utility.size.x, viewport.x, 0.01, "utility bar docked to the right edge")
+		var money := hud.get_money_panel()
+		check_almost(money.position.y, 0.0, 0.01, "money panel docked to the top edge")
+		check_almost(money.position.x + money.size.x, viewport.x, 0.01, "money panel docked to the right edge")
 		check_eq(
-			utility.get_corner_radii(), Vector4i(0, 0, 0, Tokens.DOCK_RADIUS),
-			"only the utility bar's inward corner is round"
+			money.get_corner_radii(), Vector4i(0, 0, 0, Tokens.DOCK_RADIUS),
+			"only the money panel's inward corner is round"
 		)
 		check_false(
-			Rect2(utility.position, utility.size).intersects(chip_rect),
-			"top-right bar clears the chip at %s" % viewport
+			Rect2(money.position, money.size).intersects(view_rect),
+			"money panel clears the view panel at %s" % viewport
 		)
 
+		var strip := hud.get_tool_strip()
 		var popover := hud.get_increment_popover()
-		check_almost(popover.position.x + popover.size.x, viewport.x, 0.01, "popover hangs against the right edge")
-		check_true(popover.position.y >= utility.position.y + utility.size.y, "popover hangs below the utility bar")
+		check_true(popover.position.y >= strip.position.y + strip.size.y, "popover hangs below the tool strip")
 	_free_hud()
 
 
@@ -175,11 +188,13 @@ func test_mode_switching_opens_and_closes_the_drawer() -> void:
 	flyout.finish_transition()
 	check_false(flyout.visible, "the drawer is gone after the close transition")
 
-	switcher.activate(GameState.Mode.DATA)
-	check_true(flyout.is_open(), "data mode reopens the drawer")
+	# HUD v2: Data left the mode order, so a fourth switch lands on Community, the mode
+	# the save opens in. The switcher's own Data button is a Wave 1 concern.
+	switcher.activate(GameState.Mode.COMMUNITY)
+	check_true(flyout.is_open(), "community mode reopens the drawer")
 	check_true(flyout.visible, "the reopened drawer is on screen")
-	check_eq(flyout.get_title_text(), "Data", "data header")
-	check_true(switcher.get_button(GameState.Mode.DATA).active, "data button is active")
+	check_eq(flyout.get_title_text(), "Community", "community header")
+	check_true(switcher.get_button(GameState.Mode.COMMUNITY).active, "community button is active")
 
 	switcher.activate(GameState.Mode.SETTINGS)
 	check_eq(flyout.get_title_text(), "Settings", "settings header")
@@ -201,8 +216,8 @@ func test_chip_opens_and_closes_the_overview_modal() -> void:
 	check_false(modal.is_open(), "no modal at start")
 	check_eq(GameState.play_state, GameState.PlayState.PLAYING, "camera owns play state")
 
-	hud.get_chip().activate()
-	check_true(modal.is_open(), "chip opens the overview")
+	hud.get_view_panel().get_district_button().pressed.emit()
+	check_true(modal.is_open(), "the district name opens the overview")
 	check_eq(modal.get_modal_id(), &"district_overview", "overview id")
 	check_eq(modal.get_title_text(), "District overview", "overview title")
 	check_eq(GameState.play_state, GameState.PlayState.MODAL, "a modal owns play state")
@@ -229,13 +244,13 @@ func test_chip_opens_and_closes_the_overview_modal() -> void:
 	check_eq(GameState.play_state, GameState.PlayState.PLAYING, "play state restored")
 
 	GameState.play_state = GameState.PlayState.PAUSED
-	hud.get_chip().activate()
+	hud.get_view_panel().get_district_button().pressed.emit()
 	check_eq(GameState.play_state, GameState.PlayState.MODAL, "paused becomes modal")
 	modal.close()
 	check_eq(GameState.play_state, GameState.PlayState.PAUSED, "paused is restored, not forced to playing")
 	GameState.play_state = GameState.PlayState.PLAYING
 
-	hud.get_chip().activate()
+	hud.get_view_panel().get_district_button().pressed.emit()
 	check_false(modal.open(&"second", "Second", [], []), "one modal at a time")
 	var shade := modal.get_node_or_null("Shade") as ColorRect
 	check_true(shade != null and shade.visible, "the shade is up behind the panel")
@@ -248,7 +263,7 @@ func test_chip_opens_and_closes_the_overview_modal() -> void:
 	check_false(modal.is_open(), "clicking the shade closes the modal")
 	check_eq(GameState.play_state, GameState.PlayState.PLAYING, "shade close restores play state")
 
-	hud.get_chip().activate()
+	hud.get_view_panel().get_district_button().pressed.emit()
 	var escape := InputEventAction.new()
 	escape.action = &"ui_cancel"
 	escape.pressed = true
@@ -273,13 +288,13 @@ func test_overview_names_the_scenario_and_its_objectives() -> void:
 	if hud == null:
 		ServiceLocator.unregister(&"scenarios", service)
 		return
-	hud.get_chip().activate()
+	hud.get_view_panel().get_district_button().pressed.emit()
 	var body := hud.get_modal_host().get_body_lines()
 	hud.get_modal_host().close()
 	# A registered service with no scenario running is sandbox, the same word the
 	# scenario panel uses.
 	service.active = false
-	hud.get_chip().activate()
+	hud.get_view_panel().get_district_button().pressed.emit()
 	var sandbox_body := hud.get_modal_host().get_body_lines()
 	hud.get_modal_host().close()
 	ServiceLocator.unregister(&"scenarios", service)
@@ -326,7 +341,7 @@ func test_undo_redo_buttons_follow_the_stack() -> void:
 	var hud := _make_hud()
 	if hud == null:
 		return
-	var bar := hud.get_utility_bar()
+	var bar := hud.get_tool_strip()
 	check_true(bar.get_undo_button().disabled, "undo starts disabled on an empty stack")
 	check_true(bar.get_redo_button().disabled, "redo starts disabled")
 
@@ -390,12 +405,17 @@ func test_toasts_cap_at_three_and_expire() -> void:
 	stack.push_toast(0, "placement")
 	hud.layout_for_size(Vector2(1280, 720))
 	check_almost(
-		stack.position.x + stack.size.x * 0.5,
-		640.0,
+		stack.position.x + stack.size.x,
+		1280.0 - HUDRoot.EDGE,
 		1.0,
-		"toasts are centred at the top"
+		"toasts sit against the right edge"
 	)
-	check_almost(stack.position.y, float(HUDRoot.TOAST_TOP), 0.01, "toasts sit at TOAST_TOP")
+	check_almost(
+		stack.position.y + stack.size.y,
+		720.0 - BottomBar.HEIGHT - Tokens.TOAST_GAP,
+		1.0,
+		"toasts rise from just above the bottom panel"
+	)
 	_free_hud()
 
 
@@ -406,9 +426,10 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 		return
 	var flyout := hud.get_flyout()
 	flyout.open_with(&"build")
-	# Five tiles, two stats, and the "zone a community first" note (no community yet).
-	check_eq(flyout.get_row_count(), 8, "build tools tab has eight rows")
-	check_eq(flyout.get_visible_row_count(), 8, "all rows visible")
+	# Four tiles, two stats, and the "zone a community first" note (no community yet).
+	# The Lots tile moved to Community > Communities in HV0.1.
+	check_eq(flyout.get_row_count(), 7, "build tools tab has seven rows")
+	check_eq(flyout.get_visible_row_count(), 7, "all rows visible")
 
 	var field := flyout.get_search_field()
 	check_true(field != null, "drawer has a search field")
@@ -430,7 +451,7 @@ func test_flyout_search_filters_and_shows_the_empty_state() -> void:
 	check_eq(flyout.get_empty_text(), "No tools match “zzz”", "mock empty-state copy")
 
 	flyout.clear_search()
-	check_eq(flyout.get_visible_row_count(), 8, "clearing the search restores every row")
+	check_eq(flyout.get_visible_row_count(), 7, "clearing the search restores every row")
 	check_false(flyout.is_empty_state_visible(), "empty state hides again")
 
 	flyout.set_tabs([{"id": &"blank", "label": "Blank", "rows": []}])
@@ -444,17 +465,10 @@ func test_grid_controls_wire_to_grid_manager() -> void:
 	var hud := _make_hud()
 	if hud == null:
 		return
-	var bar := hud.get_utility_bar()
+	var bar := hud.get_tool_strip()
 	var grid_button := bar.get_grid_button()
 	check_true(grid_button.button_pressed, "grid toggle mirrors GridManager")
 	check_eq(bar.get_increment_button().text, "1 m", "increment label starts at 1 m")
-	check_eq(bar.get_overlay_buttons().size(), 6, "six overlay placeholders")
-	for overlay in bar.get_overlay_buttons():
-		check_true(overlay.disabled, "overlay %s is a disabled placeholder" % overlay.name)
-	check_true(
-		bar.get_overlay_buttons()[5].tooltip_text.begins_with("Grids"),
-		"the sixth overlay is Grids, per P2.3"
-	)
 
 	grid_button.button_pressed = false
 	check_false(GridManager.grid_enabled, "the toggle disables snapping")
@@ -501,7 +515,7 @@ func test_grid_controls_wire_to_grid_manager() -> void:
 		)
 		check_false(blocker.is_ancestor_of(popover), "the popover is not inside the click-catcher")
 
-		hud.get_mode_switcher().activate(GameState.Mode.DATA)
+		hud.get_mode_switcher().activate(GameState.Mode.BUILD)
 		check_false(popover.is_open(), "switching mode dismisses the popover")
 		check_false(blocker.visible, "and its click-catcher")
 	GridManager.reset()
@@ -514,41 +528,42 @@ func test_vitals_follow_money_clock_and_speed() -> void:
 	if hud == null:
 		return
 	var vitals := hud.get_vitals()
+	var money := hud.get_money_panel()
 	check_eq(vitals.get_meters().size(), 5, "five pip meters")
 	check_eq(
-		vitals.get_treasury_text(),
-		HudFormat.format_money(EconomyManager.get_balance_cents()),
+		money.get_treasury_text(),
+		HudFormat.format_money_whole(EconomyManager.get_balance_cents()),
 		"treasury reads EconomyManager"
 	)
 
-	EconomyManager.set_balance_cents(1_316_652_200)
-	check_eq(vitals.get_treasury_text(), "§ 13,166,522", "funds_changed updates the treasury")
+	EconomyManager.set_balance_cents(1_316_652_250)
+	check_eq(money.get_treasury_text(), "§ 13,166,522", "funds_changed updates the treasury, whole units")
 
 	EconomyManager.set_hourly_cashflow(2_815_000)
 	EventBus.funds_changed.emit(EconomyManager.get_balance_cents(), 0)
-	check_eq(vitals.get_delta_text(), "+20,268,000/mo", "hourly cashflow projects over a 30-day month")
+	check_eq(money.get_delta_text(), "+20,268,000/mo", "hourly cashflow projects over a 30-day month")
 	EconomyManager.set_hourly_cashflow(-100_000)
 	EventBus.funds_changed.emit(EconomyManager.get_balance_cents(), 0)
-	check_eq(vitals.get_delta_text(), "−720,000/mo", "negative delta keeps U+2212")
+	check_eq(money.get_delta_text(), "−720,000/mo", "negative delta keeps U+2212")
 
-	check_eq(vitals.get_date_text(), "Jan 1, Year 1", "date from GameClock")
-	check_eq(vitals.get_time_text(), "Day 1 · 00:00", "time from GameClock")
+	check_eq(money.get_date_text(), "Jan 1, Year 1", "date from GameClock")
+	check_eq(money.get_time_text(), "Day 1 · 00:00", "time from GameClock")
 	EventBus.hour_changed.emit(13, 4, 3, 2)
-	check_eq(vitals.get_date_text(), "Mar 4, Year 2", "hour_changed updates the date")
-	check_eq(vitals.get_time_text(), "Day 424 · 13:00", "hour_changed updates the absolute day")
+	check_eq(money.get_date_text(), "Mar 4, Year 2", "hour_changed updates the date")
+	check_eq(money.get_time_text(), "Day 424 · 13:00", "hour_changed updates the absolute day")
 
 	var mini_map := hud.get_mini_map()
-	check_eq(mini_map.get_view_buttons().size(), 4, "2 x 2 view controls")
-	check_eq(mini_map.get_speed_button().text, "1×", "speed label starts at 1x")
+	check_eq(hud.get_view_panel().get_view_buttons().size(), 4, "four view controls in the view panel")
+	check_eq(money.get_speed_button().text, "1×", "speed label starts at 1x")
 	GameClock.set_speed(2)
-	check_eq(mini_map.get_speed_button().text, "2×", "speed_changed updates the label")
+	check_eq(money.get_speed_button().text, "2×", "speed_changed updates the label")
 	GameClock.set_speed(0)
-	check_eq(mini_map.get_speed_button().text, "0×", "paused reads 0x")
-	check_eq(mini_map.get_play_button().tooltip_text, "Play", "paused shows the play glyph")
+	check_eq(money.get_speed_button().text, "0×", "paused reads 0x")
+	check_eq(money.get_play_button().tooltip_text, "Play", "paused shows the play glyph")
 	GameClock.set_speed(1)
-	check_eq(mini_map.get_play_button().tooltip_text, "Pause", "playing shows pause")
-	check_true(mini_map.get_play_button().get_icon_rect().texture != null, "play button has an icon")
-	var play_style := mini_map.get_play_button().get_theme_stylebox("normal") as StyleBoxFlat
+	check_eq(money.get_play_button().tooltip_text, "Pause", "playing shows pause")
+	check_true(money.get_play_button().get_icon_rect().texture != null, "play button has an icon")
+	var play_style := money.get_play_button().get_theme_stylebox("normal") as StyleBoxFlat
 	check_true(play_style != null, "play button has a fill style")
 	if play_style != null:
 		check_eq(play_style.bg_color, Tokens.INK_900, "play button is filled ink, per the mock")
@@ -561,11 +576,11 @@ func test_vitals_follow_money_clock_and_speed() -> void:
 
 	check_eq(
 		mini_map.get_view().custom_minimum_size,
-		Vector2(Tokens.MINIMAP_SIZE, Tokens.MINIMAP_SIZE),
-		"the minimap reserves 76 x 76"
+		Vector2(Tokens.MAP_SIZE, Tokens.MAP_SIZE),
+		"the minimap is 140 x 140"
 	)
 	var speed_before := GameClock.get_speed_index()
-	mini_map.get_speed_button().pressed.emit()
+	money.get_speed_button().pressed.emit()
 	check_ne(GameClock.get_speed_index(), speed_before, "the speed button cycles GameClock")
 	_free_hud()
 
@@ -591,12 +606,12 @@ func test_every_glass_panel_draws_without_a_blur_texture() -> void:
 			)
 		check_true(glass.get_fill_rect() != null, "%s keeps its fill rect" % glass.name)
 
-	var chip := hud.get_chip()
+	var chip := hud.get_view_panel()
 	var radii: Vector4 = chip.get_glass_material().get_shader_parameter("corner_radii")
-	check_almost(radii.x, 0.0, 0.001, "docked chip's top-left corner is square in the shader")
+	check_almost(radii.x, 0.0, 0.001, "docked view panel's top-left corner is square in the shader")
 	check_almost(
 		radii.z, minf(float(Tokens.DOCK_RADIUS), chip.size.y * 0.5), 0.51,
-		"inward radius reaches the shader, clamped to half the chip height"
+		"inward radius reaches the shader, clamped to half the panel height"
 	)
 	_free_hud()
 
@@ -611,8 +626,10 @@ func test_gaps_between_panels_let_the_pointer_through() -> void:
 
 	var gap := Vector2(640, 200)
 	for panel in [
-		hud.get_chip(),
-		hud.get_utility_bar(),
+		hud.get_view_panel(),
+		hud.get_tool_strip(),
+		hud.get_money_panel(),
+		hud.get_status_panel(),
 		hud.get_flyout(),
 		hud.get_bottom_bar(),
 		hud.get_toast_stack(),
@@ -736,7 +753,7 @@ func test_undo_redo_ignored_while_a_stroke_is_armed() -> void:
 
 	hud._unhandled_input(_key(true, false, KEY_Z))
 	check_eq(probe.value, 1, "Ctrl+Z mid-stroke is a no-op")
-	var bar := hud.get_utility_bar()
+	var bar := hud.get_tool_strip()
 	bar.get_undo_button().pressed.emit()
 	check_eq(probe.value, 1, "the undo button mid-stroke is a no-op")
 

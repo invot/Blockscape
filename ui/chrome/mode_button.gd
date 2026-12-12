@@ -1,12 +1,12 @@
 class_name ModeButton
 extends Button
-## One of the four 104 x 34 mode buttons (skill 07 §1, compacted). The Button draws the themed
+## One of the four 120 x 34 mode buttons (skill 07 §1, compacted). The Button draws the themed
 ## background (transparent normal, ink pressed); the icon and the one label are children
 ## laid out in one row, so the active state recolours them explicitly. The mock's
 ## uppercase sub-caption is gone (user decision 2026-12-10).
 
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
-const WIDTH := 104
+const WIDTH := Tokens.MODE_COLUMN_W
 const HEIGHT := Tokens.MODE_HEIGHT
 ## Icon-only width. The bottom bar switches to it when the full row does not fit
 ## (a 150 % UI scale lays the HUD out 1066 px wide).

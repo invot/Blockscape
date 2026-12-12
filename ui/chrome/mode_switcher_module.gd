@@ -1,19 +1,35 @@
 class_name ModeSwitcherModule
-extends HBoxContainer
-## Community | Landscape | Build | Data | Settings (ADR-012 + Landscape). Emits the intent; HUDRoot owns
-## GameState.set_mode so the HUD never mutates state directly.
+extends VBoxContainer
+## The four modes as one vertical column right of the minimap (HUD v2 §1): Build,
+## Community, Terrain, Settings, in GameState.MODE_ORDER. Data is not a mode button
+## any more: overlays live in the view panel and the budget in the money panel.
+## Emits the intent; HUDRoot owns GameState.set_mode so the HUD never mutates state.
 
 signal mode_requested(mode: int)
 
-const SEPARATION := 4
+const SEPARATION := Tokens.MODE_COLUMN_GAP
+## Player labels. Internal names stay (`&"landscape"`); the HUD says "Terrain".
+const LABELS := {
+	GameState.Mode.BUILD: "Build",
+	GameState.Mode.COMMUNITY: "Community",
+	GameState.Mode.LANDSCAPE: "Terrain",
+	GameState.Mode.SETTINGS: "Settings",
+	GameState.Mode.DATA: "Data",
+}
+const ICONS := {
+	GameState.Mode.BUILD: &"ti-hammer",
+	GameState.Mode.COMMUNITY: &"ti-users",
+	GameState.Mode.LANDSCAPE: &"ti-trees",
+	GameState.Mode.SETTINGS: &"ti-settings",
+	GameState.Mode.DATA: &"ti-trending-up",
+}
 
 var _buttons: Array[ModeButton] = []
 var _compact := false
 
 
 func _ready() -> void:
-	# Docked to the left of the bottom bar (user decision 2026-12-10).
-	alignment = BoxContainer.ALIGNMENT_BEGIN
+	alignment = BoxContainer.ALIGNMENT_CENTER
 	add_theme_constant_override("separation", SEPARATION)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -22,6 +38,11 @@ func _ready() -> void:
 	set_active(GameState.mode)
 	# The stand-alone builder (title screen > Builder) has no district: no modes.
 	visible = not LaunchOptions.builder_session
+
+
+## The player label for a mode, "Terrain" for the landscape mode.
+static func label_for(mode: int) -> String:
+	return String(LABELS.get(mode, ""))
 
 
 func set_active(mode: int) -> void:
@@ -42,7 +63,7 @@ func activate(mode: int) -> void:
 			return
 
 
-## Icon-only buttons when the bottom bar is short of room (see BottomBar).
+## Icon-only buttons (kept for a narrow layout; the column normally has room).
 func set_compact(value: bool) -> void:
 	_compact = value
 	for button in _buttons:
@@ -54,18 +75,12 @@ func is_compact() -> bool:
 	return _compact
 
 
-## The row's width with labels, and icon-only, whatever it shows now.
 func get_full_width() -> float:
-	return _width_for(ModeButton.WIDTH)
+	return float(ModeButton.WIDTH)
 
 
 func get_compact_width() -> float:
-	return _width_for(ModeButton.COMPACT_WIDTH)
-
-
-func _width_for(button_width: float) -> float:
-	var count := maxi(_buttons.size(), 1)
-	return button_width * count + SEPARATION * (count - 1)
+	return float(ModeButton.COMPACT_WIDTH)
 
 
 func get_buttons() -> Array[ModeButton]:
@@ -82,39 +97,10 @@ func get_button(mode: int) -> ModeButton:
 func _build() -> void:
 	if not _buttons.is_empty():
 		return
-	# Presentation order (GameState.MODE_ORDER): Landscape sits between the
-	# district's people (Community) and its buildings (Build).
-	var specs := [
-		{
-			"mode": GameState.Mode.COMMUNITY,
-			"label": "Community",
-			"icon": &"ti-users",
-		},
-		{
-			"mode": GameState.Mode.LANDSCAPE,
-			"label": "Landscape",
-			"icon": &"ti-trees",
-		},
-		{
-			"mode": GameState.Mode.BUILD,
-			"label": "Build",
-			"icon": &"ti-hammer",
-		},
-		{
-			"mode": GameState.Mode.DATA,
-			"label": "Data",
-			"icon": &"ti-trending-up",
-		},
-		{
-			"mode": GameState.Mode.SETTINGS,
-			"label": "Settings",
-			"icon": &"ti-settings",
-		},
-	]
-	for spec in specs:
+	for mode in GameState.MODE_ORDER:
 		var button := ModeButton.new()
 		add_child(button)
-		button.setup(int(spec["mode"]), String(spec["label"]), spec["icon"])
+		button.setup(int(mode), label_for(int(mode)), ICONS.get(int(mode), &"ti-square"))
 		button.set_compact(_compact)
 		button.pressed.connect(_on_button_pressed.bind(button))
 		_buttons.append(button)

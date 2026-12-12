@@ -6,7 +6,8 @@ extends "res://tests/TestCase.gd"
 ##      fade, building defaults (Edit Shell in Builder, Relocate), the citizen
 ##      follow-cam placeholder, and action ids that round-trip through EventBus;
 ##   2. the overlay picker, the legend chip and the exclusivity the service enforces;
-##   3. the UtilityBar toggles: disabled with "coming in 0.2" until a provider exists,
+##   3. the view panel's overlay dropdown names the active overlay (HUD v2: the old
+##      top-right toggles are gone); the picker chips: disabled until a provider exists,
 ##      pressed state always re-read from OverlayService;
 ##   4. the minimap: one parcel and zero roads draw exactly two layers, the layer
 ##      toggles hide a layer, and parcel hover is shared with SelectionService.
@@ -462,7 +463,9 @@ func test_hud_keeps_the_card_inside_the_hud_size() -> void:
 	_free_hud()
 
 
-func test_hud_shows_the_picker_only_in_data_mode() -> void:
+## HUD v2 §8.1 retires the Data mode: `set_mode(DATA)` lands on Community, so no mode
+## opens the picker any more. The view panel's overlay dropdown does (§8.2).
+func test_hud_shows_the_picker_on_the_data_surface() -> void:
 	_reset_core()
 	var hud := _make_hud()
 	if hud == null:
@@ -474,14 +477,19 @@ func test_hud_shows_the_picker_only_in_data_mode() -> void:
 		return
 	check_false(picker.visible, "community mode leaves the world clear")
 	GameState.set_mode(GameState.Mode.DATA)
-	check_true(picker.visible, "data mode shows the picker")
+	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "the retired Data mode lands on Community")
+	check_false(picker.visible, "and no longer opens the picker")
+	var view := hud.get_view_panel()
+	view.set_overlay_menu_open(true)
+	check_true(picker.visible, "the overlay dropdown opens the picker")
 	hud.layout_for_size(VIEWPORT)
-	var utility := hud.get_utility_bar()
-	check_almost(picker.position.x + picker.size.x, VIEWPORT.x, 0.01, "docked to the right edge")
-	check_almost(picker.position.y, utility.position.y + utility.size.y, 0.01, "hanging under the utility bar")
+	check_almost(picker.position.x, 0.0, 0.01, "docked to the left edge")
+	check_almost(picker.position.y, view.position.y + view.size.y, 0.01, "hanging under the view panel")
 	check_true(picker.size.y > 0.0, "the picker has a real height")
 	GameState.set_mode(GameState.Mode.BUILD)
-	check_false(picker.visible, "build mode hides it again")
+	check_true(picker.visible, "a mode switch leaves the open dropdown alone")
+	view.set_overlay_menu_open(false)
+	check_false(picker.visible, "closing the dropdown hides it again")
 	_free_hud()
 
 
@@ -549,50 +557,36 @@ func test_overlay_exclusivity_is_visible_in_the_picker() -> void:
 	picker.free()
 
 
-func test_utility_bar_overlay_toggles_follow_the_service() -> void:
+func test_view_panel_overlay_dropdown_names_the_active_overlay() -> void:
 	_reset_core()
 	var hud := _make_hud()
 	if hud == null:
 		return
-	var bar := hud.get_utility_bar()
-	check_eq(bar.get_overlay_buttons().size(), 6, "six top-right toggles")
-	for id in OverlayCatalog.TOOLBAR_IDS:
-		var button := bar.get_overlay_button(id)
-		check_true(button != null, "%s has a toggle" % id)
-		if button == null:
-			continue
-		check_true(button.disabled, "%s starts disabled" % id)
-		check_true(button.tooltip_text.contains("coming in 0.2"), "%s says when it arrives" % id)
+	var view := hud.get_view_panel()
+	check_eq(view.get_overlay_label(), ViewPanel.NO_OVERLAY, "no overlay at start")
+	check_true(view.get_overlay_button().text.begins_with("No overlay"), "the dropdown says so")
 
 	_register_fake(&"noise", OverlayCatalog.GROUP_INFO, "Noise")
 	_register_fake(&"safety", OverlayCatalog.GROUP_INFO, "Safety")
 	_register_fake(&"grids", OverlayCatalog.GROUP_GRIDS, "Grids")
-	bar.refresh_overlay_buttons()
-	var noise := bar.get_overlay_button(&"noise")
-	var safety := bar.get_overlay_button(&"safety")
-	var grids := bar.get_overlay_button(&"grids")
-	check_false(noise.disabled, "a provider lights its toggle")
-	check_eq(noise.tooltip_text, "Show Noise overlay", "the tooltip is the action")
+	OverlayService.set_overlay(&"noise", true)
+	check_eq(view.get_overlay_label(), OverlayCatalog.label(&"noise"), "the active overlay is named")
+	check_true(
+		view.get_overlay_button().text.begins_with(OverlayCatalog.label(&"noise")),
+		"the dropdown follows overlay_toggled"
+	)
+	OverlayService.set_overlay(&"grids", true)
+	check_eq(view.get_overlay_label(), OverlayCatalog.label(&"noise"), "an info overlay wins over the grids layer")
+	OverlayService.set_overlay(&"safety", true)
+	check_eq(view.get_overlay_label(), OverlayCatalog.label(&"safety"), "exclusivity moves the label")
 
-	noise.button_pressed = true
-	check_true(OverlayService.is_active(&"noise"), "the toggle switches the overlay on")
-	check_eq(noise.tooltip_text, "Hide Noise overlay", "and the tooltip flips")
-
-	safety.button_pressed = true
-	check_false(noise.button_pressed, "exclusivity unpresses the peer")
-	check_false(OverlayService.is_active(&"noise"), "and the service is the same truth")
-	check_true(OverlayService.is_active(&"safety"), "the pressed chip is active")
-	# Bug B9: the peer was unpresssed with set_pressed_no_signal, so no toggled
-	# signal fires; the tint has to come from button_pressed, not a cached colour.
-	check_eq(noise.get_tint(), Tokens.INK_700, "a service-driven unpress restores the unpressed ink")
-	check_eq(safety.get_tint(), Tokens.INK_900, "the pressed toggle paints the pressed ink")
-
-	grids.button_pressed = true
-	check_true(OverlayService.is_active(&"safety") and OverlayService.is_active(&"grids"), "two groups coexist")
+	view.get_overlay_button().button_pressed = true
+	check_true(view.is_overlay_menu_open(), "pressing the dropdown opens the menu")
+	check_true(hud.get_overlay_picker().visible, "and the picker")
+	view.get_overlay_button().button_pressed = false
+	check_false(hud.get_overlay_picker().visible, "pressing it again closes the picker")
 	_clear_overlays()
-	bar.refresh_overlay_buttons()
-	check_true(noise.disabled, "an unregistered toggle goes back to disabled")
-	check_false(OverlayService.is_active(&"safety"), "and active state is not kept after the provider goes")
+	check_eq(view.get_overlay_label(), ViewPanel.NO_OVERLAY, "clearing every provider says no overlay again")
 	_free_hud()
 
 
@@ -642,13 +636,13 @@ func test_legend_chip_reflects_the_active_overlay() -> void:
 	legend.free()
 
 
-func test_hud_mounts_one_legend_beside_the_minimap() -> void:
+func test_hud_mounts_one_legend_in_the_view_panel() -> void:
 	_reset_core()
 	var hud := _make_hud()
 	if hud == null:
 		return
-	var module := hud.get_mini_map()
-	check_true(module.get_legend_chip() != null, "the minimap module owns the legend")
+	var module := hud.get_view_panel()
+	check_true(module.get_legend_chip() != null, "the view panel owns the legend")
 	check_eq(hud.get_overlay_legend(), module.get_legend_chip(), "the HUD exposes the same chip")
 	check_false(hud.get_overlay_legend().visible, "no overlay means no legend in the bar")
 	_register_fake(&"noise", OverlayCatalog.GROUP_INFO, "Noise", _make_texture())
@@ -713,9 +707,13 @@ func test_minimap_layer_toggles_hide_a_layer() -> void:
 		return
 	var module := MiniMapModule.new()
 	root.add_child(module)
-	check_eq(module.get_layer_buttons().size(), 2, "two layer toggles")
-	var parcsel := module.get_layer_button(MiniMapRenderModel.LAYER_PARCELS)
-	var road := module.get_layer_button(MiniMapRenderModel.LAYER_ROADS)
+	# HUD v2: the two layer toggles moved to the view panel, which drives the map.
+	var panel := ViewPanel.new()
+	root.add_child(panel)
+	panel.bind_map(module)
+	check_eq(panel.get_layer_buttons().size(), 2, "two layer toggles")
+	var parcsel := panel.get_layer_button(MiniMapRenderModel.LAYER_PARCELS)
+	var road := panel.get_layer_button(MiniMapRenderModel.LAYER_ROADS)
 	check_true(parcsel.button_pressed, "parcels start on")
 	check_true(road.button_pressed, "roads start on")
 	road.button_pressed = false
@@ -727,6 +725,7 @@ func test_minimap_layer_toggles_hide_a_layer() -> void:
 	road.button_pressed = true
 	check_true(module.get_view().is_layer_visible(MiniMapRenderModel.LAYER_PARCELS), "toggling back restores parcels")
 	check_true(module.get_view().is_layer_visible(MiniMapRenderModel.LAYER_ROADS), "and roads")
+	panel.free()
 	module.free()
 
 
@@ -879,24 +878,14 @@ func test_provider_presence_poll_lights_the_surfaces_late() -> void:
 	var hud := _make_hud()
 	if hud == null:
 		return
-	var bar := hud.get_utility_bar()
-	var noise := bar.get_overlay_button(&"noise")
-	check_true(noise != null and noise.disabled, "no provider yet, the toggle is disabled")
-	if noise == null:
-		_clear_overlays()
-		_free_hud()
-		return
 	_register_fake(&"noise", OverlayCatalog.GROUP_INFO, "Noise", _make_texture())
-	check_true(noise.disabled, "a registration alone does not repaint the strip")
-	bar.poll(OverlayCatalog.POLL_SECONDS)
-	check_false(noise.disabled, "the 2 Hz pulse lights the toggle")
-	check_eq(noise.tooltip_text, "Show Noise overlay", "with the live action")
 
-	# The picker polls on the same beat, and only while it is on screen.
-	GameState.set_mode(GameState.Mode.DATA)
+	# The picker polls on the 2 Hz beat, and only while it is on screen: the view
+	# panel's overlay dropdown shows it (HUD v2 §8.2).
 	var picker := hud.get_overlay_picker()
+	hud.get_view_panel().set_overlay_menu_open(true)
 	var safety := picker.get_chip(&"safety")
-	check_true(picker.visible and safety != null, "the picker is on screen in Data mode")
+	check_true(picker.visible and safety != null, "the picker is on screen")
 	if safety == null:
 		_clear_overlays()
 		_free_hud()

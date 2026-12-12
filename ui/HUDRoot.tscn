@@ -1,13 +1,15 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://ui/HUDRoot.gd" id="1_root"]
-[ext_resource type="Script" path="res://ui/chrome/district_status_chip.gd" id="2_chip"]
-[ext_resource type="Script" path="res://ui/chrome/utility_bar.gd" id="3_utility"]
+[ext_resource type="Script" path="res://ui/chrome/view_panel.gd" id="2_view"]
+[ext_resource type="Script" path="res://ui/chrome/tool_strip.gd" id="3_tools"]
 [ext_resource type="Script" path="res://ui/chrome/toast_stack.gd" id="4_toast"]
 [ext_resource type="Script" path="res://ui/chrome/flyout_drawer.gd" id="5_flyout"]
 [ext_resource type="Script" path="res://ui/chrome/grid_increment_popover.gd" id="6_popover"]
 [ext_resource type="Script" path="res://ui/chrome/bottom_bar.gd" id="7_bottom"]
 [ext_resource type="Script" path="res://ui/chrome/modal_host.gd" id="8_modal"]
+[ext_resource type="Script" path="res://ui/chrome/money_panel.gd" id="9_money"]
+[ext_resource type="Script" path="res://ui/chrome/status_panel.gd" id="10_status"]
 
 [node name="HUDRoot" type="Control"]
 layout_mode = 3
@@ -19,22 +21,31 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1_root")
 
-[node name="DistrictStatusChip" type="PanelContainer" parent="."]
+[node name="ViewPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 0
-offset_right = 300.0
-offset_bottom = 44.0
+offset_right = 420.0
+offset_bottom = 40.0
 mouse_filter = 0
-script = ExtResource("2_chip")
+script = ExtResource("2_view")
 
-[node name="UtilityBar" type="PanelContainer" parent="."]
+[node name="ToolStrip" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 1000.0
-offset_right = 1400.0
-offset_bottom = 46.0
+offset_left = 600.0
+offset_right = 900.0
+offset_bottom = 40.0
 mouse_filter = 0
-script = ExtResource("3_utility")
+script = ExtResource("3_tools")
+
+[node name="MoneyPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 1200.0
+offset_right = 1600.0
+offset_bottom = 40.0
+mouse_filter = 0
+script = ExtResource("9_money")
 
 [node name="ToastStack" type="Control" parent="."]
 unique_name_in_owner = true
@@ -68,6 +79,15 @@ offset_right = 1200.0
 offset_bottom = 100.0
 mouse_filter = 0
 script = ExtResource("7_bottom")
+
+[node name="StatusPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 1300.0
+offset_right = 1600.0
+offset_bottom = 156.0
+mouse_filter = 0
+script = ExtResource("10_status")
 
 [node name="ModalHost" type="Control" parent="."]
 unique_name_in_owner = true

@@ -208,13 +208,14 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 	if tabs.is_empty():
 		return
 	var tools: Array = tabs[0]["rows"] as Array
-	check_eq(tools.size(), 7, "five tiles and two stats")
+	check_eq(tools.size(), 6, "four tiles and two stats")
 	var ids: Array[StringName] = []
 	for row in tools:
 		if row is Dictionary and (row as Dictionary).has("id"):
 			ids.append(StringName(str((row as Dictionary)["id"])))
-	for wanted in [&"buildings", &"studio", &"lots_tool", &"bulldoze", &"lots"]:
+	for wanted in [&"buildings", &"studio", &"bulldoze", &"lots"]:
 		check_true(ids.has(wanted), "build tools include %s" % wanted)
+	check_false(ids.has(&"lots_tool"), "the Lots tile moved to Community > Communities (HV0.1)")
 	for moved in [&"roads", &"detailing"]:
 		check_false(ids.has(moved), "%s is in Landscape, not Build" % moved)
 	var studio_tile: Dictionary = {}
@@ -226,12 +227,19 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 		FlyoutContent.launch_action_id(&"edit_shell"),
 		"the Studio tile launches the builder"
 	)
-	var lots_tool: Dictionary = {}
-	for row in tools:
-		if row is Dictionary and StringName(str((row as Dictionary).get("id", ""))) == &"lots_tool":
-			lots_tool = row
-	check_eq(StringName(str(lots_tool.get("action", ""))), &"tool:parcel", "the Lots tile arms the tool")
-	check_false(lots_tool.has("schema"), "and opens no sheet of its own")
+	var moved_lots: Dictionary = {}
+	for tab in FlyoutContent.tabs_for(&"community", context):
+		if StringName(str((tab as Dictionary).get("id", &""))) != &"communities":
+			continue
+		for row in (tab as Dictionary).get("rows", []) as Array:
+			if row is Dictionary and StringName(str((row as Dictionary).get("id", ""))) == &"lots_tool":
+				moved_lots = row
+	check_eq(
+		StringName(str(moved_lots.get("action", ""))),
+		&"tool:parcel",
+		"the Lots tile lives in Community > Communities and arms the tool"
+	)
+	check_false(moved_lots.has("schema"), "and opens no sheet of its own")
 	check_eq(FlyoutContent.tool_action_id(&"parcel"), &"tool:parcel", "the id is derivable from the tool's own id")
 	var bulldoze: Dictionary = {}
 	for row in tools:
@@ -253,7 +261,7 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 	# The pure builder must work with no autoload data at all: an empty context is
 	# every value a missing Wave-1 service produces.
 	var empty := FlyoutContent.tabs_for(&"build", {})
-	check_eq((empty[0]["rows"] as Array).size(), 7, "an empty context still builds seven rows")
+	check_eq((empty[0]["rows"] as Array).size(), 6, "an empty context still builds six rows")
 	var no_community := FlyoutContent.tabs_for(&"build", {"community_count": 0})
 	check_eq(
 		StringName(str(((no_community[0]["rows"] as Array)[0] as Dictionary).get("kind", ""))),
@@ -270,15 +278,22 @@ func test_build_flyout_lists_the_build_tools_from_data() -> void:
 	check_eq(default_kinds.size(), 4, "an empty registry falls back to the four stock types")
 
 
-func test_the_build_sheet_lots_tile_asks_for_the_tool() -> void:
+func test_the_community_sheet_lots_tile_asks_for_the_tool() -> void:
 	_reset_core()
 	var hud := _make_hud()
 	if hud == null:
 		return
 	var flyout := hud.get_flyout()
-	flyout.open_with(&"build")
+	# HV0.1: the Lots tile is a Community > Communities row. Show that tab alone, so
+	# the finder does not depend on which tab the drawer activates first.
+	var communities: Array = []
+	for tab in FlyoutContent.tabs_for(&"community", FlyoutContent.current_context()):
+		if StringName(str((tab as Dictionary).get("id", &""))) == &"communities":
+			communities.append(tab)
+	flyout.open_with(&"community")
+	flyout.set_tabs(communities)
 	var tile := _find_of_type(flyout, "ToolTile", &"lots_tool")
-	check_true(tile != null, "the Build sheet has a Lots tile")
+	check_true(tile != null, "the Community > Communities sheet has a Lots tile")
 	if tile == null:
 		_free_hud()
 		return
@@ -464,13 +479,18 @@ func test_the_data_picker_switches_pollution_on_the_world_heatmap() -> void:
 		return
 	check_true(renderer.mesh == null, "it draws nothing before an overlay is on")
 
-	GameState.set_mode(GameState.Mode.DATA)
+	# HUD v2: Data left the mode order, so no mode opens the top-right picker any more.
+	# Wave 1's View panel owns it; until then the HUD carries the widget and a probe
+	# drives it directly.
+	GameState.set_mode(GameState.Mode.COMMUNITY)
 	var hud := _make_hud()
 	if hud == null:
 		_release_metrics_root(lane_root, previous_metrics)
 		return
 	var picker := hud.get_overlay_picker()
-	check_true(picker != null and picker.visible, "Data mode shows the overlay picker")
+	check_true(picker != null, "the HUD carries the overlay picker")
+	if picker != null:
+		picker.visible = true
 	if picker == null:
 		_free_hud()
 		_release_metrics_root(lane_root, previous_metrics)
@@ -1080,11 +1100,15 @@ func test_vitals_meters_animate_over_220_ms() -> void:
 	check_almost(meters[0].value, 1.0, 0.0001, "220 ms lands exactly on the target")
 	check_false(vitals.is_animating(), "the animation ends")
 
-	vitals.advance(0.34)
-	check_true(vitals.get_refresh_count() >= 3, "the status block polls at 10 Hz")
-	check_eq(VitalsModule.day_number(1, 1, 1), 1, "the district starts on day 1")
-	check_eq(VitalsModule.day_number(4, 3, 2), 424, "day numbers are absolute across years")
 	vitals.free()
+	# HUD v2: the treasury and the clock moved to MoneyPanel, which keeps the 10 Hz poll.
+	var money := MoneyPanel.new()
+	root.add_child(money)
+	money.advance(0.34)
+	check_true(money.get_refresh_count() >= 3, "the money panel polls at 10 Hz")
+	check_eq(MoneyPanel.day_number(1, 1, 1), 1, "the district starts on day 1")
+	check_eq(MoneyPanel.day_number(4, 3, 2), 424, "day numbers are absolute across years")
+	money.free()
 
 
 func test_minimap_frustum_and_hud_anchor_project_a_live_camera() -> void:
@@ -1663,7 +1687,7 @@ func test_wave_five_lane_surfaces_mount_and_missing_scenes_fall_back() -> void:
 	root.add_child(trimmed)
 	check_true(trimmed.get_economy_card() == null, "a missing report scene leaves no card")
 	check_true(trimmed.get_scenario_hud() == null, "a missing scenario scene leaves no panel")
-	check_true(trimmed.get_chip() != null, "the rest of the HUD still builds")
+	check_true(trimmed.get_view_panel() != null, "the rest of the HUD still builds")
 	trimmed.free()
 
 
