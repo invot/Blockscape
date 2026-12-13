@@ -1,8 +1,8 @@
 # HUD v2 final gate
 
 Verification run, 2026-12-13 UTC (local clock 2026-12-12, -0600). Tree: `D:\projects\Blockscape`,
-branch `main`, HEAD `cd6a18a`. No product code and no test was changed. This file is the only
-commit of the run.
+branch `main`, HEAD `cd6a18a`. No product code and no test was changed; this file is the only
+file in the run's commits.
 
 ## Result
 
@@ -27,9 +27,11 @@ commit of the run.
   review fixes) — 104 files, 53,253 assertions, 0 failures, `TEST_EXIT=0`; also
   `agent-runs/hud-v2/status-audit.md` §11.
 
-The +705 assertions come from the nine HUD v2 suites and their review fixes; this run did not
-re-run the per-suite counts separately. Time is 11 min shorter than the baseline's "about
-75 minutes" (same 104 files, same build).
+All +705 assertions sit in four HUD v2 suites: `test_hv12_outline_tools` 61 → 84 (+23),
+`test_hv13_commit_quality` 184 → 848 (+664, the fixture matrix in `cd6a18a`),
+`test_hv15_preview` 22 → 27 (+5, the outline assertions) and `test_hv21_catalog` 269 → 282
+(+13, the CR-076 fix). The other 100 files have the same counts. The run took 11 min less than
+the baseline's "about 75 minutes", on the same Godot build (4.8-beta3).
 
 ## Failures
 
@@ -89,9 +91,10 @@ added):
 ?? agent-runs/hud-v2/status-audit.md
 ```
 
-The run rewrote the nine `assets/materials/building_creator/textures/*.import` files; they were
-restored with `git checkout -- 'assets/materials/building_creator/textures/*.import'` and are not
-committed. `project.godot` was not changed by the run. The three paths above stay uncommitted by
+Nine `assets/materials/building_creator/textures/*.import` files were dirty at the start (earlier
+editor passes) and after the run; the class-cache step starts a headless editor, which re-imports
+them. They were restored with `git checkout -- 'assets/materials/building_creator/textures/*.import'`
+and are not committed. `project.godot` was not changed by the run. The three paths above stay uncommitted by
 instruction.
 
 ## Nine tasks, final marker state
@@ -105,12 +108,12 @@ instruction.
 | HV1.4 | 1 | PASS | PASS |
 | HV1.5 | 1 | PASS | PASS |
 | HV2.1 | 2 | PASS | PASS |
-| HV3.1 | 3 | PASS | **missing** (no check file) |
+| HV3.1 | 3 | PASS | **missing** (no `HV3.1.check.md` / `.check.done`) |
 | HV4.1 | 4 | PASS | PASS |
 
 Seven of the nine have a reviewer check: a `HV*.check.md` and a `.check.done` that reads `PASS`.
-HV0.1 has only the generated prompt, and HV3.1 has no check file, so those two checks are still
-open.
+HV0.1 has only the generated prompt, and HV3.1 has no `check.md` or `check.done`, so those two
+checks are still open.
 
 `HV1.5.done` carries its measured line (`hv15_preview 22/0, preview frame cost 10.2 ms against the
 16 ms CP5.3 budget (7.5 ms before)`); the other eight contain `PASS`. The HV1.5 suite has 27
