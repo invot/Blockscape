@@ -294,7 +294,7 @@ Rules for the integrator:
 - **Requested by:** integrator (HV4.1 walkthrough; owning prompt HV2.1, lanes H and B)
 - **Status:** open
 - **Fixed on main** (2026-12-13): `building:<type>` now sends `tool:place_building:<blueprint_id>`
-  and `BuildingRoot` arms `PlaceBuildingTool`; pending a reviewer check (HV4.1 report addendum).
+  and `BuildingRoot` arms `PlaceBuildingTool`; reviewer check passed (HV4.1.check.md).
 - **Why:** a Build > Buildings item (`building:<type>`) carries a `ConfigSchemas.buildings` sheet,
   so pressing it opens a settings modal whose Apply reaches nothing (`HUDRoot._on_config_applied`
   only handles the display and audio sheets). No catalog path arms `PlaceBuildingTool`; the
@@ -309,6 +309,9 @@ Rules for the integrator:
 - **Blocks:** HV4.1 walkthrough step 4 through the catalog alone.
 - **Blast radius:** `ui/flyout/flyout_content.gd` (item action), `systems/building_editor/BuildingRoot.gd`
   (bus listener). No frozen signature changes.
+- **Reviewer check:** passed 2026-12-13 (HV4.1.check.md): the tile sends the action and opens no
+  sheet, a real BuildingRoot arms the tool with the row's design, and 282 + 1,166 + 239
+  assertions pass.
 
 ### CR-077 — Lots tools Line, Merge and Split as step tools (HUD v2 §3)
 - **Requested by:** integrator (HV3.1; owning lane P)
