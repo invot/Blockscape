@@ -91,12 +91,8 @@ added):
 ?? agent-runs/hud-v2/status-audit.md
 ```
 
-The two reviewer checks this record first listed as missing (HV0.1 and HV3.1) were run on
-2026-12-13; the marker table below shows the state at this commit. That paperwork does not change
-the gate result above.
-
-Nine `assets/materials/building_creator/textures/*.import` files were dirty at the start (earlier)
-editor passes) and after the run; the class-cache step starts a headless editor, which re-imports
+Nine `assets/materials/building_creator/textures/*.import` files were dirty at the start (earlier editor
+passes) and after the run; the class-cache step starts a headless editor, which re-imports
 them. They were restored with `git checkout -- 'assets/materials/building_creator/textures/*.import'`
 and are not committed. `project.godot` was not changed by the run. The three paths above stay uncommitted by
 instruction.
@@ -123,3 +119,6 @@ as open.
 `HV1.5.done` carries its measured line (`hv15_preview 22/0, preview frame cost 10.2 ms against the
 16 ms CP5.3 budget (7.5 ms before)`); the other eight contain `PASS`. The HV1.5 suite has 27
 assertions now (`1cd384d`, `4f55ac7`), and its check record says 27/0.
+
+The HV0.1 and HV3.1 reviewer checks, and their two `.check.done` markers, were added on 2026-12-13
+after the gate run. They change no product file and no test, so the result above stands.

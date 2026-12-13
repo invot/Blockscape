@@ -62,8 +62,10 @@ Context: the full gate in `agent-runs/hud-v2/final-gate.md` (same tree, `cd6a18a
   assertions are its run's numbers; later waves raised the count to 519 and closed both tests.
 - The windowed probe (`HV0.1.probe.gd`, 308 lines) and the five `HV0.1.*.png` screenshots exist. I did
   not re-run the windowed probe; the headless suite covers the same rules.
-- The report's gaps 3 (old bottom bar) and 4 (picker on DATA) belong to Wave 1; the current region
-  suite asserts the four mode buttons (`tests/test_hv11_regions.gd:124-150`), so they are closed.
+- The report's gap 3 (old bottom bar) is closed by Wave 1: the region suite asserts the four mode
+  buttons (`tests/test_hv11_regions.gd:124-150`). Gap 4 (the picker on DATA) is closed too: the
+  picker now opens from the View panel's dropdown (`test_hv11_regions.gd:209-229`), and
+  `ui/HUDRoot.gd` no longer mentions DATA.
 - The report's gate-repair paragraph describes the commit side; the load side is the ParcelManager
   bullet added by this check. The out-of-grant list is now complete.
 
@@ -75,8 +77,9 @@ Context: the full gate in `agent-runs/hud-v2/final-gate.md` (same tree, `cd6a18a
 - Out of grant, now recorded in the report: `systems/community/commit/CommunityTransaction.gd` (gate
   repair; HEAD did not parse), `systems/zoning/ParcelManager.gd` (gate repair, load side) and
   `tests/test_inspector.gd` (asserted the retired rule; not in the prompt's test list).
-- The legacy tests the report changed all assert the old mode order, keys or step gate, which the
-  prompt allows. `skills/01`'s version bump stays deferred to the wave-end commit, as the report says.
+- The named legacy tests the report changed all assert the old mode order, keys or step gate, which
+  the prompt allows. `tests/test_inspector.gd` is outside that list and is recorded above.
+  `skills/01`'s version bump stays deferred to the wave-end commit, as the report says.
 
 ## Verdict
 
