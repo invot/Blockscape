@@ -136,7 +136,6 @@ backs up `user://saves/autosave.res` and restores it afterwards (restore: OK). F
   (`04-building-placed.png`). Some lot polygons fold over themselves (parcel_1: 27 vertices
   zig-zagging between x −38 and −19), and the placement check then refuses any building on them.
   Needs a P-lane investigation; the gates do not flag a self-intersecting lot.
-- **Build catalog placement (HV2.1 / lane B):** CR-076.
 - **Naming (HV1.4 / lane T):** the terrain brush's tool options title reads "Terraform"; the
   user's rule is "Terrain" (and "Shape" is the category it opens from).
 - **Review card polish (HV3.1):** the "Acknowledge" heading is low-contrast gold on pearl; the
@@ -191,9 +190,13 @@ designs as well as the stock pair.
 - `bash scripts/test.sh hv41_release` → exit 0, 1,166 assertions, 0 failures.
 - `bash scripts/check.sh` → exit 0 (519 scripts, 0 parse failures).
 - `bash scripts/test.sh architecture` → exit 0, 879 assertions, 0 failures.
-- `bash scripts/test.sh contract_requests` → see below; the CR entry stays open.
+- `bash scripts/test.sh contract_requests` → 239 assertions, 0 failures.
 
 Not re-run: the windowed walkthrough. `agent-runs/hud-v2/mkcheck.sh` only writes a reviewer
 prompt; it runs no walkthrough. Step 4's catalog path is covered by the test above, not by the
 probe. Known limit: in an empty district the catalog's fallback types (house, duplex, apartment,
 shop) have no blueprint behind them, so each arms the default design.
+
+**Resolved (2026-12-13):** `docs/CONTRACT-REQUESTS.md` now holds CR-076 as `Status: resolved` with
+`Blocks: nothing` (fix `2068f9f`, reviewer check `HV4.1.check.md`), and the remaining-work bullet
+is retired.
