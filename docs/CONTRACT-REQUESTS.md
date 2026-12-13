@@ -960,7 +960,7 @@ Rules for the integrator:
   back to `default_blueprint()`. Catalog rows come from the blueprint library (id, name, footprint)
   through the existing `building_types` context key.
 - **Fallback:** My designs > New design opens the Studio, whose Place hands off to the same tool.
-- **Blocks:** HV4.1 walkthrough step 4 through the catalog alone.
+- **Blocks:** nothing.
 - **Blast radius:** `ui/flyout/flyout_content.gd` (item action), `systems/building_editor/BuildingRoot.gd`
   (bus listener). No frozen signature changes.
 - **Reviewer check:** passed 2026-12-13 (HV4.1.check.md): the tile sends the action and opens no
