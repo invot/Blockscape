@@ -55,7 +55,7 @@ subject is the arming path.
 |---|---|
 | `bash scripts/test.sh hv21_catalog` | exit 0, **282 assertions, 0 failures** |
 | `bash scripts/test.sh hv41_release` | exit 0, **1,166 assertions, 0 failures** |
-| `bash scripts/test.sh contract_requests` | exit 0, **239 assertions, 0 failures** (before the new reviewer line; re-run after it) |
+| `bash scripts/test.sh contract_requests` | exit 0, **239 assertions, 0 failures** (with the new reviewer line in place) |
 
 ## Claims I did not verify
 
@@ -69,6 +69,6 @@ subject is the arming path.
 
 ## Verdict
 
-**PASS.** The catalog path arms `PlaceBuildingTool` with the row's design, the test uses the real
+**PASS** (the `OK` verdict in the generated prompt's terms). The catalog path arms `PlaceBuildingTool` with the row's design, the test uses the real
 drawer and a real `BuildingRoot` and would fail without the change, the change is confined to the
 Build path, and the three suites pass (282 / 1,166 / 239, all exit 0).
