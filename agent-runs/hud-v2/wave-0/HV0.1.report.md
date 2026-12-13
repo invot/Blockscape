@@ -57,6 +57,10 @@ is strictly better than the baseline it started from.
   `insert_community()` instead of losing the community row (plus `_inside_rect()`). Without that,
   `test_cp21`/`cp36`/`cp41` cannot commit a community at all. This is CP6.1's file, not HV0.1's: the
   CP6.1 owner must review it before the wave tag. Recorded here as required by skills/10 §2.
+- `systems/zoning/ParcelManager.gd` — **gate repair, added to this list by the 2026-12-13 reviewer check.**
+  `load_state()` keeps a saved community ring when `add_community()` returns an empty id (the
+  clipper can drop a long arc-sampled ring): it inserts the ring with `insert_community()` and
+  `Geom2D.to_ccw()`. The commit message named the change; this report did not.
 - `tests/test_inspector.gd` — not in the prompt's named test list, but it asserted the retired rule.
   See "Changed assertions" below; leaving it red would have left the shared gate red for a UI that
   Wave 1 replaces.

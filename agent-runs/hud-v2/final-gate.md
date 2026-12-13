@@ -91,7 +91,11 @@ added):
 ?? agent-runs/hud-v2/status-audit.md
 ```
 
-Nine `assets/materials/building_creator/textures/*.import` files were dirty at the start (earlier
+The two reviewer checks this record first listed as missing (HV0.1 and HV3.1) were run on
+2026-12-13; the marker table below shows the state at this commit. That paperwork does not change
+the gate result above.
+
+Nine `assets/materials/building_creator/textures/*.import` files were dirty at the start (earlier)
 editor passes) and after the run; the class-cache step starts a headless editor, which re-imports
 them. They were restored with `git checkout -- 'assets/materials/building_creator/textures/*.import'`
 and are not committed. `project.godot` was not changed by the run. The three paths above stay uncommitted by
@@ -101,19 +105,20 @@ instruction.
 
 | Task | Wave | `.done` | `.check.done` |
 |---|---|---|---|
-| HV0.1 | 0 | PASS | **missing** (`HV0.1.check.prompt.txt` only) |
+| HV0.1 | 0 | PASS | PASS |
 | HV1.1 | 1 | PASS | PASS |
 | HV1.2 | 1 | PASS | PASS |
 | HV1.3 | 1 | PASS | PASS |
 | HV1.4 | 1 | PASS | PASS |
 | HV1.5 | 1 | PASS | PASS |
 | HV2.1 | 2 | PASS | PASS |
-| HV3.1 | 3 | PASS | **missing** (no `HV3.1.check.md` / `.check.done`) |
+| HV3.1 | 3 | PASS | PASS |
 | HV4.1 | 4 | PASS | PASS |
 
-Seven of the nine have a reviewer check: a `HV*.check.md` and a `.check.done` that reads `PASS`.
-HV0.1 has only the generated prompt, and HV3.1 has no `check.md` or `check.done`, so those two
-checks are still open.
+All nine have a `HV*.check.md` and a `.check.done` that reads `PASS`. HV0.1's first pass failed on
+its incomplete out-of-grant list (the report now names `ParcelManager.gd`) and passed after that line;
+HV3.1 passed with CR-077 (the Lots Line/Merge/Split tools) and its windowed end-to-end run recorded
+as open.
 
 `HV1.5.done` carries its measured line (`hv15_preview 22/0, preview frame cost 10.2 ms against the
 16 ms CP5.3 budget (7.5 ms before)`); the other eight contain `PASS`. The HV1.5 suite has 27

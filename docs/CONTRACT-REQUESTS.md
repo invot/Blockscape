@@ -290,29 +290,6 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
-### CR-076 — Build > Buildings items arm the placement tool (HUD v2)
-- **Requested by:** integrator (HV4.1 walkthrough; owning prompt HV2.1, lanes H and B)
-- **Status:** open
-- **Fixed on main** (2026-12-13): `building:<type>` now sends `tool:place_building:<blueprint_id>`
-  and `BuildingRoot` arms `PlaceBuildingTool`; reviewer check passed (HV4.1.check.md).
-- **Why:** a Build > Buildings item (`building:<type>`) carries a `ConfigSchemas.buildings` sheet,
-  so pressing it opens a settings modal whose Apply reaches nothing (`HUDRoot._on_config_applied`
-  only handles the display and audio sheets). No catalog path arms `PlaceBuildingTool`; the
-  windowed walkthrough had to call `BuildingRoot.activate_place_tool()` directly
-  (`agent-runs/hud-v2/wave-4/HV4.1.walkthrough.log`, step 4).
-- **Proposed signature:** the item sends `tool:place_building:<blueprint_id>` (the existing
-  `FlyoutContent.TOOL_ACTION_PREFIX` path, so ui/ still imports no system); `BuildingRoot` answers
-  it off `EventBus.action_requested` with `activate_place_tool(StockBlueprints.find(id))`, falling
-  back to `default_blueprint()`. Catalog rows come from the blueprint library (id, name, footprint)
-  through the existing `building_types` context key.
-- **Fallback:** My designs > New design opens the Studio, whose Place hands off to the same tool.
-- **Blocks:** HV4.1 walkthrough step 4 through the catalog alone.
-- **Blast radius:** `ui/flyout/flyout_content.gd` (item action), `systems/building_editor/BuildingRoot.gd`
-  (bus listener). No frozen signature changes.
-- **Reviewer check:** passed 2026-12-13 (HV4.1.check.md): the tile sends the action and opens no
-  sheet, a real BuildingRoot arms the tool with the row's design, and 282 + 1,166 + 239
-  assertions pass.
-
 ### CR-077 — Lots tools Line, Merge and Split as step tools (HUD v2 §3)
 - **Requested by:** integrator (HV3.1; owning lane P)
 - **Status:** open
@@ -966,3 +943,26 @@ Rules for the integrator:
 - **Blast radius:** `core/` and `project.godot` (integrator); lane I (interaction shortcuts), lane Z
   (lot tool mode), lane P (P rule, step gate, preset catalog), lane H (the flyout tile in Wave 0;
   the full HUD rewrite follows in Wave 1).
+
+### CR-076 — Build > Buildings items arm the placement tool (HUD v2)
+- **Requested by:** integrator (HV4.1 walkthrough; owning prompt HV2.1, lanes H and B)
+- **Status:** resolved (HUD v2; fix 2068f9f, reviewer check HV4.1.check.md)
+- **Fixed on main** (2026-12-13): `building:<type>` now sends `tool:place_building:<blueprint_id>`
+  and `BuildingRoot` arms `PlaceBuildingTool`; reviewer check passed (HV4.1.check.md).
+- **Why:** a Build > Buildings item (`building:<type>`) carries a `ConfigSchemas.buildings` sheet,
+  so pressing it opens a settings modal whose Apply reaches nothing (`HUDRoot._on_config_applied`
+  only handles the display and audio sheets). No catalog path arms `PlaceBuildingTool`; the
+  windowed walkthrough had to call `BuildingRoot.activate_place_tool()` directly
+  (`agent-runs/hud-v2/wave-4/HV4.1.walkthrough.log`, step 4).
+- **Proposed signature:** the item sends `tool:place_building:<blueprint_id>` (the existing
+  `FlyoutContent.TOOL_ACTION_PREFIX` path, so ui/ still imports no system); `BuildingRoot` answers
+  it off `EventBus.action_requested` with `activate_place_tool(StockBlueprints.find(id))`, falling
+  back to `default_blueprint()`. Catalog rows come from the blueprint library (id, name, footprint)
+  through the existing `building_types` context key.
+- **Fallback:** My designs > New design opens the Studio, whose Place hands off to the same tool.
+- **Blocks:** HV4.1 walkthrough step 4 through the catalog alone.
+- **Blast radius:** `ui/flyout/flyout_content.gd` (item action), `systems/building_editor/BuildingRoot.gd`
+  (bus listener). No frozen signature changes.
+- **Reviewer check:** passed 2026-12-13 (HV4.1.check.md): the tile sends the action and opens no
+  sheet, a real BuildingRoot arms the tool with the row's design, and 282 + 1,166 + 239
+  assertions pass.
