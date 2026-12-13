@@ -23,6 +23,9 @@ const STUDIO_LAYER := 30
 const GROWTH_LIBRARY_KEY := &"building_library"
 const GROWTH_PLACEMENT_KEY := &"building_placement"
 const GROWTH_ROAD_BOUNDS := Rect2(-200.0, -200.0, 400.0, 400.0)
+## CR-076: a Build > Buildings catalog item names its design on the bus, so ui/ still
+## imports no system; the item action is FlyoutContent.place_building_action_id().
+const PLACE_BUILDING_ACTION_PREFIX := "tool:place_building:"
 
 ## The production `building_library` endpoint. It is a thin instance wrapper over
 ## the existing static template library, so growth reads the same saved and stock
@@ -70,6 +73,15 @@ func _exit_tree() -> void:
 
 
 func _on_action_requested(action_id: StringName, target: Object) -> void:
+	var action_text := String(action_id)
+	if action_text.begins_with(PLACE_BUILDING_ACTION_PREFIX):
+		# The catalog tile arms the tool for its own design, the same tool the Studio's
+		# Save & Place hands over. An id with no shell behind it keeps the default.
+		var blueprint := BlueprintLibrary.load_blueprint(
+			StringName(action_text.trim_prefix(PLACE_BUILDING_ACTION_PREFIX))
+		)
+		activate_place_tool(blueprint if blueprint != null else StockBlueprints.default_blueprint())
+		return
 	if action_id == &"demolish":
 		# The Bulldoze tool (or an inspector) names a placed building: this lane removes it.
 		if target is BuildingInstance and registry != null and registry.has((target as BuildingInstance).id):

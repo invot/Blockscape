@@ -152,3 +152,48 @@ backs up `user://saves/autosave.res` and restores it afterwards (restore: OK). F
 - No code changed after the full run, so every other suite's result stands as recorded.
 
 Verdict: PASS.
+
+## Addendum — CR-076 fixed (2026-12-13)
+
+**Defect.** In Build mode a Buildings catalog item (`building:<type>`) carried only a
+`ConfigSchemas.buildings` sheet. `FlyoutDrawer._on_tile_pressed` gives a schema priority over
+an action, so the press opened the settings modal and sent nothing to
+`EventBus.action_requested`; no lane armed `PlaceBuildingTool`. This is walkthrough step 4's
+FAIL. Terrain items arm their tool because they carry a `tool:` action and no schema.
+
+**Failing test first.** `tests/test_hv21_catalog.gd ::
+test_a_build_item_arms_the_placement_tool` uses the real `HUDRoot` drawer and a real
+`BuildingRoot`. With the catalog open in Build mode it presses `building:stock_terrace` and
+requires the action `tool:place_building:stock_terrace`, no settings sheet, an armed
+`PlaceBuildingTool` holding that blueprint, the tool strip showing `place_building`, and the
+drawer closed. A second press (`building:house`, a type with no blueprint) requires the
+default design. Before the fix: `bash scripts/test.sh hv21_catalog` exited 1 with 7 failures
+in that test, including "the item sends the placement action for its own design: got [], want
+[&"tool:place_building:stock_terrace"]" and "the item arms a tool".
+
+**Fix.** The item tile now carries the `tool:place_building:<blueprint_id>` action and no
+schema, so the existing `tool:` path in `HUDRoot._on_flyout_action` forwards it and closes the
+drawer. `BuildingRoot` listens for the same prefix and calls
+`activate_place_tool(BlueprintLibrary.load_blueprint(id))`, falling back to
+`StockBlueprints.default_blueprint()` for an id with no shell. Nothing else changed; the other
+modes keep their paths. `BlueprintLibrary` rather than `StockBlueprints.find` resolves player
+designs as well as the stock pair.
+
+- Files changed: `ui/flyout/flyout_content.gd` (`PLACE_BUILDING_ACTION_PREFIX`,
+  `place_building_action_id()`, `_building_items()`), `systems/building_editor/BuildingRoot.gd`
+  (`PLACE_BUILDING_ACTION_PREFIX`, the bus branch), `tests/test_hv21_catalog.gd` (the new test;
+  the old "a building opens its sheet" assertion is now "a building arms its placement tool").
+  No frozen signature changed.
+
+**Test results after.**
+
+- `bash scripts/test.sh hv21_catalog` → exit 0, 282 assertions, 0 failures.
+- `bash scripts/test.sh hv41_release` → exit 0, 1,166 assertions, 0 failures.
+- `bash scripts/check.sh` → exit 0 (519 scripts, 0 parse failures).
+- `bash scripts/test.sh architecture` → exit 0, 879 assertions, 0 failures.
+- `bash scripts/test.sh contract_requests` → see below; the CR entry stays open.
+
+Not re-run: the windowed walkthrough. `agent-runs/hud-v2/mkcheck.sh` only writes a reviewer
+prompt; it runs no walkthrough. Step 4's catalog path is covered by the test above, not by the
+probe. Known limit: in an empty district the catalog's fallback types (house, duplex, apartment,
+shop) have no blueprint behind them, so each arms the default design.

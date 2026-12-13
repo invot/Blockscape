@@ -293,6 +293,8 @@ Rules for the integrator:
 ### CR-076 — Build > Buildings items arm the placement tool (HUD v2)
 - **Requested by:** integrator (HV4.1 walkthrough; owning prompt HV2.1, lanes H and B)
 - **Status:** open
+- **Fixed on main** (2026-12-13): `building:<type>` now sends `tool:place_building:<blueprint_id>`
+  and `BuildingRoot` arms `PlaceBuildingTool`; pending a reviewer check (HV4.1 report addendum).
 - **Why:** a Build > Buildings item (`building:<type>`) carries a `ConfigSchemas.buildings` sheet,
   so pressing it opens a settings modal whose Apply reaches nothing (`HUDRoot._on_config_applied`
   only handles the display and audio sheets). No catalog path arms `PlaceBuildingTool`; the

@@ -6,6 +6,7 @@ extends "res://tests/TestCase.gd"
 const MODES: Array[StringName] = [&"build", &"community", &"landscape", &"settings"]
 
 var _drawer: FlyoutDrawer = null
+var _hud: HUDRoot = null
 
 
 func _empty_context() -> Dictionary:
@@ -80,7 +81,8 @@ func test_build_tree() -> void:
 	check_eq(str(designs[0]["action"]), "launch:edit_shell", "New design opens the Studio")
 	var residential: Array = (buildings["subs"] as Array)[0]["items"]
 	check_eq(_labels(residential), ["House", "Apartment"] as Array[String], "residential types")
-	check_false(((residential[0] as Dictionary).get("schema", {}) as Dictionary).is_empty(), "a building opens its sheet")
+	check_eq(str((residential[0] as Dictionary).get("action", "")), "tool:place_building:house", "a building arms its placement tool (CR-076)")
+	check_true(((residential[0] as Dictionary).get("schema", {}) as Dictionary).is_empty(), "a building tile opens no settings sheet")
 	var props := _category(tree, &"props")
 	check_false(_labels(props["items"]).has("Tree"), "the tree moved to Terrain > Plants")
 	check_true(str((props["items"] as Array)[0]["action"]).begins_with("prop_pick:"), "props keep their action")
@@ -290,3 +292,79 @@ func test_settings_drawer_has_no_sub_column_and_overrides() -> void:
 	check_true(drawer.get_category_column().is_visible_in_tree() or not drawer.visible, "the catalog returns")
 	panel.free()
 	_free_drawer()
+
+
+# --- a Build item arms its tool (CR-076) ------------------------------------------
+
+func _make_hud() -> HUDRoot:
+	var root := get_tree_root()
+	if root == null:
+		return null
+	var packed := load("res://ui/HUDRoot.tscn") as PackedScene
+	check_true(packed != null, "HUDRoot.tscn loads")
+	if packed == null:
+		return null
+	_hud = packed.instantiate() as HUDRoot
+	root.add_child(_hud)
+	_hud.layout_for_size(Vector2(1280, 720))
+	return _hud
+
+
+## CR-076 (HV4.1 walkthrough step 4): a Build > Buildings item carried only a
+## ConfigSchemas sheet, so the drawer asked the HUD for a settings sheet and no lane
+## ever heard an action. The item must arm the placement tool for its design, the way
+## a Terrain item arms the brush: one active tool, the sheet closed.
+func test_a_build_item_arms_the_placement_tool() -> void:
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var root := get_tree_root()
+	var host := Node3D.new()
+	root.add_child(host)
+	var lane := BuildingRoot.new()
+	host.add_child(lane)
+	var drawer := hud.get_flyout()
+	var context := _full_context()
+	context["building_types"] = [&"stock_terrace", &"stock_corner_shop"]
+	drawer.open_with(&"build")
+	drawer.set_tree(FlyoutContent.tree_for(&"build", context))
+	drawer.select_tab(&"buildings")
+	ToolService.deactivate()
+	var sent: Array[StringName] = []
+	drawer.action_requested.connect(func(id: StringName) -> void: sent.append(id))
+	var sheets := [0]
+	drawer.config_requested.connect(func(_id: StringName, _title: String, _schema: Dictionary) -> void: sheets[0] += 1)
+	check_true(drawer.get_row_ids().has(&"building:stock_terrace"), "the item is drawn")
+	drawer.call("_on_tile_pressed", &"building:stock_terrace")
+	check_eq(sent, [&"tool:place_building:stock_terrace"] as Array[StringName],
+		"the item sends the placement action for its own design")
+	check_eq(sheets[0], 0, "the item opens no settings sheet")
+	check_false(hud.get_modal_host().is_open(), "no modal is up")
+	var armed := ToolService.get_active_tool()
+	check_true(armed != null, "the item arms a tool")
+	if armed != null:
+		check_eq(StringName(str(armed.get(&"tool_id"))), PlaceBuildingTool.TOOL_ID, "the placement tool is armed")
+		var blueprint := armed.get(&"blueprint") as BuildingBlueprint
+		check_true(blueprint != null and blueprint.id == &"stock_terrace", "armed with the item's design")
+	check_eq(hud.get_tool_strip().get_active_tool_id(), PlaceBuildingTool.TOOL_ID,
+		"the strip shows the armed tool, as it does in every mode")
+	check_false(drawer.is_open(), "the catalog closes, as it does for a Terrain tool")
+
+	# A type with no blueprint behind it still arms the tool, on the default design.
+	drawer.open_with(&"build")
+	drawer.set_tree(FlyoutContent.tree_for(&"build", _full_context()))
+	drawer.select_tab(&"buildings")
+	drawer.call("_on_tile_pressed", &"building:house")
+	var fallback := ToolService.get_active_tool()
+	check_true(fallback != null and StringName(str(fallback.get(&"tool_id"))) == PlaceBuildingTool.TOOL_ID,
+		"an unknown type still arms the placement tool (CR-076 fallback)")
+	if fallback != null:
+		var fallback_blueprint := fallback.get(&"blueprint") as BuildingBlueprint
+		check_true(fallback_blueprint != null and fallback_blueprint.id == StockBlueprints.default_blueprint().id,
+			"and falls back to the default design")
+
+	ToolService.deactivate()
+	lane.free()
+	host.free()
+	hud.free()
+	_hud = null

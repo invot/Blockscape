@@ -771,8 +771,18 @@ static func build_tree(context: Dictionary) -> Array:
 	return tree
 
 
-## One tile per building type in the group. Each opens today's Buildings sheet with
-## that type chosen, so placement keeps the schema path it always had.
+## CR-076: a Build item arms the placement tool for its design, the way a Terrain item
+## arms the brush. `building:<type>` used to carry only a ConfigSchemas sheet, so the
+## drawer opened a settings modal and no lane ever heard an action. The building lane
+## answers `<prefix><blueprint_id>` off EventBus.action_requested.
+const PLACE_BUILDING_ACTION_PREFIX := "tool:place_building:"
+
+
+static func place_building_action_id(blueprint_id: StringName) -> StringName:
+	return StringName(PLACE_BUILDING_ACTION_PREFIX + String(blueprint_id))
+
+
+## One tile per building type in the group.
 const COMMERCIAL_WORDS := ["shop", "store", "office", "cafe", "market", "retail", "commercial"]
 const CIVIC_WORDS := ["school", "church", "library", "hall", "civic", "clinic", "station"]
 const DEFAULT_BUILDING_TYPES := [&"house", &"duplex", &"apartment", &"shop"]
@@ -796,8 +806,14 @@ static func _building_items(types: Array, group: StringName) -> Array:
 		var type_id := StringName(str(raw))
 		if type_id == &"" or building_group(type_id) != group:
 			continue
-		var schema := ConfigSchemas.buildings([type_id])
-		items.append(_tile(StringName("building:" + String(type_id)), _title_case(type_id), &"ti-building", schema))
+		items.append(_tile(
+			StringName("building:" + String(type_id)),
+			_title_case(type_id),
+			&"ti-building",
+			{},
+			"Place %s" % _title_case(type_id),
+			place_building_action_id(type_id)
+		))
 	return items
 
 
