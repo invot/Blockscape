@@ -55,10 +55,13 @@ makes none" is proven at the station level, not by that fixture.
 - No screenshot of the grouped Review and no windowed record. The prompt asked for the CP41 probe plan
   with grouped advisories and no internal ids in a window.
 - The strict "no sliver survives" acceptance is not asserted end to end (see above).
+- Implemented but not tested: the merge skips manual lots as well as pinned ones
+  (`systems/community/generation/LotTiler.gd:439-463`, `_is_manual`); the suite covers pinned lots
+  only.
 
 ### Reviewer check
 
-The `mkcheck.sh` step 4 reviewer check was never run for this task.
+The `mkcheck.sh` step 4 reviewer check was never run for this task. `bash agent-runs/hud-v2/mkcheck.sh 1 HV1.3` exited 0 and wrote `agent-runs/hud-v2/wave-1/HV1.3.check.prompt.txt`; no reviewer has answered it, so there is no `HV1.3.check.md` or `HV1.3.check.done`.
 
 ### Visual check
 

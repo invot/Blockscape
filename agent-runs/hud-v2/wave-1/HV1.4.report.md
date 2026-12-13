@@ -43,7 +43,7 @@ left/bottom placement when the host has no anchor.
 
 ### Reviewer check
 
-The `mkcheck.sh` step 4 reviewer check was never run for this task.
+The `mkcheck.sh` step 4 reviewer check was never run for this task. `bash agent-runs/hud-v2/mkcheck.sh 1 HV1.4` exited 0 and wrote `agent-runs/hud-v2/wave-1/HV1.4.check.prompt.txt`; no reviewer has answered it, so there is no `HV1.4.check.md` or `HV1.4.check.done`.
 
 ### Visual check
 

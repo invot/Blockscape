@@ -51,7 +51,7 @@ the CTA; search filtering; each item's action; and Settings showing no sub-categ
 
 ### Reviewer check
 
-The `mkcheck.sh` step 4 reviewer check was never run for this task.
+The `mkcheck.sh` step 4 reviewer check was never run for this task. `bash agent-runs/hud-v2/mkcheck.sh 2 HV2.1` exited 0 and wrote `agent-runs/hud-v2/wave-2/HV2.1.check.prompt.txt`; no reviewer has answered it, so there is no `HV2.1.check.md` or `HV2.1.check.done`.
 
 ### Visual check
 

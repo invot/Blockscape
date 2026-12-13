@@ -50,12 +50,15 @@ and clicks passing through the gaps.
   screenshots only: `HV1.1.build.png` (1600×900), `HV1.1.picker-1280.png` (1280×720) and
   `HV1.1.planner-1920.png` (1920×1080).
 - `HV1.1.test.log` ended with one failure (`test_cp53_perf`, the mixed_400 golden). It passes at HEAD.
-- The planner's inset is not shown to have changed; the inset hooks (`_bottom_inset`,
-  `set_top_inset`) predate the pack. No test pins the planner's new inset.
+- Planning inset: `HUDRoot` calls `set_bottom_inset(BAR_HEIGHT)` and
+  `set_top_inset(_top_strip_bottom())` at `ui/HUDRoot.gd:420-421`; the setters themselves are
+  covered by `test_cp15_hud.gd`, but no test pins the new bar height into the planner.
+- `agent-runs/hud-v2/wave-1/HV1.1.test.log` is modified in the working tree and no longer matches
+  HEAD; its one failure (cp53) is historical.
 
 ### Reviewer check
 
-The `mkcheck.sh` step 4 reviewer check was never run for this task.
+The `mkcheck.sh` step 4 reviewer check was never run for this task. `bash agent-runs/hud-v2/mkcheck.sh 1 HV1.1` exited 0 and wrote `agent-runs/hud-v2/wave-1/HV1.1.check.prompt.txt`; no reviewer has answered it, so there is no `HV1.1.check.md` or `HV1.1.check.done`.
 
 ### Visual check
 

@@ -44,10 +44,13 @@ on a second `planner:new`, preset applied on close, unknown ids ignored).
 - No screenshot and no windowed record. The prompt asked for a rectangle, a Ctrl-square, a circle,
   a vertex drag and an edge bend in a window; none is recorded.
 - `ShapeDrawController.gd` does not exist (see above).
+- Implemented but not tested: the mid-gesture shape switch aborts the open drag
+  (`systems/community/editing/AreaEditModule.gd:681-683`), and the live rubber band
+  (`PolygonDrawController.rubber_band():79`) is never asserted.
 
 ### Reviewer check
 
-The `mkcheck.sh` step 4 reviewer check was never run for this task.
+The `mkcheck.sh` step 4 reviewer check was never run for this task. `bash agent-runs/hud-v2/mkcheck.sh 1 HV1.2` exited 0 and wrote `agent-runs/hud-v2/wave-1/HV1.2.check.prompt.txt`; no reviewer has answered it, so there is no `HV1.2.check.md` or `HV1.2.check.done`.
 
 ### Visual check
 

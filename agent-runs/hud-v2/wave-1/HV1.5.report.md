@@ -31,16 +31,23 @@ the dropped one's pill hides; two separate labels both showing; every zone using
 opacity; zone colours staying distinct; the fill colour equal to the zone tint; and one frontage tick
 per lot, starting on the frontage side.
 
+### Verdict
+
+`FAIL` in `HV1.5.done`, for one reason: the prompt asked for the frame cost before and after, and no
+number was ever measured or recorded. The labels and lot preview are implemented and tested; the
+verdict reflects the missing deliverable, not the code.
+
 ### Not done, or only partly done
 
 - **The frame-cost before/after numbers the prompt asked for were never measured or recorded.** No
-  report and no log holds them.
+  report and no log holds them. The "before" tree no longer exists on `main`, so the pair cannot be
+  produced without checking out the parent commit.
 - No screenshot and no windowed record of a dragged edge near the screen edge.
 - The suite does not repeat CP5.3's performance budgets.
 
 ### Reviewer check
 
-The `mkcheck.sh` step 4 reviewer check was never run for this task.
+The `mkcheck.sh` step 4 reviewer check was never run for this task. `bash agent-runs/hud-v2/mkcheck.sh 1 HV1.5` exited 0 and wrote `agent-runs/hud-v2/wave-1/HV1.5.check.prompt.txt`; no reviewer has answered it, so there is no `HV1.5.check.md` or `HV1.5.check.done`.
 
 ### Visual check
 

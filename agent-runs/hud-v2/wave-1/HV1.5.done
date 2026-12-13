@@ -1,1 +1,1 @@
-PASS
+FAIL: the prompt's frame-cost before/after measurement was never taken or recorded. The labels and lot preview themselves are implemented and hv15_preview passes 22/0.
