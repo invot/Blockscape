@@ -13,16 +13,17 @@ Read: `docs/hud-v2/prompts/HV1.5.prompt.txt`, `agent-runs/hud-v2/wave-1/HV1.5.re
 | Labels never overlap: resolve in screen space each frame, drop the lower-priority label | DONE | priority sort at `:139`, `overlaps_any():172`, `_conceal():228` | `test_two_labels_on_the_same_spot_do_not_overlap` (rect helper) and `test_the_dragged_label_survives_a_collision` (two coincident labels, one shown) |
 | The dragged item's label has top priority | DONE | `_priority[index] = -1` for `dragged` at `:114` | `test_the_dragged_label_survives_a_collision` asserts "9.5 m" (the dragged row) survives |
 | Flat zone-tinted fills at one opacity | DONE | `LOT_FILL_ALPHA := 0.62` at `OverlayLayers.gd:36`, `lot_fill_color():382`, the lots fill at `:107` | `test_lot_fill_and_outline_come_from_one_place` (zones 0-4 use the one alpha, colours differ, fill equals the zone tint) |
-| Crisp lot outline | PARTIAL | code: `LOT_LINE` at `:37`, one outline pass at `OverlayLayers.gd:114` | none: no test asserts `LOT_LINE` (`grep LOT_LINE tests/` is empty); the named test reads `layers["lines"]:84` only for the tick colour |
+| Crisp lot outline | DONE | `LOT_LINE` at `:37`, one outline pass at `OverlayLayers.gd:114` | `test_lot_fill_and_outline_come_from_one_place` (updated 2026-12-13): one `LOT_LINE` surface, 8 vertices closed over the four-edge lot, not the fill colour |
 | One small frontage tick per lot | DONE | `FRONTAGE_TICK` at `:38`, `_frontage_tick():389`, added for `kind == "lot"` at `:118-121` | same test: exactly one tick, and its first vertex is on the frontage side |
 | Budgets from CP5.3 still hold; frame cost before and after reported | PARTIAL | Report holds the method, the table and four verbatim runs; see "Frame cost" below | no suite repeats the budget; the evidence is the probe |
 | Run the windowed check, save `HV1.5.<what>.png` | MISSING | No `HV1.5.*.png` exists in `agent-runs/hud-v2/wave-1/`; the report marks it NOT RUN | none |
-| Test "lot fill opacity and outline are applied from one place" (the task names this test) | PARTIAL | fill is tested; outline is not | `test_lot_fill_and_outline_come_from_one_place` asserts the fill colour, the zone alphas and the tick, but never the outline colour or surface |
+| Test "lot fill opacity and outline are applied from one place" (the task names this test) | DONE | fill and outline both asserted | `test_lot_fill_and_outline_come_from_one_place` asserts the fill colour, the zone alphas, the tick, and the closed `LOT_LINE` outline; 25/0 |
 
 ## Tests I ran
 
-- `bash scripts/test.sh hv15_preview` → exit 0, **22 assertions, 0 failures**
-  (`test_hv15_preview.gd`, 4 test functions: the four the task named).
+- `bash scripts/test.sh hv15_preview` → exit 0, **22 assertions at the review, 25 after the outline
+  assertion was added, 0 failures** (`test_hv15_preview.gd`, 4 test functions: the four the task
+  named).
 - `bash scripts/test.sh hv21_catalog` → exit 0, 282 assertions (not HV1.5's; run for the CR check below).
 
 ## Frame cost, re-checked
@@ -50,9 +51,8 @@ says this.
 - "Hides the ground texture's blotches" is visual. The test only requires `LOT_FILL_ALPHA >= 0.5`;
   the value is 0.62.
 - The windowed check and the screenshots are missing. The report says so; it is not a false claim.
-- The task asked for a test that the lot fill opacity **and outline** come from one place. The fill
-  is tested; the outline has no assertion. This is a test gap, not a code gap: `OverlayLayers.gd:114`
-  draws it from the one `LOT_LINE` constant.
+- Closed 2026-12-13: the lot-outline assertion the task asked for was added after this review
+  (see Deliverables), so the test gap is gone; 25 assertions pass.
 
 ## Report claims that are false
 
@@ -74,5 +74,5 @@ other wave-1 tasks' files; none of them is a preview file.
 **PASS** (the `OK` verdict in the generated prompt's terms). The labels (pill, clamp, no overlap,
 dragged priority) and the lot preview (one-opacity zone fill, outline, one frontage tick) are
 implemented; the focused suite passes 22/0; the frame cost is 11.0 ms today against a 16 ms
-ceiling. On the record: the outline has code but no test, two visual claims and the windowed
-screenshot remain unverified, and the report states the visual gap.
+ceiling. On the record: the outline assertion was added after the review (25/0), two visual claims
+and the windowed screenshot remain unverified, and the report states the visual gap.

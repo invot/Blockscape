@@ -88,3 +88,16 @@ func test_lot_fill_and_outline_come_from_one_place() -> void:
 			var vertices: PackedVector3Array = (surface as Dictionary)["vertices"]
 			check_almost(vertices[0].z, 0.0, 0.01, "the tick starts on the frontage side")
 	check_eq(ticks, 1, "one frontage tick per lot")
+	# The outline comes from the same module as the fill: one `LOT_LINE` surface per lot,
+	# closed over the same polygon (two vertices per edge), and not the fill's own colour.
+	var outlines := 0
+	var outline_vertices := 0
+	for surface in layers[&"lines"]:
+		var colours: PackedColorArray = (surface as Dictionary).get("colors", PackedColorArray())
+		if colours.is_empty() or colours[0] != OverlayLayers.LOT_LINE:
+			continue
+		outlines += 1
+		outline_vertices += (surface as Dictionary)["vertices"].size()
+	check_eq(outlines, 1, "one lot outline surface")
+	check_eq(outline_vertices, 8, "the outline is one closed loop over the four-edge lot")
+	check_ne(OverlayLayers.LOT_LINE, OverlayLayers.lot_fill_color(1), "the outline does not merge into the fill")
