@@ -36,8 +36,9 @@ Commit `9f333ba`:
 
 ### Test
 
-`bash scripts/test.sh hv21_catalog` → `269 assertions, 0 failures`, exit 0 (log:
-`agent-runs/hud-v2/audit/paperwork_hv21_catalog.log`). It checks every mode's tree against the §2
+`bash scripts/test.sh hv21_catalog` → `282 assertions, 0 failures`, exit 0 (269 when this report
+was first written; the CR-076 follow-up commit `2068f9f` added 13 assertions for the Build placement
+item). It checks every mode's tree against the §2
 tables; the collapse rule on synthetic trees (single child, repeated label, empty category); no label
 repeating its parent in any mode for an empty and a populated context; the three gating states and
 the CTA; search filtering; each item's action; and Settings showing no sub-category column.
