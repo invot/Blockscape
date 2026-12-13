@@ -101,3 +101,23 @@ func test_lot_fill_and_outline_come_from_one_place() -> void:
 	check_eq(outlines, 1, "one lot outline surface")
 	check_eq(outline_vertices, 8, "the outline is one closed loop over the four-edge lot")
 	check_ne(OverlayLayers.LOT_LINE, OverlayLayers.lot_fill_color(1), "the outline does not merge into the fill")
+	# A second lot in another zone takes the same outline, and keeps its own fill tint: the
+	# outline rule is not tied to one zone, and the fill still follows the zone category.
+	var other := lot.duplicate()
+	other["key"] = &"b/lot_1"
+	other["zone"] = 3
+	var two_lots := result.duplicate(true)
+	two_lots["lots"] = [lot, other]
+	var both := OverlayLayers.build(two_lots, {}, flat)
+	var both_outlines := 0
+	for surface in both[&"lines"]:
+		var colours: PackedColorArray = (surface as Dictionary).get("colors", PackedColorArray())
+		if not colours.is_empty() and colours[0] == OverlayLayers.LOT_LINE:
+			both_outlines += 1
+	var both_fills: Array[Color] = []
+	for surface in both[&"lots"]:
+		var colours: PackedColorArray = (surface as Dictionary).get("colors", PackedColorArray())
+		if not colours.is_empty():
+			both_fills.append(colours[0])
+	check_eq(both_outlines, 2, "both zones take the one outline")
+	check_true(both_fills.has(OverlayLayers.lot_fill_color(1)) and both_fills.has(OverlayLayers.lot_fill_color(3)), "each zone keeps its own fill tint")

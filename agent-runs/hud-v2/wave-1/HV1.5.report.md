@@ -24,14 +24,14 @@ Commit `46d6e58`:
 
 ### Test
 
-`bash scripts/test.sh hv15_preview` → `25 assertions, 0 failures`, exit 0 (log:
-`agent-runs/hud-v2/audit/paperwork_hv15_preview.log`). It checks two labels on one spot colliding and
+`bash scripts/test.sh hv15_preview` → `27 assertions, 0 failures`, exit 0 (re-run log:
+`agent-runs/hud-v2/audit/outline_hv15.log`; the first 22-assertion run is `paperwork_hv15_preview.log`). It checks two labels on one spot colliding and
 a label below being free; clamping at the right edge and the top-left corner and an inside label not
 moving; two coincident labels resolved to one, with the dragged one kept and its pill visible while
 the dropped one's pill hides; two separate labels both showing; every zone using the one fill
 opacity; zone colours staying distinct; the fill colour equal to the zone tint; and one frontage tick
 per lot, starting on the frontage side; and, added after the reviewer check, one `LOT_LINE` outline
-surface closed over the lot, which is not the fill colour.
+surface per lot in two different zones, closed over each polygon and not the fill colour.
 
 ### Frame cost, before and after
 
