@@ -31,26 +31,32 @@ shape the prompt sketched is not.
 
 ### Test
 
-`bash scripts/test.sh hv12_outline_tools` → `61 assertions, 0 failures`, exit 0 (log:
-`agent-runs/hud-v2/audit/paperwork_hv12_outline_tools.log`). It drives real pointer events on a fake
-ground against the real session: four CCW edges and one record per rectangle, the 40 × 30 area,
-undo, the Ctrl square, the circle's radius and `bulge_h` with the 1 % boundary check, the short-drag
-and Esc/right-click cancels, the bounds refusal, snapping to a neighbour vertex, vertex drag and edge
-bend on both shapes, and the `planner:*` actions opening the right draft (circle armed, fresh draft
-on a second `planner:new`, preset applied on close, unknown ids ignored).
+`bash scripts/test.sh hv12_outline_tools` → `84 assertions, 0 failures`, exit 0 (61 assertions at
+the task's own run; the reviewer added three tests, see the review note below). It drives real
+pointer events on a fake ground against the real session: four CCW edges and one record per
+rectangle, the 40 × 30 area, undo, the Ctrl square, the circle's radius and `bulge_h` with the 1 %
+boundary check, the short-drag and Esc/right-click cancels, the bounds refusal, snapping to a
+neighbour vertex, vertex drag and edge bend on both shapes, the `planner:*` actions (circle armed,
+fresh draft on a second `planner:new`, preset applied on close), the live preview on both shape
+drags, a shape change mid-drag cancelling the gesture, and `planner:open` opening a committed
+community as a revision and a draft as a draft. An unknown planner id is asserted to leave the
+draft, the plan and the mode unchanged.
 
 ### Not done, or only partly done
 
 - No screenshot and no windowed record. The prompt asked for a rectangle, a Ctrl-square, a circle,
   a vertex drag and an edge bend in a window; none is recorded.
 - `ShapeDrawController.gd` does not exist (see above).
-- Implemented but not tested: the mid-gesture shape switch aborts the open drag
-  (`systems/community/editing/AreaEditModule.gd:681-683`), and the live rubber band
-  (`PolygonDrawController.rubber_band():79`) is never asserted.
+- Implemented but not tested at the task's run: the mid-gesture shape switch aborts the open drag
+  (`systems/community/editing/AreaEditModule.gd:681-683`), and the live rubber band is never
+  asserted. The reviewer closed both: `test_a_shape_change_mid_drag_cancels_the_gesture` and
+  `test_shape_drags_preview_while_they_move`.
 
 ### Reviewer check
 
-The `mkcheck.sh` step 4 reviewer check was never run for this task. `bash agent-runs/hud-v2/mkcheck.sh 1 HV1.2` exited 0 and wrote `agent-runs/hud-v2/wave-1/HV1.2.check.prompt.txt`; no reviewer has answered it, so there is no `HV1.2.check.md` or `HV1.2.check.done`.
+`agent-runs/hud-v2/wave-1/HV1.2.check.md` (2026-12-13) first returned FAIL for the missing
+`planner:open` test and the untested behaviours. Those are now covered (84 assertions, 0 failures)
+and the check is updated to PASS.
 
 ### Visual check
 

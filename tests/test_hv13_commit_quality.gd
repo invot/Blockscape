@@ -92,6 +92,176 @@ func test_generated_plans_keep_no_slivers_and_name_no_ids() -> void:
 		check_eq(PlanGolden.signature(again), PlanGolden.signature(result), "%s: same seed, same lots" % preset)
 
 
+# --- the prompt's 1/5/34 m² fixture and the CP55 matrix (review) ----------------------
+
+const FIXTURE_HW := 6.0
+
+
+func _rect(x: float, z: float, width: float, height: float) -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(x, z), Vector2(x + width, z), Vector2(x + width, z + height), Vector2(x, z + height),
+	])
+
+
+func _edge(key: StringName, a: Vector2, b: Vector2, half_width: float) -> Dictionary:
+	return {
+		"key": key, "a": &"", "b": &"", "class": &"local", "profile_id": &"street",
+		"is_curve": false, "bulge": 0.0, "points": PackedVector2Array([a, b]),
+		"half_width": half_width, "source": &"generated", "existing_segment_id": &"",
+	}
+
+
+func _graph(edges: Array) -> Dictionary:
+	return {"version": 1, "nodes": [], "edges": edges, "issues": []}
+
+
+## Four streets whose bands sit outside the rect, so the block is the rect exactly.
+func _street_rect_graph(width: float, height: float, half_width: float = FIXTURE_HW) -> Dictionary:
+	return _graph([
+		_edge(&"s_bottom", Vector2(-30.0, -half_width), Vector2(width + 30.0, -half_width), half_width),
+		_edge(&"s_right", Vector2(width + half_width, height + 30.0), Vector2(width + half_width, -30.0), half_width),
+		_edge(&"s_top", Vector2(width + 30.0, height + half_width), Vector2(-30.0, height + half_width), half_width),
+		_edge(&"s_left", Vector2(-half_width, -30.0), Vector2(-half_width, height + 30.0), half_width),
+	])
+
+
+func _fixture_params(depth: float) -> Dictionary:
+	return {
+		"lot_width_m": 30.0, "lot_depth_m": depth, "gear": &"front", "garage": &"front",
+		"rear_alleys": false,
+	}
+
+
+## A 60 m front and the given depth, with explicit front stations that make 1, 5 and
+## 34 m² lots before the merge (the sizes PROPOSAL §4 measured).
+func _sliver_fixture(depth: float) -> Dictionary:
+	var blocks := BlockExtractor.extract(
+		_rect(0.0, 0.0, 60.0, depth), _street_rect_graph(60.0, depth), [], _fixture_params(depth)
+	)
+	if blocks.is_empty():
+		return {}
+	var block: Dictionary = blocks[0]
+	var loop := LotTiler.loop_for(block, _fixture_params(depth))
+	var start := -1.0
+	for stretch in loop.get("stretches", []):
+		if StringName(stretch.get("edge_key", &"")) == &"s_bottom" and StringName(stretch.get("kind", &"")) != &"gap":
+			start = float(stretch.get("s0", -1.0))
+			break
+	if start < 0.0:
+		return {}
+	# The block's buildable depth is ~3.39 m (the rear line is inset), so these front
+	# widths make 1, 5 and 34 m² lots before the merge.
+	var widths := [0.2946, 1.4732, 9.29]
+	var stations: Array = [{"s": start + 1.0, "kind": &"lot"}]
+	var s := start + 1.0
+	for width in widths:
+		s += float(width)
+		stations.append({"s": s, "kind": &"lot"})
+	stations.append({"s": start + 40.0, "kind": &"lot"})
+	block["stations"] = stations
+	return block
+
+
+func _lots_below(lots: Array, floor_area: float) -> int:
+	var count := 0
+	for lot in lots:
+		if StringName(str(lot.get("kind", &"lot"))) == &"lot" and float(lot.get("area_m2", 0.0)) < floor_area:
+			count += 1
+	return count
+
+
+func test_the_one_five_thirty_four_square_metre_fixture_merges_to_none() -> void:
+	var depth := 4.8
+	var params := _fixture_params(depth)
+	var block := _sliver_fixture(depth)
+	check_false(block.is_empty(), "the fixture block extracts")
+	if block.is_empty():
+		return
+	var loop := LotTiler.loop_for(block, params)
+	var stations := LotTiler.normalise_stations(block["stations"], loop, params)
+	var before := LotTiler.tile_with_stations(block, params, stations)
+	var areas: Array[float] = []
+	for lot in before:
+		if StringName(str(lot.get("kind", &"lot"))) == &"lot":
+			areas.append(float(lot.get("area_m2", 0.0)))
+	for want in [1.0, 5.0, 34.0]:
+		var found := false
+		for area in areas:
+			if absf(area - want) <= 0.5:
+				found = true
+		check_true(found, "the fixture makes a %.0f m² lot before the merge (%s)" % [want, areas])
+	var frontage_before := 0.0
+	for lot in before:
+		frontage_before += float(lot.get("frontage_m", 0.0))
+
+	var after := LotTiler.tile(block, params)
+	var floor_area := LotTiler.SLIVER_AREA_RATIO * 30.0 * depth
+	# The three named lots are gone: no merged lot has anything like their area.
+	for want in [1.0, 5.0, 34.0]:
+		var survives := false
+		for lot in after:
+			if StringName(str(lot.get("kind", &"lot"))) == &"lot" and absf(float(lot.get("area_m2", 0.0)) - want) <= 2.0:
+				survives = true
+		check_false(survives, "the %.0f m² lot is merged away" % want)
+	# A wedge whose merge would leave untyped land may stay; the code's bound is two.
+	var left := _lots_below(after, floor_area)
+	check_true(left <= 2, "at most two slivers stay unmerged (%d)" % left)
+	var coverage := LotTiler.check_coverage(block, after)
+	check_true(bool(coverage.get("ok", false)), "the merged block still covers itself")
+	check_true((coverage.get("overlaps", []) as Array).is_empty(), "with no overlaps")
+	check_true((coverage.get("untyped", []) as Array).is_empty(), "and no untyped land")
+	var frontage_after := 0.0
+	for lot in after:
+		if StringName(str(lot.get("kind", &"lot"))) == &"lot":
+			frontage_after += float(lot.get("frontage_m", 0.0))
+	check_almost(frontage_after, frontage_before, 0.5, "the total frontage is kept")
+
+
+func test_a_manual_sliver_is_never_merged() -> void:
+	var params := {"lot_width_m": 12.0, "lot_depth_m": 30.0}
+	var manual := _lot("lot_1", 12.0, 12.5, 12.0, 12.5)
+	manual["manual"] = true
+	var lots: Array[Dictionary] = [_lot("lot_0", 0.0, 12.0, 0.0, 12.0), manual, _lot("lot_2", 12.5, 22.0, 12.5, 22.0)]
+	check_eq(LotTiler._sliver_station(lots, _stations([[0.0, false], [12.0, false], [12.5, false]]), params), -1,
+		"a lot the player placed by hand is never merged")
+
+
+## The CP5.5 repro fixtures and scenario 2, through the same id and grouping rules.
+func test_the_cp55_fixture_matrix_names_no_internal_ids() -> void:
+	var script: GDScript = load("res://tests/test_cp55_repro.gd")
+	check_true(script != null, "the CP55 repro file loads")
+	if script == null:
+		return
+	var fixture: Object = script.new()
+	var constants: Dictionary = script.get_script_constant_map()
+	var regex := RegEx.create_from_string(ID_PATTERN)
+	var checked := 0
+	for name in ["EDGES_0", "EDGES_3", "EDGES_113", "EDGES_163"]:
+		var rows: Variant = constants.get(name, [])
+		check_true(rows is Array and not (rows as Array).is_empty(), "%s is a fixture" % name)
+		if not (rows is Array) or (rows as Array).is_empty():
+			continue
+		_check_cp55_plan(fixture.call("_plan", rows, &"grid", false), name, regex)
+		checked += 1
+	_check_cp55_plan(fixture.call("_scenario_two_plan"), "scenario_2", regex)
+	checked += 1
+	check_eq(checked, 5, "four repro fixtures and scenario 2")
+
+
+func _check_cp55_plan(plan: CommunityPlan, label: String, regex: RegEx) -> void:
+	var snapshot: Dictionary = plan.to_snapshot()
+	snapshot["revision"] = 1
+	var result := PlanEvaluator.evaluate(snapshot)
+	var issues: Array = (result.get("issues", []) as Array).duplicate(true)
+	issues.append_array(ValidationGates.run(result, {}))
+	var annotated := ValidationGates.annotate(issues, result)
+	check_true(not annotated.is_empty(), "%s: the plan raises issues to read" % label)
+	for issue in annotated:
+		var reason := str(issue.get("reason", ""))
+		check_true(regex.search(reason) == null, "%s: no internal id in \"%s\"" % [label, reason])
+		check_true(issue.has("group") and issue.has("group_label") and issue.has("focus"), "%s: grouped and focused" % label)
+
+
 func test_the_pruned_note_is_one_counted_info_line() -> void:
 	var graph := StreetGraph.new()
 	graph._pruned_count = 3

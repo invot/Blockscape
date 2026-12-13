@@ -63,3 +63,32 @@ NOT RUN. The wave-2 folder holds only `wave2.{check,arch,test}.log`.
 - Contract requests: none; the §8.3 names are as proposed (`set_panel_rect`, `set_override`,
   `clear_override`, `has_override`, `tree_for`, `CatalogColumn`).
 - Known gaps: the windowed catalog pass is missing.
+
+## Review corrections (2026-12-13)
+
+A reviewer check (`HV2.1.check.md`) found three record gaps. No product code changed.
+
+1. **Write-grant exception: `tests/test_building_math.gd`.** Commit `9f333ba` adds three setup
+   lines to `test_the_studio_tile_opens_a_new_shell_end_to_end`:
+   `flyout.set_tree(FlyoutContent.tree_for(&"build", {"community_count": 1, "parcel_count": 1}))`
+   and `flyout.select_tab(&"my_designs")`, before the existing `_find_studio_tile(flyout)`. The
+   test needs them because the Build sheet is now a three-column catalog and the Studio tile sits
+   under Buildings > My designs; the old test only called `open_with(&"build")` and scanned the
+   sheet. The file is not in this task's legacy-test list, so the edit is a grant exception.
+   **No assertion changed or weakened**: the same four checks run (`the Build sheet has the Studio
+   tile`, `the sheet closes for the studio`, `the studio layer opens on the main scene`, `the
+   studio opens from the Build sheet`), and the Studio blueprint check follows. Only the path to
+   the tile is new.
+2. **`CatalogColumn` path.** The prompt says "Expose `CatalogColumn`
+   (`ui/flyout/catalog_column.gd`)". `9f333ba` created it at `ui/widgets/catalog_column.gd` (the
+   grant allows new files under `ui/widgets/`). Wave 3 moved it to the prompt's path
+   (`19b02ea`), so the handoff is now at `ui/flyout/catalog_column.gd`; at this task's delivery it
+   was not.
+3. **`HUDRoot.gd` scope.** The grant allows "the drawer context and the `set_panel_rect` call
+   only". `9f333ba` also adds the `catalog:goto:` early return and the `planner:` forwarding in
+   `_on_flyout_action` (10 lines). The Plan items cannot start the planner without it, and it is
+   HUD-side drawer routing, but it is recorded here as a slight scope extension.
+
+Current suite: `bash scripts/test.sh hv21_catalog` → 282 assertions, 0 failures. The task's run
+was 269 (`agent-runs/hud-v2/wave-2/wave2.test.log`); the +13 comes from the later CR-076 fix
+(`2068f9f`, a Build item arming its placement tool), which is outside this task.

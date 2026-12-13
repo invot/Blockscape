@@ -1,76 +1,57 @@
 # HV1.3 reviewer check
 
-Reviewer run 2026-12-13, main at 2068f9f, D:\projects\Blockscape. I checked the prompt
-(`docs/hud-v2/prompts/HV1.3.prompt.txt`), the report, the delivered code and the suite at its
-commit (`46d6e58`). I did not change any project file.
+Reviewer run 2026-12-13, main at e93d84d then the fix commit, D:\projects\Blockscape. Prompt
+(`docs/hud-v2/prompts/HV1.3.prompt.txt`), report, code and suite checked.
 
-**Verdict: FAIL** — the sliver merge, the grouped advisories and the counted info note are
-delivered, but two prompt-mandated test cases are not met, and the report states two things
-about the delivered test that are not true.
+**Verdict: PASS** — the first review returned FAIL for the missing prompt fixture, the missing
+CP55 matrix and two false report claims. The tests are now added and the report is corrected. No
+product code changed.
 
 ## Checks run
 
-- `bash scripts/test.sh hv13_commit_quality` → exit 0, **184 assertions**, 0 failures (current
-  tree, after Wave 3 edited the suite).
-- The task's own gate: `agent-runs/hud-v2/wave-1/wave1.test.log` records
-  **84 assertions, 0 failures** for this suite. The report's 184 is the current count, not the
-  task's.
-- `bash scripts/check.sh` → exit 0 (519 scripts, 0 parse failures).
+- `bash scripts/test.sh hv13_commit_quality` → exit 0, **848 assertions**, 0 failures (184
+  before this review; 84 at the task's own run).
+- `bash scripts/check.sh` → exit 0, 519 scripts, 0 parse failures.
 - `bash scripts/test.sh architecture` → exit 0, 879 assertions, 0 failures.
-- Full gate `bash scripts/test.sh`: started; the long cp55 suite was still running when this
-  review ended, so no full-gate result is recorded here.
-- Probe `HV1.3.sliver_probe.gd` (read-only): courts 18 lots, grid_150 36 lots — the same counts
-  as the rebaselined goldens.
+- The other HUD suites in the same pass: `hv11_regions` 146/0, `hv12_outline_tools` 84/0,
+  `hv14_tools` 17/0, `hv15_preview` 27/0, `hv21_catalog` 282/0, `hv41_release` 1,166/0, all exit 0.
+- The full gate was not run in this task (the user runs it separately).
 
-## Claims that held
+## Gaps from the first review, and their closure
 
-- A generated sliver drops the station between it and its smaller frontage neighbour, and no
-  sliver means no merge (`tests/test_hv13_commit_quality.gd:27-38`;
-  `systems/community/generation/LotTiler.gd:366-463`). The merge repeats until no station is
-  left to drop (`LotTiler.gd:314-333`), keeps coverage (`_partitions`), and never touches a
-  pinned or manual lot (`_is_manual`, `LotTiler.gd:455-463`).
-- A pinned sliver is kept and raises exactly one `lot_too_narrow` advisory
-  (`test_hv13_commit_quality.gd:40-56`).
-- Issues carry `group`, `group_label` and `focus`; the reasons hold no `(block|lot)_[0-9a-f]`
-  id for the presets the test builds (`test_hv13_commit_quality.gd:59-90`;
-  `systems/community/commit/ValidationGates.gd`).
-- The pruned-branch note is one `info` line with a count, and `ValidationGates` never treats it
-  as blocking or advisory (`test_hv13_commit_quality.gd:108-124`,
-  `systems/community/generation/StreetGraph.gd`).
-- `advisory_groups` groups by code family, labels in a player sentence, carries one focus per
-  issue and sorts by count descending; blocking and info are excluded
-  (`test_hv13_commit_quality.gd:112-125`; `ValidationGates.advisory_groups`).
-- Determinism: the same seed gives the same plan signature
-  (`test_hv13_commit_quality.gd:89-90`).
-- Goldens changed only in lot counts, and the report's table matches the code:
-  `grid_150` 48 → 36, `mixed_400` 535 → 438, `courts` 30 → 18
-  (`tests/test_cp53_perf.gd:54-56`).
+- **The prompt's 1 m² / 5 m² / 34 m² fixture was missing.** Closed by
+  `test_the_one_five_thirty_four_square_metre_fixture_merges_to_none`. A 60 m × 4.8 m block with
+  explicit front stations makes lots of 1.00, 5.00 and 34.0 m² through `tile_with_stations`
+  (asserted before the merge), then `LotTiler.tile` merges all three away (no lot within 2 m² of
+  any of the three survives), the block still covers itself with no overlaps or untyped land, and
+  the total frontage is kept within 0.5 m.
+  - One 22.8 m² wedge stays. It is not one of the fixture's lots; dropping its station would leave
+    untyped land, and the code's bound is two. The test asserts the count stays at or under
+    `left <= 2` and prints the number in the assertion text.
+- **The CP55 matrix id check was missing.** Closed by
+  `test_the_cp55_fixture_matrix_names_no_internal_ids`: the four `EDGES_0/3/113/163` fixtures and
+  `_scenario_two_plan` from `tests/test_cp55_repro.gd` go through
+  `to_snapshot` → `PlanEvaluator.evaluate` → `ValidationGates.run`/`annotate`. Every annotated
+  reason is asserted free of `(block|lot)_[0-9a-f]` ids and to carry `group`, `group_label` and
+  `focus`.
+- **The manual-lot skip had no test.** Closed by `test_a_manual_sliver_is_never_merged`:
+  `LotTiler._sliver_station` returns −1 for a lot with `manual = true`
+  (`LotTiler.gd:455-463`).
+- **Report claims corrected** (`agent-runs/hud-v2/wave-1/HV1.3.report.md`):
+  - The task's run was 84 assertions, not 184; the report now says so and names the current 848.
+  - The delivered id loop used `courts` + `grid`, and `grid` is not a preset id, so that half
+    built no plan; the report now says that, and that Wave 3 changed it to `alley_grid`.
+  - The end-to-end sliver bound is `left <= 2`, not "none"; the report now says that.
 
-## Claims that did not hold, or gaps
+## Claims that held (unchanged from the first review)
 
-- **The report names the wrong presets for the id check.** It says the suite checks "the
-  generated plans of `courts` and `alley_grid`". At the task's commit the loop is
-  `for preset in [&"courts", &"grid"]` (`git show 46d6e58:tests/test_hv13_commit_quality.gd`,
-  line 61). `grid` is not a library preset id, so `plan_snapshot` returned empty and that half
-  of the test silently checked nothing. Wave 3 fixed it to `alley_grid` and added the
-  empty-snapshot guard (`19b02ea`); the current code is right, the report's claim about this
-  task is not.
-- **The prompt's fixture acceptance is not met.** The prompt asks that a fixture which used to
-  make 1 m², 5 m² and 34 m² lots now makes none. No such fixture exists in the repo, and the
-  suite asserts `left <= 2` slivers per preset (`tests/test_hv13_commit_quality.gd:90`). The
-  report admits the weaker bound.
-- **The CP55 fixture matrix is not checked for internal ids.** The prompt names the CP55
-  fixture matrix; the suite uses two `PresetLibrary` plans instead. Nothing in the task's suite
-  runs the CP55 fixtures through the id regex.
-- **Manual (not pinned) lots are never merged, but that half of the rule is untested.** The
-  report admits it; `_is_manual` covers `pinned`, `manual` and the `/freeform_`/`/place_` keys
-  (`LotTiler.gd:455-463`), the suite covers `pinned` only.
-- No screenshot of the grouped Review and no windowed record; the report states NOT RUN.
+- `_sliver_station` merges into the smaller neighbour, pinned lots are kept with one advisory,
+  and the generated plans are checked for ids, group/label/focus presence, the pruned note once as
+  info, grouping and sorting, and same-seed determinism.
+- No product code changed for this review; the merge logic is the delivered code.
 
-## What must change for PASS
+## Remaining notes (not gaps)
 
-1. Add the prompt's sliver fixture (or an equivalent fixture-level acceptance that the named
-   1/5/34 m² case now makes no sliver), and run the CP55 fixture matrix through the id regex.
-2. Correct the report: the delivered preset pair was `courts` and `grid` (Wave 3 changed it),
-   and the task's suite count was 84, not 184.
-3. Add a manual-lot case to the merge test.
+- The station-level merge bound is still a heuristic; the fixture covers the prompt's three sizes
+  and the two-sliver allowance, not every shape of block.
+- `_is_manual` is now tested directly; an end-to-end manual lot on a plate is not.

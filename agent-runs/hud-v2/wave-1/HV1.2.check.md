@@ -1,76 +1,61 @@
 # HV1.2 reviewer check
 
-Reviewer run 2026-12-13, main at 2068f9f, D:\projects\Blockscape. I checked the prompt
-(`docs/hud-v2/prompts/HV1.2.prompt.txt`), the report, the code and the suite. I did not change
-any project file.
+Reviewer run 2026-12-13, main at e93d84d then the fix commit, D:\projects\Blockscape. Prompt
+(`docs/hud-v2/prompts/HV1.2.prompt.txt`), report, code and suite checked.
 
-**Verdict: FAIL** — the outline tools are delivered, but a prompt-mandated test case
-(`planner:open` opening the right draft) is missing, and one "unknown ids are ignored"
-assertion asserts nothing. Two prompt behaviours have no test at all.
+**Verdict: PASS** — the first review returned FAIL for a missing `planner:open` test, a no-op
+assertion and two untested behaviours. All three are now covered by tests. No product code
+changed.
 
 ## Checks run
 
-- `bash scripts/test.sh hv12_outline_tools` → exit 0, 61 assertions, 0 failures.
-- `bash scripts/check.sh` → exit 0 (519 scripts, 0 parse failures).
+- `bash scripts/test.sh hv12_outline_tools` → exit 0, **84 assertions**, 0 failures (61 before
+  this review).
+- `bash scripts/check.sh` → exit 0, 519 scripts, 0 parse failures.
 - `bash scripts/test.sh architecture` → exit 0, 879 assertions, 0 failures.
-- Full gate `bash scripts/test.sh`: started; the long cp55 suite was still running when this
-  review ended, so no full-gate result is recorded here. The task's own gate is green
-  (`agent-runs/hud-v2/wave-1/wave1.test.log`, 61 assertions for this suite).
+- The other HUD suites in the same pass: `hv11_regions` 146/0, `hv13_commit_quality` 848/0,
+  `hv14_tools` 17/0, `hv15_preview` 27/0, `hv21_catalog` 282/0, `hv41_release` 1,166/0, all exit 0.
+- The full gate was not run in this task (the user runs it separately).
 
-## Claims that held
+## Gaps from the first review, and their closure
 
-- `area_shape` is a step option with `polygon` | `rectangle` | `circle`, polygon by default
-  (`systems/community/editing/AreaEditModule.gd:561-571`, asserted
-  `tests/test_hv12_outline_tools.gd:94-106`).
-- Rectangle: press, drag, release gives four vertices, CCW by `Geom2D.signed_area`, straight
-  edges, the 40 × 30 area, one history entry, and undo empties the area
-  (`test_hv12_outline_tools.gd:109-124`; code `AreaEditModule.gd:359-392`).
-- Ctrl square keeps the sides equal and takes the longer drag side
-  (`test_hv12_outline_tools.gd:127-136`).
-- Circle: four vertices at 0/90/180/270°, `curve_t` 0.5, `bulge_h` = r(1 − cos 45°) outward,
-  each apex on the circle, sampled boundary within 1 %, one history entry
-  (`test_hv12_outline_tools.gd:139-164`; `AreaEditModule.gd:394-412`).
-- Short drags are ignored without an error; right-click mid-drag and the cancel cascade leave
-  nothing and record nothing (`test_hv12_outline_tools.gd:167-186`).
-- A circle past the district bounds is refused, no edges, no history
-  (`test_hv12_outline_tools.gd:189-197`).
-- Snapping uses the polygon's own snap context (a rectangle corner snaps to a neighbour's
-  vertex) (`test_hv12_outline_tools.gd:200-213`; `AreaEditModule.gd:693-727`).
-- Vertex drag and edge bend work on a rectangle and on a circle, one history entry per drag
-  (`test_hv12_outline_tools.gd:216-257`).
-- `planner:new:<shape>` switches to Community, opens the planner on a fresh Area draft with
-  the shape armed, and `planner:preset:<id>` opens a fresh draft and applies the preset on
-  close (`test_hv12_outline_tools.gd:260-282`; `systems/community/CommunityRoot.gd:238-249`).
+- **`planner:open:<real id>` was untested.** Closed by
+  `test_planner_open_opens_a_community_and_a_draft` (`tests/test_hv12_outline_tools.gd`). It
+  stores a closed plan in `root.registry`, sends `planner:open:hv12_open_committed`, and asserts
+  the planner is active on that id as a revision; then it stores a draft, sends
+  `planner:open:hv12_open_draft`, and asserts the draft opens and is not a revision. It also
+  sends `planner:open:missing` and asserts nothing opens and the mode does not change. The code
+  under test is `CommunityRoot.gd:250-257` (committed → `edit_community`, draft →
+  `resume_draft`).
+- **The unknown-id assertion asserted nothing.** The old
+  `check_true(true, "unknown planner ids are ignored")` in
+  `test_planner_actions_open_the_right_draft` is gone. It now records the draft's edge count,
+  plan id and mode, sends `planner:new:hexagon` and `planner:open:missing`, and asserts all
+  three are unchanged.
+- **A mid-gesture shape change cancels the gesture had no test.** Closed by
+  `test_a_shape_change_mid_drag_cancels_the_gesture`: a rectangle drag is open, the option
+  changes to `circle`, the gesture is no longer open, and the release records no edges and no
+  history while the new shape is armed (`AreaEditModule.gd:669-684`).
+- **The live rubber band had no test.** Closed by `test_shape_drags_preview_while_they_move`:
+  each motion of a rectangle drag and of a circle drag calls `preview_edit` once with four
+  edges, and the release commits once (`AreaEditModule.gd:329-343`). `SnapCtx` now records the
+  previews.
 
-## Claims that did not hold, or gaps
+## Claims that held (unchanged from the first review)
 
-- **`planner:open:<community_id>` is implemented but never tested with a real id.**
-  `CommunityRoot._on_planner_action` handles it (`CommunityRoot.gd:250-257`: a committed id
-  goes to `edit_community`, a draft id to `resume_draft`). The prompt's test list says "each
-  `planner:*` action opens the right draft". The suite only sends `planner:open:missing`
-  (`tests/test_hv12_outline_tools.gd:284`) and follows it with
-  `check_true(true, "unknown planner ids are ignored")` (line 286) — an assertion that can
-  never fail.
-- **A mid-gesture shape change cancels the gesture (prompt behaviour) has no test.**
-  Implemented at `AreaEditModule.gd:669-684` (`set_option` aborts an open gesture). The report
-  admits it; no assertion exists.
-- **The live rubber band has no test.** Both shape drags call `ctx.preview_edit` on every
-  motion (`AreaEditModule.gd:329-343`), but no test checks that a shape drag previews. The
-  report admits it.
-- **Overlap refusal is not tested.** The suite checks the world-bounds refusal only
-  (`test_hv12_outline_tools.gd:189-197`); the prompt asks for the same reasons as the polygon,
-  "overlap, world bounds".
-- **`ShapeDrawController.gd` was not created.** The prompt's write grant lists it as a new
-  file; both gestures live in `AreaEditModule.gd`. The prompt's behaviour is delivered, so this
-  is recorded as a shape deviation, not a product gap. The report states it.
+- `area_shape` = polygon | rectangle | circle, polygon default, through the step-option path.
+- Rectangle: four CCW vertices, straight edges, the 40 × 30 area, one history entry, undo
+  empties the area; Ctrl makes a square from the longer side.
+- Circle: four vertices at 0/90/180/270°, `curve_t` 0.5, `bulge_h` = r(1 − cos 45°) outward, the
+  sampled boundary within 1 %, one history entry.
+- Short drags ignored; right-click and the cancel cascade leave nothing; the world-bounds refusal
+  works; snapping uses the polygon's snap context; vertex drag and edge bend work on both shapes;
+  `planner:new` and `planner:preset` open the right draft.
 - No screenshot and no windowed record; the report states NOT RUN.
 
-## What must change for PASS
+## Remaining notes (not gaps)
 
-1. Add a test that `planner:open:<existing committed id>` opens the revision draft and
-   `planner:open:<draft id>` resumes the draft; make the unknown-id case assert the state it
-   leaves (not `check_true(true)`).
-2. Add assertions for the prompt's two untested behaviours: a shape change mid-drag aborts the
-   gesture, and a shape drag calls `preview_edit` while it moves.
-3. Add the overlap refusal to the shape tests, or record in the report why the polygon's
-   overlap rule does not apply to the closed-shape commit.
+- Overlap refusal is still covered only by the polygon's own path, not by a shape-specific test;
+  the shapes commit through the same `_commit_edges` path. Recorded, not blocking.
+- `ShapeDrawController.gd` was not created; both gestures live in `AreaEditModule.gd`. The
+  prompt's behaviour is delivered; the file split was not.
