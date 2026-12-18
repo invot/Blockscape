@@ -1,0 +1,93 @@
+Blockscape · Usability Wave 4 · UX4.1
+Lane: Integrator · serial
+Task: Release: invariants, docs, new-player walkthrough
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: Wave 3 gate
+Tasks in this wave: none (serial)
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: CONTROLS.md, README.md, CHANGELOG.md, docs/usability/PLAN.md (status column only), docs/CONTRACT-REQUESTS.md, tests/test_ux41_release.gd, any file named by an accepted contract request from waves 1-3 (list each in the report), agent-runs/usability/wave-4/**
+Report paths: agent-runs/usability/wave-4/UX4.1.report.md and agent-runs/usability/wave-4/UX4.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Close the pack: make the docs true, lock the rules in tests, and prove a new player can get from the
+title screen to a living district.
+
+1. Contract requests: resolve every request the wave 1-3 reports raised. Apply each accepted one,
+   reject the rest with a reason, and update docs/CONTRACT-REQUESTS.md.
+2. tests/test_ux41_release.gd holds the pack's invariants:
+   - No player-visible string in ui/ or scenes/, or in a notice raised by a scripted run of the main
+     flows, contains "Terraform", "Landscape", "coming in", "not connected yet", "not available
+     yet", "not ready", "registry" or an "(error N)" code.
+   - Every path that discards unsaved work (quit_menu, quit_desktop, load and the window close
+     notification) goes through the prompt.
+   - Delete is a single press and undoable.
+   - Esc with nothing armed opens the game menu.
+   - Commit needs no ticks.
+   - Every chrome button with an action names its key.
+   - Every §3.3 setting is reachable from Settings and round-trips.
+   - The HV4.1 invariants still hold: no repeated labels, no single-child levels, every region
+     docked at three resolutions.
+3. Docs:
+   - CONTROLS.md: mode keys 1 Terrain, 2 Build, 3 Community, 4 Settings; Esc opens the game menu;
+     right click vs right-drag; Delete with Undo; the toast controls and history; the Camera and
+     Accessibility settings; the getting-started checklist.
+   - README.md: remove the stale "Quitting is not available yet" limitation, describe saves (slots,
+     autosave, the unsaved prompt), and update Known limitations.
+   - CHANGELOG.md: one "Usability pack" entry.
+   - PLAN.md §1: add a Status column with Fixed, Partial or Open per F-number, with evidence.
+4. Walkthrough (windowed, 1920×1080), screenshots as UX4.1.<nn>-<what>.png in
+   agent-runs/usability/wave-4/. Play it as someone who has never seen the game and uses only
+   on-screen guidance:
+   1. Title → Sandbox, defaults → Create.
+   2. Follow the checklist through every step.
+   3. Make an edit, press Esc → Quit to menu → Cancel.
+   4. Save, Save as new, then Load… the first slot.
+   5. Delete a building and Undo from the toast.
+   6. Switch the palette.
+   7. Wait for an autosave (shorten the interval through the settings test hook for the run) and
+      see the notice.
+   8. Close the window with unsaved work and choose Cancel.
+   9. Start a scenario and read its brief.
+   Every step that needed a document, or was confusing, goes in the report as a finding with a
+   screenshot. That list is the input for the next pack.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux41_release
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: the full walkthrough below at 1920x1080, then the first five minutes again at 1280x720.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-4/ as UX4.1.<what>.png.
+
+Write the report to agent-runs/usability/wave-4/UX4.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-4/UX4.1.done.
+Use PASS only for a completed implementation with passing headless gates.

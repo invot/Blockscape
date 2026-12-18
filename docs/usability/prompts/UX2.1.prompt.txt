@@ -1,0 +1,79 @@
+Blockscape · Usability Wave 2 · UX2.1
+Lane: H · chrome
+Task: Readable chrome: labels, keys, meters, clock
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: Wave 1 gate
+Tasks in this wave: UX2.1 readable chrome; UX2.2 catalog names, Controls page, new settings; UX2.3 planner review and tips; UX2.4 minimap; UX2.5 hide the unfinished, colour-blind overlays
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: ui/HUDRoot.gd, ui/HUDRoot.tscn, ui/chrome/** except ui/chrome/toast_card.gd, ui/chrome/toast_stack.gd, ui/chrome/notice_log.gd and ui/chrome/utility_bar.gd, ui/vitals/**, ui/icons.gd, ui/format.gd, ui/theme/tokens.gd (additive tokens only), tests/test_ux21_chrome.gd, tests/test_hv11_regions.gd and tests/test_hv41_release.gd only where they assert label text or region sizes this task changes
+Report paths: agent-runs/usability/wave-2/UX2.1.report.md and agent-runs/usability/wave-2/UX2.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Closes F8 (mode name), F14, F15 and F17 (clock). Every control must say what it is and how to
+reach it from the keyboard.
+
+1. Mode name: the Landscape mode reads **Terrain** on its button, tooltip, breadcrumb and anywhere
+   else in ui/chrome. Internal ids stay unchanged.
+2. Tooltips with keys: every icon button in the view panel, tool strip, money panel and mode
+   switcher gets a tooltip of the form "Name (Key)". Examples: "Terrain (1)", "Bulldoze", "Undo
+   (Ctrl+Z)", "Pause (Space)", "Grid snap (G)", "Frame selection (F)". Read keys from InputMap at
+   runtime, so they never drift from project.godot. Mode buttons show their tooltip in both full and
+   compact layouts. Where the panel has room at 1920 px, show a short text label next to the tool
+   strip icons (Select, Sample, Bulldoze); at 1280 px they may collapse to icons with tooltips.
+3. Status meters (F14): show the reading as a number under or beside each meter ("72%", or "—" with
+   no residents). Clicking a meter toggles the overlay that explains it, where one exists, through
+   OverlayService. The tooltip says what raises the value: one sentence per meter, from the metrics
+   lane's real inputs; read systems/metrics to get them right.
+4. Clock (F17): the date and time use at least the body font size; the day/time line must be
+   readable at 1280×720 with 100 % UI scale.
+5. Keep every HV1.1 region invariant (docking, no overlap at the three resolutions) and the
+   no-repeated-label rule.
+
+Tests in tests/test_ux21_chrome.gd:
+- No visible chrome string contains "Terraform" or "Landscape".
+- Every IconButton in the chrome has a non-empty tooltip, and those with an InputMap action include
+  its key.
+- Meters expose their numeric text and it matches the values.
+- A meter click toggles the right overlay through a fake or real OverlayService.
+- The region invariants still hold at the three resolutions.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux21_chrome
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: at 1280x720, 1920x1080 and 2560x1440 hover every top-left, top-centre, top-right and mode button and screenshot the tooltips; the mode buttons read Terrain, Build, Community, Settings with their keys; the meters show numbers; clicking the Happy meter opens its overlay; the clock is readable.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-2/ as UX2.1.<what>.png.
+
+Write the report to agent-runs/usability/wave-2/UX2.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-2/UX2.1.done.
+Use PASS only for a completed implementation with passing headless gates.

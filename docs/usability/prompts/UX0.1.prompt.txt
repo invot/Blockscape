@@ -1,0 +1,103 @@
+Blockscape · Usability Wave 0 · UX0.1
+Lane: Integrator · serial
+Task: Seams: notices, settings keys, save slots and autosave
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: HUD v2 complete (tag or commit d9e724c or later)
+Tasks in this wave: none (serial)
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: core/EventBus.gd, core/SaveService.gd, core/save/**, ui/settings/game_settings.gd, ui/chrome/toast_stack.gd (the notice bridge only), scenes/Main.gd (the SCENARIO fallback branch only), tests/test_ux01_seams.gd, tests/test_architecture.gd only where it lists EventBus signals
+Report paths: agent-runs/usability/wave-0/UX0.1.report.md and agent-runs/usability/wave-0/UX0.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Land every seam in PLAN.md §3.1 to §3.4 exactly as written, so the five wave-1 tasks can run in
+parallel against them. Change no player-visible behaviour beyond the four items marked VISIBLE below.
+
+1. EventBus (§3.1): add `notice_posted(notice: Dictionary)` and
+   `setting_changed(key: StringName, value: Variant)`. Add only; re-sign nothing. Update the
+   architecture test's signal list if it enumerates signals.
+2. Notice bridge (VISIBLE, minimal): ToastStack also connects `EventBus.notice_posted` and pushes
+   `notice["text"]` with `notice.get("severity", 0)` exactly like a toast. UX1.3 replaces this with
+   the full card. Touch nothing else in ui/chrome.
+3. SaveService (§3.2): `AUTOSAVE_SLOT`, `autosave_minutes`, `list_slots()`, `delete_slot()`,
+   `next_free_slot()`, `has_any_save()`, `get_current_slot()` and `autosave()`. Use SaveSlots for
+   paths and validation. `list_slots()` reads each save's district header without applying it.
+   Reuse `_fill_district_header` data; if a header field is missing in an old save, use the file
+   name and the file's modified time. `save_slot()` and `load_slot()` set the current slot.
+   `save_to()` and `load_from()` with the default path set it to `AUTOSAVE_SLOT`. Handle `&"save_as"`
+   on `EventBus.action_requested`: write `next_free_slot()` and emit `save_completed`.
+4. Autosave timer (VISIBLE): a real-time accumulator in SaveService `_process`, under the rules in
+   §3.2. Never autosave headless unless a test calls `autosave()` directly or sets a test hook. Add
+   a test hook, e.g. `autosave_tick(seconds: float)`, so tests drive the timer without waiting.
+   Success posts `notice_posted({"text": "Autosaved", "severity": 0})`; failure posts
+   `{"text": "Autosave failed. Your last save is unchanged.", "severity": 2}`. `autosave()` must not
+   clear `is_dirty()`.
+5. GameSettings (§3.3): the eight keys with their defaults and allowed values, in new sections
+   `[controls]`, `[game]` and `[access]` of the same file. Add `get_value`, `set_value`,
+   `reset_tips()` and `palette_colors()`. Emit `EventBus.setting_changed` for every §3.3 key after
+   load and on each change. Push `game/autosave_minutes` into `SaveService.autosave_minutes`. For
+   `palette_colors(&"standard")`, read today's zone and overlay colours from where they live now and
+   copy the values. For the three others, choose colours that stay distinguishable for that
+   colour-vision type, and record the hex values and their source in the report. Do not build any
+   settings UI: UX2.2 does that.
+6. Scenario fallback (VISIBLE): in scenes/Main.gd `_apply_launch` SCENARIO branch, when
+   `start_scenario` fails, post a warning notice: "That scenario could not be loaded, so a sandbox
+   opened instead."
+7. Unsaved-state seam check: confirm `SaveService.is_dirty()` turns true on the first committed
+   command and false after save or load. Do not change its rules; report what you found.
+
+Tests in tests/test_ux01_seams.gd:
+- Both signals exist with the frozen signatures.
+- A notice reaches ToastStack as a toast with the right severity.
+- `list_slots()` returns rows with every §3.2 key, newest first, and labels the autosave row
+  "Autosave".
+- `next_free_slot()` skips used names.
+- `save_as` writes a new slot.
+- `delete_slot()` removes the file.
+- `get_current_slot()` follows save and load.
+- The autosave hook writes only when dirty, PLAYING, and no armed tool, and leaves `is_dirty()` true.
+- `autosave_minutes = 0` never writes.
+- Each §3.3 key round-trips through `settings.cfg` in a throwaway path, rejects a bad value, and
+  emits `setting_changed`.
+- `reset_tips()` works.
+- `palette_colors()` returns all seven keys for all four palettes.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux01_seams
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: post EventBus.notice_posted({"text": "Hello"}) from a debug script and see a toast; with autosave_minutes forced to 1 for the check, make an edit, wait, and see user://saves/autosave.res change and an Autosaved toast; start a scenario id that does not exist and see the fallback warning.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-0/ as UX0.1.<what>.png.
+
+Write the report to agent-runs/usability/wave-0/UX0.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-0/UX0.1.done.
+Use PASS only for a completed implementation with passing headless gates.

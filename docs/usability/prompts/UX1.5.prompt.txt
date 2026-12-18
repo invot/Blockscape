@@ -1,0 +1,83 @@
+Blockscape · Usability Wave 1 · UX1.5
+Lane: U + B (data/BuildingInstance.gd inspect methods only)
+Task: Utility status on buildings
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: UX0.1
+Tasks in this wave: UX1.1 game menu and save safety; UX1.2 mouse, Esc, Delete and camera settings; UX1.3 notices; UX1.4 messages in player words; UX1.5 utility status on buildings
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: systems/utilities/**, data/UtilityConfig.gd, data/BuildingInstance.gd (get_inspect_rows and get_inspect_actions only), tests/test_ux15_utility_status.gd, existing utility tests only where they assert an old message string
+Report paths: agent-runs/usability/wave-1/UX1.5.report.md and agent-runs/usability/wave-1/UX1.5.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Closes F12 (the utilities half) and F11 for utilities. A building that has no service must say so,
+and the fix must be one click.
+
+1. Inspector rows and action (PLAN §3.6): `BuildingInstance.get_inspect_rows()` adds a "Not
+   connected" row (tone 2) for each of Power, Water and Sewer whose status is not served. It reads
+   `get_parcel_status()` duck-typed through `ServiceLocator.get_service(&"utilities")`, and does
+   nothing when the service is missing. When any service is missing, `get_inspect_actions()` adds
+   `connect_utilities`. Find the building's parcel the way the building lane already does. If no
+   field links them, use the lot under the building's origin through the parcels service, and record
+   that in the report.
+2. Connect action (PLAN §3.4): UtilityService (or UtilityRoot) handles `&"connect_utilities"` with a
+   BuildingInstance target. It runs the existing ConnectUtilityCommand for each missing service to
+   the nearest served network, as one undoable step. Charge the normal cost. On success post "Connected
+   water and power." On failure, say which service could not reach a network and why ("No water main
+   within 120 m. Lay a water line toward this lot first.") with focus on the building.
+3. World marker: a small billboard icon (Tabler bolt-off or droplet-off, already in assets/icons)
+   above each building whose lot lacks a service. It updates on the utility re-evaluation that
+   already runs. Keep it cheap: one MultiMesh or a pooled set, no per-frame allocation. Hide it at
+   zoom levels where it would clutter (camera elevation above 250 m).
+4. Rewrite every player-facing utility message to PLAN §2, including UNPAID_MESSAGE: "Utility bills
+   are unpaid, so outside water and power are cut off. Raise money, then reconnect."
+5. Do not change who carries demand (README "Known limitations"); only make the state visible and
+   fixable.
+
+Tests in tests/test_ux15_utility_status.gd:
+- An unconnected building's rows list the missing services and its actions include
+  `connect_utilities`; a connected one shows neither.
+- The action connects, is one undo step, and charges.
+- A failing connect posts a notice with focus.
+- The marker set matches the unserved buildings after a re-evaluation.
+- The rows are tolerant of a missing utilities service.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux15_utility_status
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: place a building on an unconnected lot: a small no-power or no-water marker shows above it, the inspector lists the missing services and the Connect water and power action; press it and the marker goes, and Ctrl+Z brings it back; screenshot before and after.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-1/ as UX1.5.<what>.png.
+
+Write the report to agent-runs/usability/wave-1/UX1.5.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-1/UX1.5.done.
+Use PASS only for a completed implementation with passing headless gates.

@@ -1,0 +1,88 @@
+Blockscape · Usability Wave 1 · UX1.2
+Lane: I
+Task: Mouse, Esc, Delete and camera settings
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: UX0.1
+Tasks in this wave: UX1.1 game menu and save safety; UX1.2 mouse, Esc, Delete and camera settings; UX1.3 notices; UX1.4 messages in player words; UX1.5 utility status on buildings
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: systems/interaction/InteractionController.gd, systems/interaction/RTSCamera3D.gd, systems/interaction/DemolishTool.gd, systems/interaction/DemolishGestureCommand.gd, systems/interaction/SelectTool.gd, tests/test_ux12_input.gd, tests/test_interaction.gd and tests/test_hv14_tools.gd only where they assert the old right-click, Esc or double-Delete behaviour (systems/interaction/props/** belongs to UX1.4)
+Report paths: agent-runs/usability/wave-1/UX1.2.report.md and agent-runs/usability/wave-1/UX1.2.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Closes F3, F7 (input side), F10, F18 (camera side) and the stale comment half of F4.
+
+1. Right button (F3): a right press starts a candidate. If the pointer moves more than 6 px before
+   release, it is a pan: the camera pans, the stroke is not cancelled, and the tool stays armed. If
+   it is released without moving, it is a click, which keeps the documented cascade: cancel the
+   stroke if one is live, otherwise put the tool away. Make sure RTSCamera3D actually receives the
+   drag. Today InteractionController consumes the press before the camera sees it, because it sits
+   later in the tree. Either let the press through and decide on release, or have the controller
+   drive `RTSCamera3D.drag_pan()`, which already exists. Write a test that fails on the current code.
+2. Esc (F7): keep the cascade (cancel the stroke, then put the tool away). When there is no stroke
+   and no active tool, emit `EventBus.action_requested(&"open_game_menu", null)` (PLAN §3.4). Text
+   fields and open modals keep Esc for themselves, as today.
+3. Delete (F10): remove the press-twice confirm. Delete demolishes the selection at once through the
+   existing undoable path, then posts
+   `EventBus.notice_posted({"text": "Removed <title>.", "undo": true, "focus": <its position>})`.
+   When the selection cannot be removed, say why in one sentence. Apply the same rule to the Bulldoze
+   tool's single click if it has a confirm. A drag-demolish over many items stays one undo step with
+   one notice ("Removed 7 items.").
+4. Camera settings (F18, PLAN §3.5): RTSCamera3D listens to EventBus.setting_changed for
+   `controls/edge_pan`, `controls/pan_speed`, `controls/zoom_speed` and `controls/invert_orbit`. It
+   applies them to `edge_pan_enabled`, `pan_speed_scale`, `zoom_speed_scale` and `invert_orbit`
+   (percent / 100 for the scales). Defaults must reproduce today's feel exactly. Edge pan must never
+   fire while the pointer is over HUD, or while the window is unfocused.
+5. Fix the mode-key comment in InteractionController: the keys are 1 Terrain (internal landscape),
+   2 Build, 3 Community and 4 Settings, per project.godot and GameState.MODE_ORDER. Do not change any
+   binding.
+
+Tests in tests/test_ux12_input.gd:
+- A right press, motion past the threshold and release pans the camera (its focus moves) and the tool
+  stays active.
+- A right click with no motion cancels, then deactivates.
+- Esc with nothing active emits `open_game_menu` once; Esc with a tool active does not.
+- Delete removes the target in one press and posts a notice with undo true, and `CommandStack.undo()`
+  restores it.
+- Each `controls/*` setting changes the matching camera property, and the defaults equal the old
+  constants.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux12_input
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: with the road tool armed, right-drag pans and the tool stays armed; a right click without moving cancels the stroke, then a second right click puts the tool away; Esc with nothing armed opens the game menu (if UX1.1 is not in yet, see the action in the log); select a building, press Delete once, it goes, and the toast's Undo (or Ctrl+Z) restores it; toggle edge pan off in settings.cfg and restart: the edge no longer pans.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-1/ as UX1.2.<what>.png.
+
+Write the report to agent-runs/usability/wave-1/UX1.2.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-1/UX1.2.done.
+Use PASS only for a completed implementation with passing headless gates.

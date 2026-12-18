@@ -1,0 +1,73 @@
+Blockscape · Usability Wave 2 · UX2.4
+Lane: H · minimap
+Task: A useful minimap
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: Wave 1 gate
+Tasks in this wave: UX2.1 readable chrome; UX2.2 catalog names, Controls page, new settings; UX2.3 planner review and tips; UX2.4 minimap; UX2.5 hide the unfinished, colour-blind overlays
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: ui/minimap/**, tests/test_ux24_minimap.gd, existing minimap tests only where they assert the old empty rendering or size
+Report paths: agent-runs/usability/wave-2/UX2.4.report.md and agent-runs/usability/wave-2/UX2.4.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Closes F17 (minimap). The minimap must show the district and move the camera.
+
+1. Content: draw the district bounds, roads (by width class), community outlines, lots filled with
+   their zone colour from `GameSettings.palette_colors(get_value(&"access/palette"))`, buildings as
+   dots or footprints, and the camera's view footprint as an outline. Keep the existing
+   snapshot/render-model split, and redraw only when the world or camera changes, never per frame.
+   Respond to `setting_changed` for `access/palette`.
+2. Navigation: a left click centres the camera there. Dragging on the map keeps moving the camera.
+   Find the camera duck-typed (`get_viewport().get_camera_3d()` with `frame_position` or
+   `set_view`). The map consumes only events inside its own rect.
+3. Size: fill the space the bottom panel already gives the module. Do not edit HUDRoot; UX2.1 owns
+   it this wave. If it needs more room, write the exact size request for the integrator in the
+   report.
+4. Tooltip: "Map: click to move the view".
+
+Tests in tests/test_ux24_minimap.gd:
+- With a fake world snapshot of roads, two communities and lots, the render model contains each
+  kind, with zone colours from the active palette.
+- A palette change updates the colours.
+- A click at a map point calls the camera with the matching world point (fake camera).
+- No redraw is requested on a frame where nothing changed.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux24_minimap
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: a new sandbox shows the district outline and border road on the minimap; after a community is committed it shows streets, lots in zone colours and the camera view rectangle; clicking and dragging on the map moves the camera; switch the palette and the zone colours change; screenshot before and after.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-2/ as UX2.4.<what>.png.
+
+Write the report to agent-runs/usability/wave-2/UX2.4.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-2/UX2.4.done.
+Use PASS only for a completed implementation with passing headless gates.

@@ -1,0 +1,83 @@
+Blockscape · Usability Wave 1 · UX1.3
+Lane: H · toasts
+Task: Notices: dismiss, Undo, Show me, history
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: UX0.1
+Tasks in this wave: UX1.1 game menu and save safety; UX1.2 mouse, Esc, Delete and camera settings; UX1.3 notices; UX1.4 messages in player words; UX1.5 utility status on buildings
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: ui/chrome/toast_card.gd, ui/chrome/toast_stack.gd, new ui/chrome/notice_log.gd, tests/test_ux13_notices.gd, tests that assert the old 4 s lifetime only where they assert it (not ui/HUDRoot.gd: UX1.1 owns it this wave; mount the log inside ToastStack's own subtree)
+Report paths: agent-runs/usability/wave-1/UX1.3.report.md and agent-runs/usability/wave-1/UX1.3.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Closes F9. Messages must be readable, actionable and recoverable.
+
+1. One card for both sources: `EventBus.toast(severity, message)` becomes
+   `{"text": message, "severity": severity}`, and `EventBus.notice_posted(notice)` is used as given
+   (PLAN §3.1). Replace UX0.1's bridge.
+2. Lifetime: info 5 s, warning 8 s, error sticky until dismissed; `notice["sticky"]` overrides.
+   Hovering a card pauses its timer, and leaving restarts the remaining time. At most 3 cards show; a
+   4th pushes out the oldest non-sticky card. Identical text within 1 s merges into one card with a
+   ×2 count instead of stacking.
+3. Controls on a card: a close × on every card. **Undo** when `notice.undo` is true and
+   `CommandStack.can_undo()`; pressing it calls `CommandStack.undo()` and closes the card. **Show me**
+   when `notice.focus` is a Vector3; pressing it calls `frame_position(focus, 30.0)` on the active
+   Camera3D, duck-typed (`get_viewport().get_camera_3d()`, `has_method`). Buttons use the existing
+   pearl-glass button styling and meet the HUD's minimum hit size.
+4. History: a small bell or list button at the stack's foot that opens a panel with the last 30
+   notices, newest first, with time and severity icon. Show me works from history; Undo does not,
+   because the stack has moved on. The button shows only after the first notice of the session.
+   Keep the panel inside ToastStack's subtree, docked to the same right edge, so HUDRoot needs no
+   change.
+5. Cards and the panel never block world input outside their own rects, and never overlap the
+   bottom panel or the review card (respect the current `_place_toasts` docking).
+
+Tests in tests/test_ux13_notices.gd:
+- A toast and a notice both render.
+- Lifetimes by severity, and sticky.
+- Hover pauses the timer (drive it with a test hook, not real waiting).
+- The 4th card pushes out the oldest non-sticky one.
+- Duplicates merge with a count.
+- Undo calls `CommandStack.undo()` (use a real dummy command) and hides when `can_undo()` is false.
+- Show me calls `frame_position` on a fake camera.
+- History keeps 30 and orders newest first.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux13_notices
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: post an info notice, a notice with undo, a notice with focus and an error; hover one and see it stay; click x and see it go; Undo undoes; Show me moves the camera; the error stays until dismissed; open the history and see all four; screenshots of the stack and the history.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-1/ as UX1.3.<what>.png.
+
+Write the report to agent-runs/usability/wave-1/UX1.3.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-1/UX1.3.done.
+Use PASS only for a completed implementation with passing headless gates.

@@ -1,0 +1,90 @@
+Blockscape · Usability Wave 1 · UX1.1
+Lane: H (+ scenes/TitleScreen.gd, scenes/LaunchOptions.gd, scenes/Main.gd LOAD branch)
+Task: Game menu and save safety
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: UX0.1
+Tasks in this wave: UX1.1 game menu and save safety; UX1.2 mouse, Esc, Delete and camera settings; UX1.3 notices; UX1.4 messages in player words; UX1.5 utility status on buildings
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: ui/HUDRoot.gd, ui/HUDRoot.tscn, new ui/menu/**, ui/chrome/modal_host.gd, scenes/TitleScreen.gd, scenes/TitleScreen.tscn, scenes/LaunchOptions.gd, scenes/Main.gd (the LOAD branch of _apply_launch only), tests/test_ux11_game_menu.gd, tests/test_hv41_release.gd only where it asserts the quit toast
+Report paths: agent-runs/usability/wave-1/UX1.1.report.md and agent-runs/usability/wave-1/UX1.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Closes F1, F2 (UI side) and F7. The player must never lose work without being asked, and Save, Load
+and Quit must be one key away.
+
+1. Game menu: a centred modal card opened by `&"open_game_menu"` on EventBus.action_requested
+   (PLAN §3.4; UX1.2 sends it on Esc). The buttons are Resume, Save, Save as new, Load…, Settings,
+   Quit to menu and Quit to desktop. Settings switches to Settings mode and closes the menu. The
+   menu pauses the clock while open and restores the previous speed on close. Esc or Resume closes
+   it. Reuse ModalHost and the pearl-glass styling; do not build a second modal system.
+2. Unsaved-changes prompt: one shared function, e.g. `HUDRoot.confirm_discard(then: Callable)`.
+   When `SaveService.is_dirty()` is false it runs `then` at once. Otherwise it asks: "You have
+   unsaved changes. Save before you continue?" with Save, Don't save and Cancel. Save writes the
+   current slot (PLAN §3.2), then continues only if the save succeeded. Route quit_menu,
+   quit_desktop and load through it, from the game menu and from Settings > Game.
+3. Window close: set `get_tree().auto_accept_quit = false` while the district HUD is live, and
+   handle NOTIFICATION_WM_CLOSE_REQUEST through the same prompt. Restore the default when the HUD
+   leaves the tree, so the title screen and the Studio-only builder still close normally. Keep the
+   headless guard that stops the test runner from quitting.
+4. Load…: a list built from `SaveService.list_slots()`, showing label, district and time, newest
+   first. Each row has Load and Delete. Delete asks first, because it cannot be undone. Loading goes
+   through the prompt in item 2. With no saves the list reads "No saved games yet."
+5. Save feedback: "Saved to <label>" as an info notice, and "Could not save. Your previous save is
+   unchanged." as an error notice. Use `EventBus.notice_posted`, not `toast`.
+6. Title screen: "Load game" becomes **Continue**, which loads the newest slot (tooltip: its label),
+   plus **Load…** with the same list as item 4. Both are hidden when `has_any_save()` is false; do not
+   show disabled buttons. LaunchOptions carries the chosen slot, and Main's LOAD branch calls
+   `SaveService.load_slot(slot)`, falling back to `load_from()` when no slot is given. Keep the
+   existing failure toast as a notice. The scenario brief text is currently shown twice, as a tooltip
+   and as a label: keep the label only.
+7. Remove the "Quitting is not available yet" path for windowed runs. Keep the headless answer the
+   tests rely on.
+
+Tests in tests/test_ux11_game_menu.gd, driving the HUD with a fake SaveService state where needed:
+- `open_game_menu` opens the menu and pauses the clock; closing it restores the speed.
+- With dirty false, quit and load run at once. With dirty true, the prompt appears; Cancel runs
+  nothing; Don't save runs `then`; Save calls save and runs `then` only on success.
+- The window-close notification goes through the prompt and `auto_accept_quit` is restored on exit.
+- The Load list matches `list_slots()`, and Delete asks first.
+- On the title screen, Continue and Load… are hidden with no saves and shown with one.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux11_game_menu
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: Esc with no tool armed opens the game menu and Esc closes it; make an edit, then Quit to menu, Quit to desktop, Load and the window close button each ask, and Cancel keeps the district; Save writes a slot and Save as new adds one; the title screen shows Continue and a Load list with the autosave row; screenshots of the menu, the prompt and the title load list.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-1/ as UX1.1.<what>.png.
+
+Write the report to agent-runs/usability/wave-1/UX1.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-1/UX1.1.done.
+Use PASS only for a completed implementation with passing headless gates.

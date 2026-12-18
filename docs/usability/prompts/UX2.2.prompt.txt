@@ -1,0 +1,84 @@
+Blockscape · Usability Wave 2 · UX2.2
+Lane: H · flyout content and config
+Task: Catalog names, Controls page, new settings
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: Wave 1 gate
+Tasks in this wave: UX2.1 readable chrome; UX2.2 catalog names, Controls page, new settings; UX2.3 planner review and tips; UX2.4 minimap; UX2.5 hide the unfinished, colour-blind overlays
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: ui/flyout/**, ui/config/**, ui/widgets/setting_card.gd, ui/widgets/chip_group.gd, tests/test_ux22_catalog_settings.gd, tests/test_hv21_catalog.gd only where it asserts names or trees this task changes (UX2.1 owns tests/test_hv41_release.gd this wave: put any edit it needs in your report for the integrator)
+Report paths: agent-runs/usability/wave-2/UX2.2.report.md and agent-runs/usability/wave-2/UX2.2.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Closes F8 (catalog), F18 and F19 (settings UI) and F20. The catalog has one obvious place for each
+thing, and every PLAN §3.3 setting is reachable.
+
+1. Names: `FlyoutContent.mode_label_for(&"landscape")` returns "Terrain". No catalog string says
+   Terraform or Landscape.
+2. Duplicates: lay roads in one obvious place. Terrain > Roads stays the home of open-land roads.
+   Community > Streets stays as the in-community entry, and each tile's tooltip says where the road
+   goes. Lots: Community > Lots is the home. Build shows Lots only in free-build sandbox, and its
+   tooltip names the Community home. Write the final map in the report. Keep the HV2.1 collapse and
+   gating rules, and keep every gate's reason and CTA.
+3. Settings tree: add **Camera** (edge pan on/off, pan speed, zoom speed, invert orbit) and
+   **Accessibility** (colour palette, show tips, a "Show tips again" button that calls
+   `GameSettings.reset_tips()`, and UI scale moved here from Graphics if it fits the no-repeat rule).
+   Add Autosave (Off, 2, 5, 10 minutes) to the Game card next to Save and quit. Every control writes
+   through `GameSettings.set_value()` and reflects `get_value()` when the sheet reopens.
+4. Controls page (F20): replace the 12-row KEY_MAP with the full map from CONTROLS.md, grouped as
+   Camera, Modes, Editing, Planner and Studio. Use the corrected mode keys (1 Terrain, 2 Build,
+   3 Community, 4 Settings). Read keys from InputMap where an action exists, so the page cannot
+   drift. Include right-drag pan, right click, `R`, `,` `.`, `P`, `Enter`, `Shift`, `Ctrl`, `[` `]`
+   and `F12` only in developer builds. Still read-only: rebinding is out of scope (PLAN §4).
+5. Keep "Save and quit" working through the HUD's confirm path from UX1.1. This task changes rows
+   only, not the actions behind them.
+
+Tests in tests/test_ux22_catalog_settings.gd:
+- No tree label contains Terraform or Landscape.
+- Settings has the Camera and Accessibility categories with one control per §3.3 key, and Game has
+  autosave.
+- Each control round-trips through GameSettings (throwaway settings path).
+- The Controls page has every group, and its mode keys match InputMap.
+- Every gated category still has a reason and a CTA.
+- No label repeats its parent's, for every mode and three contexts (reuse the HV4.1 helper if one
+  exists).
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux22_catalog_settings
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: open each mode's catalog and screenshot it; Settings shows Game, Graphics, Sound, Music, Controls, Camera, Accessibility; change edge pan, pan speed and palette and see them take effect at once and survive a restart; the Controls page lists every key from CONTROLS.md grouped by mode.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-2/ as UX2.2.<what>.png.
+
+Write the report to agent-runs/usability/wave-2/UX2.2.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-2/UX2.2.done.
+Use PASS only for a completed implementation with passing headless gates.

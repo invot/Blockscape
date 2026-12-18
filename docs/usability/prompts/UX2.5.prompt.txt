@@ -1,0 +1,77 @@
+Blockscape · Usability Wave 2 · UX2.5
+Lane: H · inspector, overlays, creator catalog
+Task: Hide the unfinished, colour-blind overlays
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: Wave 1 gate
+Tasks in this wave: UX2.1 readable chrome; UX2.2 catalog names, Controls page, new settings; UX2.3 planner review and tips; UX2.4 minimap; UX2.5 hide the unfinished, colour-blind overlays
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: ui/inspector/**, ui/overlays/**, ui/chrome/utility_bar.gd, ui/building_creator/creator_catalog.gd, ui/building_creator/creator_tool_tile.gd, ui/building_pool/building_pool_panel.gd (the not-connected text only), tests/test_ux25_unfinished.gd, existing tests only where they assert a coming-soon or not-connected control
+Report paths: agent-runs/usability/wave-2/UX2.5.report.md and agent-runs/usability/wave-2/UX2.5.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Closes F13 and the overlay half of F19. Players see only what works, in colours they can tell apart.
+
+1. Hide unfinished features (PLAN §2): remove the inspector's disabled "Follow cam — coming in 0.3"
+   button. Hide overlay entries whose provider is not registered, instead of showing "coming in 0.2".
+   Apply the same rule in utility_bar.gd. In the building creator, hide tool groups and template
+   entries whose system is not connected, instead of showing "not connected yet" tiles. The building
+   pool panel shows its empty state as "No saved designs yet. Make one in the Studio." Grep the
+   granted paths for "coming", "not connected" and "not available yet"; the report lists each hit and
+   what you did.
+2. Pollution: if a pollution field provider registers today (README says it exists), add its
+   overlay entry and legend like the others. If it does not register, record exactly why in the
+   report; do not touch systems/.
+3. Colour-blind overlays: overlay ramps and legend chips take their colours from
+   `GameSettings.palette_colors()` for the active `access/palette`, and update on `setting_changed`.
+   Every ramp must stay readable without colour alone: add a pattern or label to the legend where
+   the low and high ends are hard to tell apart.
+4. Inspector rows with tone 2 (UX1.5's "Not connected") use the warning colour, plus an icon so
+   colour is not the only signal. Rows and actions come from the target, duck-typed, as today.
+
+Tests in tests/test_ux25_unfinished.gd:
+- No inspector, overlay picker, utility bar or creator catalog control contains "coming",
+  "not connected" or "not available yet".
+- An overlay without a provider is absent, and with a fake provider it appears.
+- Legend colours change with each palette.
+- A tone 2 row renders with the warning style and an icon.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux25_unfinished
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: inspect a building: no Follow cam button, and the utility rows and Connect action from UX1.5 render with their tone; open the overlay dropdown: only working overlays, Pollution included if its provider is live; switch the palette to each colour-blind option and screenshot an overlay and its legend; open the Studio: no category says not connected.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-2/ as UX2.5.<what>.png.
+
+Write the report to agent-runs/usability/wave-2/UX2.5.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-2/UX2.5.done.
+Use PASS only for a completed implementation with passing headless gates.

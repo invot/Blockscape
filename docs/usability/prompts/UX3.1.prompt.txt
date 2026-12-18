@@ -1,0 +1,82 @@
+Blockscape · Usability Wave 3 · UX3.1
+Lane: H (+ scenes/Main.gd start mode)
+Task: Getting-started checklist
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: Wave 2 gate
+Tasks in this wave: UX3.1 getting-started checklist; UX3.2 colour-blind zone tints; UX3.3 scenario brief and goals
+
+CHECKOUT RULE: start every shell command with `cd /d/projects/Blockscape` and edit only absolute
+paths inside D:\projects\Blockscape. Stay on branch main. Never create a branch or a worktree. If
+`git branch --show-current` does not print main, or `git worktree list` shows another folder, stop
+and report FAIL with the reason.
+
+Read AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md, skills/11-tools-and-input.md
+and docs/usability/PLAN.md before editing. PLAN.md §3 is the contract for this pack: names,
+signatures, keys and action ids there are frozen. PLAN.md §2 lists the rules every task follows.
+Run locally first per AGENTS.md. Use Godot through scripts/godot.sh. Typed GDScript only. Money is
+integer cents. ui/ never imports systems/: reach services through ServiceLocator, duck-typed.
+User rule for every HUD surface: no redundant layers and no repeated labels. A level with one child
+is not drawn, and no label repeats its parent's label.
+Player-facing text: plain words, one idea per sentence, say what to do next. Never show an error
+code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
+string; internal ids stay unchanged.
+
+Write grant: new ui/onboarding/**, ui/HUDRoot.gd, ui/HUDRoot.tscn (mount and docking only), scenes/Main.gd (the SANDBOX start mode only), tests/test_ux31_onboarding.gd, tests/test_hv11_regions.gd and tests/test_hv41_release.gd only for the new region
+Report paths: agent-runs/usability/wave-3/UX3.1.report.md and agent-runs/usability/wave-3/UX3.1.done
+Work only inside this grant, including UID/import sidecars generated for the named files.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Shared APIs outside PLAN.md §3 stay frozen. Record proposed exceptions in your report using
+skills/01 §11, with concrete callers, proposed signature, fallback and blocker.
+The integrator is the sole writer of docs/CONTRACT-REQUESTS.md during the wave.
+Use no git operations that change the shared checkout. The integrator commits and tags.
+
+Closes F5. A new player should know the next step at every moment without reading a document.
+
+1. Checklist panel: a small pearl-glass card docked at the left edge under the view panel. It never
+   covers the catalog, the review card or the toasts at 1280×720, 1920×1080 and 2560×1440. Steps for
+   a sandbox:
+   1. Plan a community (Community > Plan)
+   2. Draw lots (Community > Lots); in free-build sandbox, also done by placing lots from Build
+   3. Place a building (Build > Buildings)
+   4. Connect water and power (the inspector's Connect action, or the utility tool)
+   5. Press play (Space) and watch people move in
+   Each step has one **Show me** button that switches mode and opens the right catalog column
+   through the existing goto actions (FlyoutContent GOTO_*), and arms the tool where one exists.
+2. Progress comes from world state, never from clicks alone: community count, parcel count,
+   building count, the utility status of any building, and the clock running with population above
+   0. A step that is already true (for example, a loaded save) is ticked at once.
+3. Show the checklist in a new sandbox when `game/show_tips` is true and `start:done` is not in
+   `game/tips_seen`. When all steps are done, show "You're set. Explore the other tools any time.",
+   add `start:done`, and fade out after 6 s. A × hides it for this session. "Hide for good" adds
+   `start:done`.
+4. Starting mode: a new sandbox opens in **Community** mode with Plan open, because step 1 lives
+   there. Free-build sandbox opens in Build with Lots open. Change only the SANDBOX branch's
+   `set_mode` in scenes/Main.gd.
+5. Scenarios get no checklist; UX3.3 gives them a brief instead.
+
+Tests in tests/test_ux31_onboarding.gd:
+- With a fake world, each step ticks when its state appears and not before.
+- Show me sends the right goto and mode.
+- The panel is hidden when show_tips is false or start:done is seen, and shown otherwise in sandbox.
+- A sandbox launch lands in Community mode (Build in free-build).
+- The new region does not overlap the others at the three resolutions.
+
+Run from the repo root:
+  bash scripts/check.sh
+  bash scripts/test.sh ux31_onboarding
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+Run the windowed check where possible using the engine resolver: as a first-time player, create a sandbox with default options and follow only the checklist until every step is ticked: plan a community, draw lots, place a building, connect water and power, press play; screenshot each step; restart and confirm the finished checklist does not return; Settings > Accessibility > Show tips again brings it back.
+Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
+integrator. A parallel task can temporarily break the shared gate; record the failure, say which
+task's files caused it, and retry once before reporting. Save screenshots under
+agent-runs/usability/wave-3/ as UX3.1.<what>.png.
+
+Write the report to agent-runs/usability/wave-3/UX3.1.report.md using skills/10 §4.
+List files, real test results and exit codes, exact interface handoffs (names and signatures you
+created for later prompts), the PLAN.md §1 findings you closed (F-numbers) and any you could not,
+visual evidence, proposed contract requests, and remaining work.
+As your final action, write a single PASS or FAIL line to agent-runs/usability/wave-3/UX3.1.done.
+Use PASS only for a completed implementation with passing headless gates.
