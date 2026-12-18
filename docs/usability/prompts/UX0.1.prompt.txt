@@ -23,7 +23,7 @@ Player-facing text: plain words, one idea per sentence, say what to do next. Nev
 code, an internal id, a class name or "not ready". The Landscape mode is "Terrain" in every visible
 string; internal ids stay unchanged.
 
-Write grant: core/EventBus.gd, core/SaveService.gd, core/save/**, ui/settings/game_settings.gd, ui/chrome/toast_stack.gd (the notice bridge only), scenes/Main.gd (the SCENARIO fallback branch only), tests/test_ux01_seams.gd, tests/test_architecture.gd only where it lists EventBus signals
+Write grant: core/EventBus.gd, core/SaveService.gd, core/save/**, ui/settings/game_settings.gd, ui/chrome/toast_stack.gd (the notice bridge only), scenes/Main.gd (the SCENARIO fallback branch only), tests/test_ux01_seams.gd
 Report paths: agent-runs/usability/wave-0/UX0.1.report.md and agent-runs/usability/wave-0/UX0.1.done
 Work only inside this grant, including UID/import sidecars generated for the named files.
 Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
@@ -36,8 +36,8 @@ Land every seam in PLAN.md §3.1 to §3.4 exactly as written, so the five wave-1
 parallel against them. Change no player-visible behaviour beyond the four items marked VISIBLE below.
 
 1. EventBus (§3.1): add `notice_posted(notice: Dictionary)` and
-   `setting_changed(key: StringName, value: Variant)`. Add only; re-sign nothing. Update the
-   architecture test's signal list if it enumerates signals.
+   `setting_changed(key: StringName, value: Variant)`. Add only; re-sign nothing.
+   `tests/test_architecture.gd` does not list EventBus signals and needs no edit.
 2. Notice bridge (VISIBLE, minimal): ToastStack also connects `EventBus.notice_posted` and pushes
    `notice["text"]` with `notice.get("severity", 0)` exactly like a toast. UX1.3 replaces this with
    the full card. Touch nothing else in ui/chrome.
@@ -47,7 +47,8 @@ parallel against them. Change no player-visible behaviour beyond the four items 
    Reuse `_fill_district_header` data; if a header field is missing in an old save, use the file
    name and the file's modified time. `save_slot()` and `load_slot()` set the current slot.
    `save_to()` and `load_from()` with the default path set it to `AUTOSAVE_SLOT`. Handle `&"save_as"`
-   on `EventBus.action_requested`: write `next_free_slot()` and emit `save_completed`.
+   on `EventBus.action_requested`: write `next_free_slot()` and emit `EventBus.save_completed`
+   with the write result (`true` on OK, `false` otherwise).
 4. Autosave timer (VISIBLE): a real-time accumulator in SaveService `_process`, under the rules in
    §3.2. Never autosave headless unless a test calls `autosave()` directly or sets a test hook. Add
    a test hook, e.g. `autosave_tick(seconds: float)`, so tests drive the timer without waiting.
@@ -58,10 +59,13 @@ parallel against them. Change no player-visible behaviour beyond the four items 
    `[controls]`, `[game]` and `[access]` of the same file. Add `get_value`, `set_value`,
    `reset_tips()` and `palette_colors()`. Emit `EventBus.setting_changed` for every §3.3 key after
    load and on each change. Push `game/autosave_minutes` into `SaveService.autosave_minutes`. For
-   `palette_colors(&"standard")`, read today's zone and overlay colours from where they live now and
-   copy the values. For the three others, choose colours that stay distinguishable for that
-   colour-vision type, and record the hex values and their source in the report. Do not build any
-   settings UI: UX2.2 does that.
+   `palette_colors(&"standard")`, use today's colours: the zone colours are `ZONE_COLORS` in
+   `ui/world_read.gd`, and the overlay ramp colours are `COLOR_OK`, `COLOR_STRAINED` and `COLOR_OUT`
+   in `systems/utilities/UtilityOverlay.gd` (map them to `ramp_low`, `ramp_mid`, `ramp_high`; the
+   traffic overlay has its own `GREEN`, `AMBER`, `RED` in `systems/mobility/TrafficOverlayProvider.gd`).
+   `ui/` must not import `systems/`, so copy the values into GameSettings as literals. For the three
+   others, choose colours that stay distinguishable for that colour-vision type, and record the hex
+   values and their source file in the report. Do not build any settings UI: UX2.2 does that.
 6. Scenario fallback (VISIBLE): in scenes/Main.gd `_apply_launch` SCENARIO branch, when
    `start_scenario` fails, post a warning notice: "That scenario could not be loaded, so a sandbox
    opened instead."
@@ -89,7 +93,7 @@ Run from the repo root:
   bash scripts/test.sh ux01_seams
   bash scripts/test.sh
   bash scripts/test.sh architecture
-Run the windowed check where possible using the engine resolver: post EventBus.notice_posted({"text": "Hello"}) from a debug script and see a toast; with autosave_minutes forced to 1 for the check, make an edit, wait, and see user://saves/autosave.res change and an Autosaved toast; start a scenario id that does not exist and see the fallback warning.
+Run the windowed check where possible using the engine resolver: post EventBus.notice_posted({"text": "Hello"}) from a debug script and see a toast; with SaveService.autosave_minutes forced to 2 for the check (the README value; the setting itself allows 0, 2, 5, 10), make an edit, wait, and see user://saves/autosave.res change and an Autosaved toast; start a scenario id that does not exist and see the fallback warning.
 Record observed behaviour or mark it NOT RUN with the reason and the exact check for the
 integrator. A parallel task can temporarily break the shared gate; record the failure, say which
 task's files caused it, and retry once before reporting. Save screenshots under
