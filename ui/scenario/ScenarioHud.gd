@@ -25,6 +25,10 @@ var _summary: Label = null
 var _rows_box: VBoxContainer = null
 var _row_labels: Array[Label] = []
 
+var _guide: HBoxContainer
+var _next: Button
+var _dismissed := false
+var _step := 0
 var _picker: Control = null
 var _picker_list: VBoxContainer = null
 var _picker_ids: Array[StringName] = []
@@ -107,6 +111,7 @@ func refresh() -> void:
 
 	var rows: Array = service.call("get_objective_rows")
 	_set_rows(rows)
+	_update_sandbox_guide(def_id)
 
 	if def != null and total > 0 and bool(service.call("is_scenario_complete")):
 		if _completion_seen != def_id:
@@ -316,6 +321,69 @@ func _build_panel() -> void:
 	_rows_box = VBoxContainer.new()
 	_rows_box.add_theme_constant_override("separation", 0)
 	box.add_child(_rows_box)
+	_guide = HBoxContainer.new()
+	_guide.hide()
+	box.add_child(_guide)
+	_next = Button.new()
+	_next.name = "NextBuild"
+	_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_next.custom_minimum_size.y = 32
+	_next.pressed.connect(_start_step)
+	_guide.add_child(_next)
+	var dismiss := Button.new()
+	dismiss.text = "Hide"
+	dismiss.tooltip_text = "Hide building tips for this session"
+	dismiss.pressed.connect(_dismiss_guide)
+	_guide.add_child(dismiss)
+
+
+func _dismiss_guide() -> void:
+	_dismissed = true
+	refresh()
+
+
+func _update_sandbox_guide(id: String) -> void:
+	var sandbox := id == "sandbox" and GridManager.lot_size != Vector2.ZERO
+	var show_steps := sandbox and not _dismissed and WorldRead.building_count() == 0
+	if _guide.visible != show_steps:
+		_guide.visible = show_steps
+		_panel.reset_size.call_deferred()
+	if not sandbox:
+		return
+	if not show_steps:
+		_summary.text = "%d m  ·  %s" % [GridManager.district_size, GridManager.biome.capitalize()]
+		return
+	var active := ToolService.get_active_tool()
+	var tool := active.tool_id if active != null else &""
+	if WorldRead.parcel_count() > 0:
+		_step = 2
+		_summary.text = "Click inside your lot" if tool == &"place_building" else "Choose a home in Build"
+		_next.text = "Place cottage"
+	elif RoadService.get_segments().size() > (1 if GridManager.border == "road" else 0):
+		_step = 1
+		_summary.text = "Click or drag a row by the street" if tool == &"parcel" else "Give your house a lot"
+		_next.text = "Place %d × %d m lot" % [GridManager.lot_size.x, GridManager.lot_size.y]
+	else:
+		_step = 0
+		_summary.text = "Click start, then end" if tool == &"road" else "Start with a street"
+		_next.text = "Draw residential street"
+
+
+func _start_step() -> void:
+	match _step:
+		0:
+			GameState.set_mode(GameState.Mode.LANDSCAPE)
+			EventBus.action_requested.emit(&"road_pick:street_narrow", null)
+		1:
+			GameState.set_mode(GameState.Mode.COMMUNITY)
+			EventBus.action_requested.emit(&"tool:parcel", null)
+			var tool := ToolService.get_active_tool()
+			if tool != null and tool.tool_id == &"parcel":
+				ToolService.set_option(&"mode", "Stamp")
+		2:
+			GameState.set_mode(GameState.Mode.BUILD)
+			EventBus.action_requested.emit(&"tool:place_building:stock_cottage", null)
+	refresh()
 
 
 func _make_label(parent: Node, font_size: int, strong: bool) -> Label:

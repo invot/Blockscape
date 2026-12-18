@@ -72,7 +72,7 @@ static func building_types() -> Array[StringName]:
 	var out: Array[StringName] = []
 	if registry == null:
 		return out
-	var value: Variant = read_member(registry, ["get_types", "get_building_types"])
+	var value: Variant = read_member(registry, ["get_catalog_types", "get_types", "get_building_types"])
 	if not (value is Array):
 		return out
 	for item in value as Array:

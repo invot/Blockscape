@@ -248,6 +248,7 @@ static func _append_shell_components(
 			surfaces, blueprint.get_floor_slab(index), holes, 0.0, origin
 		)
 		WallMeshBuilder.append_floor(floor, surfaces, 0.0, origin)
+		BuildingShellBuilder.STOCK.tower_floor(surfaces, blueprint, index, 0.0, origin)
 		var mesh := surfaces.commit(materials)
 		if mesh.get_surface_count() == 0:
 			continue

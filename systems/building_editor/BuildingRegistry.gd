@@ -26,6 +26,7 @@ var _display: Node3D = null
 var _bake: RuntimeBakeDistrict = null
 var _bulk_load := false
 var _revision := 0
+var _stock_ids: Array[StringName] = []
 
 
 ## Register the service and point it at the lane's display root. Call once from
@@ -206,7 +207,35 @@ func restore_revision(value: int) -> void:
 	_revision = maxi(value, 0)
 
 
-## Unique blueprint ids, for the Build flyout's Buildings tab.
+## The build menu must also work before the district contains a single building.
+## Stock is immutable. User designs can be saved or deleted between menu opens.
+func get_catalog_types() -> Array[StringName]:
+	if _stock_ids.is_empty():
+		for design in BlueprintLibrary.list_stock():
+			_stock_ids.append(design.id)
+	var ids := _stock_ids.duplicate()
+	for design in BlueprintLibrary.list_user():
+		if not ids.has(design.id):
+			ids.append(design.id)
+	return ids
+
+
+## Load only the design under the pointer. The catalog reuses the same
+## mesh cache as placed buildings and never creates a district instance.
+func get_catalog_preview(id: StringName) -> Dictionary:
+	var blueprint := BlueprintLibrary.load_blueprint(id)
+	if blueprint == null:
+		return {}
+	return {
+		"mesh": get_mesh_for(blueprint),
+		"name": blueprint.name,
+		"floors": blueprint.floors.size(),
+		"price": blueprint.calculate_base_cost(),
+		"use": String(blueprint.use_tag).capitalize(),
+	}
+
+
+## Unique blueprint ids already placed.
 func get_types() -> Array[StringName]:
 	var out: Array[StringName] = []
 	for instance in get_all():

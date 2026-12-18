@@ -1,0 +1,165 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+check: 519 scripts, 0 parse failures
+check.sh: OK (project parse)
+CHECK_EXIT:0
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:725)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:740)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:304)
+       [13] test_the_step_gate_waits_for_one_accepted_entry (res://tests/test_hv01_modes.gd:183)
+       [14] run_all (res://tests/TestCase.gd:43)
+       [15] _run_suite (res://tests/run_tests.gd:70)
+       [16] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:725)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:740)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:304)
+       [13] test_the_step_gate_waits_for_one_accepted_entry (res://tests/test_hv01_modes.gd:183)
+       [14] run_all (res://tests/TestCase.gd:43)
+       [15] _run_suite (res://tests/run_tests.gd:70)
+       [16] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:725)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:740)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:304)
+       [13] test_the_step_gate_waits_for_one_accepted_entry (res://tests/test_hv01_modes.gd:183)
+       [14] run_all (res://tests/TestCase.gd:43)
+       [15] _run_suite (res://tests/run_tests.gd:70)
+       [16] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:725)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:740)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:304)
+       [13] test_the_step_gate_waits_for_one_accepted_entry (res://tests/test_hv01_modes.gd:183)
+       [14] run_all (res://tests/TestCase.gd:43)
+       [15] _run_suite (res://tests/run_tests.gd:70)
+       [16] _initialize (res://tests/run_tests.gd:31)
+test_hv01_modes.gd               98 assertions, 0 failures
+tests: 98 assertions, 0 failures
+test.sh: OK
+HV01_EXIT:0
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] test_no_internal_id_reaches_the_planner_hud_for_cp55_fixtures (res://tests/test_hv31_planner_columns.gd:330)
+       [7] run_all (res://tests/TestCase.gd:43)
+       [8] _run_suite (res://tests/run_tests.gd:70)
+       [9] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] test_no_internal_id_reaches_the_planner_hud_for_cp55_fixtures (res://tests/test_hv31_planner_columns.gd:330)
+       [7] run_all (res://tests/TestCase.gd:43)
+       [8] _run_suite (res://tests/run_tests.gd:70)
+       [9] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] test_no_internal_id_reaches_the_planner_hud_for_cp55_fixtures (res://tests/test_hv31_planner_columns.gd:330)
+       [7] run_all (res://tests/TestCase.gd:43)
+       [8] _run_suite (res://tests/run_tests.gd:70)
+       [9] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] test_no_internal_id_reaches_the_planner_hud_for_cp55_fixtures (res://tests/test_hv31_planner_columns.gd:330)
+       [7] run_all (res://tests/TestCase.gd:43)
+       [8] _run_suite (res://tests/run_tests.gd:70)
+       [9] _initialize (res://tests/run_tests.gd:31)
+test_hv31_planner_columns.gd   2896 assertions, 0 failures
+tests: 2896 assertions, 0 failures
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+test.sh: OK
+HV31_EXIT:0
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+test_architecture.gd            879 assertions, 0 failures
+tests: 879 assertions, 0 failures
+test.sh: OK
+ARCH_EXIT:0
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+test_contract_requests.gd       239 assertions, 0 failures
+tests: 239 assertions, 0 failures
+test.sh: OK
+CONTRACT_EXIT:0

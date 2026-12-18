@@ -62,6 +62,7 @@ func set_toggle_style(
 	add_theme_stylebox_override("normal", _flat_box(Color(1, 1, 1, 0), radius))
 	add_theme_stylebox_override("hover", _flat_box(Tokens.PEARL_100, radius))
 	add_theme_stylebox_override("pressed", _flat_box(active_bg, radius))
+	add_theme_stylebox_override("hover_pressed", _flat_box(active_bg, radius))
 	add_theme_stylebox_override("disabled", _flat_box(Color(1, 1, 1, 0), radius))
 	if not toggled.is_connected(_on_toggle_tint):
 		toggled.connect(_on_toggle_tint)

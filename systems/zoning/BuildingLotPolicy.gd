@@ -162,7 +162,8 @@ static func evaluate(
 	var issues: Array[Dictionary] = []
 	var target := parcel.id if parcel != null else &""
 	var rules := _rules_from(request)
-	var has_road_snapshot := request.has(KEY_ROADS)
+	var open_land := parcel == null and bool(request.get("open_land", false))
+	var has_road_snapshot := request.has(KEY_ROADS) and not open_land
 	var roads := _dictionary_array(request.get(KEY_ROADS, []))
 	var ignore_ids := _string_name_set(request.get(KEY_IGNORE_IDS, []))
 
@@ -190,14 +191,14 @@ static func evaluate(
 		physical.append(driveway)
 
 	# Target identity. A missing lot means the proposal can no longer commit anywhere.
-	if parcel == null:
+	if parcel == null and not open_land:
 		_add_issue(issues, CODE_STALE_TARGET, SEVERITY_BLOCKING, "", &"", &"parcel")
 	elif request.has(KEY_EXPECTED_REVISION) and request.has(KEY_PARCEL_REVISION):
 		if int(request.get(KEY_EXPECTED_REVISION)) != int(request.get(KEY_PARCEL_REVISION)):
 			_add_issue(issues, CODE_STALE_TARGET, SEVERITY_BLOCKING, "The lot changed since this proposal was made.", target, &"parcel")
 
 	# District bounds: inclusive, with a small numeric tolerance at the edge.
-	var district := GridManager.DISTRICT_BOUNDS
+	var district := GridManager.get_bounds()
 	var out_of_bounds := false
 	for polygon in _all_polygons(shells, site):
 		for point in polygon:
@@ -564,7 +565,7 @@ static func evaluate_boundary(
 				&"parcel"
 			)
 		for point in candidate:
-			if not _in_rect(point, GridManager.DISTRICT_BOUNDS, DISTRICT_TOLERANCE_M):
+			if not _in_rect(point, GridManager.get_bounds(), DISTRICT_TOLERANCE_M):
 				_add_issue(issues, CODE_OUTSIDE_DISTRICT, SEVERITY_BLOCKING, "", target, &"district")
 				break
 

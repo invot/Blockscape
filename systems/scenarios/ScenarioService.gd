@@ -45,7 +45,7 @@ const PROFILES := {
 	},
 	&"avenue": {
 		"id": "avenue", "kind": 0, "lane_fwd": 2, "lane_back": 2,
-		"lane_width": 3.5, "sidewalk_l": 3.0, "sidewalk_r": 3.0,
+		"lane_width": 3.0, "sidewalk_l": 1.8, "sidewalk_r": 1.8,
 		"parking_l": 0, "parking_r": 0, "median_type": 1, "median_width": 0.6,
 	},
 	&"lane": {
@@ -187,7 +187,7 @@ func start_sandbox(infinite_funds: bool = false, generated_terrain: bool = true)
 
 ## A road counts as the edge avenue when it is at least this wide and both ends sit
 ## this close to the same district edge.
-const EDGE_AVENUE_MIN_WIDTH := 18.0
+const EDGE_AVENUE_MIN_WIDTH := 15.0
 const EDGE_AVENUE_REACH := 30.0
 
 
@@ -408,7 +408,22 @@ func apply_terrain_preset(def: ScenarioDef) -> bool:
 		canvas.get_min_height(),
 		canvas.get_max_height()
 	)
+	if def.id == SANDBOX_ID:
+		# Keep the approach level across the entire road. Water slopes down
+		# towards the near edge with a gently meandering shoreline.
+		var spacing := float(GridManager.district_size) / (resolution - 1)
+		for row in range(maxi(0, resolution - ceili(50.0 / spacing)), resolution):
+			var distance := (resolution - 1 - row) * spacing
+			for x in resolution:
+				var i := row * resolution + x
+				if GridManager.border == "water":
+					var bank := 24.0 + sin(x * spacing * 0.045) * 5.0
+					values[i] = lerpf(-3.0, values[i], smoothstep(bank - 12, bank + 6, distance))
+				elif GridManager.border == "road":
+					values[i] *= smoothstep(19.0, 45.0, distance)
 	canvas.set_height_region(Rect2i(0, 0, resolution, resolution), values)
+	if def.id == SANDBOX_ID and canvas.has_dirty_chunks():
+		canvas.flush_all()
 	return true
 
 

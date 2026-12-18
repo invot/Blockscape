@@ -6,8 +6,11 @@ extends PlanEditModule
 ## handle and both neighbour widths; drag it in 0.5 m steps, clamped so neither lot
 ## drops under `min_width`. The brush places a 20 m (or stepped) lot on a frontage with
 ## the neighbours' re-flow already drawn, and the freeform mode turns a dragged
-## rectangle into snapped stations. Every completed gesture is exactly one
-## `ctx.apply_edit()` call, so the planner history gets one entry per gesture.
+## rectangle into snapped stations. CR-077 adds the other tools PROPOSAL §3 lists:
+## Line targets and drags one lot line, Merge takes two clicked adjacent lots through
+## the `merge` context action, and Split cuts the clicked lot into `split_parts`. Every
+## completed gesture is exactly one `ctx.apply_edit()` call, so the planner history gets
+## one entry per gesture.
 ##
 ## The module never touches `CommandStack`, `RoadService` or `ParcelManager`, and it
 ## never writes the plan itself: it changes lots only through the session context and
@@ -18,8 +21,15 @@ const STEP := &"lots"
 
 const MODE_SELECT := &"select"
 const MODE_BRUSH := &"brush"
+const MODE_LINE := &"line"
+const MODE_MERGE := &"merge"
+const MODE_SPLIT := &"split"
 const MODE_FREEFORM := &"freeform"
-const MODES: Array[StringName] = [MODE_SELECT, MODE_BRUSH, MODE_FREEFORM]
+## `select` is the resting pointer; the five tools after it are PROPOSAL §3's Lots
+## column, in its order.
+const MODES: Array[StringName] = [
+	MODE_SELECT, MODE_BRUSH, MODE_LINE, MODE_MERGE, MODE_SPLIT, MODE_FREEFORM,
+]
 
 const BRUSH_SNAP_M := 0.5
 const LABEL_INSET_M := 2.0
@@ -112,6 +122,8 @@ func set_option(id: StringName, value: Variant) -> void:
 			var next := StringName(str(value))
 			if MODES.has(next):
 				mode = next
+				selection.clear()
+				_drag = {}
 				_ghost = {}
 				_hover = {}
 		&"brush_width":
@@ -217,6 +229,12 @@ func _on_motion(point: Vector2) -> bool:
 func _on_press(point: Vector2, shift: bool) -> bool:
 	_update_hover(point)
 	var kind := StringName(_hover.get("kind", &""))
+	# CR-077: Line, Merge and Split are single-purpose. A hit that is not theirs is
+	# refused, never turned into a selection or a placement.
+	if mode == MODE_LINE and kind != &"lot_line":
+		return false
+	if (mode == MODE_MERGE or mode == MODE_SPLIT) and kind != &"lot":
+		return false
 	if kind == &"lot_line":
 		var divider: Dictionary = _hover.get("divider", {})
 		var block: Dictionary = _hover.get("block", {})
@@ -230,7 +248,13 @@ func _on_press(point: Vector2, shift: bool) -> bool:
 		}
 		return true
 	if kind == &"lot":
-		_select(StringName(_hover.get("key", &"")), shift)
+		var key := StringName(_hover.get("key", &""))
+		if mode == MODE_MERGE:
+			return _merge_click(key)
+		if mode == MODE_SPLIT:
+			_select(key, false)
+			return request_context_action(&"split", {"key": key, "parts": split_parts})
+		_select(key, shift)
 		return true
 	if mode == MODE_BRUSH:
 		if _ghost.is_empty():
@@ -350,26 +374,42 @@ func _update_hover(point: Vector2) -> bool:
 				"ghost": brush_ghost,
 			}
 			return true
-		var divider := LotReflow.divider_at(block, lots, point)
-		if not divider.is_empty():
-			_hover = _divider_hover(block, divider, {}, _overrides())
-			_ghost = {}
-			return true
+		# Line targets only a lot line; Merge and Split target only a lot. Select and
+		# Freeform keep both hits.
+		if mode != MODE_MERGE and mode != MODE_SPLIT:
+			var divider := LotReflow.divider_at(block, lots, point)
+			if not divider.is_empty():
+				_hover = _divider_hover(block, divider, {}, _overrides())
+				_ghost = {}
+				return true
+		if mode == MODE_LINE:
+			continue
 		var lot := LotReflow.lot_at(block, lots, point)
 		if not lot.is_empty():
 			_hover = {
 				"key": StringName(lot.get("key", &"")),
 				"kind": &"lot",
 				"handle": &"lot",
-				"cursor_hint": "Click to select. Shift adds to the selection.",
+				"cursor_hint": _lot_hint(),
 				"guides": [],
 				"block_key": block_key,
 				"garage": StringName(lot.get("garage", &"")),
 			}
 			_ghost = {}
 			return true
+	# A hover that found nothing has no refusal to report; a stale reason would put the
+	# refuse cursor and the overlay's nudge on empty ground.
+	_last_refusal = ""
 	_hover = {}
 	_ghost = {}
+	if mode == MODE_LINE:
+		_hover = {
+			"key": &"",
+			"kind": &"",
+			"handle": &"",
+			"cursor_hint": "Hover a lot line and drag it.",
+			"guides": [],
+		}
 	return false
 
 
@@ -438,6 +478,35 @@ func _label(position: Vector2, width_m: float, target: StringName) -> Dictionary
 		"width_m": width_m,
 		"target": target,
 	}
+
+
+## Merge is a two-click tool: the first click starts the pair, the second merges it
+## through the same context action the selection menu uses. A refused pair stays
+## selected; the next click starts a new pair from that lot.
+func _merge_click(key: StringName) -> bool:
+	if key == &"":
+		return false
+	_last_refusal = ""
+	if selection.has(key):
+		return true
+	if selection.size() >= 2:
+		selection = [key]
+		return true
+	selection.append(key)
+	if selection.size() < 2:
+		return true
+	return request_context_action(&"merge", {"key": key})
+
+
+func _lot_hint() -> String:
+	match mode:
+		MODE_MERGE:
+			if selection.size() < 2:
+				return "Click two adjacent lots to merge them."
+			return "Click a lot to start a new pair."
+		MODE_SPLIT:
+			return "Click a lot to split it into %d." % split_parts
+	return "Click to select. Shift adds to the selection."
 
 
 func _select(key: StringName, additive: bool) -> void:

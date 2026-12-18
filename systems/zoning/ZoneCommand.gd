@@ -16,6 +16,7 @@ enum Kind { CREATE, DELETE }
 
 var kind: Kind = Kind.CREATE
 var manager: ParcelManager = null
+var _fitted := false
 var _entries: Array[Dictionary] = [] ## [{"parcel": ZoneParcel snapshot, "index": int}]
 
 
@@ -70,6 +71,26 @@ static func erase(p_target: ParcelManager, parcels: Array[ZoneParcel]) -> ZoneCo
 	return command
 
 
+## Fitted frontages already use the snapped centre. Snapping individual
+## corners again would move shared fences and cut into diagonal roads.
+static func fitted_row(target: ParcelManager, parcels: Array[ZoneParcel]) -> ZoneCommand:
+	var command := ZoneCommand.new(&"zone_create", 0)
+	command.manager = target
+	command._fitted = true
+	for parcel in parcels:
+		command._entries.append({"parcel": parcel.duplicate_parcel(),
+			"index": target.get_count() + command._entries.size()})
+		command.cost_cents -= quote_fee_cents(int(parcel.zone), parcel.get_area())
+	return command
+
+
+func _row_ids() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for index in _entries.size():
+		ids.append(_entry_parcel(index).id)
+	return ids
+
+
 func execute() -> bool:
 	if manager == null or not is_instance_valid(manager):
 		return false
@@ -83,6 +104,10 @@ func execute() -> bool:
 func undo() -> bool:
 	if manager == null or not is_instance_valid(manager):
 		return false
+	if _fitted:
+		if manager.remove_batch(_row_ids()).is_empty():
+			return false
+		return _apply_cost(-cost_cents)
 	if kind == Kind.CREATE:
 		var parcel := _entry_parcel(0)
 		if parcel == null or not manager.remove_parcel(parcel.id):
@@ -92,6 +117,8 @@ func undo() -> bool:
 
 
 func get_description() -> String:
+	if _fitted and _entries.size() > 1:
+		return "Place %d lots" % _entries.size()
 	if kind == Kind.CREATE:
 		var parcel := _entry_parcel(0)
 		if parcel == null:
@@ -129,6 +156,21 @@ func to_dict() -> Dictionary:
 
 
 func _execute_create() -> bool:
+	if _fitted:
+		var copies: Array[ZoneParcel] = []
+		for i in _entries.size():
+			var parcel := _entry_parcel(i)
+			if manager.get_parcel(parcel.id) != null or not manager.parcels_intersecting_polygon(parcel.get_polygon()).is_empty():
+				return false
+			copies.append(parcel.duplicate_parcel())
+		if not manager.register_batch_deferred(copies):
+			return false
+		if not _apply_cost(cost_cents):
+			manager.remove_batch_deferred(_row_ids())
+			EventBus.toast.emit(1, "Not enough funds. Try a shorter row.")
+			return false
+		manager.announce_batch(_row_ids())
+		return true
 	var snapshot := _entry_parcel(0)
 	if snapshot == null:
 		return false

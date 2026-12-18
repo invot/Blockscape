@@ -21,15 +21,18 @@ const RENDER_LAYER := 4
 
 
 func _ready() -> void:
+	GridManager.district_changed.connect(_build)
 	_build()
-	position = Vector3(0.0, water_level, 0.0)
+	position.y = water_level
 	layers = 1 << (RENDER_LAYER - 1)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _build() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(SIZE, SIZE)
+	var extension := 800.0 if GridManager.border == "water" else 0.0
+	plane.size = GridManager.get_bounds().size + Vector2(0, extension)
+	position.z = extension * 0.5
 	plane.subdivide_width = SUBDIVISIONS
 	plane.subdivide_depth = SUBDIVISIONS
 	var material := ShaderMaterial.new()

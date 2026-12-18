@@ -290,20 +290,6 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
-### CR-077 — Lots tools Line, Merge and Split as step tools (HUD v2 §3)
-- **Requested by:** integrator (HV3.1; owning lane P)
-- **Status:** open
-- **Why:** PROPOSAL §3 lists Brush, Line, Merge, Split and Freeform in the planner's tools column
-  for Lots. `LotEditModule` publishes only `mode` = brush | freeform; merge and split exist as
-  context actions on a lot, and there is no line tool. The tools column therefore shows two tools.
-- **Proposed signature:** `LotEditModule`'s `mode` option gains `line`, `merge`, `split` (the
-  step-option path HV3.1 already reads); merge and split become click gestures that call the
-  existing `handle_context_action`; line drags a lot line across the frontage.
-- **Fallback:** right-click a lot for Merge and Split (works today).
-- **Blocks:** nothing.
-- **Blast radius:** `systems/community/editing/LotEditModule.gd` only; the HUD needs no change
-  (`CommunityPlannerHud.TOOL_ICONS` gains three icons).
-
 ## Resolved
 
 ### CR-001 — One cents formatter in `core` for P0.1
@@ -966,3 +952,19 @@ Rules for the integrator:
 - **Reviewer check:** passed 2026-12-13 (HV4.1.check.md): the tile sends the action and opens no
   sheet, a real BuildingRoot arms the tool with the row's design, and 282 + 1,166 + 239
   assertions pass.
+
+### CR-077 — Lots tools Line, Merge and Split as step tools (HUD v2 §3)
+- **Requested by:** integrator (HV3.1; owning lane P)
+- **Status:** resolved (HUD v2; `tests/test_cp33_lot_edit.gd`, `tests/test_hv31_planner_columns.gd`)
+- **Why:** PROPOSAL §3 lists Brush, Line, Merge, Split and Freeform in the planner's tools column
+  for Lots. `LotEditModule` published only `mode` = brush | freeform; merge and split existed as
+  context actions on a lot, and there was no line tool. The tools column therefore showed two
+  tools.
+- **Resolution:** `LotEditModule.MODES` adds `line`, `merge` and `split`. Line targets and drags
+  one lot line; Merge takes two clicked adjacent lots through the existing `merge` context
+  action; Split cuts the clicked lot into `split_parts`. `CommunityPlannerHud.TOOL_ICONS` gains
+  the three icons, and its tools column leaves the resting `select` mode out, so the Lots column
+  reads Brush, Line, Merge, Split, Freeform (PROPOSAL §3). Right-click Merge and Split still work.
+- **Blocks:** nothing.
+- **Blast radius:** `systems/community/editing/LotEditModule.gd`, `ui/community/community_planner_hud.gd`
+  (three icons and the `select` filter), plus the two test suites.

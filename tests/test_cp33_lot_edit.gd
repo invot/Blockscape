@@ -1124,6 +1124,140 @@ func test_module_click_selects_and_shift_adds() -> void:
 	check_eq(module.get_selection().size(), 2, "Shift adds to the selection")
 
 
+# --- CR-077: the Lots tools -------------------------------------------------
+
+
+func test_the_lots_mode_option_lists_the_proposal_tools() -> void:
+	var module := LotEditModule.new()
+	var mode_option: ToolOption = null
+	for option in module.get_option_specs():
+		if option.id == &"mode":
+			mode_option = option
+	check_true(mode_option != null, "the Lots step publishes the mode option")
+	if mode_option == null:
+		return
+	var values: Array[String] = []
+	for value in mode_option.options:
+		values.append(String(value))
+	check_eq(
+		values,
+		["select", "brush", "line", "merge", "split", "freeform"] as Array[String],
+		"Select plus PROPOSAL §3's five Lots tools, in its order"
+	)
+	check_eq(StringName(mode_option.value), &"select", "the resting mode stays Select")
+
+
+func test_module_line_mode_drags_a_lot_line_and_ignores_lots() -> void:
+	var fixture := _module_fixture()
+	var module: LotEditModule = fixture["module"]
+	var ctx: FakeCtx = fixture["ctx"]
+	module.activate(ctx)
+	module.set_option(&"mode", &"line")
+	var lots := _station_lots(fixture["lots"])
+	check_false(lots.is_empty(), "the fixture tiles lots")
+	if lots.is_empty():
+		return
+	var centre := _centroid(lots[0]["polygon"])
+	module.handle_pointer(_motion(centre), _hit(centre))
+	check_eq(StringName(module.get_hover().get("kind", &"")), &"", "Line does not target a lot")
+	module.handle_pointer(_press(centre), _hit(centre))
+	check_true(module.get_selection().is_empty(), "a lot click selects nothing in Line mode")
+	check_true(ctx.edits.is_empty(), "and commits nothing")
+	var divider := _first_divider(fixture)
+	check_false(divider.is_empty(), "a lot line is hittable")
+	if divider.is_empty():
+		return
+	var position: Vector2 = divider["position"]
+	module.handle_pointer(_motion(position), _hit(position))
+	check_eq(StringName(module.get_hover().get("kind", &"")), &"lot_line", "Line targets a lot line")
+	check_eq(StringName(module.get_hover().get("handle", &"")), &"divider", "with the divider handle")
+	check_true(module.handle_pointer(_press(position), _hit(position)), "pressing the line starts the drag")
+	check_true(module.is_gesture_open(), "the gesture is open")
+	var loop: Dictionary = fixture["loop"]
+	var target := FrontageLoop.point_at(loop, float(divider["s"]) + 2.0)
+	module.handle_pointer(_motion(target), _hit(target))
+	module.handle_pointer(_release(), {})
+	check_eq(ctx.edits.size(), 1, "the drag is one history entry")
+	if ctx.edits.size() == 1:
+		check_eq(StringName(ctx.edits[0].get("kind", &"")), &"move_station", "stored as move_station")
+	check_false(module.is_gesture_open(), "the gesture closed")
+
+
+func test_module_merge_mode_merges_two_clicked_lots() -> void:
+	var fixture := _module_fixture()
+	var module: LotEditModule = fixture["module"]
+	var ctx: FakeCtx = fixture["ctx"]
+	module.activate(ctx)
+	module.set_option(&"mode", &"merge")
+	var pair := _adjacent_pair(fixture["lots"])
+	check_eq(pair.size(), 2, "two adjacent lots to merge")
+	if pair.size() != 2:
+		return
+	var centres := {}
+	for raw in _station_lots(fixture["lots"]):
+		var lot: Dictionary = raw
+		centres[StringName(lot.get("key", &""))] = _centroid(lot.get("polygon", PackedVector2Array()))
+	var first: Vector2 = centres[pair[0]]
+	module.handle_pointer(_press(first), _hit(first))
+	check_eq(module.get_selection(), [pair[0]] as Array[StringName], "the first click starts the pair")
+	check_true(ctx.edits.is_empty(), "and commits nothing yet")
+	var second: Vector2 = centres[pair[1]]
+	module.handle_pointer(_press(second), _hit(second))
+	check_eq(ctx.edits.size(), 1, "the second click merges the pair")
+	if ctx.edits.size() == 1:
+		check_eq(StringName(ctx.edits[0].get("kind", &"")), &"merge_lots", "through the merge context action")
+	check_eq(module.get_selection(), [pair[0]] as Array[StringName], "the merged pair leaves one lot selected")
+
+
+func test_switching_a_tool_clears_the_selection_and_a_live_drag() -> void:
+	var fixture := _module_fixture()
+	var module: LotEditModule = fixture["module"]
+	var ctx: FakeCtx = fixture["ctx"]
+	module.activate(ctx)
+	var lots := _station_lots(fixture["lots"])
+	if lots.size() < 2:
+		check_true(false, "two lots to select")
+		return
+	module.handle_pointer(_press(_centroid(lots[0]["polygon"])), _hit(_centroid(lots[0]["polygon"])))
+	module.handle_pointer(_press(_centroid(lots[1]["polygon"]), true), _hit(_centroid(lots[1]["polygon"])))
+	check_eq(module.get_selection().size(), 2, "two lots are selected")
+	module.set_option(&"mode", &"merge")
+	check_true(module.get_selection().is_empty(), "a tool switch clears the selection")
+	var divider := _first_divider(fixture)
+	check_false(divider.is_empty(), "a lot line is hittable")
+	if divider.is_empty():
+		return
+	module.set_option(&"mode", &"select")
+	var position: Vector2 = divider["position"]
+	module.handle_pointer(_press(position), _hit(position))
+	check_true(module.is_gesture_open(), "the divider drag is open")
+	module.set_option(&"mode", &"split")
+	check_false(module.is_gesture_open(), "a tool switch clears the live drag")
+	check_true(ctx.edits.is_empty(), "and commits nothing")
+
+
+func test_module_split_mode_splits_the_clicked_lot() -> void:
+	var fixture := _module_fixture()
+	var module: LotEditModule = fixture["module"]
+	var ctx: FakeCtx = fixture["ctx"]
+	module.activate(ctx)
+	module.set_option(&"mode", &"split")
+	module.set_option(&"split_parts", 3)
+	var lots := _station_lots(fixture["lots"])
+	check_false(lots.is_empty(), "the fixture tiles lots")
+	if lots.is_empty():
+		return
+	var target: Dictionary = lots[0]
+	var key := StringName(target.get("key", &""))
+	var centre := _centroid(target.get("polygon", PackedVector2Array()))
+	module.handle_pointer(_press(centre), _hit(centre))
+	check_eq(ctx.edits.size(), 1, "a click splits the lot")
+	if ctx.edits.size() == 1:
+		check_eq(StringName(ctx.edits[0].get("kind", &"")), &"split_lot", "through the split context action")
+		check_eq((ctx.edits[0].get("parts", []) as Array).size(), 2, "three parts need two cuts")
+	check_eq(module.get_selection(), [key] as Array[StringName], "the split lot stays selected")
+
+
 func test_module_brush_click_commits_one_record() -> void:
 	var fixture := _module_fixture()
 	var module: LotEditModule = fixture["module"]

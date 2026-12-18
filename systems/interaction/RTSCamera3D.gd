@@ -265,12 +265,12 @@ func snap_to_target() -> void:
 ## and is only height-clamped, so a shallow high-zoom view can put the eye outside the
 ## district while still looking at a point inside it; the player cannot pan off-block.
 func clamp_focus(point: Vector3) -> Vector3:
-	var limit := DISTRICT_HALF + BOUNDS_MARGIN
+	var limit := GridManager.get_bounds().end.x + BOUNDS_MARGIN
 	return Vector3(clampf(point.x, -limit, limit), point.y, clampf(point.z, -limit, limit))
 
 
 func clamp_elevation(value: float) -> float:
-	return clampf(value, MIN_ELEVATION, MAX_ELEVATION)
+	return clampf(value, MIN_ELEVATION, MAX_ELEVATION * GridManager.district_size / 400.0)
 
 
 ## Terrain may rise; the camera must never clip into it.

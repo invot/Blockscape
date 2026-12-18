@@ -58,6 +58,7 @@ var _job_task := -1
 
 
 func _ready() -> void:
+	GridManager.district_changed.connect(_build_fields)
 	if config == null:
 		config = MetricConfig.new()
 	_build_fields()
@@ -129,7 +130,7 @@ func get_field(id: StringName) -> PackedFloat32Array:
 
 
 func get_cell_size() -> float:
-	return MetricConfig.CELL_SIZE
+	return float(GridManager.district_size) / MetricConfig.FIELD_SIZE
 
 
 func get_revision() -> int:
@@ -153,7 +154,7 @@ func recompute_dirty() -> void:
 	else:
 		var sources := _build_sources()
 		_apply_result(rect, MetricModels.compute_region(
-			sources, rect, MetricConfig.CELL_SIZE, MetricConfig.WORLD_MIN, config
+			sources, rect, get_cell_size(), GridManager.get_bounds().position, config
 		))
 	_since_last_recompute = 0.0
 
@@ -239,18 +240,18 @@ func _pump_async() -> void:
 		return
 	var sources := _build_sources()
 	_apply_result(rect, MetricModels.compute_region(
-		sources, rect, MetricConfig.CELL_SIZE, MetricConfig.WORLD_MIN, config
+		sources, rect, get_cell_size(), GridManager.get_bounds().position, config
 	))
 
 
 func _dispatch(rect: Rect2i) -> void:
 	var sources := _build_sources()
-	_job = MetricJob.new(sources, rect, MetricConfig.CELL_SIZE, MetricConfig.WORLD_MIN, config)
+	_job = MetricJob.new(sources, rect, get_cell_size(), GridManager.get_bounds().position, config)
 	_job_task = WorkerThreadPool.add_task(_job.run, false, "metrics recompute")
 	if _job_task < 0:
 		# No pool slot: never leave a half-started job wedging the beat.
 		var result := MetricModels.compute_region(
-			sources, rect, MetricConfig.CELL_SIZE, MetricConfig.WORLD_MIN, config
+			sources, rect, get_cell_size(), GridManager.get_bounds().position, config
 		)
 		_job = null
 		_job_task = -1
@@ -401,12 +402,12 @@ func _take_dirty() -> Rect2i:
 func _cell_rect(world: Rect2, grow: float) -> Rect2i:
 	var grown := world.grow(maxf(grow, 0.0))
 	var min_cell := Vector2i(
-		floori((grown.position.x - MetricConfig.WORLD_MIN.x) / MetricConfig.CELL_SIZE),
-		floori((grown.position.y - MetricConfig.WORLD_MIN.y) / MetricConfig.CELL_SIZE)
+		floori((grown.position.x - GridManager.get_bounds().position.x) / get_cell_size()),
+		floori((grown.position.y - GridManager.get_bounds().position.y) / get_cell_size())
 	)
 	var max_cell := Vector2i(
-		floori((grown.position.x + grown.size.x - MetricConfig.WORLD_MIN.x) / MetricConfig.CELL_SIZE),
-		floori((grown.position.y + grown.size.y - MetricConfig.WORLD_MIN.y) / MetricConfig.CELL_SIZE)
+		floori((grown.position.x + grown.size.x - GridManager.get_bounds().position.x) / get_cell_size()),
+		floori((grown.position.y + grown.size.y - GridManager.get_bounds().position.y) / get_cell_size())
 	)
 	var raw := Rect2i(min_cell, max_cell - min_cell + Vector2i.ONE)
 	var min_x := maxi(raw.position.x, 0)
@@ -639,8 +640,8 @@ func _build_fields() -> void:
 			id,
 			MetricConfig.FIELD_SIZE,
 			MetricConfig.FIELD_SIZE,
-			MetricConfig.CELL_SIZE,
-			MetricConfig.WORLD_MIN,
+			get_cell_size(),
+			GridManager.get_bounds().position,
 			_initial_value(id)
 		)
 		_fields[id] = field

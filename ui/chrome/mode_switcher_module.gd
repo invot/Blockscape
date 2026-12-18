@@ -1,25 +1,25 @@
 class_name ModeSwitcherModule
 extends VBoxContainer
-## The four modes as one vertical column right of the minimap (HUD v2 §1): Build,
-## Community, Terrain, Settings, in GameState.MODE_ORDER. Data is not a mode button
+## The four modes as one vertical column right of the minimap (HUD v2 §1): Terraform,
+## Build, Community, Settings, in GameState.MODE_ORDER. Data is not a mode button
 ## any more: overlays live in the view panel and the budget in the money panel.
 ## Emits the intent; HUDRoot owns GameState.set_mode so the HUD never mutates state.
 
 signal mode_requested(mode: int)
 
 const SEPARATION := Tokens.MODE_COLUMN_GAP
-## Player labels. Internal names stay (`&"landscape"`); the HUD says "Terrain".
+## Player labels. Internal names stay (`&"landscape"`); the HUD says "Terraform".
 const LABELS := {
 	GameState.Mode.BUILD: "Build",
 	GameState.Mode.COMMUNITY: "Community",
-	GameState.Mode.LANDSCAPE: "Terrain",
+	GameState.Mode.LANDSCAPE: "Terraform",
 	GameState.Mode.SETTINGS: "Settings",
 	GameState.Mode.DATA: "Data",
 }
 const ICONS := {
 	GameState.Mode.BUILD: &"ti-hammer",
 	GameState.Mode.COMMUNITY: &"ti-users",
-	GameState.Mode.LANDSCAPE: &"ti-trees",
+	GameState.Mode.LANDSCAPE: &"ti-mountain",
 	GameState.Mode.SETTINGS: &"ti-settings",
 	GameState.Mode.DATA: &"ti-trending-up",
 }
@@ -40,7 +40,7 @@ func _ready() -> void:
 	visible = not LaunchOptions.builder_session
 
 
-## The player label for a mode, "Terrain" for the landscape mode.
+## The player label for a mode, "Terraform" for the landscape mode.
 static func label_for(mode: int) -> String:
 	return String(LABELS.get(mode, ""))
 

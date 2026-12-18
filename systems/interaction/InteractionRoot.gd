@@ -195,6 +195,10 @@ func _scan_for_tool(node: Node, tool_id: StringName) -> ToolBase:
 
 func _on_action_requested(action_id: StringName, target: Object) -> void:
 	var text := String(action_id)
+	# BuildingRoot resolves the blueprint and activates the placement tool.
+	# The full payload is not a tool id.
+	if text.begins_with("tool:place_building:"):
+		return
 	if text.begins_with(TOOL_ACTION_PREFIX):
 		arm_tool(StringName(text.trim_prefix(TOOL_ACTION_PREFIX)))
 		return

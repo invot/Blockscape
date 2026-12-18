@@ -12,7 +12,14 @@ extends ToolBase
 ## (plan_placement) and gives that same plan to RoadCommand, so the cost preview and
 ## the charge are literally one function with two consumers.
 
-const MODE_OPTIONS := ["Straight", "Curve"]
+const MODE_OPTIONS := ["Straight", "Curve", "Move end", "Replace"]
+const MOVE_END := 2
+const REPLACE := 3
+var _move_graph: RoadNetwork
+var _moving: RoadSegment
+var _moving_tip: StringName
+var _source_revision: int
+var _press_position: Vector3
 const ANGLE_OPTIONS := ["45", "90", "Free"]
 const ANGLE_VALUES := [45.0, 90.0, 0.0]
 const PARKING_OPTIONS := ["None", "Parallel", "Angled"]
@@ -91,7 +98,7 @@ func deactivate() -> void:
 func get_option_specs() -> Array[ToolOption]:
 	var specs: Array[ToolOption] = []
 	specs.append(_option(&"mode", "Mode", ToolOption.Kind.SELECT, mode, 0.0, 0.0, 0.0, PackedStringArray(MODE_OPTIONS), ""))
-	specs.append(_option(&"snap", "Snap", ToolOption.Kind.TOGGLE, snap_enabled, 0.0, 1.0, 0.0, PackedStringArray(), ""))
+	specs.append(_option(&"snap", "Grid + road", ToolOption.Kind.TOGGLE, snap_enabled, 0.0, 1.0, 0.0, PackedStringArray(), ""))
 	specs.append(_option(&"angle_step", "Angle", ToolOption.Kind.SELECT, angle_step, 0.0, 0.0, 0.0, PackedStringArray(ANGLE_OPTIONS), "°"))
 	return specs
 
@@ -113,7 +120,10 @@ func set_option(id: StringName, value: Variant) -> void:
 		return
 	match id:
 		&"mode":
-			mode = clampi(_index_of(value, MODE_OPTIONS, mode), 0, 1)
+			var next := clampi(_index_of(value, MODE_OPTIONS, mode), 0, MODE_OPTIONS.size() - 1)
+			if next != mode and (mode >= MOVE_END or next >= MOVE_END):
+				cancel()
+			mode = next
 		&"snap":
 			snap_enabled = bool(value)
 		&"angle_step":
@@ -164,15 +174,23 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			# Press, drag, release: a release far enough from the start places the
 			# segment. A release in place leaves the tool armed, so click, move,
 			# click still works.
-			if _armed and _press_armed and _start.distance_to(_end) >= DRAG_COMMIT_M:
+			if _armed and _press_armed and _press_position.distance_to(_end) >= DRAG_COMMIT_M:
 				_press_armed = false
 				_commit()
 				return true
 			_press_armed = false
 			return false
-		if _armed:
+		if not ground_hit.get("hit", false) or network == null:
+			return false
+		if mode == REPLACE:
+			_preview_replacement(ground_hit)
 			return _commit()
-		var armed := _arm(ground_hit)
+		if _armed:
+			if mode != 1:
+				_on_motion(InputEventMouseMotion.new(), ground_hit)
+			return _commit()
+		var armed := _arm_move(ground_hit) if mode == MOVE_END else _arm(ground_hit)
+		_press_position = _end
 		_press_armed = armed
 		return armed
 	return false
@@ -205,13 +223,14 @@ func handle_key(event: InputEventKey) -> bool:
 
 ## Same numbers the command will charge: plan_placement() is the one function.
 func get_cost_preview() -> Dictionary:
+	var profile := _moving.profile if _moving != null else draft
 	var valid := bool(_plan.get("ok", false))
 	var length := float(_plan.get("length_m", 0.0)) if valid else 0.0
 	var charge := int(_plan.get("charge_cents", 0)) if valid else 0
 	return {
 		"items": [
-			{"label": "%s — %.1f m" % [draft.display_name, length], "cents": -charge},
-			{"label": "Width %.1f m" % draft.get_total_width(), "cents": 0},
+			{"label": "%s — %.1f m" % [profile.display_name, length], "cents": -charge},
+			{"label": "Width %.1f m" % profile.get_total_width(), "cents": 0},
 		],
 		"total_cents": -charge,
 		"affordable": EconomyManager.can_afford(charge),
@@ -224,7 +243,19 @@ func commit() -> bool:
 	return _commit()
 
 
+func _exit_tree() -> void:
+	_clear_move()
+
+
+func _clear_move() -> void:
+	if _move_graph != null:
+		_move_graph.free()
+		_move_graph = null
+	_moving = null
+
+
 func cancel() -> void:
+	_clear_move()
 	_armed = false
 	_press_armed = false
 	_plan = {}
@@ -239,6 +270,67 @@ func is_armed() -> bool:
 
 ## Cursor tooltip source for P2.1's toolbar; the toast is the visible refusal today.
 # --- gesture ----------------------------------------------------------------
+
+func _arm_move(hit: Dictionary) -> bool:
+	var point: Vector3 = hit["position"]
+	var tip := network.find_node_within(Vector2(point.x, point.z), 9.0)
+	if tip == null or tip.segment_ids.size() != 1:
+		EventBus.toast.emit(1, "Pick the loose end of a street to move it.")
+		return false
+	_moving = network.get_segment(tip.segment_ids[0])
+	if RoadService.get_network() == network and not RoadService.get_curb_cuts_for_segment(_moving.id).is_empty():
+		EventBus.toast.emit(1, "Disconnect driveways before moving their road.")
+		_moving = null
+		return false
+	if _moving.is_curve:
+		EventBus.toast.emit(1, "Move end works on straight roads. Redraw this curve to change its bend.")
+		_moving = null
+		return false
+	_moving_tip = tip.id
+	_start_node_id = _moving.get_other_node_id(tip.id)
+	_start = network.get_road_node(_start_node_id).position
+	_end = tip.position
+	_end_node_id = &""
+	_bulge = 0.0
+	_source_revision = network.get_revision()
+	_move_graph = network.duplicate_for_dry_run()
+	_move_graph.remove_node(tip.id)
+	_armed = true
+	_refresh()
+	return true
+
+
+func _preview_replacement(hit: Dictionary) -> void:
+	_plan = {}
+	_reason = "Point at a road to change its type."
+	if preview != null:
+		preview.clear()
+	if not hit.get("hit", false) or network == null:
+		return
+	var pos: Vector3 = hit["position"]
+	var near := network.nearest_segment(Vector2(pos.x, pos.z), SEGMENT_SNAP_SEARCH_M)
+	var segment := network.get_segment(near.get("segment_id", &""))
+	if segment == null or float(near["distance"]) > maxf(3.0, segment.get_total_width() * 0.5):
+		return
+	if draft.get_total_width() > RoadProfile.MAX_STREET_WIDTH + 0.0001:
+		_reason = "Choose a road up to 16.8 m."
+		return
+	if RoadService.get_network() == network and not RoadService.get_curb_cuts_for_segment(segment.id).is_empty():
+		_reason = "Disconnect driveways before changing their road."
+		return
+	if segment.profile.signature() == draft.signature():
+		_reason = "Already this road type."
+		return
+	var length := segment.get_length()
+	_reason = ""
+	_plan = {
+		"ok": true, "replace_profile": true, "edited_id": segment.id,
+		"source_revision": network.get_revision(), "profile": draft.copy(), "length_m": length,
+		"charge_cents": maxi(0, draft.get_cost_cents(length) - segment.profile.get_cost_cents(length)),
+	}
+	if preview != null:
+		preview.show_draft(segment.control_points, draft, true)
+
 
 func _arm(ground_hit: Dictionary) -> bool:
 	if network == null:
@@ -256,9 +348,12 @@ func _arm(ground_hit: Dictionary) -> bool:
 
 
 func _on_motion(motion: InputEventMouseMotion, ground_hit: Dictionary) -> bool:
-	if not _armed:
+	if mode == REPLACE:
+		_preview_replacement(ground_hit)
+		return true
+	if not _armed or not ground_hit.get("hit", false):
 		return false
-	var resolved := _resolve_point(ground_hit, _end, true)
+	var resolved := _resolve_point(ground_hit, _start, true)
 	if mode == 1 and motion.shift_pressed:
 		var point: Vector3 = resolved["position"]
 		var chord := Vector2(_end.x - _start.x, _end.z - _start.z)
@@ -274,18 +369,15 @@ func _on_motion(motion: InputEventMouseMotion, ground_hit: Dictionary) -> bool:
 
 
 func _commit() -> bool:
-	_refresh()
+	if mode != REPLACE:
+		_refresh()
 	if not bool(_plan.get("ok", false)):
 		EventBus.toast.emit(1, _reason if not _reason.is_empty() else "Click a start point first.")
 		return false
 	var command := RoadCommand.new(network, _plan)
 	if not CommandStack.commit(command):
 		return false
-	_armed = false
-	_plan = {}
-	_reason = ""
-	if preview != null:
-		preview.clear()
+	cancel()
 	EventBus.tool_options_changed.emit()
 	return true
 
@@ -301,7 +393,18 @@ func _refresh() -> void:
 		if preview != null:
 			preview.clear()
 		return
-	_plan = network.plan_placement(_start_node_id, _start, _end, draft, mode == 1, _bulge, _end_node_id)
+	var graph := _move_graph if _moving != null else network
+	var profile := _moving.profile if _moving != null else draft
+	_plan = graph.plan_placement(_start_node_id, _start, _end, profile, mode == 1, _bulge, _end_node_id)
+	if _moving != null:
+		if _source_revision != network.get_revision():
+			cancel()
+			_reason = "Roads changed. Pick an end again."
+			return
+		_plan["source_revision"] = _source_revision
+		_plan["edited_id"] = _moving.id
+		_plan["moved_node"] = _moving_tip
+		_plan["charge_cents"] = maxi(0, int(_plan.get("charge_cents", 0)) - profile.get_cost_cents(_moving.get_length()))
 	if bool(_plan.get("ok", false)):
 		_reason = ""
 	else:
@@ -312,7 +415,7 @@ func _refresh() -> void:
 			points = _plan["draft"]
 		if points.size() < 2:
 			points = PackedVector3Array([_start, _end])
-		preview.show_draft(points, draft, _reason.is_empty())
+		preview.show_draft(points, profile, _reason.is_empty())
 
 
 func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool) -> Dictionary:
@@ -324,7 +427,8 @@ func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool)
 	var hit: Vector3 = position
 	var xz := GridManager.clamp_to_bounds(Vector2(hit.x, hit.z))
 	if snap_enabled and network != null:
-		var node := network.find_node_within(xz, NODE_SNAP_M)
+		var graph := _move_graph if _moving != null else network
+		var node := graph.find_node_within(xz, NODE_SNAP_M)
 		if node != null:
 			return {"position": node.position, "node_id": node.id}
 		var on_road := snap_to_road(xz)
@@ -345,10 +449,11 @@ func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool)
 func snap_to_road(xz: Vector2) -> Dictionary:
 	if network == null:
 		return {}
-	var near := network.nearest_segment(xz, SEGMENT_SNAP_SEARCH_M)
+	var graph := _move_graph if _moving != null else network
+	var near := graph.nearest_segment(xz, SEGMENT_SNAP_SEARCH_M)
 	if near.is_empty():
 		return {}
-	var segment := network.get_segment(near.get("segment_id", &""))
+	var segment := graph.get_segment(near.get("segment_id", &""))
 	if segment == null or segment.profile == null:
 		return {}
 	var reach := maxf(segment.profile.get_total_width() * 0.5, RoadNetwork.SNAP_RADIUS_M)

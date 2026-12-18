@@ -196,6 +196,7 @@ func _apply_chip(index: int, spec: Dictionary, state: StringName) -> void:
 	button.add_theme_stylebox_override("normal", _chip_box(bg))
 	button.add_theme_stylebox_override("hover", _chip_box(bg.lightened(0.06) if state != &"active" else Tokens.INK_800))
 	button.add_theme_stylebox_override("pressed", _chip_box(Tokens.INK_900))
+	button.add_theme_stylebox_override("hover_pressed", _chip_box(Tokens.INK_900))
 	button.add_theme_stylebox_override("disabled", _chip_box(Color(1, 1, 1, 0)))
 	for key in ["font_color", "font_hover_color", "font_pressed_color"]:
 		button.add_theme_color_override(key, ink)

@@ -83,7 +83,12 @@ static func build_with_curb_cuts(
 	if bands.is_empty():
 		return mesh
 
-	var count := maxi(2, int(ceil(length / SAMPLE_STEP_M)) + 1)
+	# A straight, uncut strip off the terrain (through-road scenery) only
+	# needs a few spans. UVs still run in metres over the whole extension.
+	var step := SAMPLE_STEP_M
+	if length > 400.0 and segment.control_points.size() == 2 and not ground.is_valid() and cuts.is_empty():
+		step = 32.0
+	var count := maxi(2, int(ceil(length / step)) + 1)
 	var positions := PackedVector3Array()
 	var rights := PackedVector3Array()
 	for i in count:

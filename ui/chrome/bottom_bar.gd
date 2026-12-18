@@ -36,14 +36,22 @@ func get_block_width() -> float:
 	return get_combined_minimum_size().x
 
 
-## Kept for callers of the old full-width bar: the column never needs the compact
-## row, so this only reports false.
-func fit_to_width(_width: float) -> bool:
-	return false
+## Keep enough room for the catalog and meters when UI scaling leaves
+## fewer than 960 logical pixels. Compact modes still expose their labels.
+func get_full_minimum_width() -> float:
+	return 960.0
+
+
+func fit_to_width(width: float) -> bool:
+	var compact := width + 0.5 < get_full_minimum_width()
+	if _modes != null and compact != _modes.is_compact():
+		_modes.set_compact(compact)
+		update_minimum_size()
+	return compact
 
 
 func is_compact() -> bool:
-	return false
+	return _modes != null and _modes.is_compact()
 
 
 func _build() -> void:

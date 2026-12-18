@@ -362,6 +362,7 @@ func _apply_swatch_style(button: Button, color: Color, selected: bool) -> void:
 	var pressed := box.duplicate() as StyleBoxFlat
 	pressed.bg_color = color.darkened(0.08)
 	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("hover_pressed", pressed)
 	button.add_theme_stylebox_override("focus", _focus_box())
 
 

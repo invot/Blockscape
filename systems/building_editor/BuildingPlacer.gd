@@ -382,13 +382,18 @@ func gate_footprint(
 		if parcels != null and parcel_id != &"":
 			result["stale"] = true
 			return _gate_fail(result, BuildingLotPolicy.CODE_STALE_TARGET, "The target lot is no longer available.")
-		return result
-	result["parcel_id"] = lot.id
+		if GridManager.lot_size == Vector2.ZERO:
+			return result
+	result["parcel_id"] = lot.id if lot != null else &""
 	# The lot's own counter, not the manager-wide one: a quote stamps the lot it
 	# targets, so another lot's edit must not make this proposal stale (BC6 F2).
-	result["parcel_revision"] = _parcel_revision(lot.id)
+	result["parcel_revision"] = _parcel_revision(lot.id) if lot != null else -1
 
 	var request: Dictionary = {}
+	# Open sandbox land has no frontage or zoning requirement. Physical checks
+	# still apply to every square metre of a shell, including its hardscape.
+	if lot == null:
+		request["open_land"] = true
 	request[BuildingLotPolicy.KEY_USE_TAG] = blueprint.use_tag
 	request[BuildingLotPolicy.KEY_HEIGHT_M] = blueprint.total_height()
 	if options.get("rules", null) is Dictionary:
@@ -402,7 +407,7 @@ func gate_footprint(
 	var roads: Variant = _policy_roads(polygon, options)
 	if roads != null:
 		request[BuildingLotPolicy.KEY_ROADS] = roads
-	var neighbors := _policy_neighbors(polygon, lot.id, options)
+	var neighbors := _policy_neighbors(polygon, result["parcel_id"], options)
 	if not neighbors.is_empty():
 		request[BuildingLotPolicy.KEY_NEIGHBORS] = neighbors
 	if options.has("driveway"):

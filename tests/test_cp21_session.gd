@@ -110,6 +110,25 @@ func test_live_root_registers_its_services_and_saves() -> void:
 	check_false(SaveService.has_provider(&"communities"), "freeing the root unregisters the save provider")
 
 
+func test_outline_waits_for_explicit_layout_and_grid_is_undoable() -> void:
+	var session := _make_session(_square_plan())
+	var pipeline := session.get_pipeline() as FakePipeline
+	var outline := PlanEvaluator.evaluate(pipeline.submits.back())
+	check_true(outline.get("outline_only", false), "closing a boundary does not plan it")
+	check_eq(outline["lots"], [], "no premature lots")
+	check_eq(outline["street_graph"], {}, "no premature roads")
+	check_true(session.apply_edit({"kind": &"set_entries", "entries": [{"id": "entry_1", "edge_index": 0, "t_along_edge": 0.5, "mode": 0}]}, "Entry"), "add entry")
+	check_true(session.request_planner_action(&"select_step", {"step": &"streets"}), "open street options")
+	check_true(pipeline.submits.back().get("outline_only", false), "opening the menu is not a choice")
+	check_true(session.request_planner_action(&"select_pattern", {"pattern": &"grid"}), "select default")
+	check_false(pipeline.submits.back().get("outline_only", false), "explicit grid starts the layout")
+	check_true(session.undo(), "undo choice")
+	check_true(pipeline.submits.back().get("outline_only", false), "undo restores the boundary")
+	check_true(session.redo(), "redo choice")
+	check_false(pipeline.submits.back().get("outline_only", false), "redo restores the layout")
+	session.teardown()
+
+
 # --- steps ------------------------------------------------------------------
 
 ## HUD v2 (PROPOSAL.md §8.1): Area always; Access once the boundary is closed; every

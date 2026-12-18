@@ -24,6 +24,25 @@ static func get_icon(name: StringName) -> Texture2D:
 	return texture
 
 
+## Button multiplies its icon by the theme colour. White RGB lets the
+## selected colour show through even for icons authored with black strokes.
+static func get_mask(name: StringName) -> Texture2D:
+	var key := "mask:" + String(name)
+	if not _cache.has(key):
+		var icon := get_icon(name)
+		if icon == null or DisplayServer.get_name() == "headless":
+			return icon
+		var image := icon.get_image()
+		if image == null:
+			return icon
+		image.convert(Image.FORMAT_RGBA8)
+		for y in image.get_height():
+			for x in image.get_width():
+				image.set_pixel(x, y, Color(1, 1, 1, image.get_pixel(x, y).a))
+		_cache[key] = ImageTexture.create_from_image(image)
+	return _cache[key] as Texture2D
+
+
 static func _load(key: String) -> Texture2D:
 	var path := ICON_DIR + key + ".svg"
 	if not ResourceLoader.exists(path):

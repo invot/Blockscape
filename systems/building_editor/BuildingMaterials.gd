@@ -4,9 +4,34 @@ extends RefCounted
 ## building that shares a blueprint also shares its materials (contract: one mesh
 ## per blueprint type).
 
-const IDS: Array[StringName] = [&"brick", &"concrete", &"render", &"timber", &"glass", &"trim", &"roof"]
+const IDS: Array[StringName] = [
+	&"brick", &"concrete", &"render", &"timber", &"glass", &"trim", &"roof", &"glazing", &"awning",
+	&"terracotta", &"zinc", &"limestone", &"bronze", &"porcelain", &"sage", &"navy", &"cream",
+	&"sky_glazing", &"smoke_glazing",
+]
+
+# Original, tileable project textures. Metre-based triplanar mapping keeps
+# courses aligned across wall segments, including walls without authored UVs.
+const TEXTURES := "res://assets/materials/building_creator/textures/"
+const FINISHES := {
+	&"brick": ["brick", 1.0, Color.WHITE],
+	&"concrete": ["panel", 0.28, Color("eedfd1")],
+	&"timber": ["siding", 0.55, Color("cf9867")],
+	&"sage": ["siding", 0.55, Color("a1ceac")],
+	&"navy": ["siding", 0.55, Color("547391")],
+	&"zinc": ["panel", 0.65, Color("4e878c")],
+}
 
 const ALBEDO := {
+	&"terracotta": Color("ac5235"),
+	&"limestone": Color("d2bda7"),
+	&"bronze": Color("865838"),
+	&"porcelain": Color("f3f1e8"),
+	&"sky_glazing": Color("537a8d"),
+	&"smoke_glazing": Color("223848"),
+	&"cream": Color("fae6bb"),
+	&"glazing": Color("31556a"),
+	&"awning": Color("22776e"),
 	&"brick": Color(0.55, 0.35, 0.29),
 	&"concrete": Color(0.62, 0.62, 0.60),
 	&"render": Color(0.82, 0.78, 0.70),
@@ -43,7 +68,19 @@ static func get_material(material_id: StringName) -> StandardMaterial3D:
 	material.albedo_color = ALBEDO.get(material_id, Color(0.6, 0.6, 0.6))
 	material.roughness = 0.9
 	material.metallic = 0.0
+	if FINISHES.has(material_id):
+		var finish: Array = FINISHES[material_id]
+		var path := TEXTURES + str(finish[0])
+		material.albedo_texture = load(path + "_albedo.png")
+		material.roughness_texture = load(path + "_roughness.png")
+		material.uv1_triplanar = true
+		material.uv1_scale = Vector3.ONE * float(finish[1])
+		material.albedo_color = finish[2]
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	match material_id:
+		&"glazing", &"sky_glazing", &"smoke_glazing":
+			material.roughness = 0.22
+			material.metallic = 0.25
 		&"glass":
 			material.albedo_color = Color(0.45, 0.62, 0.72, 0.55)
 			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

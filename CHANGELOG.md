@@ -22,8 +22,8 @@ plus hardening.
   - The review card re-docks above the bottom panel when its groups arrive, and the hint strip
     stops short of it.
   - The lot tiler no longer raises out-of-bounds errors on an emptied residue.
-- Open: Build > Buildings items do not arm placement (CR-076); Lots tools Line, Merge and Split
-  (CR-077).
+- Open: none from this release. Build > Buildings placement (CR-076) and the Lots tools Line,
+  Merge and Split (CR-077) are resolved.
 
 ## HUD v2 Wave 3 — 2026-12-12 — The planner inside the catalog
 

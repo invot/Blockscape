@@ -1,0 +1,988 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Started Project initialization (5 steps)[39m[0m
+[   0% ] [90m[1mfirst_scan_filesystem[22m | Scanning file structure...[39m[0m
+[  16% ] [90m[1mfirst_scan_filesystem[22m | Loading global class names...[39m[0m
+[  33% ] [90m[1mfirst_scan_filesystem[22m | Verifying GDExtensions...[39m[0m
+[  50% ] [90m[1mfirst_scan_filesystem[22m | Creating autoload scripts...[39m[0m
+[  66% ] [90m[1mfirst_scan_filesystem[22m | Initializing plugins...[39m[0m
+[  83% ] [90m[1mfirst_scan_filesystem[22m | Starting file scan...[39m[0m
+[92m[ DONE ][39m [1mfirst_scan_filesystem[22m
+[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | Started Registering global classes... (506 steps)[39m[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | SaveMigration[39m[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | SaveSchema[39m[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | SaveSlots[39m[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   0% ] [90m[1mupdate_scripts_classes[22m | EditorCommand[39m[0m
+[   1% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   1% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   1% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   1% ] [90m[1mupdate_scripts_classes[22m | Geom2D[39m[0m
+[   1% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   2% ] [90m[1mupdate_scripts_classes[22m | Ids[39m[0m
+[   2% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   2% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   2% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   2% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   3% ] [90m[1mupdate_scripts_classes[22m | ToolBase[39m[0m
+[   3% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   3% ] [90m[1mupdate_scripts_classes[22m | CommunityCosts[39m[0m
+[   3% ] [90m[1mupdate_scripts_classes[22m | CommunityEdge[39m[0m
+[   3% ] [90m[1mupdate_scripts_classes[22m | CommunityKeys[39m[0m
+[   4% ] [90m[1mupdate_scripts_classes[22m | CommunityPlan[39m[0m
+[   4% ] [90m[1mupdate_scripts_classes[22m | CustomZonePlan[39m[0m
+[   4% ] [90m[1mupdate_scripts_classes[22m | EntryNode[39m[0m
+[   4% ] [90m[1mupdate_scripts_classes[22m | PlanParams[39m[0m
+[   4% ] [90m[1mupdate_scripts_classes[22m | PlanRecords[39m[0m
+[   5% ] [90m[1mupdate_scripts_classes[22m | ScenarioDef[39m[0m
+[   5% ] [90m[1mupdate_scripts_classes[22m | ScenarioObjective[39m[0m
+[   5% ] [90m[1mupdate_scripts_classes[22m | AgentProfile[39m[0m
+[   5% ] [90m[1mupdate_scripts_classes[22m | BuildingBlueprint[39m[0m
+[   5% ] [90m[1mupdate_scripts_classes[22m | BuildingCosts[39m[0m
+[   6% ] [90m[1mupdate_scripts_classes[22m | BuildingInstance[39m[0m
+[   6% ] [90m[1mupdate_scripts_classes[22m | FloorData[39m[0m
+[   6% ] [90m[1mupdate_scripts_classes[22m | Household[39m[0m
+[   6% ] [90m[1mupdate_scripts_classes[22m | MetricConfig[39m[0m
+[   6% ] [90m[1mupdate_scripts_classes[22m | PropCatalog[39m[0m
+[   7% ] [90m[1mupdate_scripts_classes[22m | RoadNode[39m[0m
+[   7% ] [90m[1mupdate_scripts_classes[22m | RoadProfile[39m[0m
+[   7% ] [90m[1mupdate_scripts_classes[22m | RoadSegment[39m[0m
+[   7% ] [90m[1mupdate_scripts_classes[22m | SaveGame[39m[0m
+[   7% ] [90m[1mupdate_scripts_classes[22m | ScheduleTable[39m[0m
+[   8% ] [90m[1mupdate_scripts_classes[22m | SentimentCurves[39m[0m
+[   8% ] [90m[1mupdate_scripts_classes[22m | TerrainConfig[39m[0m
+[   8% ] [90m[1mupdate_scripts_classes[22m | ToolOption[39m[0m
+[   8% ] [90m[1mupdate_scripts_classes[22m | UtilityConfig[39m[0m
+[   8% ] [90m[1mupdate_scripts_classes[22m | WallSegment[39m[0m
+[   9% ] [90m[1mupdate_scripts_classes[22m | ZoneParcel[39m[0m
+[   9% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   9% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[   9% ] [90m[1mupdate_scripts_classes[22m | WorldDressing[39m[0m
+[   9% ] [90m[1mupdate_scripts_classes[22m | LaunchOptions[39m[0m
+[  10% ] [90m[1mupdate_scripts_classes[22m | Main[39m[0m
+[  10% ] [90m[1mupdate_scripts_classes[22m | TitleScreen[39m[0m
+[  10% ] [90m[1mupdate_scripts_classes[22m | WorldRefs[39m[0m
+[  10% ] [90m[1mupdate_scripts_classes[22m | RoadTextureBaker[39m[0m
+[  10% ] [90m[1mupdate_scripts_classes[22m | DetailsCatalog[39m[0m
+[  11% ] [90m[1mupdate_scripts_classes[22m | DetailsMesh[39m[0m
+[  11% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  11% ] [90m[1mupdate_scripts_classes[22m | DetailsSolver[39m[0m
+[  11% ] [90m[1mupdate_scripts_classes[22m | DetailDescriptor[39m[0m
+[  11% ] [90m[1mupdate_scripts_classes[22m | DetailPlacement[39m[0m
+[  12% ] [90m[1mupdate_scripts_classes[22m | DetailSurfaceSet[39m[0m
+[  12% ] [90m[1mupdate_scripts_classes[22m | ExteriorDetails[39m[0m
+[  12% ] [90m[1mupdate_scripts_classes[22m | FacadeCatalog[39m[0m
+[  12% ] [90m[1mupdate_scripts_classes[22m | FacadeFinishes[39m[0m
+[  12% ] [90m[1mupdate_scripts_classes[22m | FacadeModule[39m[0m
+[  13% ] [90m[1mupdate_scripts_classes[22m | FacadeOpenings[39m[0m
+[  13% ] [90m[1mupdate_scripts_classes[22m | FacadeRuns[39m[0m
+[  13% ] [90m[1mupdate_scripts_classes[22m | PaintPalette[39m[0m
+[  13% ] [90m[1mupdate_scripts_classes[22m | MassingAccess[39m[0m
+[  13% ] [90m[1mupdate_scripts_classes[22m | MassingCatalog[39m[0m
+[  14% ] [90m[1mupdate_scripts_classes[22m | MassingCurve[39m[0m
+[  14% ] [90m[1mupdate_scripts_classes[22m | MassingGeom[39m[0m
+[  14% ] [90m[1mupdate_scripts_classes[22m | MassingHistory[39m[0m
+[  14% ] [90m[1mupdate_scripts_classes[22m | MassingLevels[39m[0m
+[  14% ] [90m[1mupdate_scripts_classes[22m | MassingPlan[39m[0m
+[  14% ] [90m[1mupdate_scripts_classes[22m | MassingPreview[39m[0m
+[  15% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  15% ] [90m[1mupdate_scripts_classes[22m | MassingStack[39m[0m
+[  15% ] [90m[1mupdate_scripts_classes[22m | RoofPieceGeometry[39m[0m
+[  15% ] [90m[1mupdate_scripts_classes[22m | RoofPiecePlanner[39m[0m
+[  15% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  16% ] [90m[1mupdate_scripts_classes[22m | RoofProfileCatalog[39m[0m
+[  16% ] [90m[1mupdate_scripts_classes[22m | RoofSurfaceSet[39m[0m
+[  16% ] [90m[1mupdate_scripts_classes[22m | RuntimeAsset[39m[0m
+[  16% ] [90m[1mupdate_scripts_classes[22m | RuntimeBake[39m[0m
+[  16% ] [90m[1mupdate_scripts_classes[22m | RuntimeBakeCache[39m[0m
+[  17% ] [90m[1mupdate_scripts_classes[22m | RuntimeBakeDistrict[39m[0m
+[  17% ] [90m[1mupdate_scripts_classes[22m | RuntimeBakeInstance[39m[0m
+[  17% ] [90m[1mupdate_scripts_classes[22m | RuntimeBatch[39m[0m
+[  17% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  17% ] [90m[1mupdate_scripts_classes[22m | RuntimeBenchMain[39m[0m
+[  18% ] [90m[1mupdate_scripts_classes[22m | RuntimeOcclusion[39m[0m
+[  18% ] [90m[1mupdate_scripts_classes[22m | RuntimeValueKey[39m[0m
+[  18% ] [90m[1mupdate_scripts_classes[22m | SiteCatalog[39m[0m
+[  18% ] [90m[1mupdate_scripts_classes[22m | SiteCost[39m[0m
+[  18% ] [90m[1mupdate_scripts_classes[22m | SiteGeom[39m[0m
+[  19% ] [90m[1mupdate_scripts_classes[22m | SiteLayout[39m[0m
+[  19% ] [90m[1mupdate_scripts_classes[22m | SitePlan[39m[0m
+[  19% ] [90m[1mupdate_scripts_classes[22m | SitePreview[39m[0m
+[  19% ] [90m[1mupdate_scripts_classes[22m | SiteSpline[39m[0m
+[  19% ] [90m[1mupdate_scripts_classes[22m | SiteStreet[39m[0m
+[  20% ] [90m[1mupdate_scripts_classes[22m | SiteValidation[39m[0m
+[  20% ] [90m[1mupdate_scripts_classes[22m | TemplateLibrary[39m[0m
+[  20% ] [90m[1mupdate_scripts_classes[22m | TemplateSchema[39m[0m
+[  20% ] [90m[1mupdate_scripts_classes[22m | VariantResolver[39m[0m
+[  20% ] [90m[1mupdate_scripts_classes[22m | ApplyLotEditCommand[39m[0m
+[  21% ] [90m[1mupdate_scripts_classes[22m | BlueprintLibrary[39m[0m
+[  21% ] [90m[1mupdate_scripts_classes[22m | BuildingGhost[39m[0m
+[  21% ] [90m[1mupdate_scripts_classes[22m | BuildingMaterials[39m[0m
+[  21% ] [90m[1mupdate_scripts_classes[22m | BuildingPlacer[39m[0m
+[  21% ] [90m[1mupdate_scripts_classes[22m | BuildingRegistry[39m[0m
+[  22% ] [90m[1mupdate_scripts_classes[22m | BuildingRoot[39m[0m
+[  22% ] [90m[1mupdate_scripts_classes[22m | BuildingShellBuilder[39m[0m
+[  22% ] [90m[1mupdate_scripts_classes[22m | BuildingSitePrep[39m[0m
+[  22% ] [90m[1mupdate_scripts_classes[22m | BuildingStudio[39m[0m
+[  22% ] [90m[1mupdate_scripts_classes[22m | CurbSitePlanAdapter[39m[0m
+[  23% ] [90m[1mupdate_scripts_classes[22m | DemolishBuildingCommand[39m[0m
+[  23% ] [90m[1mupdate_scripts_classes[22m | ExteriorAssembly[39m[0m
+[  23% ] [90m[1mupdate_scripts_classes[22m | ExteriorDraft[39m[0m
+[  23% ] [90m[1mupdate_scripts_classes[22m | ExteriorDraftHistory[39m[0m
+[  23% ] [90m[1mupdate_scripts_classes[22m | ExteriorShapeKernel[39m[0m
+[  24% ] [90m[1mupdate_scripts_classes[22m | LiveLotQuote[39m[0m
+[  24% ] [90m[1mupdate_scripts_classes[22m | LotAccessOrientation[39m[0m
+[  24% ] [90m[1mupdate_scripts_classes[22m | MeshSurfaceSet[39m[0m
+[  24% ] [90m[1mupdate_scripts_classes[22m | PlaceBuildingCommand[39m[0m
+[  24% ] [90m[1mupdate_scripts_classes[22m | PlaceBuildingTool[39m[0m
+[  25% ] [90m[1mupdate_scripts_classes[22m | RelocateBuildingCommand[39m[0m
+[  25% ] [90m[1mupdate_scripts_classes[22m | RoofGenerator[39m[0m
+[  25% ] [90m[1mupdate_scripts_classes[22m | StockBlueprints[39m[0m
+[  25% ] [90m[1mupdate_scripts_classes[22m | StudioCamera[39m[0m
+[  25% ] [90m[1mupdate_scripts_classes[22m | StudioFeatureTools[39m[0m
+[  26% ] [90m[1mupdate_scripts_classes[22m | StudioLotContext[39m[0m
+[  26% ] [90m[1mupdate_scripts_classes[22m | StudioSelection[39m[0m
+[  26% ] [90m[1mupdate_scripts_classes[22m | StudioStructureTool[39m[0m
+[  26% ] [90m[1mupdate_scripts_classes[22m | StudioViewInput[39m[0m
+[  26% ] [90m[1mupdate_scripts_classes[22m | WallMeshBuilder[39m[0m
+[  27% ] [90m[1mupdate_scripts_classes[22m | CommunityCommitCommand[39m[0m
+[  27% ] [90m[1mupdate_scripts_classes[22m | CommunityReviseCommand[39m[0m
+[  27% ] [90m[1mupdate_scripts_classes[22m | CommunityRoadEdit[39m[0m
+[  27% ] [90m[1mupdate_scripts_classes[22m | CommunityTransaction[39m[0m
+[  27% ] [90m[1mupdate_scripts_classes[22m | DeleteCommunityCommand[39m[0m
+[  28% ] [90m[1mupdate_scripts_classes[22m | PlanDiff[39m[0m
+[  28% ] [90m[1mupdate_scripts_classes[22m | ValidationGates[39m[0m
+[  28% ] [90m[1mupdate_scripts_classes[22m | AccessEditModule[39m[0m
+[  28% ] [90m[1mupdate_scripts_classes[22m | AngleGuard[39m[0m
+[  28% ] [90m[1mupdate_scripts_classes[22m | AreaEditModule[39m[0m
+[  28% ] [90m[1mupdate_scripts_classes[22m | EntrySuggest[39m[0m
+[  29% ] [90m[1mupdate_scripts_classes[22m | GapAlleyModule[39m[0m
+[  29% ] [90m[1mupdate_scripts_classes[22m | LotBrush[39m[0m
+[  29% ] [90m[1mupdate_scripts_classes[22m | LotEditModule[39m[0m
+[  29% ] [90m[1mupdate_scripts_classes[22m | PlanEditModule[39m[0m
+[  29% ] [90m[1mupdate_scripts_classes[22m | PolygonDrawController[39m[0m
+[  30% ] [90m[1mupdate_scripts_classes[22m | StreetEditModule[39m[0m
+[  30% ] [90m[1mupdate_scripts_classes[22m | ZoneShapeModule[39m[0m
+[  30% ] [90m[1mupdate_scripts_classes[22m | CourtsPattern[39m[0m
+[  30% ] [90m[1mupdate_scripts_classes[22m | CurvingPattern[39m[0m
+[  30% ] [90m[1mupdate_scripts_classes[22m | GridPattern[39m[0m
+[  31% ] [90m[1mupdate_scripts_classes[22m | MixedPattern[39m[0m
+[  31% ] [90m[1mupdate_scripts_classes[22m | CivicZoneLayout[39m[0m
+[  31% ] [90m[1mupdate_scripts_classes[22m | CommercialZoneLayout[39m[0m
+[  31% ] [90m[1mupdate_scripts_classes[22m | ParkZoneLayout[39m[0m
+[  31% ] [90m[1mupdate_scripts_classes[22m | ResidentialZoneLayout[39m[0m
+[  32% ] [90m[1mupdate_scripts_classes[22m | ZoneLayoutCommon[39m[0m
+[  32% ] [90m[1mupdate_scripts_classes[22m | AlleyCarver[39m[0m
+[  32% ] [90m[1mupdate_scripts_classes[22m | BlockExtractor[39m[0m
+[  32% ] [90m[1mupdate_scripts_classes[22m | FrontageLoop[39m[0m
+[  32% ] [90m[1mupdate_scripts_classes[22m | LotReflow[39m[0m
+[  33% ] [90m[1mupdate_scripts_classes[22m | LotTiler[39m[0m
+[  33% ] [90m[1mupdate_scripts_classes[22m | PathSynth[39m[0m
+[  33% ] [90m[1mupdate_scripts_classes[22m | PresetLibrary[39m[0m
+[  33% ] [90m[1mupdate_scripts_classes[22m | RoadDraftMath[39m[0m
+[  33% ] [90m[1mupdate_scripts_classes[22m | StreetGraph[39m[0m
+[  34% ] [90m[1mupdate_scripts_classes[22m | StreetSynth[39m[0m
+[  34% ] [90m[1mupdate_scripts_classes[22m | ZoneCarver[39m[0m
+[  34% ] [90m[1mupdate_scripts_classes[22m | ZoneLayouts[39m[0m
+[  34% ] [90m[1mupdate_scripts_classes[22m | ArcEdgeMath[39m[0m
+[  34% ] [90m[1mupdate_scripts_classes[22m | BoundarySnap[39m[0m
+[  35% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  35% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  35% ] [90m[1mupdate_scripts_classes[22m | PlanEvaluator[39m[0m
+[  35% ] [90m[1mupdate_scripts_classes[22m | PlanGolden[39m[0m
+[  35% ] [90m[1mupdate_scripts_classes[22m | PlanJob[39m[0m
+[  36% ] [90m[1mupdate_scripts_classes[22m | PreviewPipeline[39m[0m
+[  36% ] [90m[1mupdate_scripts_classes[22m | QuoteEstimator[39m[0m
+[  36% ] [90m[1mupdate_scripts_classes[22m | StreetOverrides[39m[0m
+[  36% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  36% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  37% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  37% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  37% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  37% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  37% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  38% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  38% ] [90m[1mupdate_scripts_classes[22m | AlignmentGuides[39m[0m
+[  38% ] [90m[1mupdate_scripts_classes[22m | DimensionLabels[39m[0m
+[  38% ] [90m[1mupdate_scripts_classes[22m | GuideMesh[39m[0m
+[  38% ] [90m[1mupdate_scripts_classes[22m | OverlayLayers[39m[0m
+[  39% ] [90m[1mupdate_scripts_classes[22m | PlanMotion[39m[0m
+[  39% ] [90m[1mupdate_scripts_classes[22m | PlanOverlay[39m[0m
+[  39% ] [90m[1mupdate_scripts_classes[22m | ExistingRoadAdoption[39m[0m
+[  39% ] [90m[1mupdate_scripts_classes[22m | ExternalLinker[39m[0m
+[  39% ] [90m[1mupdate_scripts_classes[22m | NeighbourSnap[39m[0m
+[  40% ] [90m[1mupdate_scripts_classes[22m | CommunityInspectTarget[39m[0m
+[  40% ] [90m[1mupdate_scripts_classes[22m | CommunityPlannerSession[39m[0m
+[  40% ] [90m[1mupdate_scripts_classes[22m | CommunityPlannerTool[39m[0m
+[  40% ] [90m[1mupdate_scripts_classes[22m | CommunityRegistry[39m[0m
+[  40% ] [90m[1mupdate_scripts_classes[22m | CommunityRoot[39m[0m
+[  41% ] [90m[1mupdate_scripts_classes[22m | PlanHistory[39m[0m
+[  41% ] [90m[1mupdate_scripts_classes[22m | WorldSnapshot[39m[0m
+[  41% ] [90m[1mupdate_scripts_classes[22m | EconomyConfig[39m[0m
+[  41% ] [90m[1mupdate_scripts_classes[22m | EconomyRoot[39m[0m
+[  41% ] [90m[1mupdate_scripts_classes[22m | EconomyService[39m[0m
+[  42% ] [90m[1mupdate_scripts_classes[22m | MunicipalBudget[39m[0m
+[  42% ] [90m[1mupdate_scripts_classes[22m | PlacePropCommand[39m[0m
+[  42% ] [90m[1mupdate_scripts_classes[22m | PropField[39m[0m
+[  42% ] [90m[1mupdate_scripts_classes[22m | PropHandle[39m[0m
+[  42% ] [90m[1mupdate_scripts_classes[22m | PropMeshBuilder[39m[0m
+[  42% ] [90m[1mupdate_scripts_classes[22m | PropTool[39m[0m
+[  43% ] [90m[1mupdate_scripts_classes[22m | RemovePropCommand[39m[0m
+[  43% ] [90m[1mupdate_scripts_classes[22m | CursorToolbar[39m[0m
+[  43% ] [90m[1mupdate_scripts_classes[22m | DemolishGestureCommand[39m[0m
+[  43% ] [90m[1mupdate_scripts_classes[22m | DemolishTool[39m[0m
+[  43% ] [90m[1mupdate_scripts_classes[22m | EyedropperTool[39m[0m
+[  44% ] [90m[1mupdate_scripts_classes[22m | GhostPreview[39m[0m
+[  44% ] [90m[1mupdate_scripts_classes[22m | InteractionController[39m[0m
+[  44% ] [90m[1mupdate_scripts_classes[22m | InteractionRoot[39m[0m
+[  44% ] [90m[1mupdate_scripts_classes[22m | MarqueeOverlay[39m[0m
+[  44% ] [90m[1mupdate_scripts_classes[22m | RoadInspectTarget[39m[0m
+[  45% ] [90m[1mupdate_scripts_classes[22m | RTSCamera3D[39m[0m
+[  45% ] [90m[1mupdate_scripts_classes[22m | SelectTool[39m[0m
+[  45% ] [90m[1mupdate_scripts_classes[22m | ToolOptionsBar[39m[0m
+[  45% ] [90m[1mupdate_scripts_classes[22m | WorldHeatmapOverlay[39m[0m
+[  45% ] [90m[1mupdate_scripts_classes[22m | MetricField[39m[0m
+[  46% ] [90m[1mupdate_scripts_classes[22m | MetricJob[39m[0m
+[  46% ] [90m[1mupdate_scripts_classes[22m | MetricModels[39m[0m
+[  46% ] [90m[1mupdate_scripts_classes[22m | MetricOverlayProvider[39m[0m
+[  46% ] [90m[1mupdate_scripts_classes[22m | MetricSources[39m[0m
+[  46% ] [90m[1mupdate_scripts_classes[22m | MetricsRoot[39m[0m
+[  47% ] [90m[1mupdate_scripts_classes[22m | MetricsService[39m[0m
+[  47% ] [90m[1mupdate_scripts_classes[22m | LaneGraph[39m[0m
+[  47% ] [90m[1mupdate_scripts_classes[22m | MobilityRoot[39m[0m
+[  47% ] [90m[1mupdate_scripts_classes[22m | MobilityService[39m[0m
+[  47% ] [90m[1mupdate_scripts_classes[22m | SidewalkGraph[39m[0m
+[  48% ] [90m[1mupdate_scripts_classes[22m | TrafficOverlayProvider[39m[0m
+[  48% ] [90m[1mupdate_scripts_classes[22m | TrafficSim[39m[0m
+[  48% ] [90m[1mupdate_scripts_classes[22m | DrivewayCurbPlan[39m[0m
+[  48% ] [90m[1mupdate_scripts_classes[22m | MeshSurface[39m[0m
+[  48% ] [90m[1mupdate_scripts_classes[22m | RemoveRoadCommand[39m[0m
+[  49% ] [90m[1mupdate_scripts_classes[22m | RoadBatchPlanner[39m[0m
+[  49% ] [90m[1mupdate_scripts_classes[22m | RoadCommand[39m[0m
+[  49% ] [90m[1mupdate_scripts_classes[22m | RoadIntersectionBuilder[39m[0m
+[  49% ] [90m[1mupdate_scripts_classes[22m | RoadMeshBuilder[39m[0m
+[  49% ] [90m[1mupdate_scripts_classes[22m | RoadNetwork[39m[0m
+[  50% ] [90m[1mupdate_scripts_classes[22m | RoadPreview[39m[0m
+[  50% ] [90m[1mupdate_scripts_classes[22m | RoadProfileLibrary[39m[0m
+[  50% ] [90m[1mupdate_scripts_classes[22m | RoadRoot[39m[0m
+[  50% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  50% ] [90m[1mupdate_scripts_classes[22m | RoadTool[39m[0m
+[  51% ] [90m[1mupdate_scripts_classes[22m | SplitSegmentCommand[39m[0m
+[  51% ] [90m[1mupdate_scripts_classes[22m | ScenarioLibrary[39m[0m
+[  51% ] [90m[1mupdate_scripts_classes[22m | ScenarioObjectiveTracker[39m[0m
+[  51% ] [90m[1mupdate_scripts_classes[22m | ScenarioRoot[39m[0m
+[  51% ] [90m[1mupdate_scripts_classes[22m | ScenarioService[39m[0m
+[  52% ] [90m[1mupdate_scripts_classes[22m | TerrainPresetGenerator[39m[0m
+[  52% ] [90m[1mupdate_scripts_classes[22m | CitizenCard[39m[0m
+[  52% ] [90m[1mupdate_scripts_classes[22m | SentimentRoot[39m[0m
+[  52% ] [90m[1mupdate_scripts_classes[22m | SentimentScorer[39m[0m
+[  52% ] [90m[1mupdate_scripts_classes[22m | SentimentService[39m[0m
+[  53% ] [90m[1mupdate_scripts_classes[22m | AgentInspector[39m[0m
+[  53% ] [90m[1mupdate_scripts_classes[22m | AgentSimulation[39m[0m
+[  53% ] [90m[1mupdate_scripts_classes[22m | AgentTable[39m[0m
+[  53% ] [90m[1mupdate_scripts_classes[22m | AgentTickJob[39m[0m
+[  53% ] [90m[1mupdate_scripts_classes[22m | DemandModel[39m[0m
+[  54% ] [90m[1mupdate_scripts_classes[22m | HouseholdTable[39m[0m
+[  54% ] [90m[1mupdate_scripts_classes[22m | ParcelAnchors[39m[0m
+[  54% ] [90m[1mupdate_scripts_classes[22m | ScheduleResolver[39m[0m
+[  54% ] [90m[1mupdate_scripts_classes[22m | CrowdMeshBuilder[39m[0m
+[  54% ] [90m[1mupdate_scripts_classes[22m | CrowdPreview[39m[0m
+[  55% ] [90m[1mupdate_scripts_classes[22m | CrowdProjection[39m[0m
+[  55% ] [90m[1mupdate_scripts_classes[22m | CrowdRenderer[39m[0m
+[  55% ] [90m[1mupdate_scripts_classes[22m | TierBRoot[39m[0m
+[  55% ] [90m[1mupdate_scripts_classes[22m | AgentRoot[39m[0m
+[  55% ] [90m[1mupdate_scripts_classes[22m | SimService[39m[0m
+[  56% ] [90m[1mupdate_scripts_classes[22m | SitePrepCalculator[39m[0m
+[  56% ] [90m[1mupdate_scripts_classes[22m | TerrainBrush[39m[0m
+[  56% ] [90m[1mupdate_scripts_classes[22m | TerrainCanvas[39m[0m
+[  56% ] [90m[1mupdate_scripts_classes[22m | TerrainCommand[39m[0m
+[  56% ] [90m[1mupdate_scripts_classes[22m | TerrainMeshBuilder[39m[0m
+[  57% ] [90m[1mupdate_scripts_classes[22m | TerrainRoot[39m[0m
+[  57% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  57% ] [90m[1mupdate_scripts_classes[22m | TerrainTool[39m[0m
+[  57% ] [90m[1mupdate_scripts_classes[22m | WaterPlane[39m[0m
+[  57% ] [90m[1mupdate_scripts_classes[22m | ConnectUtilityCommand[39m[0m
+[  57% ] [90m[1mupdate_scripts_classes[22m | PlaceUtilityNodeCommand[39m[0m
+[  58% ] [90m[1mupdate_scripts_classes[22m | UtilityEdge[39m[0m
+[  58% ] [90m[1mupdate_scripts_classes[22m | UtilityNetwork[39m[0m
+[  58% ] [90m[1mupdate_scripts_classes[22m | UtilityNode[39m[0m
+[  58% ] [90m[1mupdate_scripts_classes[22m | UtilityOverlay[39m[0m
+[  58% ] [90m[1mupdate_scripts_classes[22m | UtilityRoot[39m[0m
+[  59% ] [90m[1mupdate_scripts_classes[22m | UtilityService[39m[0m
+[  59% ] [90m[1mupdate_scripts_classes[22m | UtilityTool[39m[0m
+[  59% ] [90m[1mupdate_scripts_classes[22m | BuildingLotPolicy[39m[0m
+[  59% ] [90m[1mupdate_scripts_classes[22m | CommunityCommand[39m[0m
+[  59% ] [90m[1mupdate_scripts_classes[22m | CommunityOverlay[39m[0m
+[  60% ] [90m[1mupdate_scripts_classes[22m | CommunityTool[39m[0m
+[  60% ] [90m[1mupdate_scripts_classes[22m | DistrictBuildingGrowth[39m[0m
+[  60% ] [90m[1mupdate_scripts_classes[22m | DistrictBuildingGrowthPolicy[39m[0m
+[  60% ] [90m[1mupdate_scripts_classes[22m | DistrictBuildingPool[39m[0m
+[  60% ] [90m[1mupdate_scripts_classes[22m | ParcelBoundaryEdit[39m[0m
+[  61% ] [90m[1mupdate_scripts_classes[22m | ParcelManager[39m[0m
+[  61% ] [90m[1mupdate_scripts_classes[22m | ParcelRoot[39m[0m
+[  61% ] [90m[1mupdate_scripts_classes[22m | ParcelTool[39m[0m
+[  61% ] [90m[1mupdate_scripts_classes[22m | RezoneCommand[39m[0m
+[  61% ] [90m[1mupdate_scripts_classes[22m | ZoneCommand[39m[0m
+[  62% ] [90m[1mupdate_scripts_classes[22m | ZoneGeom[39m[0m
+[  62% ] [90m[1mupdate_scripts_classes[22m | ZoneOverlayMesh[39m[0m
+[  62% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  62% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  62% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  63% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  63% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  63% ] [90m[1mupdate_scripts_classes[22m | BC64Fixtures[39m[0m
+[  63% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  63% ] [90m[1mupdate_scripts_classes[22m | TestCase[39m[0m
+[  64% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  64% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  64% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  64% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  64% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  65% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  65% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  65% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  65% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  65% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  66% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  66% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  66% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  66% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  66% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  67% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  67% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  67% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  67% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  67% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  68% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  68% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  68% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  68% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  68% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  69% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  69% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  69% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  69% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  69% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  70% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  70% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  70% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  70% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  70% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  71% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  71% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  71% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  71% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  71% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  71% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  72% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  72% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  72% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  72% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  72% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  73% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  73% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  73% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  73% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  73% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  74% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  74% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  74% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  74% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  74% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  75% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  75% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  75% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  75% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  75% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  76% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  76% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  76% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  76% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  76% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  77% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  77% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  77% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  77% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  77% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  78% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  78% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  78% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  78% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  78% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  79% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  79% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  79% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  79% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  79% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  80% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  80% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  80% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  80% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  80% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  81% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  81% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  81% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  81% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  81% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  82% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  82% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  82% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  82% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  82% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  83% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  83% ] [90m[1mupdate_scripts_classes[22m | BuildingCreatorHud[39m[0m
+[  83% ] [90m[1mupdate_scripts_classes[22m | BuildingCreatorHudHost[39m[0m
+[  83% ] [90m[1mupdate_scripts_classes[22m | CreatorCatalog[39m[0m
+[  83% ] [90m[1mupdate_scripts_classes[22m | CreatorLiveLotBlock[39m[0m
+[  84% ] [90m[1mupdate_scripts_classes[22m | CreatorPaintPicker[39m[0m
+[  84% ] [90m[1mupdate_scripts_classes[22m | CreatorPalette[39m[0m
+[  84% ] [90m[1mupdate_scripts_classes[22m | CreatorPanelControls[39m[0m
+[  84% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  84% ] [90m[1mupdate_scripts_classes[22m | CreatorTemplatesPanel[39m[0m
+[  85% ] [90m[1mupdate_scripts_classes[22m | CreatorToolTile[39m[0m
+[  85% ] [90m[1mupdate_scripts_classes[22m | FinishSwatch[39m[0m
+[  85% ] [90m[1mupdate_scripts_classes[22m | BuildingPoolHost[39m[0m
+[  85% ] [90m[1mupdate_scripts_classes[22m | BuildingPoolPanel[39m[0m
+[  85% ] [90m[1mupdate_scripts_classes[22m | BottomBar[39m[0m
+[  85% ] [90m[1mupdate_scripts_classes[22m | ConfigRow[39m[0m
+[  86% ] [90m[1mupdate_scripts_classes[22m | DistrictStatusChip[39m[0m
+[  86% ] [90m[1mupdate_scripts_classes[22m | FlyoutDrawer[39m[0m
+[  86% ] [90m[1mupdate_scripts_classes[22m | GridIncrementPopover[39m[0m
+[  86% ] [90m[1mupdate_scripts_classes[22m | IconButton[39m[0m
+[  86% ] [90m[1mupdate_scripts_classes[22m | ModalHost[39m[0m
+[  87% ] [90m[1mupdate_scripts_classes[22m | ModeButton[39m[0m
+[  87% ] [90m[1mupdate_scripts_classes[22m | ModeSwitcherModule[39m[0m
+[  87% ] [90m[1mupdate_scripts_classes[22m | StatusDot[39m[0m
+[  87% ] [90m[1mupdate_scripts_classes[22m | ToastCard[39m[0m
+[  87% ] [90m[1mupdate_scripts_classes[22m | ToastStack[39m[0m
+[  88% ] [90m[1mupdate_scripts_classes[22m | UtilityBar[39m[0m
+[  88% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  88% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  88% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  88% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  89% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  89% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  89% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  89% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  89% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  90% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  90% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  90% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  90% ] [90m[1mupdate_scripts_classes[22m | CommunityOverview[39m[0m
+[  90% ] [90m[1mupdate_scripts_classes[22m | CommunityPlannerHud[39m[0m
+[  91% ] [90m[1mupdate_scripts_classes[22m | CommunityPlannerHudHost[39m[0m
+[  91% ] [90m[1mupdate_scripts_classes[22m | PlannerParamRow[39m[0m
+[  91% ] [90m[1mupdate_scripts_classes[22m | PlannerPatternCard[39m[0m
+[  91% ] [90m[1mupdate_scripts_classes[22m | PlannerSelectionCard[39m[0m
+[  91% ] [90m[1mupdate_scripts_classes[22m | PlannerStepPanel[39m[0m
+[  92% ] [90m[1mupdate_scripts_classes[22m | PlannerStepRail[39m[0m
+[  92% ] [90m[1mupdate_scripts_classes[22m | PlannerTips[39m[0m
+[  92% ] [90m[1mupdate_scripts_classes[22m | ConfigSchemas[39m[0m
+[  92% ] [90m[1mupdate_scripts_classes[22m | ConfigSheet[39m[0m
+[  92% ] [90m[1mupdate_scripts_classes[22m | MonthlyReportCard[39m[0m
+[  93% ] [90m[1mupdate_scripts_classes[22m | FlyoutContent[39m[0m
+[  93% ] [90m[1mupdate_scripts_classes[22m | InspectorCard[39m[0m
+[  93% ] [90m[1mupdate_scripts_classes[22m | MiniMapModule[39m[0m
+[  93% ] [90m[1mupdate_scripts_classes[22m | MiniMapRenderModel[39m[0m
+[  93% ] [90m[1mupdate_scripts_classes[22m | MiniMapSnapshot[39m[0m
+[  94% ] [90m[1mupdate_scripts_classes[22m | MiniMapView[39m[0m
+[  94% ] [90m[1mupdate_scripts_classes[22m | OverlayCatalog[39m[0m
+[  94% ] [90m[1mupdate_scripts_classes[22m | OverlayLegendChip[39m[0m
+[  94% ] [90m[1mupdate_scripts_classes[22m | OverlayPicker[39m[0m
+[  94% ] [90m[1mupdate_scripts_classes[22m | ScenarioHud[39m[0m
+[  95% ] [90m[1mupdate_scripts_classes[22m | AudioHooks[39m[0m
+[  95% ] [90m[1mupdate_scripts_classes[22m | GameSettings[39m[0m
+[  95% ] [90m[1mupdate_scripts_classes[22m | MusicLibrary[39m[0m
+[  95% ] [90m[1mupdate_scripts_classes[22m | MusicPlayer[39m[0m
+[  95% ] [90m[1mupdate_scripts_classes[22m | [39m[0m
+[  96% ] [90m[1mupdate_scripts_classes[22m | BlurChain[39m[0m
+[  96% ] [90m[1mupdate_scripts_classes[22m | GlassPreview[39m[0m
+[  96% ] [90m[1mupdate_scripts_classes[22m | ThemeBuilder[39m[0m
+[  96% ] [90m[1mupdate_scripts_classes[22m | Tokens[39m[0m
+[  96% ] [90m[1mupdate_scripts_classes[22m | VitalsFeed[39m[0m
+[  97% ] [90m[1mupdate_scripts_classes[22m | VitalsModule[39m[0m
+[  97% ] [90m[1mupdate_scripts_classes[22m | ChipGroup[39m[0m
+[  97% ] [90m[1mupdate_scripts_classes[22m | DualRangeControl[39m[0m
+[  97% ] [90m[1mupdate_scripts_classes[22m | GlassPanel[39m[0m
+[  97% ] [90m[1mupdate_scripts_classes[22m | PipMeter[39m[0m
+[  98% ] [90m[1mupdate_scripts_classes[22m | RoadThumbTile[39m[0m
+[  98% ] [90m[1mupdate_scripts_classes[22m | ScrollRow[39m[0m
+[  98% ] [90m[1mupdate_scripts_classes[22m | SearchField[39m[0m
+[  98% ] [90m[1mupdate_scripts_classes[22m | SettingCard[39m[0m
+[  98% ] [90m[1mupdate_scripts_classes[22m | ToolTile[39m[0m
+[  99% ] [90m[1mupdate_scripts_classes[22m | HudFormat[39m[0m
+[  99% ] [90m[1mupdate_scripts_classes[22m | HUDRoot[39m[0m
+[  99% ] [90m[1mupdate_scripts_classes[22m | Icons[39m[0m
+[  99% ] [90m[1mupdate_scripts_classes[22m | WorldRead[39m[0m
+[92m[ DONE ][39m [1mupdate_scripts_classes[22m
+[0m
+[   0% ] [90m[1m_update_scan_actions[22m | Started Scanning actions... (150 steps)[39m[0m
+[   0% ] [90m[1m_update_scan_actions[22m | ambience_city_day.wav[39m[0m
+[   0% ] [90m[1m_update_scan_actions[22m | build_place.wav[39m[0m
+[   1% ] [90m[1m_update_scan_actions[22m | build_undo.wav[39m[0m
+[   1% ] [90m[1m_update_scan_actions[22m | ui_cancel.wav[39m[0m
+[   2% ] [90m[1m_update_scan_actions[22m | ui_click.wav[39m[0m
+[   3% ] [90m[1m_update_scan_actions[22m | ui_confirm.wav[39m[0m
+[   3% ] [90m[1m_update_scan_actions[22m | ui_hover.wav[39m[0m
+[   4% ] [90m[1m_update_scan_actions[22m | Fredoka-Variable.ttf[39m[0m
+[   5% ] [90m[1m_update_scan_actions[22m | Inter-Variable.ttf[39m[0m
+[   5% ] [90m[1m_update_scan_actions[22m | asphalt_albedo.png[39m[0m
+[   6% ] [90m[1m_update_scan_actions[22m | asphalt_normal.png[39m[0m
+[   7% ] [90m[1m_update_scan_actions[22m | path_brick_albedo.png[39m[0m
+[   7% ] [90m[1m_update_scan_actions[22m | path_brick_normal.png[39m[0m
+[   8% ] [90m[1m_update_scan_actions[22m | sidewalk_albedo.png[39m[0m
+[   9% ] [90m[1m_update_scan_actions[22m | sidewalk_normal.png[39m[0m
+[   9% ] [90m[1m_update_scan_actions[22m | blockscape.png[39m[0m
+[  10% ] [90m[1m_update_scan_actions[22m | ti-accessible.svg[39m[0m
+[  11% ] [90m[1m_update_scan_actions[22m | ti-armchair.svg[39m[0m
+[  11% ] [90m[1m_update_scan_actions[22m | ti-arrow-back-up.svg[39m[0m
+[  12% ] [90m[1m_update_scan_actions[22m | ti-arrow-forward-up.svg[39m[0m
+[  13% ] [90m[1m_update_scan_actions[22m | ti-arrows-horizontal.svg[39m[0m
+[  13% ] [90m[1m_update_scan_actions[22m | ti-arrows-join.svg[39m[0m
+[  14% ] [90m[1m_update_scan_actions[22m | ti-arrows-right.svg[39m[0m
+[  15% ] [90m[1m_update_scan_actions[22m | ti-arrows-split.svg[39m[0m
+[  15% ] [90m[1m_update_scan_actions[22m | ti-arrows-vertical.svg[39m[0m
+[  16% ] [90m[1m_update_scan_actions[22m | ti-ball-tennis.svg[39m[0m
+[  17% ] [90m[1m_update_scan_actions[22m | ti-bike.svg[39m[0m
+[  17% ] [90m[1m_update_scan_actions[22m | ti-building-castle.svg[39m[0m
+[  18% ] [90m[1m_update_scan_actions[22m | ti-building-church.svg[39m[0m
+[  19% ] [90m[1m_update_scan_actions[22m | ti-building-community.svg[39m[0m
+[  19% ] [90m[1m_update_scan_actions[22m | ti-building-cottage.svg[39m[0m
+[  20% ] [90m[1m_update_scan_actions[22m | ti-building-skyscraper.svg[39m[0m
+[  21% ] [90m[1m_update_scan_actions[22m | ti-building-store.svg[39m[0m
+[  21% ] [90m[1m_update_scan_actions[22m | ti-building.svg[39m[0m
+[  22% ] [90m[1m_update_scan_actions[22m | ti-bulb.svg[39m[0m
+[  23% ] [90m[1m_update_scan_actions[22m | ti-bulldozer.svg[39m[0m
+[  23% ] [90m[1m_update_scan_actions[22m | ti-cash.svg[39m[0m
+[  24% ] [90m[1m_update_scan_actions[22m | ti-check.svg[39m[0m
+[  25% ] [90m[1m_update_scan_actions[22m | ti-circle-dot.svg[39m[0m
+[  25% ] [90m[1m_update_scan_actions[22m | ti-confetti.svg[39m[0m
+[  26% ] [90m[1m_update_scan_actions[22m | ti-corner-down-right.svg[39m[0m
+[  27% ] [90m[1m_update_scan_actions[22m | ti-crop.svg[39m[0m
+[  27% ] [90m[1m_update_scan_actions[22m | ti-crown.svg[39m[0m
+[  28% ] [90m[1m_update_scan_actions[22m | ti-cube.svg[39m[0m
+[  29% ] [90m[1m_update_scan_actions[22m | ti-device-desktop.svg[39m[0m
+[  29% ] [90m[1m_update_scan_actions[22m | ti-device-floppy.svg[39m[0m
+[  30% ] [90m[1m_update_scan_actions[22m | ti-door-enter.svg[39m[0m
+[  31% ] [90m[1m_update_scan_actions[22m | ti-door-exit.svg[39m[0m
+[  31% ] [90m[1m_update_scan_actions[22m | ti-door.svg[39m[0m
+[  32% ] [90m[1m_update_scan_actions[22m | ti-droplet.svg[39m[0m
+[  33% ] [90m[1m_update_scan_actions[22m | ti-eraser.svg[39m[0m
+[  33% ] [90m[1m_update_scan_actions[22m | ti-fence.svg[39m[0m
+[  34% ] [90m[1m_update_scan_actions[22m | ti-flower.svg[39m[0m
+[  35% ] [90m[1m_update_scan_actions[22m | ti-focus-centered.svg[39m[0m
+[  35% ] [90m[1m_update_scan_actions[22m | ti-gavel.svg[39m[0m
+[  36% ] [90m[1m_update_scan_actions[22m | ti-grid-dots.svg[39m[0m
+[  37% ] [90m[1m_update_scan_actions[22m | ti-hammer.svg[39m[0m
+[  37% ] [90m[1m_update_scan_actions[22m | ti-home-2.svg[39m[0m
+[  38% ] [90m[1m_update_scan_actions[22m | ti-home.svg[39m[0m
+[  39% ] [90m[1m_update_scan_actions[22m | ti-horse-toy.svg[39m[0m
+[  39% ] [90m[1m_update_scan_actions[22m | ti-info-circle.svg[39m[0m
+[  40% ] [90m[1m_update_scan_actions[22m | ti-layout-align-middle.svg[39m[0m
+[  41% ] [90m[1m_update_scan_actions[22m | ti-layout-bottombar.svg[39m[0m
+[  41% ] [90m[1m_update_scan_actions[22m | ti-layout-grid.svg[39m[0m
+[  42% ] [90m[1m_update_scan_actions[22m | ti-layout-navbar.svg[39m[0m
+[  43% ] [90m[1m_update_scan_actions[22m | ti-layout-sidebar-right.svg[39m[0m
+[  43% ] [90m[1m_update_scan_actions[22m | ti-leaf.svg[39m[0m
+[  44% ] [90m[1m_update_scan_actions[22m | ti-map-pin.svg[39m[0m
+[  45% ] [90m[1m_update_scan_actions[22m | ti-minus.svg[39m[0m
+[  45% ] [90m[1m_update_scan_actions[22m | ti-mood-smile.svg[39m[0m
+[  46% ] [90m[1m_update_scan_actions[22m | ti-mountain.svg[39m[0m
+[  47% ] [90m[1m_update_scan_actions[22m | ti-parking.svg[39m[0m
+[  47% ] [90m[1m_update_scan_actions[22m | ti-pencil.svg[39m[0m
+[  48% ] [90m[1m_update_scan_actions[22m | ti-plant-2.svg[39m[0m
+[  49% ] [90m[1m_update_scan_actions[22m | ti-player-play-filled.svg[39m[0m
+[  49% ] [90m[1m_update_scan_actions[22m | ti-plus.svg[39m[0m
+[  50% ] [90m[1m_update_scan_actions[22m | ti-pointer.svg[39m[0m
+[  50% ] [90m[1m_update_scan_actions[22m | ti-resize.svg[39m[0m
+[  51% ] [90m[1m_update_scan_actions[22m | ti-road.svg[39m[0m
+[  52% ] [90m[1m_update_scan_actions[22m | ti-rotate.svg[39m[0m
+[  52% ] [90m[1m_update_scan_actions[22m | ti-school.svg[39m[0m
+[  53% ] [90m[1m_update_scan_actions[22m | ti-search.svg[39m[0m
+[  54% ] [90m[1m_update_scan_actions[22m | ti-server-2.svg[39m[0m
+[  54% ] [90m[1m_update_scan_actions[22m | ti-settings.svg[39m[0m
+[  55% ] [90m[1m_update_scan_actions[22m | ti-shield-check.svg[39m[0m
+[  56% ] [90m[1m_update_scan_actions[22m | ti-shopping-cart.svg[39m[0m
+[  56% ] [90m[1m_update_scan_actions[22m | ti-sign-right.svg[39m[0m
+[  57% ] [90m[1m_update_scan_actions[22m | ti-sparkles.svg[39m[0m
+[  58% ] [90m[1m_update_scan_actions[22m | ti-square-rounded.svg[39m[0m
+[  58% ] [90m[1m_update_scan_actions[22m | ti-square.svg[39m[0m
+[  59% ] [90m[1m_update_scan_actions[22m | ti-stack-2.svg[39m[0m
+[  60% ] [90m[1m_update_scan_actions[22m | ti-stairs.svg[39m[0m
+[  60% ] [90m[1m_update_scan_actions[22m | ti-swimming.svg[39m[0m
+[  61% ] [90m[1m_update_scan_actions[22m | ti-target-arrow.svg[39m[0m
+[  62% ] [90m[1m_update_scan_actions[22m | ti-traffic-cone.svg[39m[0m
+[  62% ] [90m[1m_update_scan_actions[22m | ti-trash.svg[39m[0m
+[  63% ] [90m[1m_update_scan_actions[22m | ti-tree.svg[39m[0m
+[  64% ] [90m[1m_update_scan_actions[22m | ti-trees.svg[39m[0m
+[  64% ] [90m[1m_update_scan_actions[22m | ti-trending-down.svg[39m[0m
+[  65% ] [90m[1m_update_scan_actions[22m | ti-trending-up.svg[39m[0m
+[  66% ] [90m[1m_update_scan_actions[22m | ti-truck-delivery.svg[39m[0m
+[  66% ] [90m[1m_update_scan_actions[22m | ti-unlink.svg[39m[0m
+[  67% ] [90m[1m_update_scan_actions[22m | ti-users.svg[39m[0m
+[  68% ] [90m[1m_update_scan_actions[22m | ti-vector-bezier-2.svg[39m[0m
+[  68% ] [90m[1m_update_scan_actions[22m | ti-volume.svg[39m[0m
+[  69% ] [90m[1m_update_scan_actions[22m | ti-walk.svg[39m[0m
+[  70% ] [90m[1m_update_scan_actions[22m | ti-wall.svg[39m[0m
+[  70% ] [90m[1m_update_scan_actions[22m | ti-wave-sine.svg[39m[0m
+[  71% ] [90m[1m_update_scan_actions[22m | ti-window.svg[39m[0m
+[  72% ] [90m[1m_update_scan_actions[22m | ti-x.svg[39m[0m
+[  72% ] [90m[1m_update_scan_actions[22m | ti-zoom-in.svg[39m[0m
+[  73% ] [90m[1m_update_scan_actions[22m | ti-zoom-out.svg[39m[0m
+[  74% ] [90m[1m_update_scan_actions[22m | brick_albedo.png[39m[0m
+[  74% ] [90m[1m_update_scan_actions[22m | brick_normal.png[39m[0m
+[  75% ] [90m[1m_update_scan_actions[22m | brick_roughness.png[39m[0m
+[  76% ] [90m[1m_update_scan_actions[22m | panel_albedo.png[39m[0m
+[  76% ] [90m[1m_update_scan_actions[22m | panel_normal.png[39m[0m
+[  77% ] [90m[1m_update_scan_actions[22m | panel_roughness.png[39m[0m
+[  78% ] [90m[1m_update_scan_actions[22m | siding_albedo.png[39m[0m
+[  78% ] [90m[1m_update_scan_actions[22m | siding_normal.png[39m[0m
+[  79% ] [90m[1m_update_scan_actions[22m | siding_roughness.png[39m[0m
+[  80% ] [90m[1m_update_scan_actions[22m | Americana.mp3[39m[0m
+[  80% ] [90m[1m_update_scan_actions[22m | Breakdown.mp3[39m[0m
+[  81% ] [90m[1m_update_scan_actions[22m | Crowd Hammer.mp3[39m[0m
+[  82% ] [90m[1m_update_scan_actions[22m | Decline.mp3[39m[0m
+[  82% ] [90m[1m_update_scan_actions[22m | Division.mp3[39m[0m
+[  83% ] [90m[1m_update_scan_actions[22m | Enchanted Valley.mp3[39m[0m
+[  84% ] [90m[1m_update_scan_actions[22m | Equatorial Complex.mp3[39m[0m
+[  84% ] [90m[1m_update_scan_actions[22m | Fearless First.mp3[39m[0m
+[  85% ] [90m[1m_update_scan_actions[22m | Floating Cities.mp3[39m[0m
+[  86% ] [90m[1m_update_scan_actions[22m | Hidden Agenda.mp3[39m[0m
+[  86% ] [90m[1m_update_scan_actions[22m | Hiding Your Reality.mp3[39m[0m
+[  87% ] [90m[1m_update_scan_actions[22m | Industrious Ferret.mp3[39m[0m
+[  88% ] [90m[1m_update_scan_actions[22m | Lost Frontier.mp3[39m[0m
+[  88% ] [90m[1m_update_scan_actions[22m | March of the Spoons.mp3[39m[0m
+[  89% ] [90m[1m_update_scan_actions[22m | Marty Gots a Plan.mp3[39m[0m
+[  90% ] [90m[1m_update_scan_actions[22m | Minima.mp3[39m[0m
+[  90% ] [90m[1m_update_scan_actions[22m | On My Way.mp3[39m[0m
+[  91% ] [90m[1m_update_scan_actions[22m | On the Shore.mp3[39m[0m
+[  92% ] [90m[1m_update_scan_actions[22m | Phantom from Space.mp3[39m[0m
+[  92% ] [90m[1m_update_scan_actions[22m | River of Io.mp3[39m[0m
+[  93% ] [90m[1m_update_scan_actions[22m | Simplex.mp3[39m[0m
+[  94% ] [90m[1m_update_scan_actions[22m | Take a Chance.mp3[39m[0m
+[  94% ] [90m[1m_update_scan_actions[22m | The Builder.mp3[39m[0m
+[  95% ] [90m[1m_update_scan_actions[22m | The Complex.mp3[39m[0m
+[  96% ] [90m[1m_update_scan_actions[22m | Twisting.mp3[39m[0m
+[  96% ] [90m[1m_update_scan_actions[22m | Unanswered Questions.mp3[39m[0m
+[  97% ] [90m[1m_update_scan_actions[22m | Urban Gauntlet.mp3[39m[0m
+[  98% ] [90m[1m_update_scan_actions[22m | Wholesome.mp3[39m[0m
+[  98% ] [90m[1m_update_scan_actions[22m | comfy-connect-test.png[39m[0m
+[92m[ DONE ][39m [1m_update_scan_actions[22m
+[0m
+[   0% ] [90m[1mreimport[22m | Started (Re)Importing Assets (150 steps)[39m[0m
+[   0% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   0% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   1% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   1% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   2% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   3% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   3% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   4% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   5% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   5% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   6% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   7% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   7% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   8% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   9% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   9% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  10% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  11% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  11% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  12% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  13% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  13% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  14% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  15% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  15% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  16% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  17% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  17% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  18% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  19% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  19% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  20% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  21% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  21% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  22% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  23% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  23% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  24% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  25% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  25% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  26% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  27% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  27% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  28% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  29% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  29% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  30% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  31% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  31% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  32% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  33% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  33% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  34% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  35% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  35% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  36% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  37% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  37% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  38% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  39% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  39% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  40% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  41% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  41% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  42% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  43% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  43% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  44% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  45% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  45% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  46% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  47% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  47% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  48% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  49% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  49% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  50% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  50% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  51% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  52% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  52% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  53% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  54% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  54% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  55% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  56% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  56% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  57% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  58% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  58% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  59% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  60% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  60% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  61% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  62% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  62% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  63% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  64% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  64% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  65% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  66% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  66% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  67% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  68% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  68% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  69% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  70% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  70% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  71% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  72% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  72% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  73% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  74% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  74% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  75% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  76% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  76% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  77% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  78% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  78% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  79% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  80% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  80% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  81% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  82% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  82% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  83% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  84% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  84% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  85% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  86% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  86% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  87% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  88% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  88% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  89% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  90% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  90% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  91% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  92% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  92% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  93% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  94% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  94% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  95% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  96% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  96% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  97% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  98% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[  98% ] [90m[1mreimport[22m | Preparing files to reimport...[39m[0m
+[   0% ] [90m[1mreimport[22m | Executing pre-reimport operations...[39m[0m
+[   0% ] [90m[1mreimport[22m | Fredoka-Variable.ttf[39m[0m
+[   0% ] [90m[1mreimport[22m | Inter-Variable.ttf[39m[0m
+[   1% ] [90m[1mreimport[22m | Fredoka-Variable.ttf[39m[0m
+[   1% ] [90m[1mreimport[22m | Inter-Variable.ttf[39m[0m
+[   2% ] [90m[1mreimport[22m | Americana.mp3[39m[0m
+[   3% ] [90m[1mreimport[22m | Breakdown.mp3[39m[0m
+[   3% ] [90m[1mreimport[22m | Crowd Hammer.mp3[39m[0m
+[   4% ] [90m[1mreimport[22m | Decline.mp3[39m[0m
+[   5% ] [90m[1mreimport[22m | Division.mp3[39m[0m
+[   5% ] [90m[1mreimport[22m | Enchanted Valley.mp3[39m[0m
+[   6% ] [90m[1mreimport[22m | Equatorial Complex.mp3[39m[0m
+[   7% ] [90m[1mreimport[22m | Fearless First.mp3[39m[0m
+[   7% ] [90m[1mreimport[22m | Floating Cities.mp3[39m[0m
+[   8% ] [90m[1mreimport[22m | Hidden Agenda.mp3[39m[0m
+[   9% ] [90m[1mreimport[22m | Hiding Your Reality.mp3[39m[0m
+[   9% ] [90m[1mreimport[22m | Industrious Ferret.mp3[39m[0m
+[  10% ] [90m[1mreimport[22m | Lost Frontier.mp3[39m[0m
+[  11% ] [90m[1mreimport[22m | March of the Spoons.mp3[39m[0m
+[  11% ] [90m[1mreimport[22m | Marty Gots a Plan.mp3[39m[0m
+[  12% ] [90m[1mreimport[22m | Minima.mp3[39m[0m
+[  13% ] [90m[1mreimport[22m | On My Way.mp3[39m[0m
+[  13% ] [90m[1mreimport[22m | On the Shore.mp3[39m[0m
+[  14% ] [90m[1mreimport[22m | Phantom from Space.mp3[39m[0m
+[  15% ] [90m[1mreimport[22m | River of Io.mp3[39m[0m
+[  15% ] [90m[1mreimport[22m | Simplex.mp3[39m[0m
+[  16% ] [90m[1mreimport[22m | Take a Chance.mp3[39m[0m
+[  17% ] [90m[1mreimport[22m | The Builder.mp3[39m[0m
+[  17% ] [90m[1mreimport[22m | The Complex.mp3[39m[0m
+[  18% ] [90m[1mreimport[22m | Twisting.mp3[39m[0m
+[  19% ] [90m[1mreimport[22m | Unanswered Questions.mp3[39m[0m
+[  19% ] [90m[1mreimport[22m | Fredoka-Variable.ttf[39m[0m
+[  20% ] [90m[1mreimport[22m | Inter-Variable.ttf[39m[0m
+[  21% ] [90m[1mreimport[22m | Americana.mp3[39m[0m
+[  21% ] [90m[1mreimport[22m | Breakdown.mp3[39m[0m
+[  22% ] [90m[1mreimport[22m | Crowd Hammer.mp3[39m[0m
+[  23% ] [90m[1mreimport[22m | Decline.mp3[39m[0m
+[  23% ] [90m[1mreimport[22m | Division.mp3[39m[0m
+[  24% ] [90m[1mreimport[22m | Enchanted Valley.mp3[39m[0m
+[  25% ] [90m[1mreimport[22m | Equatorial Complex.mp3[39m[0m
+[  25% ] [90m[1mreimport[22m | Fearless First.mp3[39m[0m
+[  26% ] [90m[1mreimport[22m | Floating Cities.mp3[39m[0m
+[  27% ] [90m[1mreimport[22m | Hidden Agenda.mp3[39m[0m
+[  27% ] [90m[1mreimport[22m | Hiding Your Reality.mp3[39m[0m
+[  28% ] [90m[1mreimport[22m | Industrious Ferret.mp3[39m[0m
+[  29% ] [90m[1mreimport[22m | Lost Frontier.mp3[39m[0m
+[  29% ] [90m[1mreimport[22m | March of the Spoons.mp3[39m[0m
+[  30% ] [90m[1mreimport[22m | Marty Gots a Plan.mp3[39m[0m
+[  31% ] [90m[1mreimport[22m | Minima.mp3[39m[0m
+[  31% ] [90m[1mreimport[22m | On My Way.mp3[39m[0m
+[  32% ] [90m[1mreimport[22m | On the Shore.mp3[39m[0m
+[  33% ] [90m[1mreimport[22m | Phantom from Space.mp3[39m[0m
+[  33% ] [90m[1mreimport[22m | River of Io.mp3[39m[0m
+[  34% ] [90m[1mreimport[22m | Simplex.mp3[39m[0m
+[  35% ] [90m[1mreimport[22m | Take a Chance.mp3[39m[0m
+[  35% ] [90m[1mreimport[22m | The Builder.mp3[39m[0m
+[  36% ] [90m[1mreimport[22m | The Complex.mp3[39m[0m
+[  37% ] [90m[1mreimport[22m | Twisting.mp3[39m[0m
+[  37% ] [90m[1mreimport[22m | Unanswered Questions.mp3[39m[0m
+[  38% ] [90m[1mreimport[22m | Urban Gauntlet.mp3[39m[0m
+[  39% ] [90m[1mreimport[22m | Wholesome.mp3[39m[0m
+[  39% ] [90m[1mreimport[22m | ti-stairs.svg[39m[0m
+[  40% ] [90m[1mreimport[22m | ti-swimming.svg[39m[0m
+[  41% ] [90m[1mreimport[22m | ti-stack-2.svg[39m[0m
+[  41% ] [90m[1mreimport[22m | ti-square.svg[39m[0m
+[  42% ] [90m[1mreimport[22m | ti-square-rounded.svg[39m[0m
+[  43% ] [90m[1mreimport[22m | ti-target-arrow.svg[39m[0m
+[  43% ] [90m[1mreimport[22m | ti-traffic-cone.svg[39m[0m
+[  44% ] [90m[1mreimport[22m | ti-trash.svg[39m[0m
+[  45% ] [90m[1mreimport[22m | ti-tree.svg[39m[0m
+[  45% ] [90m[1mreimport[22m | ti-trees.svg[39m[0m
+[  46% ] [90m[1mreimport[22m | ti-trending-down.svg[39m[0m
+[  47% ] [90m[1mreimport[22m | ti-sparkles.svg[39m[0m
+[  47% ] [90m[1mreimport[22m | ti-sign-right.svg[39m[0m
+[  48% ] [90m[1mreimport[22m | ti-shopping-cart.svg[39m[0m
+[  49% ] [90m[1mreimport[22m | ti-shield-check.svg[39m[0m
+[  49% ] [90m[1mreimport[22m | ti-settings.svg[39m[0m
+[  50% ] [90m[1mreimport[22m | ti-server-2.svg[39m[0m
+[  50% ] [90m[1mreimport[22m | ti-search.svg[39m[0m
+[  51% ] [90m[1mreimport[22m | ti-school.svg[39m[0m
+[  52% ] [90m[1mreimport[22m | ti-rotate.svg[39m[0m
+[  52% ] [90m[1mreimport[22m | ti-road.svg[39m[0m
+[  53% ] [90m[1mreimport[22m | ti-resize.svg[39m[0m
+[  54% ] [90m[1mreimport[22m | ti-pointer.svg[39m[0m
+[  54% ] [90m[1mreimport[22m | comfy-connect-test.png[39m[0m
+[  55% ] [90m[1mreimport[22m | siding_roughness.png[39m[0m
+[  56% ] [90m[1mreimport[22m | siding_normal.png[39m[0m
+[  56% ] [90m[1mreimport[22m | siding_albedo.png[39m[0m
+[  57% ] [90m[1mreimport[22m | panel_roughness.png[39m[0m
+[  58% ] [90m[1mreimport[22m | panel_normal.png[39m[0m
+[  58% ] [90m[1mreimport[22m | panel_albedo.png[39m[0m
+[  59% ] [90m[1mreimport[22m | brick_roughness.png[39m[0m
+[  60% ] [90m[1mreimport[22m | brick_normal.png[39m[0m
+[  60% ] [90m[1mreimport[22m | brick_albedo.png[39m[0m
+[  61% ] [90m[1mreimport[22m | ti-zoom-out.svg[39m[0m
+[  62% ] [90m[1mreimport[22m | ti-zoom-in.svg[39m[0m
+[  62% ] [90m[1mreimport[22m | ti-x.svg[39m[0m
+[  63% ] [90m[1mreimport[22m | ti-window.svg[39m[0m
+[  64% ] [90m[1mreimport[22m | ti-wave-sine.svg[39m[0m
+[  64% ] [90m[1mreimport[22m | ti-wall.svg[39m[0m
+[  65% ] [90m[1mreimport[22m | ti-walk.svg[39m[0m
+[  66% ] [90m[1mreimport[22m | ti-volume.svg[39m[0m
+[  66% ] [90m[1mreimport[22m | ti-vector-bezier-2.svg[39m[0m
+[  67% ] [90m[1mreimport[22m | ti-users.svg[39m[0m
+[  68% ] [90m[1mreimport[22m | ti-unlink.svg[39m[0m
+[  68% ] [90m[1mreimport[22m | ti-truck-delivery.svg[39m[0m
+[  69% ] [90m[1mreimport[22m | ti-trending-up.svg[39m[0m
+[  70% ] [90m[1mreimport[22m | ti-crop.svg[39m[0m
+[  70% ] [90m[1mreimport[22m | ti-corner-down-right.svg[39m[0m
+[  71% ] [90m[1mreimport[22m | ti-confetti.svg[39m[0m
+[  72% ] [90m[1mreimport[22m | ti-circle-dot.svg[39m[0m
+[  72% ] [90m[1mreimport[22m | ti-check.svg[39m[0m
+[  73% ] [90m[1mreimport[22m | ti-cash.svg[39m[0m
+[  74% ] [90m[1mreimport[22m | ti-bulldozer.svg[39m[0m
+[  74% ] [90m[1mreimport[22m | ti-bulb.svg[39m[0m
+[  75% ] [90m[1mreimport[22m | ti-building.svg[39m[0m
+[  76% ] [90m[1mreimport[22m | ti-building-store.svg[39m[0m
+[  76% ] [90m[1mreimport[22m | ti-building-skyscraper.svg[39m[0m
+[  77% ] [90m[1mreimport[22m | ti-building-cottage.svg[39m[0m
+[  78% ] [90m[1mreimport[22m | ti-building-community.svg[39m[0m
+[  78% ] [90m[1mreimport[22m | ti-building-church.svg[39m[0m
+[  79% ] [90m[1mreimport[22m | ti-building-castle.svg[39m[0m
+[  80% ] [90m[1mreimport[22m | ti-bike.svg[39m[0m
+[  80% ] [90m[1mreimport[22m | asphalt_albedo.png[39m[0m
+[  81% ] [90m[1mreimport[22m | asphalt_normal.png[39m[0m
+[  82% ] [90m[1mreimport[22m | path_brick_albedo.png[39m[0m
+[  82% ] [90m[1mreimport[22m | path_brick_normal.png[39m[0m
+[  83% ] [90m[1mreimport[22m | sidewalk_albedo.png[39m[0m
+[  84% ] [90m[1mreimport[22m | sidewalk_normal.png[39m[0m
+[  84% ] [90m[1mreimport[22m | blockscape.png[39m[0m
+[  85% ] [90m[1mreimport[22m | ti-accessible.svg[39m[0m
+[  86% ] [90m[1mreimport[22m | ti-armchair.svg[39m[0m
+[  86% ] [90m[1mreimport[22m | ti-arrow-back-up.svg[39m[0m
+[  87% ] [90m[1mreimport[22m | ti-arrow-forward-up.svg[39m[0m
+[  88% ] [90m[1mreimport[22m | ti-arrows-horizontal.svg[39m[0m
+[  88% ] [90m[1mreimport[22m | ti-arrows-join.svg[39m[0m
+[  89% ] [90m[1mreimport[22m | ti-arrows-right.svg[39m[0m
+[  90% ] [90m[1mreimport[22m | ti-arrows-split.svg[39m[0m
+[  90% ] [90m[1mreimport[22m | ti-arrows-vertical.svg[39m[0m
+[  91% ] [90m[1mreimport[22m | ti-ball-tennis.svg[39m[0m
+[  92% ] [90m[1mreimport[22m | ti-horse-toy.svg[39m[0m
+[  92% ] [90m[1mreimport[22m | ti-info-circle.svg[39m[0m
+[  93% ] [90m[1mreimport[22m | ti-layout-align-middle.svg[39m[0m
+[  94% ] [90m[1mreimport[22m | ti-layout-bottombar.svg[39m[0m
+[  94% ] [90m[1mreimport[22m | Fredoka-Variable.ttf[39m[0m
+[  95% ] [90m[1mreimport[22m | Inter-Variable.ttf[39m[0m
+[  96% ] [90m[1mreimport[22m | Americana.mp3[39m[0m
+[  96% ] [90m[1mreimport[22m | Breakdown.mp3[39m[0m
+[  97% ] [90m[1mreimport[22m | Crowd Hammer.mp3[39m[0m
+[  98% ] [90m[1mreimport[22m | Decline.mp3[39m[0m
+[  98% ] [90m[1mreimport[22m | Division.mp3[39m[0m
+[  99% ] [90m[1mreimport[22m | Finalizing Asset Import...[39m[0m
+[92m[ DONE ][39m [1mreimport[22m
+[0m
+[   0% ] [90m[1mreimport[22m | Started (Re)Importing Assets (150 steps)[39m[0m
+[   0% ] [90m[1mreimport[22m | Executing post-reimport operations...[39m[0m
+[92m[ DONE ][39m [1mreimport[22m
+[0m
+[   0% ] [90m[1mloading_editor_layout[22m | Started Loading editor (5 steps)[39m[0m
+[   0% ] [90m[1mloading_editor_layout[22m | Loading editor layout...[39m[0m
+[  16% ] [90m[1mloading_editor_layout[22m | Loading docks...[39m[0m
+[92m[ DONE ][39m [1mloading_editor_layout[22m
+[0m
+IMPORT_EXIT=0

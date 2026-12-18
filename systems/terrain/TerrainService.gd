@@ -8,7 +8,7 @@ extends Node
 
 const STUB_HEIGHT := 0.0
 const MARCH_STEP := 2.0
-const MAX_MARCH_STEPS := 1024
+const MAX_MARCH_STEPS := 2048
 const BISECTION_STEPS := 10
 const DISTRICT_HALF := TerrainConfig.DISTRICT_SIZE * 0.5
 
@@ -35,7 +35,7 @@ func register_canvas(canvas: TerrainCanvas) -> void:
 	_revision = maxi(_revision, canvas.get_revision())
 	if not canvas.heights_changed.is_connected(_on_heights_changed):
 		canvas.heights_changed.connect(_on_heights_changed)
-	_pending_rect = Rect2(-DISTRICT_HALF, -DISTRICT_HALF, DISTRICT_HALF * 2.0, DISTRICT_HALF * 2.0)
+	_pending_rect = GridManager.get_bounds()
 	_pending = true
 	set_process(true)
 
@@ -281,4 +281,4 @@ func undo_grading(token: Variant) -> void:
 
 
 func _in_district(point: Vector3) -> bool:
-	return absf(point.x) <= DISTRICT_HALF and absf(point.z) <= DISTRICT_HALF
+	return GridManager.is_in_bounds(Vector2(point.x, point.z))

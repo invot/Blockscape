@@ -9,6 +9,9 @@ extends Node3D
 ## MeshInstance3D per segment and per junction keeps the cross-section material (and
 ## therefore the shader's divider uniforms) per profile.
 
+const RoadTraffic := preload("res://systems/roads/RoadTraffic.gd")
+var _traffic := RoadTraffic.new()
+
 const SHADER_PATH := "res://systems/roads/road_surface.gdshader"
 ## Landscape > Roads thumbnail action: `road_pick:<variant id>`.
 const PICK_ACTION_PREFIX := "road_pick:"
@@ -66,6 +69,8 @@ var _raises: Dictionary = {}
 
 
 func _ready() -> void:
+	_traffic.name = "RoadTraffic"
+	add_child(_traffic)
 	library = RoadProfileLibrary.new()
 	road_tool.setup(network, preview, library)
 	RoadService.set_network(network)
@@ -179,6 +184,12 @@ func _on_terrain_edited(rect: Rect2) -> void:
 ## The Bulldoze tool (and any inspector) asks for demolition through the bus; a road segment is
 ## this lane's to remove.
 func _on_action_requested(action_id: StringName, target: Object) -> void:
+	if action_id in [&"road_replace", &"road_move"]:
+		road_tool.set_option(&"mode", RoadTool.REPLACE if action_id == &"road_replace" else RoadTool.MOVE_END)
+		if ToolService.get_active_tool() != road_tool:
+			ToolService.activate_tool(road_tool)
+		EventBus.tool_options_changed.emit()
+		return
 	var text := String(action_id)
 	if text.begins_with(PICK_ACTION_PREFIX):
 		pick_variant(StringName(text.trim_prefix(PICK_ACTION_PREFIX)))
@@ -197,6 +208,8 @@ func pick_variant(variant_id: StringName) -> bool:
 	var profile := RoadProfileLibrary.picker_profile(variant_id)
 	if profile == null or road_tool == null:
 		return false
+	if road_tool.mode >= RoadTool.MOVE_END:
+		road_tool.set_option(&"mode", 0)
 	road_tool.use_profile(profile)
 	if ToolService.get_active_tool() != road_tool:
 		ToolService.activate_tool(road_tool)
@@ -245,6 +258,8 @@ func _rebuild() -> void:
 	for segment in network.get_segments():
 		_build_segment(segment, aprons, raises, ground)
 	_curb_signatures = _curb_signatures_now()
+	_traffic.junction_raises = _raises
+	_traffic.rebuild(network, _aprons)
 	_rebuilding = false
 
 
@@ -351,6 +366,8 @@ func _flush_curb_rebuild() -> void:
 		if segment != null:
 			_build_segment(segment, _aprons, _raises, ground)
 	_curb_signatures = _curb_signatures_now()
+	_traffic.junction_raises = _raises
+	_traffic.rebuild(network, _aprons)
 
 
 ## Plan ids and cut intervals are enough: a restored or removed plan changes one
@@ -420,6 +437,9 @@ func _build_junction(node: RoadNode, ground: Callable = Callable()) -> Dictionar
 			incident.append(segment)
 	if incident.is_empty():
 		return none
+	if incident.size() == 1 and RoadTraffic.extends_at(incident[0], node.position):
+		_build_continuation(incident[0], node.position, ground)
+		return none
 	if not RoadIntersectionBuilder.needs_slab(node, incident):
 		return none
 	var result := RoadIntersectionBuilder.build(node, incident, ground)
@@ -443,6 +463,28 @@ func _build_junction(node: RoadNode, ground: Callable = Callable()) -> Dictionar
 		# A disc fallback does not reach along the arms: keep the segments whole.
 		return {"reach": 0.0, "raise": raise}
 	return {"reach": RoadIntersectionBuilder.apron_reach(node, incident), "raise": raise}
+
+
+## Outside the playable district, extend the existing cross-section visually.
+## No ghost nodes or selectable segments are added to the road graph.
+func _build_continuation(segment: RoadSegment, point: Vector3, ground: Callable) -> void:
+	var axis := RoadTraffic.edge_axis(segment)
+	var direction := axis * signf(point.dot(axis))
+	var outside := RoadSegment.new()
+	outside.profile = segment.profile
+	var positions := PackedVector3Array([point])
+	if ground.is_valid():
+		RoadMeshBuilder.drape(positions, PackedVector3Array([direction.cross(Vector3.UP)]), segment.get_total_width(), ground)
+	point = positions[0]
+	var far := point + direction * (RoadTraffic.HORIZON - absf(direction.dot(point)))
+	far.y = maxf(0.03, point.y)
+	outside.control_points = PackedVector3Array([point, far])
+	var mesh := RoadMeshBuilder.build(outside)
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	for index in mesh.get_surface_count():
+		instance.set_surface_override_material(index, _material_for(mesh.surface_get_name(index), segment.profile))
+	meshes.add_child(instance)
 
 
 func _material_for(surface_name: String, profile: RoadProfile) -> Material:

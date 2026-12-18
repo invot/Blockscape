@@ -23,6 +23,7 @@ var _hovered := false
 func _ready() -> void:
 	custom_minimum_size = Vector2(Tokens.ROW_TILE_MIN_W, Tokens.CONTENT_ROW_H)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_box = StyleBoxFlat.new()
 	_box.set_corner_radius_all(Tokens.TOOL_TILE_RADIUS)
 	_box.border_color = Tokens.LINE
@@ -43,7 +44,7 @@ func _ready() -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.clip_text = true
-	_label.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+	_label.add_theme_font_size_override("font_size", Tokens.FS_BODY)
 	add_child(_label)
 
 	resized.connect(_layout)
@@ -90,6 +91,59 @@ func _draw() -> void:
 		return
 	_box.bg_color = _background()
 	draw_style_box(_box, Rect2(Vector2.ZERO, size))
+
+
+func _make_custom_tooltip(_for_text: String) -> Object:
+	if not String(id).begins_with("building:"):
+		return null
+	var registry := WorldRead.buildings()
+	if registry == null or not registry.has_method("get_catalog_preview"):
+		return null
+	var design: Dictionary = registry.call("get_catalog_preview", StringName(String(id).trim_prefix("building:")))
+	var mesh := design.get("mesh") as Mesh
+	if mesh == null or mesh.get_surface_count() == 0:
+		return null
+	var card := VBoxContainer.new()
+	var title := Label.new()
+	title.text = design.name
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	card.add_child(title)
+
+	var frame := SubViewportContainer.new()
+	frame.custom_minimum_size = Vector2(264, 174)
+	card.add_child(frame)
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(264, 174)
+	viewport.own_world_3d = true
+	viewport.transparent_bg = true
+	viewport.msaa_3d = Viewport.MSAA_4X
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	frame.add_child(viewport)
+	var model := MeshInstance3D.new()
+	model.mesh = mesh
+	viewport.add_child(model)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-48, 145, 0)
+	viewport.add_child(light)
+	var camera := Camera3D.new()
+	camera.environment = Environment.new()
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	camera.environment.ambient_light_color = Color("e3ecfa")
+	camera.environment.ambient_light_energy = 0.68
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	var bounds := mesh.get_aabb()
+	camera.size = maxf(bounds.size.length() * 0.95, 1.0)
+	var offset := Vector3(0.58, 0.45, -1.0) * camera.size
+	camera.transform = Transform3D(Basis.looking_at(-offset, Vector3.UP), bounds.get_center() + offset)
+	viewport.add_child(camera)
+	var caption := Label.new()
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.text = "%s   ·   %d %s   ·   %s base" % [
+		design.use, design.floors, "floor" if design.floors == 1 else "floors",
+		HudFormat.format_money_whole(design.price)
+	]
+	card.add_child(caption)
+	return card
 
 
 func _background() -> Color:

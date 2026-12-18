@@ -79,10 +79,10 @@ static func build() -> Theme:
 	theme.set_color("font_pressed_color", "Button", Tokens.INK_900)
 	theme.set_color("font_disabled_color", "Button", Tokens.TEXT_400)
 
-	var pill := _box(Tokens.PEARL_100, Tokens.R_PILL, Tokens.LINE, 1)
-	var pill_hover := _box(Tokens.PEARL_0, Tokens.R_PILL, Tokens.LINE, 1)
-	var pill_pressed := _box(Tokens.INK_900, Tokens.R_PILL, Tokens.LINE, 1)
-	var pill_focus := _box(Color(1, 1, 1, 0), Tokens.R_PILL, Tokens.BLUE_500, 2)
+	var pill := _box(Tokens.PEARL_100, Tokens.R_SM, Tokens.LINE, 1)
+	var pill_hover := _box(Tokens.PEARL_0, Tokens.R_SM, Tokens.LINE, 1)
+	var pill_pressed := _box(Tokens.INK_900, Tokens.R_SM, Tokens.LINE, 1)
+	var pill_focus := _box(Color(1, 1, 1, 0), Tokens.R_SM, Tokens.BLUE_500, 2)
 	for pill_style in [pill, pill_hover, pill_pressed, pill_focus]:
 		pill_style.content_margin_left = Tokens.TAB_PILL_PAD_H
 		pill_style.content_margin_right = Tokens.TAB_PILL_PAD_H
@@ -100,10 +100,10 @@ static func build() -> Theme:
 	theme.set_color("font_pressed_color", "PillButton", Tokens.PEARL_0)
 
 	# The one filled action style: modal primaries and other single obvious actions.
-	var primary := _box(Tokens.INK_900, Tokens.R_PILL)
-	var primary_hover := _box(Tokens.INK_800, Tokens.R_PILL)
-	var primary_pressed := _box(Tokens.INK_700, Tokens.R_PILL)
-	var primary_focus := _box(Tokens.INK_900, Tokens.R_PILL, Tokens.BLUE_500, 2)
+	var primary := _box(Tokens.INK_900, Tokens.R_SM)
+	var primary_hover := _box(Tokens.INK_800, Tokens.R_SM)
+	var primary_pressed := _box(Tokens.INK_700, Tokens.R_SM)
+	var primary_focus := _box(Tokens.INK_900, Tokens.R_SM, Tokens.BLUE_500, 2)
 	for primary_style in [primary, primary_hover, primary_pressed, primary_focus]:
 		primary_style.content_margin_left = Tokens.TAB_PILL_PAD_H
 		primary_style.content_margin_right = Tokens.TAB_PILL_PAD_H
@@ -120,12 +120,12 @@ static func build() -> Theme:
 	theme.set_color("font_hover_color", "PrimaryButton", Tokens.PEARL_0)
 	theme.set_color("font_pressed_color", "PrimaryButton", Tokens.PEARL_0)
 
-	var mode_normal := _box(Color(1, 1, 1, 0), Tokens.R_MD)
-	var mode_hover := _box(_alpha(Tokens.PEARL_0, 0.55), Tokens.R_MD, Tokens.LINE, 1)
+	var mode_normal := _box(Color(1, 1, 1, 0), Tokens.R_SM)
+	var mode_hover := _box(_alpha(Tokens.PEARL_0, 0.55), Tokens.R_SM, Tokens.LINE, 1)
 	var mode_active := _box(
-		Tokens.INK_900, Tokens.R_MD, Color(1, 1, 1, 0), 0, Tokens.SHADOW_FLOAT_B, 14, Vector2(0, 4)
+		Tokens.INK_900, Tokens.R_SM, Color(1, 1, 1, 0), 0, Tokens.SHADOW_FLOAT_B, 14, Vector2(0, 4)
 	)
-	var mode_focus := _box(Color(1, 1, 1, 0), Tokens.R_MD, Tokens.BLUE_500, 2)
+	var mode_focus := _box(Color(1, 1, 1, 0), Tokens.R_SM, Tokens.BLUE_500, 2)
 	for mode_style in [mode_normal, mode_hover, mode_active, mode_focus]:
 		mode_style.content_margin_left = 0
 		mode_style.content_margin_right = 0
@@ -142,12 +142,17 @@ static func build() -> Theme:
 	theme.set_color("font_hover_color", "ModeButton", Tokens.INK_900)
 	theme.set_color("font_pressed_color", "ModeButton", Tokens.PEARL_0)
 
-	var input := _box(Tokens.PEARL_0, Tokens.R_PILL, Tokens.LINE, 1)
+	# Combined hover + press must retain the same geometry and contrast.
+	for variant in ["Button", "PillButton", "PrimaryButton", "ModeButton"]:
+		theme.set_stylebox("hover_pressed", variant, theme.get_stylebox("pressed", variant))
+		theme.set_color("font_hover_pressed_color", variant, theme.get_color("font_pressed_color", variant))
+
+	var input := _box(Tokens.PEARL_0, Tokens.R_SM, Tokens.LINE, 1)
 	input.content_margin_left = 34
 	input.content_margin_right = 14
 	input.content_margin_top = 3
 	input.content_margin_bottom = 3
-	var input_focus := _box(Tokens.PEARL_0, Tokens.R_PILL, Tokens.BLUE_500, 2)
+	var input_focus := _box(Tokens.PEARL_0, Tokens.R_SM, Tokens.BLUE_500, 2)
 	input_focus.content_margin_left = 34
 	input_focus.content_margin_right = 14
 	input_focus.content_margin_top = 3
@@ -189,7 +194,9 @@ static func _tracked(base: Font) -> Font:
 
 
 static func _font(path: String, weight: int) -> Font:
-	if not FileAccess.file_exists(path):
+	# ResourceLoader.exists() follows the .import remap, so the check also works in an
+	# exported build where the source .ttf is not packed and FileAccess cannot see it.
+	if not ResourceLoader.exists(path):
 		_warn_once(path, "missing")
 		return ThemeDB.fallback_font
 	var base := load(path) as FontFile

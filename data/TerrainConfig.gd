@@ -27,6 +27,7 @@ const MIN_BRUSH_RADIUS := 2.0
 const MAX_BRUSH_RADIUS := 40.0
 const DEFAULT_WATER_DEPTH := 1.5
 
+@export var district_size := DISTRICT_SIZE
 @export var resolution: int = 513
 @export var mesh_grid: int = 256
 @export var chunk_count: int = 8
@@ -51,12 +52,12 @@ func validated() -> TerrainConfig:
 
 ## Metres between heightmap pixels: 400 m over 512 cells at the default 513² map.
 func get_pixel_spacing() -> float:
-	return DISTRICT_SIZE / float(maxi(1, resolution - 1))
+	return district_size / float(maxi(1, resolution - 1))
 
 
 ## Metres per mesh quad: 400 m over 256 quads at the default settings.
 func get_quad_spacing() -> float:
-	return DISTRICT_SIZE / float(maxi(1, mesh_grid))
+	return district_size / float(maxi(1, mesh_grid))
 
 
 func get_chunk_quads() -> int:

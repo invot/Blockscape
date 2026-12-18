@@ -1,5 +1,8 @@
 class_name DistrictBuildingGrowth
 extends Node
+
+## Original district retained for legacy fixtures. Live queries use GridManager.
+const DISTRICT_BOUNDS := Rect2(-200.0, -200.0, 400.0, 400.0)
 ## District-owned automatic growth runner (BC6.2, lane Z).
 ##
 ## One cycle:
@@ -37,7 +40,6 @@ const PLACEMENT_KEY := &"building_placement"
 const GROWTH_HOUR := 6
 const MAX_PLACEMENTS_PER_CYCLE := 4
 const MAX_FAILURES := 128
-const DISTRICT_BOUNDS := Rect2(-200.0, -200.0, 400.0, 400.0)
 
 const STATUS_PLANNED := &"planned"
 const STATUS_PARTIAL := &"partial"
@@ -623,7 +625,7 @@ func _roads_snapshot() -> Array:
 		return out
 	if RoadService.has_method("is_ready") and not bool(RoadService.call("is_ready")):
 		return out
-	var edges: Variant = RoadService.call("query_edges_in_rect", DISTRICT_BOUNDS)
+	var edges: Variant = RoadService.call("query_edges_in_rect", GridManager.get_bounds())
 	if edges is Array:
 		out = edges as Array
 	return out

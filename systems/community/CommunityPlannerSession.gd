@@ -108,7 +108,7 @@ const STEP_OPTION_ALIASES := {
 
 const STEP_HINTS := {
 	&"area": "Click to place points. Close on the first vertex or double-click.",
-	&"access": "Click the perimeter to add a road, bike or walk entry.",
+	&"access": "Click the boundary to add an entrance. Choose Streets when ready.",
 	&"streets": "Pick a pattern, then drag a node or draw an extra street.",
 	&"lots": "Drag a lot line, or place a lot on a frontage.",
 	&"gaps_alleys": "Open a gap between lots or turn on a rear alley.",
@@ -177,8 +177,12 @@ var _revision_base: CommunityPlan = null
 ## the preview pipeline that exists at this revision.
 func setup(owner_registry: CommunityRegistry = null, initial_plan: CommunityPlan = null) -> void:
 	registry = owner_registry
-	plan = initial_plan if initial_plan != null else CommunityPlan.new()
+	plan = initial_plan if initial_plan != null else _new_plan()
 	plan.sanitise()
+	# Injected, authored plans are already past the pattern decision, just
+	# like a saved plan loaded through load_plan().
+	_pattern_authored_before_session = initial_plan != null and not plan.entries.is_empty() and plan.is_closed()
+	_pattern_chosen = _pattern_authored_before_session
 	_revision_base = plan.duplicate_plan() if plan.is_committed else null
 	_load_modules()
 	_refresh_preview()
@@ -367,7 +371,7 @@ func get_cost_preview() -> Dictionary:
 ## The Commit button opens the confirm only for an open, closed plan whose current
 ## preview raises no blocking issue (DESIGN.md §9: advisories never block).
 func can_commit() -> bool:
-	if not active or not is_boundary_closed() or _preview_result.is_empty():
+	if not active or not is_boundary_closed() or _preview_result.is_empty() or _preview_result.get("outline_only", false):
 		return false
 	return not ValidationGates.has_blocking(_issues())
 
@@ -730,6 +734,20 @@ func _call_preset(library: Object, method: String, args: Array = []) -> Variant:
 	return null
 
 
+## The dock only needs text. Building a thumbnail also tiles every lot in a
+## preset, so reserve that work for the full planner's preview cards.
+func get_preset_labels() -> Array[Dictionary]:
+	var labels: Array[Dictionary] = []
+	var library := _load_presets()
+	if library == null:
+		return labels
+	var rows: Variant = _call_preset(library, "catalog")
+	if rows is Array:
+		for row in rows:
+			labels.append({"id": row["id"], "label": row["label"], "description": row["description"]})
+	return labels
+
+
 func _presets_view() -> Array:
 	var out: Array = []
 	var library := _load_presets()
@@ -818,7 +836,7 @@ func _apply_preset(id: StringName) -> bool:
 		var before := plan.to_snapshot()
 		var merged: Variant = _call_preset(library, "apply_to_plan", [plan, id])
 		if merged is Dictionary and bool((merged as Dictionary).get("ok", false)):
-			_history.push(before)
+			_history.push(_history_state(before))
 			_pattern_chosen = true
 			dirty = true
 			active = true
@@ -957,7 +975,7 @@ func apply_edit(record: Dictionary, label: String) -> bool:
 		return false
 	var after := plan.to_snapshot()
 	if after != before:
-		_history.push(before)
+		_history.push(_history_state(before))
 	_last_edit_label = label
 	_gesture_open = false
 	_gesture_before = {}
@@ -1024,11 +1042,18 @@ func cancel() -> StringName:
 	return &"close"
 
 
+# Choosing the default grid is an edit too. Store the choice in local history
+# only, without extending the plan or save schema.
+func _history_state(snapshot: Dictionary) -> Dictionary:
+	snapshot["_chosen"] = _pattern_chosen
+	return snapshot
+
+
 func undo() -> bool:
 	if not active or _gesture_open:
 		return false
 	_ensure_plan()
-	var restored := _history.undo(plan.to_snapshot())
+	var restored := _history.undo(_history_state(plan.to_snapshot()))
 	if restored.is_empty():
 		return false
 	plan = CommunityPlan.from_snapshot(restored)
@@ -1037,7 +1062,7 @@ func undo() -> bool:
 	_discard_offered = false
 	# Undo back past an explicit pick returns the milestone to "not chosen"; a plan that
 	# was authored before the session keeps it.
-	_pattern_chosen = _pattern_authored_before_session or plan.params.pattern != DEFAULT_PATTERN
+	_pattern_chosen = bool(restored.get("_chosen", _pattern_authored_before_session or plan.params.pattern != DEFAULT_PATTERN))
 	dirty = true
 	_refresh_preview()
 	planner_state_changed.emit()
@@ -1048,14 +1073,14 @@ func redo() -> bool:
 	if not active or _gesture_open:
 		return false
 	_ensure_plan()
-	var restored := _history.redo(plan.to_snapshot())
+	var restored := _history.redo(_history_state(plan.to_snapshot()))
 	if restored.is_empty():
 		return false
 	plan = CommunityPlan.from_snapshot(restored)
 	selection = {}
 	hover = {}
 	_discard_offered = false
-	_pattern_chosen = _pattern_authored_before_session or plan.params.pattern != DEFAULT_PATTERN
+	_pattern_chosen = bool(restored.get("_chosen", _pattern_authored_before_session or plan.params.pattern != DEFAULT_PATTERN))
 	dirty = true
 	_refresh_preview()
 	planner_state_changed.emit()
@@ -1182,7 +1207,7 @@ func replace_overrides(rows: Variant, label: String = "Reset overrides") -> bool
 	plan.sanitise()
 	if plan.to_snapshot() == before:
 		return true
-	_history.push(before)
+	_history.push(_history_state(before))
 	_last_edit_label = label
 	dirty = true
 	_refresh_preview()
@@ -1548,9 +1573,18 @@ func load_plan(source: Dictionary) -> bool:
 
 # --- internals --------------------------------------------------------------
 
+func _new_plan() -> CommunityPlan:
+	var draft := CommunityPlan.new()
+	var size := GridManager.lot_size
+	if size != Vector2.ZERO:
+		draft.params.lot_width_m = size.x
+		draft.params.lot_depth_m = size.y
+	return draft
+
+
 func _ensure_plan() -> void:
 	if plan == null:
-		plan = CommunityPlan.new()
+		plan = _new_plan()
 		plan.sanitise()
 		_site_cache = {}
 		_site_revision = -1
@@ -1614,9 +1648,12 @@ func _set_step(id: StringName, emit_change: bool = true, force: bool = false) ->
 			return _refuse(ENTRY_REFUSAL)
 	if id == step:
 		return true
+	var was_outline := _outline_only()
 	_deactivate_module()
 	step = id
 	_activate_module_for(step)
+	if was_outline != _outline_only():
+		_refresh_preview()
 	if emit_change:
 		planner_state_changed.emit()
 	return true
@@ -1916,9 +1953,9 @@ func _set_param(key: StringName, value: Variant, emit_change: bool = true, recor
 			if not _assign_param(key, value):
 				return false
 	plan.params.sanitise()
-	if plan.to_snapshot() != before:
+	if plan.to_snapshot() != before or (key == &"pattern" and not _pattern_chosen):
 		if record_history:
-			_history.push(before)
+			_history.push(_history_state(before))
 		if key == &"pattern":
 			_pattern_chosen = true
 		dirty = true
@@ -1979,7 +2016,7 @@ func _rename(new_name: String, emit_change: bool = true, record_history: bool = 
 	plan.name = trimmed
 	if plan.to_snapshot() != before:
 		if record_history:
-			_history.push(before)
+			_history.push(_history_state(before))
 		dirty = true
 		_refresh_preview()
 		if emit_change:
@@ -1991,7 +2028,7 @@ func _vary_seed() -> bool:
 	_ensure_plan()
 	var before := plan.to_snapshot()
 	plan.params.seed += 1
-	_history.push(before)
+	_history.push(_history_state(before))
 	dirty = true
 	_refresh_preview()
 	planner_state_changed.emit()
@@ -2003,16 +2040,16 @@ func _reset_all() -> bool:
 	var before := plan.to_snapshot()
 	plan.overrides.clear()
 	plan.zones.clear()
-	plan.params = PlanParams.new()
+	plan.params = _new_plan().params
 	dirty = true
-	_history.push(before)
+	_history.push(_history_state(before))
 	_refresh_preview()
 	planner_state_changed.emit()
 	return true
 
 
 func _discard_plan() -> void:
-	plan = CommunityPlan.new()
+	plan = _new_plan()
 	plan.sanitise()
 	_site_revision = -1
 	_pattern_authored_before_session = false
@@ -2047,6 +2084,16 @@ func _keep_draft() -> bool:
 	return true
 
 
+# Area and Access are authoring stages. An explicit pattern, preset, manual
+# street, or moving on to lot editing / review requests a full generation.
+func _outline_only() -> bool:
+	if plan == null or is_revision() or _pattern_authored_before_session:
+		return false
+	if not is_boundary_closed() or plan.entries.is_empty():
+		return true
+	return not _pattern_chosen and plan.overrides.is_empty() and step in [STEP_AREA, STEP_AFTER_AREA, &"streets"]
+
+
 func _refresh_preview(extra: Dictionary = {}) -> void:
 	revision += 1
 	if _pipeline == null:
@@ -2054,7 +2101,12 @@ func _refresh_preview(extra: Dictionary = {}) -> void:
 		return
 	if not _pipeline.has_method("submit"):
 		return
-	var submitted: Variant = _pipeline.call("submit", build_preview_snapshot(extra))
+	var snapshot := build_preview_snapshot(extra)
+	if _outline_only():
+		snapshot["outline_only"] = true
+		if not _preview_result.get("outline_only", false):
+			_preview_result = {}
+	var submitted: Variant = _pipeline.call("submit", snapshot)
 	# CP2.2's pipeline owns the revision counter; follow it so `result_ready` is
 	# never discarded as stale for a live submission.
 	if submitted is int and int(submitted) > 0:
@@ -2312,7 +2364,7 @@ func _issues() -> Array:
 
 
 func _gate_issues() -> Array:
-	if plan == null or not plan.is_closed() or _preview_result.is_empty():
+	if plan == null or not plan.is_closed() or _preview_result.is_empty() or _preview_result.get("outline_only", false):
 		return []
 	if revision == _gate_revision:
 		return _gate_issues_cache

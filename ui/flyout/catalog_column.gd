@@ -113,12 +113,17 @@ func _make_row(index: int) -> Button:
 	row.toggle_mode = true
 	row.focus_mode = Control.FOCUS_NONE
 	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	row.custom_minimum_size = Vector2(0, ROW_H)
+	row.custom_minimum_size = Vector2(0, 33 if _entries.size() <= 4 else ROW_H)
+	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.clip_text = true
 	var icon_name := StringName(str(entry.get("icon", "")))
 	if icon_name != &"":
-		row.icon = Icons.get_icon(icon_name)
+		row.icon = Icons.get_mask(icon_name)
+		row.add_theme_color_override("icon_normal_color", Tokens.INK_900)
+		row.add_theme_color_override("icon_hover_color", Tokens.INK_900)
+		row.add_theme_color_override("icon_pressed_color", Color.WHITE)
+		row.add_theme_color_override("icon_hover_pressed_color", Color.WHITE)
 		row.expand_icon = false
 		row.add_theme_constant_override("icon_max_width", 13)
 	if not bool(entry.get("enabled", true)):
@@ -161,7 +166,7 @@ func _compact(row: Button) -> void:
 		box.content_margin_top = 1.0
 		box.content_margin_bottom = 1.0
 		row.add_theme_stylebox_override(state, box)
-	row.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+	row.add_theme_font_size_override("font_size", Tokens.FS_LABEL if _entries.size() <= 4 else Tokens.FS_CAPTION)
 
 
 func _sync() -> void:

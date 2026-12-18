@@ -47,7 +47,7 @@ static func overlay_action_id(overlay_id: StringName) -> StringName:
 # --- entry points -----------------------------------------------------------
 
 static func tabs_for_mode(mode: StringName) -> Array:
-	return tabs_for(mode, current_context())
+	return tabs_for(mode, _context_for(mode))
 
 
 ## Pure builder: tests hand it a plain context and get tabs back, with no service
@@ -67,6 +67,10 @@ static func tabs_for(mode: StringName, context: Dictionary) -> Array:
 
 ## Live context, all primitives: every value is safe to duplicate and to assert on.
 static func current_context() -> Dictionary:
+	return _context_for(&"community")
+
+
+static func _context_for(mode: StringName) -> Dictionary:
 	var parcel_list := WorldRead.parcels()
 	return {
 		"road_profiles": WorldRead.road_profiles(),
@@ -74,6 +78,7 @@ static func current_context() -> Dictionary:
 		"road_picker": WorldRead.road_picker_variants(),
 		"road_picked": WorldRead.road_picked_variant(),
 		"community_count": WorldRead.community_count(),
+		"free_build": GridManager.lot_size != Vector2.ZERO,
 		"community_overviews": CommunityOverview.rows(),
 		"road_segment_count": WorldRead.road_segments().size(),
 		"building_count": WorldRead.building_count(),
@@ -84,7 +89,7 @@ static func current_context() -> Dictionary:
 		"population": GameState.population,
 		"music": music_state(),
 		"display": GameSettings.state(),
-		"planner_presets": planner_presets(),
+		"planner_presets": planner_presets() if mode == &"community" else [],
 	}
 
 
@@ -95,7 +100,8 @@ static func planner_presets() -> Array:
 	if session == null or not session.has_method("get_preset_catalog"):
 		return []
 	var out: Array = []
-	for raw in session.call("get_preset_catalog"):
+	var method := &"get_preset_labels" if session.has_method("get_preset_labels") else &"get_preset_catalog"
+	for raw in session.call(method):
 		if raw is Dictionary:
 			var row: Dictionary = raw
 			out.append({"id": row.get("id", &""), "label": str(row.get("label", "")), "description": str(row.get("description", ""))})
@@ -211,6 +217,7 @@ static func prop_rows() -> Array:
 			{},
 			"Place %s · %s each" % [str(entry["label"]).to_lower(), HudFormat.format_money(int(entry["cost_cents"]))]
 		)
+		row["plant"] = entry["kind"] == &"tree"
 		row["action"] = StringName(PROP_PICK_PREFIX + String(prop_id))
 		rows.append(row)
 	return rows
@@ -689,15 +696,18 @@ const PLANNER_OPEN_PREFIX := "planner:open:"
 const GOTO_PREFIX := "catalog:goto:"
 const GOTO_PLAN := &"catalog:goto:community/plan"
 const GOTO_LOTS := &"catalog:goto:community/lots"
+const GOTO_HOMES := &"catalog:goto:build/residential"
+const LOT_MODE_PREFIX := "lot_mode:"
+const STAMP_LOT := &"lot_mode:Stamp"
+const RESET_LOT := &"lot_reset_size"
 
 const NEED_COMMUNITY := "Draw a community boundary and an entry first."
 const BUILD_NEEDS_COMMUNITY := "Build works on lots, and lots go inside a community."
 const BUILD_NEEDS_LOT := "Make a lot first"
-const WATER_LATER := "Water is coming in a later update."
 
 
 static func tree_for_mode(mode: StringName) -> Array:
-	return tree_for(mode, current_context())
+	return tree_for(mode, _context_for(mode))
 
 
 ## The catalog for a mode, already normalized (CatalogTree). Pure: tests pass a context.
@@ -720,7 +730,7 @@ static func mode_label_for(mode: StringName) -> String:
 		&"build":
 			return "Build"
 		&"landscape":
-			return "Terrain"
+			return "Terraform"
 		&"settings":
 			return "Settings"
 	return "Community"
@@ -756,11 +766,14 @@ static func build_tree(context: Dictionary) -> Array:
 		"id": &"my_designs", "label": "My designs",
 		"items": [_tile(&"studio", "New design", &"ti-building-cottage", {}, "Open the building studio", launch_action_id(&"edit_shell"))],
 	})
-	var props_items := prop_rows().filter(func(row: Dictionary) -> bool: return str(row.get("id", "")) != "prop:tree")
+	var props_items := prop_rows().filter(func(row: Dictionary) -> bool: return not bool(row.get("plant", false)))
 	var tree: Array = [
 		{"id": &"buildings", "label": "Buildings", "icon": &"ti-building-community", "subs": buildings_subs},
 		{"id": &"props", "label": "Props", "icon": &"ti-armchair", "items": props_items},
 	]
+	if context.get("free_build", false):
+		tree.insert(1, _lot_category(true))
+		return tree
 	var communities := int(context.get("community_count", 0))
 	var lots := int(context.get("parcel_count", 0))
 	for category in tree:
@@ -783,7 +796,7 @@ static func place_building_action_id(blueprint_id: StringName) -> StringName:
 
 
 ## One tile per building type in the group.
-const COMMERCIAL_WORDS := ["shop", "store", "office", "cafe", "market", "retail", "commercial"]
+const COMMERCIAL_WORDS := ["shop", "store", "office", "cafe", "market", "retail", "commercial", "tower"]
 const CIVIC_WORDS := ["school", "church", "library", "hall", "civic", "clinic", "station"]
 const DEFAULT_BUILDING_TYPES := [&"house", &"duplex", &"apartment", &"shop"]
 
@@ -806,15 +819,40 @@ static func _building_items(types: Array, group: StringName) -> Array:
 		var type_id := StringName(str(raw))
 		if type_id == &"" or building_group(type_id) != group:
 			continue
+		var name := _title_case(type_id).trim_prefix("Stock ")
 		items.append(_tile(
 			StringName("building:" + String(type_id)),
-			_title_case(type_id),
+			name,
 			&"ti-building",
 			{},
-			"Place %s" % _title_case(type_id),
+			"Place %s" % name,
 			place_building_action_id(type_id)
 		))
 	return items
+
+
+# Sandbox places a link to the same tools in Build. Each action uses the
+# published parcel mode label, so changes in enum order do not affect the HUD.
+static func _lot_category(free_build: bool) -> Dictionary:
+	var items: Array
+	if free_build:
+		items = [
+			_tile(&"lots_draw", "Stamp", &"ti-layout-grid", {}, "Click for one lot or drag a row. Ctrl+Z undoes the whole row.", STAMP_LOT),
+			_tile(&"lots_box", "Rectangle", &"ti-square", {}, "Drag from corner to corner. Click an existing lot to select it.", &"lot_mode:Marquee"),
+			_tile(&"lots_move", "Move", &"ti-arrows-horizontal", {}, "Drag a lot to move it.", &"lot_mode:Move"),
+			_tile(&"lots_reshape", "Reshape", &"ti-resize", {}, "Drag a corner or edge midpoint to resize a lot.", &"lot_mode:Reshape"),
+			_tile(&"lots_frontage", "Frontage", &"ti-road", {}, "Click near a road to fit a lot along its edge.", &"lot_mode:Frontage"),
+			_tile(&"lots_polygon", "Polygon", &"ti-vector-bezier-2", {}, "Click corners. Click the first corner again to finish.", &"lot_mode:Polygon"),
+			_tile(&"lots_erase", "Erase lots", &"ti-eraser", {}, "Drag across lots to remove them. Ctrl+Z restores them.", &"lot_mode:Erase"),
+			_tile(&"lots_reset", "Reset size", &"ti-rotate", {}, "Restore the lot size you chose in Sandbox and clear rotation.", RESET_LOT),
+		]
+	else:
+		items = [
+			_tool_tile(&"lots_draw", "Place lot", &"ti-square", &"parcel", "Place a lot or draw its boundary"),
+			_tool_tile(&"lots_erase", "Erase", &"ti-eraser", &"demolish", "Remove lots by dragging over them"),
+			_tile(&"lots", "Lot rules", &"ti-resize", ConfigSchemas.lot_tools()),
+		]
+	return {"id": &"lots", "label": "Lots", "icon": &"ti-crop", "items": items}
 
 
 # Community (community scale): Plan first, everything else waits for a community.
@@ -853,11 +891,7 @@ static func community_tree(context: Dictionary) -> Array:
 		]},
 		{"id": &"communities", "label": "Communities", "icon": &"ti-home-2", "items": committed_items},
 		{"id": &"streets", "label": "Streets", "icon": &"ti-road", "subs": _street_subs(context)},
-		{"id": &"lots", "label": "Lots", "icon": &"ti-crop", "items": [
-			_tool_tile(&"lots_draw", "Draw", &"ti-square", &"parcel", "Draw, select and erase lots"),
-			_tool_tile(&"lots_erase", "Erase", &"ti-eraser", &"demolish", "Remove lots; drag to clear a row"),
-			_tile(&"lots", "Lot rules", &"ti-resize", ConfigSchemas.lot_tools()),
-		]},
+		_lot_category(bool(context.get("free_build", false))),
 		{"id": &"zones", "label": "Zones", "icon": &"ti-map-pin", "items": _zone_items(context)},
 		{"id": &"services", "label": "Services", "icon": &"ti-bulb", "items": [
 			_tool_tile(&"utility_tool", "Water and power", &"ti-bulb", &"utility", "Run water and power lines"),
@@ -870,6 +904,8 @@ static func community_tree(context: Dictionary) -> Array:
 	]
 	if int(context.get("community_count", 0)) <= 0:
 		for category in tree:
+			if context.get("free_build", false) and category["id"] in [&"lots", &"streets", &"zones"]:
+				continue
 			if StringName(category["id"]) != &"plan":
 				_gate(category, NEED_COMMUNITY, "Plan a community", GOTO_PLAN)
 	return tree
@@ -903,14 +939,23 @@ static func _zone_items(context: Dictionary) -> Array:
 
 
 # Terrain (map scale): never gated. Fences wait for their system (§2).
+const BRUSH_PREFIX := "brush:"
 static func terrain_tree(context: Dictionary) -> Array:
-	var tree_tile: Array = prop_rows().filter(func(row: Dictionary) -> bool: return str(row.get("id", "")) == "prop:tree")
+	var roads: Array = [
+		_tile(&"move_end", "Move end", &"ti-arrows-horizontal", {}, "Drag the end of a road to reposition it", &"launch:road_move"),
+		_tile(&"replace", "Replace", &"ti-rotate", {}, "Choose a street type, then replace an existing segment", &"launch:road_replace"),
+	]
+	roads.append_array(road_picker_rows(context))
+	var tree_tile: Array = prop_rows().filter(func(row: Dictionary) -> bool: return bool(row.get("plant", false)))
 	return [
 		{"id": &"shape", "label": "Shape", "icon": &"ti-mountain", "items": [
-			_tool_tile(&"terrain_tool", "Terrain brush", &"ti-mountain", &"terrain_brush", "Raise, lower, smooth and flatten the ground"),
+			_tile(&"terrain_raise", "Raise", &"ti-plus", {}, "Drag to raise terrain", &"brush:Raise"),
+			_tile(&"terrain_lower", "Lower", &"ti-minus", {}, "Drag to lower terrain", &"brush:Lower"),
+			_tile(&"terrain_flatten", "Flatten", &"ti-layout-align-middle", {}, "Level terrain at the starting height", &"brush:Flatten"),
+			_tile(&"terrain_smooth", "Smooth", &"ti-wave-sine", {}, "Soften sharp terrain changes", &"brush:Smooth"),
 		]},
-		{"id": &"roads", "label": "Roads", "icon": &"ti-road", "items": road_picker_rows(context)},
-		{"id": &"water", "label": "Water", "icon": &"ti-droplet", "items": [_note(WATER_LATER)]},
+		{"id": &"roads", "label": "Roads", "icon": &"ti-road", "items": roads},
+		{"id": &"water", "label": "Water", "icon": &"ti-droplet", "items": [_tile(&"terrain_water", "Dig water", &"ti-droplet", {}, "Drag to carve a pond or channel", &"brush:Water")]},
 		{"id": &"plants", "label": "Plants", "icon": &"ti-tree", "items": tree_tile},
 	]
 
@@ -946,7 +991,7 @@ static func settings_tree(context: Dictionary) -> Array:
 
 ## The read-only key map (CONTROLS.md), as dense lists of three.
 const KEY_MAP := [
-	["1 · 2 · 3 · 4", "Build, Community, Terrain, Settings"],
+	["1 · 2 · 3 · 4", "Terraform, Build, Community, Settings"],
 	["Tab", "Cycle the modes"],
 	["W A S D", "Pan"],
 	["Q / E", "Turn 45°"],

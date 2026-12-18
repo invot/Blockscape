@@ -100,18 +100,29 @@ func test_community_tree() -> void:
 	check_eq(_actions(presets), ["planner:preset:grid", "planner:preset:courts"] as Array[String], "one thumbnail per preset")
 	check_eq(_category(tree, &"communities")["items"].size(), 1, "one card per committed community")
 	check_eq(_sub_labels(_category(tree, &"streets")), ["Roads", "Alleys", "Paths"] as Array[String], "Streets subs")
-	check_eq(_labels(_category(tree, &"lots")["items"]), ["Draw", "Erase", "Lot rules"] as Array[String], "Lots")
+	check_eq(_labels(_category(tree, &"lots")["items"]), ["Place lot", "Erase", "Lot rules"] as Array[String], "Lots")
 	check_eq(str((_category(tree, &"services")["items"] as Array)[0]["action"]), "tool:utility", "Services is the utility tool")
 	check_eq(_labels(_category(tree, &"rules")["items"]), ["Local laws", "HOA rules", "Allowed pool"] as Array[String], "Rules")
+
+
+func test_free_build_does_not_require_a_community() -> void:
+	var context := {"free_build": true, "community_count": 0, "parcel_count": 0}
+	var build := FlyoutContent.tree_for(&"build", context)
+	var community := FlyoutContent.tree_for(&"community", context)
+	check_true(_category(build, &"buildings")["enabled"], "standalone buildings are available")
+	check_true(_category(community, &"lots")["enabled"], "the first lot can be placed manually")
 
 
 func test_terrain_tree() -> void:
 	var tree := FlyoutContent.tree_for(&"landscape", _full_context())
 	check_eq(_ids(tree), [&"shape", &"roads", &"water", &"plants"] as Array[StringName], "Terrain: no Fences yet")
-	check_eq(str((_category(tree, &"shape")["items"] as Array)[0]["action"]), "tool:terrain_brush", "Shape is the terrain brush")
-	check_eq(str((_category(tree, &"water")["items"] as Array)[0]["text"]), "Water is coming in a later update.", "Water placeholder")
+	check_eq(str((_category(tree, &"shape")["items"] as Array)[0]["action"]), "brush:Raise", "Shape starts with the raise brush")
+	check_eq(str((_category(tree, &"water")["items"] as Array)[0]["action"]), "brush:Water", "Water uses a real brush")
 	check_eq(str((_category(tree, &"plants")["items"] as Array)[0]["action"]), "prop_pick:tree", "Plants holds the tree")
-	check_eq(str((_category(tree, &"roads")["items"] as Array)[0]["action"]), "road_pick:street", "the road picker on open land")
+	var roads: Array = _category(tree, &"roads")["items"]
+	check_eq(roads[0]["action"], &"launch:road_move", "move end is discoverable")
+	check_eq(roads[1]["action"], &"launch:road_replace", "replace is discoverable")
+	check_eq(roads[2]["action"], &"road_pick:street", "the road picker on open land")
 	for category in tree:
 		check_true(bool(category["enabled"]), "Terrain is never gated: %s" % category["id"])
 
@@ -308,6 +319,64 @@ func _make_hud() -> HUDRoot:
 	root.add_child(_hud)
 	_hud.layout_for_size(Vector2(1280, 720))
 	return _hud
+
+
+func test_sandbox_build_shortcut_and_lot_editing_round_trip() -> void:
+	var previous := GridManager.district_settings()
+	var previous_mode := GameState.mode
+	GridManager.configure_district({"lot": Vector2(18, 28)})
+	GameState.set_mode(GameState.Mode.BUILD)
+	var packed := load("res://systems/zoning/ParcelRoot.tscn") as PackedScene
+	var lane := packed.instantiate() as ParcelRoot
+	get_tree_root().add_child(lane)
+	var hud := _make_hud()
+	var drawer := hud.get_flyout()
+	var categories := drawer.get_category_column()
+	check_eq(categories.get_entry_ids(), [&"buildings", &"lots", &"props"] as Array[StringName], "Lots sits beside Buildings")
+	lane.lot_tool.set_option(&"mode", "Erase")
+	categories.press(1)
+	# Finish the deferred navigation synchronously in this headless test.
+	drawer.call("_open_lots")
+	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "shortcut enters the lot tool's authoring mode")
+	check_eq(drawer.get_active_tab_id(), &"lots", "the real lot palette stays open")
+	check_eq(ToolService.get_active_tool(), lane.lot_tool, "the parcel tool is armed")
+	check_eq(lane.lot_tool.mode, ParcelTool.Mode.STAMP, "shortcut resets a previous destructive mode")
+	check_true(drawer._hint.text.contains("drag a row"), "row gesture is discoverable")
+	for row in [
+		[&"lots_move", ParcelTool.Mode.MOVE], [&"lots_reshape", ParcelTool.Mode.RESHAPE],
+		[&"lots_frontage", ParcelTool.Mode.FRONTAGE], [&"lots_box", ParcelTool.Mode.MARQUEE],
+		[&"lots_polygon", ParcelTool.Mode.POLYGON], [&"lots_erase", ParcelTool.Mode.ERASE],
+		[&"lots_draw", ParcelTool.Mode.STAMP],
+	]:
+		drawer.call("_on_tile_pressed", row[0])
+		check_eq(lane.lot_tool.mode, row[1], "direct mode switch %s" % row[0])
+		check_true(drawer.is_open(), "editing keeps the palette open")
+	ToolService.set_option(&"mode", "Reshape")
+	check_true(drawer._hint.text.contains("midpoint"), "hint follows the tool options dropdown")
+	EventBus.parcel_changed.emit(&"parcel_test")
+	hud.call("_finish_lot_refresh")
+	check_eq(lane.lot_tool.mode, ParcelTool.Mode.RESHAPE, "rebuilding a tab does not reset its active tool")
+	ToolService.set_option(&"depth", 35)
+	ToolService.set_option(&"max_width", 21)
+	drawer.call("_on_tile_pressed", &"lots_reset")
+	check_eq(lane.lot_tool.mode, ParcelTool.Mode.STAMP, "reset returns to Stamp")
+	check_eq(Vector2(lane.lot_tool.max_width, lane.lot_tool.depth), GridManager.lot_size, "reset restores the sandbox dimensions")
+	check_eq(drawer._next_step.text, "Build homes", "a route back to homes")
+	drawer._next_step.pressed.emit()
+	check_eq(GameState.mode, GameState.Mode.BUILD, "return to Build")
+	check_eq(drawer.get_active_tab_id(), &"residential", "return to homes")
+	check_ne(ToolService.get_active_tool(), lane.lot_tool, "lot tool disarmed")
+	GameState.set_mode(GameState.Mode.LANDSCAPE)
+	drawer.select_tab(&"roads")
+	check_true(drawer._next_step.visible, "Roads links directly to Lots")
+	drawer._next_step.pressed.emit()
+	check_eq(ToolService.get_active_tool(), lane.lot_tool, "Roads shortcut arms the parcel tool")
+	check_eq(lane.lot_tool.mode, ParcelTool.Mode.STAMP, "Roads shortcut starts in Stamp")
+	hud.free()
+	_hud = null
+	lane.free()
+	GridManager.configure_district(previous)
+	GameState.set_mode(previous_mode)
 
 
 ## CR-076 (HV4.1 walkthrough step 4): a Build > Buildings item carried only a

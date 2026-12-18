@@ -2,7 +2,7 @@
 // Label3D in front of it; the quad's own size carries the label's extent, and the UV
 // rounds the corners into a pill. Unshaded so it reads the same over grass, snow and water.
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled;
 
 uniform vec4 fill : source_color = vec4(0.973, 0.980, 0.992, 0.92);
 uniform vec4 edge : source_color = vec4(0.04, 0.13, 0.25, 0.35);

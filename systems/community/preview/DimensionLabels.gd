@@ -18,8 +18,8 @@ extends Node3D
 const POOL_SIZE := 64
 const FONT_SIZE := 40
 ## Metres per font pixel per metre of camera distance: at `FONT_SIZE` 40 this keeps a label
-## near 34 screen pixels from 40 m to the 350 m camera limit.
-const BASE_PIXEL_SIZE := 0.0012
+## near 15 screen pixels from 40 m to the 350 m camera limit.
+const BASE_PIXEL_SIZE := 0.00055
 const MIN_PIXEL_SIZE := 0.006
 const MAX_PIXEL_SIZE := 0.35
 ## Ink on pearl (skills/07 TEXT_900 on PEARL_50), with a faint pearl outline.
@@ -66,7 +66,7 @@ func ensure_pool() -> void:
 		label.modulate = LABEL_COLOR
 		label.outline_modulate = OUTLINE_COLOR
 		label.outline_size = 4
-		label.no_depth_test = false
+		label.no_depth_test = true
 		label.render_priority = 8
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

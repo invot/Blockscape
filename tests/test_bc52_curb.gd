@@ -854,7 +854,7 @@ func test_geometry_is_deterministic_and_round_trips() -> void:
 	check_true(bool(avenue_plan.get("ok", false)), "an avenue connection prepares")
 	if bool(avenue_plan.get("ok", false)):
 		var plan: Dictionary = avenue_plan["plan"]
-		check_almost(float(plan["curb_offset_m"]), 7.3, 0.001, "the avenue curb is its asphalt edge")
-		check_almost(float(plan["outer_offset_m"]), 10.3, 0.001, "the avenue outer edge is half its profile")
-		check_almost(float(plan["sidewalk_width_m"]), 3.0, 0.001, "the avenue apron covers its sidewalk")
+		check_almost(float(plan["curb_offset_m"]), 6.3, 0.001, "the avenue curb is its asphalt edge")
+		check_almost(float(plan["outer_offset_m"]), 8.1, 0.001, "the avenue outer edge is half its profile")
+		check_almost(float(plan["sidewalk_width_m"]), 1.8, 0.001, "the avenue apron covers its sidewalk")
 	_dispose(net)

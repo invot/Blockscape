@@ -17,6 +17,7 @@ static var kind: int = Kind.NONE
 static var scenario_id: StringName = &""
 ## True for the whole Main session that was opened as the stand-alone builder. The
 ## HUD hides the district modes and closing the Studio returns to the title.
+static var sandbox_settings := {}
 static var builder_session := false
 
 
@@ -37,6 +38,7 @@ static func take() -> Dictionary:
 static func reset() -> void:
 	kind = Kind.NONE
 	scenario_id = &""
+	sandbox_settings.clear()
 	builder_session = false
 
 

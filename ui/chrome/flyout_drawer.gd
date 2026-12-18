@@ -73,6 +73,8 @@ var _title: Label = null
 var _header_icon: TextureRect = null
 var _header_material: ShaderMaterial = null
 var _search: SearchField = null
+var _hint: Label = null
+var _next_step: Button = null
 var _tab_row: HBoxContainer = null
 var _tiles: ScrollRow = null
 var _empty: Label = null
@@ -100,6 +102,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_build()
+	EventBus.tool_options_changed.connect(_sync_lot_mode)
 	if not _tabs.is_empty():
 		_apply_tab()
 
@@ -472,7 +475,7 @@ static func mode_label(mode: StringName) -> String:
 		&"settings":
 			return "Settings"
 		&"landscape":
-			return "Terrain"
+			return "Terraform"
 	return "Community"
 
 
@@ -485,7 +488,7 @@ static func mode_icon(mode: StringName) -> StringName:
 		&"settings":
 			return &"ti-settings"
 		&"landscape":
-			return &"ti-trees"
+			return &"ti-mountain"
 	return &"ti-users"
 
 
@@ -523,7 +526,7 @@ func _build() -> void:
 	_categories = CatalogColumn.new()
 	_categories.name = "Categories"
 	row.add_child(_categories)
-	_categories.entry_selected.connect(func(index: int, _id: StringName) -> void: _select(index, 0))
+	_categories.entry_selected.connect(_on_category_pressed)
 
 	_subs = CatalogColumn.new()
 	_subs.name = "Subcategories"
@@ -564,10 +567,26 @@ func _build() -> void:
 	_search.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_search.changed.connect(_on_search_changed)
 
-	var spacer := Control.new()
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head_row.add_child(spacer)
+	_hint = Label.new()
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_hint.clip_text = true
+	_hint.add_theme_font_size_override("font_size", Tokens.FS_BODY)
+	_hint.add_theme_color_override("font_color", Tokens.TEXT_900)
+	head_row.add_child(_hint)
+
+	_next_step = Button.new()
+	_next_step.name = "NextStep"
+	_next_step.theme_type_variation = &"PrimaryButton"
+	_next_step.custom_minimum_size.y = 32
+	_next_step.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_next_step.add_theme_font_size_override("font_size", Tokens.FS_BODY)
+	_next_step.focus_mode = Control.FOCUS_NONE
+	_next_step.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_next_step.pressed.connect(_on_next_step)
+	_next_step.visible = false
+	head_row.add_child(_next_step)
 
 	var close_button := IconButton.new()
 	head_row.add_child(close_button)
@@ -649,6 +668,51 @@ func _on_tiles_scroll_state(can_back: bool, can_forward: bool) -> void:
 	_scroll_forward.visible = can_forward
 
 
+func _on_category_pressed(index: int, id: StringName) -> void:
+	_select(index, 0)
+	if id == &"lots" and _mode == &"build" and GridManager.lot_size != Vector2.ZERO:
+		# Changing modes replaces this column. Let the button finish its click.
+		_open_lots.call_deferred()
+
+
+func _open_lots() -> void:
+	if is_open() and _mode == &"build" and get_active_tab_id() == &"lots" and not has_override():
+		action_requested.emit(FlyoutContent.STAMP_LOT)
+
+
+func _on_next_step() -> void:
+	if get_active_tab_id() == &"lots":
+		goto(FlyoutContent.GOTO_HOMES)
+	else:
+		action_requested.emit(FlyoutContent.STAMP_LOT)
+
+
+func _sync_lot_mode() -> void:
+	if get_active_tab_id() != &"lots" or GridManager.lot_size == Vector2.ZERO:
+		return
+	var tool := ToolService.get_active_tool()
+	var mode := ""
+	if tool != null and tool.tool_id == &"parcel":
+		for spec in ToolService.get_option_specs():
+			if spec.id == &"mode":
+				var index := int(spec.value)
+				if index >= 0 and index < spec.options.size():
+					mode = spec.options[index]
+				break
+	_hint.text = "Stamp a lot or draw your own outline."
+	for entry in _rows:
+		var tile := entry["control"] as ToolTile
+		if tile == null:
+			continue
+		var row: Dictionary = entry["row"]
+		var selected := str(row.get("action", "")) == FlyoutContent.LOT_MODE_PREFIX + mode
+		tile.set_selected(selected)
+		if selected:
+			_hint.text = str(row.get("description", ""))
+	if mode == "Stamp":
+		_hint.text = "Click for one lot or drag a row.   Ctrl+Z  Undo\nR  Rotate on open land     Alt  Exact size, no snap"
+
+
 func _on_tab_pressed(index: int) -> void:
 	_select(index, 0)
 
@@ -680,6 +744,31 @@ func _apply_tab() -> void:
 		leaf = subs[_sub_index]
 	else:
 		_subs.set_entries([])
+	_hint.text = ""
+	var tab := get_active_tab_id()
+	var sandbox := enabled and GridManager.lot_size != Vector2.ZERO
+	var lot_tools := sandbox and tab == &"lots"
+	_next_step.visible = sandbox and tab in [&"roads", &"street_types", &"lots"]
+	_next_step.text = "Build homes" if lot_tools else "Place lots"
+	_next_step.tooltip_text = "Choose a home from Build" if lot_tools else "Open Lots and place a row of lots"
+	_search.visible = not lot_tools
+	if lot_tools:
+		# Flush a pending search before hiding it, or it can filter every
+		# tile off the screen with no visible input left to clear it.
+		_search.flush()
+		clear_search()
+	if enabled:
+		match get_active_tab_id():
+			&"shape":
+				_hint.text = "Pick a brush, then drag over the land.   Ctrl+Z  Undo"
+			&"water":
+				_hint.text = "Set depth, then drag to dig a pond or stream."
+			&"plants":
+				_hint.text = "Choose a plant, then click to place it."
+			&"roads", &"street_types", &"alleys", &"paths":
+				_hint.text = "Click start and end, or drag.   Esc  Cancel"
+			&"residential", &"commercial", &"civic":
+				_hint.text = "Choose a design, then click to place it."
 	if not enabled:
 		_rebuild_rows({})
 		_show_cta(category)
@@ -687,6 +776,8 @@ func _apply_tab() -> void:
 	_cta.visible = false
 	_rebuild_rows({"rows": leaf.get("items", [])})
 	_apply_filter()
+	if lot_tools:
+		_sync_lot_mode()
 
 
 func _show_cta(category: Dictionary) -> void:

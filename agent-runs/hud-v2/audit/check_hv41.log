@@ -1,0 +1,190 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+WARNING: Nodes with non-equal opposite anchors will have their size overridden after _ready(). 
+If you want to set size, change the anchors or consider using set_deferred().
+   at: _set_size (scene/gui/control.cpp:1602)
+   GDScript backtrace (most recent call first):
+       [0] test_every_region_docks_without_overlap_at_three_sizes (res://tests/test_hv41_release.gd:180)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:70)
+       [3] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:725)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:740)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:304)
+       [13] _codes (res://tests/test_hv41_release.gd:240)
+       [14] test_an_async_preview_result_refreshes_the_commit_gates (res://tests/test_hv41_release.gd:263)
+       [15] run_all (res://tests/TestCase.gd:43)
+       [16] _run_suite (res://tests/run_tests.gd:70)
+       [17] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:725)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:740)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:304)
+       [13] _codes (res://tests/test_hv41_release.gd:240)
+       [14] test_an_async_preview_result_refreshes_the_commit_gates (res://tests/test_hv41_release.gd:263)
+       [15] run_all (res://tests/TestCase.gd:43)
+       [16] _run_suite (res://tests/run_tests.gd:70)
+       [17] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:725)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:740)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:304)
+       [13] _codes (res://tests/test_hv41_release.gd:240)
+       [14] test_an_async_preview_result_refreshes_the_commit_gates (res://tests/test_hv41_release.gd:263)
+       [15] run_all (res://tests/TestCase.gd:43)
+       [16] _run_suite (res://tests/run_tests.gd:70)
+       [17] _initialize (res://tests/run_tests.gd:31)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:159)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:725)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:740)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:304)
+       [13] _codes (res://tests/test_hv41_release.gd:240)
+       [14] test_an_async_preview_result_refreshes_the_commit_gates (res://tests/test_hv41_release.gd:263)
+       [15] run_all (res://tests/TestCase.gd:43)
+       [16] _run_suite (res://tests/run_tests.gd:70)
+       [17] _initialize (res://tests/run_tests.gd:31)
+test_hv41_release.gd           1166 assertions, 0 failures
+tests: 1166 assertions, 0 failures
+WARNING: 36 RIDs of type "CanvasItem" were leaked.
+   at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2735)
+WARNING: 72 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+test.sh: OK
+HV41_EXIT=0

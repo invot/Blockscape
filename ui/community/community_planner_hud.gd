@@ -19,9 +19,13 @@ signal focus_framed(center: Vector2, radius: float)
 
 ## HV3.1 (PROPOSAL §3): the step option that names a step's tools, in lookup order.
 const TOOL_OPTION_IDS: Array[StringName] = [&"area_shape", &"mode", &"tool"]
+## CR-077: `select` is the resting pointer, not a tool, so the Lots tool column keeps
+## PROPOSAL §3's five tools.
+const NON_TOOL_MODES: Array[StringName] = [&"select"]
 const TOOL_ICONS := {
 	&"polygon": &"ti-vector-bezier-2", &"rectangle": &"ti-square", &"circle": &"ti-circle-dot",
-	&"brush": &"ti-pencil", &"freeform": &"ti-square", &"gap": &"ti-grid-dots",
+	&"brush": &"ti-pencil", &"line": &"ti-arrows-horizontal", &"merge": &"ti-arrows-join",
+	&"split": &"ti-arrows-split", &"freeform": &"ti-square", &"gap": &"ti-grid-dots",
 	&"alley": &"ti-road", &"draw": &"ti-pencil",
 }
 const STEP_ICONS := {
@@ -1014,6 +1018,8 @@ func tool_rows() -> Array:
 	var option := _tool_option()
 	for value in option.get("options", []):
 		var id := StringName(str(value))
+		if NON_TOOL_MODES.has(id):
+			continue
 		rows.append({"id": id, "label": _tool_label(id), "icon": TOOL_ICONS.get(id, &"")})
 	return rows
 
@@ -1022,6 +1028,8 @@ func active_tool() -> StringName:
 	if _active_step == &"streets":
 		if _streets_draw:
 			return &"draw"
+		if not _snapshot.get("pattern_chosen", true):
+			return &""
 		var params: Dictionary = _snapshot.get("params", {}) if _snapshot.get("params", {}) is Dictionary else {}
 		return StringName(str(_snapshot.get("pattern", params.get("pattern", &""))))
 	return StringName(str(_tool_option().get("value", "")))

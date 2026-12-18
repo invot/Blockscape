@@ -48,12 +48,40 @@ const ENTRIES := [
 	},
 	{
 		"id": &"tree",
-		"label": "Tree",
+		"label": "Maple",
 		"cost_cents": 85_000,
 		"radius_m": 1.6,
 		"height_m": 5.4,
 		"max_per_parcel": 10,
 		"kind": &"tree",
+	},
+	{
+		"id": &"oak", "label": "Oak", "cost_cents": 120000,
+		"radius_m": 2.4, "height_m": 7, "max_per_parcel": 12, "kind": &"tree",
+	},
+	{
+		"id": &"fir", "label": "Fir", "cost_cents": 91000,
+		"radius_m": 1.65, "height_m": 8, "max_per_parcel": 12, "kind": &"tree",
+	},
+	{
+		"id": &"blossom", "label": "Flowering cherry", "cost_cents": 99000,
+		"radius_m": 1.6, "height_m": 4.5, "max_per_parcel": 12, "kind": &"tree",
+	},
+	{
+		"id": &"copper", "label": "Copper beech", "cost_cents": 103000,
+		"radius_m": 2, "height_m": 5.8, "max_per_parcel": 12, "kind": &"tree",
+	},
+	{
+		"id": &"hedge", "label": "Shrub", "cost_cents": 9600,
+		"radius_m": 0.55, "height_m": 0.8, "max_per_parcel": 12, "kind": &"tree",
+	},
+	{
+		"id": &"rose", "label": "Roses", "cost_cents": 13500,
+		"radius_m": 0.55, "height_m": 0.95, "max_per_parcel": 12, "kind": &"tree",
+	},
+	{
+		"id": &"daisy", "label": "Daisies", "cost_cents": 8000,
+		"radius_m": 0.55, "height_m": 0.85, "max_per_parcel": 12, "kind": &"tree",
 	},
 ]
 

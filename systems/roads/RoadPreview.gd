@@ -49,6 +49,15 @@ func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -
 			previous = point
 			has_previous = true
 	_add_dashes(points, color)
+	for center in [points[0], points[-1]]:
+		var previous: Vector3 = center + Vector3.RIGHT * 1.5
+		for i in range(1, 21):
+			var angle := TAU * float(i) / 20.0
+			var point: Vector3 = center + Vector3(cos(angle), 0, sin(angle)) * 1.5
+			_immediate.surface_set_color(color)
+			_immediate.surface_add_vertex(previous)
+			_immediate.surface_add_vertex(point)
+			previous = point
 	_immediate.surface_end()
 
 
@@ -122,7 +131,7 @@ func _ensure() -> void:
 	_material.vertex_color_use_as_albedo = true
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_material.no_depth_test = false
+	_material.no_depth_test = true
 	_immediate = ImmediateMesh.new()
 	_instance = MeshInstance3D.new()
 	_instance.name = "PreviewMesh"

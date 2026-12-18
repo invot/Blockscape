@@ -30,6 +30,8 @@ const SIDEWALK_MIN := 0.0
 const SIDEWALK_MAX := 6.0
 const MEDIAN_WIDTH_MAX := 6.0
 const MIN_TOTAL_WIDTH := 0.5
+## Three shared alleys including curbs. Applies to new construction, not legacy saves.
+const MAX_STREET_WIDTH := 3.0 * 5.6
 
 ## Cents per square metre of finished surface. The price is derived, so editing a
 ## cross-section re-prices the draft live (P1.2 §5b).
@@ -162,7 +164,7 @@ func get_marking_bands() -> Array[Dictionary]:
 	if hi - lo >= 1.0:
 		out.append({"a": lo + 0.10, "b": lo + 0.22, "lift": PAINT_LIFT})
 		out.append({"a": hi - 0.22, "b": hi - 0.10, "lift": PAINT_LIFT})
-	if median_type == Median.NONE and hi - lo >= 1.2:
+	if median_type == Median.NONE and maxi(lane_fwd, lane_back) > 1 and hi - lo >= 1.2:
 		out.append({"a": -0.23, "b": -0.13, "lift": PAINT_LIFT})
 		out.append({"a": 0.13, "b": 0.23, "lift": PAINT_LIFT})
 	elif median_type == Median.PAINTED:

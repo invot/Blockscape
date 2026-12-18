@@ -236,6 +236,39 @@ func test_streets_list_patterns_and_draw_and_one_tool_collapses() -> void:
 	_free_hud()
 
 
+func test_the_lots_tools_are_the_five_proposal_tools() -> void:
+	var hud := _make_hud()
+	if hud == null:
+		return
+	var session := FakeSession.new()
+	session.snapshot = _all_steps_open(_snapshot(&"lots"))
+	session.snapshot["step_options"] = [{
+		"id": &"mode", "label": "Mode", "kind": 1, "value": "brush",
+		"options": ["select", "brush", "line", "merge", "split", "freeform"],
+	}]
+	var planner := _bind(session)
+	if planner == null:
+		_free_hud()
+		return
+	var catalog := planner.get_catalog()
+	var tools := catalog.get_tool_column()
+	check_true(catalog.is_tool_column_visible(), "Lots has five tools, so the column shows")
+	check_eq(
+		tools.get_entry_labels(),
+		["Brush", "Line", "Merge", "Split", "Freeform"] as Array[String],
+		"PROPOSAL §3's Lots tools, with the resting Select left out"
+	)
+	check_eq(tools.get_selected_id(), &"brush", "the session's mode is selected")
+	session.requests.clear()
+	tools.press(1)
+	var sent: Dictionary = session.requests[-1]
+	check_eq(StringName(str(sent["action"])), &"set_param", "a tool rides the step-option path")
+	check_eq(StringName(str(sent["payload"].get("key", &""))), &"mode", "keyed mode")
+	check_eq(str(sent["payload"].get("value", "")), "line", "with the Line tool")
+	check_eq(tools.get_selected_id(), &"line", "the refreshed snapshot selects it")
+	_free_hud()
+
+
 # --- money ------------------------------------------------------------------------
 
 func test_pending_money_follows_the_quote_and_clears_on_close() -> void:

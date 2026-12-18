@@ -59,6 +59,10 @@ var community_overlay: CommunityOverlay = null
 
 func _ready() -> void:
 	overlay.manager = parcels
+	var gardens := preload("res://systems/zoning/LotGardens.gd").new()
+	gardens.name = "LotGardens"
+	gardens.manager = parcels
+	add_child(gardens)
 	lot_tool.manager = parcels
 	community_overlay = CommunityOverlay.new()
 	community_overlay.name = "CommunityOverlay"
@@ -116,7 +120,10 @@ func _forget(source: Signal, target: Callable) -> void:
 # --- selection and hover ----------------------------------------------------
 
 func _on_preview_changed(polygon: PackedVector2Array, valid: bool) -> void:
-	overlay.set_preview(polygon, valid)
+	if lot_tool.mode == ParcelTool.Mode.STAMP:
+		overlay.set_row_preview(lot_tool.get_stamp_row(), valid)
+	else:
+		overlay.set_preview(polygon, valid)
 
 
 func _on_hovered_changed(parcel_id: StringName) -> void:

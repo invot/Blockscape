@@ -65,6 +65,7 @@ var height_source: Callable = Callable()
 
 var _preview: PackedVector2Array = PackedVector2Array()
 var _preview_valid: bool = false
+var _row: Array[PackedVector2Array] = []
 var _dirty: bool = false
 var _countdown: float = 0.0
 var _fill_material: ShaderMaterial
@@ -167,9 +168,19 @@ func set_selected(parcel_id: StringName) -> void:
 
 func set_preview(polygon: PackedVector2Array, valid: bool) -> void:
 	var next := polygon.duplicate()
-	if next == _preview and valid == _preview_valid:
+	if _row.is_empty() and next == _preview and valid == _preview_valid:
 		return
+	_row.clear()
 	_preview = next
+	_preview_valid = valid
+	_rebuild_preview()
+
+
+func set_row_preview(shapes: Array[PackedVector2Array], valid: bool) -> void:
+	if shapes == _row and valid == _preview_valid and _preview.is_empty():
+		return
+	_preview.clear()
+	_row = shapes.duplicate()
 	_preview_valid = valid
 	_rebuild_preview()
 
@@ -250,17 +261,45 @@ func _rebuild_preview() -> void:
 	if _preview_instance == null or not is_instance_valid(_preview_instance):
 		return
 	var built := ArrayMesh.new()
-	if _preview.size() >= 2:
+	if _preview.size() >= 2 or not _row.is_empty():
 		var line_vertices := PackedVector3Array()
 		var line_colors := PackedColorArray()
 		_append_outline(_preview, PREVIEW_VALID if _preview_valid else PREVIEW_INVALID, line_vertices, line_colors)
+		if not _row.is_empty():
+			_append_row(built, line_vertices, line_colors)
 		var arrays: Array = []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = line_vertices
 		arrays[Mesh.ARRAY_COLOR] = line_colors
 		built.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
-		built.surface_set_material(0, _line_material)
+		built.surface_set_material(built.get_surface_count() - 1, _line_material)
 	_preview_instance.mesh = built
+
+
+func _append_row(built: ArrayMesh, lines: PackedVector3Array, colors: PackedColorArray) -> void:
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var tints := PackedColorArray()
+	var tint := Color("217eab") if _preview_valid else PREVIEW_INVALID
+	for i in _row.size():
+		var lot := _row[i]
+		_append_outline(lot, Color("f3ffff") if _preview_valid else Color("ffae93"), lines, colors)
+		for j in [1, 2]:
+			var depth := _fill_depth(lot[0], lot[j], lot[j + 1])
+			_append_fill_triangle(lot[0], lot[j], lot[j + 1], depth, vertices, indices)
+		var first := tints.size()
+		tints.resize(vertices.size())
+		var wash := Color(tint, 0.34 if i % 2 == 0 else 0.48)
+		for k in range(first, vertices.size()):
+			tints[k] = wash
+			vertices[k].y += 0.01
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = tints
+	arrays[Mesh.ARRAY_INDEX] = indices
+	built.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	built.surface_set_material(0, _fill_material)
 
 
 ## Terrain-following fill geometry for one parcel, cached until its polygon or zone

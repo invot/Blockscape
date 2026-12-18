@@ -1,0 +1,400 @@
+extends Node3D
+## Visual traffic has no graph edges, trips or save payload. The road root already
+## knows precisely when a junction, terrain or driveway changes, so rebuild then.
+const PALETTE := [Color("ebebe3"), Color("bd4737"), Color("3f7097"), Color("35414e"), Color("e7ab42"), Color("42897e")]
+const StreetCircuit := preload("res://systems/roads/StreetCircuit.gd")
+const MAX_PARKED := 250
+const MAX_LOCAL := 180
+const POLL_SECONDS := 0.35
+const CELL_M := 24.0
+const INFLUENCE_M := 92.0
+const THROUGH_SPACING_M := 42.0
+const LOCAL_SPACING_M := 19.0
+const FADE_SECONDS := 0.65
+const HORIZON := 2400.0
+const GOLDEN_STEP := 0.61803398875
+
+
+## Route geometry remains the engine's arc-length bake. A separate clock
+## records travel times at 2 m intervals. All cars on this circuit share
+## that clock so slowing into a hairpin never lets a follower overtake.
+class Circuit:
+	var curve: Curve3D
+	var times := PackedFloat32Array([0.0])
+	var interval: float
+
+	func _init(path: Curve3D) -> void:
+		curve = path
+		var length := path.get_baked_length()
+		var spans := ceili(length / 2.0)
+		interval = length / spans
+		for i in spans:
+			var d := (float(i) + 0.5) * interval
+			var center := curve.sample_baked(d)
+			var incoming := center - curve.sample_baked(fposmod(d - 4.0, length))
+			var outgoing := curve.sample_baked(fposmod(d + 4.0, length)) - center
+			var alignment := incoming.normalized().dot(outgoing.normalized())
+			var speed := lerpf(2.5, 6.2, smoothstep(-0.4, 1.0, alignment))
+			times.append(times[-1] + interval / speed)
+
+	func distance_at(seconds: float) -> float:
+		var t := fposmod(seconds, times[-1])
+		var i := clampi(times.bsearch(t), 1, times.size() - 1)
+		return interval * (float(i - 1) + inverse_lerp(times[i - 1], times[i], t))
+
+
+## Each possible car owns a fixed phase. Adding a building fills some empty
+## slots without teleporting the cars already travelling along this circuit.
+class Slot:
+	var car: MeshInstance3D
+	var start_time: float
+	var rank: float
+	var score: float
+	var wanted := false
+	var circuit: Circuit
+	var through_index := -1
+
+var junction_raises: Dictionary = {}
+var _parked := 0
+var _last_registry := 0
+var _last_revision := -1
+var _poll := 0.0
+var _slots: Array[Slot] = []
+var _driving: Array[Slot] = []
+var _through_slots: Array[Slot] = []
+var _local_count := 0
+var _through_count := 0
+var _through_limits := PackedFloat32Array()
+
+var _models: Array[ArrayMesh] = []
+var _moving: Array[MeshInstance3D] = []
+var _route: Array[RoadSegment] = []
+var _elapsed := 0.0
+var _axis := Vector3.RIGHT
+var _span := 0.0
+
+
+## Only straight edge avenues get continuations. A split into several segments
+## must not add another extension or restart the traffic stream.
+static func edge_axis(segment: RoadSegment) -> Vector3:
+	if segment.is_curve or segment.profile == null or segment.profile.profile_id != &"avenue":
+		return Vector3.ZERO
+	var a := segment.get_start_position()
+	var b := segment.get_end_position()
+	var half := GridManager.get_bounds().end.x
+	if absf(a.z - b.z) < 0.01 and absf(a.z) > half - 30.0:
+		return Vector3.RIGHT
+	if absf(a.x - b.x) < 0.01 and absf(a.x) > half - 30.0:
+		return Vector3.BACK
+	return Vector3.ZERO
+
+
+static func extends_at(segment: RoadSegment, point: Vector3) -> bool:
+	var axis := edge_axis(segment)
+	return absf(axis.dot(point)) >= GridManager.get_bounds().end.x - 1.1
+
+
+func get_vehicle_counts() -> Dictionary:
+	return {"local": _local_count, "through": _moving.size() + _through_count, "parked": _parked}
+
+
+func rebuild(network: RoadNetwork, aprons: Dictionary) -> void:
+	_slots.clear()
+	_driving.clear()
+	_through_slots.clear()
+	_route.clear()
+	_through_limits.clear()
+	_moving.clear()
+	for child in get_children():
+		child.free()
+	_parked = 0
+	_local_count = 0
+	_through_count = 0
+	var edge_pieces := {}
+	for segment in network.get_segments():
+		if segment.profile == null or segment.profile.is_path():
+			continue
+		var axis := edge_axis(segment)
+		if axis != Vector3.ZERO:
+			edge_pieces[segment] = true
+		if axis != Vector3.ZERO and extends_at(segment, segment.get_start_position()) and _route.is_empty():
+			_axis = axis
+			_follow_avenue(segment, network)
+		if _parked < MAX_PARKED:
+			_parked += _park(segment, aprons, MAX_PARKED - _parked)
+	if not _route.is_empty():
+		for piece in _route:
+			_through_limits.append(maxf(piece.get_start_position().dot(_axis), piece.get_end_position().dot(_axis)))
+		_span = HORIZON - 8.0
+		for i in 2 * ceili(2.0 * _span / THROUGH_SPACING_M):
+			_moving.append(_spawn(i * 7 + i / 3))
+			var slot := Slot.new()
+			slot.through_index = i
+			slot.rank = fposmod(i * GOLDEN_STEP, 1.0)
+			_through_slots.append(slot)
+	for path in StreetCircuit.build(network, edge_pieces, junction_raises):
+		var circuit := Circuit.new(path)
+		var length := path.get_baked_length()
+		var capacity := maxi(1, floori(length / LOCAL_SPACING_M))
+		var seed_phase := fposmod(path.get_point_position(0).dot(Vector3(0.37, 0, 0.79)), 1.0)
+		for i in capacity:
+			var slot := Slot.new()
+			slot.circuit = circuit
+			slot.start_time = (float(i) + seed_phase) * circuit.times[-1] / capacity
+			# Low-discrepancy order distributes light traffic along the circuit.
+			slot.rank = fposmod(seed_phase + i * GOLDEN_STEP, 1.0)
+			_slots.append(slot)
+	_refresh_density(true)
+	_process(0.0)
+	# Save providers restore roads before buildings. Even a saved revision
+	# equal to the old one must be sampled after the synchronous load.
+	_last_revision = -2
+
+
+func _follow_avenue(first: RoadSegment, network: RoadNetwork) -> void:
+	var current := first
+	var origin := first.get_start_position()
+	while current != null and not _route.has(current):
+		_route.append(current)
+		if extends_at(current, current.get_end_position()):
+			if origin.dot(_axis) * current.get_end_position().dot(_axis) < 0.0:
+				if origin.dot(_axis) > 0:
+					_route.reverse()
+				return
+			break
+		var tip := network.get_road_node(current.end_node_id)
+		current = null
+		for id in tip.segment_ids:
+			var next := network.get_segment(id)
+			if next.start_node_id == tip.id and edge_axis(next) == _axis:
+				current = next
+				break
+	_route.clear()
+
+
+## Build a sparse 24 m field once per registry revision. Work scales with
+## buildings and lane slots, never their product. Treat footprint × storeys as
+## a floor-area estimate. Saturating each source limits the reach of towers.
+static func _activity_field(registry: Object) -> Dictionary:
+	var field := {}
+	if registry == null or not registry.has_method(&"get_all"):
+		return field
+	var by_design := {}
+	var sources := {}
+	for raw in registry.call(&"get_all"):
+		var instance := raw as BuildingInstance
+		if instance == null or instance.blueprint == null:
+			continue
+		var design := instance.blueprint
+		if not by_design.has(design):
+			var area := design.footprint_area() * design.storeys()
+			by_design[design] = clampf(0.45 + area / 240.0, 0.45, 10.0)
+		var weight := float(by_design[design])
+		var origin := instance.transform.origin
+		var point := Vector2(origin.x, origin.z)
+		var center := Vector2i((point / CELL_M).floor())
+		# Combine occupied cells before spreading. At high densities the
+		# cost depends on the developed area, not on the number of towers.
+		sources[center] = float(sources.get(center, 0.0)) + weight
+	var extent := ceili(INFLUENCE_M / CELL_M)
+	for center: Vector2i in sources:
+		var weight := float(sources[center])
+		for x in range(center.x - extent, center.x + extent + 1):
+			for y in range(center.y - extent, center.y + extent + 1):
+				var cell := Vector2i(x, y)
+				var distance := Vector2(cell - center).length() * CELL_M
+				if distance < INFLUENCE_M:
+					field[cell] = float(field.get(cell, 0.0)) + weight * (1.0 - distance / INFLUENCE_M)
+	return field
+
+
+static func _activity(field: Dictionary, point: Vector3) -> float:
+	var cell := Vector2i((Vector2(point.x, point.z) / CELL_M).floor())
+	var demand := float(field.get(cell, 0.0))
+	return demand / (demand + 4.0)
+
+
+func _refresh_density(force: bool = false) -> void:
+	_poll = POLL_SECONDS
+	var registry := ServiceLocator.get_service(&"buildings")
+	var identity := registry.get_instance_id() if registry != null else 0
+	var revision := int(registry.call(&"get_revision")) if registry != null and registry.has_method(&"get_revision") else -1
+	if not force and identity == _last_registry and revision == _last_revision:
+		return
+	_last_registry = identity
+	_last_revision = revision
+	if _slots.is_empty() and _moving.is_empty():
+		return
+	var field := _activity_field(registry)
+	var candidates: Array[Slot] = []
+	for slot in _slots:
+		slot.wanted = false
+		var demand := _activity(field, slot.circuit.curve.sample_baked(slot.circuit.distance_at(slot.start_time)))
+		slot.score = 0.11 + 0.89 * demand - slot.rank
+		if slot.score > 0.0:
+			candidates.append(slot)
+	if candidates.size() > MAX_LOCAL:
+		candidates.sort_custom(func(a: Slot, b: Slot) -> bool: return a.score > b.score)
+	_local_count = mini(MAX_LOCAL, candidates.size())
+	for i in _local_count:
+		_select(candidates[i], force)
+
+	# Through trips stay on the entire avenue. Estimate the activity along
+	# its playable length only, so the scenic extensions never dilute demand.
+	_through_count = 0
+	if not _moving.is_empty():
+		var origin := _route[0].get_start_position()
+		var half := GridManager.get_bounds().end.x
+		var bins := ceili(2.0 * half / CELL_M)
+		var demand := 0.0
+		for i in bins:
+			var x := lerpf(-half, half, (float(i) + 0.5) / bins)
+			demand += _activity(field, origin + _axis * (x - origin.dot(_axis)))
+		var fill := clampf(demand * 1.5 / bins, 0.0, 1.0)
+		for slot in _through_slots:
+			slot.wanted = false
+			if slot.rank < fill:
+				_select(slot, force)
+				_through_count += 1
+
+
+func _select(slot: Slot, immediate: bool) -> void:
+	slot.wanted = true
+	if slot.car != null:
+		return
+	slot.car = _spawn(int(slot.rank * 391.0))
+	slot.car.transparency = 0.0 if immediate else 1.0
+	_driving.append(slot)
+
+
+func _process(delta: float) -> void:
+	_poll -= delta
+	if _poll <= 0.0:
+		_refresh_density()
+	var step := delta * GameClock.get_speed_index()
+	_elapsed += step
+	if step > 0.0 or delta == 0.0:
+		for i in _moving.size():
+			_moving[i].transform = _through_transform(i, false)
+	for i in range(_driving.size() - 1, -1, -1):
+		var slot := _driving[i]
+		var car := slot.car
+		car.transparency = move_toward(car.transparency, 0.0 if slot.wanted else 1.0, delta / FADE_SECONDS)
+		if not slot.wanted and car.transparency >= 1.0:
+			car.free()
+			slot.car = null
+			_driving.remove_at(i)
+			continue
+		if step == 0.0 and delta > 0.0 and car.transform != Transform3D.IDENTITY:
+			continue
+		if slot.through_index >= 0:
+			car.transform = _through_transform(slot.through_index, true)
+		else:
+			var curve := slot.circuit.curve
+			var length := curve.get_baked_length()
+			var d := slot.circuit.distance_at(slot.start_time + _elapsed)
+			var front := curve.sample_baked(fposmod(d + 0.9, length))
+			var rear := curve.sample_baked(fposmod(d - 0.9, length))
+			var heading := front - rear
+			if heading.length_squared() > 0.001:
+				car.transform = Transform3D(Basis.looking_at(heading), curve.sample_baked(d))
+
+
+func _through_transform(i: int, extra: bool) -> Transform3D:
+	var dir := 1.0 if i % 2 == 0 else -1.0
+	var speed := 11.0 if dir > 0 else 9.4
+	var spacing := 4.0 * _span / _moving.size()
+	# Extra trips slot halfway between existing vehicles, leaving at
+	# least 13 m to either neighbour even after the visual timing jitter.
+	var phase := spacing * 0.5 if extra else sin(i * 4.1) * 8.0
+	var x := fposmod((i + 0.5) * spacing * 0.5 + _elapsed * speed + phase, 2.0 * _span) - _span
+	x *= dir
+	var segment := _route[mini(_through_limits.bsearch(x), _route.size() - 1)]
+	var a := segment.get_start_position()
+	var b := segment.get_end_position()
+	var t := clampf((x - a.dot(_axis)) / (b - a).dot(_axis), 0, 1)
+	var point := a.lerp(b, t)
+	var direction := _axis * dir
+	var right := direction.cross(Vector3.UP)
+	if t == 0.0 or t == 1.0:
+		point.y = maxf(point.y, 0.0) + RoadMeshBuilder.SURFACE_LIFT_M + RoadMeshBuilder.DRAPE_CLEARANCE_M
+	else:
+		point.y = _road_height(segment, point, right)
+	point += (x - point.dot(_axis)) * _axis
+	var outer_lane := (i % 3 == 0) != extra
+	var offset := segment.profile.get_median_width() * 0.5 + (1.5 if outer_lane else 0.5) * segment.profile.lane_width
+	return Transform3D(Basis.looking_at(direction), point + right * offset)
+
+
+func _park(segment: RoadSegment, aprons: Dictionary, budget: int) -> int:
+	var count := 0
+	var cuts := RoadService.get_curb_cuts_for_segment(segment.id)
+	for band in segment.profile.get_bands():
+		if band.kind != &"parking_l" and band.kind != &"parking_r":
+			continue
+		var offset := (float(band.a) + float(band.b)) * 0.5
+		var distance := float(aprons.get(segment.start_node_id, 0.0)) + (9.0 if offset > 0.0 else 14.0)
+		var stop := segment.get_length() - float(aprons.get(segment.end_node_id, 0.0)) - 8.0
+		while distance < stop and count < budget:
+			var blocked := false
+			for cut in cuts:
+				if int(cut.side) == signf(offset) and distance > float(cut.start_m) - 3.0 and distance < float(cut.end_m) + 3.0:
+					blocked = true
+					break
+			if not blocked:
+				var point := segment.sample_point(distance)
+				var facing := segment.sample_tangent(distance)
+				var right := facing.cross(Vector3.UP).normalized()
+				point.y = _road_height(segment, point, right)
+				var car := _spawn(int(distance) + segment.id.hash())
+				car.transform = Transform3D(Basis.looking_at(facing * signf(offset)), point + right * offset)
+				count += 1
+			distance += 10.0 if count % 3 == 1 else 23.0
+	return count
+
+
+func _road_height(segment: RoadSegment, point: Vector3, right: Vector3) -> float:
+	var half := segment.get_total_width() * 0.5
+	var height := point.y
+	for lateral in [-half, 0.0, half]:
+		var probe: Vector3 = point + right * lateral
+		height = maxf(height, TerrainService.get_height_at(probe.x, probe.z))
+	return height + RoadMeshBuilder.SURFACE_LIFT_M + RoadMeshBuilder.DRAPE_CLEARANCE_M
+
+
+func _spawn(index: int) -> MeshInstance3D:
+	if _models.is_empty():
+		for i in PALETTE.size():
+			_models.append(_car_mesh(PALETTE[i], i % 3 == 0))
+	var car := MeshInstance3D.new()
+	car.mesh = _models[posmod(index, _models.size())]
+	add_child(car)
+	return car
+
+
+static func _car_mesh(paint: Color, wagon: bool) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.48
+	tool.set_material(material)
+	var box := BoxMesh.new().get_mesh_arrays()
+	var length := 2.85 if wagon else 2.2
+	var cabin := Vector3(0, 1.09, 0.4 if wagon else 0.1)
+	_panel(tool, box, Vector3(0, 0.59, 0), Vector3(1.82, 0.66, 4.25), paint)
+	_panel(tool, box, cabin, Vector3(1.64, 0.52, length), Color("263748"))
+	_panel(tool, box, cabin + Vector3.UP * 0.29, Vector3(1.58, 0.11, length - 0.12), paint)
+	_panel(tool, box, cabin, Vector3(1.66, 0.53, 0.12), paint)
+	for side in [-1.0, 1.0]:
+		for end in [-1.0, 1.0]:
+			_panel(tool, box, Vector3(0.84 * side, 0.31, 1.34 * end), Vector3(0.24, 0.62, 0.65), Color("1e242b"))
+			_panel(tool, box, Vector3(0.61 * side, 0.71, 2.13 * end), Vector3(0.4, 0.17, 0.05), Color("fff3bf") if end < 0 else Color("e13a31"))
+	return tool.commit()
+
+
+static func _panel(tool: SurfaceTool, box: Array, origin: Vector3, size: Vector3, color: Color) -> void:
+	for index in box[Mesh.ARRAY_INDEX]:
+		tool.set_color(color)
+		tool.set_normal(box[Mesh.ARRAY_NORMAL][index])
+		tool.add_vertex(origin + box[Mesh.ARRAY_VERTEX][index] * size)

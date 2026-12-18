@@ -122,7 +122,7 @@ func generate_landscape(seed_value: int = LANDSCAPE_SEED, build_meshes := true) 
 
 	var floor_height := config.water_level + LANDSCAPE_MIN_ABOVE_WATER
 	var spacing := get_pixel_spacing()
-	var half := TerrainConfig.DISTRICT_SIZE * 0.5
+	var half := config.district_size * 0.5
 	var index := 0
 	for pz in _resolution:
 		var z := -half + float(pz) * spacing
@@ -362,10 +362,10 @@ func mark_rect_dirty(rect: Rect2) -> void:
 	if chunk_size <= 0.0:
 		return
 	var last := config.chunk_count - 1
-	var x0 := clampi(int(floor((rect.position.x + 200.0) / chunk_size)), 0, last)
-	var x1 := clampi(int(floor((rect.end.x + 200.0) / chunk_size)), 0, last)
-	var z0 := clampi(int(floor((rect.position.y + 200.0) / chunk_size)), 0, last)
-	var z1 := clampi(int(floor((rect.end.y + 200.0) / chunk_size)), 0, last)
+	var x0 := clampi(int(floor((rect.position.x + config.district_size * 0.5) / chunk_size)), 0, last)
+	var x1 := clampi(int(floor((rect.end.x + config.district_size * 0.5) / chunk_size)), 0, last)
+	var z0 := clampi(int(floor((rect.position.y + config.district_size * 0.5) / chunk_size)), 0, last)
+	var z1 := clampi(int(floor((rect.end.y + config.district_size * 0.5) / chunk_size)), 0, last)
 	for z in range(z0, z1 + 1):
 		for x in range(x0, x1 + 1):
 			_dirty_chunks[Vector2i(x, z)] = true
@@ -426,15 +426,15 @@ func get_chunk_node(chunk_x: int, chunk_z: int) -> MeshInstance3D:
 
 func world_to_pixel(x: float, z: float) -> Vector2:
 	var last := float(maxi(1, _resolution - 1))
-	return Vector2((x + TerrainConfig.DISTRICT_SIZE * 0.5) / TerrainConfig.DISTRICT_SIZE * last,
-		(z + TerrainConfig.DISTRICT_SIZE * 0.5) / TerrainConfig.DISTRICT_SIZE * last)
+	return Vector2((x + config.district_size * 0.5) / config.district_size * last,
+		(z + config.district_size * 0.5) / config.district_size * last)
 
 
 func pixel_to_world(px: float, pz: float) -> Vector2:
 	var spacing := get_pixel_spacing()
 	return Vector2(
-		-TerrainConfig.DISTRICT_SIZE * 0.5 + px * spacing,
-		-TerrainConfig.DISTRICT_SIZE * 0.5 + pz * spacing
+		-config.district_size * 0.5 + px * spacing,
+		-config.district_size * 0.5 + pz * spacing
 	)
 
 
@@ -451,8 +451,8 @@ func get_pixel_world_rect(pixel_rect: Rect2i) -> Rect2:
 func get_chunk_origin(chunk_x: int, chunk_z: int) -> Vector2:
 	var chunk_size := get_chunk_size()
 	return Vector2(
-		-TerrainConfig.DISTRICT_SIZE * 0.5 + float(chunk_x) * chunk_size,
-		-TerrainConfig.DISTRICT_SIZE * 0.5 + float(chunk_z) * chunk_size
+		-config.district_size * 0.5 + float(chunk_x) * chunk_size,
+		-config.district_size * 0.5 + float(chunk_z) * chunk_size
 	)
 
 
@@ -498,6 +498,16 @@ func get_surface_material() -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = SURFACE_SHADER
+		var colors: Array = []
+		match GridManager.biome:
+			"prairie":
+				colors = ["b09c60", "c7ae73", "858a48"]
+			"highlands":
+				colors = ["426d5b", "758664", "295645"]
+		if not colors.is_empty():
+			var keys := ["grass_color", "dry_grass_color", "lush_grass_color"]
+			for i in keys.size():
+				_material.set_shader_parameter(keys[i], Color(colors[i]))
 	return _material
 
 
@@ -510,6 +520,7 @@ func get_save_version() -> int:
 func save_state() -> Dictionary:
 	_sync_image()
 	return {
+		"district": GridManager.district_settings(),
 		"resolution": _resolution,
 		"mesh_grid": config.mesh_grid if config != null else 0,
 		"chunk_count": config.chunk_count if config != null else 0,
@@ -529,6 +540,11 @@ func load_state(state: Dictionary) -> Error:
 		return ERR_INVALID_DATA
 
 	var loaded := TerrainConfig.new()
+	if is_inside_tree() and TerrainService.get_canvas() == self:
+		var settings: Variant = state.get("district", {})
+		GridManager.configure_district(settings if settings is Dictionary else {})
+		_material = null
+	loaded.district_size = GridManager.district_size
 	loaded.resolution = resolution
 	loaded.mesh_grid = int(state.get("mesh_grid", 256))
 	loaded.chunk_count = int(state.get("chunk_count", 8))
@@ -550,6 +566,7 @@ func load_state(state: Dictionary) -> Error:
 
 	_revision = maxi(1, int(state.get("revision", 0)))
 	_build_chunks()
+	heights_changed.emit(GridManager.get_bounds())
 	return OK
 
 
@@ -573,9 +590,9 @@ func _build_chunks() -> void:
 			var chunk := MeshInstance3D.new()
 			chunk.name = "Chunk_%d_%d" % [chunk_x, chunk_z]
 			chunk.position = Vector3(
-				-TerrainConfig.DISTRICT_SIZE * 0.5 + float(chunk_x) * chunk_size,
+				-config.district_size * 0.5 + float(chunk_x) * chunk_size,
 				0.0,
-				-TerrainConfig.DISTRICT_SIZE * 0.5 + float(chunk_z) * chunk_size
+				-config.district_size * 0.5 + float(chunk_z) * chunk_size
 			)
 			chunk.material_override = get_surface_material()
 			chunk.mesh = TerrainMeshBuilder.build_chunk(self, chunk_x, chunk_z)

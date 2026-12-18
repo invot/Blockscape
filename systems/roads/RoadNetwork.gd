@@ -277,6 +277,8 @@ func plan_placement(
 ) -> Dictionary:
 	if profile == null:
 		return _plan_failure("No road profile selected.")
+	if profile.get_total_width() > RoadProfile.MAX_STREET_WIDTH + 0.0001:
+		return _plan_failure("Road too wide. Choose a profile up to 16.8 m.")
 	if profile.get_total_width() < RoadProfile.MIN_TOTAL_WIDTH:
 		return _plan_failure("Road profile has no width.")
 	if not start_node_id.is_empty() and start_node_id == end_node_id:
@@ -406,6 +408,35 @@ func apply_plan(plan: Dictionary) -> bool:
 func _apply_plan_steps(plan: Dictionary) -> bool:
 	if plan.is_empty() or not bool(plan.get("ok", false)):
 		return false
+	var edited_id := StringName(plan.get("edited_id", ""))
+	if edited_id != &"":
+		var edited := get_segment(edited_id)
+		if edited == null or get_revision() != int(plan.get("source_revision", -1)):
+			return false
+		if plan.get("replace_profile", false):
+			_remove_cells(edited_id)
+			edited.profile = plan["profile"]
+			_insert_cells(edited)
+			return true
+		var moved_id := StringName(plan["moved_node"])
+		var tip := get_road_node(moved_id)
+		if tip == null or tip.segment_ids.size() != 1 or not edited.has_node(moved_id):
+			return false
+		# Simple moves retain both IDs and the original direction of travel.
+		if plan["end_node_id"] == &"" and plan["end_split"].is_empty() and plan["crossings"].is_empty():
+			var points: PackedVector3Array = plan["draft"].duplicate()
+			if moved_id == edited.start_node_id:
+				points.reverse()
+			_remove_cells(edited_id)
+			tip.position = plan["end_position"]
+			edited.control_points = points
+			edited.invalidate()
+			_insert_cells(edited)
+			_recompute_uv_origins()
+			return true
+		# A new connection requires the ordinary split/junction machinery.
+		_remove_segment_raw(edited_id, false)
+		_nodes.erase(moved_id)
 	var profile: RoadProfile = plan.get("profile")
 	var draft: PackedVector3Array = plan.get("draft")
 	var breaks: PackedFloat32Array = plan.get("break_distances")

@@ -473,6 +473,7 @@ func _swatch(node_name: String, color: Color, label_text: String) -> Button:
 	press.border_width_bottom = 3
 	press.border_color = Tokens.INK_900
 	button.add_theme_stylebox_override("pressed", press)
+	button.add_theme_stylebox_override("hover_pressed", press)
 	var focus := StyleBoxFlat.new()
 	focus.set_corner_radius_all(7)
 	focus.set_border_width_all(2)

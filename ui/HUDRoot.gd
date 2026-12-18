@@ -172,6 +172,7 @@ func _ready() -> void:
 	_modal.action_selected.connect(_on_modal_action)
 	_modal.config_applied.connect(_on_config_applied)
 	EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
+	EventBus.tool_activated.connect(_sync_tool_category, CONNECT_DEFERRED)
 	EventBus.selection_changed.connect(_on_selection_changed)
 	EventBus.road_network_changed.connect(_on_world_changed)
 	EventBus.parcel_changed.connect(_on_world_changed_id)
@@ -639,6 +640,7 @@ func layout_for_size(viewport: Vector2) -> void:
 	# Docked chrome: flush with the screen edges, corners square against an edge and
 	# rounded only where the panel faces the world (skills/07).
 	var bottom_y := viewport.y - BAR_HEIGHT
+	_bottom_bar.fit_to_width(viewport.x)
 	var left_width := _bottom_bar.get_combined_minimum_size().x
 	_bottom_bar.size = Vector2(left_width, BAR_HEIGHT)
 	_bottom_bar.position = Vector2(0.0, bottom_y)
@@ -1117,6 +1119,22 @@ func _text_field_has_focus() -> bool:
 	return focus is LineEdit or focus is TextEdit
 
 
+## A shortcut or the sandbox guide can arm a tool without clicking its tile.
+## Defer until the click has finished, so we never free a pressed tile mid-event.
+func _sync_tool_category(tool_id: StringName) -> void:
+	var tool := ToolService.get_active_tool()
+	if tool == null or tool.tool_id != tool_id or not _flyout.is_open() or _flyout.has_override():
+		return
+	var tab := &""
+	if GameState.mode == GameState.Mode.LANDSCAPE and tool_id == &"road":
+		tab = &"roads"
+	elif GameState.mode == GameState.Mode.COMMUNITY and tool_id == &"parcel":
+		tab = &"lots"
+	if tab != &"" and _flyout.get_active_tab_id() != tab:
+		_flyout.open_with(GameState.get_mode_name())
+		_flyout.select_tab(tab)
+
+
 func _on_ui_mode_changed(mode_name: StringName) -> void:
 	get_mode_switcher().set_active(GameState.mode)
 	# A bound planner closes first (its owner deactivates on the mode signal), which
@@ -1209,11 +1227,31 @@ func _on_flyout_action(action_id: StringName) -> void:
 	if _forward_game_action(action_id):
 		return
 	var planner_text := String(action_id)
+	# Lot editing stays in Community mode even when launched from Build.
+	# Leave the tools open so the player can switch from stamping to adjusting.
+	if action_id == FlyoutContent.RESET_LOT or planner_text.begins_with(FlyoutContent.LOT_MODE_PREFIX):
+		if GameState.mode != GameState.Mode.COMMUNITY or _flyout.get_active_tab_id() != &"lots":
+			_flyout.goto(FlyoutContent.GOTO_LOTS)
+		EventBus.action_requested.emit(&"tool:parcel", null)
+		var active := ToolService.get_active_tool()
+		if active != null and active.tool_id == &"parcel":
+			if action_id == FlyoutContent.RESET_LOT:
+				ToolService.set_option(&"mode", "Stamp")
+				ToolService.set_option(&"reset_size", true)
+			else:
+				ToolService.set_option(&"mode", planner_text.trim_prefix(FlyoutContent.LOT_MODE_PREFIX))
+		return
 	# HV2.1: a catalog goto is the drawer's own business (it already switched mode).
 	if planner_text.begins_with(FlyoutContent.GOTO_PREFIX):
 		return
 	# HV2.1: Community > Plan items start the planner; CommunityRoot answers off the
 	# bus, and the drawer gets out of the way for the outline gesture.
+	if planner_text.begins_with(FlyoutContent.BRUSH_PREFIX):
+		EventBus.action_requested.emit(&"tool:terrain_brush", null)
+		var tool := ToolService.get_active_tool()
+		if tool != null and tool.tool_id == &"terrain_brush":
+			ToolService.set_option(&"mode", planner_text.trim_prefix(FlyoutContent.BRUSH_PREFIX))
+		return
 	if planner_text.begins_with("planner:"):
 		EventBus.action_requested.emit(action_id, null)
 		# HV3.1: an opened planner has just mounted its columns in the drawer (the
@@ -1328,8 +1366,23 @@ func _on_world_changed() -> void:
 	_refresh_flyout()
 
 
+var _lot_refresh_pending := false
+
+
 func _on_world_changed_id(_id: StringName) -> void:
+	# A drag can place an entire row. Rebuild the palette once for the batch.
+	if GridManager.lot_size != Vector2.ZERO and _flyout.get_active_tab_id() == &"lots":
+		if not _lot_refresh_pending:
+			_lot_refresh_pending = true
+			_finish_lot_refresh.call_deferred()
+		return
 	_refresh_flyout()
+
+
+func _finish_lot_refresh() -> void:
+	_lot_refresh_pending = false
+	if _flyout.get_active_tab_id() == &"lots":
+		_refresh_flyout()
 
 
 ## The Community and Build drawers count zoned communities; the parcels service

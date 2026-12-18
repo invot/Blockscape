@@ -7,11 +7,16 @@ extends Control
 
 const MENU_WIDTH := 340.0
 const LIST_WIDTH := 380.0
-const ORBIT_SPEED := 0.035
+const ORBIT_SPEED := 0.055
 
 var _viewport: SubViewport = null
 var _camera: Camera3D = null
+var _district := preload("res://scenes/world/TitleDistrict.gd").new()
 var _orbit := 0.0
+var _setup: GlassPanel
+var _choices := {}
+var _free: CheckBox
+var _gardens: CheckBox
 var _menu: GlassPanel = null
 var _scenario_panel: GlassPanel = null
 var _scenario_list: VBoxContainer = null
@@ -28,6 +33,7 @@ func _ready() -> void:
 	_build_backdrop()
 	_build_menu()
 	_build_scenario_panel()
+	_build_setup()
 	resized.connect(_layout)
 	_layout.call_deferred()
 
@@ -35,13 +41,18 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _camera == null:
 		return
+	_district.advance(delta)
 	_orbit += delta * ORBIT_SPEED
-	var radius := 260.0
-	_camera.position = Vector3(sin(_orbit) * radius, 70.0, cos(_orbit) * radius)
-	_camera.look_at(Vector3(0.0, 18.0, 0.0), Vector3.UP)
+	var radius := 74.0
+	_camera.position = Vector3(sin(0.50 + 0.15 * sin(_orbit)) * radius, 32.0, cos(0.50 + 0.15 * sin(_orbit)) * radius)
+	_camera.look_at(Vector3(-6.0, 3.0, -6.0), Vector3.UP)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and _setup.visible:
+		_close_setup()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel") and _scenario_panel != null and _scenario_panel.visible:
 		_scenario_panel.visible = false
 		get_viewport().set_input_as_handled()
@@ -54,6 +65,25 @@ func get_button(id: StringName) -> Button:
 
 
 func start_sandbox() -> void:
+	_scenario_panel.hide()
+	_menu.hide()
+	_setup.show()
+	_layout()
+	_choices["scale"].grab_focus()
+
+
+func _close_setup() -> void:
+	_setup.hide()
+	_menu.show()
+	get_button(&"sandbox").grab_focus()
+
+
+func _create_district() -> void:
+	LaunchOptions.sandbox_settings = {"free": _free.button_pressed, "gardens": _gardens.button_pressed}
+	for key in _choices:
+		var option: OptionButton = _choices[key]
+		LaunchOptions.sandbox_settings[key] = option.get_selected_metadata()
+
 	LaunchOptions.start(get_tree(), LaunchOptions.Kind.SANDBOX)
 
 
@@ -95,7 +125,10 @@ func _build_backdrop() -> void:
 	var environment := Environment.new()
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.72, 0.78, 0.84)
-	environment.ambient_light_energy = 0.75
+	environment.ambient_light_energy = 0.45
+	environment.fog_enabled = true
+	environment.fog_density = 0.0026
+	environment.fog_light_color = Color("c2d8e0")
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.ssao_enabled = true
 	WorldDressing.apply_sky(environment)
@@ -108,6 +141,7 @@ func _build_backdrop() -> void:
 	sun.light_color = Color(1.0, 0.96, 0.9)
 	sun.light_energy = 1.2
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 210.0
 	world.add_child(sun)
 
 	WorldDressing.build_outer_ground(world, 0.0, 0.0)
@@ -120,41 +154,10 @@ func _build_backdrop() -> void:
 	_camera.current = true
 
 
-## A small, seeded cluster of pearl blocks and a cross of streets: a hint of the city
-## the player is about to build, not a real district.
+## The title uses the same meshes as the build catalog. Repeated buildings,
+## street trees and paving share geometry across the whole scene.
 func _build_skyline(world: Node3D) -> void:
-	var road_material := StandardMaterial3D.new()
-	road_material.albedo_color = Color(0.25, 0.27, 0.30)
-	road_material.roughness = 0.9
-	for axis in 2:
-		var road := MeshInstance3D.new()
-		var plane := PlaneMesh.new()
-		plane.size = Vector2(900.0, 16.0) if axis == 0 else Vector2(16.0, 900.0)
-		road.mesh = plane
-		road.position = Vector3(0.0, 0.02, 0.0)
-		road.material_override = road_material
-		world.add_child(road)
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20261210
-	var palette := [Color("e9e4da"), Color("d8cfc0"), Color("c7d0d8"), Color("b9806a"), Color("f2efe8")]
-	for quadrant in 4:
-		var sx := 1.0 if quadrant % 2 == 0 else -1.0
-		var sz := 1.0 if quadrant < 2 else -1.0
-		for i in 9:
-			var size := Vector3(rng.randf_range(10.0, 22.0), rng.randf_range(8.0, 46.0), rng.randf_range(10.0, 22.0))
-			var x := sx * (16.0 + float(i % 3) * 28.0 + rng.randf_range(0.0, 4.0))
-			var z := sz * (16.0 + float(i / 3) * 28.0 + rng.randf_range(0.0, 4.0))
-			var block := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = size
-			block.mesh = box
-			block.position = Vector3(x + sx * size.x * 0.5, size.y * 0.5, z + sz * size.z * 0.5)
-			var material := StandardMaterial3D.new()
-			material.albedo_color = palette[rng.randi_range(0, palette.size() - 1)]
-			material.roughness = 0.85
-			block.material_override = material
-			world.add_child(block)
+	_district.build(world)
 
 
 func _build_menu() -> void:
@@ -203,10 +206,66 @@ func _add_button(parent: Control, id: StringName, text: String, tip: String, act
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if primary:
 		button.theme_type_variation = &"PrimaryButton"
+		button.add_theme_font_size_override("font_size", Tokens.FS_BODY)
 	button.pressed.connect(action)
 	parent.add_child(button)
 	_buttons[id] = button
 	return button
+
+
+func _build_setup() -> void:
+	_setup = GlassPanel.new()
+	_setup.name = "SandboxSetup"
+	add_child(_setup)
+	_setup.set_corner_radius(Tokens.DOCK_RADIUS)
+	_setup.hide()
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	_setup.add_child(margin)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	margin.add_child(column)
+	var heading := Label.new()
+	heading.text = "New sandbox"
+	heading.add_theme_font_size_override("font_size", 28)
+	column.add_child(heading)
+	_choice(column, "scale", "Map size", ["400 × 400 m", "800 × 800 m", "1,200 × 1,200 m", "1,600 × 1,600 m"], [1, 2, 3, 4])
+	_choice(column, "lot", "House lots", ["Compact   ·   12 × 20 m", "Standard   ·   18 × 28 m", "Spacious   ·   26 × 36 m"], [Vector2(12, 20), Vector2(18, 28), Vector2(26, 36)], 1)
+	_choice(column, "biome", "Biome", ["Meadow   ·   Flat", "Dry prairie   ·   Flat", "Highlands   ·   Rolling"], ["meadow", "prairie", "highlands"])
+	_choice(column, "border", "South edge", ["Road with traffic", "Waterfront", "Open grass"], ["road", "water", "grass"])
+	_gardens = CheckBox.new()
+	_gardens.text = "Landscape lots automatically"
+	_gardens.tooltip_text = "Add trees, flower beds and paths to lots. Turn off to plant by hand."
+	_gardens.button_pressed = true
+	column.add_child(_gardens)
+	_free = CheckBox.new()
+	_free.text = "Unlimited funds"
+	_free.button_pressed = true
+	column.add_child(_free)
+	_add_button(column, &"create", "Create sandbox", "Start building", _create_district, true)
+	_add_button(column, &"back", "Back", "Return to the title screen", _close_setup)
+
+
+func _choice(column: VBoxContainer, key: String, label: String, labels: Array, values: Array, initial := 0) -> void:
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	var caption := Label.new()
+	caption.text = label
+	caption.custom_minimum_size.x = 104
+	row.add_child(caption)
+	var option := OptionButton.new()
+	option.name = key.capitalize()
+	for state in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
+		option.add_theme_color_override(state, Tokens.TEXT_900)
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	option.custom_minimum_size.y = 42
+	for i in labels.size():
+		option.add_item(labels[i])
+		option.set_item_metadata(i, values[i])
+	option.select(initial)
+	row.add_child(option)
+	_choices[key] = option
 
 
 func _build_scenario_panel() -> void:
@@ -276,6 +335,9 @@ func _layout() -> void:
 	var menu_size := Vector2(MENU_WIDTH, _menu.get_combined_minimum_size().y)
 	_menu.size = menu_size
 	_menu.position = Vector2(maxf(48.0, view.x * 0.08), roundf((view.y - menu_size.y) * 0.5))
+	if _setup != null:
+		_setup.size = Vector2(416, _setup.get_combined_minimum_size().y)
+		_setup.position = Vector2(_menu.position.x, roundf((view.y - _setup.size.y) * 0.5))
 	if _scenario_panel != null:
 		var list_height := clampf(view.y * 0.6, 260.0, 560.0)
 		_scenario_panel.size = Vector2(LIST_WIDTH, list_height)

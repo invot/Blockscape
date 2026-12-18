@@ -1532,7 +1532,7 @@ func test_flyout_refreshes_when_the_world_changes() -> void:
 		return
 	GameState.set_mode(GameState.Mode.LANDSCAPE)
 	var flyout := hud.get_flyout()
-	check_eq(flyout.get_title_text(), "Terrain", "terrain drawer")
+	check_eq(flyout.get_title_text(), "Terraform", "terrain drawer")
 	check_true(flyout.select_tab(&"shape"), "Terrain has Shape")
 	flyout.set_search_query("terrain")
 	var before := flyout.get_row_count()

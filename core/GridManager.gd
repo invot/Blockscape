@@ -11,6 +11,31 @@ const ANGLE_SNAPS := [45.0, 90.0, 0.0] ## 0 = free
 const DEFAULT_INCREMENT := 1.0
 const DEFAULT_ANGLE_SNAP := 45.0
 
+signal district_changed
+
+var auto_gardens := true
+var district_size := 400
+var biome := "meadow"
+var border := "road"
+var lot_size := Vector2.ZERO
+
+func configure_district(settings: Dictionary) -> void:
+	auto_gardens = bool(settings.get("gardens", true))
+	district_size = clampi(int(settings.get("scale", 1)), 1, 4) * 400
+	biome = str(settings.get("biome", "meadow"))
+	border = str(settings.get("border", "road"))
+	var lot: Variant = settings.get("lot", Vector2.ZERO)
+	lot_size = lot if lot is Vector2 and lot in [Vector2(12, 20), Vector2(18, 28), Vector2(26, 36)] else Vector2.ZERO
+	district_changed.emit()
+
+
+func district_settings() -> Dictionary:
+	var settings := {"scale": district_size / 400, "biome": biome, "border": border, "lot": lot_size}
+	if not auto_gardens:
+		settings["gardens"] = false
+	return settings
+
+
 var snap_increment: float = DEFAULT_INCREMENT
 var angle_snap_deg: float = DEFAULT_ANGLE_SNAP
 var grid_enabled: bool = true
@@ -30,13 +55,14 @@ func reset() -> void:
 
 
 func get_bounds() -> Rect2:
-	return DISTRICT_BOUNDS
+	var span := Vector2.ONE * district_size
+	return Rect2(-span * 0.5, span)
 
 
 ## Inclusive of the district edge. Rect2.has_point() excludes the right/bottom
 ## edges by convention, which would reject x = +200 that clamp_to_bounds() allows.
 func is_in_bounds(point: Vector2) -> bool:
-	var bounds := DISTRICT_BOUNDS
+	var bounds := get_bounds()
 	return (
 		point.x >= bounds.position.x and point.x <= bounds.end.x
 		and point.y >= bounds.position.y and point.y <= bounds.end.y
@@ -45,8 +71,8 @@ func is_in_bounds(point: Vector2) -> bool:
 
 func clamp_to_bounds(point: Vector2) -> Vector2:
 	return Vector2(
-		clampf(point.x, DISTRICT_BOUNDS.position.x, DISTRICT_BOUNDS.end.x),
-		clampf(point.y, DISTRICT_BOUNDS.position.y, DISTRICT_BOUNDS.end.y)
+		clampf(point.x, get_bounds().position.x, get_bounds().end.x),
+		clampf(point.y, get_bounds().position.y, get_bounds().end.y)
 	)
 
 

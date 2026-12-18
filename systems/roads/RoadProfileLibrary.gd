@@ -28,20 +28,20 @@ static func builtin_profiles() -> Array[RoadProfile]:
 	))
 	out.append(_make(
 		&"avenue", "Avenue", RoadProfile.Kind.STREET,
-		2, 2, 3.5, 3.0, 3.0,
+		2, 2, 3.0, 1.8, 1.8,
 		RoadProfile.Parking.NONE, RoadProfile.Parking.NONE,
 		RoadProfile.Median.PAINTED, 0.6
 	))
 	out.append(_make(
 		&"boulevard", "Boulevard", RoadProfile.Kind.STREET,
-		3, 3, 3.6, 4.0, 4.0,
+		1, 1, 3.3, 3.2, 3.2,
 		RoadProfile.Parking.NONE, RoadProfile.Parking.NONE,
 		RoadProfile.Median.PLANTED, 3.0
 	))
 	out.append(_make(
 		&"lane", "Rural Lane", RoadProfile.Kind.STREET,
 		1, 1, 3.0, 0.0, 0.0,
-		RoadProfile.Parking.NONE, RoadProfile.Parking.NONE,
+		RoadProfile.Parking.NONE, RoadProfile.Parking.PARALLEL,
 		RoadProfile.Median.NONE, 0.0
 	))
 	out.append(_make(
@@ -75,15 +75,15 @@ static func picker_variants() -> Array[Dictionary]:
 	var M := RoadProfile.Median
 	var K := RoadProfile.Kind
 	var rows: Array[Dictionary] = []
-	rows.append(_variant(&"street_narrow", "Street", "Narrow", K.STREET, 1, 1, 3.0, 1.5, 1.5, P.NONE, P.NONE, M.NONE, 0.0))
-	rows.append(_variant(&"street", "Street", "Standard", K.STREET, 1, 1, 3.4, 2.0, 2.0, P.PARALLEL, P.PARALLEL, M.NONE, 0.0))
-	rows.append(_variant(&"street_wide", "Street", "Wide", K.STREET, 1, 1, 3.6, 3.0, 3.0, P.ANGLED, P.ANGLED, M.NONE, 0.0))
-	rows.append(_variant(&"avenue", "Avenue", "Standard", K.STREET, 2, 2, 3.5, 3.0, 3.0, P.NONE, P.NONE, M.PAINTED, 0.6))
-	rows.append(_variant(&"avenue_wide", "Avenue", "Wide", K.STREET, 2, 2, 3.6, 4.0, 4.0, P.PARALLEL, P.PARALLEL, M.RAISED, 2.0))
-	rows.append(_variant(&"boulevard", "Boulevard", "Standard", K.STREET, 3, 3, 3.6, 4.0, 4.0, P.NONE, P.NONE, M.PLANTED, 3.0))
-	rows.append(_variant(&"boulevard_grand", "Boulevard", "Grand", K.STREET, 3, 3, 3.6, 5.0, 5.0, P.PARALLEL, P.PARALLEL, M.PLANTED, 6.0))
-	rows.append(_variant(&"lane", "Rural lane", "Single", K.STREET, 1, 1, 3.0, 0.0, 0.0, P.NONE, P.NONE, M.NONE, 0.0))
-	rows.append(_variant(&"lane_wide", "Rural lane", "Wide", K.STREET, 1, 1, 3.4, 1.0, 1.0, P.NONE, P.NONE, M.NONE, 0.0))
+	rows.append(_variant(&"street_narrow", "Residential", "Compact", K.STREET, 1, 1, 3.0, 1.5, 1.5, P.NONE, P.PARALLEL, M.NONE, 0.0))
+	rows.append(_variant(&"street", "Residential", "Standard", K.STREET, 1, 1, 3.4, 2.0, 2.0, P.PARALLEL, P.PARALLEL, M.NONE, 0.0))
+	rows.append(_variant(&"street_wide", "Residential", "Wide", K.STREET, 1, 1, 3.4, 2.5, 2.5, P.PARALLEL, P.PARALLEL, M.NONE, 0.0))
+	rows.append(_variant(&"avenue", "Avenue", "Standard", K.STREET, 2, 2, 3.0, 1.8, 1.8, P.NONE, P.NONE, M.PAINTED, 0.6))
+	rows.append(_variant(&"avenue_wide", "Avenue", "Wide", K.STREET, 2, 2, 2.9, 1.8, 1.8, P.NONE, P.NONE, M.RAISED, 1.5))
+	rows.append(_variant(&"boulevard", "Boulevard", "Standard", K.STREET, 1, 1, 3.3, 3.2, 3.2, P.NONE, P.NONE, M.PLANTED, 3.0))
+	rows.append(_variant(&"boulevard_grand", "Boulevard", "Grand", K.STREET, 1, 1, 3.4, 3.0, 3.0, P.NONE, P.NONE, M.PLANTED, 4.0))
+	rows.append(_variant(&"lane", "Rural lane", "Compact", K.STREET, 1, 1, 3.0, 0.0, 0.0, P.NONE, P.PARALLEL, M.NONE, 0.0))
+	rows.append(_variant(&"lane_wide", "Rural lane", "Wide", K.STREET, 1, 1, 3.4, 1.0, 1.0, P.NONE, P.PARALLEL, M.NONE, 0.0))
 	rows.append(_variant(&"walkway_narrow", "Footpath", "Narrow", K.WALKWAY, 0, 0, 3.4, 1.0, 1.0, P.NONE, P.NONE, M.NONE, 0.0))
 	rows.append(_variant(&"walkway", "Footpath", "Wide", K.WALKWAY, 0, 0, 3.4, 1.6, 1.6, P.NONE, P.NONE, M.NONE, 0.0))
 	rows.append(_variant(&"bike", "Bike path", "Standard", K.BIKE, 0, 0, 3.4, 1.2, 1.2, P.NONE, P.NONE, M.NONE, 0.0))

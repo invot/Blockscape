@@ -23,9 +23,9 @@ signal hovered_changed(parcel_id: StringName)
 ## (SelectionService), so the tool never talks to selection itself.
 signal selection_requested(parcel_id: StringName)
 
-enum Mode { MARQUEE, POLYGON, FRONTAGE, ERASE, MOVE, RESHAPE }
+enum Mode { MARQUEE, POLYGON, FRONTAGE, ERASE, MOVE, RESHAPE, STAMP }
 
-const MODE_OPTIONS := ["Marquee", "Polygon", "Frontage", "Erase", "Move", "Reshape"]
+const MODE_OPTIONS := ["Marquee", "Polygon", "Frontage", "Erase", "Move", "Reshape", "Stamp"]
 ## One authority each: the lot floor and the vertex tolerance live in their owners.
 const MIN_LOT_AREA := ZoneGeom.MIN_LOT_AREA
 const MIN_VERTEX_SPACING := ZoneParcel.MIN_VERTEX_SPACING
@@ -60,6 +60,12 @@ var _anchor: Vector2 = Vector2.ZERO
 var _press_screen: Vector2 = Vector2.ZERO
 var _cursor: Vector2 = Vector2.ZERO
 var _has_cursor: bool = false
+var _exact_stamp := false
+var _turned := false
+var _stamp_key: Array = []
+var _stamp_row: Array[PackedVector2Array] = []
+var _stamp_error := ""
+var _stamp_fee := 0
 var _vertices: PackedVector2Array = PackedVector2Array()
 var _frontage: PackedVector2Array = PackedVector2Array()
 var _hovered_id: StringName = &""
@@ -79,6 +85,22 @@ func _init() -> void:
 	tool_id = &"parcel"
 	display_name = "Lots"
 	icon_name = &"ti-square"
+	_apply_lot_preset()
+
+
+func _ready() -> void:
+	GridManager.district_changed.connect(_apply_lot_preset)
+
+
+func _apply_lot_preset() -> void:
+	var preset := GridManager.lot_size
+	mode = Mode.MARQUEE if preset == Vector2.ZERO else Mode.STAMP
+	max_width = preset.x if preset.x > 0 else 40.0
+	depth = preset.y if preset.y > 0 else 20.0
+	_turned = false
+	_exact_stamp = false
+	_stamp_key.clear()
+	_has_cursor = false
 
 
 # --- ToolBase ---------------------------------------------------------------
@@ -90,12 +112,17 @@ func get_option_specs() -> Array[ToolOption]:
 	specs.append(_option(&"density", "Density", ToolOption.Kind.STEPPER, density, 0.0, 2.0, 1.0, PackedStringArray(), ""))
 	specs.append(_option(&"depth", "Depth", ToolOption.Kind.SLIDER, depth, 5.0, 60.0, 1.0, PackedStringArray(), "m"))
 	specs.append(_option(&"setback", "Setback", ToolOption.Kind.SLIDER, setback, 0.0, 12.0, 0.5, PackedStringArray(), "m"))
-	specs.append(_option(&"max_width", "Max width", ToolOption.Kind.SLIDER, max_width, 5.0, 120.0, 1.0, PackedStringArray(), "m"))
+	specs.append(_option(&"max_width", "Width" if mode == Mode.STAMP else "Max width", ToolOption.Kind.SLIDER, max_width, 5.0, 120.0, 1.0, PackedStringArray(), "m"))
 	return specs
 
 
 func set_option(id: StringName, value: Variant) -> void:
 	match id:
+		&"reset_size":
+			if GridManager.lot_size != Vector2.ZERO:
+				max_width = GridManager.lot_size.x
+				depth = GridManager.lot_size.y
+				_turned = false
 		&"mode":
 			var next := _option_index(value, MODE_OPTIONS, int(mode))
 			if next != int(mode):
@@ -113,14 +140,17 @@ func set_option(id: StringName, value: Variant) -> void:
 			setback = clampf(float(value), 0.0, 12.0)
 		&"max_width":
 			max_width = clampf(float(value), 5.0, 120.0)
-	if mode == Mode.FRONTAGE:
+	if mode in [Mode.FRONTAGE, Mode.STAMP]:
 		_refresh_draft()
 
 
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
+	if mode == Mode.STAMP and event is InputEventMouse and not _dragging:
+		_exact_stamp = (event as InputEventMouse).alt_pressed
 	if event is InputEventMouseMotion:
-		_read_hit(ground_hit)
-		if _dragging or mode == Mode.POLYGON or mode == Mode.FRONTAGE:
+		if not _read_hit(ground_hit) and mode == Mode.STAMP:
+			_has_cursor = false
+		if _dragging or mode in [Mode.POLYGON, Mode.FRONTAGE, Mode.STAMP]:
 			_refresh_draft()
 			return _dragging or not _vertices.is_empty()
 		_emit_hover()
@@ -136,6 +166,15 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 
 	if event is InputEventKey:
 		var key := event as InputEventKey
+		if mode == Mode.STAMP and not _dragging and not key.echo:
+			if key.keycode == KEY_ALT:
+				_exact_stamp = key.pressed
+				_emit_preview()
+				return true
+			if key.pressed and key.keycode == KEY_R and not key.ctrl_pressed:
+				_turned = not _turned
+				_emit_preview()
+				return true
 		if key.pressed and not key.echo:
 			if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
 				return commit()
@@ -148,6 +187,17 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 
 ## Same numbers the command will charge: one fee function, two consumers.
 func get_cost_preview() -> Dictionary:
+	if mode == Mode.STAMP:
+		_update_stamps()
+		var label := "Click for one lot or drag a row"
+		if not _stamp_row.is_empty():
+			var first := _stamp_row[0]
+			var count := _stamp_row.size()
+			label = "%d %s · %.1f × %.1f m" % [count, "lot" if count == 1 else "lots",
+				first[0].distance_to(first[1]), first[1].distance_to(first[2])]
+		return {"items": [{"label": label, "cents": -_stamp_fee}], "total_cents": -_stamp_fee,
+			"affordable": EconomyManager.can_afford(_stamp_fee), "valid": is_preview_valid(),
+			"reason": _stamp_error, "lot_count": _stamp_row.size()}
 	if _is_edit_mode():
 		return _edit_cost_preview()
 	var shape := get_preview_polygon()
@@ -194,6 +244,13 @@ func commit() -> bool:
 	if _is_edit_mode():
 		return _commit_edit()
 	match mode:
+		Mode.STAMP:
+			if not _has_cursor:
+				return false
+			var placed := _place_stamps()
+			_dragging = false
+			_emit_preview()
+			return placed
 		Mode.MARQUEE, Mode.ERASE:
 			var raw := _rect_from(_anchor, _cursor)
 			if raw.is_empty():
@@ -217,6 +274,7 @@ func commit() -> bool:
 
 
 func cancel() -> void:
+	_has_cursor = false
 	_clear_edit()
 	_clear_draft()
 
@@ -224,9 +282,9 @@ func cancel() -> void:
 ## ToolService calls this when another tool takes over. A draft and its outline must
 ## not survive the switch, and the hover must not linger on the next tool's canvas.
 func deactivate() -> void:
+	_has_cursor = false
 	_clear_edit()
 	_clear_draft()
-	_has_cursor = false
 	_emit_hover()
 
 
@@ -242,6 +300,9 @@ func get_preview_polygon() -> PackedVector2Array:
 	if _is_edit_mode():
 		return _edit_polygon.duplicate() if _dragging else PackedVector2Array()
 	match mode:
+		Mode.STAMP:
+			_update_stamps()
+			return _stamp_row[0].duplicate() if not _stamp_row.is_empty() else PackedVector2Array()
 		Mode.MARQUEE, Mode.ERASE:
 			if not _dragging:
 				return PackedVector2Array()
@@ -259,6 +320,9 @@ func get_preview_polygon() -> PackedVector2Array:
 
 
 func is_preview_valid() -> bool:
+	if mode == Mode.STAMP:
+		_update_stamps()
+		return not _stamp_row.is_empty() and _stamp_error.is_empty() and EconomyManager.can_afford(_stamp_fee)
 	if _is_edit_mode():
 		return _dragging and _edit_plan != null and _edit_plan.is_valid()
 	var shape := get_preview_polygon()
@@ -296,6 +360,11 @@ func _on_press(event: InputEventMouseButton, ground_hit: Dictionary) -> bool:
 	_press_screen = event.position
 
 	match mode:
+		Mode.STAMP:
+			_anchor = _cursor
+			_dragging = true
+			_emit_preview()
+			return true
 		Mode.MARQUEE, Mode.ERASE:
 			_dragging = true
 			_anchor = _cursor
@@ -326,6 +395,12 @@ func _on_release(ground_hit: Dictionary, screen_position: Vector2) -> bool:
 		return _on_edit_release(ground_hit, screen_position)
 	if not _dragging:
 		return false
+	if mode == Mode.STAMP:
+		if _read_hit(ground_hit):
+			commit()
+		else:
+			cancel()
+		return true
 	# The release carries the stroke's final ground point; without this a pointer-up
 	# that lands before the next motion closes the marquee at a stale corner.
 	_read_hit(ground_hit)
@@ -425,6 +500,73 @@ func _free_lot(raw: PackedVector2Array) -> Dictionary:
 	pieces = ZoneGeom.subtract(pieces, _nearby_polygons(clipped))
 	pieces = ZoneGeom.subtract(pieces, _road_bands(clipped))
 	return {"clipped": true, "piece": ZoneGeom.largest(pieces)}
+
+
+## A revision change invalidates an idle preview too, e.g. after undo.
+func _update_stamps() -> void:
+	var registry := _manager()
+	var service := _road_service()
+	var roads := int(service.call("get_revision")) if service != null and service.has_method("get_revision") else -1
+	var key := [_cursor, _has_cursor, _dragging, _anchor, _exact_stamp, _turned, max_width,
+		depth, zone, registry, _manager_revision(), roads, GridManager.get_bounds()]
+	if _stamp_key == key:
+		return
+	_stamp_key = key
+	_stamp_row.clear()
+	_stamp_error = ""
+	_stamp_fee = 0
+	if not _has_cursor or registry == null:
+		return
+	var size := Vector2(depth, max_width) if _turned else Vector2(max_width, depth)
+	var start := _anchor if _dragging else _cursor
+	var shapes := LotStampLayout.new().layout(start, _cursor - start, size, _exact_stamp, registry, service)
+	for shape in shapes:
+		var reason := _stamp_obstacle(shape, registry)
+		if not reason.is_empty():
+			if _stamp_row.is_empty():
+				_stamp_row.append(shape)
+				_stamp_error = reason
+			break
+		_stamp_row.append(shape)
+		_stamp_fee += ZoneCommand.quote_fee_cents(zone, ZoneGeom.area(shape))
+
+
+func get_stamp_row() -> Array[PackedVector2Array]:
+	if mode != Mode.STAMP:
+		return []
+	_update_stamps()
+	return _stamp_row.duplicate()
+
+
+func _stamp_obstacle(shape: PackedVector2Array, registry: ParcelManager) -> String:
+	for vertex in shape:
+		if not GridManager.is_in_bounds(vertex):
+			return "Move inside the map"
+	if not registry.is_inside_communities(shape):
+		return "Move inside a community"
+	if not _parcels_in(shape).is_empty():
+		return "Lot occupied · try the next space"
+	if not _road_bands(shape).is_empty():
+		return "Move clear of the street"
+	if not ZoneGeom.is_valid_lot(shape, MIN_LOT_AREA):
+		return "Increase the lot size"
+	return ""
+
+
+func _place_stamps() -> bool:
+	if not is_preview_valid():
+		EventBus.toast.emit(1, _stamp_error if not _stamp_error.is_empty() else "Try a shorter row or a smaller lot.")
+		return false
+	var parcels: Array[ZoneParcel] = []
+	for shape in _stamp_row:
+		var parcel := ZoneParcel.new()
+		parcel.id = Ids.next(&"parcel")
+		parcel.zone = zone as ZoneParcel.Zone
+		parcel.density = density
+		if not parcel.assign_polygon(shape, 0.0):
+			return false
+		parcels.append(parcel)
+	return CommandStack.commit(ZoneCommand.fitted_row(_manager(), parcels))
 
 
 func _create_lot(raw: PackedVector2Array) -> bool:

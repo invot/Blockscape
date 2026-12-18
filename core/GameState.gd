@@ -9,7 +9,7 @@ enum Mode { COMMUNITY, BUILD, DATA, SETTINGS, LANDSCAPE }
 ## The order the bottom bar shows and Tab cycles through (HUD v2, PROPOSAL.md §8.1).
 ## DATA is not in it: it stays in the enum so a saved mode number keeps its meaning,
 ## and set_mode(DATA) — a loaded save included — lands on COMMUNITY instead.
-const MODE_ORDER: Array[int] = [Mode.BUILD, Mode.COMMUNITY, Mode.LANDSCAPE, Mode.SETTINGS]
+const MODE_ORDER: Array[int] = [Mode.LANDSCAPE, Mode.BUILD, Mode.COMMUNITY, Mode.SETTINGS]
 const MODE_MAX := Mode.LANDSCAPE
 enum PlayState { PLAYING, PAUSED, MODAL }
 

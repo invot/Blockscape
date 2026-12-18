@@ -27,7 +27,7 @@ const ENTRY_MODE_NAMES: Array[StringName] = [&"road", &"bike", &"walk"]
 ##   road_nodes         Array[Dictionary]    {node_id, pos} (RoadService.get_nodes, CP4.2 join)
 ## Nothing here is a live reference; the caller may hand it to a worker thread.
 static func build(rect: Rect2) -> Dictionary:
-	var bounds := rect if rect.has_area() else WORLD_BOUNDS
+	var bounds := rect if rect.has_area() else GridManager.get_bounds()
 	var out := {
 		"bounds": bounds,
 		"communities": [] as Array[Dictionary],

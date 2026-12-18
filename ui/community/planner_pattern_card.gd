@@ -39,6 +39,7 @@ func _ready() -> void:
 	add_theme_stylebox_override("normal", _card_box(Tokens.PEARL_50, Tokens.LINE))
 	add_theme_stylebox_override("hover", _card_box(Tokens.PEARL_0, Tokens.LINE))
 	add_theme_stylebox_override("pressed", _card_box(Tokens.INK_900, Color(1, 1, 1, 0)))
+	add_theme_stylebox_override("hover_pressed", _card_box(Tokens.INK_900, Color(1, 1, 1, 0)))
 	add_theme_stylebox_override("focus", _card_box(Color(1, 1, 1, 0), Tokens.BLUE_500, 2))
 	add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
 	if not pressed.is_connected(_on_pressed):

@@ -7,10 +7,10 @@ extends Control
 
 signal pressed(id: StringName)
 
-const WIDTH := 116.0
-const HEIGHT := float(Tokens.CONTENT_BAND_H)
+const WIDTH := 132.0
+const HEIGHT := 88.0
 const PAD := 5.0
-const IMAGE_H := 34.0
+const IMAGE_H := 44.0
 
 const C_SIDEWALK := Color(0.82, 0.81, 0.78)
 const C_CURB := Color(0.66, 0.66, 0.64)
@@ -48,7 +48,7 @@ func setup(row: Dictionary) -> void:
 	_profile = (profile as Dictionary).duplicate() if profile is Dictionary else {}
 	var width := float(_profile.get("width_m", 0.0))
 	_width_text = "%s · %.1f m" % [str(row.get("width_label", "")), width]
-	tooltip_text = "%s, %s. Pick it, then drag on the map to lay the road." % [_type_text, _width_text]
+	tooltip_text = "%s, %s. Click the start and end, or drag to draw." % [_type_text, _width_text]
 	queue_redraw()
 
 
@@ -84,7 +84,7 @@ func _draw() -> void:
 	box.set_corner_radius_all(Tokens.TOOL_TILE_RADIUS)
 	box.bg_color = Tokens.PEARL_0 if not _hovered else Color(1, 1, 1)
 	box.border_color = Tokens.INK_900 if selected else Tokens.LINE
-	box.set_border_width_all(2 if selected else 1)
+	box.set_border_width_all(3 if selected else 1)
 	draw_style_box(box, rect)
 
 	var image := Rect2(PAD, PAD, size.x - PAD * 2.0, IMAGE_H)
@@ -92,9 +92,9 @@ func _draw() -> void:
 	_draw_section(image)
 
 	var font := get_theme_default_font()
-	var y := image.end.y + 12.0
-	draw_string(font, Vector2(PAD + 1.0, y), _type_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - PAD * 2.0, Tokens.FS_TINY, Tokens.TEXT_900)
-	draw_string(font, Vector2(PAD + 1.0, y + 12.0), _width_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - PAD * 2.0, Tokens.FS_MICRO, Tokens.INK_800)
+	var y := image.end.y + 15.0
+	draw_string(font, Vector2(PAD + 1.0, y), _type_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - PAD * 2.0, Tokens.FS_LABEL, Tokens.TEXT_900)
+	draw_string(font, Vector2(PAD + 1.0, y + 16.0), _width_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - PAD * 2.0, Tokens.FS_CAPTION, Tokens.INK_800)
 
 
 ## The cross-section, left curb at the top: bands are stacked downward at a scale
@@ -105,7 +105,7 @@ func _draw_section(image: Rect2) -> void:
 	var side_l := float(_profile.get("sidewalk_l", 0.0))
 	var side_r := float(_profile.get("sidewalk_r", 0.0))
 	var bands: Array = [] ## [width_m, kind]
-	if kind != 0:
+	if kind == RoadProfile.Kind.WALKWAY or kind == RoadProfile.Kind.BIKE:
 		# Paths: a paved strip with soft verges, no lanes.
 		bands.append([side_l, &"verge"])
 		bands.append([lane_w, &"bike" if kind == 2 else &"paving"])
@@ -129,8 +129,8 @@ func _draw_section(image: Rect2) -> void:
 		total += float(band[0])
 	if total <= 0.0:
 		return
-	# 46 m is the grand boulevard: every thumbnail shares one scale up to it.
-	var scale := image.size.y / maxf(total, 22.0)
+	# Compare every cross-section against the widest street.
+	var scale := image.size.y / maxf(total, 16.8)
 	var y := image.position.y + (image.size.y - total * scale) * 0.5
 	var previous := &""
 	for band in bands:
@@ -166,8 +166,9 @@ func _draw_band(rect: Rect2, kind: StringName, previous: StringName) -> void:
 			if previous == kind:
 				# Same direction as the lane above: a white broken line between them.
 				_dashes(rect.position.y, rect, C_PAINT, 5.0, 4.0)
-			elif previous == &"lane_back" and kind == &"lane_fwd":
-				# No median: a double yellow centre line.
+			elif previous == &"lane_back" and kind == &"lane_fwd" \
+					and int(_profile.get("lane_fwd", 1)) + int(_profile.get("lane_back", 1)) > 2:
+				# Residential streets have no centre line.
 				draw_line(Vector2(rect.position.x, rect.position.y - 0.6), Vector2(rect.end.x, rect.position.y - 0.6), C_YELLOW, 1.0)
 				draw_line(Vector2(rect.position.x, rect.position.y + 0.6), Vector2(rect.end.x, rect.position.y + 0.6), C_YELLOW, 1.0)
 		&"median_1":

@@ -12,13 +12,13 @@ const ENTRY_REFUSAL := "Pick at least one entry point first."
 # --- the mode order and the keys --------------------------------------------
 
 
-func test_mode_order_is_build_community_landscape_settings() -> void:
+func test_mode_order_is_terraform_build_community_settings() -> void:
 	check_eq(
 		GameState.MODE_ORDER,
 		[
+			GameState.Mode.LANDSCAPE,
 			GameState.Mode.BUILD,
 			GameState.Mode.COMMUNITY,
-			GameState.Mode.LANDSCAPE,
 			GameState.Mode.SETTINGS,
 		],
 		"PROPOSAL.md §8.1 mode order"
@@ -27,7 +27,7 @@ func test_mode_order_is_build_community_landscape_settings() -> void:
 	check_false(GameState.MODE_ORDER.has(GameState.Mode.DATA), "DATA stays in the enum only")
 	check_eq(int(GameState.Mode.DATA), 2, "DATA keeps its saved number (append-only enum)")
 
-	GameState.set_mode(GameState.Mode.BUILD)
+	GameState.set_mode(GameState.Mode.LANDSCAPE)
 	var seen: Array[int] = []
 	for _index in 4:
 		seen.append(GameState.mode)
@@ -35,14 +35,14 @@ func test_mode_order_is_build_community_landscape_settings() -> void:
 	check_eq(
 		seen,
 		[
+			GameState.Mode.LANDSCAPE,
 			GameState.Mode.BUILD,
 			GameState.Mode.COMMUNITY,
-			GameState.Mode.LANDSCAPE,
 			GameState.Mode.SETTINGS,
 		],
-		"Tab cycles Build, Community, Landscape, Settings"
+		"Tab cycles Terraform, Build, Community, Settings"
 	)
-	check_eq(GameState.mode, GameState.Mode.BUILD, "and wraps back to Build")
+	check_eq(GameState.mode, GameState.Mode.LANDSCAPE, "and wraps back to Terraform")
 	check_false(seen.has(GameState.Mode.DATA), "the cycle never lands on Data")
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 
@@ -51,19 +51,19 @@ func test_keys_one_to_four_select_the_modes_through_the_controller() -> void:
 	var controller := InteractionController.new()
 	get_tree_root().add_child(controller)
 	get_tree_root().gui_release_focus()
-	# The map itself: 1 Build, 2 Community, 3 Terrain (internal landscape), 4 Settings.
-	check_eq(_physical_key("mode_build"), KEY_1, "mode_build is key 1")
-	check_eq(_physical_key("mode_community"), KEY_2, "mode_community is key 2")
-	check_eq(_physical_key("mode_landscape"), KEY_3, "mode_landscape is key 3")
+	# The map itself: 1 Terraform, 2 Build, 3 Community (internal landscape), 4 Settings.
+	check_eq(_physical_key("mode_build"), KEY_2, "mode_build is key 2")
+	check_eq(_physical_key("mode_community"), KEY_3, "mode_community is key 3")
+	check_eq(_physical_key("mode_landscape"), KEY_1, "mode_landscape is key 1")
 	check_eq(_physical_key("mode_settings"), KEY_4, "mode_settings is key 4")
 	check_eq(_physical_key("mode_build_last"), KEY_B, "B stays Build mode")
 	check_eq(InputMap.action_get_events("mode_data").size(), 0, "mode_data has no events")
 	check_eq(_physical_key("mode_cycle"), KEY_TAB, "Tab cycles")
 
 	var cases := [
-		{"key": KEY_1, "mode": GameState.Mode.BUILD},
-		{"key": KEY_2, "mode": GameState.Mode.COMMUNITY},
-		{"key": KEY_3, "mode": GameState.Mode.LANDSCAPE},
+		{"key": KEY_2, "mode": GameState.Mode.BUILD},
+		{"key": KEY_3, "mode": GameState.Mode.COMMUNITY},
+		{"key": KEY_1, "mode": GameState.Mode.LANDSCAPE},
 		{"key": KEY_4, "mode": GameState.Mode.SETTINGS},
 	]
 	for row in cases:

@@ -237,14 +237,14 @@ func test_profile_cost_is_integer_cents_and_reprices() -> void:
 func test_markings_and_dividers() -> void:
 	_begin()
 	var street := _profile("street")
-	check_eq(street.get_marking_bands().size(), 4, "edge lines plus the centre pair")
+	check_eq(street.get_marking_bands().size(), 2, "only edge lines on a residential street")
 	check_eq(street.get_divider_offsets().size(), 0, "one lane each way has no divider")
 
 	var avenue := _profile("avenue")
 	check_eq(avenue.get_divider_offsets().size(), 2, "two lanes each way -> two dividers")
 	check_eq(avenue.get_marking_bands().size(), 3, "edge lines plus the painted median fill")
 
-	check_eq(_profile("boulevard").get_divider_offsets().size(), 4, "three lanes each way -> four dividers")
+	check_eq(_profile("boulevard").get_divider_offsets().size(), 0, "a landscaped median separates single lanes")
 	check_eq(_profile("walkway").get_marking_bands().size(), 0, "a path has no markings")
 	check_eq(_profile("walkway").get_divider_offsets().size(), 0, "a path has no dividers")
 
@@ -1123,6 +1123,48 @@ func test_tool_refuses_a_sliver_with_a_visible_reason() -> void:
 	_dispose(net)
 
 
+func test_street_scale_and_residential_parking() -> void:
+	_begin()
+	var limit := _profile("alley").get_total_width() * 3.0
+	for row in RoadProfileLibrary.picker_variants():
+		var profile := RoadProfile.from_dict(row["profile"])
+		check_true(profile.get_total_width() <= limit + 0.0001, "%s fits the street envelope" % row["id"])
+		var built := _library.get_profile(profile.profile_id)
+		if built != null:
+			check_eq(profile.signature(), built.signature(), "picker matches built-in %s" % row["id"])
+		if profile.kind == RoadProfile.Kind.STREET and profile.median_type == RoadProfile.Median.NONE:
+			check_true(profile.parking_r == RoadProfile.Parking.PARALLEL, "residential parking")
+			for stripe in profile.get_marking_bands():
+				check_true(absf(float(stripe["a"])) > 1.0, "no residential centre paint")
+
+
+func test_move_and_replace_keep_identity_and_refund_one_gesture() -> void:
+	_begin()
+	var net := _network()
+	var segment := _line(net, Vector3.ZERO, Vector3(30, 0, 0), _profile())
+	var tool := _make_tool(net)
+	var balance := EconomyManager.get_balance_cents()
+	tool.set_option(&"mode", "Move end")
+	check_true(_press(tool, 30, 0), "move an existing tip")
+	tool.handle_pointer(_button(false), _hit(30, 0))
+	_move(tool, 40, 15)
+	check_eq(net.get_segment(segment.id).get_end_position(), Vector3(30, 0, 0), "preview leaves graph intact")
+	check_true(_press(tool, 40, 15), "move by click")
+	check_eq(net.get_segment(segment.id).get_end_position(), Vector3(40, 0, 15), "moved tip")
+	tool.use_profile(_profile("avenue"))
+	tool.set_option(&"mode", "Replace")
+	check_true(_press(tool, 20, 7.5), "replace street")
+	check_eq(net.get_segment(segment.id).profile.profile_id, &"avenue", "same segment, new section")
+	check_eq(CommandStack.get_undo_count(), 2, "two edits")
+	CommandStack.undo()
+	check_eq(net.get_segment(segment.id).profile.profile_id, &"street", "undo upgrade")
+	CommandStack.undo()
+	check_eq(net.get_segment(segment.id).get_end_position(), Vector3(30, 0, 0), "undo move")
+	check_eq(EconomyManager.get_balance_cents(), balance, "full refund")
+	_dispose(tool)
+	_dispose(net)
+
+
 func test_tool_angle_step_snaps_the_direction() -> void:
 	_begin()
 	var net := _network()
@@ -1130,6 +1172,7 @@ func test_tool_angle_step_snaps_the_direction() -> void:
 	tool.set_option(&"snap", false)
 	tool.set_option(&"angle_step", 0)
 	_press(tool, 0.0, 0.0)
+	_move(tool, 5.0, 20.0)
 	_move(tool, 40.0, 10.0)
 	_press(tool, 40.0, 10.0)
 	check_eq(net.get_segment_count(), 1, "a 14° drag still places a road")
@@ -1225,6 +1268,40 @@ func test_shader_draws_markings_from_uv2() -> void:
 	check_true(text.contains("divider_m"), "lane dividers come from a uniform array")
 	check_true(text.contains("void fragment()"), "it is a spatial shader")
 	check_true(text.contains("shader_type spatial"), "declared as spatial")
+
+
+func test_edge_traffic_survives_branching_and_stops_on_removal() -> void:
+	_begin()
+	var net := _network()
+	var traffic := preload("res://systems/roads/RoadTraffic.gd").new()
+	get_tree_root().add_child(traffic)
+	var road := _line(net, Vector3(-199, 0, 191), Vector3(199, 0, 191), _profile("avenue"))
+	traffic.rebuild(net, {})
+	var count := traffic.get_child_count()
+	check_true(count > 1, "cars in both directions")
+	check_eq(net.get_segment_count(), 1, "visual extensions are outside the network")
+	if count > 1:
+		var first := traffic.get_child(0) as MeshInstance3D
+		var second := traffic.get_child(1) as MeshInstance3D
+		check_true(first.mesh.get_surface_count() > 0, "generated car geometry")
+		var x := first.position.x
+		var x2 := second.position.x
+		var speed := GameClock.get_speed_index()
+		GameClock.set_speed(1)
+		traffic._process(0.1)
+		check_true(first.position.x > x and second.position.x < x2, "two opposing lanes")
+		GameClock.set_speed(speed)
+	var split := net.split_segment(road.id, Vector2(0, 191))
+	traffic.rebuild(net, {})
+	check_eq(traffic.get_child_count(), count, "split keeps a continuous route")
+	net.remove_segment(split["segment_b"])
+	traffic.rebuild(net, {})
+	check_eq(traffic.get_child_count(), 0, "no through traffic across a removed segment")
+	_line(net, Vector3.ZERO, Vector3(70, 0, 0), _profile())
+	traffic.rebuild(net, {})
+	check_true(traffic.get_child_count() > 0, "parked vehicles on a residential street")
+	_dispose(traffic)
+	_dispose(net)
 
 
 func test_scene_root_wires_network_and_tool() -> void:

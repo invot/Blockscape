@@ -62,6 +62,13 @@ static func evaluate(
 	var boundary := ArcEdgeMath.boundary_polygon(edges)
 	var issues: Array[Dictionary] = []
 	var entries := _resolve_entries(edges, _rows(snapshot.get("entries", [])), boundary)
+	if snapshot.get("outline_only", false):
+		return {
+			"revision": int(snapshot.get("revision", 0)), "outline_only": true,
+			"boundary": boundary, "edge_rows": edges, "entries": entries,
+			"street_graph": {}, "blocks": [], "lots": [], "zones": [], "paths": [],
+			"counts": _counts(boundary, {}, [], [], []), "issues": [],
+		}
 	var overrides := effective_overrides(snapshot)
 	var zones := _resolve_zones(_rows(snapshot.get("zones", [])))
 	if not zones.is_empty():

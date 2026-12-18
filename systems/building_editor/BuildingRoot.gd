@@ -22,7 +22,6 @@ const STUDIO_LAYER := 30
 ## and parcel manager again instead of capturing them at startup.
 const GROWTH_LIBRARY_KEY := &"building_library"
 const GROWTH_PLACEMENT_KEY := &"building_placement"
-const GROWTH_ROAD_BOUNDS := Rect2(-200.0, -200.0, 400.0, 400.0)
 ## CR-076: a Build > Buildings catalog item names its design on the bus, so ui/ still
 ## imports no system; the item action is FlyoutContent.place_building_action_id().
 const PLACE_BUILDING_ACTION_PREFIX := "tool:place_building:"
@@ -543,7 +542,7 @@ func _growth_roads_snapshot() -> Array:
 		return out
 	if RoadService.has_method("is_ready") and not bool(RoadService.call("is_ready")):
 		return out
-	var edges: Variant = RoadService.call("query_edges_in_rect", GROWTH_ROAD_BOUNDS)
+	var edges: Variant = RoadService.call("query_edges_in_rect", GridManager.get_bounds())
 	if edges is Array:
 		out = edges as Array
 	return out

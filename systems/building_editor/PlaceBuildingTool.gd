@@ -11,6 +11,8 @@ const ROTATION_STEP_DEG := 45.0
 const FINE_STEP_DEG := 15.0
 const DRAG_THRESHOLD_PX := 6.0
 const DRAG_DEGREES_PER_PIXEL := 0.4
+const LOT_FIT := preload("res://systems/building_editor/SandboxLotFit.gd")
+const FIT_LABEL := "Fit to lot"
 
 var blueprint: BuildingBlueprint = null
 var registry: BuildingRegistry = null
@@ -37,6 +39,10 @@ var accepted_revision := -1
 var road_service: Node = null
 
 var _snap_enabled := true
+var _fit_enabled := false
+var _free_pointer := false
+var _fit_available := false
+var _fit_bounds := Rect2()
 var _replace_existing := false
 var _pressed := false
 var _dragging := false
@@ -61,6 +67,8 @@ func _init(
 	display_name = "Place Building"
 	icon_name = ICON
 	blueprint = p_blueprint if p_blueprint != null else StockBlueprints.default_blueprint()
+	_fit_available = GridManager.lot_size != Vector2.ZERO and BlueprintLibrary.is_stock_only(blueprint.id)
+	_fit_enabled = _fit_available
 	registry = p_registry if p_registry != null else ServiceLocator.get_service(&"buildings")
 	world = p_world
 
@@ -89,6 +97,8 @@ func begin_relocate(instance: BuildingInstance) -> bool:
 	if instance == null or instance.blueprint == null:
 		return false
 	blueprint = instance.blueprint
+	_fit_enabled = false
+	_fit_available = false
 	rotation_rad = instance.transform.basis.get_euler().y
 	_player_rotation = true
 	relocating_id = instance.id
@@ -108,6 +118,8 @@ func is_relocating() -> bool:
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
+	if event is InputEventMouse:
+		_free_pointer = _fit_available and (event as InputEventMouse).alt_pressed
 	var hit := _resolve_hit(event, ground_hit)
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -134,7 +146,7 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			if absf(motion.position.x - _press_x) >= DRAG_THRESHOLD_PX:
 				_dragging = true
 			if _dragging:
-				_player_rotation = true
+				_take_rotation()
 				rotation_rad = wrapf(
 					rotation_rad + deg_to_rad(motion.relative.x * DRAG_DEGREES_PER_PIXEL),
 					-PI,
@@ -173,6 +185,11 @@ func get_option_specs() -> Array[ToolOption]:
 	snap.kind = ToolOption.Kind.SELECT
 	snap.options = PackedStringArray(["Snap to grid", "Freeform"])
 	snap.value = "Snap to grid" if _snap_enabled else "Freeform"
+	if _fit_available:
+		snap.label = "Placement"
+		snap.options.insert(0, FIT_LABEL)
+		if _fit_enabled:
+			snap.value = FIT_LABEL
 
 	var rotation := ToolOption.new()
 	rotation.id = &"rotation"
@@ -196,9 +213,12 @@ func get_option_specs() -> Array[ToolOption]:
 func set_option(id: StringName, value: Variant) -> void:
 	match id:
 		&"snap_mode":
-			_snap_enabled = str(value) == "Snap to grid"
+			_fit_enabled = _fit_available and str(value) == FIT_LABEL
+			_snap_enabled = _fit_enabled or str(value) == "Snap to grid"
+			if _fit_enabled:
+				_player_rotation = false
 		&"rotation":
-			_player_rotation = true
+			_take_rotation()
 			rotation_rad = deg_to_rad(clampf(float(value), -180.0, 180.0))
 		&"replace_existing":
 			_replace_existing = bool(value)
@@ -224,7 +244,12 @@ func get_cost_preview() -> Dictionary:
 	if quote.is_empty() and blueprint != null and relocating_id == &"":
 		items.append({"label": "Shell", "cents": blueprint.calculate_base_cost()})
 		total = blueprint.calculate_base_cost()
-	return {"items": items, "total_cents": total}
+	return {
+		"items": items, "total_cents": total,
+		"valid": placement.get("valid", true),
+		"affordable": placement.get("affordable", true),
+		"reason": placement.get("reason", ""),
+	}
 
 
 ## One click commits the staged W5 transaction: a new lot build, a revision or a
@@ -232,7 +257,16 @@ func get_cost_preview() -> Dictionary:
 ## and refuses a changed price or issue set before any mutation.
 func commit() -> bool:
 	if placement.is_empty() or not bool(placement.get("valid", false)):
-		EventBus.toast.emit(1, str(placement.get("reason", "Cannot place this building here.")))
+		var reason := str(placement.get("reason", "Cannot place this building here."))
+		var quote: Dictionary = placement.get("quote", {})
+		if not bool(placement.get("affordable", true)):
+			reason = "Not enough funds for this building."
+		elif bool(quote.get("ok", false)) and not (quote.get("unacknowledged", []) as Array).is_empty():
+			var warnings := PackedStringArray()
+			for issue in quote["unacknowledged"]:
+				warnings.append(str(issue.get("reason", "")))
+			reason = " ".join(warnings) + " Press Y to accept the warnings, then click to build."
+		EventBus.toast.emit(1, reason)
 		return false
 	if blueprint == null or registry == null:
 		return false
@@ -273,18 +307,34 @@ func is_armed() -> bool:
 	return _dragging
 
 
+func _take_rotation() -> void:
+	_player_rotation = true
+	if _fit_enabled:
+		if ToolService.get_active_tool() == self:
+			ToolService.set_option(&"snap_mode", "Freeform")
+		else:
+			_fit_enabled = false
+			_snap_enabled = false
+
+
 func _handle_key(event: InputEventKey) -> bool:
 	if not event.pressed or event.echo:
 		return false
 	match event.physical_keycode:
+		KEY_Y:
+			if event.ctrl_pressed or event.meta_pressed:
+				return false
+			return acknowledge_advisories()
 		KEY_R:
-			_player_rotation = true
-			rotation_rad = GridManager.snap_angle(rotation_rad + deg_to_rad(ROTATION_STEP_DEG))
+			_take_rotation()
+			rotation_rad = wrapf(rotation_rad + deg_to_rad(ROTATION_STEP_DEG), -PI, PI)
+			if _snap_enabled:
+				rotation_rad = GridManager.snap_angle(rotation_rad)
 		KEY_COMMA:
-			_player_rotation = true
+			_take_rotation()
 			rotation_rad = wrapf(rotation_rad - deg_to_rad(FINE_STEP_DEG), -PI, PI)
 		KEY_PERIOD:
-			_player_rotation = true
+			_take_rotation()
 			rotation_rad = wrapf(rotation_rad + deg_to_rad(FINE_STEP_DEG), -PI, PI)
 		KEY_ENTER, KEY_KP_ENTER:
 			return commit()
@@ -305,8 +355,12 @@ func _refresh(ground_hit: Dictionary) -> void:
 	var position: Vector3 = ground_hit.get("position", Vector3.ZERO)
 	var anchor_xz := Vector2(position.x, position.z)
 	var target_lot := _target_lot(anchor_xz)
+	var fit := _fit_to_lot(anchor_xz, target_lot)
+	if not fit.is_empty():
+		anchor_xz = fit["anchor"]
+		rotation_rad = fit["rotation"]
 	_apply_default_rotation(target_lot)
-	var request := _quote_request(anchor_xz, target_lot)
+	var request := _quote_request(anchor_xz, target_lot, not fit.is_empty())
 	# An acknowledgement applies to one proposal. A different anchor, rotation,
 	# building, lot or curb plan drops it before the quote is asked to honour it.
 	var key := _proposal_key(request)
@@ -314,7 +368,7 @@ func _refresh(ground_hit: Dictionary) -> void:
 		accepted.clear()
 		accepted_revision = -1
 		_ack_key = ""
-		request = _quote_request(anchor_xz, target_lot)
+		request = _quote_request(anchor_xz, target_lot, not fit.is_empty())
 	var quote := LiveLotQuote.compute(request)
 	var valid := (
 		bool(quote.get("ok", false))
@@ -325,6 +379,8 @@ func _refresh(ground_hit: Dictionary) -> void:
 	var reason := str(quote.get("reason", ""))
 	if valid:
 		reason = ""
+	elif not bool(quote.get("affordable", true)) and bool(quote.get("ok", false)):
+		reason = "Not enough funds for this building."
 	var cost := {
 		"base_cents": int(quote.get("construction_cents", 0)),
 		"grading_cents": int(quote.get("grading_cents", 0)),
@@ -333,6 +389,7 @@ func _refresh(ground_hit: Dictionary) -> void:
 	}
 	var staged: Transform3D = quote.get("transform", Transform3D.IDENTITY)
 	placement = {
+		"lot_fitted": not fit.is_empty() and target_lot != &"",
 		"valid": valid,
 		"reason": reason,
 		"reason_id": StringName(str(quote.get("reason_id", &""))),
@@ -451,7 +508,30 @@ func _target_lot(anchor_xz: Vector2) -> StringName:
 	return &""
 
 
-func _quote_request(anchor_xz: Vector2, target_lot: StringName) -> Dictionary:
+func _fit_to_lot(cursor: Vector2, target: StringName) -> Dictionary:
+	if not _fit_enabled or _free_pointer or _player_rotation or is_relocating() or site_plan != null:
+		return {}
+	var roads := road_service if road_service != null else RoadService
+	if target == &"":
+		# Outside a lot, keep the cursor in charge and only aim the door.
+		if roads.has_method("nearest_segment"):
+			var edge: Dictionary = roads.call("nearest_segment", cursor, 35.0)
+			if not edge.is_empty():
+				var toward: Vector2 = edge["point"] - cursor
+				if toward.length_squared() > 0.01:
+					return {"anchor": GridManager.snap_position(cursor), "rotation": atan2(-toward.x, -toward.y)}
+		return {}
+	var parcel := _parcel(target)
+	if parcel == null or parcel.is_community_lot() or not parcel.building_ids.is_empty():
+		return {}
+	if registry != null and not registry.overlaps_polygon(parcel.get_polygon()).is_empty():
+		return {}
+	if not _fit_bounds.has_area():
+		_fit_bounds = LOT_FIT.design_bounds(blueprint)
+	return LOT_FIT.propose(parcel, _fit_bounds, blueprint.use_tag == &"residential", roads)
+
+
+func _quote_request(anchor_xz: Vector2, target_lot: StringName, fitted: bool = false) -> Dictionary:
 	var request := {
 		"kind": LiveLotQuote.KIND_RELOCATE if relocating_id != &"" else LiveLotQuote.KIND_NEW,
 		"blueprint": blueprint,
@@ -460,7 +540,9 @@ func _quote_request(anchor_xz: Vector2, target_lot: StringName) -> Dictionary:
 		"parcel_id": target_lot,
 		"acknowledged": accepted,
 		"acknowledged_revision": accepted_revision,
-		"snap": _snap_enabled,
+		# A fitted position already follows the lot. Snapping a second time
+		# would move it off the parcel axis and round the yaw to 45 degrees.
+		"snap": _snap_enabled and not fitted and not _free_pointer,
 	}
 	if relocating_id != &"":
 		request["building_id"] = relocating_id

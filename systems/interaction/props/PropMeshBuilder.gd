@@ -45,8 +45,8 @@ static func build(id: StringName) -> ArrayMesh:
 			_bin(job, entry)
 		&"lamp":
 			_streetlamp(job, entry)
-		_: 
-			_tree(job, entry)
+		&"tree":
+			mesh = preload("res://scenes/world/GardenKit.gd").mesh("maple" if id == &"tree" else String(id))
 	_commit(mesh, job, entry)
 	_cache[id] = mesh
 	return mesh
@@ -96,27 +96,6 @@ static func _streetlamp(job: Dictionary, entry: Dictionary) -> void:
 	_add_box(job, MATERIAL_BODY, Vector3(0.42, 4.56, 0.0), Vector3(0.9, 0.08, 0.08), body)
 	_add_box(job, MATERIAL_METAL, Vector3(0.86, 4.46, 0.0), Vector3(0.34, 0.14, 0.24), "")
 	_add_box(job, MATERIAL_GLASS, Vector3(0.86, 4.37, 0.0), Vector3(0.26, 0.06, 0.18), "")
-
-
-static func _tree(job: Dictionary, entry: Dictionary) -> void:
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.16
-	trunk.bottom_radius = 0.26
-	trunk.height = 2.4
-	trunk.radial_segments = 8
-	_add_primitive(job, MATERIAL_TRUNK, trunk, Transform3D(Basis.IDENTITY, Vector3(0.0, 1.2, 0.0)), "")
-	var crown := SphereMesh.new()
-	crown.radius = 1.35
-	crown.height = 2.7
-	crown.radial_segments = 10
-	crown.rings = 6
-	_add_primitive(job, MATERIAL_LEAF, crown, Transform3D(Basis.IDENTITY, Vector3(0.0, 3.5, 0.0)), "")
-	var lower := SphereMesh.new()
-	lower.radius = 0.95
-	lower.height = 1.9
-	lower.radial_segments = 8
-	lower.rings = 5
-	_add_primitive(job, MATERIAL_LEAF, lower, Transform3D(Basis.IDENTITY, Vector3(0.55, 2.7, 0.35)), "")
 
 
 # --- geometry accumulation --------------------------------------------------

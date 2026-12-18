@@ -57,9 +57,10 @@ static func build(blueprint: BuildingBlueprint, materials: Dictionary = {}) -> A
 static func append_roof(blueprint: BuildingBlueprint, surfaces: MeshSurfaceSet, origin: Vector2 = Vector2.ZERO) -> void:
 	if blueprint == null or blueprint.floors.is_empty():
 		return
-	var polygon := _localized(blueprint.compute_footprint_polygon(), origin)
+	var polygon := _localized(blueprint.get_floor_slab(blueprint.storeys() - 1), origin)
 	if polygon.size() < 3:
 		return
+	_append_setback_decks(blueprint, surfaces, origin)
 	var base := blueprint.total_height() + ROOF_LIFT
 	var face_offset := _wall_face_offset(blueprint)
 	match effective_roof_type(blueprint):
@@ -128,6 +129,52 @@ static func gable_ridge(polygon: PackedVector2Array) -> PackedVector2Array:
 # --- flat / parapet ---------------------------------------------------------
 
 
+# A smaller upper storey exposes the ceiling underneath. Cap only that exposed
+# area. A full duplicate slab would fight with the upper floor at the seam.
+static func _append_setback_decks(blueprint: BuildingBlueprint, surfaces: MeshSurfaceSet, origin: Vector2) -> void:
+	var below := blueprint.get_floor_slab(0)
+	for index in range(1, blueprint.storeys()):
+		var above := blueprint.get_floor_slab(index)
+		if below.size() >= 3 and above.size() >= 3 and above != below:
+			var decks := Geometry2D.clip_polygons(below, above)
+			_append_deck_bands(decks, surfaces, origin, blueprint.floor_base_y(index))
+		below = above
+
+
+# Clipping can return multiple islands and holes. Between consecutive vertex
+# heights each edge is linear, so paired crossings form exact trapezoids even
+# for skewed setbacks. Horizontal edges never cross a band's midpoint.
+static func _append_deck_bands(loops: Array[PackedVector2Array], surfaces: MeshSurfaceSet, origin: Vector2, y: float) -> void:
+	var levels: Array[float] = []
+	for loop in loops:
+		for vertex in loop:
+			if not levels.has(vertex.y):
+				levels.append(vertex.y)
+	levels.sort()
+	for row in range(1, levels.size()):
+		var z0 := levels[row - 1]
+		var z1 := levels[row]
+		var mid := (z0 + z1) * 0.5
+		var cuts: Array[Vector2] = []
+		for loop in loops:
+			for i in loop.size():
+				var a := loop[i]
+				var b := loop[(i + 1) % loop.size()]
+				if (a.y < mid) == (b.y < mid):
+					continue
+				var slope := (b.x - a.x) / (b.y - a.y)
+				cuts.append(Vector2(a.x + (z0 - a.y) * slope, a.x + (z1 - a.y) * slope))
+		cuts.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x + a.y < b.x + b.y)
+		for i in range(0, cuts.size() - 1, 2):
+			var left := cuts[i] - Vector2.ONE * origin.x
+			var right := cuts[i + 1] - Vector2.ONE * origin.x
+			surfaces.add_quad(
+				Vector3(left.x, y, z0 - origin.y), Vector3(right.x, y, z0 - origin.y),
+				Vector3(right.y, y, z1 - origin.y), Vector3(left.y, y, z1 - origin.y),
+				Vector3.UP, ROOF_MATERIAL
+			)
+
+
 static func _append_flat(
 	polygon: PackedVector2Array,
 	y: float,
@@ -154,6 +201,15 @@ static func _append_flat(
 	return true
 
 
+# One shared corner for the two adjoining runs. Limit the mitre on acute
+# corners so a narrow point cannot produce a long spike over the street.
+static func _outer_corner(polygon: PackedVector2Array, i: int) -> Vector2:
+	var before := (polygon[i] - polygon[(i + polygon.size() - 1) % polygon.size()]).normalized()
+	var after := (polygon[(i + 1) % polygon.size()] - polygon[i]).normalized()
+	var sum := before + after
+	return (Vector2(sum.y, -sum.x) / maxf(0.001, 1.0 + before.dot(after))).limit_length(3.0)
+
+
 static func _append_fascia(
 	polygon: PackedVector2Array,
 	top_y: float,
@@ -167,8 +223,13 @@ static func _append_fascia(
 		var b := polygon[(i + 1) % count]
 		var direction := (b - a).normalized()
 		var outward := Vector2(direction.y, -direction.x)
-		var a2 := a + outward * distance
-		var b2 := b + outward * distance
+		var a2 := a + _outer_corner(polygon, i) * distance
+		var b2 := b + _outer_corner(polygon, (i + 1) % count) * distance
+		surfaces.add_quad(
+			Vector3(a.x, top_y, a.y), Vector3(b.x, top_y, b.y),
+			Vector3(b2.x, top_y + 0.001, b2.y), Vector3(a2.x, top_y + 0.001, a2.y),
+			Vector3.UP, TRIM_MATERIAL
+		)
 		var normal := Vector3(outward.x, 0.0, outward.y)
 		surfaces.add_quad(
 			Vector3(a2.x, top_y + 0.001, a2.y),
@@ -196,10 +257,12 @@ static func _append_parapet(
 		var b := polygon[(i + 1) % count]
 		var direction := (b - a).normalized()
 		var outward := Vector2(direction.y, -direction.x)
-		var a_out := a + outward * outer_offset
-		var b_out := b + outward * outer_offset
-		var a_in := a + outward * inner_offset
-		var b_in := b + outward * inner_offset
+		var corner_a := _outer_corner(polygon, i)
+		var corner_b := _outer_corner(polygon, (i + 1) % count)
+		var a_out := a + corner_a * outer_offset
+		var b_out := b + corner_b * outer_offset
+		var a_in := a + corner_a * inner_offset
+		var b_in := b + corner_b * inner_offset
 		var normal := Vector3(outward.x, 0.0, outward.y)
 		surfaces.add_quad(
 			Vector3(a_out.x, top_y, a_out.y),

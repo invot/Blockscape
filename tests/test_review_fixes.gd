@@ -480,7 +480,7 @@ func test_the_bottom_bar_goes_compact_so_150_percent_applies() -> void:
 		bar.get_combined_minimum_size().x <= narrow.x + 1.0,
 		"the compact bar fits the narrow slot (%.0f of %.0f)" % [bar.get_combined_minimum_size().x, narrow.x]
 	)
-	check_eq(bar.get_mode_switcher().get_buttons()[0].tooltip_text, "Community", "an icon-only button names itself")
+	check_eq(bar.get_mode_switcher().get_buttons()[0].tooltip_text, "Terraform", "an icon-only button names itself")
 	check_almost(GameSettings.applied_factor_for(150), 1.5, 0.001, "150 % is no longer capped at 129 %")
 	hud.layout_for_size(Vector2(1600, 900))
 	check_false(bar.is_compact(), "the labels come back when there is room")

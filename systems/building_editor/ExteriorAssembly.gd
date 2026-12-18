@@ -1435,6 +1435,7 @@ static func _append_shell_group(
 			holes = _copy_loops(story_views[index].get("courtyard_loops", []))
 		append_slab_with_holes(surfaces, blueprint.get_floor_slab(index), holes, base, origin)
 		WallMeshBuilder.append_floor(floor, surfaces, base, origin)
+		BuildingShellBuilder.STOCK.tower_floor(surfaces, blueprint, index, base, origin)
 
 
 ## Slab faces around courtyard holes. A horizontal band decomposition keeps an

@@ -79,6 +79,10 @@ func test_theme_builder() -> void:
 		check_true(panel.shadow_size > 0, "panel shadow")
 	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 		check_true(theme.has_stylebox(state, "Button"), "Button %s style" % state)
+	for variation in ["Button", "PillButton", "PrimaryButton", "ModeButton"]:
+		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			var style := theme.get_stylebox(state, variation) as StyleBoxFlat
+			check_eq(style.corner_radius_top_left, Tokens.R_SM, "%s %s matches the default corner radius" % [variation, state])
 	check_true(theme.has_stylebox("focus", "LineEdit"), "LineEdit focus style")
 	check_true(theme.has_stylebox("panel", "CardPanel"), "card style variation")
 	check_true(theme.has_stylebox("normal", "PillButton"), "pill style variation")

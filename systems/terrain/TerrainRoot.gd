@@ -27,8 +27,17 @@ func _ready() -> void:
 
 	canvas = TerrainCanvas.new()
 	canvas.name = "TerrainSurface"
-	canvas.configure(config if config != null else TerrainConfig.new(), false)
-	canvas.generate_landscape()
+	var initial := config.validated() if config != null else TerrainConfig.new()
+	initial.district_size = GridManager.district_size
+	if initial.district_size > 400:
+		initial.resolution = 1025
+		initial.mesh_grid = 512
+		initial.chunk_count = 16
+	if GridManager.lot_size == Vector2.ZERO:
+		canvas.configure(initial, false)
+		canvas.generate_landscape()
+	else:
+		canvas.configure(initial, true)
 	_canvas_holder().add_child(canvas)
 	TerrainService.register_canvas(canvas)
 

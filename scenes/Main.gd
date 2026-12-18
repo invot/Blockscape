@@ -48,12 +48,15 @@ func _ready() -> void:
 	if _should_show_title():
 		LaunchOptions.go_to_title(get_tree())
 		return
-	_build_boundary()
+	GridManager.configure_district(LaunchOptions.sandbox_settings if LaunchOptions.kind == LaunchOptions.Kind.SANDBOX else {})
+	GridManager.district_changed.connect(_refresh_district)
+	_refresh_district()
 	_dress_world()
 	_install_lane_roots()
 	_install_blur_chain()
 	_install_hud()
-	camera.set_view(Vector3.ZERO, 0.0, 60.0, 350.0)
+	if LaunchOptions.kind != LaunchOptions.Kind.SANDBOX:
+		camera.set_view(Vector3.ZERO, 0.0, 60.0, 350.0)
 	_apply_launch.call_deferred(LaunchOptions.take())
 
 
@@ -75,7 +78,21 @@ func _dress_world() -> void:
 	var world_environment := get_node_or_null("%WorldEnvironment") as WorldEnvironment
 	if world_environment != null:
 		WorldDressing.apply_sky(world_environment.environment)
-	WorldDressing.build_outer_ground(world, WORLD_BOUNDARY_HALF)
+
+
+func _refresh_district() -> void:
+	_build_boundary()
+	camera.far = 5000.0
+	var old := world.get_node_or_null(WorldDressing.RING_NAME)
+	if old != null:
+		world.remove_child(old)
+		old.queue_free()
+	WorldDressing.build_outer_ground(world, GridManager.get_bounds().end.x, -3.0 if GridManager.border == "water" else -0.06)
+	if GridManager.lot_size != Vector2.ZERO:
+		# Frame the first few lots. Keep the connection above the open dock.
+		camera.set_view(Vector3(0, 0, GridManager.get_bounds().end.y - 54), 0, 60, 185)
+	else:
+		camera.set_view(Vector3.ZERO, 0, 60, 350)
 
 
 ## Carry out what the title screen asked for. A NONE request (tests, probes, CLI
@@ -86,8 +103,10 @@ func _apply_launch(request: Dictionary) -> void:
 	match kind:
 		LaunchOptions.Kind.SANDBOX:
 			if scenarios != null:
-				scenarios.call("start_sandbox", false, true)
-			_ensure_edge_avenue(scenarios)
+				scenarios.call("start_sandbox", bool(LaunchOptions.sandbox_settings.get("free", true)), GridManager.biome == "highlands")
+			if GridManager.border == "road":
+				_ensure_edge_avenue(scenarios)
+			GameState.set_mode(GameState.Mode.LANDSCAPE)
 		LaunchOptions.Kind.SCENARIO:
 			var id := StringName(str(request.get("scenario_id", "")))
 			if scenarios != null and not bool(scenarios.call("start_scenario", id)):
@@ -102,7 +121,8 @@ func _apply_launch(request: Dictionary) -> void:
 		LaunchOptions.Kind.BUILDER:
 			_open_builder_session()
 	if kind != LaunchOptions.Kind.NONE and kind != LaunchOptions.Kind.BUILDER:
-		_enable_community_rule()
+		if GameState.scenario_id != &"sandbox":
+			_enable_community_rule()
 	CommandStack.clear()
 	SaveService.mark_clean()
 
@@ -160,7 +180,7 @@ func _build_boundary() -> void:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.surface_begin(Mesh.PRIMITIVE_LINES, material)
 
-	var half := WORLD_BOUNDARY_HALF
+	var half := GridManager.get_bounds().end.x
 	var corners: Array[Vector3] = [
 		Vector3(-half, 0.05, -half),
 		Vector3(half, 0.05, -half),
