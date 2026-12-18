@@ -1,0 +1,196 @@
+Blockscape · Usability Wave 0 · UX0.1 fix
+Lane: Integrator · serial
+Task: Fix the four issues from the UX0.1 check (autosave current slot, wrapped fallback notice, local save times, report notes)
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: the UX0.1 implementation in this working tree and the check in agent-runs/usability/wave-0/UX0.1.check.md (verdict ISSUES; UX0.1.check.done)
+
+Start every command with `cd /d/projects/Blockscape`. Work only on branch `main` in
+D:\projects\Blockscape. Never create a branch or a worktree. Do not commit, tag or push: the
+integrator commits and tags. If `git branch --show-current` does not print `main`, or
+`git worktree list` shows another folder, stop and report FAIL with the reason.
+Uncommitted edits outside your grant belong to other agents or the user: leave them untouched.
+Do not run git commands that change files.
+
+Read first:
+- agent-runs/usability/wave-0/UX0.1.check.md — the reviewer's findings (ISSUE-1 to ISSUE-4) and evidence.
+- docs/usability/prompts/UX0.1.prompt.txt — the original UX0.1 task.
+- docs/usability/PLAN.md — §3 is the frozen contract (names, signatures, keys, value sets, action ids);
+  §2 lists the player-facing rules.
+- agent-runs/usability/wave-0/UX0.1.report.md — the report you will update.
+- AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+  skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md and
+  skills/11-tools-and-input.md as needed.
+
+Context: UX0.1 is already implemented in this checkout as uncommitted edits (five modified files and
+tests/test_ux01_seams.gd): the EventBus signals `notice_posted` and `setting_changed`, the minimal
+ToastStack notice bridge, SaveService slots/autosave/`save_as`, the eight GameSettings keys and
+palettes, the Main SCENARIO fallback warning, and 14 tests. All headless gates were green before this
+fix. Edit on top of that work. This fix changes only the four items below; every PLAN §3 name,
+signature, key, value set and action id stays exactly as written (in particular the §3.2 SaveService
+surface and §3.3 GameSettings, which this fix does not change; the user's note says "keep PLAN §3.3
+names/semantics" — the same rule covers all of §3).
+
+Write grant (same as UX0.1, plus one narrow extra file for ISSUE-2):
+- core/EventBus.gd
+- core/SaveService.gd
+- core/save/**
+- ui/settings/game_settings.gd
+- ui/chrome/toast_stack.gd (the notice bridge only, plus the width handling needed for ISSUE-2)
+- ui/chrome/toast_card.gd — EXTRA GRANT, narrow: text wrap and a max width for the notice label only.
+  UX1.3 replaces this card later. Do not add dismiss, Undo, sticky logic, history, icons or new styling.
+- scenes/Main.gd (the SCENARIO fallback branch only)
+- tests/test_ux01_seams.gd
+Deliverables under agent-runs/usability/wave-0/ only: the updated UX0.1.report.md, UX0.1.done,
+UX0.1.fix.done, and new screenshots named UX0.1.<what>.png. Temporary driver scripts are not
+deliverables: prefer the system temp folder; if one must sit briefly under
+agent-runs/usability/wave-0/, delete it before you finish. Only the screenshots stay.
+Work only inside this grant, including UID/import sidecars generated for the named files. Do not edit
+UX0.1.check.md, UX0.1.check.done, UX0.1.check.prompt.txt or UX0.1.fix.prompt.txt (the reviewer's and
+the orchestrator's files), tests/test_contract.gd, tests/test_architecture.gd, project.godot,
+docs/CONTRACT-REQUESTS.md, anything under docs/, or another task's files. Shared APIs outside PLAN §3
+stay frozen; this fix needs no contract request. ui/ never imports systems/. Typed GDScript only. Use
+Godot through scripts/godot.sh.
+
+=== ISSUE-1 — autosave() must not change the current slot ===
+- Where: core/SaveService.gd:188. `autosave()` sets `_current_slot = AUTOSAVE_SLOT` on success.
+- Failing scenario: the player saves to `save-1`; an autosave fires; `get_current_slot()` becomes
+  `&"autosave"`; UX1.1's Save rule ("get_current_slot(), or next_free_slot() when that is empty or the
+  autosave slot") then writes `save-2` instead of updating `save-1`, so every Save after an autosave
+  creates a new slot.
+- Change: remove `_current_slot = AUTOSAVE_SLOT` from `autosave()`. `autosave()` must still write
+  AUTOSAVE_SLOT, still keep `is_dirty()` true, still emit `save_completed` through the shared writer,
+  and still post the frozen notices `{"text": "Autosaved", "severity": 0}` on success and
+  `{"text": "Autosave failed. Your last save is unchanged.", "severity": 2}` on failure.
+  `get_current_slot()` keeps returning the last named slot saved to or loaded from, or `&""` when
+  there is none (a new game). Keep the setters the task requires: `save_slot()` and `load_slot()` set
+  the current slot; `save_to()` and `load_from()` with the default path set it to `AUTOSAVE_SLOT`
+  (docs/usability/prompts/UX0.1.prompt.txt:48-49). Do not change any §3.2 name or signature.
+- Test: add assertions in tests/test_ux01_seams.gd (extend the autosave test and/or
+  test_get_current_slot_follows_save_and_load): save to a named slot, trigger an autosave (hook or
+  direct call), and assert `get_current_slot()` is still that named slot; when no named slot was
+  saved or loaded yet, assert an autosave leaves `get_current_slot() == &""`. Keep the existing
+  assertions that `save_to(DEFAULT_PATH)` / `load_from(DEFAULT_PATH)` set `AUTOSAVE_SLOT`.
+
+=== ISSUE-2 — the scenario fallback warning must be fully readable at 1280x720 and 1600x900 ===
+- Where: bridge at ui/chrome/toast_stack.gd:23-24; each card gets
+  `size_flags_horizontal = Control.SIZE_SHRINK_END` at ui/chrome/toast_stack.gd:36; the column is
+  built unanchored at ui/chrome/toast_stack.gd:82-87 and `fit()` sets
+  `_column.size = Vector2(size.x, height)` at ui/chrome/toast_stack.gd:93-99 (the column width is not
+  constrained to the card width); the label is single-line with no wrap and no width cap at
+  ui/chrome/toast_card.gd:84-95.
+- Failing scenario: start a scenario id that does not exist at 1280x720 or 1600x900; the mandatory
+  warning "That scenario could not be loaded, so a sandbox opened instead." (scenes/Main.gd:115) runs
+  past the right edge of the window and reads only "That scenario could not be loaded, so a sandbox
+  open…", so the player cannot read the whole message (see UX0.1.fallback.png and
+  UX0.1.windowed_scenario_fallback.png).
+- Change: wrap the toast text and cap its width so the full frozen string is readable in a pill that
+  stays inside the window at both 1280x720 and 1600x900. The toast stack stays at the right edge,
+  above the bottom panel, and must not cover other HUD panels more than before. Keep `get_message()`
+  equal to the full frozen string and keep the rest of the card unchanged: 4 s lifetime, 3-card cap,
+  severity clamp 0..2, tone colours and icons, glass pill styling. Short notices ("Hello",
+  "Autosaved") must still appear as compact one-line pills. A simple approach: enable word wrap on
+  the message Label, give the card/label a capped width (for example `Tokens.TOAST_WIDTH` = 320 in
+  ui/theme/tokens.gd:169, or a smaller cap when the window is narrow) and make the column/card sizing
+  in toast_stack.gd respect that cap (see the three toast_stack.gd sites above).
+- Scope: use the narrow extra grant for ui/chrome/toast_card.gd (text wrap and a max width for the
+  notice label only; UX1.3 will replace the card) and the width handling in ui/chrome/toast_stack.gd.
+  Touch nothing else in ui/chrome. Do not edit the raw ScenarioService error toast text at
+  systems/scenarios/ScenarioService.gd:136 (UX1.4 owns it); it uses the same card and may wrap too,
+  which is fine.
+
+=== ISSUE-3 — save-list times must show local time, not UTC ===
+- Where: core/SaveService.gd:652 in `_format_save_time()` (core/SaveService.gd:649-653) calls
+  `Time.get_datetime_string_from_unix_time(unix, true)`, which always returns UTC (the `true` argument
+  is the space separator, not a local-time switch). It feeds the named-slot `label` at
+  core/SaveService.gd:377-378.
+- Failing scenario: a player in UTC+10 saves at 14:00 local time; the slot-list label shows 04:00, so
+  the save looks ten hours older than it is. PLAN §3.2 says the label is player-facing: the district
+  name plus the save time.
+- Change: format the label time in the player's local time. Add the system time-zone bias in minutes
+  from `Time.get_time_zone_from_system().get("bias", 0)` before formatting (local = unix + bias * 60)
+  and keep the `YYYY-MM-DD HH:MM` shape (space separator, first 16 characters). Keep the row's
+  `modified_unix` as the true Unix timestamp and keep sorting by `modified_unix`, the `"Autosave"`
+  label, the `<district> — <time>` format, and the slot-name fallback when the district header is
+  empty. Do not change any §3.2 name or signature. Note: `bias` is the current system offset, so a
+  save made before a daylight-saving change can differ by an hour; that is acceptable here — do not
+  add historical time-zone logic.
+- Test: add an assertion in tests/test_ux01_seams.gd (for example in
+  test_list_slots_returns_rows_newest_first_and_labels_autosave) that computes the expected local time
+  from the row's `modified_unix` with `Time.get_time_zone_from_system().get("bias", 0)` and checks the
+  named row's label ends with it, so the test passes in any timezone. Keep the existing checks.
+
+=== ISSUE-4 — fix two wrong or incomplete statements in the report ===
+- (a) UX0.1.report.md lines 230-233 (Clarification note 2) say "the prompt said to force
+  `autosave_minutes` to 1". That is false: the corrected prompt (commit d0a080d,
+  docs/usability/prompts/UX0.1.prompt.txt:96) says to force `SaveService.autosave_minutes` to 2 for
+  the windowed check (the README value; the setting itself allows 0, 2, 5, 10). Rewrite note 2: the
+  prompt asks for 2 minutes; the settings path and the windowed check used 2; the unit test also sets
+  `SaveService.autosave_minutes = 1` directly to prove any positive value works; and
+  `GameSettings.set_value(&"game/autosave_minutes", 1)` correctly rejects 1.
+- (b) UX0.1.report.md lines 150-160 list the three non-standard palettes' hex values but name no
+  source file, while docs/usability/prompts/UX0.1.prompt.txt:66-68 asks to record the hex values and
+  their source file. For each of `deuteranopia`, `protanopia` and `tritanopia`, add the source file
+  ui/settings/game_settings.gd with its constant and line (`PALETTE_DEUTERANOPIA` at :68,
+  `PALETTE_PROTANOPIA` at :79, `PALETTE_TRITANOPIA` at :91) next to the hex values. Keep the
+  Okabe-Ito attribution for deuteranopia and protanopia and state the basis for the tritanopia set
+  (an authored set that avoids blue/green and yellow/pink pairs, with a light → medium → dark ramp).
+  Do not change the palette hex values themselves.
+
+=== Tests and gates ===
+Run from the repo root and record the real output and exit codes:
+  bash scripts/check.sh
+  bash scripts/test.sh ux01_seams
+  bash scripts/test.sh architecture
+All 14 existing tests must still pass; add the ISSUE-1 and ISSUE-3 assertions. Do not weaken or
+delete a test. Do not run the full `bash scripts/test.sh` unless a gate failure makes you unsure:
+tests/test_cp55_invariants.gd runs 300 seeded fuzz boundaries and takes about 80 minutes on this
+machine (the reviewer's full-suite pass is recorded in UX0.1.check.md §4; the pre-fix full run is not
+proof of the fixed tree, so do not present it as such).
+
+Windowed check for ISSUE-2 (required for PASS): use scripts/godot.sh on a real window (not headless;
+an isolated APPDATA is preferred). Show the fallback warning — for example
+`EventBus.notice_posted.emit({"text": "That scenario could not be loaded, so a sandbox opened instead.", "severity": 1})`
+or a missing scenario id through Main._apply_launch — at 1280x720 and at 1600x900. Confirm the whole
+warning is visible, wrapped over one or more lines, inside the right window edge; confirm a short
+`{"text": "Hello"}` notice still shows as a compact pill. Save screenshots as
+agent-runs/usability/wave-0/UX0.1.fixed_fallback_1280x720.png and
+agent-runs/usability/wave-0/UX0.1.fixed_fallback_1600x900.png (plus a short-toast screenshot if
+useful). Earlier runs showed that a `-s` script cannot reference autoload names at compile time
+("Identifier not found: EventBus"); reach autoloads through `/root` or load the body script after one
+frame. If this machine truly cannot open a window, record NOT RUN with the exact error and the exact
+check for the integrator, and write `FAIL` to UX0.1.fix.done and UX0.1.done — `PASS` requires both
+screenshots showing the full warning.
+
+=== Report edits (agent-runs/usability/wave-0/UX0.1.report.md) ===
+- `Files created` (line 5): add the new screenshots (UX0.1.fixed_fallback_1280x720.png,
+  UX0.1.fixed_fallback_1600x900.png, plus any short-toast screenshot).
+- `Files edited` (line 6): add ui/chrome/toast_card.gd (narrow extra grant) and note the
+  ui/chrome/toast_stack.gd width handling where it changed.
+- Line ~52: change "(UTC from `Time.get_datetime_string_from_unix_time`)" to local time (ISSUE-3).
+- Lines ~58-60: change the sentence that says `autosave()` "sets the current slot" to say autosave
+  never changes the current slot (ISSUE-1).
+- Lines 150-160: palette source files and constants (ISSUE-4b).
+- "Commands run" table and the paragraph after it: put your real results and exit codes for the
+  three fast gates and the windowed check; mark the existing `bash scripts/test.sh` row (54907
+  assertions) and the "two UX0.1 sessions" paragraph as the pre-fix runs recorded by the check
+  (UX0.1.check.md §4), and state that the full suite was not re-run after this fix unless you ran it.
+- "Tests added" heading and list: new assertions and the real assertion count.
+- "Visual / windowed evidence": add the new windowed run and screenshot names; replace the
+  "Observed visual gap" paragraph (~lines 220-225) with the fixed result (or the remaining caveat).
+- Lines 230-233: Clarification note 2 (ISSUE-4a).
+- "Known gaps / remaining work": remove the clipping gap (and the UTC note if present); keep the
+  UX1.3 full notice card, UX1.4 wording, test_contract.gd map, UX1.1 save-rule notes.
+- Keep interface handoffs, closed F-numbers and contract requests accurate (contract requests: none).
+
+=== Completion protocol ===
+1. Update UX0.1.report.md as listed above (skills/10 §4 and the prompt's report fields), with real
+   test results and exit codes.
+2. Rewrite agent-runs/usability/wave-0/UX0.1.done with a single line: `PASS` when the three headless
+   gates exit 0 and the windowed check passed, otherwise `FAIL`.
+3. As your very last action, create agent-runs/usability/wave-0/UX0.1.fix.done containing one line:
+   `PASS` or `FAIL`. Use `PASS` only when all four issues are fixed, the three gates exit 0, and the
+   windowed check passed with both screenshots showing the full warning; otherwise write `FAIL` and
+   give the reason in the report.
+
+Leave all edits uncommitted for the integrator.

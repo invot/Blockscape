@@ -111,6 +111,10 @@ func _apply_launch(request: Dictionary) -> void:
 			var id := StringName(str(request.get("scenario_id", "")))
 			if scenarios != null and not bool(scenarios.call("start_scenario", id)):
 				scenarios.call("start_sandbox", false, true)
+				EventBus.notice_posted.emit({
+					"text": "That scenario could not be loaded, so a sandbox opened instead.",
+					"severity": 1,
+				})
 			_ensure_edge_avenue(scenarios)
 		LaunchOptions.Kind.LOAD:
 			if SaveService.load_from() != OK:

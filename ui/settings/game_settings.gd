@@ -16,6 +16,87 @@ signal setting_applied(id: StringName, value: Variant)
 const SETTINGS_PATH := "user://settings.cfg"
 const SECTION_DISPLAY := "display"
 const SECTION_AUDIO := "audio"
+const SECTION_CONTROLS := "controls"
+const SECTION_GAME := "game"
+const SECTION_ACCESS := "access"
+
+## Usability pack settings (PLAN §3.3). Keys are `section/key`.
+const KEY_EDGE_PAN := &"controls/edge_pan"
+const KEY_PAN_SPEED := &"controls/pan_speed"
+const KEY_ZOOM_SPEED := &"controls/zoom_speed"
+const KEY_INVERT_ORBIT := &"controls/invert_orbit"
+const KEY_AUTOSAVE_MINUTES := &"game/autosave_minutes"
+const KEY_SHOW_TIPS := &"game/show_tips"
+const KEY_TIPS_SEEN := &"game/tips_seen"
+const KEY_PALETTE := &"access/palette"
+const FROZEN_KEYS: Array[StringName] = [
+	KEY_EDGE_PAN,
+	KEY_PAN_SPEED,
+	KEY_ZOOM_SPEED,
+	KEY_INVERT_ORBIT,
+	KEY_AUTOSAVE_MINUTES,
+	KEY_SHOW_TIPS,
+	KEY_TIPS_SEEN,
+	KEY_PALETTE,
+]
+const CAMERA_SPEED_OPTIONS: Array[int] = [50, 75, 100, 150, 200]
+const AUTOSAVE_OPTIONS: Array[int] = [0, 2, 5, 10]
+const PALETTE_OPTIONS: Array[StringName] = [&"standard", &"deuteranopia", &"protanopia", &"tritanopia"]
+
+const DEFAULT_EDGE_PAN := true
+const DEFAULT_PAN_SPEED := 100
+const DEFAULT_ZOOM_SPEED := 100
+const DEFAULT_INVERT_ORBIT := false
+const DEFAULT_AUTOSAVE_MINUTES := 5
+const DEFAULT_SHOW_TIPS := true
+const DEFAULT_PALETTE := &"standard"
+
+## Zone and overlay ramp colours (PLAN §3.3). The standard values are today's
+## colours: zone colours from ui/world_read.gd ZONE_COLORS, ramp colours from
+## systems/utilities/UtilityOverlay.gd COLOR_OK/COLOR_STRAINED/COLOR_OUT.
+const PALETTE_STANDARD := {
+	&"residential": Color("a9c6e8"),
+	&"commercial": Color("e8d3a0"),
+	&"civic": Color("c9d4e0"),
+	&"park": Color("b7dcb9"),
+	&"ramp_low": Color("3fae6b"),
+	&"ramp_mid": Color("e0a32e"),
+	&"ramp_high": Color("d1495b"),
+}
+## Okabe-Ito colour-blind-safe palette: blue/orange/pink/green zones and a
+## blue -> yellow -> vermillion ramp stay distinct with red-green confusion.
+const PALETTE_DEUTERANOPIA := {
+	&"residential": Color("56b4e9"),
+	&"commercial": Color("e69f00"),
+	&"civic": Color("cc79a7"),
+	&"park": Color("009e73"),
+	&"ramp_low": Color("0072b2"),
+	&"ramp_mid": Color("f0e442"),
+	&"ramp_high": Color("d55e00"),
+}
+## Same safe families, re-assigned so the dark blue sits on the main zone and
+## the ramp starts light: protanopia darkens reds, so lightness carries the cue.
+const PALETTE_PROTANOPIA := {
+	&"residential": Color("0072b2"),
+	&"commercial": Color("e69f00"),
+	&"civic": Color("cc79a7"),
+	&"park": Color("009e73"),
+	&"ramp_low": Color("56b4e9"),
+	&"ramp_mid": Color("f0e442"),
+	&"ramp_high": Color("d55e00"),
+}
+## Tritanopia confuses blue with green and yellow with pink, so this palette
+## uses rose, sand, dark indigo and green, with a light -> medium -> dark ramp
+## (cyan -> orange -> wine) that reads by hue and lightness.
+const PALETTE_TRITANOPIA := {
+	&"residential": Color("cc6677"),
+	&"commercial": Color("ddcc77"),
+	&"civic": Color("332288"),
+	&"park": Color("117733"),
+	&"ramp_low": Color("88ccee"),
+	&"ramp_mid": Color("e69f00"),
+	&"ramp_high": Color("882255"),
+}
 
 const UI_SCALE_MIN := 80
 const UI_SCALE_MAX := 150
@@ -77,6 +158,15 @@ var master_volume := DEFAULT_MASTER_VOLUME
 var sfx_volume := DEFAULT_SFX_VOLUME
 var vsync := DEFAULT_VSYNC
 
+var edge_pan_enabled := DEFAULT_EDGE_PAN
+var pan_speed_percent := DEFAULT_PAN_SPEED
+var zoom_speed_percent := DEFAULT_ZOOM_SPEED
+var invert_orbit_enabled := DEFAULT_INVERT_ORBIT
+var autosave_interval_minutes := DEFAULT_AUTOSAVE_MINUTES
+var tips_enabled := DEFAULT_SHOW_TIPS
+var tips_seen_ids := PackedStringArray()
+var color_palette: StringName = DEFAULT_PALETTE
+
 
 func _enter_tree() -> void:
 	if current == null or not is_instance_valid(current):
@@ -121,7 +211,23 @@ func load_settings() -> Error:
 	vsync = _read_bool(config, SECTION_DISPLAY, "vsync", DEFAULT_VSYNC)
 	master_volume = _read_unit(config, SECTION_AUDIO, "master", DEFAULT_MASTER_VOLUME)
 	sfx_volume = _read_unit(config, SECTION_AUDIO, "sfx", DEFAULT_SFX_VOLUME)
+	edge_pan_enabled = _read_bool(config, SECTION_CONTROLS, "edge_pan", DEFAULT_EDGE_PAN)
+	pan_speed_percent = _read_choice_int(
+		config, SECTION_CONTROLS, "pan_speed", CAMERA_SPEED_OPTIONS, DEFAULT_PAN_SPEED
+	)
+	zoom_speed_percent = _read_choice_int(
+		config, SECTION_CONTROLS, "zoom_speed", CAMERA_SPEED_OPTIONS, DEFAULT_ZOOM_SPEED
+	)
+	invert_orbit_enabled = _read_bool(config, SECTION_CONTROLS, "invert_orbit", DEFAULT_INVERT_ORBIT)
+	autosave_interval_minutes = _read_choice_int(
+		config, SECTION_GAME, "autosave_minutes", AUTOSAVE_OPTIONS, DEFAULT_AUTOSAVE_MINUTES
+	)
+	tips_enabled = _read_bool(config, SECTION_GAME, "show_tips", DEFAULT_SHOW_TIPS)
+	tips_seen_ids = _read_tips(config, SECTION_GAME, "tips_seen")
+	color_palette = _read_choice(config, SECTION_ACCESS, "palette", PALETTE_OPTIONS, DEFAULT_PALETTE)
 	apply()
+	_push_autosave_minutes()
+	_emit_frozen_settings()
 	return OK if error == ERR_FILE_NOT_FOUND else error
 
 
@@ -135,10 +241,128 @@ func save_settings() -> Error:
 	config.set_value(SECTION_DISPLAY, "vsync", vsync)
 	config.set_value(SECTION_AUDIO, "master", master_volume)
 	config.set_value(SECTION_AUDIO, "sfx", sfx_volume)
+	config.set_value(SECTION_CONTROLS, "edge_pan", edge_pan_enabled)
+	config.set_value(SECTION_CONTROLS, "pan_speed", pan_speed_percent)
+	config.set_value(SECTION_CONTROLS, "zoom_speed", zoom_speed_percent)
+	config.set_value(SECTION_CONTROLS, "invert_orbit", invert_orbit_enabled)
+	config.set_value(SECTION_GAME, "autosave_minutes", autosave_interval_minutes)
+	config.set_value(SECTION_GAME, "show_tips", tips_enabled)
+	config.set_value(SECTION_GAME, "tips_seen", tips_seen_ids)
+	config.set_value(SECTION_ACCESS, "palette", String(color_palette))
 	var error := config.save(settings_path)
 	if error != OK:
 		push_warning("GameSettings: cannot save %s (%d)." % [settings_path, error])
 	return error
+
+
+# --- usability pack keys (PLAN §3.3) ----------------------------------------
+
+
+## The stored value for one PLAN §3.3 key, or null for an unknown key.
+func get_value(key: StringName) -> Variant:
+	match key:
+		KEY_EDGE_PAN:
+			return edge_pan_enabled
+		KEY_PAN_SPEED:
+			return pan_speed_percent
+		KEY_ZOOM_SPEED:
+			return zoom_speed_percent
+		KEY_INVERT_ORBIT:
+			return invert_orbit_enabled
+		KEY_AUTOSAVE_MINUTES:
+			return autosave_interval_minutes
+		KEY_SHOW_TIPS:
+			return tips_enabled
+		KEY_TIPS_SEEN:
+			return tips_seen_ids.duplicate()
+		KEY_PALETTE:
+			return color_palette
+	return null
+
+
+## Store one PLAN §3.3 key. A value outside the key's type or allowed set is
+## refused without saving or emitting. An accepted value saves, pushes the
+## autosave interval to SaveService, and emits EventBus.setting_changed.
+func set_value(key: StringName, value: Variant) -> bool:
+	match key:
+		KEY_EDGE_PAN:
+			if not (value is bool):
+				return false
+			edge_pan_enabled = value
+		KEY_PAN_SPEED:
+			if not (value is int) or not CAMERA_SPEED_OPTIONS.has(int(value)):
+				return false
+			pan_speed_percent = int(value)
+		KEY_ZOOM_SPEED:
+			if not (value is int) or not CAMERA_SPEED_OPTIONS.has(int(value)):
+				return false
+			zoom_speed_percent = int(value)
+		KEY_INVERT_ORBIT:
+			if not (value is bool):
+				return false
+			invert_orbit_enabled = value
+		KEY_AUTOSAVE_MINUTES:
+			if not (value is int) or not AUTOSAVE_OPTIONS.has(int(value)):
+				return false
+			autosave_interval_minutes = int(value)
+		KEY_SHOW_TIPS:
+			if not (value is bool):
+				return false
+			tips_enabled = value
+		KEY_TIPS_SEEN:
+			if not (value is PackedStringArray):
+				return false
+			tips_seen_ids = value
+		KEY_PALETTE:
+			var candidate := &""
+			if value is StringName:
+				candidate = value
+			elif value is String:
+				candidate = StringName(value)
+			else:
+				return false
+			if not PALETTE_OPTIONS.has(candidate):
+				return false
+			color_palette = candidate
+		_:
+			return false
+	save_settings()
+	if key == KEY_AUTOSAVE_MINUTES:
+		_push_autosave_minutes()
+	EventBus.setting_changed.emit(key, get_value(key))
+	return true
+
+
+## Show tips again: clear the seen ids and switch tips back on.
+func reset_tips() -> void:
+	tips_seen_ids = PackedStringArray()
+	tips_enabled = true
+	save_settings()
+	EventBus.setting_changed.emit(KEY_TIPS_SEEN, get_value(KEY_TIPS_SEEN))
+	EventBus.setting_changed.emit(KEY_SHOW_TIPS, get_value(KEY_SHOW_TIPS))
+
+
+## Zone and overlay ramp colours for a palette (PLAN §3.3). An unknown palette
+## falls back to the standard colours. Keys: residential, commercial, civic,
+## park, ramp_low, ramp_mid, ramp_high.
+static func palette_colors(palette: StringName) -> Dictionary:
+	match palette:
+		&"deuteranopia":
+			return PALETTE_DEUTERANOPIA.duplicate()
+		&"protanopia":
+			return PALETTE_PROTANOPIA.duplicate()
+		&"tritanopia":
+			return PALETTE_TRITANOPIA.duplicate()
+	return PALETTE_STANDARD.duplicate()
+
+
+func _push_autosave_minutes() -> void:
+	SaveService.autosave_minutes = autosave_interval_minutes
+
+
+func _emit_frozen_settings() -> void:
+	for key in FROZEN_KEYS:
+		EventBus.setting_changed.emit(key, get_value(key))
 
 
 # --- values -----------------------------------------------------------------
@@ -572,6 +796,25 @@ func _read_choice(
 ) -> StringName:
 	var stored := StringName(str(config.get_value(section, key, String(fallback))))
 	return stored if options.has(stored) else fallback
+
+
+func _read_choice_int(
+	config: ConfigFile, section: String, key: String, options: Array[int], fallback: int
+) -> int:
+	var stored := _read_int(config, section, key, fallback)
+	return stored if options.has(stored) else fallback
+
+
+func _read_tips(config: ConfigFile, section: String, key: String) -> PackedStringArray:
+	var stored: Variant = config.get_value(section, key, PackedStringArray())
+	if stored is PackedStringArray:
+		return stored
+	if stored is Array:
+		var out := PackedStringArray()
+		for item in stored as Array:
+			out.append(str(item))
+		return out
+	return PackedStringArray()
 
 
 func _nearest_int(value: int, options: Array[int]) -> int:

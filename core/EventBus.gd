@@ -42,3 +42,7 @@ signal overlay_toggled(overlay_id: StringName, enabled: bool)
 signal toast(severity: int, message: String)
 signal save_completed(ok: bool)
 signal objective_updated(objective_id: StringName, progress: float)
+
+# usability pack seams (PLAN §3.1; additive)
+signal notice_posted(notice: Dictionary)
+signal setting_changed(key: StringName, value: Variant)

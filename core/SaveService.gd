@@ -31,6 +31,20 @@ const SAVE_VERSION := SaveGame.CURRENT_SAVE_VERSION
 ## The frozen default argument in save_to()/load_from(); the slot form of the same
 ## path is SaveSlots.path_for(SaveSlots.DEFAULT_SLOT).
 const DEFAULT_PATH := "user://saves/autosave.res"
+## The autosave slot id (PLAN §3.2); the same id as SaveSlots.DEFAULT_SLOT.
+const AUTOSAVE_SLOT := &"autosave"
+## Action id from the HUD game menu (PLAN §3.4): Save as new.
+const ACTION_SAVE_AS := &"save_as"
+
+## Minutes between autosaves while the district is playing with unsaved work.
+## 0 = off; set from the game/autosave_minutes setting (PLAN §3.2).
+var autosave_minutes: int = 5
+## Slot last saved to or loaded from; &"" before the first save or load.
+var _current_slot: StringName = &""
+## Real seconds counted toward the next autosave.
+var _autosave_elapsed: float = 0.0
+var _providers: Dictionary = {} ## StringName -> Node
+var _dirty: bool = false
 
 ## Core spine providers. These are autoloads that cannot call register_provider()
 ## without editing another file, so the core facade registers them once, here, under
@@ -48,8 +62,6 @@ const GAME_ACTION_LOAD := &"load"
 const GAME_ACTION_QUIT_MENU := &"quit_menu"
 const GAME_ACTION_QUIT_DESKTOP := &"quit_desktop"
 
-var _providers: Dictionary = {} ## StringName -> Node
-var _dirty: bool = false
 ## The per-provider upgrades the last apply_save() ran: [{"id", "from", "to"}].
 ## Never saved; it exists so a test (and a future migration report) can tell a
 ## section that was migrated from one that already matched.
@@ -152,6 +164,41 @@ func collect_save() -> SaveGame:
 ## and is renamed over the target only when complete; a failed save leaves the old
 ## file. A slot name cannot contain a dot, so a .tmp.res file is never a slot itself.
 func save_to(path: String = DEFAULT_PATH) -> Error:
+	var error := _write_save(path, true)
+	if error == OK and path == DEFAULT_PATH:
+		_current_slot = AUTOSAVE_SLOT
+	return error
+
+
+func save_slot(slot: StringName) -> Error:
+	if not SaveSlots.is_valid_slot(slot):
+		push_error("SaveService.save_slot('%s'): invalid slot name." % slot)
+		return ERR_INVALID_PARAMETER
+	var error := _write_save(SaveSlots.path_for(slot), true)
+	if error == OK:
+		_current_slot = slot
+	return error
+
+
+## Write the AUTOSAVE_SLOT file without clearing the dirty flag (PLAN §3.2).
+## Never changes the current slot: the next player Save still updates the slot
+## the player last saved to or loaded from.
+## A successful autosave posts one info notice; a failed one posts an error notice.
+func autosave() -> Error:
+	var error := _write_save(SaveSlots.path_for(AUTOSAVE_SLOT), false)
+	if error == OK:
+		EventBus.notice_posted.emit({"text": "Autosaved", "severity": 0})
+	else:
+		EventBus.notice_posted.emit({
+			"text": "Autosave failed. Your last save is unchanged.",
+			"severity": 2,
+		})
+	return error
+
+
+## Shared writer. `clear_dirty` is false for autosave: a background save must not
+## make the session look clean (PLAN §3.2).
+func _write_save(path: String, clear_dirty: bool) -> Error:
 	var game := collect_save()
 	var directory_error := SaveSlots.ensure_parent(path)
 	if directory_error != OK:
@@ -175,16 +222,10 @@ func save_to(path: String = DEFAULT_PATH) -> Error:
 		EventBus.save_completed.emit(false)
 		return rename_error
 
-	_dirty = false
+	if clear_dirty:
+		_dirty = false
 	EventBus.save_completed.emit(true)
 	return OK
-
-
-func save_slot(slot: StringName) -> Error:
-	if not SaveSlots.is_valid_slot(slot):
-		push_error("SaveService.save_slot('%s'): invalid slot name." % slot)
-		return ERR_INVALID_PARAMETER
-	return save_to(SaveSlots.path_for(slot))
 
 
 # --- load -------------------------------------------------------------------
@@ -221,6 +262,8 @@ func load_from(path: String = DEFAULT_PATH) -> Error:
 		return upgrade
 
 	var error := apply_save(game)
+	if error == OK and path == DEFAULT_PATH:
+		_current_slot = AUTOSAVE_SLOT
 	EventBus.save_completed.emit(error == OK)
 	return error
 
@@ -296,7 +339,121 @@ func load_slot(slot: StringName) -> Error:
 	if not SaveSlots.is_valid_slot(slot):
 		push_error("SaveService.load_slot('%s'): invalid slot name." % slot)
 		return ERR_INVALID_PARAMETER
-	return load_from(SaveSlots.path_for(slot))
+	var error := load_from(SaveSlots.path_for(slot))
+	if error == OK:
+		_current_slot = slot
+	return error
+
+
+# --- slots and autosave -----------------------------------------------------
+
+
+## Every valid save slot in `user://saves`, newest first. Reads only the district
+## header stored at the top of the file; no section is applied.
+func list_slots() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var directory := DirAccess.open(SaveSlots.SAVE_DIR)
+	if directory == null:
+		return rows
+	for file_name in directory.get_files():
+		if not file_name.ends_with(SaveSlots.EXTENSION):
+			continue
+		var slot := StringName(file_name.get_basename())
+		if not SaveSlots.is_valid_slot(slot):
+			continue
+		var path := SaveSlots.path_for(slot)
+		var modified := int(FileAccess.get_modified_time(path))
+		var district := ""
+		var loaded: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+		var game := loaded as SaveGame
+		if game != null:
+			district = game.district_name
+			if modified <= 0:
+				modified = int(game.created_at)
+		if district.is_empty():
+			district = String(slot)
+		var is_autosave := slot == AUTOSAVE_SLOT
+		var label := "Autosave"
+		if not is_autosave:
+			var time_text := _format_save_time(modified)
+			label = district if time_text.is_empty() else "%s — %s" % [district, time_text]
+		rows.append({
+			"slot": slot,
+			"label": label,
+			"district": district,
+			"modified_unix": modified,
+			"autosave": is_autosave,
+		})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_time := int(a.get("modified_unix", 0))
+		var b_time := int(b.get("modified_unix", 0))
+		if a_time != b_time:
+			return a_time > b_time
+		return String(a.get("slot", "")) < String(b.get("slot", ""))
+	)
+	return rows
+
+
+func delete_slot(slot: StringName) -> Error:
+	if not SaveSlots.is_valid_slot(slot):
+		return ERR_INVALID_PARAMETER
+	var error := SaveSlots.delete_slot(slot)
+	if error == OK and _current_slot == slot:
+		_current_slot = &""
+	return error
+
+
+## The first `save-N` slot that has no file yet.
+func next_free_slot() -> StringName:
+	var index := 1
+	while true:
+		var candidate := StringName("save-%d" % index)
+		if not FileAccess.file_exists(SaveSlots.path_for(candidate)):
+			return candidate
+		index += 1
+	return &""
+
+
+## True when at least one save slot exists.
+func has_any_save() -> bool:
+	return not list_slots().is_empty()
+
+
+## The slot last saved to or loaded from; &"" for a new game.
+func get_current_slot() -> StringName:
+	return _current_slot
+
+
+# --- autosave timer ---------------------------------------------------------
+
+
+## Real-time timer: counts while PLAYING and dirty, pauses while an armed tool is
+## live, and never runs headless (tests drive autosave_tick() instead).
+func _process(delta: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_advance_autosave(delta)
+
+
+## Test hook: drive the autosave timer without waiting real minutes.
+func autosave_tick(seconds: float) -> void:
+	_advance_autosave(seconds)
+
+
+func _advance_autosave(seconds: float) -> void:
+	if seconds <= 0.0:
+		return
+	if autosave_minutes <= 0 or not _dirty or GameState.play_state != GameState.PlayState.PLAYING:
+		_autosave_elapsed = 0.0
+		return
+	var tool: ToolBase = ToolService.get_active_tool()
+	if tool != null and tool.is_armed():
+		return
+	_autosave_elapsed += seconds
+	if _autosave_elapsed < float(autosave_minutes) * 60.0:
+		return
+	_autosave_elapsed = 0.0
+	autosave()
 
 
 # --- session state ----------------------------------------------------------
@@ -484,5 +641,17 @@ func _on_command_committed(_cmd: EditorCommand) -> void:
 
 func _on_action_requested(action_id: StringName, _target: Object) -> void:
 	match action_id:
+		ACTION_SAVE_AS:
+			save_slot(next_free_slot())
 		GAME_ACTION_SAVE, GAME_ACTION_LOAD, GAME_ACTION_QUIT_MENU, GAME_ACTION_QUIT_DESKTOP:
 			request_game_action(action_id)
+
+
+func _format_save_time(unix: int) -> String:
+	if unix <= 0:
+		return ""
+	# get_datetime_string_from_unix_time() always formats UTC; shift by the
+	# system time-zone bias (minutes) so the label shows the player's local time.
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0))
+	var text := Time.get_datetime_string_from_unix_time(unix + bias * 60, true)
+	return text.substr(0, 16) if text.length() >= 16 else text
