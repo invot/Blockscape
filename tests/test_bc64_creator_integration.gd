@@ -83,6 +83,8 @@ func _begin(with_city := true) -> bool:
 	_parcel_events.clear()
 	if not EventBus.toast.is_connected(_on_toast):
 		EventBus.toast.connect(_on_toast)
+	if not EventBus.notice_posted.is_connected(_on_notice):
+		EventBus.notice_posted.connect(_on_notice)
 	if not EventBus.building_placed.is_connected(_on_building_placed):
 		EventBus.building_placed.connect(_on_building_placed)
 	if not EventBus.building_removed.is_connected(_on_building_removed):
@@ -127,6 +129,8 @@ func _end() -> void:
 	_registry = null
 	if EventBus.toast.is_connected(_on_toast):
 		EventBus.toast.disconnect(_on_toast)
+	if EventBus.notice_posted.is_connected(_on_notice):
+		EventBus.notice_posted.disconnect(_on_notice)
 	if EventBus.building_placed.is_connected(_on_building_placed):
 		EventBus.building_placed.disconnect(_on_building_placed)
 	if EventBus.building_removed.is_connected(_on_building_removed):
@@ -146,6 +150,10 @@ func _dispose(node: Node) -> void:
 
 func _on_toast(severity: int, message: String) -> void:
 	_toasts.append({"severity": severity, "message": message})
+
+
+func _on_notice(notice: Dictionary) -> void:
+	_toasts.append({"severity": int(notice.get("severity", 1)), "message": str(notice.get("text", ""))})
 
 
 func _on_building_placed(instance_id: StringName) -> void:

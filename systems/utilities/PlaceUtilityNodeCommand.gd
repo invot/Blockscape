@@ -27,14 +27,17 @@ func execute() -> bool:
 	var price := -cost_cents
 	if price > 0:
 		if not EconomyManager.deduct(price, _reason()):
-			EventBus.toast.emit(1, "Not enough funds for this utility.")
+			EventBus.toast.emit(1, "Not enough money: this costs %s and you have %s. Raise money, then try again." % [
+				EconomyManager.format_cents(price),
+				EconomyManager.format_cents(EconomyManager.get_balance_cents()),
+			])
 			return false
 		_paid = true
 	if not service.insert_node(node):
 		if price > 0:
 			EconomyManager.credit(price, "Utility refund")
 			_paid = false
-		EventBus.toast.emit(2, "Cannot place this utility here.")
+		EventBus.toast.emit(2, "This utility can't be placed here. Pick a clear spot inside the district.")
 		return false
 	return true
 

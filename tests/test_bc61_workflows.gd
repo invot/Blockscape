@@ -118,6 +118,8 @@ func _begin() -> void:
 	_toasts.clear()
 	if not EventBus.toast.is_connected(_record_toast):
 		EventBus.toast.connect(_record_toast)
+	if not EventBus.notice_posted.is_connected(_record_notice):
+		EventBus.notice_posted.connect(_record_notice)
 	_registry = BuildingRegistry.new()
 	_registry.setup(null)
 	_parcels = ParcelManager.new()
@@ -156,6 +158,8 @@ func _end() -> void:
 	Ids.restore(_ids)
 	if EventBus.toast.is_connected(_record_toast):
 		EventBus.toast.disconnect(_record_toast)
+	if EventBus.notice_posted.is_connected(_record_notice):
+		EventBus.notice_posted.disconnect(_record_notice)
 
 
 func _dispose(node: Node) -> void:
@@ -169,6 +173,10 @@ func _dispose(node: Node) -> void:
 
 func _record_toast(_severity: int, message: String) -> void:
 	_toasts.append(message)
+
+
+func _record_notice(notice: Dictionary) -> void:
+	_toasts.append(str(notice.get("text", "")))
 
 
 func _toast_contains(text: String) -> bool:

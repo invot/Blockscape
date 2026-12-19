@@ -20,9 +20,15 @@ const EDGE_MARGIN := 14.0
 const ORBIT_DEGREES_PER_PIXEL := 0.25
 const DRAG_METRES_PER_PIXEL := 0.0016
 
-## Edge scroll can be switched off in settings later; WASD still works.
+## Edge scroll can be switched off in settings (controls/edge_pan); WASD still works.
 @export var edge_pan_enabled := true
 @export var pan_speed := PAN_SPEED
+## Camera settings (PLAN §3.5). Percent / 100 from controls/pan_speed and
+## controls/zoom_speed; 1.0 reproduces the original feel exactly.
+var pan_speed_scale: float = 1.0
+var zoom_speed_scale: float = 1.0
+## controls/invert_orbit: negates both orbit axes when true.
+var invert_orbit: bool = false
 
 var _focus := Vector3.ZERO
 var _target_focus := Vector3.ZERO
@@ -38,6 +44,30 @@ var _dragging := false
 
 func _ready() -> void:
 	snap_to_target()
+	if not EventBus.setting_changed.is_connected(_on_setting_changed):
+		EventBus.setting_changed.connect(_on_setting_changed)
+
+
+func _exit_tree() -> void:
+	if EventBus.setting_changed.is_connected(_on_setting_changed):
+		EventBus.setting_changed.disconnect(_on_setting_changed)
+
+
+## PLAN §3.5: the four controls/* keys adjust this camera live.
+func _on_setting_changed(key: StringName, value: Variant) -> void:
+	match key:
+		&"controls/edge_pan":
+			if value is bool:
+				edge_pan_enabled = bool(value)
+		&"controls/pan_speed":
+			if value is int or value is float:
+				pan_speed_scale = clampf(float(value) / 100.0, 0.1, 10.0)
+		&"controls/zoom_speed":
+			if value is int or value is float:
+				zoom_speed_scale = clampf(float(value) / 100.0, 0.1, 10.0)
+		&"controls/invert_orbit":
+			if value is bool:
+				invert_orbit = bool(value)
 
 
 func _process(delta: float) -> void:
@@ -58,6 +88,9 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# A modal owns the pointer and the keyboard; camera keys, orbit and drag stand down.
+	if GameState.play_state == GameState.PlayState.MODAL:
+		return
 	if event.is_action_pressed("camera_orbit"):
 		_orbiting = true
 		_consume()
@@ -95,9 +128,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		if _orbiting:
-			_target_yaw -= deg_to_rad(motion.relative.x * ORBIT_DEGREES_PER_PIXEL)
+			var direction := -1.0 if invert_orbit else 1.0
+			_target_yaw -= deg_to_rad(motion.relative.x * ORBIT_DEGREES_PER_PIXEL) * direction
 			_target_pitch = clampf(
-				_target_pitch + motion.relative.y * ORBIT_DEGREES_PER_PIXEL,
+				_target_pitch + motion.relative.y * ORBIT_DEGREES_PER_PIXEL * direction,
 				MIN_PITCH,
 				MAX_PITCH
 			)
@@ -125,12 +159,16 @@ func _poll_pan(delta: float) -> void:
 		input = input.limit_length(1.0)
 	if input.is_zero_approx():
 		return
-	var speed := pan_speed * clampf(_elevation / 100.0, 0.35, 2.5)
+	var speed := pan_speed * pan_speed_scale * clampf(_elevation / 100.0, 0.35, 2.5)
 	_target_focus += (_right() * input.x - _forward() * input.y) * speed * delta
 	_target_focus = clamp_focus(_target_focus)
 
 
 func _mouse_in_world() -> bool:
+	# Edge pan must never fire while the window is unfocused or the pointer is over
+	# the HUD (F18). The HUD check is _hud_owns_pointer() below.
+	if not _window_focused():
+		return false
 	var sub := get_viewport() as SubViewport
 	if sub == null:
 		return false
@@ -149,6 +187,11 @@ func _mouse_in_world() -> bool:
 func _district_input_blocked() -> bool:
 	var viewport := get_viewport()
 	return viewport is SubViewport and (viewport as SubViewport).gui_disable_input
+
+
+func _window_focused() -> bool:
+	var window := get_window()
+	return window != null and window.has_focus()
 
 
 ## True when the pointer is over a HUD panel rather than the world container.
@@ -177,13 +220,13 @@ func _text_input_has_focus() -> bool:
 ## Grab-and-drag the map by `relative` screen pixels: the ground follows the pointer.
 ## The left-drag pan of the pointer pipeline calls this when no tool is armed.
 func drag_pan(relative: Vector2) -> void:
-	var speed := _elevation * DRAG_METRES_PER_PIXEL
+	var speed := _elevation * DRAG_METRES_PER_PIXEL * pan_speed_scale
 	_target_focus -= (_right() * relative.x - _forward() * relative.y) * speed
 	_target_focus = clamp_focus(_target_focus)
 
 
 func _drag_pan(relative: Vector2) -> void:
-	var speed := _elevation * DRAG_METRES_PER_PIXEL
+	var speed := _elevation * DRAG_METRES_PER_PIXEL * pan_speed_scale
 	_target_focus -= (_right() * relative.x - _forward() * relative.y) * speed
 	_target_focus = clamp_focus(_target_focus)
 	_consume()
@@ -195,8 +238,10 @@ func step_yaw(direction: int) -> void:
 
 
 ## Multiplicative wheel zoom, clamped to the 10..350 m elevation band.
+## zoom_speed_scale scales the exponent so 1.0 keeps the exact old step.
 func zoom_by(factor: float) -> void:
-	_target_elevation = clamp_elevation(_target_elevation * factor)
+	var step := factor if zoom_speed_scale == 1.0 else pow(factor, zoom_speed_scale)
+	_target_elevation = clamp_elevation(_target_elevation * step)
 
 
 func _consume() -> void:

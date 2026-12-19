@@ -93,14 +93,78 @@ func get_inspect_rows() -> Array[Dictionary]:
 		"value": EconomyManager.format_cents(blueprint.calculate_base_cost()),
 		"tone": 1,
 	})
+	# UX1.5 / PLAN §3.6: one "Not connected" row per unserved utility, read
+	# duck-typed through ServiceLocator. No service means no rows.
+	var utilities: Object = ServiceLocator.get_service(&"utilities")
+	if utilities == null or not utilities.has_method("get_parcel_status"):
+		return rows
+	var lot_id := parcel_id
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if lot_id != &"" and parcels != null and parcels.has_method("get_parcel"):
+		if not (parcels.call("get_parcel", lot_id) is ZoneParcel):
+			lot_id = &""
+	if lot_id == &"" and parcels != null:
+		if parcels.has_method("get_parcels_for_building"):
+			var lots: Variant = parcels.call("get_parcels_for_building", id)
+			if lots is Array and not (lots as Array).is_empty():
+				var first: Variant = (lots as Array)[0]
+				if first is ZoneParcel:
+					lot_id = (first as ZoneParcel).id
+		if lot_id == &"" and parcels.has_method("parcel_at"):
+			var found: Variant = parcels.call("parcel_at", Vector2(transform.origin.x, transform.origin.z))
+			if found is ZoneParcel:
+				lot_id = (found as ZoneParcel).id
+	var status: Variant = utilities.call("get_parcel_status", lot_id)
+	if not (status is Dictionary):
+		return rows
+	var status_map: Dictionary = status as Dictionary
+	var services: Array = [[&"power", "Power"], [&"water", "Water"], [&"sewage", "Sewer"]]
+	for entry in services:
+		var service_id: StringName = entry[0]
+		if bool(status_map.get(service_id, false)):
+			continue
+		rows.append({"label": str(entry[1]), "value": "Not connected", "tone": 2})
 	return rows
 
 
 func get_inspect_actions() -> Array[Dictionary]:
-	return [
+	var actions: Array[Dictionary] = [
 		{"id": &"edit_shell", "label": "Edit Shell in Builder"},
 		{"id": &"relocate", "label": "Relocate"},
 	]
+	# UX1.5 / PLAN §3.6: when any service is missing, offer the one-click fix.
+	var utilities: Object = ServiceLocator.get_service(&"utilities")
+	if utilities == null or not utilities.has_method("get_parcel_status"):
+		return actions
+	var lot_id := parcel_id
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if lot_id != &"" and parcels != null and parcels.has_method("get_parcel"):
+		if not (parcels.call("get_parcel", lot_id) is ZoneParcel):
+			lot_id = &""
+	if lot_id == &"" and parcels != null:
+		if parcels.has_method("get_parcels_for_building"):
+			var lots: Variant = parcels.call("get_parcels_for_building", id)
+			if lots is Array and not (lots as Array).is_empty():
+				var first: Variant = (lots as Array)[0]
+				if first is ZoneParcel:
+					lot_id = (first as ZoneParcel).id
+		if lot_id == &"" and parcels.has_method("parcel_at"):
+			var found: Variant = parcels.call("parcel_at", Vector2(transform.origin.x, transform.origin.z))
+			if found is ZoneParcel:
+				lot_id = (found as ZoneParcel).id
+	var status: Variant = utilities.call("get_parcel_status", lot_id)
+	if not (status is Dictionary):
+		return actions
+	var status_map: Dictionary = status as Dictionary
+	var missing := false
+	for service_id in [&"power", &"water", &"sewage"]:
+		if not bool(status_map.get(service_id, false)):
+			missing = true
+			break
+	if missing:
+		actions.append({"id": &"connect_utilities", "label": "Connect water and power"})
+	return actions
+
 
 
 # --- Save / JSON primitives -------------------------------------------------

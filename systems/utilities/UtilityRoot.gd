@@ -22,11 +22,13 @@ var ground_picker: Callable = Callable()
 @onready var utilities: UtilityService = %UtilityService
 @onready var overlay: UtilityOverlay = %UtilityOverlay
 @onready var utility_tool: UtilityTool = %UtilityTool
+@onready var markers: UtilityStatusMarkers = %UtilityStatusMarkers
 
 
 func _ready() -> void:
 	overlay.set_service(utilities)
 	utility_tool.service = utilities
+	markers.set_service(utilities)
 	EventBus.overlay_toggled.connect(_on_overlay_toggled)
 	EventBus.action_requested.connect(_on_action_requested)
 	EventBus.ui_mode_changed.connect(_on_ui_mode_changed)

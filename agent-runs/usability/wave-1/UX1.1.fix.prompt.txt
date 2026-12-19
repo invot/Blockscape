@@ -1,0 +1,342 @@
+Blockscape · Usability Wave 1 · UX1.1 fix
+Lane: H (+ scenes/TitleScreen.gd, scenes/LaunchOptions.gd, scenes/Main.gd LOAD branch) · serial fix
+Task: Fix the five issues from the UX1.1 check (Settings > Game Save path and notice, frozen action ids on the bus, duplicated row detail, internal slot id in a notice, load-failure wording)
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: the UX1.1 implementation in this working tree and the check in agent-runs/usability/wave-1/UX1.1.check.md (verdict ISSUES; UX1.1.check.done = ISSUES)
+
+Start every command with `cd /d/projects/Blockscape`. Work only on branch `main` in
+D:\projects\Blockscape. Never create a branch or a worktree. Do not commit, tag, push or run any
+git command that changes state (no add, stash, checkout, restore, reset). If
+`git branch --show-current` does not print `main`, or `git worktree list` shows another folder,
+stop and report FAIL with the reason. UX1.2, UX1.3, UX1.4 and UX1.5 are also uncommitted in this
+same checkout, and the UX1.3 fix is running at the same time on ui/chrome/toast_stack.gd,
+ui/chrome/toast_card.gd, ui/chrome/notice_log.gd and tests/test_ux13_notices.gd. Their modified
+and untracked files must stay exactly as you find them.
+
+Read first:
+- agent-runs/usability/wave-1/UX1.1.check.md — the reviewer's findings (§4, items 1 to 5, and
+  the §8 verdict) and evidence.
+- docs/usability/prompts/UX1.1.prompt.txt — the original UX1.1 task. (The task note points at
+  agent-runs/usability/wave-1/UX1.1.prompt.txt; that file does not exist. The task lives under
+  docs/usability/prompts/.)
+- docs/usability/PLAN.md — §3 is the frozen contract (§3.2 SaveService, §3.4 action ids);
+  §2 lists the player-facing rules.
+- agent-runs/usability/wave-1/UX1.1.report.md — the report you will update, including its
+  "Contract requests", "Known gaps / remaining work" and "Visual / windowed evidence" sections.
+- AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md (see §11
+  for proposed exceptions), skills/07-hud-pearl-glass.md,
+  skills/08-testing-and-verification.md and skills/11-tools-and-input.md as needed.
+
+Context: UX1.1 is already implemented in this checkout as uncommitted edits: ui/HUDRoot.gd,
+ui/chrome/modal_host.gd, scenes/TitleScreen.gd, scenes/LaunchOptions.gd, scenes/Main.gd (LOAD
+branch), new ui/menu/save_list_panel.gd and tests/test_ux11_game_menu.gd. The reviewer accepted
+deliverables 1, 2 (HUD path), 3, 4 (except ISSUE 3), 6, 7, the seams and the tests
+(UX1.1.check.md §1, §5) and found five issues (§4). All headless gates passed before this fix
+(check.sh, ux11_game_menu 139 assertions, architecture 899 assertions, and every test file
+except the ~80-minute test_cp55_invariants.gd). Edit on top of that work. This fix changes only
+the five items below plus the tests and report updates they need; every PLAN §3 name, signature,
+key and action id stays exactly as written.
+
+Write grant (same as UX1.1; no extra file):
+- ui/HUDRoot.gd
+- ui/HUDRoot.tscn
+- ui/menu/** (currently ui/menu/save_list_panel.gd and its .uid)
+- ui/chrome/modal_host.gd
+- scenes/TitleScreen.gd, scenes/TitleScreen.tscn
+- scenes/LaunchOptions.gd
+- scenes/Main.gd — the LOAD branch of `_apply_launch` only
+- tests/test_ux11_game_menu.gd (+ its .uid)
+- tests/test_hv41_release.gd — ONLY where it asserts the quit toast (it currently has none;
+  leave it alone unless this fix needs it)
+Not in the grant, do not edit: tests/test_hud_binding.gd, tests/test_save.gd, core/**, data/**,
+systems/**, docs/**, ui/chrome/toast_card.gd, ui/chrome/toast_stack.gd, ui/chrome/notice_log.gd,
+tests/test_ux13_notices.gd, tests/test_hud_chrome.gd, any test_ux12_/test_ux14_/test_ux15_ file.
+Deliverables under agent-runs/usability/wave-1/ only: the updated UX1.1.report.md, UX1.1.done,
+new UX1.1.fix.done, and new screenshots named UX1.1.<what>.png (you may refresh the three
+existing UX1.1 screenshots). Temporary driver scripts are not deliverables: prefer the system
+temp folder; if one must sit briefly under agent-runs/usability/wave-1/, delete it before you
+finish. Only the screenshots stay.
+Do not edit UX1.1.check.md, UX1.1.check.done, UX1.1.check.prompt.txt, UX1.1.fix.prompt.txt,
+UX1.1.prompt.txt, project.godot, docs/CONTRACT-REQUESTS.md (the integrator is its only writer),
+or anything under docs/. Shared APIs outside PLAN §3 stay frozen; record proposed exceptions in
+the report using skills/01 §11. ui/ never imports systems/: reach services through duck-typed
+calls and ServiceLocator as the code does today. Typed GDScript only. Money is integer cents.
+Use Godot through scripts/godot.sh.
+
+=== ISSUE-1 — Settings > Game Save still uses the legacy autosave path and posts "Game saved" ===
+Reviewer's finding (UX1.1.check.md §4 item 1), verbatim:
+  **`ui/HUDRoot.gd:1332-1334, 1366-1368` — Settings > Game Save still uses the legacy autosave
+  path and the wrong notice.** `_forward_game_action(GAME_ACTION_SAVE)` forwards `save` on the
+  bus, so `SaveService.request_game_action("save")` calls `save_to(DEFAULT_PATH)` (writes
+  `autosave.res`, sets `_current_slot = autosave`) and the HUD posts `"Game saved"`. This breaks
+  task item 5 (`"Saved to <label>"`) and PLAN §3.2 ("Player saves go to named slots. Save writes
+  `get_current_slot()`, or `next_free_slot()` …"). Failure scenario: the player edits, opens
+  Settings > Game and presses Save; the background autosave file is overwritten without a
+  prompt, the notice names no slot, and the next game-menu Save creates a new `save-1` instead of
+  updating the previous player save. (The report discloses this under Known gaps #1 and a
+  proposed exception; `tests/test_hud_binding.gd:1471,1478,1510-1512` is outside the grant but is
+  what pins the old wording.)
+- Change: make Settings > Game **Save** write the player's named slot through the same path as
+  the game-menu Save: `_save_current_slot()` (writes `get_current_slot()`, or
+  `next_free_slot()` when the current slot is empty or the autosave slot, through
+  `save_slot()`) and post the notice with `_post_save_notice(result)`:
+  `{"text": "Saved to <label>", "severity": 0}` on success and
+  `{"text": "Could not save. Your previous save is unchanged.", "severity": 2}` on failure,
+  both through `EventBus.notice_posted`. In `_forward_game_action()`
+  (ui/HUDRoot.gd:1330-1346) the `GAME_ACTION_SAVE` branch must not emit
+  `EventBus.action_requested(&"save", null)` and must not wait for `save_completed`; call the
+  named-slot path directly. The old `GAME_ACTION_SAVE` branch in `_on_save_completed()`
+  (ui/HUDRoot.gd:1366-1370, the `"Game saved"` text) goes away or becomes unreachable — the
+  string `"Game saved"` must not remain as a notice this HUD can post. Keep the Settings > Game
+  Load, Quit to menu and Quit to desktop routing as it is (`_begin_settings_load()`,
+  `_request_quit_to_menu()`, `_request_quit_to_desktop()`).
+  Dead code: after ISSUE-1 and ISSUE-2, `_pending_game_action` (set only at
+  ui/HUDRoot.gd:1333 and :1621) and `_on_save_completed()` (connected at ui/HUDRoot.gd:197) are
+  no longer used by any path that posts a notice. Remove them and their connection/state, or
+  keep them only if a test still needs them and say why in the report; refresh the stale
+  comments that describe the old `save_completed` wording flow (ui/HUDRoot.gd:16, :114, :1253,
+  :1327). tests/test_ux11_game_menu.gd does not use `_pending_game_action`.
+- Test: extend tests/test_ux11_game_menu.gd: with the fake save service, Settings > Game Save
+  on a clean and on a dirty district writes the current slot (or `next_free_slot()` when the
+  current slot is empty or autosave) through `save_slot()` and posts exactly
+  `Saved to <label>` (severity 0); with `fail_save = true` it posts
+  `Could not save. Your previous save is unchanged.` (severity 2) and never calls an autosave or
+  `request_game_action` path. Assert the notice text is never `Game saved`.
+
+=== ISSUE-2 — frozen action ids load, quit_menu, quit_desktop are not handled by the HUD ===
+Reviewer's finding (UX1.1.check.md §4 item 2), verbatim:
+  **`ui/HUDRoot.gd:1464-1466` — frozen action ids `load`, `quit_menu`, `quit_desktop` are not
+  handled by the HUD.** `_on_action_requested()` only handles `open_game_menu`. PLAN §3.4: the
+  existing `save`, `load`, `quit_menu`, `quit_desktop` ids "keep their meaning" and "Before
+  acting, the HUD runs the unsaved-changes prompt (UX1.1)". Failure scenario: any caller that
+  emits `EventBus.action_requested(&"load", null)` (the frozen seam) reaches
+  `core/SaveService.gd:642-648` instead, which calls `request_game_action("load")` →
+  `load_from()` and replaces the district with the autosave file with no prompt;
+  `quit_menu`/`quit_desktop` on the bus do nothing.
+- Change: handle the Settings > Game action ids in `HUDRoot._on_action_requested()`:
+  - `&"load"` → `_begin_settings_load()` (the shared unsaved-changes prompt, then load the
+    newest slot through `_load_slot_now`).
+  - `&"quit_menu"` → `_request_quit_to_menu()`; `&"quit_desktop"` →
+    `_request_quit_to_desktop()`.
+  - `&"save"` → `_post_save_notice(_save_current_slot())` (same named-slot path as ISSUE-1, so
+    the bus id keeps its meaning and writes the player's slot, not the autosave file).
+  `&"open_game_menu"` keeps its current behaviour.
+- The listener-order conflict you must solve: `SaveService` (autoload) is also connected to
+  `EventBus.action_requested` (core/SaveService.gd:75-77 and 642-648) and it is connected
+  before the HUD connects (ui/HUDRoot.gd:198-199, autoloads enter the tree before the main
+  scene). So a bus emit of `save` or `load` reaches SaveService first: it calls
+  `save_to(DEFAULT_PATH)` / `load_from()` (the autosave file) with no prompt, and for
+  `quit_menu`/`quit_desktop` it only pushes a warning. `core/SaveService.gd` is outside the
+  grant (core/ belongs to the integrator). Recommended in-grant approach: in
+  `HUDRoot._ready()`, after connecting `_on_action_requested`, take ownership of the save ids
+  on the bus while the HUD is live:
+  - Walk `EventBus.action_requested.get_connections()` and disconnect every connection whose
+    callable's object is the `SaveService` autoload node (compare
+    `(conn["callable"] as Callable).get_object() == SaveService`). Do not name SaveService's
+    private handler method in code or in non-`#` comments: an underscore member after a class
+    name trips the regex in tests/test_architecture.gd:88-106. Work only with the Callable
+    objects that `get_connections()` returns. Keep the removed callables in a member array.
+  - State plainly in the report that this detach/reconnect is a temporary HUD-side bridge: the
+    durable fix is an integrator change in core/SaveService.gd so its bus handler stops acting
+    on the player save ids when a HUD owns them. Record that as a contract request
+    (skills/01 §11: caller, proposed change at core/SaveService.gd:642-648, fallback, blocker).
+  - Because SaveService's bus handler also answered `&"save_as"` (`save_slot(next_free_slot())`,
+    core/SaveService.gd:644-645), the HUD must now handle `&"save_as"` on the bus too: write
+    `next_free_slot()` through `_save_to_slot()` and post `_post_save_notice()`. The game-menu
+    "Save as new" button (`_menu_save_as()`, ui/HUDRoot.gd:1614-1624) must use the same direct
+    helper instead of emitting `&"save_as"` on the bus, so it cannot loop on its own emission;
+    with `save_service_override` it already takes the direct path — keep that case working.
+  - In `_exit_tree()`, reconnect the saved SaveService callables (only when not already
+    connected), so SaveService's own bus behaviour is restored when the HUD leaves the tree and
+    core-only tests with no HUD keep working (for example tests/test_save.gd:670-683 emits
+    `SaveService.GAME_ACTION_SAVE` on the bus and expects SaveService to write the autosave; that
+    test must stay green).
+  - Keep the HUD's other `action_requested` emissions unchanged (tool ids, `open_game_menu`,
+    and every other lane's ids); only the SaveService listener object is detached.
+- Tests in tests/test_ux11_game_menu.gd (with the fake save service and with the real autoload
+  where safe):
+  - Dirty district, emit `EventBus.action_requested(&"load", null)`: the confirm prompt opens,
+    `fake.loads` stays empty before the answer, Cancel loads nothing and keeps the district,
+    Don't save loads the newest slot, Save writes the current slot then loads only on success.
+  - Clean district, emit `&"load"`: the newest slot loads at once (or the `No saved games yet.`
+    warning when the list is empty).
+  - Emit `&"quit_menu"` and `&"quit_desktop"` on the bus: dirty → prompt (Cancel keeps the
+    district); clean → the headless guard answers, nothing quits (existing headless toast
+    `Quitting is not available yet` stays for headless runs).
+  - Emit `&"save"` on the bus: writes the named slot and posts `Saved to <label>`; the autosave
+    slot is not written. Emit `&"save_as"`: writes the next free slot and posts
+    `Saved to <label>`.
+  - The tests must not leave SaveService disconnected after they finish (the HUD reconnects it
+    in `_exit_tree()`; assert `EventBus.action_requested` still reaches SaveService after the
+    HUD is freed, or rely on `bash scripts/test.sh save` staying green).
+- If this approach cannot pass the gates, do not hack around it: implement the HUD handler,
+  record the exact failing output, add a concrete contract request in the report for the
+  integrator to gate SaveService's bus handler (skills/01 §11: caller, proposed change at
+  core/SaveService.gd:642-648, fallback, blocker), and write FAIL in UX1.1.fix.done with the
+  reason. PASS requires the bus `load` with a dirty district to prompt and not replace the
+  district.
+
+=== ISSUE-3 — every non-autosave row repeats its label in the detail line ===
+Reviewer's finding (UX1.1.check.md §4 item 3), verbatim:
+  **`ui/menu/save_list_panel.gd:207-216, 307-315` — every non-autosave row repeats its label in
+  the detail line.** `SaveService.list_slots()` already builds `label = "<district> — <time>"`,
+  and `_detail_text()` renders `<district> · <time>` right under it. Failure scenario: the Load
+  list shows `Riverside — 2026-12-18 14:05` and directly below `Riverside · 2026-12-18 14:05` for
+  every named save, against the user's no-repeated-label rule. (For the `Autosave` row the detail
+  is useful; only the named rows duplicate.)
+- Change: do not draw the district/time detail under a named row when the title label already
+  carries that district and time. Simplest: in the `Detail` block of `_build_row()`
+  (ui/menu/save_list_panel.gd:213-219) hide the `Detail` label (and drop its space, or do not add it) when the row is not the
+  autosave row (`row.get("autosave", false)` is false); keep the detail for the `Autosave` row,
+  where the title is only `Autosave`. `_detail_text()` and `get_row_detail()` (ui/menu/save_list_panel.gd:76-85)
+  must report the same thing the row shows: for a named row the detail is empty (or not
+  visible), for the autosave row it is `<district> · <time>`. Keep the row's title equal to
+  `list_slots()` `label`, keep the Load and Delete buttons, the inline delete confirm row, and
+  the row keys (`slot`, `label`, `district`, `modified_unix`, `autosave`). Update the interface
+  handoff for `get_row_detail()` in the report (exact new meaning). If a row's label is empty or
+  equals the slot id, still never show the slot id (see ISSUE-4's rule for player-facing text).
+- Test: update the Load list assertions in tests/test_ux11_game_menu.gd: a named row
+  (`Riverside — 2026-12-18 14:05`) shows its label once and its rendered detail text is empty
+  (or the detail label is hidden); the `Autosave` row still shows `<district> · <time>`; the
+  panel still shows every row's label, district and time across the list (named rows through
+  their label, the autosave row through label + detail).
+
+=== ISSUE-4 — _label_for_slot() falls back to the internal slot id ===
+Reviewer's finding (UX1.1.check.md §4 item 4), verbatim:
+  **`ui/HUDRoot.gd:1652-1659` — `_label_for_slot()` falls back to the internal slot id.** When
+  the slot is not in `list_slots()`, it returns `String(slot)` (e.g. `save-1`). Failure scenario:
+  if the save succeeds but `list_slots()` does not show the new row (unreadable save dir, or a
+  slot service that returns OK without listing), the info notice reads "Saved to save-1" — an
+  internal id in player-facing text (PLAN §2).
+- Change: `_label_for_slot()` must never return the internal slot id. When the slot is not in
+  `list_slots()` rows, return a plain player-facing label with no id, code or class name — for
+  example `"your game"` so the notice reads `Saved to your game`; keep `"Autosave"` for
+  `SaveService.AUTOSAVE_SLOT`. Also use the fallback when a matching row has an empty `label`
+  (do not fall back to `String(slot)` there either). Record the exact fallback string in the
+  report.
+- Test: in tests/test_ux11_game_menu.gd, with a fake whose `save_slot()` returns OK but
+  `list_slots()` stays empty (or has a row with no label), Save posts a notice that contains no
+  `save-` and no slot id; and Save on the autosave slot still reads `Saved to Autosave`.
+
+=== ISSUE-5 — load-failure notice says nothing about what to do next ===
+Reviewer's finding (UX1.1.check.md §4 item 5), verbatim:
+  **`ui/HUDRoot.gd:1384, 1611` — load-failure notice says nothing about what to do next.**
+  "Could not load that save. Your district is unchanged." names the result but no fix. Failure
+  scenario: the player picks a corrupt save in the Load list and sees a sticky error with no hint
+  to try another save or start a new game (PLAN §2: "Every message says what to do next").
+- Change: rewrite `LOAD_FAILED_TEXT` (ui/HUDRoot.gd:1384) so it names the next step, for
+  example: `"Could not load that save. Your district is unchanged. Try another save or start a
+  new game."` Keep it plain words, one idea per sentence, no error code or id; keep severity 2.
+  Every place that posts it uses the constant (ui/HUDRoot.gd:1375 and :1611), so one change
+  covers the Load list failure and the Settings > Game load failure. Record the exact new
+  string in the report's player-facing strings.
+- Test: update the load-failure assertion in tests/test_ux11_game_menu.gd to the new constant
+  text and check it names the next step (for example contains `Try another save` or the exact
+  full string).
+
+=== Tests and gates ===
+Run from the repo root and record the real output and exit codes:
+  bash scripts/check.sh
+  bash scripts/test.sh ux11_game_menu
+  bash scripts/test.sh architecture
+  bash scripts/test.sh hud_binding
+  bash scripts/test.sh save
+  bash scripts/test.sh hv41_release
+  bash scripts/test.sh ux01_seams
+  bash scripts/test.sh hud_chrome
+All existing tests in tests/test_ux11_game_menu.gd must still pass; add the assertions listed
+above. Do not run the full `bash scripts/test.sh` unless a gate failure makes you unsure:
+tests/test_cp55_invariants.gd takes about 80 minutes here (the reviewer's per-file run of the
+other 113 test files is recorded in UX1.1.check.md §3).
+Expected out-of-grant failures: `tests/test_hud_binding.gd:1451-1488`
+(`test_settings_save_load_quit_answer_with_a_toast`) and `:1491-1526`
+(`test_save_card_asks_on_the_action_signal`) pin the old contract the reviewer named
+(`"Game saved"` at :1471 and :1512, the old quit toast at :1478, and `[GAME_ACTION_SAVE]` on the
+bus at :1510-1512). That file is OUTSIDE the grant: do not edit it. Run it, record the exact
+failing assertions and counts in the report, and add a concrete request to the integrator (and
+the test owner) to update those two tests to the new contract (Settings Save writes the named
+slot and posts `Saved to <label>`; the bus `save`/`save_as` ids are handled by the HUD). Tell
+the test owner one more thing: both tests today back up and restore only the autosave file;
+because Settings Save now writes a named slot (for example `save-1`), the update must also
+delete or restore that named slot, so test runs do not leave saves in the player's save folder.
+PASS requires that the `hud_binding` failures are only those old-contract assertions; any other
+failure is a regression you must fix. If a gate fails because of the concurrent UX1.3 fix or
+another lane's uncommitted files, record which files caused it and retry once.
+
+=== Windowed check (required for PASS) ===
+Re-run the windowed check on a real window with scripts/godot.sh (not headless; use an
+isolated APPDATA/LOCALAPPDATA) at 1280x720, and view the screenshots yourself. At minimum:
+- Open the game menu at 1280x720 and save the screenshot (for example
+  UX1.1.fixed_game_menu_1280x720.png).
+- With the real Main.tscn + TitleScreen.tscn flow: make an edit (dirty), emit
+  `EventBus.action_requested(&"load", null)` — the unsaved-changes prompt must appear and the
+  district must stay until answered; Cancel keeps it. Save a screenshot of the prompt.
+- Open Settings > Game and press Save: the notice must read `Saved to <label>` (never
+  `Game saved`) and must not overwrite the autosave slot; a matching named slot must exist.
+  Save a screenshot.
+- Open the Load list (game menu Load… and the title screen Load…): each named row shows its
+  label once with no repeated district/time line under it; the Autosave row still shows its
+  district/time detail. Save a screenshot (for example UX1.1.fixed_load_list_1280x720.png).
+- Trigger a real load failure (for example a corrupt or unreadable save file, or a slot deleted
+  between listing and pressing Load) and confirm the sticky error notice shows the new
+  next-step sentence. Save a screenshot; if a real failure cannot be produced in the windowed
+  run, record the exact check for the integrator and say so in the report.
+- Refresh the existing UX1.1.game_menu.png, UX1.1.unsaved_prompt.png and
+  UX1.1.title_load_list.png if the layout changed. Record the check count and failures (for
+  example "N checks, 0 failures").
+Earlier runs showed that a `-s` script cannot reference autoload names at compile time
+("Identifier not found: EventBus"); reach autoloads through `/root` or load the body script after
+one frame. Delete every temporary driver script before you finish; only the screenshots stay.
+If this machine truly cannot open a window, record NOT RUN with the exact error and the exact
+check for the integrator, and write `FAIL` to UX1.1.fix.done and UX1.1.done — `PASS` requires the
+windowed run and screenshots viewed at 1280x720.
+
+=== Report edits (agent-runs/usability/wave-1/UX1.1.report.md) ===
+Update the report where this fix changes anything:
+- `Files created` / `Files edited`: update the new screenshot names and the files actually
+  changed by this fix.
+- `Tests added`: update the count and add the new cases (Settings Save named slot and notice,
+  bus save/save_as/load/quit_menu/quit_desktop, row detail, label fallback, load-failure text).
+- `Commands run`: add your real results and exit codes for check.sh, ux11_game_menu,
+  architecture, hud_binding, save, hv41_release, ux01_seams, hud_chrome, and the windowed run.
+  Keep the earlier full-suite row and state it was not re-run by this fix.
+- `What landed` items 2, 4, 5: Settings > Game Save now writes the named slot and posts
+  `Saved to <label>`; the bus ids are handled by the HUD; named rows show their label once; the
+  load-failure notice names the next step.
+- `Exact interface handoffs`: update the changed semantics (`SaveListPanel.get_row_detail()`,
+  `HUDRoot` bus-handled action ids and what happens to SaveService's listener while the HUD is
+  live and after `_exit_tree()`; new helpers only if you added public ones).
+- `PLAN.md §1 findings closed`: F2 (UI side) is now closed without the Settings Save gap.
+- `Visual / windowed evidence`: add the 1280x720 run, the screenshot names, the check count and
+  what you saw (prompt on bus load, `Saved to <label>`, single label per named row, new
+  failure text).
+- `Contract requests`: replace the "proposed exception" with what was implemented and the
+  concrete request to update `tests/test_hud_binding.gd` lines 1451-1488 and 1491-1526 (exact
+  assertions at :1471, :1478, :1510-1512; and the named-slot cleanup noted above). If you took
+  the detach/reconnect bridge, describe it here as temporary and name the durable
+  core/SaveService.gd change the integrator should make.
+- `Known gaps / remaining work`: remove gap 1 (Settings Save) and gap 4 if `test_hv41_release.gd`
+  needed no edit; add the pending `tests/test_hud_binding.gd` update and keep the full-suite and
+  Settings Load notes accurate.
+- Add a short "Check fixes (UX1.1.check.md §4)" section listing ISSUE-1 to ISSUE-5, each with
+  what changed and the test that covers it. Include the exact fallback label string and the exact
+  new load-failure string in the player-facing strings list.
+
+=== Completion protocol ===
+1. Update UX1.1.report.md as listed above, with real test results and exit codes.
+2. Keep agent-runs/usability/wave-1/UX1.1.done as a single line: `PASS` when the required headless
+   gates exit 0 (with `hud_binding` failing only on the documented old-contract assertions) and
+   the windowed check passed, otherwise `FAIL`.
+3. As your very last action, create agent-runs/usability/wave-1/UX1.1.fix.done. First line:
+   `PASS` or `FAIL` (`PASS` only when all five issues are fixed, check.sh, ux11_game_menu and
+   architecture exit 0, `save` stays green, `hud_binding` fails only on the documented
+   old-contract assertions, and the 1280x720 windowed check passed with screenshots viewed).
+   Then a short list, one line per issue, of what changed, for example:
+     ISSUE-1: <what changed>
+     ISSUE-2: <what changed>
+     ISSUE-3: <what changed>
+     ISSUE-4: <what changed>
+     ISSUE-5: <what changed>
+
+Leave all edits uncommitted for the integrator. Do not change git state.

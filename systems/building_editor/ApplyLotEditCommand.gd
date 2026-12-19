@@ -157,7 +157,8 @@ func get_reason() -> String:
 
 func execute() -> bool:
 	if registry == null:
-		_toast(2, "The building registry is not available.")
+		push_warning("ApplyLotEditCommand.execute(): no building manager is available.")
+		_toast(1, "That tool isn't available in this game.")
 		return false
 	if _has_committed:
 		return _apply_redo()
@@ -175,7 +176,7 @@ func undo() -> bool:
 		if not _boundary_applied_plan.revert():
 			_end_parcels(false)
 			push_error("ApplyLotEditCommand.undo(): the lot outline could not be restored.")
-			_toast(2, "The lot outline could not be restored. Nothing was undone.")
+			_toast(2, "The lot outline couldn't be restored, so nothing was undone. Try undoing again.")
 			return false
 		boundary_reverted = _boundary_applied_plan
 		_boundary_applied = false
@@ -191,7 +192,7 @@ func undo() -> bool:
 				_boundary_applied = true
 				_boundary_applied_plan = boundary_reverted
 		_end_parcels(false)
-		_toast(2, "The driveway could not be removed. Nothing was undone.")
+		_toast(2, "The driveway couldn't be removed, so nothing was undone. Try undoing again.")
 		return false
 	_revert_building()
 	if _replaced_detached:
@@ -239,34 +240,34 @@ func _apply_first() -> bool:
 	if not _prepare_instance():
 		return false
 	if kind == LiveLotQuote.KIND_NEW and registry.has(get_building_id()):
-		_toast(2, "That building id is already in use.")
+		_toast(1, "That building already exists. Try placing it again.")
 		return false
 
 	var fresh := LiveLotQuote.compute(_quote_request())
 	if bool(fresh.get("site_stale", false)):
-		_toast(1, "The road changed since this curb plan was prepared. Review the quote and apply again.")
+		_toast(1, "The road changed. Check the new price, then apply again.")
 		return false
 	if bool(fresh.get("stale", false)):
-		_toast(1, "The lot or building changed. Review the quote and apply again.")
+		_toast(1, "The lot or building changed. Check the new price, then apply again.")
 		return false
 	if not bool(fresh.get("ok", false)):
-		_toast(2, _reason_of(fresh, "That lot edit is not possible."))
+		_toast(1, _reason_of(fresh, "This lot change can't be done. Change the design or the lot, then try again."))
 		return false
 	if not bool(fresh.get("can_apply", false)):
-		_toast(1, _reason_of(fresh, "This lot edit has warnings to acknowledge."))
+		_toast(1, _reason_of(fresh, "This lot change has warnings. Review them, then apply again."))
 		return false
 	if int(fresh.get("revision", 0)) != int(quote.get("revision", 0)):
-		_toast(1, "The quote changed. Review it and apply again.")
+		_toast(1, "The price changed. Check the new price, then apply again.")
 		return false
 	if bool(fresh.get("is_noop", false)):
-		_toast(1, "Nothing changed.")
+		_toast(1, "Nothing changed. Edit the building or the lot first.")
 		return false
 
 	charge_cents = int(fresh.get("charge_cents", 0))
 	cost_cents = -charge_cents
 	if not EconomyManager.can_afford(charge_cents):
 		EventBus.insufficient_funds.emit(charge_cents, EconomyManager.get_balance_cents())
-		_toast(1, "Not enough funds: need %s." % EconomyManager.format_cents(charge_cents))
+		_toast(1, PlaceBuildingCommand.not_enough_money_text(charge_cents, EconomyManager.get_balance_cents()))
 		return false
 
 	_store_plan(fresh)
@@ -287,13 +288,14 @@ func _apply_redo() -> bool:
 	# A road edit after undo must be caught before anything moves, with a message
 	# that names the road (BC5 review D7).
 	if site_plan != null and site_plan.has_method("is_stale") and bool(site_plan.call("is_stale")):
-		_toast(1, "The road changed since this curb plan was prepared. Review the quote and apply again.")
+		_toast(1, "The road changed. Check the new price, then apply again.")
 		return false
 	if not _redo_guard_ok():
-		_toast(1, "The city changed since this edit. Review the quote and apply again.")
+		_toast(1, "The city changed. Check the new price, then apply again.")
 		return false
 	if not EconomyManager.can_afford(charge_cents):
 		EventBus.insufficient_funds.emit(charge_cents, EconomyManager.get_balance_cents())
+		_toast(1, PlaceBuildingCommand.not_enough_money_text(charge_cents, EconomyManager.get_balance_cents()))
 		return false
 	# Redo starts from the state the undo left: the exact-rollback snapshot must
 	# name that state, or a failed redo would also hide the undo's revision bump.
@@ -330,11 +332,11 @@ func _apply_body() -> bool:
 		_rollback()
 		return false
 	if not _apply_grading():
-		_toast(2, "The terrain could not be graded.")
+		_toast(2, "The terrain couldn't be graded. Try a flatter spot.")
 		_rollback()
 		return false
 	if not _detach_replaced():
-		_toast(2, "The buildings in the way could not be cleared.")
+		_toast(2, "The buildings in the way couldn't be cleared. Remove them first, then try again.")
 		_rollback()
 		return false
 	if not _apply_building():
@@ -344,7 +346,7 @@ func _apply_body() -> bool:
 	# The association lands before the outline: the boundary policy reads the lot's
 	# own buildings, so a new shell must be one of them, not a neighbour.
 	if not _apply_parcel():
-		_toast(2, "The lot could not take the building.")
+		_toast(2, "The lot couldn't take the building. Pick another lot or change the design.")
 		_rollback()
 		return false
 	if not _apply_boundary():
@@ -380,7 +382,7 @@ func _rollback() -> void:
 		_refund()
 	else:
 		push_error("ApplyLotEditCommand: the site work could not be reversed; the charge stays.")
-		_toast(2, "The driveway could not be reversed; the charge stays.")
+		_toast(2, "The driveway couldn't be reversed, so the charge stays. Reload your save if this keeps happening.")
 
 
 func _prepare_instance() -> bool:
@@ -390,7 +392,7 @@ func _prepare_instance() -> bool:
 			if value is BuildingBlueprint:
 				_blueprint = value as BuildingBlueprint
 			if _blueprint == null or _blueprint.floors.is_empty():
-				_toast(2, "No blueprint selected.")
+				_toast(1, "No design was picked. Pick a design, then try again.")
 				return false
 			if instance == null:
 				instance = BuildingInstance.new()
@@ -404,13 +406,14 @@ func _prepare_instance() -> bool:
 			if id != &"":
 				instance.id = id
 			if instance.id == &"":
-				_toast(2, "The new building has no id.")
+				push_warning("ApplyLotEditCommand: the new building has no id.")
+				_toast(2, "The new building couldn't be created. Try again.")
 				return false
 			building_id = instance.id
 		LiveLotQuote.KIND_REVISION:
 			instance = registry.get_instance(building_id)
 			if instance == null:
-				_toast(1, "That building is no longer there.")
+				_toast(1, "That building is no longer there. Pick another building.")
 				return false
 			_previous_blueprint = instance.blueprint
 			_previous_transform = instance.transform
@@ -420,12 +423,12 @@ func _prepare_instance() -> bool:
 			if value is BuildingBlueprint:
 				_blueprint = value as BuildingBlueprint
 			if _blueprint == null:
-				_toast(2, "No blueprint selected.")
+				_toast(1, "No design was picked. Pick a design, then try again.")
 				return false
 		LiveLotQuote.KIND_RELOCATE:
 			instance = registry.get_instance(building_id)
 			if instance == null:
-				_toast(1, "That building is no longer there.")
+				_toast(1, "That building is no longer there. Pick another building.")
 				return false
 			_previous_blueprint = instance.blueprint
 			_previous_transform = instance.transform
@@ -433,7 +436,7 @@ func _prepare_instance() -> bool:
 			_previous_building_revision = instance.revision
 			_blueprint = instance.blueprint
 		_:
-			_toast(2, "Unknown lot action.")
+			_toast(1, "That change isn't available. Pick another action.")
 			return false
 	return true
 
@@ -484,27 +487,27 @@ func _revert_site_plan() -> bool:
 
 
 func _site_refusal() -> String:
+	var fallback := "The driveway couldn't be built. Check the lot and try again."
 	if site_plan != null and site_plan.has_method("get_reason"):
-		var text := str(site_plan.call("get_reason"))
-		if not text.is_empty():
-			return text
-	return "The driveway could not be built."
+		return PlaceBuildingCommand.player_reason(str(site_plan.call("get_reason")), fallback)
+	return fallback
 
 
 func _building_failure() -> String:
 	match kind:
 		LiveLotQuote.KIND_REVISION:
-			return "The building could not be changed."
+			return "The building couldn't be changed. Try again."
 		LiveLotQuote.KIND_RELOCATE:
-			return "The building could not be moved."
-	return "The building could not be placed."
+			return "The building couldn't be moved. Try again."
+	return "The building couldn't be placed. Try again."
 
 
 func _boundary_failure() -> String:
+	var fallback := "The lot outline couldn't be changed. Try another edit."
 	if not _boundary_refusal.is_empty():
-		return _boundary_refusal
+		return PlaceBuildingCommand.player_reason(_boundary_refusal, fallback)
 	var reason := _boundary_reason(boundary_plan)
-	return reason if not reason.is_empty() else "The lot outline could not be changed."
+	return PlaceBuildingCommand.player_reason(reason, fallback)
 
 
 ## The first refusal reason a boundary plan carries: blocking first, then any
@@ -966,12 +969,32 @@ func _money_reason() -> String:
 
 
 func _reason_of(value: Dictionary, fallback: String) -> String:
-	var reason := str(value.get("reason", ""))
-	return reason if not reason.is_empty() else fallback
+	return PlaceBuildingCommand.player_reason(str(value.get("reason", "")), fallback)
 
 
 func _toast(severity: int, message: String) -> void:
-	EventBus.toast.emit(severity, message)
+	var notice := {"text": message, "severity": severity}
+	var focus := _focus_point()
+	if focus != Vector3.ZERO:
+		notice["focus"] = focus
+	EventBus.notice_posted.emit(notice)
+
+
+func _focus_point() -> Vector3:
+	if _target_footprint.size() >= 3:
+		var sum := Vector2.ZERO
+		for point in _target_footprint:
+			sum += point
+		var center := sum / float(_target_footprint.size())
+		return Vector3(center.x, _target_y, center.y)
+	if _target_transform.origin != Vector3.ZERO:
+		return _target_transform.origin
+	if parcels != null and parcel_id != &"" and parcels.has_method("get_parcel"):
+		var parcel: Variant = parcels.call("get_parcel", parcel_id)
+		if parcel is ZoneParcel:
+			var centroid: Vector2 = (parcel as ZoneParcel).get_centroid()
+			return Vector3(centroid.x, TerrainService.get_height_at(centroid.x, centroid.y), centroid.y)
+	return Vector3.ZERO
 
 
 func _seed_for(origin: Vector3) -> int:

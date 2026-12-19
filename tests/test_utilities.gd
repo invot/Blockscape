@@ -418,18 +418,18 @@ func test_new_outages_toast_once_not_every_hour() -> void:
 	check_true(source != null and lot != null, "grid built")
 
 	EventBus.hour_changed.emit(1, 1, 1, 1)
-	check_eq(_toast_count("Power outage"), 1, "a new outage is announced once")
+	check_eq(_toast_count("Power is out"), 1, "a new outage is announced once")
 	EventBus.hour_changed.emit(2, 1, 1, 1)
 	EventBus.hour_changed.emit(3, 1, 1, 1)
-	check_eq(_toast_count("Power outage"), 1, "a persistent outage is not repeated")
+	check_eq(_toast_count("Power is out"), 1, "a persistent outage is not repeated")
 
 	_link(util, POWER, source.id, lot.id)
 	EventBus.hour_changed.emit(4, 1, 1, 1)
-	check_eq(_toast_count("Power outage"), 1, "a cleared outage stays silent")
+	check_eq(_toast_count("Power is out"), 1, "a cleared outage stays silent")
 	var edges := util.get_edges(POWER)
 	util.remove_edge(POWER, edges[0].id)
 	EventBus.hour_changed.emit(5, 1, 1, 1)
-	check_eq(_toast_count("Power outage"), 2, "a new outage after a repair is announced again")
+	check_eq(_toast_count("Power is out"), 2, "a new outage after a repair is announced again")
 	_dispose(util)
 	_end()
 
@@ -870,7 +870,7 @@ func test_a_refused_connection_toasts_the_reason() -> void:
 		"b": {"kind": "node", "node_id": lot.id},
 	}]
 	check_false(CommandStack.commit(ConnectUtilityCommand.new(util, duplicate)), "the same pair twice is refused")
-	check_eq(_toast_count("Already connected"), 1, "and the refusal names the reason (contract §4 rule 2)")
+	check_eq(_toast_count("already have a line"), 1, "and the refusal names the reason (contract §4 rule 2)")
 	check_eq(util.get_edges(POWER).size(), 1, "no second line was laid")
 	check_eq(CommandStack.get_undo_count(), 0, "a refused command is not pushed")
 
@@ -878,7 +878,7 @@ func test_a_refused_connection_toasts_the_reason() -> void:
 		CommandStack.commit(ConnectUtilityCommand.new(util, [] as Array[Dictionary])),
 		"a gesture with no line is refused"
 	)
-	check_eq(_toast_count("Nothing to connect"), 1, "and that refusal is announced too")
+	check_eq(_toast_count("Pick two different utility points to connect"), 1, "and that refusal is announced too")
 	_dispose(util)
 	_end()
 
@@ -896,7 +896,7 @@ func test_the_tool_survives_a_service_freed_between_two_clicks() -> void:
 	_dispose(util)
 	check_false(_press(tool, Vector2(70.0, 10.0)), "the second click refuses a freed service")
 	check_false(tool.is_armed(), "the stale end is cleared")
-	check_true(_toast_count("not ready") >= 1, "and the player is told why")
+	check_true(_toast_count("can't connect right now") >= 1, "and the player is told why")
 	_dispose(tool)
 	_dispose(manager)
 	_end()

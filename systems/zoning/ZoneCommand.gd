@@ -161,13 +161,15 @@ func _execute_create() -> bool:
 		for i in _entries.size():
 			var parcel := _entry_parcel(i)
 			if manager.get_parcel(parcel.id) != null or not manager.parcels_intersecting_polygon(parcel.get_polygon()).is_empty():
+				_post_parcel_notice("This spot already has a lot or overlaps one. Try the next open space.", 1, parcel)
 				return false
 			copies.append(parcel.duplicate_parcel())
 		if not manager.register_batch_deferred(copies):
+			_post_parcel_notice("Some lots in this row can't be placed. Try a shorter row or a smaller lot.", 1, _entry_parcel(0))
 			return false
 		if not _apply_cost(cost_cents):
 			manager.remove_batch_deferred(_row_ids())
-			EventBus.toast.emit(1, "Not enough funds. Try a shorter row.")
+			_post_parcel_notice(_not_enough_money_text(-cost_cents, EconomyManager.get_balance_cents()), 1, _entry_parcel(0))
 			return false
 		manager.announce_batch(_row_ids())
 		return true
@@ -175,15 +177,15 @@ func _execute_create() -> bool:
 	if snapshot == null:
 		return false
 	if manager.get_parcel(snapshot.id) != null:
-		EventBus.toast.emit(1, "That lot already exists.")
+		_post_parcel_notice("This lot is already on the map. Try a clear spot.", 1, snapshot)
 		return false
 	var copy := snapshot.duplicate_parcel()
 	if not manager.insert_parcel_at(int(_entries[0].get("index", -1)), copy):
-		EventBus.toast.emit(2, "Cannot place this lot.")
+		_post_parcel_notice("Lots can't overlap a road or another lot. Try a clear spot.", 1, copy)
 		return false
 	if not _apply_cost(cost_cents):
 		manager.remove_parcel(copy.id)
-		EventBus.toast.emit(1, "Not enough funds for this lot.")
+		_post_parcel_notice(_not_enough_money_text(-cost_cents, EconomyManager.get_balance_cents()), 1, snapshot)
 		return false
 	return true
 
@@ -238,3 +240,35 @@ func _apply_cost(cents: int) -> bool:
 
 func _reason() -> String:
 	return "Zone lot" if kind == Kind.CREATE else "Erase lots"
+
+
+func _post_parcel_notice(text: String, severity: int, parcel: ZoneParcel) -> void:
+	var notice := {"text": text, "severity": severity}
+	var focus := _parcel_focus(parcel)
+	if focus != Vector3.ZERO:
+		notice["focus"] = focus
+	EventBus.notice_posted.emit(notice)
+
+
+static func _parcel_focus(parcel: ZoneParcel) -> Vector3:
+	if parcel == null:
+		return Vector3.ZERO
+	var polygon := parcel.get_polygon()
+	if polygon.is_empty():
+		return Vector3.ZERO
+	var center := ZoneGeom.centroid(polygon) if polygon.size() >= 3 else polygon[0]
+	return Vector3(center.x, TerrainService.get_height_at(center.x, center.y), center.y)
+
+
+static func _whole_money(cents: int) -> String:
+	var units := absi(cents) / 100
+	var text := EconomyManager.format_cents(units * 100)
+	if cents < 0 and units > 0:
+		text = "-" + text
+	return text
+
+
+static func _not_enough_money_text(cost_cents: int, have_cents: int) -> String:
+	return "Not enough money: this costs %s and you have %s." % [
+		_whole_money(cost_cents), _whole_money(have_cents)
+	]

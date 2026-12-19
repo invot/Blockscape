@@ -59,6 +59,7 @@ var _plan: Dictionary = {}
 var _reason := ""
 ## True between the press that armed the tool and its release (the drag gesture).
 var _press_armed := false
+var _warned_no_network := false
 
 
 func _init() -> void:
@@ -205,18 +206,18 @@ func handle_key(event: InputEventKey) -> bool:
 	match event.keycode:
 		KEY_MODE:
 			set_option(&"mode", (mode + 1) % MODE_OPTIONS.size())
-			EventBus.toast.emit(0, "Roads: %s" % MODE_OPTIONS[mode])
+			_notify("Road shape set to %s." % MODE_OPTIONS[mode], 0)
 			return true
 		KEY_ANGLE:
 			set_option(&"angle_step", (angle_step + 1) % ANGLE_OPTIONS.size())
-			EventBus.toast.emit(0, "Roads: %s degree steps" % ANGLE_OPTIONS[angle_step])
+			_notify("Road angle set to %s." % ANGLE_OPTIONS[angle_step], 0)
 			return true
 		KEY_PROFILE:
 			var labels := _profile_labels()
 			if labels.is_empty():
 				return false
 			set_option(&"profile", (_profile_index() + 1) % labels.size())
-			EventBus.toast.emit(0, "Roads: %s" % labels[_profile_index()])
+			_notify("Road type set to %s." % labels[_profile_index()], 0)
 			return true
 	return false
 
@@ -275,15 +276,15 @@ func _arm_move(hit: Dictionary) -> bool:
 	var point: Vector3 = hit["position"]
 	var tip := network.find_node_within(Vector2(point.x, point.z), 9.0)
 	if tip == null or tip.segment_ids.size() != 1:
-		EventBus.toast.emit(1, "Pick the loose end of a street to move it.")
+		_notify("Click the loose end of a street to move it.", 1, point)
 		return false
 	_moving = network.get_segment(tip.segment_ids[0])
 	if RoadService.get_network() == network and not RoadService.get_curb_cuts_for_segment(_moving.id).is_empty():
-		EventBus.toast.emit(1, "Disconnect driveways before moving their road.")
+		_notify("This road has driveways. Disconnect them before moving the road.", 1, point)
 		_moving = null
 		return false
 	if _moving.is_curve:
-		EventBus.toast.emit(1, "Move end works on straight roads. Redraw this curve to change its bend.")
+		_notify("You can only move the end of a straight road. Redraw this curve to change its bend.", 1, point)
 		_moving = null
 		return false
 	_moving_tip = tip.id
@@ -313,13 +314,13 @@ func _preview_replacement(hit: Dictionary) -> void:
 	if segment == null or float(near["distance"]) > maxf(3.0, segment.get_total_width() * 0.5):
 		return
 	if draft.get_total_width() > RoadProfile.MAX_STREET_WIDTH + 0.0001:
-		_reason = "Choose a road up to 16.8 m."
+		_reason = "This road is too wide to replace a street. Choose a road up to 16.8 m wide."
 		return
 	if RoadService.get_network() == network and not RoadService.get_curb_cuts_for_segment(segment.id).is_empty():
-		_reason = "Disconnect driveways before changing their road."
+		_reason = "This road has driveways. Disconnect them before changing the road type."
 		return
 	if segment.profile.signature() == draft.signature():
-		_reason = "Already this road type."
+		_reason = "This road already has that type. Pick another road type."
 		return
 	var length := segment.get_length()
 	_reason = ""
@@ -334,7 +335,9 @@ func _preview_replacement(hit: Dictionary) -> void:
 
 func _arm(ground_hit: Dictionary) -> bool:
 	if network == null:
-		EventBus.toast.emit(2, "Road network is not ready.")
+		push_warning("RoadTool: no road network is available.")
+		var hit_value: Variant = ground_hit.get("position", null)
+		_notify("That tool isn't available in this game.", 1, hit_value if hit_value is Vector3 else null)
 		return false
 	var resolved := _resolve_point(ground_hit, Vector3.ZERO, false)
 	_start = resolved["position"]
@@ -372,7 +375,11 @@ func _commit() -> bool:
 	if mode != REPLACE:
 		_refresh()
 	if not bool(_plan.get("ok", false)):
-		EventBus.toast.emit(1, _reason if not _reason.is_empty() else "Click a start point first.")
+		var text := _reason if not _reason.is_empty() else "Click a start point first."
+		if _armed:
+			_notify(text, 1, _end)
+		else:
+			_notify(text, 1)
 		return false
 	var command := RoadCommand.new(network, _plan)
 	if not CommandStack.commit(command):
@@ -385,7 +392,10 @@ func _commit() -> bool:
 func _refresh() -> void:
 	if network == null:
 		_plan = {}
-		_reason = "Road network is not ready."
+		_reason = ""
+		if not _warned_no_network:
+			_warned_no_network = true
+			push_warning("RoadTool: no road network is available.")
 		return
 	if not _armed:
 		_plan = {}
@@ -399,7 +409,7 @@ func _refresh() -> void:
 	if _moving != null:
 		if _source_revision != network.get_revision():
 			cancel()
-			_reason = "Roads changed. Pick an end again."
+			_reason = "The road changed. Pick an end point again."
 			return
 		_plan["source_revision"] = _source_revision
 		_plan["edited_id"] = _moving.id
@@ -408,7 +418,7 @@ func _refresh() -> void:
 	if bool(_plan.get("ok", false)):
 		_reason = ""
 	else:
-		_reason = String(_plan.get("reason", "Road placement refused."))
+		_reason = player_reason(String(_plan.get("reason", "")), "This road can't be placed here. Pick another start or end point.")
 	if preview != null:
 		var points := PackedVector3Array()
 		if _plan.has("draft"):
@@ -500,7 +510,8 @@ func _select_profile(index: int) -> void:
 
 func _save_profile() -> void:
 	if library == null:
-		EventBus.toast.emit(2, "No profile library.")
+		push_warning("RoadTool: no profile library is available.")
+		_notify("That tool isn't available in this game.", 1)
 		return
 	var copy := draft.copy()
 	# One custom profile per draft, re-saved on every click: strip our own suffix so the name does
@@ -512,12 +523,13 @@ func _save_profile() -> void:
 	copy.display_name = "%s (custom)" % base
 	var error := library.save_user_profile(copy)
 	if error != OK:
-		EventBus.toast.emit(2, "Could not save the profile (error %d)." % error)
+		push_warning("RoadTool: save failed with error %d." % error)
+		_notify("Couldn't save the road type. Check that the disk has space, then try again.", 2)
 		return
 	# save_user_profile() writes the id and name it landed on back onto the resource, so the
 	# draft becomes exactly the saved profile rather than "whatever was appended last".
 	draft = copy
-	EventBus.toast.emit(0, "Profile saved to %s." % RoadProfileLibrary.USER_DIR)
+	_notify("Road type saved. Pick it from the road type list to use it again.", 0)
 
 
 # --- helpers ----------------------------------------------------------------
@@ -565,3 +577,39 @@ func _index_of(value: Variant, labels: Variant, fallback: int) -> int:
 		return int(value)
 	var index: int = labels.find(String(value))
 	return index if index >= 0 else fallback
+
+
+func _notify(text: String, severity: int, focus: Variant = null) -> void:
+	var notice := {"text": text, "severity": severity}
+	if focus is Vector3:
+		notice["focus"] = focus
+	EventBus.notice_posted.emit(notice)
+
+
+## Turns the road network's refusal reasons into player words: the cause and the
+## next step. Shared with RoadCommand so the preview and the commit say one thing.
+static func player_reason(reason_text: String, fallback: String = "A road can't be placed here. Pick another start or end point.") -> String:
+	var raw := reason_text.strip_edges()
+	if raw.is_empty():
+		return fallback
+	if raw.begins_with("Angle too acute"):
+		return "Roads must join at 45° or wider. Move the end point."
+	if raw.begins_with("Road too short"):
+		return "Roads need to be at least 2 m long. Drag farther."
+	if raw.begins_with("Outside the district"):
+		return "Roads must stay inside the district. Move the end point inside the map."
+	if raw.begins_with("Too close to an existing junction"):
+		return "This is too close to a junction. Leave at least 2 m before the next corner."
+	if raw.begins_with("Elevation mismatch"):
+		return "The road ends at a different height from the street. Route it to level ground or another point."
+	if raw.begins_with("A road cannot loop back"):
+		return "A road can't end where it started. Pick another end point."
+	if raw.begins_with("Road too wide"):
+		return "This road is too wide for a street. Choose a road up to 16.8 m wide."
+	if raw.begins_with("Road profile has no width"):
+		return "Pick a road type with lanes or a sidewalk."
+	if raw.begins_with("No road profile"):
+		return "Pick a road type first."
+	if raw.begins_with("The road changed"):
+		return "The road changed while this road was being placed. Try again."
+	return raw

@@ -117,8 +117,17 @@ func _apply_launch(request: Dictionary) -> void:
 				})
 			_ensure_edge_avenue(scenarios)
 		LaunchOptions.Kind.LOAD:
-			if SaveService.load_from() != OK:
-				EventBus.toast.emit(2, "No saved game could be loaded.")
+			var slot := StringName(str(request.get("slot", "")))
+			var load_error: Error = OK
+			if slot != &"":
+				load_error = SaveService.load_slot(slot)
+			else:
+				load_error = SaveService.load_from()
+			if load_error != OK:
+				EventBus.notice_posted.emit({
+					"text": "No saved game could be loaded. Try another save or start a new game.",
+					"severity": 2,
+				})
 				if scenarios != null:
 					scenarios.call("start_sandbox", false, true)
 				_ensure_edge_avenue(scenarios)

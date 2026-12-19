@@ -79,20 +79,27 @@ func execute() -> bool:
 	if _moved or registry == null or instance == null:
 		return false
 	if not registry.has(instance.id):
-		EventBus.toast.emit(1, "That building is already gone.")
+		EventBus.notice_posted.emit({
+			"text": "That building is no longer there. Pick another building.",
+			"severity": 1,
+			"focus": instance.transform.origin,
+		})
 		return false
 	if not instance.is_valid():
-		EventBus.toast.emit(2, "That shell is not valid and cannot be moved.")
+		var invalid := {"text": "This design can't be moved. Fix its walls in the Studio, then try again.", "severity": 1}
+		invalid["focus"] = instance.transform.origin
+		EventBus.notice_posted.emit(invalid)
 		return false
 	if not _lot_gate_ok():
 		return false
 	var name := _name_of()
 	if not EconomyManager.can_afford(total_cents):
 		EventBus.insufficient_funds.emit(total_cents, EconomyManager.get_balance_cents())
-		EventBus.toast.emit(1, "Not enough funds to relocate %s: need %s." % [
-			name,
-			EconomyManager.format_cents(total_cents),
-		])
+		EventBus.notice_posted.emit({
+			"text": PlaceBuildingCommand.not_enough_money_text(total_cents, EconomyManager.get_balance_cents()),
+			"severity": 1,
+			"focus": target_transform.origin,
+		})
 		return false
 	if not EconomyManager.deduct(total_cents, "Relocate %s" % name):
 		return false
@@ -106,7 +113,11 @@ func execute() -> bool:
 			registry.restore(blocker)
 		_revert_grading()
 		EconomyManager.credit(total_cents, "Relocation refund")
-		EventBus.toast.emit(1, "That spot cannot take the building.")
+		EventBus.notice_posted.emit({
+			"text": "This spot can't hold the building. Pick another spot.",
+			"severity": 1,
+			"focus": target_transform.origin,
+		})
 		return false
 	_move_association(true)
 	_moved = true
@@ -205,7 +216,7 @@ func _lot_gate_ok() -> bool:
 	if lot_gate.is_empty() and lot_id == &"":
 		return true
 	if not lot_gate.is_empty() and not bool(lot_gate.get("can_apply", false)):
-		EventBus.toast.emit(1, _gate_reason(lot_gate, "This move has warnings to acknowledge."))
+		_post_move_notice(_gate_reason(lot_gate, "This move has warnings. Review them, then confirm the move."), 1)
 		return false
 	if lot_id == &"" or instance == null or instance.blueprint == null:
 		return true
@@ -218,10 +229,10 @@ func _lot_gate_ok() -> bool:
 		{"ignore_id": instance.id}
 	)
 	if not bool(live.get("ok", true)):
-		EventBus.toast.emit(2, _gate_reason(live, "The lot does not allow this move."))
+		_post_move_notice(_gate_reason(live, "This lot can't take the building. Pick another lot or change the design."), 1)
 		return false
 	if not bool(live.get("can_apply", true)):
-		EventBus.toast.emit(1, _gate_reason(live, "This move has warnings to acknowledge."))
+		_post_move_notice(_gate_reason(live, "This move has warnings. Review them, then confirm the move."), 1)
 		return false
 	return true
 
@@ -234,9 +245,17 @@ static func _gate_reason(gate: Dictionary, fallback: String) -> String:
 				if raw is Dictionary:
 					var text := str((raw as Dictionary).get("reason", ""))
 					if not text.is_empty():
-						return text
+						return PlaceBuildingCommand.player_reason(text, fallback)
 	var direct := str(gate.get("reason", ""))
-	return direct if not direct.is_empty() else fallback
+	return PlaceBuildingCommand.player_reason(direct, fallback)
+
+
+func _post_move_notice(text: String, severity: int) -> void:
+	EventBus.notice_posted.emit({
+		"text": text,
+		"severity": severity,
+		"focus": target_transform.origin,
+	})
 
 
 func _apply_grading() -> void:

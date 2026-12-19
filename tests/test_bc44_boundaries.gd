@@ -85,6 +85,8 @@ func _begin() -> void:
 	_toasts.clear()
 	if not EventBus.toast.is_connected(_record_toast):
 		EventBus.toast.connect(_record_toast)
+	if not EventBus.notice_posted.is_connected(_record_notice):
+		EventBus.notice_posted.connect(_record_notice)
 	_previous_buildings = ServiceLocator.get_service(&"buildings")
 	_previous_policy = ServiceLocator.get_service(&"lot_policy")
 
@@ -104,6 +106,10 @@ func _restore_services() -> void:
 
 func _record_toast(severity: int, message: String) -> void:
 	_toasts.append([severity, message])
+
+
+func _record_notice(notice: Dictionary) -> void:
+	_toasts.append([int(notice.get("severity", 0)), str(notice.get("text", ""))])
 
 
 func _toast_contains(text: String) -> bool:

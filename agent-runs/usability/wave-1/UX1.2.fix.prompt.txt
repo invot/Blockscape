@@ -1,0 +1,345 @@
+Blockscape · Usability Wave 1 · UX1.2 fix
+Lane: I · mouse, Esc, Delete, camera · serial fix
+Task: Fix the five issues from the UX1.2 check (Delete behind a modal, drag-pan speed setting, refused-item candidate in drag demolish, double notice on a stale prop, refusal messages without a next step) and correct the report's false claims
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: the UX1.2 implementation in this working tree and the check in agent-runs/usability/wave-1/UX1.2.check.md (verdict ISSUES; UX1.2.check.done = ISSUES)
+
+Start every command with `cd /d/projects/Blockscape`. Work only on branch `main` in
+D:\projects\Blockscape. Never create a branch or a worktree. Do not commit, tag, push or run any
+git command that changes state (no add, stash, checkout, restore, reset). If
+`git branch --show-current` does not print `main`, or `git worktree list` shows another folder,
+stop and report FAIL with the reason. UX1.1, UX1.3 and UX1.5 are also uncommitted in this same
+checkout. UX1.4 Fix is running now on its own grant (systems/scenarios/ScenarioService.gd,
+systems/building_editor/RelocateBuildingCommand.gd, tests/test_ux14_messages.gd and the
+UX1.4.* files under agent-runs/usability/wave-1/): all of those files, and every other task's
+modified and untracked files, must stay exactly as you find them.
+
+Read first:
+- agent-runs/usability/wave-1/UX1.2.check.md — the reviewer's findings (§4 B1 to B5) and the
+  report claims it found false (§7).
+- docs/usability/prompts/UX1.2.prompt.txt — the original UX1.2 task. (There is no
+  agent-runs/usability/wave-1/UX1.2.prompt.txt; the task lives under docs/usability/prompts/.)
+- docs/usability/PLAN.md — §3 is the frozen contract (names, signatures, keys, value sets);
+  §2 lists the player-facing rules.
+- agent-runs/usability/wave-1/UX1.2.report.md — the report you will update and correct.
+- AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+  skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md and
+  skills/11-tools-and-input.md as needed.
+- systems/interaction/InteractionRoot.gd:81-120 (sets `controller.prop_field`) and :196-212
+  (commits `RemovePropCommand` for a prop demolish request);
+  systems/interaction/props/RemovePropCommand.gd:24-35 (its own refusal notice — OUTSIDE your
+  grant, read only); tests/test_interaction.gd:437-495 (real `PropField` setup for a prop test);
+  tests/test_ux12_input.gd (the six existing tests and their fixtures).
+
+Context: UX1.2 is already implemented in this checkout as uncommitted edits. It added right-drag
+pan and right-click cancel, idle Esc opening the game menu, one-press Delete with an Undo
+notice, the four camera settings, the mode-key comment and tests/test_ux12_input.gd (6 test
+functions, 48 assertions). The reviewer accepted deliverables 1 to 6 and the seams
+(UX1.2.check.md §1, §2, §5) and found five bugs (§4 B1 to B5) plus false claims in the report
+(§7). The headless gates passed before this fix (check.sh, ux12_input 48/0, interaction 326/0,
+hv14_tools 17/0, architecture 899/0, ux01_seams 356/0). Edit on top of that work. This fix
+changes only the items below; every PLAN §3 name, signature, key and value set stays exactly as
+written. Do not change any other behaviour, message or rule.
+
+Write grant (same as UX1.2; no extra file):
+- systems/interaction/InteractionController.gd
+- systems/interaction/RTSCamera3D.gd
+- systems/interaction/DemolishTool.gd
+- tests/test_ux12_input.gd (+ its .uid sidecar)
+- tests/test_interaction.gd and tests/test_hv14_tools.gd ONLY where they assert the old
+  right-click, Esc or double-Delete behaviour. Prefer not to touch them; no existing assertion
+  is known to need a change for this fix.
+systems/interaction/props/** belongs to UX1.4 and is NOT in this grant: do not edit
+RemovePropCommand.gd or any file under systems/interaction/props/. Fix ISSUE-4 from
+InteractionController.gd. systems/interaction/DemolishGestureCommand.gd and
+systems/interaction/SelectTool.gd are in the task grant but do not need a change for these
+issues; leave them alone unless an issue clearly requires one (and say so in the report).
+Deliverables under agent-runs/usability/wave-1/ only: the updated UX1.2.report.md, UX1.2.done,
+new UX1.2.fix.done, and new screenshots named UX1.2.fixed_<what>_1280x720.png. Temporary driver
+scripts are not deliverables: prefer the system temp folder; if one must sit briefly under
+agent-runs/usability/wave-1/, delete it before you finish. Only the screenshots stay.
+Work only inside this grant, including UID/import sidecars generated for the named files. Do not
+edit UX1.2.check.md, UX1.2.check.done, UX1.2.check.prompt.txt, UX1.2.fix.prompt.txt,
+UX1.2.prompt.txt, ui/**, scenes/**, core/**, data/**, project.godot,
+docs/CONTRACT-REQUESTS.md, anything under docs/, or another task's files (UX1.4 files:
+systems/scenarios/ScenarioService.gd, systems/building_editor/RelocateBuildingCommand.gd,
+tests/test_ux14_messages.gd, UX1.4.*; systems/interaction/props/**; systems/utilities/**;
+tests/test_ux11_*, tests/test_ux13_*, tests/test_ux15_*, tests/test_hud_binding.gd,
+tests/test_hud_chrome.gd, tests/test_utilities.gd). Shared
+APIs outside PLAN §3 stay frozen; this fix needs no contract request. ui/ never imports
+systems/. Typed GDScript only. Use Godot through scripts/godot.sh.
+
+=== ISSUE-1 — Delete and other keys reach the world behind an open modal (B1) ===
+Reviewer's finding (UX1.2.check.md §4, B1), verbatim:
+  ### B1 — World still handles Delete and other keys while a modal is open (HIGH)
+  - `systems/interaction/InteractionController.gd:92-98` and `_handle_shortcut` `:243` (no
+    `GameState.play_state == MODAL` check; only `_process` `:75` checks it).
+    `ui/chrome/modal_host.gd:43-49` consumes only `ui_cancel`, and `ui/HUDRoot.gd:238-239` returns
+    early for an open modal without marking the event handled, so the `ViewportHost` still forwards
+    keys into the world `SubViewport`.
+  - Failure scenario: open the Game menu with Esc while a building is selected, then press Delete.
+    UX1.2 made Delete one press, so the building is demolished behind the modal (previously it only
+    armed the confirm). Mode keys, `G`, `Space`, and camera keys also still reach the world behind a
+    modal.
+  - Note: the missing modal gate predates UX1.2 (the same gap exists in `RTSCamera3D._unhandled_input`),
+    but UX1.2 changed Delete to immediate destruction and touched this file, so the destructive path
+    is now a one-press bug. Esc itself is protected because `ModalHost` consumes `ui_cancel`.
+- Change: gate the world input on the modal state. In `InteractionController._unhandled_input()`
+  return at once when `GameState.play_state == GameState.PlayState.MODAL` (before the key branch
+  and before any pointer handling), and add the same early return to
+  `InteractionController._handle_shortcut()` so a direct caller cannot act while a modal is open.
+  Do not consume the event: return without `_consume()` so Esc still reaches `ModalHost`.
+  Do the same early return in `RTSCamera3D._unhandled_input()` (same gap, camera keys/orbit/drag
+  must not reach the world behind a modal); `RTSCamera3D._process()` already returns on MODAL and
+  stays as it is. Do not change `ModalHost` or `HUDRoot` (outside the grant).
+- Test: add a test to `tests/test_ux12_input.gd`. Set up a selected building with the owner
+  handler that commits a command (as in `test_delete_removes_the_selection_at_once_with_an_undo_notice`),
+  set `GameState.play_state = GameState.PlayState.MODAL`, call `controller._unhandled_input(...)`
+  with a pressed Delete key (`InputEventKey` with `keycode` and `physical_keycode` set to
+  `KEY_DELETE`, `pressed = true`), and assert: the building is NOT removed, the owner handler was
+  not called, and no notice was posted. Also assert `controller._handle_shortcut(key)` does not
+  act while MODAL. Then set `GameState.play_state = GameState.PlayState.PLAYING` and show the
+  same Delete key removes it. Add a camera check: with MODAL set, a camera key action (for example
+  `camera_zoom_in`) sent to `camera._unhandled_input(...)` leaves the elevation unchanged, and
+  with PLAYING it changes. Restore `GameState.play_state = GameState.PlayState.PLAYING` at the
+  end of the test (and in a cleanup path if an assertion early-returns).
+
+=== ISSUE-2 — controls/pan_speed does not change drag pan speed (B2) ===
+Reviewer's finding (UX1.2.check.md §4, B2), verbatim:
+  ### B2 — `controls/pan_speed` does not change drag pan speed (MEDIUM)
+  - `systems/interaction/RTSCamera3D.gd:219-222` (`drag_pan`) and `:225-229` (`_drag_pan`) compute
+    `_elevation * DRAG_METRES_PER_PIXEL` with no `* pan_speed_scale`; only `_poll_pan` `:159` uses the
+    scale.
+  - Failure scenario: set Controls pan speed to 200 % or 50 %. WASD and edge pan speed change, but
+    right-drag pan (the F3 feature) and middle-drag pan stay at 100 % speed. A player who sets pan
+    speed to slow it down still gets the old drag-pan speed.
+- Change: multiply the drag-pan speed by `pan_speed_scale` in both `RTSCamera3D.drag_pan()` and
+  `RTSCamera3D._drag_pan()` (`_elevation * DRAG_METRES_PER_PIXEL * pan_speed_scale`), the same
+  scale `_poll_pan()` already uses. At the default `pan_speed_scale == 1.0` the result must stay
+  exactly the old value (no other formula change, no change to the clamp).
+- Test: extend `test_camera_controls_settings_change_matching_properties` or add a test in
+  `tests/test_ux12_input.gd`. Put the camera at a mid elevation away from the clamp
+  (`set_view(Vector3.ZERO, 0.0, 60.0, 100.0)`), measure the focus delta of
+  `camera.drag_pan(Vector2(10, 0))` at the default 100 % (scale 1.0), then emit
+  `EventBus.setting_changed.emit(&"controls/pan_speed", 200)` and assert the delta is 2.0 times
+  the default (within 0.001), and at 50 it is 0.5 times. Repeat the same comparison for the
+  middle-drag path (`camera._drag_pan(Vector2(10, 0))`, or the middle-button input path) so both
+  functions are covered. Keep the existing test asserting the default focus delta changes with a
+  right drag.
+
+=== ISSUE-3 — Drag/marquee demolish can name and focus a refused item (B3) ===
+Reviewer's finding (UX1.2.check.md §4, B3), verbatim:
+  ### B3 — Drag/marquee demolish can name and focus a refused item (LOW)
+  - `systems/interaction/DemolishTool.gd:262-265` appends the candidate before the owner's
+    `action_requested` response and returns `true` unconditionally; `_post_removed_notice`
+    `:433-437` uses `candidates.back()` whenever the committed member count is 1.
+  - Failure scenario: a Bulldoze drag over two targets where the first owner commits and the last
+    owner refuses (e.g., stale target, no commit) leaves count 1 and candidates `[first, refused]`;
+    the notice says "Removed <refused item>." and Show me frames the refused spot instead of the
+    removed item. Same mismatch affects the centroid when several targets include refused ones.
+- Change: on `DemolishTool.demolish()`'s group path, record a target's `{"title", "focus"}`
+  info only when the owner actually removed that target during the synchronous
+  `EventBus.action_requested.emit(DEMOLISH_ACTION, target)` call. `CommandStack` does not emit
+  `command_committed` for group members (`core/CommandStack.gd:86-107` adds them to the open
+  group; the signal fires once for the whole group in `end_group()` at `:123-137`, after `_group`
+  is cleared), so `_on_command_committed()` cannot see the per-target commit. Use a synchronous
+  before/after check of the owning service instead, with the same guards the owners use:
+  - `BuildingInstance`: `ServiceLocator.get_service(&"buildings")`, live while
+    `service.has(id)` is true (`BuildingRoot.gd:84-87`, `BuildingRegistry.has`).
+  - `ZoneParcel`: `ServiceLocator.get_service(&"parcels")`, live while
+    `service.get_parcel(id) == target` (`ParcelRoot.gd:299-303`).
+  - `RoadSegment`: `RoadService.get_network()`, live while `network.get_segment(id) == target`
+    (`RoadRoot.gd:197-201`).
+  - `PropHandle`: the existing `_demolish_prop()` return value already says whether it committed;
+    leave that path as it is.
+  Capture `was_live` before the emit (duck-typed through the owning service with `has_method`,
+  no new import of another lane's script), emit, capture `is_live` after, and append `info` to
+  `_gesture_candidates` only when `was_live and not is_live`. A target that was already gone
+  (`was_live == false`) or that the owner refused (still live after the emit) is not appended.
+  Then `_post_removed_notice()` names and focuses the committed item when the count is 1, and
+  averages only committed candidates when the count is larger. Keep a fallback for fixtures
+  without a live owner service: when the owning service is null or lacks that lookup
+  (`get_service(...) == null`, `RoadService.get_network() == null`), append as before — this
+  keeps the existing seven-lot drag test (`tests/test_ux12_input.gd:247-287`, which uses
+  `tool.picker` with bare `ZoneParcel`s and no `parcels` service) green without editing it. Do
+  not change `_on_command_committed()`, `_close_gesture_group()`, the join rule or `demolish()`'s
+  return value.
+- Test: add to `tests/test_ux12_input.gd` a drag over two real lots managed by a
+  `ParcelManager` registered with `ServiceLocator.register(&"parcels", manager)` (build it as
+  tests/test_scenarios.gd does: `ParcelManager.new()`, add it to the tree root, create
+  `ZoneParcel`s with `assign_polygon(...)` rectangles so their centroids are non-zero and
+  different, then `manager.add_parcel(parcel)`). Inject `tool.picker` to return the parcel
+  under each drag point, and connect an owner handler on `EventBus.action_requested` that
+  commits `ZoneCommand.erase(manager, [parcel])` (typed `Array[ZoneParcel]`, the same command
+  `ParcelRoot.gd:299-303` commits) only for the FIRST parcel and returns without committing for
+  the second (the refused lot stays in the manager). Drag from the first lot to the second and
+  release. Assert: the first lot is gone from the manager, the second is still there, the
+  gesture is one undo entry, one notice is posted, its text is
+  `"Removed <first title>."` (using the first parcel's `get_inspect_title()`), its `undo` is
+  true, and its `focus` is the centroid of the first parcel (not the second). Also cover a drag
+  of three lots where the handler commits for the first and third and refuses the middle one:
+  the notice is `"Removed 2 items."` and its focus is the average of the committed lots'
+  centroids only. Run `CommandStack.undo()` and check the erased lots return. Clean up
+  (disconnect the bus handlers, clear selection and stack, unregister `&"parcels"`, free the
+  manager and the tool) as the existing tests do.
+
+=== ISSUE-4 — Delete on a stale prop posts two warning notices (B4) ===
+Reviewer's finding (UX1.2.check.md §4, B4), verbatim:
+  ### B4 — Delete on a stale prop posts two warning notices (LOW)
+  - `systems/interaction/InteractionController.gd:400-405` posts `"That is already gone."` when no
+    command committed, while `InteractionRoot.gd:208-210` commits `RemovePropCommand` with no
+    pre-check and `systems/interaction/props/RemovePropCommand.gd:27-33` posts its own
+    `"That prop is already gone. Pick another prop."` on refusal.
+  - Failure scenario: select a prop, bulldoze it with the Bulldoze tool (selection is not cleared),
+    then press Delete. One key press posts two warning notices. (Buildings/roads/lots pre-check
+    membership silently, so only props double up.)
+- Change: in `InteractionController.request_demolish_selection()`, after the `_is_demolishable`
+  check and before emitting the demolish request, pre-check a `PropHandle` target against the
+  controller's `prop_field` (set by `InteractionRoot.gd:88` and already used by `pick_at`): when
+  `payload is PropHandle` and `prop_field != null` and `is_instance_valid(prop_field)` and
+  `not prop_field.has_prop((payload as PropHandle).id)`, post ONE refusal notice through
+  `_post_refusal()` with a next step (for example `"That prop is already gone. Pick another
+  prop."` — it must satisfy ISSUE-5's next-step rule) and `return false` without emitting
+  `EventBus.action_requested`. That way `RemovePropCommand` never posts its own notice for a prop
+  the controller can see is gone. Do NOT edit `systems/interaction/props/RemovePropCommand.gd`
+  (outside the grant; UX1.4 owns it). When `prop_field` is null, leave the existing path as it is.
+  Buildings, roads and lots keep their current pre-check and refusal path. This duplicates the
+  existence check `RemovePropCommand` already makes; the duplication is deliberate because
+  `systems/interaction/props/**` is outside this grant. Note in the report that when
+  `prop_field` is null the double-notice path stays possible (a fixture that omits the field).
+- Test: add to `tests/test_ux12_input.gd`. Build a real `PropField` as in
+  `tests/test_interaction.gd:437-495` (`PropField.new()`, add it to the tree, `setup(field)`,
+  `add_prop({...})`), take the `PropHandle` (`field.query_at(Vector2(5.0, 5.0))` or
+  `PropHandle.from_record(...)`), set `controller.prop_field = field`, connect a demolish handler
+  that commits `RemovePropCommand.new(field, target)` for a `PropHandle`, connect a notice spy,
+  select the handle, remove the prop with `field.remove_prop(id)`, then call
+  `controller.request_demolish_selection()`. Assert: it returns false, the handler was NOT called
+  (no demolish request emitted), and exactly ONE notice was posted, with severity 1 and the exact
+  new next-step text (no `undo` key). Clean up bus connections, selection and the nodes.
+
+=== ISSUE-5 — Two refusal messages do not say what to do next (B5) ===
+Reviewer's finding (UX1.2.check.md §4, B5), verbatim:
+  ### B5 — Plan §2: two refusal strings do not say what to do next (LOW)
+  - `systems/interaction/InteractionController.gd:393` `"Only buildings, roads, lots and props can be
+    removed."` and `:405` `"That is already gone."` state the condition but no next step.
+    PLAN §2: "Every message says what to do next."
+  - Also `systems/interaction/DemolishTool.gd:574` falls back to `"road"` while
+    `InteractionController.gd:717` falls back to `"Road"`; a road profile without `display_name`
+    produces "Removed road." vs "Removed Road." in the two delete paths (cosmetic).
+- Change: rewrite both refusal strings in `InteractionController.request_demolish_selection()`
+  (`:393` and the `commits[0] == 0` refusal at `:405`) so each states the cause and a next step,
+  in one or two short sentences of plain words, with no error code, internal id, class name or
+  banned word ("registry", "service", "profile library", "not ready", "Landscape"). Suggested
+  wording: `"Only buildings, roads, lots and props can be removed. Select one of those, then try
+  again."` and `"That is already gone. Select another target to remove."`; keep severity 1 via
+  `_post_refusal()` and keep `"Select a building, road, lot or prop to remove it."` (:387) as it
+  is. Also make the road fallback title in `DemolishTool._title_of()` match
+  `InteractionController._title_of()`: use `"Road"` in both, so a road without a profile name
+  gives `"Removed Road."` in both delete paths; change no other title.
+- Test: in `test_delete_removes_the_selection_at_once_with_an_undo_notice` cover the refusal
+  branches the report claims it covers: select an unsupported object (for example a plain
+  `RefCounted` or `Resource` instance, which is not a building, road, lot or prop) and assert
+  `request_demolish_selection()` returns false and posts exactly one notice with the exact new
+  unsupported-target text, severity 1, and no `undo` key; then set a building selection with an
+  owner handler that does not commit and assert the exact new "already gone" text, severity 1,
+  one notice only, and no `undo` key. Those assertions use the exact strings chosen in the code.
+
+=== Tests and gates ===
+Run from the repo root and record the real output and exit codes:
+  bash scripts/check.sh
+  bash scripts/test.sh ux12_input
+  bash scripts/test.sh interaction
+  bash scripts/test.sh hv14_tools
+  bash scripts/test.sh architecture
+  bash scripts/test.sh ux01_seams
+All existing tests must still pass; add the ISSUE-1 to ISSUE-5 assertions. Do not run the full
+`bash scripts/test.sh` (it takes about 80 minutes here because of tests/test_cp55_invariants.gd)
+unless a gate failure makes you unsure. Keep the report's earlier full-suite rows as they are
+(the implementation run was stopped in test_cp55_invariants.gd; UX1.2.check.md §3 and §9
+separately record the reviewer's full-suite exit 1 from stale-process noise in other tasks'
+files). This fix did not re-run the full suite.
+
+=== Windowed check (required for PASS) ===
+Run the windowed check on a real window with scripts/godot.sh (not headless; an isolated
+APPDATA is preferred) and view the screenshots yourself at 1280x720. At minimum, in the real
+`scenes/Main.tscn` with the real HUD:
+- Select a building, open the Game menu with Esc, press Delete: confirm on screen that the
+  building stays in the world and the Game menu stays open, with no removal notice.
+- Set Controls pan speed to 200 % (or emit `controls/pan_speed` = 200 on the live camera), drag
+  the map with the right button and confirm the camera moves about twice as far as at 100 %
+  (record the focus deltas for 100 % and 200 %).
+- Bulldoze drag over two targets where the owner commits the first and refuses the last: for
+  example, in the live scene point a real Bulldoze tool's `picker` Callable at a real building
+  on the first point and a stale `BuildingInstance` (not in the building registry) on the
+  second, so the real `BuildingRoot` owner commits one and refuses the other. Confirm the
+  notice names the removed building and carries the **Show me** button aimed at it, not the
+  stale one. Save agent-runs/usability/wave-1/UX1.2.fixed_drag_notice_1280x720.png.
+- Press Delete on a stale prop and confirm only ONE warning notice appears. Save
+  agent-runs/usability/wave-1/UX1.2.fixed_stale_prop_1280x720.png.
+- Show the two refusal messages with their next steps on screen (no selection and unsupported
+  target). Save agent-runs/usability/wave-1/UX1.2.fixed_refusal_1280x720.png.
+- View the screenshots yourself and record the check count and failures (for example
+  "N checks, 0 failures") in the report.
+Earlier runs showed that a `-s` script cannot reference autoload names at compile time
+("Identifier not found: EventBus"); reach autoloads through `/root` or load the body script
+after one frame. Delete every temporary driver script before you finish; only the screenshots
+stay. If this machine truly cannot open a window, record NOT RUN with the exact error and the
+exact check for the integrator, and write `FAIL` to UX1.2.fix.done and UX1.2.done — `PASS`
+requires the windowed run and screenshots at 1280x720.
+
+=== Report edits (agent-runs/usability/wave-1/UX1.2.report.md) ===
+Update the report where this fix changes anything, and correct the reviewer's §7 false claims
+(the report is yours):
+- `Files created` line 6: `tests/test_ux12_input.gd` has 6 `test_*` functions today, not 7;
+  after this fix state the real number of `test_*` functions (`grep -c '^func test_'
+  tests/test_ux12_input.gd`) and the real assertion count (`bash scripts/test.sh ux12_input`).
+  List the new screenshot names too.
+- `Files edited`: add the files actually changed by this fix (InteractionController.gd,
+  RTSCamera3D.gd, DemolishTool.gd, tests/test_ux12_input.gd; only add another file if you
+  really changed it).
+- `Tests added` lines 29 and 30: line 29 claimed
+  `test_delete_removes_the_selection_at_once_with_an_undo_notice` covers the refusal notices
+  "(no selection, unsupported target, already gone)", but it only covered no selection
+  (`tests/test_ux12_input.gd:232-238`); the ISSUE-5 test additions above now add the
+  unsupported-target and already-gone assertions — describe exactly what the test asserts.
+  Line 30 claimed the drag test asserts a notice with "centroid focus", but it only checked the
+  text and `undo` (`tests/test_ux12_input.gd:270-276`); the ISSUE-3 test additions above add
+  the focus assertions — state which test asserts which focus, or correct the claim if the
+  focus assertion lives in a new test. Every claim in the report must match the tests.
+- `Interface handoffs`: update the refusal strings of `request_demolish_selection()` to the new
+  exact texts, and record any new private helper names you add (for example the live-target
+  check in `DemolishTool`). Replace the sentence that calls a drag/marquee a
+  `DemolishGestureCommand` group: drag/marquee uses `CommandStack.begin_group()` /
+  `CommandStack.CommandGroup` (`DemolishTool.gd:377-397`, `core/CommandStack.gd:22-78`);
+  `DemolishGestureCommand` is only the direct non-group prop path (UX1.2.check.md §7 item 4).
+- `Commands run`: add your real results and exit codes for check.sh, ux12_input (with the new
+  assertion count), interaction, hv14_tools, architecture and ux01_seams. Keep the earlier rows;
+  mark the new ones as the fix run.
+- `Visual check`: add the new 1280x720 windowed run, the screenshot names, the
+  "N checks, 0 failures" result, and what you saw on the screenshots.
+- `Notes / decisions`: state the chosen refusal wording, how the modal gate works, how a
+  drag/marquee candidate is recorded only after the owner actually removes the target (the
+  before/after owner-service check and its absent-service fallback), and how the prop pre-check
+  works.
+- `Known gaps and remaining work`: keep accurate; remove any gap this fix closed and keep the
+  rest. Keep `PLAN §1 findings` and `Contract requests` accurate (contract requests: none).
+- Add a short "Check fixes (UX1.2.check.md §4 and §7)" section listing B1, B2, B3, B4, B5 and
+  the report corrections, each with what changed and the test that covers it.
+
+=== Completion protocol ===
+1. Update UX1.2.report.md as listed above, with real test results and exit codes.
+2. Keep agent-runs/usability/wave-1/UX1.2.done as a single line: `PASS` when all six headless
+   gates exit 0 and the windowed check passed, otherwise `FAIL`.
+3. As your very last action, create agent-runs/usability/wave-1/UX1.2.fix.done. First line:
+   `PASS` or `FAIL` (`PASS` only when all five issues are fixed, the six headless gates exit 0,
+   and the 1280x720 windowed check passed with screenshots viewed). Then a short list, one line
+   per issue and one line for the report corrections, for example:
+     ISSUE-1: <what changed>
+     ISSUE-2: <what changed>
+     ISSUE-3: <what changed>
+     ISSUE-4: <what changed>
+     ISSUE-5: <what changed>
+     REPORT: <report false claims corrected>
+
+Leave all edits uncommitted for the integrator. Do not change git state.

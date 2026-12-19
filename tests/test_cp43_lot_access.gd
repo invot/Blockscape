@@ -220,8 +220,11 @@ func test_parcel_tool_refuses_to_reshape_a_community_lot() -> void:
 	var toasts: Array[String] = []
 	var toast_handler := func(_severity: int, message: String) -> void:
 		toasts.append(message)
+	var notice_handler := func(notice: Dictionary) -> void:
+		toasts.append(str(notice.get("text", "")))
 	EventBus.action_requested.connect(handler)
 	EventBus.toast.connect(toast_handler)
+	EventBus.notice_posted.connect(notice_handler)
 
 	var tool := ParcelTool.new()
 	tool.manager = manager
@@ -230,6 +233,7 @@ func test_parcel_tool_refuses_to_reshape_a_community_lot() -> void:
 
 	EventBus.action_requested.disconnect(handler)
 	EventBus.toast.disconnect(toast_handler)
+	EventBus.notice_posted.disconnect(notice_handler)
 
 	check_true(consumed, "the click is consumed so the draft never starts")
 	check_false(tool.is_armed(), "no reshape stroke is armed on a community lot")

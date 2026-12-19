@@ -1,0 +1,102 @@
+## UX1.5 — Utility status on buildings: report
+
+- Files created:
+  - `systems/utilities/UtilityStatusMarkers.gd` (and `.uid`)
+  - `systems/utilities/utility_marker.gdshader` (and `.uid`)
+  - `tests/test_ux15_utility_status.gd` (and `.uid`)
+  - `agent-runs/usability/wave-1/UX1.5.marker_before.png` (refreshed by the UX1.5 fix, 1280x720)
+  - `agent-runs/usability/wave-1/UX1.5.marker_after.png` (refreshed by the UX1.5 fix, 1280x720)
+  - `agent-runs/usability/wave-1/UX1.5.marker_after_undo.png` (refreshed by the UX1.5 fix, 1280x720)
+  - `agent-runs/usability/wave-1/UX1.5.report.md`
+  - `agent-runs/usability/wave-1/UX1.5.done`
+  - `agent-runs/usability/wave-1/UX1.5.fix.done`
+- Files edited:
+  - `data/BuildingInstance.gd` (`get_inspect_rows` and `get_inspect_actions` only, per grant)
+  - `data/UtilityConfig.gd`
+  - `systems/utilities/UtilityService.gd` (UX1.5; the UX1.5 fix adds `"undo": true` to the connect success notice)
+  - `systems/utilities/ConnectUtilityCommand.gd`
+  - `systems/utilities/PlaceUtilityNodeCommand.gd`
+  - `systems/utilities/UtilityTool.gd`
+  - `systems/utilities/UtilityRoot.gd`
+  - `systems/utilities/UtilityRoot.tscn`
+  - `tests/test_utilities.gd` (old message assertions only)
+  - `tests/test_ux15_utility_status.gd` (UX1.5; the UX1.5 fix strengthens the connected-building test and adds the ISSUE-1 notice assertions)
+- Tests added: `tests/test_ux15_utility_status.gd`, 8 test functions, 105 assertions, all passing:
+  - unconnected building lists Power/Water/Sewer "Not connected" rows (tone 2) and offers `connect_utilities`; connected building shows neither — the connected-building test now also asserts `get_inspect_rows()` has exactly the 4 base rows and no `Power`, `Water` or `Sewer` label (UX1.5 fix, reviewer note N1);
+  - rows and actions tolerate a missing or partial utilities service;
+  - action connects all missing services in one undo step and charges the fee; the success notice is asserted to be exactly `{"text": "Connected water and power.", "severity": 0, "undo": true}`, `bool(notice.get("undo", false))` is true, and the failure notices carry no `undo` key (UX1.5 fix, ISSUE 1);
+  - failing connect posts a notice with focus on the building (names the service and why), with no `undo` key;
+  - no-grid connect names power first, with no `undo` key;
+  - marker set matches unserved buildings on first build, after a connect re-evaluation, after building placement on a served lot, after cutting a line, and hides above 250 m;
+  - `UNPAID_MESSAGE` is the frozen wording and the unpaid hour posts it.
+- Commands run (from the repo root):
+  - Earlier UX1.5 runs (before this fix):
+    - `bash scripts/check.sh` -> `check: 541 scripts, 0 parse failures`, `check.sh: OK (project parse)`, exit 0.
+    - `bash scripts/test.sh ux15_utility_status` -> `test_ux15_utility_status.gd 97 assertions, 0 failures`, exit 0.
+    - `bash scripts/test.sh utilities` -> `test_utilities.gd 326 assertions, 0 failures`, exit 0.
+    - `bash scripts/test.sh architecture` -> earlier in this task 899 assertions, 0 failures, exit 0; on the final runs exit 1, 3 then 4 failures, retried once, all in UX1.4's in-progress files:
+      - `systems/building_editor/ApplyLotEditCommand.gd` accesses private member `ApplyLotEditCommand._p`
+      - `systems/interaction/props/PropTool.gd` accesses private member `PropTool._b`
+      - `systems/roads/RoadTool.gd` accesses private member `RoadTool._a`
+      - `systems/zoning/ParcelTool.gd` accesses private member `ParcelTool._c`
+      - Cause: new `push_warning("Class._private_method(): ...")` strings in UX1.4 message work trip `test_no_cross_lane_private_access`'s `Class._x` regex. None of these files are in the UX1.5 grant.
+    - `bash scripts/test.sh` (full suite) -> started 15:57, did not finish; stopped by me at 16:08 while in `test_cp55_invariants.gd`. Its fuzz output was `cp55 fuzz: 0/300 boundaries, 6709 ms` then `cp55 fuzz: 25/300 boundaries, 319398 ms` (12.8 s per boundary, about 64 min for that test alone), so there is no full-suite exit code. Preliminary per-file results from that run, while UX1.4 was still editing the shared checkout: `test_architecture.gd` 4 failures (above); `test_bc44_boundaries.gd` 1; `test_bc51_transactions.gd` 15; `test_bc61_workflows.gd` 1; `test_bc64_creator_integration.gd` 3; `test_building_math.gd` 1 (`test_place_command_refuses_when_the_treasury_is_short`: "the refusal explains itself once: got 0, want 1" because UX1.4's 15:55 `PlaceBuildingCommand.gd` edit moved the refusal from `toast` to `notice_posted`). Rerun alone after those edits: `bc51_transactions` 333 assertions 0 failures exit 0; `bc61_workflows` 308 assertions 0 failures exit 0; `ux14_messages` 200 assertions 0 failures exit 0; `building_math` still 426 assertions 1 failure (same UX1.4 cause). The integrator must rerun the full suite after the wave's parallel edits settle: exact check `bash scripts/test.sh`.
+  - **UX1.5 fix runs** (this fix, from `cd /d/projects/Blockscape`):
+    - `bash scripts/check.sh` -> `check: 542 scripts, 0 parse failures` / `check.sh: OK (project parse)`, exit 0.
+    - `bash scripts/test.sh ux15_utility_status` -> `test_ux15_utility_status.gd 105 assertions, 0 failures` / `tests: 105 assertions, 0 failures` / `test.sh: OK`, exit 0.
+    - `bash scripts/test.sh architecture` -> `test_architecture.gd 899 assertions, 0 failures` / `tests: 899 assertions, 0 failures` / `test.sh: OK`, exit 0.
+    - `bash scripts/test.sh utilities` -> `test_utilities.gd 326 assertions, 0 failures` / `tests: 326 assertions, 0 failures` / `test.sh: OK`, exit 0.
+    - `bash scripts/test.sh ux13_notices` -> `test_ux13_notices.gd 233 assertions, 2 failures`, exit 1; retried once with the same result (2 failures, exit 1). Both failures are in `test_stack_layout_stays_clear_at_large_sizes` ("the stack clears a visible PlannerReviewCard at (1920.0, 1080.0)" and "(2560.0, 1440.0)"). Cause: UX1.3's fix is running at the same time and editing `ui/chrome/toast_stack.gd` / `ui/HUDRoot.gd` (outside the UX1.5 grant; the stack bottom `content_bottom` overlaps the review card top). No UX1.5 file is involved; the UX1.5 grant does not allow editing `ui/`.
+    - `bash scripts/test.sh ux01_seams` -> `test_ux01_seams.gd 356 assertions, 0 failures` / `tests: 356 assertions, 0 failures` / `test.sh: OK`, exit 0.
+    - Windowed check (see below): `WINDOWED CHECKS=53 FAILURES=0`, `WINDOWED_EXIT=0`.
+- Visual check (windowed):
+  - Earlier UX1.5 run: windowed through `scripts/godot.sh` (Windows display, Vulkan Forward+, 1280x720) — placed a Terrace House on a zoned 24x24 lot at the district centre with water/power/sewer sources within reach, camera at 140 m elevation:
+    - Before: a small red droplet badge floats above the house; the inspector shows Power, Water and Sewer as amber "Not connected" rows and the "Connect water and power" button; screenshot `UX1.5.marker_before.png`.
+    - After pressing the button: money drops $250,000 -> $249,250 (3 x $250), utility lines appear, the top notice says "Connected water and power.", the badge is gone, and the inspector drops the three rows and the button; screenshot `UX1.5.marker_after.png`.
+    - Real Ctrl+Z through the HUD input path (`InputEventKey`, Ctrl+Z): undo restores money to $250,000, the lot is unconnected, the badge returns, and the inspector shows the three "Not connected" rows and the action again; screenshot `UX1.5.marker_after_undo.png`.
+    - Windowed driver reported `WINDOWED PASSES=25 FAILURES=0`, exit 0 (temp scripts in the system temp folder were deleted afterwards).
+  - **UX1.5 fix run** (1280x720, real window, Vulkan Forward+, isolated `APPDATA`/`LOCALAPPDATA` in a temp folder, `scripts/godot.sh --path . --resolution 1280x720 -s <temporary driver>`; driver deleted afterwards):
+    - `WINDOWED CHECKS=53 FAILURES=0`, exit 0. Same setup: Terrace House on a 24x24 residential lot at the district centre, three sources within 120 m, camera at 140 m elevation, building selected.
+    - Before (`UX1.5.marker_before.png`, viewed): red droplet badge above the house; the inspector shows the 4 base rows plus Power, Water and Sewer as amber "Not connected" rows and the "Connect water and power" button; $250,000 in the money panel.
+    - After pressing the real "Connect water and power" button with a synthetic mouse click (`UX1.5.marker_after.png`, viewed): money drops to $249,250, three utility lines appear, the badge is gone, the inspector drops the three rows and the button, and the notice "Connected water and power." shows an **Undo** button next to the close x (ISSUE-1 proof).
+    - After pressing the real **Undo** button on the notice with a synthetic mouse click (`UX1.5.marker_after_undo.png`, viewed): money returns to $250,000, the utility lines are gone, the lot is unconnected, the badge returns, the inspector shows the three "Not connected" rows and the "Connect water and power" button again, and the notice card closes.
+- Interface handoffs (exact names and signatures):
+  - `UtilityService.ACTION_CONNECT_UTILITIES: StringName = &"connect_utilities"` (also handled on `EventBus.action_requested`)
+  - `UtilityService.connect_building_utilities(target: Object) -> bool`
+  - `UtilityService.nearest_served_node(service_id: StringName, point: Vector2, radius: float) -> UtilityNode`
+  - `static UtilityService.resolve_building_parcel_id(instance: Object) -> StringName`
+  - `UtilityService.UNPAID_MESSAGE = "Utility bills are unpaid, so outside water and power are cut off. Raise money, then reconnect."`
+  - `UtilityConfig.CONNECT_REACH_M: float = 120.0`
+  - `UtilityConfig.CONNECT_FEE_CENTS: int = 25_000`
+  - `UtilityConfig.SERVICE_MAIN_LABELS`, `UtilityConfig.SERVICE_LINE_LABELS`
+  - `static UtilityConfig.service_main_label(service_id: StringName) -> String`
+  - `static UtilityConfig.service_line_label(service_id: StringName) -> String`
+  - `ConnectUtilityCommand._init(p_service: UtilityService = null, specs: Array[Dictionary] = [], p_cost_cents: int = 0)` (backward compatible; two-argument callers unchanged, cost 0 = free hand-laid line)
+  - `ConnectUtilityCommand.REASON = "Utility connection"`
+  - `class_name UtilityStatusMarkers extends MultiMeshInstance3D` (`systems/utilities/UtilityStatusMarkers.gd`): `set_service(value: UtilityService)`, `get_marked_ids() -> Array[StringName]`, `get_marker_transforms() -> Array[Transform3D]`, `get_marker_count() -> int`, `refresh_now()`, constants `HIDE_ELEVATION = 250.0`, `MARKER_LIFT = 3.5`, `MARKER_SIZE = 4.0`, `MARKER_COLOR`; scene node `%UtilityStatusMarkers` in `UtilityRoot.tscn`.
+  - `BuildingInstance.get_inspect_rows()` / `get_inspect_actions()` signatures unchanged (rows/actions as PLAN §3.6).
+  - UX1.5 fix: no signature changed. The connect success notice dictionary now carries `"undo": true` (PLAN §3.1 key) and keeps the frozen text `"Connected water and power."` and `"severity": 0`; no other key was added.
+- PLAN.md §1 findings:
+  - Closed: F12 utilities half (an unconnected building's lot now shows in the inspector and on a world badge, with a one-click fix); F11 utilities half (all player-facing utility messages rewritten to plain words with a next step).
+  - Not closed here: F12 scenario half (UX0.1); F11 outside utilities (UX1.4).
+- Check fixes (UX1.5.check.md):
+  - **ISSUE 1** (success notice did not offer Undo, PLAN §2): `systems/utilities/UtilityService.gd` `connect_building_utilities()` now adds `"undo": true` to the success notice `{"text": "Connected water and power.", "severity": 0, "undo": true}`. The group is already committed before the notice, so `CommandStack.can_undo()` is true and the UX1.3 card shows the Undo button; pressing it calls `CommandStack.undo()`, undoing the whole connect group (lines removed, fee refunded), and closes the card. Covered by `tests/test_ux15_utility_status.gd` (`test_connect_action_connects_in_one_undo_step_and_charges` asserts the exact success notice dictionary and `undo == true`; the failing-connect tests assert the failure notices have no `undo` key) and by the 1280x720 windowed run with a real Undo button press.
+  - **N1** (optional, reviewer's non-blocking test note): strengthened the connected-building test (`test_connected_building_shows_no_utility_rows_or_action`): it now asserts `get_inspect_rows().size() == 4` (the four base rows) and that no `Power`, `Water` or `Sewer` label is present, keeping the existing loop and the action check. The test file grew from 97 to 105 assertions (8 new).
+  - Other non-blocking notes left as accepted, not changed: the in-group commit-failure path (`UtilityService.gd`), the "Water and power are already connected." no-op wording, the duplicated lot lookup in `data/BuildingInstance.gd`, off-lot shells, and the accepted Tabler `ti-droplet` icon and $250-per-service fee (UX1.5.check.md §7).
+- Implementation notes, interpretations, and discrepancies:
+  - Tabler `bolt-off` / `droplet-off` do not exist anywhere under `assets/icons` (only `assets/icons/tabler/ti-droplet.svg` exists). The badge uses `ti-droplet.svg` on a red disc via `utility_marker.gdshader`; one badge per unserved building, not one per service (the prompt asks for a marker above each building whose lot lacks a service).
+  - "Charge the normal cost": the README says hand-laid utility edges are free, and the only existing hookup charge is the import connection fee of $250 (`IMPORT_CONNECTION_FEE_CENTS = 25_000`). I added `UtilityConfig.CONNECT_FEE_CENTS = 25_000`, charged once per missing service (max $750 for power+water+sewer), refunded on undo and on a failed command. The manual utility tool still passes cost 0, so hand-laid lines remain free. This is an interpretation; change the one constant if the integrator intends another price.
+  - Parcel lookup (per prompt, recorded here): `BuildingInstance` reads `parcel_id` if that lot still exists in the parcels service, then `get_parcels_for_building(id)`, then `parcel_at(building origin)` as the extra fallback. `BuildingRoot` (the building lane) does the first two only; `UtilityService.resolve_building_parcel_id` and the marker use the same three-step order. `BuildingInstance` repeats the lookup with duck-typed `ServiceLocator` calls because `data/` must not import `systems/`.
+  - Inspector refresh: `UtilityService` listens to its own `network_changed` and defers a re-select of the selected building (`_refresh_selected_building`), so the open card removes the "Not connected" rows/action after Connect and restores them after Ctrl+Z or the notice's Undo button without editing `ui/` (outside this grant).
+  - Marker rebuilds only on `network_changed`, `EventBus.building_placed`, `building_removed` and `parcel_changed`; `_process` only reads camera elevation, no per-frame allocation. It hides when the camera's elevation is above 250 m (`get_elevation()` when the camera exposes it, else camera eye height). The default startup camera is at 350 m, so the badge becomes visible when the player zooms in below 250 m.
+  - The connect success notice is the frozen "Connected water and power." even when only some of the three services were missing (for example only sewage); it now offers Undo (`"undo": true`) as PLAN §2 requires. A lot already fully connected returns true with "Water and power are already connected." (no command).
+  - Failure messages name the service and next step, with `focus` on the building: e.g. "No water main within 120 m. Lay a water line toward this lot first."; a full grid says "The power grid is full, so this lot still has no power. Add a power line or tie-in first."; no lot says "This building is not on a lot, so it can't connect. Place it on a lot first."; short funds tries to state cost and balance. All pre-checked before any command commits, so a failed click leaves the lot untouched and charges nothing.
+  - Existing utility tests changed only where they asserted old message text: outage toast, duplicate-line refusal, empty gesture refusal, stale tool service, and the tool's "not ready" wording.
+  - Do not change who carries demand: untouched; only unserved-state visibility and hookup were added.
+- Proposed contract requests: none (PLAN §3.4, §3.6 and §3.1 were followed as frozen; all other changes are additive and inside the UX1.5 grant). The optional `ConnectUtilityCommand` cost argument is additive with a default of 0.
+- Known gaps:
+  - The architecture gate passes now (899 assertions, 0 failures, exit 0). The full suite did not finish because of the long `cp55_invariants` fuzz and was also running while parallel edits landed; the integrator must rerun `bash scripts/test.sh` after the wave's parallel edits settle.
+  - `bash scripts/test.sh ux13_notices` currently has 2 failures in `test_stack_layout_stays_clear_at_large_sizes` from UX1.3's concurrent in-progress `ui/chrome/toast_stack.gd` / `ui/HUDRoot.gd` edits (outside the UX1.5 grant); retried once, same result.
+  - No per-service icons: one red droplet badge covers any missing service until the proper Tabler `bolt-off`/`droplet-off` assets exist.
+  - New public helpers on `UtilityService`/`UtilityConfig` and `UtilityStatusMarkers` are additive; UX2.5/UX3.1 can consume `get_inspect_rows`, `get_inspect_actions`, `UtilityService.nearest_served_node` and the marker node as written.
+  - Non-blocking review notes left as accepted: in-group commit-failure path with only the command toast, "Water and power are already connected." wording, duplicated lot lookup in `data/BuildingInstance.gd`, off-lot shell noise, the accepted `ti-droplet` icon and $250-per-service fee.

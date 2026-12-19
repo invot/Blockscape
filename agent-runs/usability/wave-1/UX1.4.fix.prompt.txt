@@ -1,0 +1,206 @@
+Blockscape · Usability Wave 1 · UX1.4 fix
+Lane: R, Z, T, B (commands only), I (props only), scenarios · messages · fix
+Task: Fix the three issues from the UX1.4 check (ambiguous industrial-lot message, relocate-gone notice without focus, wrong test count in the report)
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: the UX1.4 implementation in this working tree and the check in agent-runs/usability/wave-1/UX1.4.check.md (verdict ISSUES; UX1.4.check.done = ISSUES)
+
+Start every command with `cd /d/projects/Blockscape`. Work only on branch `main` in
+D:\projects\Blockscape. Never create a branch or a worktree. Do not commit, tag, push or run any
+git command that changes state (no add, stash, checkout, restore, reset). If
+`git branch --show-current` does not print `main`, or `git worktree list` shows another folder,
+stop and report FAIL with the reason. UX1.1, UX1.2, UX1.3 and UX1.5 are also uncommitted in this
+same checkout: their modified and untracked files must stay exactly as you find them.
+
+Read first:
+- agent-runs/usability/wave-1/UX1.4.check.md — the reviewer's findings (§4, items 1 to 3) and
+  evidence.
+- docs/usability/prompts/UX1.4.prompt.txt — the original UX1.4 task. (There is no
+  agent-runs/usability/wave-1/UX1.4.prompt.txt; the task lives under docs/usability/prompts/.)
+- docs/usability/PLAN.md — §3 is the frozen contract (names, signatures, keys, value sets);
+  §2 lists the player-facing rules.
+- agent-runs/usability/wave-1/UX1.4.report.md — the report you will update and correct.
+- AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+  skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md and
+  skills/11-tools-and-input.md as needed.
+- systems/scenarios/ScenarioService.gd:673-686 (`_check_constraints`) and its caller at :129-161
+  (`start_scenario`); data/scenarios/quiet_residential_haven.json (`no_industrial` constraint);
+  systems/interaction/props/RemovePropCommand.gd:24-36 (the analogous gone-prop notice with
+  `focus`); tests/test_ux14_messages.gd (fixtures, helpers and the 13 existing tests).
+
+Context: UX1.4 is already implemented in this checkout as uncommitted edits. It rewrote the
+granted player-facing messages and added tests/test_ux14_messages.gd. The reviewer accepted
+deliverables 1, 4, 5, 6, 7 and 9 and the seams (UX1.4.check.md §2, §3, §5) and found three
+issues (§4): one ambiguous message, one located failure notice without `focus`, and one false
+test-count claim in the report. The headless gates passed before this fix (check.sh,
+ux14_messages 200/0, architecture 899/0 and the filtered suites); the full-suite exit 1 in the
+check came only from other tasks' files changed while that check ran. Edit on top of that work.
+This fix changes only the three items below; every PLAN §3 name, signature, key and value set
+stays exactly as written. Do not change any other message, rule, cost or outcome.
+
+Write grant (the real UX1.4 files this fix needs; no extra file):
+- systems/scenarios/ScenarioService.gd — the `_check_constraints` toast string only (ISSUE-1)
+- systems/building_editor/RelocateBuildingCommand.gd — the gone-building notice only (ISSUE-2)
+- tests/test_ux14_messages.gd (+ its .uid sidecar) — new tests for ISSUE-1 and ISSUE-2
+- Existing tests only if one asserts one of the old message strings (checked: no existing test
+  asserts "Remove it to meet the scenario rules" or the relocate-gone notice text; prefer not
+  to touch any existing test).
+Deliverables under agent-runs/usability/wave-1/ only: the updated UX1.4.report.md (ISSUE-3 and
+the description of this fix), UX1.4.done, new UX1.4.fix.done, and new screenshots named
+UX1.4.fixed_<what>_1280x720.png. Temporary driver scripts are not deliverables: prefer the
+system temp folder; if one must sit briefly under agent-runs/usability/wave-1/, delete it
+before you finish. Only the screenshots stay.
+Work only inside this grant, including UID/import sidecars generated for the named files. Do not
+edit UX1.4.check.md, UX1.4.check.done, UX1.4.check.prompt.txt, UX1.4.fix.prompt.txt,
+UX1.4.prompt.txt, ui/**, scenes/**, core/**, data/**, project.godot,
+docs/CONTRACT-REQUESTS.md, anything under docs/, or another task's files (including
+systems/utilities/**, systems/roads/**, systems/zoning/**, systems/terrain/**, the other
+systems/building_editor/** files, systems/interaction/**, tests/test_ux11_*,
+tests/test_ux12_*, tests/test_ux13_*, tests/test_ux15_*, tests/test_hud_binding.gd,
+tests/test_hud_chrome.gd, tests/test_utilities.gd). Shared APIs outside PLAN §3 stay frozen;
+this fix needs no contract request. ui/ never imports systems/. Typed GDScript only. Use Godot
+through scripts/godot.sh.
+
+=== ISSUE-1 — the industrial-lot toast does not say what to remove ===
+Reviewer's finding (UX1.4.check.md §4 item 1), verbatim:
+  **`systems/scenarios/ScenarioService.gd:686`** — Player-facing string "This scenario doesn't
+  allow industrial lots. Remove it to meet the scenario rules." does not identify what to
+  remove ("it" follows plural "lots"; could read as the scenario). **Failure scenario:** in a
+  residential-only scenario the player zones an industrial lot and sees this toast; they are
+  not clearly told to remove the industrial lot, so they may remove the scenario or do nothing.
+  Violates task item 2 and PLAN §2 ("Every message says what to do next").
+- Change: rewrite the string at `systems/scenarios/ScenarioService.gd:686` so the object to
+  remove is explicit. The player must clearly read that the industrial lots must be removed,
+  for example: "This scenario doesn't allow industrial lots. Remove the industrial lots to
+  meet the scenario rules." Keep it plain words, cause + next step, one or two short sentences,
+  no codes, ids, class names or banned words ("registry", "service", "profile library",
+  "not ready", "Landscape"). Keep `EventBus.toast.emit(1, ...)` on the same toast channel and
+  severity 1; do not change the `no_industrial` rule, the check order or any other
+  ScenarioService string.
+- Test: add a test to `tests/test_ux14_messages.gd` that provokes `_check_constraints`
+  headlessly and asserts the exact new toast text and severity 1 with `_check_player_words`.
+  The real path works: register a fake `&"parcels"` service in `ServiceLocator` whose
+  `get_parcels()` returns one object with `zone = ZoneParcel.Zone.INDUSTRIAL`, create a
+  `ScenarioService.new()` (not added to the tree, as in `test_a_missing_scenario_only_warns_for_developers`),
+  call `start_scenario(&"quiet_residential_haven")`, assert the toast, then unregister the
+  fake `&"parcels"` service and free the service. A fake parcels object with only
+  `get_parcels()` is enough because `_clear_district` and `_apply_parcels` skip services
+  without `clear`/`add_parcel`. If that full start has side effects that make the test
+  unstable, call `_check_constraints` directly with a `ScenarioDef` whose `constraints` has
+  `no_industrial = true` and the same fake `&"parcels"` service; do not change production code
+  to make the test easier.
+
+=== ISSUE-2 — the relocate-gone-building notice has no focus ===
+Reviewer's finding (UX1.4.check.md §4 item 2), verbatim:
+  **`systems/building_editor/RelocateBuildingCommand.gd:81-86`** — The "That building is no
+  longer there. Pick another building." notice posts `{text, severity}` with no `focus`,
+  although `instance.transform.origin` is available and every other notice in the same
+  `execute()` carries focus (`lines 88-90, 101-107, 114-119`), and the analogous gone-prop
+  notice does carry focus (`systems/interaction/props/RemovePropCommand.gd:28-33`).
+  **Failure scenario:** the player confirms a move on a building that was already removed; the
+  notice appears without **Show me** even though its last world position is known. Violates
+  task item 3.
+- Change: add `"focus": instance.transform.origin` to the `EventBus.notice_posted.emit({...})`
+  payload at `systems/building_editor/RelocateBuildingCommand.gd:81-86` (the same key the
+  other notices in `execute()` use). Keep the text "That building is no longer there. Pick
+  another building.", severity 1, and the early `return false`; do not move the
+  `registry.has(instance.id)` check or change any other branch. Note `instance` is already
+  null-checked at the top of `execute()`.
+- Test: add a test to `tests/test_ux14_messages.gd` that builds a `BuildingRegistry` with
+  `setup(null)`, creates a `BuildingInstance` (for example with `_box(6.0, 6.0)` and
+  `transform = Transform3D(Basis.IDENTITY, Vector3(20.0, 0.0, 20.0))`), does NOT add it to the
+  registry, commits `RelocateBuildingCommand.new(registry, instance, {"cost": {"total_cents": 0}})`
+  and asserts with `_assert_notice("That building is no longer there. Pick another building.", 1)`
+  (which checks the focus is a non-zero `Vector3`) and that the focus equals
+  `instance.transform.origin`. Also assert `registry.get_count() == 0`. Free the registry as
+  the other building test does and call `_end()`.
+
+=== ISSUE-3 — the report states the wrong test count ===
+Reviewer's finding (UX1.4.check.md §4 item 3), verbatim:
+  **`agent-runs/usability/wave-1/UX1.4.report.md:4` and `:20`** — Reports "12 tests" for
+  `tests/test_ux14_messages.gd`; the file has **13** `test_*` functions (`lines 171, 184, 200,
+  222, 242, 263, 281, 305, 323, 347, 363, 381, 403`). False claim (assertion count 200 is
+  correct).
+- Change: this is a report-only correction, owned by the report's owner in the report-edit step
+  below (not a source change). Correct the test count at `UX1.4.report.md:4` and `:20` to the
+  real number of `test_*` functions in `tests/test_ux14_messages.gd` and the real assertion
+  count from the gate run. The count is 13 before the two new tests above; after adding them it
+  must state the real count that `grep -c '^func test_' tests/test_ux14_messages.gd` prints and
+  the assertion count that `bash scripts/test.sh ux14_messages` prints — never a number that
+  the file does not match.
+
+=== Tests and gates ===
+Run from the repo root and record the real output and exit codes:
+  bash scripts/check.sh
+  bash scripts/test.sh ux14_messages
+  bash scripts/test.sh architecture
+  bash scripts/test.sh scenarios
+  bash scripts/test.sh building_math
+  bash scripts/test.sh bc61_workflows
+  bash scripts/test.sh cp43_lot_access
+All existing tests must still pass; add the ISSUE-1 and ISSUE-2 assertions. Do not run the
+full `bash scripts/test.sh` (it takes about 80 minutes here because of
+tests/test_cp55_invariants.gd) unless a gate failure makes you unsure. Keep the report's
+earlier full-suite rows as they are (the implementation run was stopped in
+test_cp55_invariants.gd; UX1.4.check.md §1 separately records the reviewer's full-suite exit 1
+from stale-process noise in other tasks' files). This fix did not re-run the full suite.
+
+=== Windowed check (required for PASS) ===
+Run the windowed check on a real window with scripts/godot.sh (not headless; an isolated
+APPDATA is preferred) and view the screenshots yourself at 1280x720. At minimum, in the real
+`scenes/Main.tscn` with the real HUD:
+- Provoke the ISSUE-1 toast in the running scene (start a residential-only scenario such as
+  `quiet_residential_haven` with an industrial parcel present, or drive the same
+  `ScenarioService` constraint path in the live scene) and confirm on screen that the card
+  shows the new text that names the industrial lots. Save
+  agent-runs/usability/wave-1/UX1.4.fixed_industrial_lots_1280x720.png.
+- Provoke the ISSUE-2 notice in the running scene (confirm a relocate on a building instance
+  that the registry no longer has) and confirm on screen that the card shows "That building is
+  no longer there. Pick another building." together with the **Show me** button. Save
+  agent-runs/usability/wave-1/UX1.4.fixed_relocate_focus_1280x720.png.
+- View both screenshots yourself and record the check count and failures (for example
+  "N checks, 0 failures") in the report.
+Earlier runs showed that a `-s` script cannot reference autoload names at compile time
+("Identifier not found: EventBus"); reach autoloads through `/root` or load the body script
+after one frame. Delete every temporary driver script before you finish; only the screenshots
+stay. If this machine truly cannot open a window, record NOT RUN with the exact error and the
+exact check for the integrator, and write `FAIL` to UX1.4.fix.done and UX1.4.done — `PASS`
+requires the windowed run and screenshots at 1280x720.
+
+=== Report edits (agent-runs/usability/wave-1/UX1.4.report.md) ===
+Update the report where this fix changes anything; the report wording fix (ISSUE-3) is done
+here by the report's owner:
+- `Files created`: update the new screenshot names and the real test count/assertion count at
+  line 4 (replace "12 tests, 200 assertions" with the real numbers after this fix).
+- `Files edited`: add the files actually changed by this fix (ScenarioService.gd,
+  RelocateBuildingCommand.gd, tests/test_ux14_messages.gd).
+- `Tests added` (line 20): replace "(12 tests, 200 assertions)" with the real count and
+  assertion count; keep the existing coverage description and add the two new tests.
+- `Inventory: before → after`: update the `systems/scenarios/ScenarioService.gd` row (the
+  industrial-lots message, around line 172) to the new exact text, and the
+  `RelocateBuildingCommand` "Relocate gone" row (around line 202) to show
+  `focus instance origin`.
+- `Commands run and real results`: add your real results and exit codes for check.sh,
+  ux14_messages (with the new assertion count), architecture, scenarios, building_math,
+  bc61_workflows and cp43_lot_access. Keep the earlier rows; mark the new ones as the fix run.
+- `Visual check`: add the new 1280x720 windowed run, both screenshot names, the
+  "N checks, 0 failures" result, and what you saw on the screenshots (new toast text; notice
+  card with the Show me button).
+- `PLAN.md §1 findings`, `Proposed contract requests`, `Remaining work / known gaps`: keep
+  accurate (contract requests: none); adjust only what this fix changed.
+- Add a short "Check fixes (UX1.4.check.md §4)" section listing ISSUE-1, ISSUE-2 and ISSUE-3
+  with what changed and the test that covers each.
+
+=== Completion protocol ===
+1. Update UX1.4.report.md as listed above, with real test results and exit codes.
+2. Keep agent-runs/usability/wave-1/UX1.4.done as a single line: `PASS` when all seven headless
+   gates exit 0 and the windowed check passed, otherwise `FAIL`.
+3. As your very last action, create agent-runs/usability/wave-1/UX1.4.fix.done. First line:
+   `PASS` or `FAIL` (`PASS` only when all three issues are fixed, the seven headless gates exit
+   0, and the 1280x720 windowed check passed with screenshots viewed). Then a short list, one
+   line per issue, of what changed, for example:
+     ISSUE-1: <what changed>
+     ISSUE-2: <what changed>
+     ISSUE-3: <what changed>
+
+Leave all edits uncommitted for the integrator. Do not change git state.

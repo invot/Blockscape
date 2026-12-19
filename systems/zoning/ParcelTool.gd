@@ -260,7 +260,7 @@ func commit() -> bool:
 			return ok
 		Mode.POLYGON:
 			if _vertices.size() < 3:
-				EventBus.toast.emit(1, "A lot needs at least three corners.")
+				_notify("A lot needs at least three corners. Add another corner.", 1, _focus_of(_vertices))
 				return false
 			var created := _create_lot(_vertices)
 			if created:
@@ -541,21 +541,23 @@ func get_stamp_row() -> Array[PackedVector2Array]:
 func _stamp_obstacle(shape: PackedVector2Array, registry: ParcelManager) -> String:
 	for vertex in shape:
 		if not GridManager.is_in_bounds(vertex):
-			return "Move inside the map"
+			return "This spot is outside the map. Move the lot inside the district."
 	if not registry.is_inside_communities(shape):
-		return "Move inside a community"
+		return "Lots must be inside a community. Move the lot into one, or draw a community first."
 	if not _parcels_in(shape).is_empty():
-		return "Lot occupied · try the next space"
+		return "This spot already has a lot. Try the next open space."
 	if not _road_bands(shape).is_empty():
-		return "Move clear of the street"
+		return "Lots can't overlap a street. Move the lot off the road."
 	if not ZoneGeom.is_valid_lot(shape, MIN_LOT_AREA):
-		return "Increase the lot size"
+		return "This lot is too small. Increase the lot size or drag a larger area."
 	return ""
 
 
 func _place_stamps() -> bool:
 	if not is_preview_valid():
-		EventBus.toast.emit(1, _stamp_error if not _stamp_error.is_empty() else "Try a shorter row or a smaller lot.")
+		var text := _stamp_error if not _stamp_error.is_empty() else "This row can't be placed here. Try a shorter row or a smaller lot."
+		var focus := _focus_of(_stamp_row[0]) if not _stamp_row.is_empty() else _focus_at(_cursor)
+		_notify(text, 1, focus)
 		return false
 	var parcels: Array[ZoneParcel] = []
 	for shape in _stamp_row:
@@ -572,21 +574,22 @@ func _place_stamps() -> bool:
 func _create_lot(raw: PackedVector2Array) -> bool:
 	var registry := _manager()
 	if registry == null:
-		EventBus.toast.emit(2, "Parcel registry is not ready.")
+		push_warning("ParcelTool: no parcel manager is available.")
+		_notify("That tool isn't available in this game.", 1, _focus_of(raw))
 		return false
 
 	var free := _free_lot(raw)
 	var best: PackedVector2Array = free.get("piece", PackedVector2Array())
 	if best.size() < 3:
 		if bool(free.get("outside_community", false)):
-			EventBus.toast.emit(1, "Lots go inside a zoned community. Zone one in Community mode first.")
+			_notify("Lots must be inside a community. Draw one in Community mode first.", 1, _focus_of(raw))
 		elif bool(free.get("clipped", false)):
-			EventBus.toast.emit(1, "No free land there.")
+			_notify("No free land there. Lots can't overlap a road or another lot. Try a clear spot.", 1, _focus_of(raw))
 		else:
-			EventBus.toast.emit(1, "Lot too small.")
+			_notify("This lot is too small. Drag a larger area.", 1, _focus_of(raw))
 		return false
 	if not ZoneGeom.is_valid_lot(best, MIN_LOT_AREA):
-		EventBus.toast.emit(1, "Lot too small.")
+		_notify("This lot is too small. Drag a larger area.", 1, _focus_of(raw))
 		return false
 
 	var parcel := ZoneParcel.new()
@@ -594,7 +597,7 @@ func _create_lot(raw: PackedVector2Array) -> bool:
 	parcel.zone = zone as ZoneParcel.Zone
 	parcel.density = density
 	if not parcel.assign_polygon(best, GridManager.grid_snap_increment):
-		EventBus.toast.emit(1, "Lot too small.")
+		_notify("This lot is too small. Drag a larger area.", 1, _focus_of(raw))
 		return false
 	return CommandStack.commit(ZoneCommand.create(registry, parcel))
 
@@ -605,7 +608,7 @@ func _erase_in_polygon(shape: PackedVector2Array) -> bool:
 		return false
 	var affected := _parcels_in(shape)
 	if affected.is_empty():
-		EventBus.toast.emit(0, "No lots there.")
+		_notify("There are no lots there. Drag over a lot to remove it.", 1, _focus_of(shape))
 		return false
 	# All or nothing: one community lot under the marquee refuses the whole erase, so
 	# the planner's lots never disappear half-erased.
@@ -622,7 +625,7 @@ func _create_frontage(cursor: Vector2) -> bool:
 		# no longer under the cursor.
 		_frontage = PackedVector2Array()
 		_emit_preview()
-		EventBus.toast.emit(0, "No road edge here.")
+		_notify("No road edge here. Point at the curb of a road.", 1, _focus_at(cursor))
 		return false
 	var created := _create_lot(shape)
 	if created:
@@ -881,7 +884,8 @@ func _commit_edit() -> bool:
 		_reset_edit_stroke()
 		return false
 	if not _edit_plan.is_valid():
-		EventBus.toast.emit(1, _edit_reason())
+		var focus_points := _edit_polygon if not _edit_polygon.is_empty() else _edit_before
+		_notify(_edit_reason(), 1, _focus_of(focus_points))
 		_reset_edit_stroke()
 		return false
 	var plan := _edit_plan
@@ -920,10 +924,13 @@ func _edit_cost_preview() -> Dictionary:
 
 func _edit_reason() -> String:
 	if _edit_plan != null:
-		var reason := _edit_plan.get_reason()
-		if not reason.is_empty():
-			return reason
-	return "Redraw this lot."
+		var mapped := player_lot_reason(_edit_plan.get_reason(), "")
+		if not mapped.is_empty():
+			return mapped
+		if not _edit_plan.is_valid():
+			return "This lot edit isn't allowed. Try another edit."
+		return ""
+	return "Select a lot outline to edit."
 
 
 func _manager_revision() -> int:
@@ -940,7 +947,12 @@ func _manager_revision() -> int:
 func _refuse_community_lot(parcel: ZoneParcel) -> bool:
 	if parcel == null or not parcel.is_community_lot():
 		return false
-	EventBus.toast.emit(1, "Part of %s. Edit it in the planner" % _community_label(parcel))
+	var label := _community_label(parcel)
+	EventBus.notice_posted.emit({
+		"text": "This lot belongs to %s. Edit it in the community planner." % label,
+		"severity": 1,
+		"focus": _focus_at(parcel.get_centroid()),
+	})
 	EventBus.action_requested.emit(&"edit_community", parcel)
 	return true
 
@@ -1090,3 +1102,62 @@ func _option_index(value: Variant, labels: Array, fallback: int) -> int:
 		return int(value)
 	var index := labels.find(String(value))
 	return index if index >= 0 else fallback
+
+
+func _focus_at(point: Vector2) -> Vector3:
+	return Vector3(point.x, TerrainService.get_height_at(point.x, point.y), point.y)
+
+
+func _focus_of(points: PackedVector2Array) -> Vector3:
+	if points.is_empty():
+		return _focus_at(_cursor)
+	var sum := Vector2.ZERO
+	for point in points:
+		sum += point
+	return _focus_at(sum / float(points.size()))
+
+
+func _notify(text: String, severity: int, focus: Vector3) -> void:
+	EventBus.notice_posted.emit({"text": text, "severity": severity, "focus": focus})
+
+
+## Turns the lot policy's refusal reasons into player words: the cause and the next step.
+static func player_lot_reason(reason_text: String, fallback: String = "This lot edit isn't allowed. Try another edit.") -> String:
+	var raw := reason_text.strip_edges()
+	if raw.is_empty():
+		return fallback
+	if raw.begins_with("The footprint is not a valid outline") or raw.begins_with("No building outline") or raw.begins_with("Shell "):
+		return "This design's outline is broken. Fix it in the Studio, then try again."
+	if raw.begins_with("The lot outline is not a valid closed shape"):
+		return "This lot outline is not a valid closed shape. Redraw it without crossing lines."
+	if raw.begins_with("The lot would be smaller than") or raw.begins_with("The lot would be too small"):
+		return "This lot is too small. Drag a larger shape or merge lots."
+	if raw.begins_with("The lot changed since"):
+		return "The lot changed while you were editing it. Start the edit again."
+	if raw.begins_with("The target lot is no longer available") or raw.begins_with("The target lot has no outline"):
+		return "This lot is no longer there. Pick a lot again."
+	if raw.begins_with("Outside the district"):
+		return "Part of this lot is outside the district. Move it inside the map."
+	if raw.begins_with("Lots go inside a zoned community"):
+		return "This lot would be outside a community. Move it inside a community."
+	if raw.begins_with("This parcel does not allow a") or raw.begins_with("The building use does not match"):
+		return "This lot's zone doesn't allow this building. Pick a lot in another zone."
+	if raw.begins_with("The building is above the height limit") or raw.ends_with("height limit."):
+		return "This building is taller than the lot allows. Lower it or pick another lot."
+	if raw.begins_with("Too close to a road") or raw.begins_with("Overlaps a road"):
+		return "This lot would overlap a road. Move it back from the street."
+	if raw.begins_with("Overlaps a neighboring lot"):
+		return "This lot would overlap a neighboring lot. Move it away from the other lot."
+	if raw.begins_with("Overlaps an existing building") or raw.begins_with("Overlaps a building"):
+		return "This lot would overlap a building. Move the lot or remove the building first."
+	if raw.begins_with("The building is outside the redrawn lot") or raw.begins_with("The building is outside the target lot"):
+		return "A building would be outside the new lot. Redraw the lot to include it, or move the building first."
+	if raw.begins_with("No road frontage") or raw.begins_with("No road access"):
+		return "This lot would be too far from a road. Redraw it closer to the street."
+	if raw.begins_with("The lot outline cannot be changed"):
+		return "This lot outline can't be changed. Try another edit."
+	if raw.begins_with("The site outline is not a valid closed shape"):
+		return "The yard outline is not a valid closed shape. Redraw it without crossing lines."
+	if raw.begins_with("Site work leaves the lot") or raw.begins_with("The building crosses the"):
+		return "Part of the building or yard would be outside the lot. Adjust the lot outline or move the building first."
+	return raw

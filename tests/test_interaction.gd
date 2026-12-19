@@ -432,7 +432,7 @@ func test_a_tool_less_click_selects_the_inspector_target() -> void:
 	controller.free()
 
 
-func test_a_prop_is_picked_above_the_lot_and_deleted_with_confirm() -> void:
+func test_a_prop_is_picked_above_the_lot_and_deleted_in_one_press() -> void:
 	var tree_root := get_tree_root()
 	var field := PropField.new()
 	tree_root.add_child(field)
@@ -471,12 +471,25 @@ func test_a_prop_is_picked_above_the_lot_and_deleted_with_confirm() -> void:
 	check_true(controller.pick_at(Vector2(50, 50)) == parcel, "away from the prop the lot is picked")
 
 	_begin()
+	var notice_count := [0]
+	var delistener := func(_notice: Dictionary) -> void: notice_count[0] += 1
+	var demolish_prop := func(action_id: StringName, target: Object) -> void:
+		if action_id == &"demolish" and target is PropHandle:
+			CommandStack.commit(RemovePropCommand.new(field, target as PropHandle))
+	EventBus.notice_posted.connect(delistener)
+	EventBus.action_requested.connect(demolish_prop)
 	SelectionService.set_selection(handle)
-	check_false(controller.request_demolish_selection(), "the first Delete only asks for confirmation")
-	check_true(controller.request_demolish_selection(), "the second Delete removes the prop")
+	check_true(controller.request_demolish_selection(), "one Delete removes the prop at once")
 	check_eq(_requests.size(), 1, "one demolish request")
 	if _requests.size() == 1:
 		check_true(_requests[0][1] == handle, "and it names the prop")
+	check_eq(field.get_count(), 0, "the prop is gone")
+	check_eq(notice_count[0], 1, "one undo notice is posted")
+	check_true(CommandStack.undo(), "undo restores the prop")
+	check_eq(field.get_count(), 1, "the prop is back")
+	EventBus.action_requested.disconnect(demolish_prop)
+	EventBus.notice_posted.disconnect(delistener)
+	CommandStack.clear()
 	_end()
 	SelectionService.clear_selection()
 	ServiceLocator.unregister(&"buildings", buildings)
@@ -973,7 +986,7 @@ func test_a_click_outside_the_district_is_refused_before_the_clamp() -> void:
 	tool.handle_pointer(_motion(), _hit(260.0, 0.0))
 	var preview := tool.get_cost_preview()
 	check_false(bool(preview.get("valid", true)), "the off-district preview is invalid")
-	check_eq(str(preview.get("reason", "")), "Outside the district.", "with the honest reason")
+	check_eq(str(preview.get("reason", "")), "That spot is outside the district. Move the prop inside the map.", "with the honest reason")
 	check_false(tool.commit(), "a click there is refused")
 	check_eq(field.get_count(), 0, "nothing was placed on the boundary")
 	check_eq(EconomyManager.get_balance_cents(), balance, "and nothing was charged")

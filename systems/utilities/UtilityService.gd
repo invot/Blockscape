@@ -25,7 +25,8 @@ const NODE_PREFIX := &"unode"
 const EDGE_PREFIX := &"uedge"
 const SERVICE_KEY := &"utilities"
 const IMPORT_REASON := "Utility imports"
-const UNPAID_MESSAGE := "Utility imports unpaid: tie-ins disconnected."
+const UNPAID_MESSAGE := "Utility bills are unpaid, so outside water and power are cut off. Raise money, then reconnect."
+const ACTION_CONNECT_UTILITIES := &"connect_utilities"
 
 ## service -> UtilityNetwork, in UtilityConfig.SERVICES order.
 var _networks: Dictionary = {}
@@ -35,6 +36,7 @@ var _dirty: bool = true
 ## service -> {parcel_id: true} for the outage already announced this run.
 var _outage_announced: Dictionary = {}
 var _networks_ready := false
+var _selection_refresh_queued := false
 
 
 func _ready() -> void:
@@ -47,6 +49,10 @@ func _ready() -> void:
 		EventBus.parcel_changed.connect(_on_parcel_changed)
 	if not EventBus.parcel_removed.is_connected(_on_parcel_removed):
 		EventBus.parcel_removed.connect(_on_parcel_removed)
+	if not EventBus.action_requested.is_connected(_on_action_requested):
+		EventBus.action_requested.connect(_on_action_requested)
+	if not network_changed.is_connected(_on_network_changed):
+		network_changed.connect(_on_network_changed)
 
 
 func _exit_tree() -> void:
@@ -59,6 +65,10 @@ func _exit_tree() -> void:
 		EventBus.parcel_changed.disconnect(_on_parcel_changed)
 	if EventBus.parcel_removed.is_connected(_on_parcel_removed):
 		EventBus.parcel_removed.disconnect(_on_parcel_removed)
+	if EventBus.action_requested.is_connected(_on_action_requested):
+		EventBus.action_requested.disconnect(_on_action_requested)
+	if network_changed.is_connected(_on_network_changed):
+		network_changed.disconnect(_on_network_changed)
 
 
 # --- factories --------------------------------------------------------------
@@ -250,6 +260,25 @@ func has_node_near(service_id: StringName, point: Vector2, radius: float) -> boo
 	return nearest_node(service_id, point, radius) != null
 
 
+## The closest node of this service that is already served (fed by a working
+## source or tie-in) within `radius`, or null. The inspector's one-click hookup
+## uses it to join a lot to the nearest live main.
+func nearest_served_node(service_id: StringName, point: Vector2, radius: float) -> UtilityNode:
+	var network := get_network(service_id)
+	if network == null:
+		return null
+	var best: UtilityNode = null
+	var best_distance := maxf(radius, 0.0)
+	for node in network.get_nodes():
+		if not is_node_served(service_id, node.id):
+			continue
+		var distance := node.position.distance_to(point)
+		if distance <= best_distance:
+			best = node
+			best_distance = distance
+	return best
+
+
 ## Flat cost of every active tie-in, per in-game hour. One transaction, not one per
 ## node (P3.1 item 5).
 func get_import_cost_per_hour() -> int:
@@ -408,6 +437,182 @@ func _on_parcel_changed(parcel_id: StringName) -> void:
 		_mark_dirty()
 
 
+# --- one-click lot hookup (UX1.5, PLAN §3.4) --------------------------------
+
+## The lot a placed building belongs to, resolved the way the building lane
+## does: the stored parcel_id when that lot still exists, then the lots that
+## name the building, then the lot under the building's origin.
+static func resolve_building_parcel_id(instance: Object) -> StringName:
+	if instance == null or not is_instance_valid(instance):
+		return &""
+	var lot_id := &""
+	var raw_lot: Variant = instance.get("parcel_id")
+	if raw_lot != null:
+		lot_id = StringName(str(raw_lot))
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels == null:
+		return lot_id
+	if lot_id != &"" and parcels.has_method("get_parcel"):
+		if not (parcels.call("get_parcel", lot_id) is ZoneParcel):
+			lot_id = &""
+	if lot_id == &"" and parcels.has_method("get_parcels_for_building"):
+		var raw_id: Variant = instance.get("id")
+		var building_id := StringName(str(raw_id)) if raw_id != null else &""
+		if building_id != &"":
+			var lots: Variant = parcels.call("get_parcels_for_building", building_id)
+			if lots is Array and not (lots as Array).is_empty():
+				var first: Variant = (lots as Array)[0]
+				if first is ZoneParcel:
+					lot_id = (first as ZoneParcel).id
+	if lot_id == &"" and parcels.has_method("parcel_at"):
+		var raw_transform: Variant = instance.get("transform")
+		if raw_transform is Transform3D:
+			var origin: Vector3 = (raw_transform as Transform3D).origin
+			var found: Variant = parcels.call("parcel_at", Vector2(origin.x, origin.z))
+			if found is ZoneParcel:
+				lot_id = (found as ZoneParcel).id
+	return lot_id
+
+
+func _on_action_requested(action_id: StringName, target: Object) -> void:
+	if action_id == ACTION_CONNECT_UTILITIES:
+		connect_building_utilities(target)
+
+
+## A selected building's card shows live service status, so a utility change
+## re-reads it. Deferred: the change can fire while the card's own action button
+## is still emitting, and the card rebuilds its buttons on a selection change.
+func _on_network_changed() -> void:
+	if _selection_refresh_queued:
+		return
+	_selection_refresh_queued = true
+	_refresh_selected_building.call_deferred()
+
+
+func _refresh_selected_building() -> void:
+	_selection_refresh_queued = false
+	if not is_inside_tree():
+		return
+	var selected: Object = SelectionService.get_selected()
+	if selected == null or not is_instance_valid(selected):
+		return
+	if not selected.has_method("get_inspect_kind"):
+		return
+	if StringName(str(selected.call("get_inspect_kind"))) != &"building":
+		return
+	SelectionService.set_selection(null)
+	SelectionService.set_selection(selected)
+
+
+## Connect one building's lot to the nearest served network of every service it
+## lacks, as one undoable group. Charges the normal connection fee per service.
+## Returns true when every missing service is now served.
+func connect_building_utilities(target: Object) -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	var raw_transform: Variant = target.get("transform")
+	var origin := Vector3.ZERO
+	if raw_transform is Transform3D:
+		origin = (raw_transform as Transform3D).origin
+	var parcel_id := resolve_building_parcel_id(target)
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	var parcel: ZoneParcel = null
+	if parcel_id != &"" and parcels != null and parcels.has_method("get_parcel"):
+		var found: Variant = parcels.call("get_parcel", parcel_id)
+		if found is ZoneParcel:
+			parcel = found as ZoneParcel
+	if parcel == null:
+		EventBus.notice_posted.emit({
+			"text": "This building is not on a lot, so it can't connect. Place it on a lot first.",
+			"severity": 1,
+			"focus": origin,
+		})
+		return false
+	var anchor := parcel.get_centroid()
+	var status: Dictionary = get_parcel_status(parcel_id)
+	var missing: Array[StringName] = []
+	for raw_service in UtilityConfig.SERVICES:
+		var service_id := StringName(str(raw_service))
+		if not bool(status.get(service_id, false)):
+			missing.append(service_id)
+	if missing.is_empty():
+		EventBus.notice_posted.emit({
+			"text": "Water and power are already connected.",
+			"severity": 0,
+			"focus": origin,
+		})
+		return true
+	var specs: Array[Dictionary] = []
+	var reach := int(UtilityConfig.CONNECT_REACH_M)
+	for service_id in missing:
+		var existing := find_parcel_node(service_id, parcel_id)
+		if existing != null:
+			var reachable: Dictionary = get_service_state(service_id).get("reachable", {})
+			if bool(reachable.get(existing.id, false)):
+				var grid_name := UtilityConfig.service_label(service_id).to_lower()
+				EventBus.notice_posted.emit({
+					"text": "The %s grid is full, so this lot still has no %s. Add a %s or tie-in first." % [
+						grid_name,
+						grid_name,
+						UtilityConfig.service_main_label(service_id),
+					],
+					"severity": 1,
+					"focus": origin,
+				})
+				return false
+		var nearest := nearest_served_node(service_id, anchor, UtilityConfig.CONNECT_REACH_M)
+		if nearest == null:
+			EventBus.notice_posted.emit({
+				"text": "No %s within %d m. Lay a %s toward this lot first." % [
+					UtilityConfig.service_main_label(service_id),
+					reach,
+					UtilityConfig.service_line_label(service_id),
+				],
+				"severity": 1,
+				"focus": origin,
+			})
+			return false
+		var demand := UtilityConfig.demand_for(service_id, int(parcel.zone), parcel.get_area(), parcel.density)
+		specs.append({
+			"service": service_id,
+			"a": {"kind": "node", "node_id": nearest.id},
+			"b": {
+				"kind": "parcel",
+				"parcel_id": parcel_id,
+				"position": anchor,
+				"demand": demand,
+			},
+		})
+	var fee := UtilityConfig.CONNECT_FEE_CENTS
+	var total_cost := fee * missing.size()
+	if total_cost > 0 and not EconomyManager.can_afford(total_cost):
+		EventBus.notice_posted.emit({
+			"text": "Not enough money to connect. This costs %s and you have %s. Raise money, then try again." % [
+				EconomyManager.format_cents(total_cost),
+				EconomyManager.format_cents(EconomyManager.get_balance_cents()),
+			],
+			"severity": 1,
+			"focus": origin,
+		})
+		return false
+	CommandStack.begin_group(&"connect_utilities")
+	var ok := true
+	for spec in specs:
+		var command := ConnectUtilityCommand.new(self, [spec], fee)
+		if not CommandStack.commit(command):
+			ok = false
+			break
+	CommandStack.end_group()
+	if not ok:
+		return false
+	EventBus.notice_posted.emit({
+		"text": "Connected water and power.",
+		"severity": 0,
+		"undo": true,
+	})
+	return true
+
+
 # --- hourly tick ------------------------------------------------------------
 
 func _on_hour_changed(_hour: int, _day: int, _month: int, _year: int) -> void:
@@ -502,7 +707,11 @@ func _announce_new_outages() -> void:
 		if fresh == 0:
 			continue
 		var label := UtilityConfig.service_label(service_id)
-		EventBus.toast.emit(1, "%s outage: %d lot%s unserved." % [label, fresh, "" if fresh == 1 else "s"])
+		var main := UtilityConfig.service_main_label(service_id)
+		var pronoun := "it" if fresh == 1 else "them"
+		EventBus.toast.emit(1, "%s is out on %d lot%s. Connect %s to a working %s." % [
+			label, fresh, "" if fresh == 1 else "s", pronoun, main
+		])
 
 
 # --- save contract §5b ------------------------------------------------------

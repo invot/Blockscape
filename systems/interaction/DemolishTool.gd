@@ -56,6 +56,12 @@ var _gesture: DemolishGestureCommand = null
 ## True while this tool owns the open CommandStack group.
 var _group_open := false
 var _last_clipped := 0
+## One notice per gesture (F10): candidates name the single item removed, the group's
+## commit count says how many. A direct demolish() with no group tracks its own commit.
+var _gesture_candidates: Array[Dictionary] = []
+var _expect_group_notice := false
+var _direct_pending := false
+var _direct_info: Dictionary = {}
 
 
 func _init(p_ghost: GhostPreview = null) -> void:
@@ -63,6 +69,16 @@ func _init(p_ghost: GhostPreview = null) -> void:
 	display_name = "Bulldoze"
 	icon_name = &"ti-bulldozer"
 	ghost = p_ghost
+
+
+func _ready() -> void:
+	if not EventBus.command_committed.is_connected(_on_command_committed):
+		EventBus.command_committed.connect(_on_command_committed)
+
+
+func _exit_tree() -> void:
+	if EventBus.command_committed.is_connected(_on_command_committed):
+		EventBus.command_committed.disconnect(_on_command_committed)
 
 
 # --- ToolBase ---------------------------------------------------------------
@@ -230,9 +246,37 @@ func pick(xz: Vector2) -> Object:
 func demolish(target: Object) -> bool:
 	if target == null:
 		return false
+	var info := {"title": _title_of(target), "focus": _focus_of(target)}
+	var in_group := CommandStack.is_group_open()
 	if target is PropHandle and prop_field != null and is_instance_valid(prop_field):
-		return _demolish_prop(target as PropHandle)
+		if in_group:
+			var removed := _demolish_prop(target as PropHandle)
+			if removed:
+				_gesture_candidates.append(info)
+			return removed
+		_direct_pending = true
+		_direct_info = info
+		var direct_removed := _demolish_prop(target as PropHandle)
+		_direct_pending = false
+		return direct_removed
+	if in_group:
+		# A target is named and focused in the notice only when the owner really removed
+		# it during the synchronous request. With no live owner service (a fixture), the
+		# old unconditional record stays so bare targets still group normally.
+		var owner := _owner_service_for(target)
+		if owner == null:
+			_gesture_candidates.append(info)
+			EventBus.action_requested.emit(DEMOLISH_ACTION, target)
+			return true
+		var was_live := _target_is_live(owner, target)
+		EventBus.action_requested.emit(DEMOLISH_ACTION, target)
+		if was_live and not _target_is_live(owner, target):
+			_gesture_candidates.append(info)
+		return true
+	_direct_pending = true
+	_direct_info = info
 	EventBus.action_requested.emit(DEMOLISH_ACTION, target)
+	_direct_pending = false
 	return true
 
 
@@ -349,11 +393,75 @@ func _open_gesture_group() -> void:
 
 func _close_gesture_group() -> void:
 	if not _group_open:
+		_gesture_candidates.clear()
 		return
 	_group_open = false
+	_expect_group_notice = not _gesture_candidates.is_empty()
 	# clear() during a gesture drops the group; end_group() then has nothing to close.
 	if CommandStack.is_group_open():
 		CommandStack.end_group()
+	_expect_group_notice = false
+	_gesture_candidates.clear()
+
+
+## Every commit lands here synchronously. A closing gesture group reports its member
+## count (one undo entry for the whole drag or marquee); the gesture posts one notice.
+func _on_command_committed(cmd: EditorCommand) -> void:
+	if _direct_pending:
+		_direct_pending = false
+		var info := _direct_info
+		_direct_info = {}
+		_post_removed_notice(_member_count(cmd), [info] if not info.is_empty() else [])
+		return
+	if not _expect_group_notice:
+		return
+	_expect_group_notice = false
+	var count := _member_count(cmd)
+	if count <= 0:
+		return
+	var candidates: Array = _gesture_candidates.duplicate()
+	_gesture_candidates.clear()
+	_post_removed_notice(count, candidates)
+
+
+func _member_count(cmd: EditorCommand) -> int:
+	if cmd == null:
+		return 0
+	var members: Variant = cmd.get(&"commands")
+	if members is Array:
+		return (members as Array).size()
+	return 1
+
+
+## "Removed <title>." for one item, "Removed N items." for a drag or marquee.
+func _post_removed_notice(count: int, candidates: Array) -> void:
+	if count <= 0:
+		return
+	var text := "Removed %d items." % count
+	var focus := Vector3.ZERO
+	var has_focus := false
+	if count == 1:
+		var info: Dictionary = {}
+		if not candidates.is_empty() and candidates.back() is Dictionary:
+			info = candidates.back() as Dictionary
+		text = "Removed %s." % str(info.get("title", "it"))
+		if info.get("focus") is Vector3:
+			focus = info["focus"] as Vector3
+			has_focus = true
+	else:
+		var sum := Vector3.ZERO
+		var counted := 0
+		for item in candidates:
+			if item is Dictionary and item.get("focus") is Vector3:
+				sum += item["focus"] as Vector3
+				counted += 1
+		if counted > 0:
+			focus = sum / float(counted)
+			has_focus = true
+	var notice := {"text": text, "undo": true}
+	if has_focus:
+		notice["focus"] = focus
+	EventBus.notice_posted.emit(notice)
 
 
 func _pick_from(ground_hit: Dictionary) -> Object:
@@ -443,6 +551,60 @@ func _road_polygon(segment: RoadSegment) -> PackedVector2Array:
 	return out
 
 
+## The service that still holds `target` (duck-typed: lane I imports no other lane's
+## script), or null when no such service or lookup is present.
+func _owner_service_for(target: Object) -> Object:
+	if target is BuildingInstance:
+		var buildings: Object = ServiceLocator.get_service(&"buildings")
+		if buildings != null and buildings.has_method(&"has"):
+			return buildings
+		return null
+	if target is ZoneParcel:
+		var parcels: Object = ServiceLocator.get_service(&"parcels")
+		if parcels != null and parcels.has_method(&"get_parcel"):
+			return parcels
+		return null
+	if target is RoadSegment:
+		var network: Object = RoadService.get_network()
+		if network != null and network.has_method(&"get_segment"):
+			return network
+		return null
+	return null
+
+
+## True while `service` still holds `target`, with the same membership guard the
+## owning lane uses when it answers a demolish request.
+func _target_is_live(service: Object, target: Object) -> bool:
+	if target is BuildingInstance:
+		return bool(service.call(&"has", (target as BuildingInstance).id))
+	if target is ZoneParcel:
+		return service.call(&"get_parcel", (target as ZoneParcel).id) == target
+	if target is RoadSegment:
+		return service.call(&"get_segment", (target as RoadSegment).id) == target
+	return true
+
+
+## World point for the notice's "Show me" button.
+func _focus_of(target: Object) -> Vector3:
+	if target is BuildingInstance:
+		return (target as BuildingInstance).transform.origin
+	if target is PropHandle:
+		return (target as PropHandle).position
+	if target is ZoneParcel:
+		var centroid := (target as ZoneParcel).get_centroid()
+		return Vector3(centroid.x, 0.0, centroid.y)
+	if target is RoadSegment:
+		var segment := target as RoadSegment
+		if segment.get_length() > 0.0:
+			return segment.sample_point(segment.get_length() * 0.5)
+		return Vector3.ZERO
+	if target != null and is_instance_valid(target) and target.has_method("get_world_anchor"):
+		var anchor: Variant = target.call("get_world_anchor")
+		if anchor is Vector3:
+			return anchor as Vector3
+	return Vector3.ZERO
+
+
 ## A road has no inspect contract of its own (CR-020), so it is named from its
 ## profile: "Bulldoze Cobble Lane", not "Bulldoze it".
 func _title_of(target: Object) -> String:
@@ -452,7 +614,7 @@ func _title_of(target: Object) -> String:
 			var road_name := str(profile.get("display_name"))
 			if not road_name.is_empty():
 				return road_name
-		return "road"
+		return "Road"
 	if target != null and is_instance_valid(target) and target.has_method("get_inspect_title"):
 		return str(target.call("get_inspect_title"))
 	return "it"

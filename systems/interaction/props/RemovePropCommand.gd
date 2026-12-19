@@ -25,7 +25,11 @@ func execute() -> bool:
 		return false
 	var prop_id := StringName(record.get("id", &""))
 	if not field.has_prop(prop_id):
-		EventBus.toast.emit(1, "That prop is already gone.")
+		var notice := {"text": "That prop is already gone. Pick another prop.", "severity": 1}
+		var value: Variant = record.get("position", null)
+		if value is Vector3:
+			notice["focus"] = value
+		EventBus.notice_posted.emit(notice)
 		return false
 	if field.remove_prop(prop_id).is_empty():
 		return false

@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://systems/utilities/UtilityRoot.gd" id="1_root"]
 [ext_resource type="Script" path="res://systems/utilities/UtilityService.gd" id="2_service"]
 [ext_resource type="Script" path="res://systems/utilities/UtilityOverlay.gd" id="3_overlay"]
 [ext_resource type="Script" path="res://systems/utilities/UtilityTool.gd" id="4_tool"]
+[ext_resource type="Script" path="res://systems/utilities/UtilityStatusMarkers.gd" id="5_markers"]
 
 [node name="UtilityRoot" type="Node3D"]
 script = ExtResource("1_root")
@@ -19,3 +20,7 @@ script = ExtResource("3_overlay")
 [node name="UtilityTool" type="Node" parent="."]
 unique_name_in_owner = true
 script = ExtResource("4_tool")
+
+[node name="UtilityStatusMarkers" type="MultiMeshInstance3D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("5_markers")

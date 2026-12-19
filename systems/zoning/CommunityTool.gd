@@ -90,7 +90,12 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	var polygon := get_preview_polygon()
 	preview_changed.emit(PackedVector2Array(), false)
 	if polygon.size() < 3:
-		EventBus.toast.emit(1, "Drag out an area at least %d m on a side." % int(MIN_SIDE))
+		var focus_point := point if point != Vector2.INF else _cursor
+		EventBus.notice_posted.emit({
+			"text": "Drag out a square at least %d m on each side." % int(MIN_SIDE),
+			"severity": 1,
+			"focus": _focus_at(focus_point),
+		})
 		return true
 	zone(polygon)
 	return true
@@ -99,7 +104,12 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 ## Zone `polygon` as a community through the command stack.
 func zone(polygon: PackedVector2Array) -> bool:
 	if manager == null:
-		EventBus.toast.emit(2, "Parcel registry is not ready.")
+		push_warning("CommunityTool.zone(): no parcel manager is available.")
+		var notice := {"text": "That tool isn't available in this game.", "severity": 1}
+		var focus := _polygon_focus(polygon)
+		if focus != Vector3.ZERO:
+			notice["focus"] = focus
+		EventBus.notice_posted.emit(notice)
 		return false
 	return CommandStack.commit(CommunityCommand.create(manager, polygon))
 
@@ -109,7 +119,11 @@ func erase_at(point: Vector2) -> bool:
 		return false
 	var community := manager.community_at(point)
 	if community.is_empty():
-		EventBus.toast.emit(0, "No community there.")
+		EventBus.notice_posted.emit({
+			"text": "There's no community there. Click inside a community to remove it.",
+			"severity": 0,
+			"focus": _focus_at(point),
+		})
 		return true
 	CommandStack.commit(CommunityCommand.erase(manager, community["id"]))
 	return true
@@ -153,3 +167,16 @@ func _point(ground_hit: Dictionary) -> Vector2:
 		return Vector2.INF
 	var hit: Vector3 = position
 	return GridManager.clamp_to_bounds(Vector2(hit.x, hit.z))
+
+
+func _focus_at(point: Vector2) -> Vector3:
+	return Vector3(point.x, TerrainService.get_height_at(point.x, point.y), point.y)
+
+
+func _polygon_focus(polygon: PackedVector2Array) -> Vector3:
+	if polygon.is_empty():
+		return Vector3.ZERO
+	var sum := Vector2.ZERO
+	for point in polygon:
+		sum += point
+	return _focus_at(sum / float(polygon.size()))

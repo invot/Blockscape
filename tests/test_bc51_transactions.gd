@@ -239,6 +239,8 @@ func _begin() -> void:
 	_parcel_events.clear()
 	if not EventBus.toast.is_connected(_record_toast):
 		EventBus.toast.connect(_record_toast)
+	if not EventBus.notice_posted.is_connected(_record_notice):
+		EventBus.notice_posted.connect(_record_notice)
 	if not EventBus.parcel_changed.is_connected(_record_parcel):
 		EventBus.parcel_changed.connect(_record_parcel)
 	_registry = BuildingRegistry.new()
@@ -265,6 +267,8 @@ func _end() -> void:
 	Ids.restore(_ids)
 	if EventBus.toast.is_connected(_record_toast):
 		EventBus.toast.disconnect(_record_toast)
+	if EventBus.notice_posted.is_connected(_record_notice):
+		EventBus.notice_posted.disconnect(_record_notice)
 	if EventBus.parcel_changed.is_connected(_record_parcel):
 		EventBus.parcel_changed.disconnect(_record_parcel)
 
@@ -280,6 +284,10 @@ func _dispose(node: Node) -> void:
 
 func _record_toast(severity: int, message: String) -> void:
 	_toasts.append([severity, message])
+
+
+func _record_notice(notice: Dictionary) -> void:
+	_toasts.append([int(notice.get("severity", 0)), str(notice.get("text", ""))])
 
 
 func _record_parcel(parcel_id: StringName) -> void:
@@ -941,7 +949,7 @@ func test_insufficient_funds_are_detected_before_any_mutation() -> void:
 	check_eq(_registry.get_count(), 0, "no building was added")
 	check_eq(_terrain.applied.size(), 0, "no terrain was written")
 	check_eq(CommandStack.get_undo_count(), 0, "no history entry was pushed")
-	check_true(_toast_contains("Not enough funds"), "the refusal names the funds")
+	check_true(_toast_contains("Not enough money"), "the refusal names the funds")
 	_end()
 
 

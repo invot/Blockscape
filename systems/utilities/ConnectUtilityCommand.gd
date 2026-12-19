@@ -13,6 +13,8 @@ extends EditorCommand
 ## gesture priced for it (review B5): rezone a lot, reconnect it, and the grid charges
 ## the new draw. Undo restores the previous draw.
 
+const REASON := "Utility connection"
+
 var service: UtilityService = null
 
 ## One entry per line: {"service": StringName, "a": endpoint, "b": endpoint}.
@@ -24,12 +26,17 @@ var _created_nodes: Array[UtilityNode] = []
 ## One entry per existing parcel node whose draw this gesture re-prices:
 ## {"service": StringName, "parcel_id": StringName, "previous": float, "next": float}.
 var _demand_updates: Array[Dictionary] = []
+var _paid := false
 
 
-func _init(p_service: UtilityService = null, specs: Array[Dictionary] = []) -> void:
-	super(&"utility_connect", 0)
+## `p_cost_cents` is the one-off connection cost this gesture charges inside
+## execute() and refunds inside undo(). Zero for the free hand-laid lines the
+## utility tool lays; the inspector's one-click hookup passes the normal fee.
+func _init(p_service: UtilityService = null, specs: Array[Dictionary] = [], p_cost_cents: int = 0) -> void:
+	super(&"utility_connect", -absi(p_cost_cents))
 	service = p_service
 	_specs = specs.duplicate()
+	_paid = false
 	_build()
 
 
@@ -39,18 +46,28 @@ func get_description() -> String:
 
 func execute() -> bool:
 	if service == null or not is_instance_valid(service):
-		EventBus.toast.emit(2, "Utility service is not ready.")
+		EventBus.toast.emit(2, "Utilities can't connect right now. Try again in a moment.")
 		return false
 	if _edges.is_empty():
-		EventBus.toast.emit(1, "Nothing to connect: pick two different utility points.")
+		EventBus.toast.emit(1, "Pick two different utility points to connect.")
 		return false
+	var price := -cost_cents
+	if price > 0:
+		if not EconomyManager.can_afford(price):
+			EventBus.toast.emit(1, _not_enough_money(price))
+			return false
+		if not EconomyManager.deduct(price, REASON):
+			EventBus.toast.emit(1, _not_enough_money(price))
+			return false
+		_paid = true
 	var inserted_nodes: Array[StringName] = []
 	for node in _created_nodes:
 		if service.get_utility_node(node.service, node.id) != null:
 			continue
 		if not service.insert_node(node):
 			_remove_nodes(inserted_nodes)
-			EventBus.toast.emit(2, "Could not place a lot's connection point.")
+			_refund()
+			EventBus.toast.emit(2, "Couldn't add this lot to the utility grid. Try again.")
 			return false
 		inserted_nodes.append(node.id)
 	var inserted_edges: Array[StringName] = []
@@ -61,6 +78,7 @@ func execute() -> bool:
 			for index in inserted_edges.size():
 				service.remove_edge(edge.service, inserted_edges[index])
 			_remove_nodes(inserted_nodes)
+			_refund()
 			EventBus.toast.emit(1, _refusal_reason(edge))
 			return false
 		inserted_edges.append(edge.id)
@@ -68,13 +86,29 @@ func execute() -> bool:
 	return true
 
 
+func _not_enough_money(price: int) -> String:
+	return "Not enough money: this costs %s and you have %s. Raise money, then try again." % [
+		EconomyManager.format_cents(price),
+		EconomyManager.format_cents(EconomyManager.get_balance_cents()),
+	]
+
+
+func _refund() -> void:
+	if not _paid:
+		return
+	var price := -cost_cents
+	if price > 0:
+		EconomyManager.credit(price, "Undo utility connection")
+	_paid = false
+
+
 ## Contract §4 rule 2: a refused command says why. The common case is a second line
 ## between two points that already share one, which UtilityNetwork refuses.
 func _refusal_reason(edge: UtilityEdge) -> String:
 	var network := service.get_network(edge.service)
 	if network != null and network.edge_connected(edge.node_a, edge.node_b):
-		return "Already connected."
-	return "Could not lay the utility line."
+		return "These two points already have a line between them. Pick two different points."
+	return "Couldn't lay this utility line. Pick two different points and try again."
 
 
 func undo() -> bool:
@@ -85,6 +119,7 @@ func undo() -> bool:
 	for node in _created_nodes:
 		service.remove_node(node.service, node.id)
 	_apply_demand(&"previous")
+	_refund()
 	return true
 
 

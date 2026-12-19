@@ -20,7 +20,12 @@ var _gardens: CheckBox
 var _menu: GlassPanel = null
 var _scenario_panel: GlassPanel = null
 var _scenario_list: VBoxContainer = null
+var _save_panel: GlassPanel = null
+var _save_list: SaveListPanel = null
 var _buttons: Dictionary = {} ## StringName -> Button
+## Test seam: an object with the SaveService slot surface (list_slots, delete_slot,
+## has_any_save). Null uses the SaveService autoload.
+var save_service_override: Object = null
 
 
 func _enter_tree() -> void:
@@ -33,7 +38,9 @@ func _ready() -> void:
 	_build_backdrop()
 	_build_menu()
 	_build_scenario_panel()
+	_build_save_panel()
 	_build_setup()
+	_refresh_save_options()
 	resized.connect(_layout)
 	_layout.call_deferred()
 
@@ -55,6 +62,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel") and _scenario_panel != null and _scenario_panel.visible:
 		_scenario_panel.visible = false
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_cancel") and _save_panel != null and _save_panel.visible:
+		_save_panel.visible = false
 		get_viewport().set_input_as_handled()
 
 
@@ -95,13 +106,49 @@ func open_builder() -> void:
 	LaunchOptions.start(get_tree(), LaunchOptions.Kind.BUILDER)
 
 
+## Continue loads the newest slot from SaveService.list_slots().
+func continue_game() -> void:
+	var rows := _save_rows()
+	if rows.is_empty():
+		_refresh_save_options()
+		return
+	var first: Variant = rows[0]
+	if not (first is Dictionary):
+		return
+	_load_save_slot(StringName(str((first as Dictionary).get("slot", ""))))
+
+
+## Keep the old entry point as an alias for Continue.
 func load_game() -> void:
-	LaunchOptions.start(get_tree(), LaunchOptions.Kind.LOAD)
+	continue_game()
+
+
+## Load… opens the same list as the HUD game menu: label, district, time, Load and
+## Delete (Delete asks first in the row).
+func toggle_save_list() -> void:
+	if _save_panel == null:
+		return
+	_save_panel.visible = not _save_panel.visible
+	if _save_panel.visible:
+		if _scenario_panel != null:
+			_scenario_panel.visible = false
+		_fill_save_list()
+	_layout()
+
+
+func get_save_list_panel() -> SaveListPanel:
+	return _save_list
+
+
+func get_save_panel() -> GlassPanel:
+	return _save_panel
 
 
 func toggle_scenarios() -> void:
 	_scenario_panel.visible = not _scenario_panel.visible
 	if _scenario_panel.visible:
+		if _save_panel != null:
+			_save_panel.visible = false
 		_fill_scenarios()
 	_layout()
 
@@ -192,8 +239,8 @@ func _build_menu() -> void:
 	_add_button(column, &"sandbox", "Sandbox", "Free build on an open district", start_sandbox, true)
 	_add_button(column, &"scenario", "Scenario", "Play a district with goals", toggle_scenarios)
 	_add_button(column, &"builder", "Builder", "Design buildings: load saved or template builds", open_builder)
-	var load_button := _add_button(column, &"load", "Load game", "Continue the last saved district", load_game)
-	load_button.disabled = not FileAccess.file_exists(SaveService.DEFAULT_PATH)
+	_add_button(column, &"continue", "Continue", "", continue_game)
+	_add_button(column, &"load", "Load…", "Choose a saved game to load", toggle_save_list)
 	_add_button(column, &"quit", "Quit", "Close Blockscape", _on_quit)
 
 
@@ -309,7 +356,6 @@ func _fill_scenarios() -> void:
 			continue
 		var button := Button.new()
 		button.text = def.name if not def.name.is_empty() else String(def.id)
-		button.tooltip_text = def.brief
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.custom_minimum_size = Vector2(0.0, 40.0)
 		button.pressed.connect(start_scenario.bind(def.id))
@@ -338,12 +384,112 @@ func _layout() -> void:
 	if _setup != null:
 		_setup.size = Vector2(416, _setup.get_combined_minimum_size().y)
 		_setup.position = Vector2(_menu.position.x, roundf((view.y - _setup.size.y) * 0.5))
+	var list_height := clampf(view.y * 0.6, 260.0, 560.0)
+	var list_position := Vector2(
+		_menu.position.x + menu_size.x + 16.0, roundf((view.y - list_height) * 0.5)
+	)
 	if _scenario_panel != null:
-		var list_height := clampf(view.y * 0.6, 260.0, 560.0)
 		_scenario_panel.size = Vector2(LIST_WIDTH, list_height)
-		_scenario_panel.position = Vector2(
-			_menu.position.x + menu_size.x + 16.0, roundf((view.y - list_height) * 0.5)
-		)
+		_scenario_panel.position = list_position
+	if _save_panel != null:
+		_save_panel.size = Vector2(maxf(LIST_WIDTH, SaveListPanel.WIDTH_HINT + 40.0), list_height)
+		_save_panel.position = list_position
+
+
+# --- save slots ------------------------------------------------------------
+
+func _build_save_panel() -> void:
+	_save_panel = GlassPanel.new()
+	_save_panel.name = "SaveList"
+	_save_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_save_panel.visible = false
+	add_child(_save_panel)
+	_save_panel.set_corner_radius(Tokens.DOCK_RADIUS)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 20)
+	_save_panel.add_child(margin)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 8)
+	margin.add_child(column)
+	var heading := Label.new()
+	heading.text = "Load game"
+	heading.theme_type_variation = &"DisplayLabel"
+	heading.add_theme_font_size_override("font_size", Tokens.FS_HEAD)
+	heading.add_theme_color_override("font_color", Tokens.TEXT_900)
+	column.add_child(heading)
+	_save_list = SaveListPanel.new()
+	_save_list.name = "SaveListPanel"
+	_save_list.load_requested.connect(_on_save_load_requested)
+	_save_list.delete_requested.connect(_on_save_delete_requested)
+	column.add_child(_save_list)
+
+
+func _fill_save_list() -> void:
+	if _save_list != null:
+		_save_list.refresh(_save_rows())
+
+
+func _refresh_save_options() -> void:
+	var rows := _save_rows()
+	var has_saves := _has_any_save()
+	var newest_label := ""
+	if has_saves:
+		var first: Variant = rows[0]
+		if first is Dictionary:
+			newest_label = str((first as Dictionary).get("label", ""))
+	var continue_button := get_button(&"continue")
+	if continue_button != null:
+		continue_button.visible = has_saves
+		continue_button.disabled = false
+		continue_button.tooltip_text = newest_label if has_saves else ""
+	var load_button := get_button(&"load")
+	if load_button != null:
+		load_button.visible = has_saves
+		load_button.disabled = false
+
+
+func _on_save_load_requested(slot: StringName) -> void:
+	_load_save_slot(slot)
+
+
+func _on_save_delete_requested(slot: StringName) -> void:
+	var error := int(_save_service().call("delete_slot", slot))
+	if error != OK:
+		EventBus.notice_posted.emit({"text": HUDRoot.DELETE_FAILED_TEXT, "severity": 2})
+	var rows := _save_rows()
+	if _save_list != null:
+		_save_list.refresh(rows)
+	_refresh_save_options()
+	if rows.is_empty() and _save_panel != null:
+		_save_panel.visible = false
+	_layout()
+
+
+func _load_save_slot(slot: StringName) -> void:
+	if slot == &"":
+		return
+	LaunchOptions.start(get_tree(), LaunchOptions.Kind.LOAD, &"", slot)
+
+
+func _has_any_save() -> bool:
+	var service := _save_service()
+	if service.has_method("has_any_save"):
+		return bool(service.call("has_any_save"))
+	return not _save_rows().is_empty()
+
+
+func _save_service() -> Object:
+	if save_service_override != null and is_instance_valid(save_service_override):
+		return save_service_override
+	return SaveService
+
+
+func _save_rows() -> Array:
+	var rows: Variant = _save_service().call("list_slots")
+	if rows is Array:
+		return rows as Array
+	return []
 
 
 func _on_quit() -> void:

@@ -208,20 +208,20 @@ func _perimeter_point(point: Vector2) -> Vector2:
 
 func _source_invalid_reason(kind: StringName, point: Vector2) -> String:
 	if not GridManager.is_in_bounds(point):
-		return "Outside the district."
+		return "That spot is outside the district. Click inside the fence."
 	if service == null or not is_instance_valid(service):
-		return "Utility service is not ready."
+		return "Utilities can't place anything right now. Try again in a moment."
 	var service_id := UtilityConfig.source_service(kind)
 	if service.has_node_near(service_id, point, UtilityConfig.MIN_SOURCE_SPACING):
-		return "Too close to another %s node." % UtilityConfig.service_label(service_id)
+		return "Too close to another %s facility. Pick a spot farther away." % UtilityConfig.service_label(service_id).to_lower()
 	return ""
 
 
 func _import_invalid_reason() -> String:
 	if service == null or not is_instance_valid(service):
-		return "Utility service is not ready."
+		return "Utilities can't place anything right now. Try again in a moment."
 	if service_choice < 0 or service_choice >= UtilityConfig.SERVICES.size():
-		return "Pick one grid to import (not All grids)."
+		return "Pick Power, Water or Sewage to import. One tie-in serves one grid."
 	return ""
 
 
@@ -257,7 +257,7 @@ func _finish_connection(point: Vector2) -> bool:
 	# A service freed between the two clicks must not be dereferenced by _endpoint.
 	if service == null or not is_instance_valid(service):
 		_clear_pending()
-		EventBus.toast.emit(2, "Utility service is not ready.")
+		EventBus.toast.emit(2, "Utilities can't connect right now. Try again in a moment.")
 		return false
 	var specs: Array[Dictionary] = []
 	var pending_endpoints: Dictionary = _pending.get("endpoints", {})
@@ -272,7 +272,7 @@ func _finish_connection(point: Vector2) -> bool:
 		specs.append({"service": service_id, "a": endpoint_a, "b": endpoint_b})
 	_clear_pending()
 	if specs.is_empty():
-		EventBus.toast.emit(1, "Pick two different utility points.")
+		EventBus.toast.emit(1, "Pick two different utility points to connect.")
 		return false
 	return CommandStack.commit(ConnectUtilityCommand.new(service, specs))
 

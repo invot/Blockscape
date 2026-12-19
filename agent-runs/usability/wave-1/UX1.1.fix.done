@@ -1,0 +1,6 @@
+PASS
+ISSUE-1: Settings > Game Save now writes the player's named slot via _save_current_slot() and posts Saved to <label> / Could not save. Your previous save is unchanged.; the legacy save_completed path, _pending_game_action, _on_save_completed and the Game saved text are removed.
+ISSUE-2: HUDRoot handles save, save_as, load, quit_menu and quit_desktop on EventBus.action_requested through the same prompt/notice paths; SaveService's bus callable is detached while the HUD is live and reconnected in _exit_tree(); Save as new saves directly.
+ISSUE-3: SaveListPanel hides the Detail line for named rows (get_row_detail returns "") and keeps <district> · <time> only under the Autosave row; row titles never show the slot id.
+ISSUE-4: _label_for_slot() returns Autosave for the autosave slot, a non-empty non-id row label, or the fallback "your game" (Saved to your game); never String(slot).
+ISSUE-5: LOAD_FAILED_TEXT is "Could not load that save. Your district is unchanged. Try another save or start a new game."

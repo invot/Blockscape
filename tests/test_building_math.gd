@@ -722,7 +722,10 @@ func test_place_command_refuses_when_the_treasury_is_short() -> void:
 	var messages: Array[String] = []
 	var collector := func(_severity: int, message: String) -> void:
 		messages.append(message)
+	var notice_collector := func(notice: Dictionary) -> void:
+		messages.append(str(notice.get("text", "")))
 	EventBus.toast.connect(collector)
+	EventBus.notice_posted.connect(notice_collector)
 
 	var command := PlaceBuildingCommand.new(registry, instance, placement)
 	check_false(command.execute(), "an unaffordable placement is refused")
@@ -731,6 +734,7 @@ func test_place_command_refuses_when_the_treasury_is_short() -> void:
 	check_eq(messages.size(), 1, "the refusal explains itself once")
 
 	EventBus.toast.disconnect(collector)
+	EventBus.notice_posted.disconnect(notice_collector)
 	EconomyManager.set_balance_cents(original)
 	registry.shutdown()
 	registry.free()

@@ -34,7 +34,13 @@ func execute() -> bool:
 	if network == null or not is_instance_valid(network):
 		return false
 	if not bool(plan.get("ok", false)):
-		EventBus.toast.emit(1, String(plan.get("reason", "Road placement refused.")))
+		var refused := {
+			"text": RoadTool.player_reason(str(plan.get("reason", ""))),
+			"severity": 1,
+		}
+		if plan.has("end_position") or plan.has("start_position"):
+			refused["focus"] = _plan_focus()
+		EventBus.notice_posted.emit(refused)
 		return false
 
 	if _built:
@@ -43,15 +49,29 @@ func execute() -> bool:
 		return true
 
 	if not EconomyManager.can_afford(_charge_cents):
-		EventBus.toast.emit(
-			2, "Not enough funds: %s needed." % EconomyManager.format_cents(_charge_cents)
-		)
+		var refused := {
+			"text": "Not enough money: this costs %s and you have %s." % [
+				_whole_money(_charge_cents),
+				_whole_money(EconomyManager.get_balance_cents()),
+			],
+			"severity": 1,
+		}
+		if plan.has("end_position") or plan.has("start_position"):
+			refused["focus"] = _plan_focus()
+		EventBus.notice_posted.emit(refused)
 		return false
 
 	_before = network.capture_state()
 	if not network.apply_plan(plan):
 		network.apply_state(_before)
-		EventBus.toast.emit(2, "Road placement failed.")
+		push_warning("RoadCommand.execute(): apply_plan refused the plan.")
+		var refused := {
+			"text": "The road changed while this road was being placed. Try again.",
+			"severity": 1,
+		}
+		if plan.has("end_position") or plan.has("start_position"):
+			refused["focus"] = _plan_focus()
+		EventBus.notice_posted.emit(refused)
 		return false
 	_after = network.capture_state()
 	_built = true
@@ -88,3 +108,16 @@ func _apply_cost() -> void:
 	if _charge_cents <= 0:
 		return
 	EconomyManager.deduct(_charge_cents, "Road: %s" % get_description())
+
+
+func _plan_focus() -> Vector3:
+	var value: Variant = plan.get("end_position", plan.get("start_position", Vector3.ZERO))
+	return value if value is Vector3 else Vector3.ZERO
+
+
+static func _whole_money(cents: int) -> String:
+	var units := absi(cents) / 100
+	var text := EconomyManager.format_cents(units * 100)
+	if cents < 0 and units > 0:
+		text = "-" + text
+	return text

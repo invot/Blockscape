@@ -117,6 +117,26 @@ const SERVICE_LATERAL := {
 	&"sewage": 5.0,
 }
 
+# --- inspector connect action (UX1.5) ---------------------------------------
+
+## Reach of the one-click lot hookup: a lot can join a served point of a grid
+## within this many metres. Farther out the player has to lay a line first.
+const CONNECT_REACH_M := 120.0
+## Normal one-off connection fee per service when a lot joins a grid. Same value
+## as the import tie-in's connection fee, applied once per missing service.
+const CONNECT_FEE_CENTS := 25_000
+## Player-facing names of each grid's main and of a line the player lays.
+const SERVICE_MAIN_LABELS := {
+	&"power": "power line",
+	&"water": "water main",
+	&"sewage": "sewer main",
+}
+const SERVICE_LINE_LABELS := {
+	&"power": "power line",
+	&"water": "water line",
+	&"sewage": "sewer line",
+}
+
 
 static func is_service(service_id: StringName) -> bool:
 	for raw_service in SERVICES:
@@ -131,6 +151,14 @@ static func service_label(service_id: StringName) -> String:
 
 static func service_unit(service_id: StringName) -> String:
 	return str(SERVICE_UNITS.get(service_id, ""))
+
+
+static func service_main_label(service_id: StringName) -> String:
+	return str(SERVICE_MAIN_LABELS.get(service_id, "utility line"))
+
+
+static func service_line_label(service_id: StringName) -> String:
+	return str(SERVICE_LINE_LABELS.get(service_id, "utility line"))
 
 
 static func service_index(service_id: StringName) -> int:

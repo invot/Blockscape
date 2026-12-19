@@ -11,6 +11,8 @@ extends Control
 
 signal action_selected(action_id: StringName)
 signal config_applied(config_id: StringName, values: Dictionary)
+## Emitted after a modal closes (X button, Esc, shade click, or close()).
+signal closed(modal_id: StringName)
 
 const WIDTH := Tokens.MODAL_WIDTH
 
@@ -18,7 +20,9 @@ var _shade: ColorRect = null
 var _panel: GlassPanel = null
 var _title: Label = null
 var _body: VBoxContainer = null
-var _actions: HBoxContainer = null
+var _actions: BoxContainer = null
+var _actions_margin: MarginContainer = null
+var _stacked_actions := false
 var _modal_id: StringName = &""
 var _open := false
 var _previous_play_state := GameState.PlayState.PLAYING
@@ -45,10 +49,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Returns false when a modal is already open: there is exactly one host and one slot.
-func open(modal_id: StringName, title: String, body: Array, actions: Array) -> bool:
+func open(
+	modal_id: StringName, title: String, body: Array, actions: Array, opts: Dictionary = {}
+) -> bool:
 	if _open:
 		return false
 	_build()
+	_ensure_actions_container(bool(opts.get("stacked", false)))
 	_open = true
 	_modal_id = modal_id
 	_config_sheet = null
@@ -60,7 +67,8 @@ func open(modal_id: StringName, title: String, body: Array, actions: Array) -> b
 	_title.text = title
 
 	for child in _body.get_children():
-		child.free()
+		_body.remove_child(child)
+		child.queue_free()
 	for line in body:
 		var label := Label.new()
 		label.text = String(line)
@@ -71,20 +79,48 @@ func open(modal_id: StringName, title: String, body: Array, actions: Array) -> b
 		_body.add_child(label)
 
 	for child in _actions.get_children():
-		child.free()
+		_actions.remove_child(child)
+		child.queue_free()
 	for action in actions:
+		var action_key := StringName(str(action.get("id", "ok")))
 		var button := Button.new()
 		button.text = String(action.get("label", "OK"))
 		button.focus_mode = Control.FOCUS_NONE
+		button.set_meta(&"action_id", action_key)
 		if bool(action.get("primary", false)):
 			button.theme_type_variation = &"PrimaryButton"
-		button.pressed.connect(_on_action_pressed.bind(StringName(str(action.get("id", "ok")))))
+		if _stacked_actions:
+			button.custom_minimum_size = Vector2(0.0, 36.0)
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(_on_action_pressed.bind(action_key))
 		_actions.add_child(button)
 
 	_shade.visible = true
 	_panel.visible = true
 	_center()
 	return true
+
+
+## A modal whose body is one caller-built control (the save list, for example).
+## The content lives in the one ModalHost body, so there is still only one modal.
+func open_content(
+	modal_id: StringName, title: String, content: Control, actions: Array = [], opts: Dictionary = {}
+) -> bool:
+	if content == null:
+		return false
+	if not open(modal_id, title, [], actions, opts):
+		return false
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.add_child(content)
+	_center()
+	_center.call_deferred()
+	return true
+
+
+## Re-centre after the body content changed height (a deleted save row, say).
+func recenter() -> void:
+	if _open:
+		_center()
 
 
 ## The one config modal (P1.5 item 5). Every tool, inspector action and policy card
@@ -110,10 +146,12 @@ func open_config(
 func close() -> void:
 	if not _open:
 		return
+	var closing_id := _modal_id
 	_open = false
 	_shade.visible = false
 	_panel.visible = false
 	GameState.play_state = _previous_play_state
+	closed.emit(closing_id)
 
 
 func is_open() -> bool:
@@ -228,19 +266,41 @@ func _build() -> void:
 	_body.add_theme_constant_override("separation", 6)
 	body_margin.add_child(_body)
 
-	var actions_margin := MarginContainer.new()
-	actions_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	actions_margin.add_theme_constant_override("margin_left", Tokens.MODAL_ACTIONS_PAD_H)
-	actions_margin.add_theme_constant_override("margin_right", Tokens.MODAL_ACTIONS_PAD_H)
-	actions_margin.add_theme_constant_override("margin_top", Tokens.MODAL_ACTIONS_PAD_TOP)
-	actions_margin.add_theme_constant_override("margin_bottom", Tokens.MODAL_ACTIONS_PAD_BOTTOM)
-	column.add_child(actions_margin)
+	_actions_margin = MarginContainer.new()
+	_actions_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_actions_margin.add_theme_constant_override("margin_left", Tokens.MODAL_ACTIONS_PAD_H)
+	_actions_margin.add_theme_constant_override("margin_right", Tokens.MODAL_ACTIONS_PAD_H)
+	_actions_margin.add_theme_constant_override("margin_top", Tokens.MODAL_ACTIONS_PAD_TOP)
+	_actions_margin.add_theme_constant_override("margin_bottom", Tokens.MODAL_ACTIONS_PAD_BOTTOM)
+	column.add_child(_actions_margin)
 
-	_actions = HBoxContainer.new()
-	_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_actions.alignment = BoxContainer.ALIGNMENT_END
-	_actions.add_theme_constant_override("separation", 8)
-	actions_margin.add_child(_actions)
+	_ensure_actions_container(false)
+
+
+## Keep one action container in the one actions margin. Normal sheets use a right-
+## aligned row; the game menu stacks its seven buttons in one column ("stacked": true).
+func _ensure_actions_container(stacked: bool) -> void:
+	if _actions != null and is_instance_valid(_actions) and _stacked_actions == stacked:
+		return
+	if _actions != null and is_instance_valid(_actions):
+		if _actions.get_parent() != null:
+			_actions.get_parent().remove_child(_actions)
+		_actions.queue_free()
+	_stacked_actions = stacked
+	if stacked:
+		var column := VBoxContainer.new()
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_theme_constant_override("separation", 6)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_actions = column
+	else:
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.alignment = BoxContainer.ALIGNMENT_END
+		row.add_theme_constant_override("separation", 8)
+		_actions = row
+	if _actions_margin != null:
+		_actions_margin.add_child(_actions)
 
 
 func _center() -> void:

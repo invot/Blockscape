@@ -12,8 +12,8 @@ extends Control
 ##   - FlyoutContent refreshes the drawer when a world signal says the rows changed.
 ##   - InspectorCard follows SelectionService and is clamped to the viewport.
 ##   - Every config intent (tool tile, config row, inspector action) opens the one
-##     ConfigSheet through ModalHost; Settings > Game forwards its four ids on
-##     EventBus.action_requested and words the result from EventBus.save_completed.
+##     ConfigSheet through ModalHost; Settings > Game runs its four ids through the
+##     shared unsaved-changes prompt and the HUD posts the result notice (UX1.1).
 ##
 ## P5.4 mounts the two Wave-5 lane surfaces by scene path (CR-042, CR-044): the
 ## economy lane's report card and the scenario lane's panel/picker. Neither is
@@ -111,8 +111,20 @@ var _music: MusicPlayer = null
 ## of user://settings.cfg. MusicPlayer owns [music] of the same file.
 var _settings: GameSettings = null
 var _audio: AudioHooks = null
-## The Settings > Game request whose save_completed answer still needs a toast.
-var _pending_game_action := &""
+## SaveService callables detached from EventBus.action_requested while this HUD
+## answers the player save, load and quit ids on the bus (UX1.1). Restored in
+## _exit_tree().
+var _detached_save_callables: Array[Callable] = []
+## Test seam: an object with the SaveService slot surface (is_dirty, list_slots,
+## get_current_slot, next_free_slot, save_slot, load_slot, delete_slot).
+var save_service_override: Object = null
+## Game menu clock pause (UX1.1): remember the speed from before the menu opened.
+var _menu_clock_paused := false
+var _menu_previous_speed := 1
+## The action to run when the unsaved-changes prompt resolves (UX1.1).
+var _confirm_then: Callable = Callable()
+## The Load… list currently mounted in ModalHost, or null.
+var _save_list_panel: SaveListPanel = null
 ## The Building Creator's own CanvasLayer (BC1.4). It must live outside this HUD's
 ## CanvasLayer: the Studio hides the district HUD, and the creator must stay usable.
 var _building_creator_host: BuildingCreatorHudHost = null
@@ -150,6 +162,10 @@ func _enter_tree() -> void:
 	# Set before any child enters the tree, so every inherited style resolves.
 	theme = ThemeBuilder.build()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# UX1.1: the district HUD takes over the window close request while it is live.
+	var tree := get_tree()
+	if tree != null:
+		tree.auto_accept_quit = false
 
 
 func _ready() -> void:
@@ -180,7 +196,11 @@ func _ready() -> void:
 	EventBus.building_placed.connect(_on_world_changed_id)
 	EventBus.building_removed.connect(_on_world_changed_id)
 	EventBus.overlay_toggled.connect(_on_overlay_toggled)
-	EventBus.save_completed.connect(_on_save_completed)
+	if not EventBus.action_requested.is_connected(_on_action_requested):
+		EventBus.action_requested.connect(_on_action_requested)
+	_detach_save_service_listener()
+	if not _modal.closed.is_connected(_on_modal_closed):
+		_modal.closed.connect(_on_modal_closed)
 	_watch_communities()
 	_build_popover_blocker()
 	_build_inspector()
@@ -198,6 +218,42 @@ func _ready() -> void:
 	_flyout.open_with(GameState.get_mode_name())
 	_sync_overlay_picker()
 	_relayout.call_deferred()
+
+
+## While this HUD is live it owns the save, load and quit ids on the bus. The
+## SaveService autoload connects to EventBus.action_requested before the main
+## scene, so it would act on the autosave path first; detach its callables and
+## restore them in _exit_tree(). Temporary HUD-side bridge: the durable fix is an
+## integrator change in core/SaveService.gd (see the report and contract requests).
+func _detach_save_service_listener() -> void:
+	var service: Object = SaveService
+	for connection in EventBus.action_requested.get_connections():
+		var callable: Callable = connection["callable"]
+		if callable.get_object() != service:
+			continue
+		if not _detached_save_callables.has(callable):
+			_detached_save_callables.append(callable)
+		if EventBus.action_requested.is_connected(callable):
+			EventBus.action_requested.disconnect(callable)
+
+
+## Leave the bus as it was found when this HUD leaves the tree, so core-only runs
+## keep SaveService's own bus behaviour.
+func _reconnect_save_service_listener() -> void:
+	if _detached_save_callables.is_empty():
+		return
+	for callable in _detached_save_callables:
+		if not EventBus.action_requested.is_connected(callable):
+			EventBus.action_requested.connect(callable)
+	_detached_save_callables.clear()
+
+
+## UX1.1: route the window close button through the unsaved-changes prompt while
+## the district HUD is on screen. A hidden HUD (the Studio-only builder) closes
+## normally, and the headless guard keeps the test runner alive.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_on_window_close_requested()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -585,6 +641,13 @@ func _building_creator_anchor() -> Node:
 
 
 func _exit_tree() -> void:
+	if _menu_clock_paused:
+		GameClock.set_speed(_menu_previous_speed)
+		_menu_clock_paused = false
+	var tree := get_tree()
+	if tree != null:
+		tree.auto_accept_quit = true
+	_reconnect_save_service_listener()
 	if _community_planner_host != null and is_instance_valid(_community_planner_host):
 		if _community_planner_host.session_bound.is_connected(_on_planner_bound):
 			_community_planner_host.session_bound.disconnect(_on_planner_bound)
@@ -1217,9 +1280,8 @@ func _on_inspector_config_requested(action_id: StringName, title: String, schema
 	_modal.open_config(action_id, title, schema)
 
 
-## Settings > Game. The card only forwards its id (CR-016): SaveService performs
-## the action and reports through EventBus.save_completed, so the HUD owns the
-## words and nothing else.
+## Settings > Game. The card only forwards its id (CR-016). The HUD performs the
+## action and owns the notice wording (UX1.1): Save writes the player's named slot.
 func _on_flyout_action(action_id: StringName) -> void:
 	_close_popover()
 	if _handle_music_action(action_id):
@@ -1291,47 +1353,348 @@ func _on_flyout_action(action_id: StringName) -> void:
 		return
 
 
-## The four Settings > Game ids, forwarded on EventBus.action_requested (CR-016).
-## SaveService.request_game_action() does the work and reports through
-## EventBus.save_completed. A real quit would end the test runner and the editor
-## session alike, so the two quit ids answer at once until the P5.x menu scene.
-## Returns false for an action this function did not take.
+## The four Settings > Game ids. Save writes the player's named slot through the
+## same path as the game-menu Save (PLAN §3.2); Load, Quit to menu and Quit to
+## desktop run through the shared unsaved-changes prompt (UX1.1). Returns false
+## for an action this function did not take.
 func _forward_game_action(action_id: StringName) -> bool:
 	match action_id:
-		SaveService.GAME_ACTION_SAVE, SaveService.GAME_ACTION_LOAD:
-			_pending_game_action = action_id
-			EventBus.action_requested.emit(action_id, null)
+		SaveService.GAME_ACTION_SAVE:
+			_post_save_notice(_save_current_slot())
 			return true
-		SaveService.GAME_ACTION_QUIT_MENU, SaveService.GAME_ACTION_QUIT_DESKTOP:
-			EventBus.action_requested.emit(action_id, null)
-			# A headless run (the test suite) must never end or change scene from a
-			# button: it answers with the old toast instead.
-			if DisplayServer.get_name() == "headless" or not is_inside_tree():
-				EventBus.toast.emit(0, "Quitting is not available yet")
-			elif action_id == SaveService.GAME_ACTION_QUIT_MENU:
-				LaunchOptions.go_to_title(get_tree())
-			else:
-				get_tree().quit()
+		SaveService.GAME_ACTION_LOAD:
+			_begin_settings_load()
+			return true
+		SaveService.GAME_ACTION_QUIT_MENU:
+			_request_quit_to_menu()
+			return true
+		SaveService.GAME_ACTION_QUIT_DESKTOP:
+			_request_quit_to_desktop()
 			return true
 	return false
 
 
-## One toast per request. save_completed(ok) carries no error code (the contract
-## signal is frozen), so a failure names the action and not the code.
-func _on_save_completed(ok: bool) -> void:
-	var pending := _pending_game_action
-	_pending_game_action = &""
-	match pending:
-		SaveService.GAME_ACTION_SAVE:
-			if ok:
-				EventBus.toast.emit(0, "Game saved")
-			else:
-				EventBus.toast.emit(2, "Save failed")
-		SaveService.GAME_ACTION_LOAD:
-			if ok:
-				EventBus.toast.emit(0, "Game loaded")
-			else:
-				EventBus.toast.emit(2, "Load failed")
+# --- game menu, save safety and load list (UX1.1) ----------------------------
+
+const GAME_MENU_ID := &"game_menu"
+const CONFIRM_ID := &"confirm_discard"
+const LOAD_LIST_ID := &"load_list"
+const SAVE_FAILED_TEXT := "Could not save. Your previous save is unchanged."
+const LOAD_FAILED_TEXT := "Could not load that save. Your district is unchanged. Try another save or start a new game."
+const DELETE_FAILED_TEXT := "Could not delete that save. The file may be locked or read-only. Close other apps using it, then try again."
+const SAVE_LABEL_FALLBACK := "your game"
+const DISCARD_QUESTION := "You have unsaved changes. Save before you continue?"
+
+
+## Open the centred game menu. Esc or Resume closes it and the clock resumes at
+## the speed it had before the menu opened. Also reachable from EventBus
+## `action_requested(&"open_game_menu", null)` (UX1.2 sends it on Esc).
+func open_game_menu() -> bool:
+	if _modal == null:
+		return false
+	if _modal.is_open():
+		_modal.close()
+	_pause_menu_clock()
+	var actions: Array = [
+		{"id": &"resume", "label": "Resume", "primary": true},
+		{"id": &"save", "label": "Save"},
+		{"id": &"save_as", "label": "Save as new"},
+		{"id": &"load", "label": "Load…"},
+		{"id": &"settings", "label": "Settings"},
+		{"id": &"quit_menu", "label": "Quit to menu"},
+		{"id": &"quit_desktop", "label": "Quit to desktop"},
+	]
+	var opened := _modal.open(GAME_MENU_ID, "Game menu", [], actions, {"stacked": true})
+	if not opened:
+		_restore_menu_clock()
+	return opened
+
+
+## The one shared unsaved-changes prompt. A clean session runs `then` at once;
+## otherwise Save / Don't save / Cancel decide whether `then` runs. Save writes the
+## current player slot and continues only when the save succeeded.
+func confirm_discard(then: Callable) -> void:
+	if not _is_dirty():
+		then.call()
+		return
+	if _modal == null:
+		return
+	_confirm_then = then
+	if _modal.is_open():
+		_modal.close()
+	_modal.open(
+		CONFIRM_ID,
+		"Unsaved changes",
+		[DISCARD_QUESTION],
+		[
+			{"id": &"save", "label": "Save", "primary": true},
+			{"id": &"discard", "label": "Don't save"},
+			{"id": &"cancel", "label": "Cancel"},
+		]
+	)
+
+
+## The Load… list: every slot in SaveService.list_slots(), newest first. Each row
+## has Load and Delete; choosing Load goes through confirm_discard().
+func open_load_list() -> bool:
+	if _modal == null:
+		return false
+	if _modal.is_open():
+		_modal.close()
+	var panel := SaveListPanel.new()
+	panel.name = "SaveListPanel"
+	panel.setup(_save_rows())
+	panel.load_requested.connect(_on_load_row_requested)
+	panel.delete_requested.connect(_on_load_row_delete_requested)
+	_save_list_panel = panel
+	var opened := _modal.open_content(
+		LOAD_LIST_ID, "Load game", panel, [{"id": &"close", "label": "Close", "primary": true}]
+	)
+	if not opened:
+		_save_list_panel = null
+	return opened
+
+
+## The Load… panel currently in ModalHost, or null while no list is open.
+func get_save_list_panel() -> SaveListPanel:
+	if _save_list_panel != null and is_instance_valid(_save_list_panel):
+		return _save_list_panel
+	return null
+
+
+## The player's save, load and quit ids keep their meaning on the bus (PLAN §3.4).
+## Before acting they run through the shared unsaved-changes prompt. Save and
+## save_as write named slots directly, never the autosave file.
+func _on_action_requested(action_id: StringName, _target: Object) -> void:
+	match action_id:
+		&"open_game_menu":
+			open_game_menu()
+		&"save":
+			_post_save_notice(_save_current_slot())
+		&"save_as":
+			_post_save_notice(_save_next_free_slot())
+		&"load":
+			_begin_settings_load()
+		&"quit_menu":
+			_request_quit_to_menu()
+		&"quit_desktop":
+			_request_quit_to_desktop()
+
+
+func _on_modal_closed(modal_id: StringName) -> void:
+	if modal_id == GAME_MENU_ID:
+		_restore_menu_clock()
+	elif modal_id == LOAD_LIST_ID:
+		_save_list_panel = null
+
+
+func _pause_menu_clock() -> void:
+	if _menu_clock_paused:
+		return
+	_menu_previous_speed = GameClock.get_speed_index()
+	_menu_clock_paused = true
+	if _menu_previous_speed != 0:
+		GameClock.set_speed(0)
+
+
+func _restore_menu_clock() -> void:
+	if not _menu_clock_paused:
+		return
+	_menu_clock_paused = false
+	GameClock.set_speed(_menu_previous_speed)
+
+
+func _handle_game_menu_action(action_id: StringName) -> void:
+	match action_id:
+		&"resume":
+			_modal.close()
+		&"save":
+			_post_save_notice(_save_current_slot())
+		&"save_as":
+			_menu_save_as()
+		&"load":
+			_modal.close()
+			open_load_list()
+		&"settings":
+			_modal.close()
+			GameState.set_mode(GameState.Mode.SETTINGS)
+		&"quit_menu":
+			_request_quit_to_menu()
+		&"quit_desktop":
+			_request_quit_to_desktop()
+		_:
+			_modal.close()
+
+
+func _handle_confirm_action(action_id: StringName) -> void:
+	match action_id:
+		&"cancel":
+			_confirm_then = Callable()
+			_modal.close()
+		&"discard":
+			var then := _confirm_then
+			_confirm_then = Callable()
+			_modal.close()
+			if then.is_valid():
+				then.call()
+		&"save":
+			var result := _save_current_slot()
+			_post_save_notice(result)
+			if bool(result.get("ok", false)):
+				var then := _confirm_then
+				_confirm_then = Callable()
+				_modal.close()
+				if then.is_valid():
+					then.call()
+		_:
+			_confirm_then = Callable()
+			_modal.close()
+
+
+func _request_quit_to_menu() -> void:
+	confirm_discard(_do_quit_to_menu)
+
+
+func _request_quit_to_desktop() -> void:
+	confirm_discard(_do_quit_to_desktop)
+
+
+func _do_quit_to_menu() -> void:
+	if _modal != null and _modal.is_open():
+		_modal.close()
+	# A headless run (the test suite) must never change scene from a button: it
+	# answers with the old toast instead.
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		EventBus.toast.emit(0, "Quitting is not available yet")
+		return
+	LaunchOptions.go_to_title(get_tree())
+
+
+func _do_quit_to_desktop() -> void:
+	if _modal != null and _modal.is_open():
+		_modal.close()
+	# A headless run must never end: the test runner keeps going.
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		EventBus.toast.emit(0, "Quitting is not available yet")
+		return
+	get_tree().quit()
+
+
+func _on_window_close_requested() -> void:
+	if not is_inside_tree():
+		return
+	# The Studio-only builder hides the district HUD: it keeps the normal close.
+	if not is_visible_in_tree():
+		_do_quit_to_desktop()
+		return
+	confirm_discard(_do_quit_to_desktop)
+
+
+func _begin_settings_load() -> void:
+	var rows := _save_rows()
+	if rows.is_empty():
+		EventBus.notice_posted.emit({"text": SaveListPanel.EMPTY_TEXT, "severity": 1})
+		return
+	var first: Variant = rows[0]
+	if not (first is Dictionary):
+		return
+	var slot := StringName(str((first as Dictionary).get("slot", "")))
+	if slot == &"":
+		return
+	confirm_discard(_load_slot_now.bind(slot))
+
+
+func _on_load_row_requested(slot: StringName) -> void:
+	confirm_discard(_load_slot_now.bind(slot))
+
+
+func _on_load_row_delete_requested(slot: StringName) -> void:
+	var error := int(_save_service().call("delete_slot", slot))
+	if error != OK:
+		EventBus.notice_posted.emit({"text": DELETE_FAILED_TEXT, "severity": 2})
+	if _save_list_panel != null and is_instance_valid(_save_list_panel):
+		_save_list_panel.refresh(_save_rows())
+	if _modal != null:
+		_modal.recenter()
+
+
+func _load_slot_now(slot: StringName) -> void:
+	if _modal != null and _modal.is_open():
+		_modal.close()
+	var error := int(_save_service().call("load_slot", slot))
+	if error == OK:
+		EventBus.notice_posted.emit({"text": "Game loaded", "severity": 0})
+	else:
+		EventBus.notice_posted.emit({"text": LOAD_FAILED_TEXT, "severity": 2})
+
+
+func _menu_save_as() -> void:
+	_post_save_notice(_save_next_free_slot())
+
+
+## PLAN §3.2: Save as new always writes next_free_slot().
+func _save_next_free_slot() -> Dictionary:
+	var svc := _save_service()
+	var slot := StringName(str(svc.call("next_free_slot")))
+	return _save_to_slot(svc, slot)
+
+
+## PLAN §3.2: Save writes get_current_slot(), or next_free_slot() when that is
+## empty or the autosave slot.
+func _save_current_slot() -> Dictionary:
+	var svc := _save_service()
+	var slot := StringName(str(svc.call("get_current_slot")))
+	if slot == &"" or slot == SaveService.AUTOSAVE_SLOT:
+		slot = StringName(str(svc.call("next_free_slot")))
+	return _save_to_slot(svc, slot)
+
+
+func _save_to_slot(svc: Object, slot: StringName) -> Dictionary:
+	var error := int(svc.call("save_slot", slot))
+	if error == OK:
+		return {"ok": true, "slot": slot, "label": _label_for_slot(slot)}
+	return {"ok": false, "slot": slot, "label": ""}
+
+
+func _post_save_notice(result: Dictionary) -> void:
+	if bool(result.get("ok", false)):
+		EventBus.notice_posted.emit({
+			"text": "Saved to %s" % str(result.get("label", "")),
+			"severity": 0,
+		})
+	else:
+		EventBus.notice_posted.emit({"text": SAVE_FAILED_TEXT, "severity": 2})
+
+
+## A player-facing label for the save notice. Never the internal slot id: an
+## unlisted slot or a row with no label reads `your game`.
+func _label_for_slot(slot: StringName) -> String:
+	if slot == SaveService.AUTOSAVE_SLOT:
+		return "Autosave"
+	for raw in _save_rows():
+		if raw is Dictionary and StringName(str((raw as Dictionary).get("slot", ""))) == slot:
+			var label := str((raw as Dictionary).get("label", "")).strip_edges()
+			if not label.is_empty() and label != String(slot):
+				return label
+			return SAVE_LABEL_FALLBACK
+	return SAVE_LABEL_FALLBACK
+
+
+func _save_service() -> Object:
+	if save_service_override != null and is_instance_valid(save_service_override):
+		return save_service_override
+	return SaveService
+
+
+func _save_rows() -> Array:
+	var rows: Variant = _save_service().call("list_slots")
+	if rows is Array:
+		return rows as Array
+	return []
+
+
+func _is_dirty() -> bool:
+	return bool(_save_service().call("is_dirty"))
 
 
 ## A tile press lands on OverlayService; rebuild the open sheet one frame later so
@@ -1341,7 +1704,14 @@ func _on_overlay_toggled(_overlay_id: StringName, _enabled: bool) -> void:
 		_refresh_flyout.call_deferred()
 
 
-func _on_modal_action(_action_id: StringName) -> void:
+func _on_modal_action(action_id: StringName) -> void:
+	var modal_id := _modal.get_modal_id()
+	if modal_id == CONFIRM_ID:
+		_handle_confirm_action(action_id)
+		return
+	if modal_id == GAME_MENU_ID:
+		_handle_game_menu_action(action_id)
+		return
 	_modal.close()
 
 

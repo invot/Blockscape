@@ -1,0 +1,228 @@
+Blockscape · Usability Wave 1 · UX1.3 fix
+Lane: H · toasts · serial fix
+Task: Fix the three issues from the UX1.3 check (stack overlap at 1280x720, warning icon, weak "no Undo in history" test)
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: the UX1.3 implementation in this working tree and the check in agent-runs/usability/wave-1/UX1.3.check.md (verdict ISSUES; UX1.3.check.done = ISSUES)
+
+Start every command with `cd /d/projects/Blockscape`. Work only on branch `main` in
+D:\projects\Blockscape. Never create a branch or a worktree. Do not commit, tag, push or run any
+git command that changes state (no add, stash, checkout, restore, reset). If
+`git branch --show-current` does not print `main`, or `git worktree list` shows another folder,
+stop and report FAIL with the reason. UX1.1, UX1.2, UX1.4 and UX1.5 are also uncommitted in this
+same checkout: their modified and untracked files must stay exactly as you find them.
+
+Read first:
+- agent-runs/usability/wave-1/UX1.3.check.md — the reviewer's findings (§5, items 1 to 3) and
+  evidence.
+- docs/usability/prompts/UX1.3.prompt.txt — the original UX1.3 task. (The task note points at
+  agent-runs/usability/wave-1/UX1.3.prompt.txt; that file does not exist. The task lives under
+  docs/usability/prompts/.)
+- docs/usability/PLAN.md — §3 is the frozen contract (names, signatures, keys, value sets);
+  §2 lists the player-facing rules.
+- agent-runs/usability/wave-1/UX1.3.report.md — the report you will update.
+- AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+  skills/07-hud-pearl-glass.md, skills/08-testing-and-verification.md and
+  skills/11-tools-and-input.md as needed.
+
+Context: UX1.3 is already implemented in this checkout as uncommitted edits. It replaced
+ui/chrome/toast_card.gd and ui/chrome/toast_stack.gd, added ui/chrome/notice_log.gd and
+tests/test_ux13_notices.gd, and changed tests/test_hud_chrome.gd (only
+test_toasts_cap_at_three_and_expire). The reviewer accepted deliverables 1 to 5 and the seams
+(UX1.3.check.md §1, §4, §8) and found three bugs (§5). All headless gates passed before this fix
+(check.sh, ux13_notices, architecture, hud_chrome, hv11_regions, ux01_seams, hud_binding). Edit
+on top of that work. This fix changes only the three items below; every PLAN §3 name, signature,
+key and value set stays exactly as written.
+
+Write grant (same as UX1.3; no extra file):
+- ui/chrome/toast_card.gd
+- ui/chrome/toast_stack.gd
+- ui/chrome/notice_log.gd (+ its .uid sidecar)
+- tests/test_ux13_notices.gd (+ its .uid sidecar)
+- tests/test_hud_chrome.gd — ONLY where it asserts the old 4 s lifetime
+  (test_toasts_cap_at_three_and_expire). Prefer not to touch it again.
+There is no ui/chrome/toast_history.gd in this tree or in the grant. The history panel file is
+ui/chrome/notice_log.gd; do not create toast_history.gd.
+Deliverables under agent-runs/usability/wave-1/ only: the updated UX1.3.report.md, UX1.3.done, new
+UX1.3.fix.done, and new screenshots named UX1.3.<what>.png. Temporary driver scripts are not
+deliverables: prefer the system temp folder; if one must sit briefly under
+agent-runs/usability/wave-1/, delete it before you finish. Only the screenshots stay.
+Work only inside this grant, including UID/import sidecars generated for the named files. Do not
+edit UX1.3.check.md, UX1.3.check.done, UX1.3.check.prompt.txt, UX1.3.fix.prompt.txt,
+UX1.3.prompt.txt, ui/HUDRoot.gd, ui/theme/tokens.gd, project.godot, docs/CONTRACT-REQUESTS.md,
+anything under docs/, or another task's files (ui/HUDRoot.gd, ui/chrome/modal_host.gd, ui/menu/**,
+scenes/**, systems/**, data/**, tests/test_ux11_*, tests/test_ux12_*, tests/test_ux14_*,
+tests/test_ux15_*). The reviewer's probe script and the earlier windowed driver were deleted;
+write your own temporary scripts and delete them. Shared APIs outside PLAN §3 stay frozen; this
+fix needs no contract request. ui/ never imports systems/. Typed GDScript only. Do not add new
+icon assets. Use Godot through scripts/godot.sh.
+
+=== ISSUE-1 — toast/history stack overlaps MoneyPanel and clips off-screen at 1280x720 ===
+Reviewer's finding (UX1.3.check.md §5 item 1), verbatim:
+  **Toast/history stack overlaps the top-right MoneyPanel and runs off the top of the screen at
+  1280×720.** `ui/chrome/toast_stack.gd:289-319` (`fit()` grows `size.y` upward without a cap) and
+  `ui/chrome/notice_log.gd:14` (`MAX_LIST_H := 240.0`).
+  Measured at 1280×720 (headless probe via `HUDRoot.layout_for_size`): with the history panel open
+  (history capped at 30 rows → panel 284 px) and 3 cards that carry an action row (78 px each, i.e.
+  Undo/Show me as UX1.3/UX1.4 notices do), `ToastStack` occupies local x 952..1272, y −22..556 while
+  the MoneyPanel occupies x 895..1280, y 0..38. The stack intersects the MoneyPanel and its top
+  (history title and first rows) is clipped above y = 0. The overlap already starts at about 6
+  history rows (3 cards + 3 earlier notices): stack top ≈ y 6 vs MoneyPanel bottom y 38. At
+  1920×1080 and 2560×1440 there is no overlap.
+  Failure scenario: at 1280×720, after a few notices, open the history panel while three notice
+  cards with Undo/Show me are visible → the history panel and cards cover the money/date panel and
+  the top of the history panel is off-screen. A fix inside the grant is to cap the stack height
+  (or the history list height) to the free space between the top row and the bottom panel.
+- Change: make the stack fit the free vertical space at the window size it is laid out at, so
+  `ToastStack` never intersects the top-right MoneyPanel and never starts above y = 0. When space
+  is short, shrink the history list (keep its ScrollContainer so all rows stay reachable) and, if
+  still needed, degrade the card area gracefully; never push the stack below its bottom anchor or
+  over the bottom panel or the planner review card (`_place_toasts` docking and the review-card
+  clearance must keep working). At 1920×1080 and 2560×1440 the layout must stay as it is today.
+  `ui/HUDRoot.gd` is outside the grant: you cannot change `_place_toasts`. A simple approach: in
+  `ToastStack.fit()` compare the stack's bottom edge with the top reserve (for example the
+  MoneyPanel's global bottom or the HUD top-strip height, read duck-typed) and cap the history
+  panel height (give NoticeLog a max-height input or clamp its desired height) to the space that
+  is left after the cards and the history button. Do not hardcode 1280x720 numbers; compute from
+  the live rects or tokens, and re-run `fit()` when the parent resizes or the panel toggles.
+- Verify (headless probe, temporary script outside the repo, or a test):
+  - 1280x720, history open with 30 entries, 3 cards with an action row (Undo/Show me): the stack
+    stays below the MoneyPanel (stack top >= MoneyPanel bottom, no rect intersection) and on
+    screen (top >= 0), and the history rows remain scrollable.
+  - 1280x720, history open with 6+ entries and 3 cards: no overlap with the MoneyPanel.
+  - 1920x1080 and 2560x1440: stack still clears the MoneyPanel, top >= 0, no overlap with the
+    bottom panel or a visible PlannerReviewCard.
+- Test: add assertions in tests/test_ux13_notices.gd (for example in a new test or in the existing
+  review-card clearance test) that lay out the stack at a 1280x720-sized viewport with history open
+  and action-row cards, and assert the stack does not intersect the top strip / MoneyPanel rect
+  and its top stays >= 0. Use the real `HUDRoot` layout path if it is cheap; otherwise test the cap
+  directly with the measured rects.
+
+=== ISSUE-2 — info and warning use the same icon ===
+Reviewer's finding (UX1.3.check.md §5 item 2), verbatim:
+  **Info and warning use the same icon, so colour is the only signal for severity 0 vs 1.**
+  `ui/chrome/toast_card.gd:25` (`TONE_ICONS := [&"ti-info-circle", &"ti-info-circle", &"ti-x"]`),
+  used on cards at `ui/chrome/toast_card.gd:304` and on history rows at
+  `ui/chrome/notice_log.gd:209`.
+  Failure scenario: a colour-blind player sees an info notice and a warning (in the stack or in
+  history) with the same icon and can tell them apart only by the blue/gold tint. The task asks the
+  history to show a "severity icon"; warning currently has no distinct non-colour signal.
+- Change: give severity 1 (warning) its own icon that differs in shape from severity 0
+  (info) and severity 2 (error). Keep `TONE_ICONS` a 3-entry constant with the same name and
+  order (`[info, warning, error]`) and keep the info and error entries as they are
+  (`&"ti-info-circle"`, `&"ti-x"`). Both the card and the history row read `TONE_ICONS`, so one
+  change covers both — verify the rendered texture on a card and on a history row actually
+  differs.
+- Constraint: this checkout's icon folder `assets/icons/tabler/` has no file named alert/warning
+  (checked: no `ti-alert*`, `ti-warning*`, `ti-exclamation*` or `ti-bell*`). `Icons.get_icon()`
+  falls back to `ti-circle-dot` for a missing name (ui/icons.gd:6-24), so a name that is not a
+  real file silently shows the wrong glyph. Use an icon file that exists in
+  `assets/icons/tabler/` and reads as a warning/caution with a clearly different silhouette from
+  the info circle and the error × (for example `ti-traffic-cone`; check the file exists and view
+  it in the windowed screenshot). Do not add new icon assets (outside the grant) and do not
+  change `ui/icons.gd`. If you believe no existing glyph is suitable, keep the change inside the
+  grant: add a non-colour severity cue on the card and the history row (for example an
+  "Warning" text tag or a distinct shape drawn in code) and record the reason in the report.
+- Tests: add assertions in tests/test_ux13_notices.gd that `ToastCard.TONE_ICONS[0]`,
+  `[1]` and `[2]` are all different, that `Icons.get_icon(ToastCard.TONE_ICONS[1])` is not the
+  info texture and not the `ti-circle-dot` fallback when the chosen name is missing, and that a
+  warning card and a warning history row use the warning icon.
+
+=== ISSUE-3 — the "history has no Undo" test only re-asserts a hardcoded constant ===
+Reviewer's finding (UX1.3.check.md §5 item 3), verbatim:
+  **The "history has no Undo" test only re-asserts a hardcoded constant.**
+  `tests/test_ux13_notices.gd:263` checks `log.has_undo_buttons()`, and
+  `ui/chrome/notice_log.gd:119-120` returns `false` unconditionally without inspecting the built
+  rows. Failure scenario: if `_refresh_rows()` later added an Undo button to history rows, this
+  test would still pass; the check should walk the rendered rows/buttons instead.
+- Change: make `NoticeLog.has_undo_buttons()` walk the built `_rows` children (and their
+  descendants) and return true only when an actual button that offers Undo exists (for example a
+  `Button` whose text or name is Undo, or a dedicated name you check). Keep the method name and
+  signature `has_undo_buttons() -> bool` (it is a reported handoff). If the panel has not been
+  built yet, return false safely without crashing.
+- Test: replace the constant-only assertion with a check that walks the rendered rows and
+  buttons: open the history, build rows from notices that include one with `undo: true` (and one
+  with a `Vector3` focus so Show me rows exist), then assert that no rendered button in the
+  history panel offers Undo (no button with text "Undo" and none named Undo) and that
+  `has_undo_buttons()` is false. Add a positive control that proves the walker can find an Undo
+  button: for example build a small tree with an Undo button and pass/attach it — or add a test
+  hook that lets a fake Undo button be added to a row and assert `has_undo_buttons()` returns
+  true — so the test fails if `_refresh_rows()` starts adding Undo. Keep every existing test
+  passing; do not weaken or delete any assertion.
+
+=== Tests and gates ===
+Run from the repo root and record the real output and exit codes:
+  bash scripts/check.sh
+  bash scripts/test.sh ux13_notices
+  bash scripts/test.sh architecture
+  bash scripts/test.sh hud_chrome
+  bash scripts/test.sh hud_binding
+All existing tests must still pass; add the ISSUE-1, ISSUE-2 and ISSUE-3 assertions. Do not run
+the full `bash scripts/test.sh` (it takes about 80 minutes here because of
+tests/test_cp55_invariants.gd) unless a gate failure makes you unsure. The earlier report's
+"55597 assertions, 0 failures" row stays as the implementation run; the reviewer could not
+confirm it (UX1.3.check.md §3, §7). Mark it that way in the report — do not present it as proof
+for the fixed tree.
+
+=== Windowed check (required for PASS) ===
+Keep and extend the windowed evidence: re-run the windowed check on a real window with
+scripts/godot.sh (not headless; an isolated APPDATA is preferred), and view the screenshots
+yourself at 1280x720. At minimum:
+- At 1280x720 (the failing size in ISSUE-1): post an info notice, a notice with `undo: true`, a
+  notice with a `Vector3` focus, and an error (severity 2); open the history panel so the stack
+  is full (three action-row cards plus a long history); confirm on screen that the stack does
+  not cover or touch the MoneyPanel, the history title is fully visible (top >= 0), the history
+  list scrolls, and the stack does not cover the bottom panel. Save
+  agent-runs/usability/wave-1/UX1.3.fixed_1280x720_history.png (or similar).
+- At 1280x720, show an info card and a warning card side by side (and the history with an info
+  and a warning row) and confirm the warning icon is visibly a different shape from the info
+  circle. Save a screenshot (for example UX1.3.fixed_warning_icon.png).
+- Re-run the earlier windowed flow at 1600x900 (hover pause, close ×, Undo, Show me, sticky
+  error, history, review-card clearance where possible) and refresh the existing screenshots
+  UX1.3.stack.png, UX1.3.error.png, UX1.3.history.png if the layout changed. Record the check
+  count and failures (for example "N checks, 0 failures").
+Earlier runs showed that a `-s` script cannot reference autoload names at compile time
+("Identifier not found: EventBus"); reach autoloads through `/root` or load the body script after
+one frame. Delete every temporary driver script before you finish; only the screenshots stay.
+If this machine truly cannot open a window, record NOT RUN with the exact error and the exact
+check for the integrator, and write `FAIL` to UX1.3.fix.done and UX1.3.done — `PASS` requires the
+windowed run and screenshots at 1280x720.
+
+=== Report edits (agent-runs/usability/wave-1/UX1.3.report.md) ===
+Update the report where this fix changes anything:
+- `Files created` / `Files edited`: update the new screenshot names and the files actually
+  changed by this fix.
+- `Commands run and real results`: add your real results and exit codes for check.sh,
+  ux13_notices, architecture, hud_chrome, hud_binding; update the ux13_notices assertion count.
+  Keep the existing `bash scripts/test.sh` row (55597 assertions) but mark it as the
+  implementation-run result, not re-run by the fix and not independently confirmed by the
+  reviewer (UX1.3.check.md §3, §7).
+- `Interface handoffs`: update only if a signature or constant value changed (for example the
+  new `TONE_ICONS[1]` value; `has_undo_buttons()` keeps its name and signature). Note any new
+  method such as a max-height input on `NoticeLog` with its exact name and signature.
+- `Visual check — windowed`: add the new 1280x720 run and screenshot names, the "N checks, 0
+  failures" result, and what you saw on the screenshots (MoneyPanel clear, history title
+  visible, list scrolls, warning icon distinct).
+- `Notes / decisions`: state the warning icon choice and why (existing glyph from
+  assets/icons/tabler/, no new asset), and how the stack height is capped (what rects/tokens
+  it reads).
+- `Known gaps / remaining work` and `Findings closed`: remove the overlap and duplicate-icon
+  gaps; keep the history-icon note (still no bell asset), the review-card node-name coupling,
+  and the three-sticky-cards observation. Add a short "Check fixes (UX1.3.check.md §5)" section
+  listing ISSUE-1, ISSUE-2 and ISSUE-3 with what changed and the test that covers it.
+- Keep interface handoffs, closed F-numbers and contract requests accurate (contract requests:
+  none).
+
+=== Completion protocol ===
+1. Update UX1.3.report.md as listed above, with real test results and exit codes.
+2. Keep agent-runs/usability/wave-1/UX1.3.done as a single line: `PASS` when the five headless
+   gates exit 0 and the windowed check passed, otherwise `FAIL`.
+3. As your very last action, create agent-runs/usability/wave-1/UX1.3.fix.done. First line:
+   `PASS` or `FAIL` (`PASS` only when all three issues are fixed, the five headless gates exit 0,
+   and the 1280x720 windowed check passed with screenshots viewed). Then a short list, one line
+   per issue, of what changed, for example:
+     ISSUE-1: <what changed>
+     ISSUE-2: <what changed>
+     ISSUE-3: <what changed>
+
+Leave all edits uncommitted for the integrator. Do not change git state.

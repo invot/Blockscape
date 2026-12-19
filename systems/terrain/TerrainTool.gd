@@ -84,7 +84,7 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			return false
 		if button.pressed:
 			if not bool(ground_hit.get("hit", false)):
-				EventBus.toast.emit(1, "Point at the ground to sculpt terrain.")
+				EventBus.toast.emit(1, "Click the ground to sculpt terrain.")
 				return true
 			var point: Vector3 = ground_hit.get("position", Vector3.ZERO)
 			begin_stroke(Vector2(point.x, point.z))
@@ -113,7 +113,12 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 func begin_stroke(at: Vector2) -> bool:
 	_canvas = get_canvas()
 	if _canvas == null:
-		EventBus.toast.emit(2, "Terrain is not ready yet.")
+		push_warning("TerrainTool.begin_stroke(): no terrain canvas is available.")
+		EventBus.notice_posted.emit({
+			"text": "That tool isn't available in this game.",
+			"severity": 1,
+			"focus": Vector3(at.x, TerrainService.get_height_at(at.x, at.y), at.y),
+		})
 		return false
 	brush.clamp_settings()
 	brush.begin(_canvas, at)

@@ -408,7 +408,7 @@ class StudioSession extends RefCounted:
 	) -> bool:
 		var resolved := BlueprintLibrary.resolve_template(p_template_id, p_variant_id, p_colorway_id)
 		if not bool(resolved.get("ok", false)):
-			EventBus.toast.emit(1, str(resolved.get("reason", "That template could not be opened.")))
+			EventBus.toast.emit(1, _friendly_reason(str(resolved.get("reason", "")), "That design couldn't be opened. Pick another design from the list."))
 			return false
 		return _adopt_template_result(resolved)
 
@@ -416,7 +416,7 @@ class StudioSession extends RefCounted:
 	func open_library_blueprint(p_blueprint_id: StringName) -> bool:
 		var blueprint_value := BlueprintLibrary.load_blueprint(p_blueprint_id)
 		if blueprint_value == null:
-			EventBus.toast.emit(1, "That design is no longer in the library.")
+			EventBus.toast.emit(1, "That design is no longer saved. Pick another design from the list.")
 			return false
 		var record := TemplateSchema.read(blueprint_value)
 		var opened := _adopt_blueprint(blueprint_value)
@@ -439,7 +439,7 @@ class StudioSession extends RefCounted:
 		var next_colorway := p_colorway_id if String(p_colorway_id) != "" else colorway_id
 		var resolved := _resolve_template(p_variant_id, next_colorway)
 		if not bool(resolved.get("ok", false)):
-			EventBus.toast.emit(1, str(resolved.get("reason", "That variant cannot be shown.")))
+			EventBus.toast.emit(1, _friendly_reason(str(resolved.get("reason", "")), "That version of the design can't be shown. Pick another version."))
 			return false
 		if not _adopt_template_result(resolved, false):
 			return false
@@ -452,7 +452,7 @@ class StudioSession extends RefCounted:
 			return false
 		var resolved := _resolve_template(variant_id, p_colorway_id)
 		if not bool(resolved.get("ok", false)):
-			EventBus.toast.emit(1, str(resolved.get("reason", "That colorway cannot be shown.")))
+			EventBus.toast.emit(1, _friendly_reason(str(resolved.get("reason", "")), "That colour choice can't be shown. Pick another colour."))
 			return false
 		if not _adopt_template_result(resolved, false):
 			return false
@@ -469,19 +469,19 @@ class StudioSession extends RefCounted:
 			return true
 		var changed := TemplateSchema.set_layout(_template_record, variant_id, p_layout)
 		if not bool(changed.get("ok", false)):
-			EventBus.toast.emit(1, str(changed.get("reason", "That opening layout cannot be used.")))
+			EventBus.toast.emit(1, _friendly_reason(str(changed.get("reason", "")), "That window and door layout can't be used here. Pick another layout."))
 			return false
 		_template_record = (changed["template"] as Dictionary).duplicate(true)
 		var resolved := VariantResolver.resolve_record(_template_record_blueprint(), _template_record, variant_id, colorway_id)
 		if not bool(resolved.get("ok", false)):
-			EventBus.toast.emit(1, str(resolved.get("reason", "That opening layout cannot be shown.")))
+			EventBus.toast.emit(1, _friendly_reason(str(resolved.get("reason", "")), "That window and door layout can't be shown. Pick another layout."))
 			return false
 		if not _adopt_template_result(resolved, false):
 			return false
 		if not BlueprintLibrary.is_stock_only(blueprint.id):
 			var saved := BlueprintLibrary.set_template_opening_layout(template_id, variant_id, p_layout)
 			if not bool(saved.get("ok", false)):
-				EventBus.toast.emit(1, str(saved.get("reason", "The layout was not saved.")))
+				EventBus.toast.emit(1, _friendly_reason(str(saved.get("reason", "")), "The window and door layout wasn't saved. Check that the disk has space, then try again."))
 		opening_layout = p_layout
 		_refresh_library_cache()
 		editor_state_changed.emit()
@@ -495,7 +495,7 @@ class StudioSession extends RefCounted:
 			return false
 		var duplicated := BlueprintLibrary.duplicate_template_variant(template_id, variant_id, p_new_name)
 		if not bool(duplicated.get("ok", false)):
-			EventBus.toast.emit(1, str(duplicated.get("reason", "That variant cannot be duplicated.")))
+			EventBus.toast.emit(1, _friendly_reason(str(duplicated.get("reason", "")), "That version can't be copied. Save your own design first, then try again."))
 			return false
 		# The stored record now holds the new elevation. Adopt that record before
 		# selecting it, or the in-memory resolver would not know the new id.
@@ -516,9 +516,9 @@ class StudioSession extends RefCounted:
 			return false
 		var recorded := _save_template_record(saved)
 		if recorded:
-			EventBus.toast.emit(0, "Saved %s and its template to the library." % saved.name)
+			EventBus.toast.emit(0, "Saved %s and its template. Find them in your designs." % saved.name)
 		else:
-			EventBus.toast.emit(0, "Saved %s to the library." % saved.name)
+			EventBus.toast.emit(0, "Saved %s. Find it in your designs." % saved.name)
 		editor_state_changed.emit()
 		return true
 
@@ -535,7 +535,8 @@ class StudioSession extends RefCounted:
 		copy.name = wanted if not wanted.is_empty() else "%s copy" % blueprint.name
 		var error := BlueprintLibrary.save_user(copy)
 		if error != OK:
-			EventBus.toast.emit(2, "Could not duplicate %s (error %d)." % [blueprint.name, error])
+			push_warning("BuildingStudio.duplicate_blueprint(): save failed with error %d." % error)
+			EventBus.toast.emit(2, "Couldn't save a copy of %s. Check that the disk has space, then try again." % blueprint.name)
 			return false
 		_refresh_library_cache()
 		return open_library_blueprint(copy.id)
@@ -596,7 +597,7 @@ class StudioSession extends RefCounted:
 			return
 		var saved := BlueprintLibrary.select_template(template_id, p_variant_id, p_colorway_id)
 		if not bool(saved.get("ok", false)):
-			EventBus.toast.emit(1, str(saved.get("reason", "The variant choice was not saved.")))
+			EventBus.toast.emit(1, _friendly_reason(str(saved.get("reason", "")), "Your version choice wasn't saved. Check that the disk has space, then try again."))
 
 
 	func _adopt_template_result(resolved: Dictionary, refresh_catalog: bool = true) -> bool:
@@ -617,6 +618,32 @@ class StudioSession extends RefCounted:
 			_refresh_library_cache()
 		editor_state_changed.emit()
 		return true
+
+
+	func _friendly_reason(raw: String, fallback: String) -> String:
+		var text := raw.strip_edges()
+		if text.is_empty():
+			return fallback
+		if text.begins_with("This design ships with the game"):
+			return "This design ships with the game. Save a copy to change it."
+		if text.begins_with("This shell has no authored stories") or text.begins_with("A template needs authored stories"):
+			return "This shell has no rooms yet. Draw its walls, then save it again."
+		if text.begins_with("This shell cannot become a template"):
+			return "This shell can't be saved as a design. Fix its walls, then try again."
+		if text.begins_with("The design has no id yet"):
+			return "Save the design once before adding it to your designs."
+		if text.begins_with("The library could not find"):
+			return "The design couldn't be saved. Try again."
+		if text.begins_with("The saved template is not valid"):
+			return "This design's saved data is damaged. Save it again."
+		return fallback
+
+
+	func _history_refusal_text(raw: String) -> String:
+		var text := raw.strip_edges()
+		if text.is_empty() or text == ExteriorAssembly.LEGACY_LOSSY_REASON:
+			return "This design's walls can't be edited yet. Its real shape stays visible."
+		return text
 
 
 	## Replace the session's draft with an independent copy of one library shell.
@@ -679,7 +706,7 @@ class StudioSession extends RefCounted:
 			}
 		var saved_record := BlueprintLibrary.save_template(saved, record)
 		if not bool(saved_record.get("ok", false)):
-			EventBus.toast.emit(1, str(saved_record.get("reason", "The template was not saved.")))
+			EventBus.toast.emit(1, _friendly_reason(str(saved_record.get("reason", "")), "The design wasn't saved. Check that the disk has space, then try again."))
 			return false
 		var stored: Variant = saved_record.get("template", {})
 		if stored is Dictionary and not (stored as Dictionary).is_empty():
@@ -987,7 +1014,7 @@ class StudioSession extends RefCounted:
 		if ok:
 			editor_state_changed.emit()
 		elif not history.get_last_refusal().is_empty():
-			EventBus.toast.emit(1, history.get_last_refusal())
+			EventBus.toast.emit(1, _history_refusal_text(history.get_last_refusal()))
 		return ok
 
 
@@ -1176,7 +1203,7 @@ class StudioSession extends RefCounted:
 			draft.clear_selection()
 			editor_state_changed.emit()
 		elif not history.get_last_refusal().is_empty():
-			EventBus.toast.emit(1, history.get_last_refusal())
+			EventBus.toast.emit(1, _history_refusal_text(history.get_last_refusal()))
 		return ok
 
 
@@ -1340,7 +1367,7 @@ class StudioSession extends RefCounted:
 		var saved := _commit_save("save")
 		if saved == null:
 			return false
-		EventBus.toast.emit(0, "Saved %s to the library." % blueprint.name)
+		EventBus.toast.emit(0, "Saved %s. Find it in your designs." % blueprint.name)
 		editor_state_changed.emit()
 		return true
 
@@ -1368,11 +1395,11 @@ class StudioSession extends RefCounted:
 
 
 	## Reproject, refuse a blocked draft and write the .tres. Null on failure, with
-	## the toast already shown; `verb` fills "Cannot <verb>: <reason>".
+	## the toast already shown; `verb` is kept for callers and older readers.
 	func _commit_save(verb: String) -> BuildingBlueprint:
 		_reproject()
 		if not can_save():
-			EventBus.toast.emit(1, "Cannot %s: %s" % [verb, _reason_or_default()])
+			EventBus.toast.emit(1, _save_refusal_text())
 			editor_state_changed.emit()
 			return null
 		var saved := blueprint.duplicate_blueprint()
@@ -1382,7 +1409,8 @@ class StudioSession extends RefCounted:
 			saved.id = source_id
 		var error := BlueprintLibrary.save_user(saved)
 		if error != OK:
-			EventBus.toast.emit(2, "Could not save %s (error %d)." % [blueprint.name, error])
+			push_warning("BuildingStudio: save failed with error %d." % error)
+			EventBus.toast.emit(2, "Couldn't save %s. Check that the disk has space, then try again." % blueprint.name)
 			return null
 		blueprint.id = saved.id
 		source_id = saved.id
@@ -1394,7 +1422,20 @@ class StudioSession extends RefCounted:
 
 	func _reason_or_default() -> String:
 		var reason := blocking_reason()
-		return reason if not reason.is_empty() else "the draft is not valid yet"
+		return reason if not reason.is_empty() else "Fix the highlighted issues, then try again."
+
+
+	func _save_refusal_text() -> String:
+		var reason := blocking_reason()
+		if reason.begins_with("The draft has no stories"):
+			return "The design has no stories yet. Draw its walls on a story, then save it again."
+		if reason.contains("prop"):
+			return "A placed prop is broken. Remove it, then save the design again."
+		if reason.begins_with("Story "):
+			return "One story is damaged. Remove it or redraw its walls, then save again."
+		if reason.begins_with("The assembled shell is not a valid blueprint"):
+			return "The design still has a problem. Fix its walls, then try again."
+		return "This design can't be saved yet. Fix the highlighted issues, then try again."
 
 
 	func value() -> Dictionary:
@@ -1676,7 +1717,7 @@ class StudioSession extends RefCounted:
 					if detached.size() == 1:
 						opening_id = StringName(str(detached[0].get("opening_id", &"")))
 				if String(opening_id).is_empty():
-					EventBus.toast.emit(1, "Select one opening to remove.")
+					EventBus.toast.emit(1, "Pick one window or door to remove.")
 					return false
 				# The selected object names the story; a stale or empty gesture cache
 				# must never redirect the removal to another story.
@@ -1993,7 +2034,7 @@ func open_live_lot(target: Object, registry: BuildingRegistry) -> StudioLotConte
 	var parcels := ServiceLocator.get_service(&"parcels")
 	var context: StudioLotContext = StudioLotContext.open(registry, parcels, TerrainService, target, RoadService)
 	if context == null:
-		EventBus.toast.emit(1, "That lot cannot be edited right now.")
+		EventBus.toast.emit(1, "This lot can't be edited right now. Pick another lot.")
 		return null
 	_lot = context
 	_session = context.session
@@ -2378,7 +2419,7 @@ var standalone := false
 
 func _on_session_place_requested(blueprint: BuildingBlueprint) -> void:
 	if standalone:
-		EventBus.toast.emit(0, "Saved to your library. Start a Sandbox or Scenario to place it.")
+		EventBus.toast.emit(0, "Saved to your designs. Start a Sandbox or Scenario to place it.")
 		return
 	place_requested.emit(blueprint)
 	close()
@@ -2621,6 +2662,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
+func _editor_lock_text(raw: String) -> String:
+	var text := raw.strip_edges()
+	if text.is_empty() or text == ExteriorAssembly.LEGACY_LOSSY_REASON:
+		return "This design's walls can't be edited yet. Its real shape stays visible."
+	return text
+
+
 func _text_input_has_focus() -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
 	return focus is LineEdit or focus is TextEdit
@@ -2638,7 +2686,7 @@ func _on_tool_gesture(phase: int, plane_hit: Dictionary, _viewport_pos: Vector2)
 			if not hit:
 				return
 			if not _session.can_edit_geometry():
-				EventBus.toast.emit(1, _session.geometry_lock_reason())
+				EventBus.toast.emit(1, _editor_lock_text(_session.geometry_lock_reason()))
 				return
 			var story := _session.active_story_row()
 			var radius := _handle_radius()

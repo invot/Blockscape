@@ -65,10 +65,16 @@ func _begin() -> void:
 	_toasts.clear()
 	if not EventBus.toast.is_connected(_record_toast):
 		EventBus.toast.connect(_record_toast)
+	if not EventBus.notice_posted.is_connected(_record_notice):
+		EventBus.notice_posted.connect(_record_notice)
 
 
 func _record_toast(severity: int, message: String) -> void:
 	_toasts.append([severity, message])
+
+
+func _record_notice(notice: Dictionary) -> void:
+	_toasts.append([int(notice.get("severity", 0)), str(notice.get("text", ""))])
 
 
 func _toast_contains(text: String) -> bool:
@@ -468,7 +474,7 @@ func test_marquee_refuses_a_tiny_lot() -> void:
 	_drag(tool, Vector2(0, 0), Vector2(3, 3))
 
 	check_eq(manager.get_count(), 0, "9 m² is below the 20 m² floor")
-	check_true(_toast_contains("Lot too small"), "the refusal names the reason")
+	check_true(_toast_contains("too small"), "the refusal names the reason")
 	check_eq(CommandStack.get_undo_count(), 0, "a refused lot pushes nothing")
 	_dispose(tool)
 	_dispose(manager)

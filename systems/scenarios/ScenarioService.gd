@@ -133,7 +133,7 @@ func start_scenario(scenario_id: StringName) -> bool:
 		return start_sandbox(false, true)
 	var def := get_scenario(scenario_id)
 	if def == null:
-		EventBus.toast.emit(2, "Scenario '%s' is not in the catalog." % scenario_id)
+		push_warning("ScenarioService.start_scenario(): scenario '%s' is not in the catalog." % scenario_id)
 		return false
 	if def.id == SANDBOX_ID:
 		return start_sandbox(def.budget_mode == ScenarioDef.BudgetMode.INFINITE, false)
@@ -363,13 +363,13 @@ func evaluate_now() -> void:
 			_completed_announced[id] = true
 			var objective := _active.get_objective(id)
 			var label := objective.label if objective != null else String(id)
-			EventBus.toast.emit(0, "Objective complete: %s" % label)
+			EventBus.toast.emit(0, "Objective complete: %s." % label)
 	if not changed.is_empty():
 		objectives_changed.emit()
 	if not _completed_fired and _tracker.all_complete():
 		_completed_fired = true
 		scenario_completed.emit(_active.id)
-		EventBus.toast.emit(0, "Scenario complete: %s" % _active.name)
+		EventBus.toast.emit(0, "Scenario complete: %s." % _active.name)
 
 
 ## Deferred evaluation for world signals that can arrive in a burst.
@@ -683,7 +683,7 @@ func _check_constraints(def: ScenarioDef) -> void:
 		if parcel != null and int(parcel.get("zone")) == ZoneParcel.Zone.INDUSTRIAL:
 			industrial += 1
 	if industrial > 0:
-		EventBus.toast.emit(1, "This scenario is residential: no industrial lots.")
+		EventBus.toast.emit(1, "This scenario doesn't allow industrial lots. Remove the industrial lots to meet the scenario rules.")
 
 
 # --- observation ------------------------------------------------------------

@@ -1450,11 +1450,15 @@ func test_config_done_reports_its_values() -> void:
 
 func test_settings_save_load_quit_answer_with_a_toast() -> void:
 	_reset_core()
-	# Save/Load use the real autosave slot now (P2.2). Keep any save the player
-	# already has on this machine and put it back when the test is done.
+	# UX1.1: Settings > Game Save writes a named slot (the current slot, or the next
+	# free slot when there is none or the current slot is the autosave) and posts
+	# "Saved to <label>". Keep any save files the test can write and put them back
+	# when the test is done.
 	var autosave := SaveSlots.path_for(SaveSlots.DEFAULT_SLOT)
 	var had_autosave := FileAccess.file_exists(autosave)
 	var autosave_backup := FileAccess.get_file_as_bytes(autosave) if had_autosave else PackedByteArray()
+	var target := _save_target()
+	var target_slot: StringName = target["slot"]
 	var hud := _make_hud()
 	if hud == null:
 		return
@@ -1468,16 +1472,19 @@ func test_settings_save_load_quit_answer_with_a_toast() -> void:
 		_free_hud()
 		return
 	save.pressed.emit()
-	check_eq(hud.get_toast_stack().get_messages(), ["Game saved"], "Save writes a real save (P2.2)")
+	check_eq(SaveService.get_current_slot(), target_slot, "Save writes a named slot, not the autosave")
+	var saved_notice := "Saved to %s" % _saved_slot_label(target_slot)
+	check_eq(hud.get_toast_stack().get_messages(), [saved_notice], "Save posts the saved slot label")
 	# Quit before Load: a load restores GameState's mode, which re-renders the drawer
 	# for that mode and frees the settings card that is on screen.
 	quit_menu.pressed.emit()
 	load_button.pressed.emit()
 	check_eq(
 		hud.get_toast_stack().get_messages(),
-		["Game saved", "Quitting is not available yet", "Game loaded"],
+		[saved_notice, "Quitting is not available yet", "Game loaded"],
 		"Quit answers, and Load round-trips the save, without killing the process"
 	)
+	_restore_save_target(target)
 	if had_autosave:
 		var file := FileAccess.open(autosave, FileAccess.WRITE)
 		if file != null:
@@ -1488,11 +1495,17 @@ func test_settings_save_load_quit_answer_with_a_toast() -> void:
 	_free_hud()
 
 
-func test_save_card_asks_on_the_action_signal() -> void:
+func test_save_card_writes_a_named_slot_without_the_action_signal() -> void:
 	_reset_core()
+	# UX1.1: the Save card writes a named slot itself (current slot, or next free)
+	# and does not emit on EventBus.action_requested, so SaveService's bus listener
+	# cannot write the autosave. Keep any save files the test can write and put
+	# them back when the test is done.
 	var autosave := SaveSlots.path_for(SaveSlots.DEFAULT_SLOT)
 	var had_autosave := FileAccess.file_exists(autosave)
 	var autosave_backup := FileAccess.get_file_as_bytes(autosave) if had_autosave else PackedByteArray()
+	var target := _save_target()
+	var target_slot: StringName = target["slot"]
 	var hud := _make_hud()
 	if hud == null:
 		return
@@ -1507,14 +1520,19 @@ func test_save_card_asks_on_the_action_signal() -> void:
 	EventBus.action_requested.connect(_record_action)
 	save_card.pressed.emit()
 	EventBus.action_requested.disconnect(_record_action)
-	var wanted: Array[StringName] = [SaveService.GAME_ACTION_SAVE]
-	check_eq(_seen_actions, wanted, "Save asks on EventBus.action_requested, not the service directly")
-	check_eq(hud.get_toast_stack().get_messages(), ["Game saved"], "the toast comes from save_completed")
+	check_true(_seen_actions.is_empty(), "the Save card writes a named slot without asking on EventBus.action_requested")
+	check_eq(SaveService.get_current_slot(), target_slot, "the Save card writes the named slot")
+	check_eq(
+		hud.get_toast_stack().get_messages(),
+		["Saved to %s" % _saved_slot_label(target_slot)],
+		"the save notice names the slot label"
+	)
 	# A kept direct call would still announce itself on the bus, so the source must
-	# stay clean too: the signal path is the only path (CR-016).
+	# stay clean too: the HUD never calls the legacy autosave or load entry points.
 	var hud_source := FileAccess.get_file_as_string("res://ui/HUDRoot.gd")
 	check_false(hud_source.contains("SaveService.save_to"), "the HUD never calls save_to() directly")
 	check_false(hud_source.contains("SaveService.load_from"), "the HUD never calls load_from() directly")
+	_restore_save_target(target)
 	if had_autosave:
 		var file := FileAccess.open(autosave, FileAccess.WRITE)
 		if file != null:
@@ -1881,6 +1899,44 @@ func test_ui_layer_imports_no_system_or_data() -> void:
 
 func _record_action(action_id: StringName, _target: Object) -> void:
 	_seen_actions.append(action_id)
+
+
+## UX1.1: the named slot Settings > Game Save writes (the current slot, or the next
+## free slot when there is none or the current slot is the autosave), with a backup
+## of any existing file so the test can restore the player's save folder.
+func _save_target() -> Dictionary:
+	var slot := SaveService.get_current_slot()
+	if slot == &"" or slot == SaveService.AUTOSAVE_SLOT:
+		slot = SaveService.next_free_slot()
+	var path := SaveSlots.path_for(slot)
+	var existed := FileAccess.file_exists(path)
+	var backup := FileAccess.get_file_as_bytes(path) if existed else PackedByteArray()
+	return {"slot": slot, "path": path, "existed": existed, "backup": backup}
+
+
+func _restore_save_target(target: Dictionary) -> void:
+	var slot: StringName = target.get("slot", &"")
+	if bool(target.get("existed", false)):
+		var file := FileAccess.open(str(target.get("path", "")), FileAccess.WRITE)
+		if file != null:
+			var backup: PackedByteArray = target.get("backup", PackedByteArray())
+			file.store_buffer(backup)
+			file.close()
+	else:
+		SaveSlots.delete_slot(slot)
+
+
+## The notice label the HUD derives for a saved slot: the row label when it is not
+## empty or the slot id, else "your game".
+func _saved_slot_label(slot: StringName) -> String:
+	for raw in SaveService.list_slots():
+		var row: Dictionary = raw
+		if StringName(str(row.get("slot", ""))) == slot:
+			var label := str(row.get("label", "")).strip_edges()
+			if not label.is_empty() and label != String(slot):
+				return label
+			break
+	return "your game"
 
 
 func _record_camera_move(world_point: Vector2) -> void:

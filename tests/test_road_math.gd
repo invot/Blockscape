@@ -20,12 +20,18 @@ func _begin() -> void:
 	_toasts.clear()
 	if not EventBus.toast.is_connected(_record_toast):
 		EventBus.toast.connect(_record_toast)
+	if not EventBus.notice_posted.is_connected(_record_notice):
+		EventBus.notice_posted.connect(_record_notice)
 	RoadService.set_network(null)
 	_library = RoadProfileLibrary.new(false)
 
 
 func _record_toast(severity: int, message: String) -> void:
 	_toasts.append([severity, message])
+
+
+func _record_notice(notice: Dictionary) -> void:
+	_toasts.append([int(notice.get("severity", 0)), str(notice.get("text", ""))])
 
 
 func _toast_contains(text: String) -> bool:
@@ -1114,7 +1120,7 @@ func test_tool_refuses_a_sliver_with_a_visible_reason() -> void:
 	tool.handle_pointer(InputEventMouseMotion.new(), _hit(25.98, 15.0))
 	check_false(_press(tool, 25.98, 15.0), "the 30° sliver is refused")
 	check_eq(net.get_segment_count(), 1, "nothing was built")
-	check_true(_toast_contains("acute"), "the reason is visible as a toast")
+	check_true(_toast_contains("45"), "the reason is visible as a toast")
 	check_true(tool.is_armed(), "the tool stays armed so the angle can be fixed")
 	check_eq(CommandStack.get_undo_count(), 0, "a refusal pushes no command")
 	tool.cancel()

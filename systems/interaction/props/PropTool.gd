@@ -29,6 +29,7 @@ var snap_enabled := true
 var _preview: Dictionary = {}
 var _pressed := false
 var _last_hit: Dictionary = {}
+var _warned_missing_field := false
 
 
 func _init() -> void:
@@ -151,11 +152,20 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 
 func commit() -> bool:
 	if not bool(_preview.get("valid", false)):
-		var reason := str(_preview.get("reason", "Cannot place that prop here."))
-		EventBus.toast.emit(1, reason)
+		var reason := str(_preview.get("reason", "That prop can't go there. Pick another spot."))
+		var notice := {"text": reason, "severity": 1}
+		var spot: Variant = _preview.get("position", null)
+		if spot is Vector3:
+			notice["focus"] = spot
+		EventBus.notice_posted.emit(notice)
 		return false
 	if field == null or not is_instance_valid(field):
-		EventBus.toast.emit(2, "Prop storage is not ready.")
+		push_warning("PropTool.commit(): no prop storage is available.")
+		var notice := {"text": "That tool isn't available in this game.", "severity": 1}
+		var spot: Variant = _preview.get("position", null)
+		if spot is Vector3:
+			notice["focus"] = spot
+		EventBus.notice_posted.emit(notice)
 		return false
 	var entry := PropCatalog.entry_at(entry_index)
 	var position: Vector3 = _preview.get("position", Vector3.ZERO)
@@ -215,7 +225,7 @@ func _refresh(ground_hit: Dictionary) -> void:
 	var reason := ""
 	var parcel_id: StringName = &""
 	if ground < PropCatalog.WATER_LEVEL:
-		reason = "That is in the water."
+		reason = "Props can't go in the water. Place it on dry land."
 	else:
 		var parcel := _parcel_at(xz)
 		if parcel != null:
@@ -240,24 +250,27 @@ func _blocking_reason(
 	if buildings != null and buildings.has_method(&"overlaps_polygon"):
 		var blockers: Variant = buildings.call(&"overlaps_polygon", polygon)
 		if blockers is Array and not (blockers as Array).is_empty():
-			return "Something is already there."
+			return "A building is already there. Pick an empty spot."
 	var road := _road_band(xz)
 	if road > 0.0:
-		return "That is on the road."
+		return "Props can't go on the road. Place it beside the street."
 	if field == null or not is_instance_valid(field):
-		return "Prop storage is not ready."
+		if not _warned_missing_field:
+			_warned_missing_field = true
+			push_warning("PropTool: no prop storage is available.")
+		return "Props aren't available in this game."
 	# Footprints must not overlap: a second click on the same square used to stack a
 	# bench on a bench, charge twice and z-fight.
 	if field.overlaps_footprint(xz, PropCatalog.radius_m(entry_id)):
-		return "Something is already there."
+		return "Another prop is already there. Pick an empty spot."
 	if parcel_id != &"":
 		if field.count_in_parcel(parcel_id) >= parcel_cap:
-			return "This lot is full (%d props)." % parcel_cap
+			return "This lot is full. Remove a prop or place it somewhere else."
 		if field.count_type_in_parcel(entry_id, parcel_id) >= PropCatalog.max_per_parcel(entry_id):
-			return "This lot has enough %ss." % PropCatalog.display_name(entry_id).to_lower()
+			return "This lot can't take another %s. Remove one or pick another spot." % PropCatalog.display_name(entry_id).to_lower()
 	elif field.count_without_parcel() >= loose_cap:
 		# The cap used to apply inside lots only, so bare ground took unlimited props.
-		return "The district has enough loose props (%d)." % loose_cap
+		return "The district has enough loose props: %d is the limit. Remove one or place it inside a lot." % loose_cap
 	return ""
 
 
@@ -290,7 +303,7 @@ func _show_off_district(raw: Vector2) -> void:
 	var ground := TerrainService.get_height_at(edge.x, edge.y)
 	_preview = {
 		"valid": false,
-		"reason": "Outside the district.",
+		"reason": "That spot is outside the district. Move the prop inside the map.",
 		"position": Vector3(edge.x, ground, edge.y),
 		"parcel_id": &"",
 		"polygon": polygon,

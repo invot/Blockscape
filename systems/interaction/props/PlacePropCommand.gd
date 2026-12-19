@@ -25,20 +25,21 @@ func execute() -> bool:
 		return false
 	var label := PropCatalog.display_name(StringName(record.get("entry_id", &"")))
 	if label.is_empty():
-		EventBus.toast.emit(2, "That prop is not in the catalogue.")
+		_post_record_notice("That prop isn't available. Pick a different prop.", 1)
 		return false
 	var charge := absi(cost_cents)
 	if not EconomyManager.can_afford(charge):
 		EventBus.insufficient_funds.emit(charge, EconomyManager.get_balance_cents())
-		EventBus.toast.emit(1, "Not enough funds for a %s: need %s." % [
-			label.to_lower(),
-			EconomyManager.format_cents(charge),
-		])
+		_post_record_notice("Not enough money: this costs %s and you have %s." % [
+			_whole_money(charge),
+			_whole_money(EconomyManager.get_balance_cents()),
+		], 1)
 		return false
 	if not EconomyManager.deduct(charge, "Place %s" % label):
 		return false
 	if not field.add_prop(record):
 		EconomyManager.credit(charge, "Placement refund")
+		_post_record_notice("That prop couldn't be placed here. Pick another spot.", 1)
 		return false
 	_placed = true
 	return true
@@ -68,3 +69,19 @@ func to_dict() -> Dictionary:
 		"entry_id": String(record.get("entry_id", &"")),
 		"cost_cents": cost_cents,
 	}
+
+
+func _post_record_notice(text: String, severity: int) -> void:
+	var notice := {"text": text, "severity": severity}
+	var value: Variant = record.get("position", null)
+	if value is Vector3:
+		notice["focus"] = value
+	EventBus.notice_posted.emit(notice)
+
+
+static func _whole_money(cents: int) -> String:
+	var units := absi(cents) / 100
+	var text := EconomyManager.format_cents(units * 100)
+	if cents < 0 and units > 0:
+		text = "-" + text
+	return text

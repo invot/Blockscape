@@ -1,0 +1,6 @@
+PASS
+ISSUE-1: UtilityService.connect_building_utilities() now posts the success notice as {"text": "Connected water and power.", "severity": 0, "undo": true}; the notice shows an Undo button, and pressing it undoes the connect group (money restored, lines removed, badge and rows back).
+N1 (optional): connected-building test now asserts get_inspect_rows() has exactly the 4 base rows and no Power, Water or Sewer labels (test file: 105 assertions, 0 failures).
+Tests: check.sh 0, ux15_utility_status 105/0 exit 0, architecture 899/0 exit 0, utilities 326/0 exit 0, ux01_seams 356/0 exit 0; ux13_notices 233 assertions 2 failures exit 1 (both in test_stack_layout_stays_clear_at_large_sizes from UX1.3's concurrent ui/chrome edits, retried once, same).
+Windowed: 1280x720 run through scripts/godot.sh with isolated APPDATA/LOCALAPPDATA, 53 checks, 0 failures, exit 0; UX1.5.marker_before.png, UX1.5.marker_after.png (Undo button visible on the success notice) and UX1.5.marker_after_undo.png refreshed and viewed.
+Report updated: agent-runs/usability/wave-1/UX1.5.report.md; UX1.5.done is PASS.

@@ -421,7 +421,7 @@ func lot_action(payload: Dictionary = {}) -> bool:
 	match action:
 		&"move":
 			if not move_mode and instance == null:
-				EventBus.toast.emit(1, "Apply a shell to this lot before moving it.")
+				_notify("Place a building on this lot before moving the lot.", 1)
 				return false
 			move_mode = not move_mode
 			boundary_mode = false
@@ -462,7 +462,7 @@ func set_boundary(value: Variant) -> bool:
 				))
 	if not polygon.is_empty():
 		if polygon.size() < 3 or not Geom2D.is_simple(polygon):
-			EventBus.toast.emit(1, "The lot outline is not a valid closed shape.")
+			_notify("This lot outline is not a valid closed shape. Redraw it without crossing lines.", 1)
 			return false
 	if parcel_id == &"":
 		return false
@@ -559,7 +559,7 @@ func acknowledge_advisories(payload: Dictionary = {}) -> bool:
 	if sent != issue_revision and sent_issue != issue_revision and sent != int(quote.get("revision", 0)):
 		_restage()
 		editor_state_changed.emit()
-		EventBus.toast.emit(1, "The quote changed. Review it and apply again.")
+		_notify("The price changed. Check the new price, then apply again.", 1)
 		return false
 	var rows: Variant = quote.get("unacknowledged", [])
 	if rows is Array:
@@ -583,7 +583,7 @@ func apply_lot(payload: Dictionary = {}) -> bool:
 		return false
 	_restage()
 	if command == null:
-		EventBus.toast.emit(1, str(quote.get("reason", "This lot edit cannot be applied.")))
+		_notify(PlaceBuildingCommand.player_reason(str(quote.get("reason", "")), "This lot change can't be applied. Change the design or the lot, then try again."), 1)
 		editor_state_changed.emit()
 		return false
 	if bool(quote.get("stale", false)):
@@ -593,33 +593,30 @@ func apply_lot(payload: Dictionary = {}) -> bool:
 		_refresh_revision_bases()
 		_restage()
 		editor_state_changed.emit()
-		EventBus.toast.emit(1, "The lot changed. Review the new quote, then apply again.")
+		_notify("The lot changed. Check the new price, then apply again.", 1)
 		return false
 	var sent := int(payload.get("quote_revision", int(quote.get("revision", 0))))
 	if sent != int(quote.get("revision", 0)):
 		editor_state_changed.emit()
-		EventBus.toast.emit(1, "The quote changed. Review it and apply again.")
+		_notify("The price changed. Check the new price, then apply again.", 1)
 		return false
 	if bool(quote.get("is_noop", false)):
-		EventBus.toast.emit(1, "Nothing changed.")
+		_notify("Nothing changed. Edit the building or the lot first.", 1)
 		return false
 	if not bool(quote.get("ok", false)):
-		EventBus.toast.emit(2, str(quote.get("reason", "This lot edit is not possible.")))
+		_notify(PlaceBuildingCommand.player_reason(str(quote.get("reason", "")), "This lot change can't be done. Change the design or the lot, then try again."), 1)
 		return false
 	if not bool(quote.get("stale", false)) and not bool(quote.get("can_apply", false)):
-		EventBus.toast.emit(1, str(quote.get("reason", "This lot edit has warnings to acknowledge.")))
+		_notify(PlaceBuildingCommand.player_reason(str(quote.get("reason", "")), "This lot change has warnings. Review them, then apply again."), 1)
 		return false
 	if bool(quote.get("stale", false)):
-		EventBus.toast.emit(1, "The lot or building changed. Review the quote and apply again.")
+		_notify("The lot or building changed. Check the new price, then apply again.", 1)
 		return false
 	if not bool(quote.get("affordable", false)):
 		EventBus.insufficient_funds.emit(
 			int(quote.get("charge_cents", 0)), EconomyManager.get_balance_cents()
 		)
-		EventBus.toast.emit(
-			1,
-			"Not enough funds: need %s." % EconomyManager.format_cents(int(quote.get("charge_cents", 0)))
-		)
+		_notify(PlaceBuildingCommand.not_enough_money_text(int(quote.get("charge_cents", 0)), EconomyManager.get_balance_cents()), 1)
 		return false
 	var staged := command
 	_committing = true
@@ -710,6 +707,9 @@ func _merged_issues(session_issues: Variant) -> Array[Dictionary]:
 			if not (raw is Dictionary):
 				continue
 			var row: Dictionary = (raw as Dictionary).duplicate(true)
+			var raw_reason := str(row.get("reason", "")).strip_edges()
+			if not raw_reason.is_empty():
+				row["reason"] = PlaceBuildingCommand.player_reason(raw_reason, raw_reason)
 			var key := "%s|%s|%s" % [
 				str(row.get("code", "")),
 				str(row.get("severity", "")),
@@ -736,3 +736,19 @@ func _parcel_snapshot() -> Dictionary:
 		"building_id": building_id,
 		"occupied": instance != null,
 	}
+
+
+func _focus_point() -> Vector3:
+	if parcel != null:
+		var center := parcel.get_centroid()
+		return Vector3(center.x, TerrainService.get_height_at(center.x, center.y), center.y)
+	if instance != null:
+		return instance.transform.origin
+	return Vector3.ZERO
+
+
+func _notify(text: String, severity: int) -> void:
+	var notice := {"text": text, "severity": severity}
+	if parcel != null or instance != null:
+		notice["focus"] = _focus_point()
+	EventBus.notice_posted.emit(notice)

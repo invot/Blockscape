@@ -290,6 +290,24 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
+### CR-078 — `SaveService` bus handler still acts on player save ids while the district HUD owns them
+- **Requested by:** lane H (UX1.1 report, skills/01 §11)
+- **Status:** open
+- **Why:** `SaveService._on_action_requested()` (`core/SaveService.gd:642-648`) answers the frozen bus ids itself: `save_as` writes `next_free_slot()`, and `save`, `load`, `quit_menu` and `quit_desktop` go directly through `request_game_action()`, which writes the autosave path or loads the autosave with no unsaved-changes prompt. UX1.1 moved player saves to named slots (PLAN §3.2) and put the prompt and notices in `ui/HUDRoot.gd`; two handlers on one bus id mean the HUD must detach the core listener to own the ids.
+- **Proposed change:** no signature change. In `core/SaveService.gd`, stop acting on the player save ids (`save`, `load`, `quit_menu`, `quit_desktop`, and `save_as` if the HUD owns it) when a district HUD owns them — for example a HUD-owned flag checked by the handler, or removing those ids from the bus handler while keeping `request_game_action()` for direct callers and core-only tests.
+- **Fallback used meanwhile:** `HUDRoot._ready()` walks `EventBus.action_requested.get_connections()` and disconnects every callable whose object is the `SaveService` autoload (`_detached_save_callables`); `_exit_tree()` reconnects each saved callable only when not already connected, so core-only runs (`tests/test_save.gd`, `tests/test_ux01_seams.gd`) keep SaveService's bus behaviour.
+- **Blocks:** nothing; the HUD path works with the detach/reconnect bridge.
+- **Blast radius:** core (`core/SaveService.gd`) and lane H (`ui/HUDRoot.gd` drops the bridge when the core change lands); no frozen name or call site moves.
+
+### CR-079 — Utility lot hookup charges §250 per missing service (accepted interpretation)
+- **Requested by:** lane U (UX1.5 report; UX1.5.check.md §7)
+- **Status:** accepted (integrator, wave 1 contract bookkeeping)
+- **Why:** UX1.5 item 2 says "Charge the normal cost", but no lot-hookup fee existed and the README says hand-laid utility edges are free; the only existing connection fee is `UtilityConfig.IMPORT_CONNECTION_FEE_CENTS = 25_000` (§250) at `data/UtilityConfig.gd:75`.
+- **Accepted interpretation:** `UtilityConfig.CONNECT_FEE_CENTS = 25_000` (`data/UtilityConfig.gd:127`) is charged once per missing service (maximum §750 for power, water and sewage) inside the undoable `ConnectUtilityCommand` group and refunded on undo or a failed command. The manual Utility tool still passes cost 0, so hand-laid lines stay free. Changing the price is one constant.
+- **Fallback used meanwhile:** none needed; the hookup ships with this interpretation.
+- **Blocks:** nothing.
+- **Blast radius:** lane U only (`data/UtilityConfig.gd`, `systems/utilities/UtilityService.gd`).
+
 ## Resolved
 
 ### CR-001 — One cents formatter in `core` for P0.1

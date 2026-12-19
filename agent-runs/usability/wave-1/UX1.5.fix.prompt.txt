@@ -1,0 +1,193 @@
+Blockscape · Usability Wave 1 · UX1.5 fix
+Lane: U + B (data/BuildingInstance.gd inspect methods only) · serial fix
+Task: Fix the UX1.5 check issue (connect success notice must offer Undo) and strengthen the weak connected-building test
+Working directory: D:\projects\Blockscape
+Effort: Ultra
+Requires: the UX1.5 implementation in this working tree and the check in agent-runs/usability/wave-1/UX1.5.check.md (verdict ISSUES; UX1.5.check.done = ISSUES)
+
+Start every command with `cd /d/projects/Blockscape`. Work only on branch `main` in
+D:\projects\Blockscape. Never create a branch or a worktree. Do not commit, tag, push or run any
+git command that changes state (no add, stash, checkout, restore, reset). If
+`git branch --show-current` does not print `main`, or `git worktree list` shows another folder,
+stop and report FAIL with the reason. UX1.1, UX1.2, UX1.3 and UX1.4 are also uncommitted in this
+same checkout, and the UX1.1 and UX1.3 fixes are running at the same time on files outside your
+grant (ui/HUDRoot.gd, ui/menu/**, ui/chrome/toast_stack.gd, ui/chrome/toast_card.gd,
+ui/chrome/notice_log.gd, tests/test_ux11_game_menu.gd, tests/test_ux13_notices.gd). Their
+modified and untracked files must stay exactly as you find them.
+
+Read first:
+- agent-runs/usability/wave-1/UX1.5.check.md — the reviewer's finding (ISSUE 1 in §4) and the
+  non-blocking notes (the weak negative assertion in "Other findings", and §7 for the accepted
+  icon and fee).
+- docs/usability/prompts/UX1.5.prompt.txt — the original UX1.5 task. (The task note points at
+  agent-runs/usability/wave-1/UX1.5.prompt.txt; that file does not exist. The task lives under
+  docs/usability/prompts/.)
+- docs/usability/PLAN.md — §3 is the frozen contract (§3.1 notice dict keys, §3.4
+  `connect_utilities`, §3.6 rows and actions); §2 lists the player-facing rules ("An action
+  that can be undone happens at once and offers **Undo**").
+- agent-runs/usability/wave-1/UX1.5.report.md — the report you will update.
+- AGENTS.md, skills/10-agent-lanes-and-handoffs.md, skills/01-architecture-contracts.md,
+  skills/08-testing-and-verification.md and skills/11-tools-and-input.md as needed.
+
+Context: UX1.5 is already implemented in this checkout as uncommitted edits: data/BuildingInstance.gd
+(get_inspect_rows / get_inspect_actions only), data/UtilityConfig.gd,
+systems/utilities/UtilityService.gd, ConnectUtilityCommand.gd, PlaceUtilityNodeCommand.gd,
+UtilityTool.gd, UtilityRoot.gd, UtilityRoot.tscn, new UtilityStatusMarkers.gd and
+utility_marker.gdshader, tests/test_utilities.gd (old message assertions only) and new
+tests/test_ux15_utility_status.gd (8 tests, 97 assertions). The reviewer accepted deliverables
+1 to 5, the seams, the Tabler `ti-droplet` icon fallback and the connect fee interpretation, and found one
+real issue (UX1.5.check.md §1, §4, §5, §7). All headless gates passed before this fix
+(check.sh, ux15_utility_status 97 assertions, utilities 326 assertions, architecture 899
+assertions). Edit on top of that work. This fix changes only the items below; every PLAN §3
+name, signature, key and action id stays exactly as written.
+
+Write grant (same as UX1.5; no extra file):
+- systems/utilities/** (UtilityService.gd, ConnectUtilityCommand.gd,
+  PlaceUtilityNodeCommand.gd, UtilityTool.gd, UtilityRoot.gd, UtilityRoot.tscn,
+  UtilityStatusMarkers.gd + .uid, utility_marker.gdshader + .uid)
+- data/UtilityConfig.gd
+- data/BuildingInstance.gd — `get_inspect_rows` and `get_inspect_actions` only
+- tests/test_ux15_utility_status.gd (+ its .uid)
+- existing utility tests (tests/test_utilities.gd) — ONLY where they assert an old message string
+For this fix the expected edits are small: systems/utilities/UtilityService.gd (ISSUE-1) and
+tests/test_ux15_utility_status.gd (tests and the reviewer's non-blocking test note). Do not
+edit anything unless the issue needs it.
+Deliverables under agent-runs/usability/wave-1/ only: the updated UX1.5.report.md, UX1.5.done,
+new UX1.5.fix.done, and new screenshots named UX1.5.<what>.png (you may refresh the three
+existing UX1.5 screenshots). Temporary driver scripts are not deliverables: prefer the system
+temp folder; if one must sit briefly under agent-runs/usability/wave-1/, delete it before you
+finish. Only the screenshots stay.
+Work only inside this grant, including UID/import sidecars generated for the named files. Do not
+edit UX1.5.check.md, UX1.5.check.done, UX1.5.check.prompt.txt, UX1.5.fix.prompt.txt,
+UX1.5.prompt.txt, ui/** (including ui/chrome/toast_card.gd, ui/chrome/toast_stack.gd,
+ui/chrome/notice_log.gd, ui/HUDRoot.gd), scenes/**, core/**, project.godot,
+docs/CONTRACT-REQUESTS.md, anything under docs/, or another task's files (tests/test_ux11_*,
+tests/test_ux12_*, tests/test_ux13_*, tests/test_ux14_*, tests/test_hud_*). Shared APIs outside
+PLAN §3 stay frozen; this fix needs no contract request. Typed GDScript only. Money is integer
+cents. systems/** never imports ui/. Use Godot through scripts/godot.sh.
+
+=== ISSUE 1 — the connect success notice does not offer Undo (PLAN §2) ===
+Reviewer's finding (UX1.5.check.md §4, ISSUE 1), verbatim:
+  ### ISSUE 1 — the connect success notice does not offer Undo (PLAN §2)
+  - File: `systems/utilities/UtilityService.gd:607-612` (success notice lacks `"undo": true`).
+  - Failure scenario: the player clicks **Connect water and power**, pays $250–$750 and the
+    network changes at once; the notice "Connected water and power." renders with only a close
+    button (`ui/chrome/toast_card.gd:80-84` needs `undo: true`), so a player who does not know
+    Ctrl+Z gets no **Undo** offer for an undoable, money-spending action — breaking PLAN §2 "An
+    action that can be undone happens at once and offers **Undo**." Confirmed by
+    `UX1.5.marker_after.png`. Fix: add `"undo": true` to that notice dictionary (the group is
+    already committed, so `CommandStack.can_undo()` is true).
+- Change: in `UtilityService.connect_building_utilities()`, add `"undo": true` to the success
+  notice dictionary at systems/utilities/UtilityService.gd:607-612. Keep the exact frozen text
+  `"Connected water and power."` and `"severity": 0`; do not add other keys (no `focus`, no
+  `sticky`) and do not change the command, the fee, the group commit order or the failure
+  notices. The notice is posted after `CommandStack.end_group()`, so `CommandStack.can_undo()`
+  is true and UX1.3's card shows the Undo button; pressing it calls `CommandStack.undo()`, which
+  undoes the whole connect group (lines removed, fee refunded), and closes the card. Do not
+  edit `ui/` to make this work; the card already reads `notice.get("undo", false)` (PLAN §3.1
+  key `undo`).
+- Test: in tests/test_ux15_utility_status.gd, the connect-success test must capture
+  `EventBus.notice_posted` and assert the success notice is `{"text": "Connected water and
+  power.", "severity": 0, "undo": true}` — in particular `bool(notice.get("undo", false))` is
+  true and the text is exact. Keep the existing assertions that the connect is one undo step,
+  charges the fee and refunds on undo. The test file already records notices in `_notices`
+  through `_record_notice` (tests/test_ux15_utility_status.gd:21, 35-47); use that recorder (clear
+  `_notices` before the action) and do not add a second listener. The failure notices must
+  still have no `undo` key (a failed connect must not offer Undo).
+
+=== Reviewer's non-blocking notes (one optional in-grant test fix; leave the rest) ===
+- N1 (optional, recommended, inside the grant; PASS does not depend on it — do not write FAIL if
+  you skip it): `tests/test_ux15_utility_status.gd:187-197` (connected-building test) loops
+  over rows checking `value != "Not connected"` without checking the row count, so it would
+  still pass if `get_inspect_rows()` returned nothing. Strengthen it: assert the connected
+  building's `get_inspect_rows()` has exactly the base rows (4, the same count the
+  missing-service test expects at its "the four base rows stay" check, around line 210) and
+  none of the labels `Power`, `Water`, `Sewer`; keep the existing loop and the action check.
+  Record the new assertion count.
+- Not required by this fix, leave them as they are and keep the report honest about them:
+  the in-group commit-failure path (the reviewer cites UtilityService.gd:594-603; the commit
+  loop and its refusal are at :598-607), the "Water and power are already connected." no-op
+  wording (UtilityService.gd:538-542), the duplicated lot lookup in data/BuildingInstance.gd,
+  off-lot shells, and the accepted Tabler `ti-droplet` icon and $250-per-service fee
+  (UX1.5.check.md §7). Do not change the fee, the icon or any message text other than what
+  ISSUE 1 needs.
+
+=== Tests and gates ===
+Run from the repo root and record the real output and exit codes:
+  bash scripts/check.sh
+  bash scripts/test.sh ux15_utility_status
+  bash scripts/test.sh architecture
+  bash scripts/test.sh utilities
+  bash scripts/test.sh ux13_notices
+  bash scripts/test.sh ux01_seams
+All existing tests in tests/test_ux15_utility_status.gd and tests/test_utilities.gd must still
+pass; add the ISSUE-1 assertions and the strengthened connected-building check. Do not weaken
+or delete a test. Do not run the full `bash scripts/test.sh`: it takes about 80 minutes here
+because of tests/test_cp55_invariants.gd (the reviewer's partial run is in UX1.5.check.md §3).
+If a gate fails because of another lane's uncommitted files or a fix running at the same time
+(for example the UX1.3 fix is editing ui/chrome/toast_card.gd), record which files caused it,
+retry once, and report the exact output. Do not edit files outside your grant to make a gate
+pass.
+
+=== Windowed check (required for PASS) ===
+Re-run the windowed check on a real window with scripts/godot.sh (not headless; use an isolated
+APPDATA/LOCALAPPDATA) at 1280x720, and view the screenshots yourself. Repeat the flow from
+UX1.5.report.md:
+- Place a building on an unconnected zoned lot with the utility sources in reach, camera below
+  250 m elevation: the red droplet badge shows above the building, the inspector lists Power,
+  Water and Sewer as "Not connected" (tone 2) and the "Connect water and power" button. Save the
+  before screenshot (refresh UX1.5.marker_before.png or add UX1.5.fixed_before_1280x720.png).
+- Press "Connect water and power": money drops by 3 x $250, lines appear, the badge and the
+  inspector rows/button go, and the notice "Connected water and power." now shows an **Undo**
+  button next to the close x (this is the ISSUE-1 proof). Save the screenshot (refresh
+  UX1.5.marker_after.png or add UX1.5.fixed_after_undo_button_1280x720.png) and view it.
+- Press **Undo** on the notice (or Ctrl+Z) — and, if practical, also test the Undo button path:
+  money returns to $250,000, the lot is unconnected, the badge returns, the inspector rows and
+  button return, and the notice card closes. Save the after-undo screenshot (refresh
+  UX1.5.marker_after_undo.png or add UX1.5.fixed_after_undo_1280x720.png) and view it.
+- Record the check count and failures (for example "N checks, 0 failures") and what you saw on
+  each screenshot. Earlier runs showed that a `-s` script cannot reference autoload names at
+  compile time ("Identifier not found: EventBus"); reach autoloads through `/root` or load the
+  body script after one frame. Delete every temporary driver script before you finish; only the
+  screenshots stay.
+If this machine truly cannot open a window, record NOT RUN with the exact error and the exact
+check for the integrator, and write `FAIL` to UX1.5.fix.done and UX1.5.done — `PASS` requires the
+windowed run and screenshots viewed at 1280x720 showing the Undo offer on the success notice.
+
+=== Report edits (agent-runs/usability/wave-1/UX1.5.report.md) ===
+Update the report where this fix changes anything:
+- `Files created` / `Files edited`: update the new screenshot names and the files actually
+  changed by this fix (expected: systems/utilities/UtilityService.gd and
+  tests/test_ux15_utility_status.gd).
+- `Tests added`: update the assertion count and list the new ISSUE-1 assertions (success notice
+  has `undo: true`, failure notices have none) and the strengthened connected-building row check.
+- `Commands run`: add your real results and exit codes for check.sh, ux15_utility_status,
+  architecture, utilities, ux13_notices, ux01_seams and the windowed run. Keep the earlier rows
+  (including the stopped full-suite row) and say clearly which runs are from this fix.
+- `Interface handoffs`: no signature changed; note the success notice dictionary now carries
+  `"undo": true` (PLAN §3.1 key) and keeps the frozen text and severity 0.
+- `Visual check (windowed)`: add the new 1280x720 run, the screenshot names, the check count and
+  what you saw (Undo button on the "Connected water and power." notice, Undo restores money,
+  badge and rows).
+- `Implementation notes, interpretations, and discrepancies`: replace the sentence that says
+  the success notice has no Undo; state it now offers Undo. Keep the accepted icon and fee notes.
+- `Known gaps`: remove any mention of a missing Undo offer; keep the other gaps accurate.
+- Add a short "Check fixes (UX1.5.check.md)" section: ISSUE 1 with what changed and the test
+  that covers it, plus a line for the strengthened connected-building test (reviewer's
+  non-blocking note) and the disposition of the other non-blocking notes (left as accepted).
+- Keep the PLAN §1 findings (F12 utilities half, F11 utilities half) and contract requests
+  accurate (contract requests: none).
+
+=== Completion protocol ===
+1. Update UX1.5.report.md as listed above, with real test results and exit codes.
+2. Keep agent-runs/usability/wave-1/UX1.5.done as a single line: `PASS` when the required
+   headless gates exit 0 and the windowed check passed, otherwise `FAIL`.
+3. As your very last action, create agent-runs/usability/wave-1/UX1.5.fix.done. First line:
+   `PASS` or `FAIL` (   `PASS` only when ISSUE 1 is fixed, check.sh, ux15_utility_status,
+   architecture and utilities exit 0, and the 1280x720 windowed check passed with the
+   screenshots viewed and the Undo button visible on the success notice). Then a short list,
+   one line per item, of what changed, for example:
+     ISSUE-1: <what changed>
+     N1 (optional): <connected-building row count assertion added, or skipped>
+
+Leave all edits uncommitted for the integrator. Do not change git state.

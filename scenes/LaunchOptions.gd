@@ -15,29 +15,34 @@ const DIRECT_FLAGS: Array[String] = ["--scenario=", "--demo", "--no-title"]
 
 static var kind: int = Kind.NONE
 static var scenario_id: StringName = &""
+## The slot the title screen's Continue/Load… asked for (empty = default path).
+static var load_slot: StringName = &""
 ## True for the whole Main session that was opened as the stand-alone builder. The
 ## HUD hides the district modes and closing the Studio returns to the title.
 static var sandbox_settings := {}
 static var builder_session := false
 
 
-static func request(launch_kind: int, id: StringName = &"") -> void:
+static func request(launch_kind: int, id: StringName = &"", slot: StringName = &"") -> void:
 	kind = launch_kind
 	scenario_id = id
+	load_slot = slot if launch_kind == Kind.LOAD else &""
 	builder_session = launch_kind == Kind.BUILDER
 
 
 ## Read and clear the pending request. builder_session stays set for the session.
 static func take() -> Dictionary:
-	var out := {"kind": kind, "scenario_id": scenario_id}
+	var out := {"kind": kind, "scenario_id": scenario_id, "slot": load_slot}
 	kind = Kind.NONE
 	scenario_id = &""
+	load_slot = &""
 	return out
 
 
 static func reset() -> void:
 	kind = Kind.NONE
 	scenario_id = &""
+	load_slot = &""
 	sandbox_settings.clear()
 	builder_session = false
 
@@ -61,8 +66,10 @@ static func go_to_title(tree: SceneTree) -> void:
 
 
 ## Start Main with a request. Called by the title screen.
-static func start(tree: SceneTree, launch_kind: int, id: StringName = &"") -> void:
+static func start(
+	tree: SceneTree, launch_kind: int, id: StringName = &"", slot: StringName = &""
+) -> void:
 	if tree == null:
 		return
-	request(launch_kind, id)
+	request(launch_kind, id, slot)
 	tree.change_scene_to_file.call_deferred(MAIN_SCENE)

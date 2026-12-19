@@ -32,7 +32,7 @@ static func erase(p_manager: ParcelManager, community_id: StringName) -> Communi
 
 func execute() -> bool:
 	if manager == null:
-		EventBus.toast.emit(2, "Parcel registry is not ready.")
+		push_warning("CommunityCommand.execute(): no parcel manager is available.")
 		return false
 	match kind:
 		Kind.CREATE:
@@ -40,17 +40,32 @@ func execute() -> bool:
 				_community["polygon"], str(_community.get("name", "")), _community.get("id", &"")
 			)
 			if id == &"":
-				EventBus.toast.emit(1, "Community too small (25 m² minimum).")
+				EventBus.notice_posted.emit({
+					"text": "A community needs to be at least 25 m². Drag out a larger area.",
+					"severity": 1,
+					"focus": _focus(),
+				})
 				return false
 			_community = manager.get_community(id)
 			_index = manager.get_community_index(id)
 			return true
 		Kind.DELETE:
 			if _community.is_empty():
-				EventBus.toast.emit(0, "No community there.")
+				EventBus.notice_posted.emit({
+					"text": "There's no community there. Click inside a community to remove it.",
+					"severity": 0,
+				})
 				return false
 			if _holds_lots():
-				EventBus.toast.emit(1, "Remove the lots in %s first." % str(_community.get("name", "this community")))
+				var community_name := str(_community.get("name", "")).strip_edges()
+				var text := "This community still has lots. Remove them first, then try again."
+				if not community_name.is_empty():
+					text = "The community %s still has lots. Remove them first, then try again." % community_name
+				var notice := {"text": text, "severity": 1}
+				var focus := _focus()
+				if focus != Vector3.ZERO:
+					notice["focus"] = focus
+				EventBus.notice_posted.emit(notice)
 				return false
 			return manager.remove_community(_community["id"])
 	return false
@@ -77,6 +92,20 @@ func to_dict() -> Dictionary:
 		"id": String(_community.get("id", "")),
 		"polygon": _community.get("polygon", PackedVector2Array()),
 	}
+
+
+func _focus() -> Vector3:
+	var value: Variant = _community.get("polygon", PackedVector2Array())
+	if not (value is PackedVector2Array):
+		return Vector3.ZERO
+	var polygon: PackedVector2Array = value
+	if polygon.is_empty():
+		return Vector3.ZERO
+	var sum := Vector2.ZERO
+	for point in polygon:
+		sum += point
+	var center := sum / float(polygon.size())
+	return Vector3(center.x, TerrainService.get_height_at(center.x, center.y), center.y)
 
 
 ## A lot inside the community that no other community also covers.

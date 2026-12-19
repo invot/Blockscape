@@ -23,8 +23,9 @@ signal marquee_changed(polygon: PackedVector2Array)
 
 const HOVER_HZ := 30.0
 const DRAG_THRESHOLD_PX := 4.0
+## Right button: a press starts a candidate; past this travel it is a pan, else a click.
+const RIGHT_DRAG_THRESHOLD_PX := 6.0
 const MARQUEE_MIN_PIXELS := 6.0
-const DEMOLISH_CONFIRM_MSEC := 2500
 const MAX_RAY_DISTANCE := 4000.0
 const ROAD_PICK_RADIUS_M := 40.0
 const ROAD_WRAPPER_CACHE_MAX := 64
@@ -44,13 +45,17 @@ var _pointer_screen := Vector2.ZERO
 var _hover_accum := 0.0
 var _hover_target: Object = null
 var _marquee := PackedVector2Array()
-var _pending_demolish: Object = null
-var _confirm_until_msec := 0
 var _road_wrappers: Dictionary = {} ## StringName (segment id) -> RoadInspectTarget
 ## Left-drag with no tool grabs the map: armed on the press, panning once the
 ## pointer travels past the drag threshold. A press that never moves stays a click.
 var _pan_armed := false
 var _panning := false
+## Right button (F3): a press is a candidate. Moving past RIGHT_DRAG_THRESHOLD_PX pans
+## and keeps the stroke and tool; a release without moving is a click that cancels
+## the live stroke, or puts the tool away when no stroke is live.
+var _right_pressed := false
+var _right_panning := false
+var _right_press_screen := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -85,6 +90,10 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# A modal owns the pointer and the keyboard; do not consume the event, so Esc
+	# still reaches ModalHost.
+	if GameState.play_state == GameState.PlayState.MODAL:
+		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo:
@@ -95,7 +104,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton or event is InputEventMouseMotion):
 		return
 	var pointer := event as InputEventMouse
-	if _gui_owns_pointer():
+	if _gui_owns_pointer() and not _right_pressed:
 		_clear_hover()
 		return
 
@@ -108,10 +117,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		]:
 			return
 		if button.button_index == MOUSE_BUTTON_RIGHT:
-			if button.pressed:
-				_cancel_stroke()
-				ToolService.deactivate()
-				_consume()
+			_handle_right_button(button)
 			return
 		if button.button_index == MOUSE_BUTTON_LEFT:
 			_handle_left_button(button)
@@ -120,6 +126,38 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_handle_motion(pointer, event)
 		return
+
+
+func _handle_right_button(button: InputEventMouseButton) -> void:
+	if button.pressed:
+		_right_pressed = true
+		_right_panning = false
+		_right_press_screen = button.position
+		# Consume the press so the camera's own right-drag cannot also start: this
+		# controller drives RTSCamera3D.drag_pan() once the pointer passes the threshold.
+		_consume()
+		return
+	if not _right_pressed:
+		return
+	var was_panning := _right_panning
+	_right_pressed = false
+	_right_panning = false
+	if not was_panning:
+		_right_click()
+	_consume()
+
+
+## Right click with no motion: cancel the live stroke if there is one, otherwise put
+## the tool away. A live stroke keeps its tool, so the next right click puts it away.
+func _right_click() -> void:
+	var tool := get_active_tool()
+	if _state == DragState.ARMED or _state == DragState.DRAGGING \
+			or (tool != null and tool.is_armed()):
+		ToolService.cancel()
+		_marquee = PackedVector2Array()
+		_set_state(DragState.CANCELLED)
+	else:
+		ToolService.deactivate()
 
 
 func _handle_left_button(button: InputEventMouseButton) -> void:
@@ -173,6 +211,16 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 
 func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 	_pointer_screen = motion.position
+	if _right_pressed:
+		if not _right_panning \
+				and motion.position.distance_to(_right_press_screen) > RIGHT_DRAG_THRESHOLD_PX:
+			_right_panning = true
+		if _right_panning:
+			var right_motion := _event as InputEventMouseMotion
+			if right_motion != null:
+				_pan_camera(right_motion.relative)
+		_consume()
+		return
 	if _pan_armed and get_active_tool() == null:
 		if not _panning and motion.position.distance_to(_press_screen) >= DRAG_THRESHOLD_PX:
 			_panning = true
@@ -197,15 +245,18 @@ func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 # --- keyboard (skills/11 §8) ------------------------------------------------
 
 func _handle_shortcut(key: InputEventKey) -> bool:
+	if GameState.play_state == GameState.PlayState.MODAL:
+		return false
 	if _text_input_has_focus():
 		return false
 	if key.is_action_pressed("ui_cancel"):
 		_escape()
 		return true
-	# HUD v2 (PROPOSAL.md §8.1): 1 Build, 2 Community, 3 Terrain (internal landscape),
-	# 4 Settings. Data left the mode order and its action has no events; the branch
-	# stays harmless for a caller that still sends it, and GameState lands it on
-	# Community. `has_action` keeps a project without the action from pushing an error.
+	# HUD v2: the keys follow project.godot and GameState.MODE_ORDER: 1 Terrain
+	# (internal landscape), 2 Build, 3 Community, 4 Settings. Data left the mode
+	# order and its action has no events; the branch stays harmless for a caller that
+	# still sends it, and GameState lands it on Community. `has_action` keeps a
+	# project without the action from pushing an error.
 	if key.is_action_pressed("mode_build"):
 		GameState.set_mode(GameState.Mode.BUILD)
 		_consume()
@@ -267,23 +318,32 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 	return false
 
 
+## Esc cascade: cancel the live stroke, then put the tool away. With nothing to
+## cancel and no tool armed, Esc asks the HUD for the game menu (PLAN §3.4).
 func _escape() -> void:
+	_right_pressed = false
+	_right_panning = false
 	var tool := get_active_tool()
 	if _state == DragState.ARMED or _state == DragState.DRAGGING \
 			or (tool != null and tool.is_armed()):
 		ToolService.cancel()
 		_marquee = PackedVector2Array()
 		_set_state(DragState.CANCELLED)
-	else:
+	elif tool != null:
 		ToolService.deactivate()
 		_set_state(DragState.CANCELLED)
+	else:
+		EventBus.action_requested.emit(&"open_game_menu", null)
 	_consume()
 
 
 func _on_ui_mode_changed(_mode: StringName) -> void:
-	# Authoring tools belong to Build, Community and Landscape (PROPOSAL.md §8.1).
-	# Leaving them must drop the tool, or its draft and ghost would stay on screen with
-	# nothing to clear them (the same rule ParcelRoot applies to its own tool).
+	# Authoring tools belong to Build, Community and Terrain (internal landscape;
+	# PROPOSAL.md §8.1). Leaving them must drop the tool, or its draft and ghost
+	# would stay on screen with nothing to clear them (the same rule ParcelRoot applies
+	# to its own tool).
+	_right_pressed = false
+	_right_panning = false
 	if not GameState.is_authoring_mode(GameState.mode):
 		if ToolService.get_active_tool() != null:
 			ToolService.deactivate()
@@ -325,26 +385,67 @@ func get_marquee_screen_rect() -> Rect2:
 	return Rect2(from, to - from)
 
 
-## Delete removes the selection after a second press (skills/11 §8 "with confirm").
-## Two presses inside DEMOLISH_CONFIRM_MSEC are the confirmation; no HUD modal is
-## opened from a system, and no destructive action is one keystroke away.
+## Delete removes the selection at once through the owner's undoable command and
+## posts an Undo notice (PLAN §2: undo replaces confirmation).
 func request_demolish_selection() -> bool:
 	var target := SelectionService.get_selected()
 	if target == null or not is_instance_valid(target):
+		_post_refusal("Select a building, road, lot or prop to remove it.")
 		return false
 	var payload: Object = target
 	if target is RoadInspectTarget:
 		payload = (target as RoadInspectTarget).segment
-	var now := Time.get_ticks_msec()
-	if payload != _pending_demolish or now > _confirm_until_msec:
-		_pending_demolish = payload
-		_confirm_until_msec = now + DEMOLISH_CONFIRM_MSEC
-		EventBus.toast.emit(0, "Press Delete again to remove %s." % _title_of(payload))
+	if not _is_demolishable(payload):
+		_post_refusal("Only buildings, roads, lots and props can be removed. Select one of those, then try again.")
 		return false
-	_pending_demolish = null
-	_confirm_until_msec = 0
+	if payload is PropHandle and prop_field != null and is_instance_valid(prop_field) \
+			and not prop_field.has_prop((payload as PropHandle).id):
+		_post_refusal("That prop is already gone. Pick another prop.")
+		return false
+	var title := _title_of(payload)
+	var focus := _focus_of(payload)
+	var commits: Array[int] = [0]
+	var on_committed := func(_cmd: EditorCommand) -> void:
+		commits[0] += 1
+	EventBus.command_committed.connect(on_committed)
 	EventBus.action_requested.emit(&"demolish", payload)
+	if EventBus.command_committed.is_connected(on_committed):
+		EventBus.command_committed.disconnect(on_committed)
+	if commits[0] == 0:
+		_post_refusal("That is already gone. Select another target to remove.")
+		return false
+	EventBus.notice_posted.emit({"text": "Removed %s." % title, "undo": true, "focus": focus})
 	return true
+
+
+func _is_demolishable(payload: Object) -> bool:
+	return payload is BuildingInstance or payload is ZoneParcel \
+			or payload is RoadSegment or payload is PropHandle
+
+
+func _post_refusal(text: String) -> void:
+	EventBus.notice_posted.emit({"text": text, "severity": 1})
+
+
+## Where the "Show me" button frames the removed or refused target.
+func _focus_of(target: Object) -> Vector3:
+	if target is BuildingInstance:
+		return (target as BuildingInstance).transform.origin
+	if target is PropHandle:
+		return (target as PropHandle).position
+	if target is ZoneParcel:
+		var centroid := (target as ZoneParcel).get_centroid()
+		return Vector3(centroid.x, 0.0, centroid.y)
+	if target is RoadSegment:
+		var segment := target as RoadSegment
+		if segment.get_length() > 0.0:
+			return segment.sample_point(segment.get_length() * 0.5)
+		return Vector3.ZERO
+	if target != null and is_instance_valid(target) and target.has_method("get_world_anchor"):
+		var anchor: Variant = target.call("get_world_anchor")
+		if anchor is Vector3:
+			return anchor as Vector3
+	return Vector3.ZERO
 
 
 # --- pick (skills/11 §3) ----------------------------------------------------
@@ -617,9 +718,16 @@ func _text_input_has_focus() -> bool:
 
 
 func _title_of(target: Object) -> String:
+	if target is RoadSegment:
+		var profile: Variant = (target as RoadSegment).profile
+		if profile != null:
+			var road_name := str(profile.get("display_name"))
+			if not road_name.is_empty():
+				return road_name
+		return "Road"
 	if target != null and is_instance_valid(target) and target.has_method("get_inspect_title"):
 		return str(target.call("get_inspect_title"))
-	return "that"
+	return "it"
 
 
 func _save_screenshot() -> void:
