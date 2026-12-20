@@ -1,0 +1,322 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+GATE window=(2560, 1415) viewport=(2560, 1415) display=Windows
+PASS the gate runs in a real window
+PASS 2560x1440 clamps to 2560x1415 (got 2560x1415)
+PASS Main.tscn loads
+PASS Main.tscn instantiates in a real window
+PASS Main mounts HUDRoot under %HUD
+PASS the HUD is visible
+NOTE logical=(1600.0, 900.0) window=(2560, 1415)
+PASS the HUD canvas has a real logical size
+PASS GameState is in the sandbox
+PASS the sandbox opens in Community mode
+PASS the HUD mounts the start checklist
+PASS the HUD mounts the catalog drawer
+PASS the HUD mounts the ScenarioHud
+PASS the checklist is visible in a fresh sandbox
+PASS the checklist has five steps
+PASS no checklist step is ticked at the start
+PASS the catalog is open on the sandbox start
+PASS the catalog opens on Plan
+PASS the sandbox shows no scenario brief
+PASS CR-080: step 4 uses FlyoutContent.GOTO_SERVICES
+PASS CR-078: the live HUD owns the player save ids
+PASS the HUD owns the window close request
+PASS step 1 has a Show me button
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:166)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:729)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:758)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:308)
+       [13] refresh (res://ui/community/community_planner_hud_host.gd:170)
+       [14] bind_session (res://ui/community/community_planner_hud_host.gd:134)
+       [15] _bind_hud (res://systems/community/CommunityRoot.gd:478)
+       [16] arm (res://systems/community/CommunityRoot.gd:213)
+       [17] _on_action_requested (res://systems/community/CommunityRoot.gd:221)
+       [18] _on_checklist_show_me (res://ui/HUDRoot.gd:1430)
+       [19] _on_show_me_pressed (res://ui/onboarding/start_checklist.gd:734)
+       [20] _run (res://agent-runs/usability/wave-4/gate/_w4_gate_probe.gd:315)
+       [21] _wait (res://agent-runs/usability/wave-4/gate/_w4_gate_probe.gd:60)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:166)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:729)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:758)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:308)
+       [13] refresh (res://ui/community/community_planner_hud_host.gd:170)
+       [14] bind_session (res://ui/community/community_planner_hud_host.gd:134)
+       [15] _bind_hud (res://systems/community/CommunityRoot.gd:478)
+       [16] arm (res://systems/community/CommunityRoot.gd:213)
+       [17] _on_action_requested (res://systems/community/CommunityRoot.gd:221)
+       [18] _on_checklist_show_me (res://ui/HUDRoot.gd:1430)
+       [19] _on_show_me_pressed (res://ui/onboarding/start_checklist.gd:734)
+       [20] _run (res://agent-runs/usability/wave-4/gate/_w4_gate_probe.gd:315)
+       [21] _wait (res://agent-runs/usability/wave-4/gate/_w4_gate_probe.gd:60)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:166)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:729)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:758)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:308)
+       [13] refresh (res://ui/community/community_planner_hud_host.gd:170)
+       [14] bind_session (res://ui/community/community_planner_hud_host.gd:134)
+       [15] _bind_hud (res://systems/community/CommunityRoot.gd:478)
+       [16] arm (res://systems/community/CommunityRoot.gd:213)
+       [17] _on_action_requested (res://systems/community/CommunityRoot.gd:221)
+       [18] _on_checklist_show_me (res://ui/HUDRoot.gd:1430)
+       [19] _on_show_me_pressed (res://ui/onboarding/start_checklist.gd:734)
+       [20] _run (res://agent-runs/usability/wave-4/gate/_w4_gate_probe.gd:315)
+       [21] _wait (res://agent-runs/usability/wave-4/gate/_w4_gate_probe.gd:60)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:166)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:729)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:758)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:308)
+       [13] refresh (res://ui/community/community_planner_hud_host.gd:170)
+       [14] bind_session (res://ui/community/community_planner_hud_host.gd:134)
+       [15] _bind_hud (res://systems/community/CommunityRoot.gd:478)
+       [16] arm (res://systems/community/CommunityRoot.gd:213)
+       [17] _on_action_requested (res://systems/community/CommunityRoot.gd:221)
+       [18] _on_checklist_show_me (res://ui/HUDRoot.gd:1430)
+       [19] _on_show_me_pressed (res://ui/onboarding/start_checklist.gd:734)
+       [20] _run (res://agent-runs/usability/wave-4/gate/_w4_gate_probe.gd:315)
+       [21] _wait (res://agent-runs/usability/wave-4/gate/_w4_gate_probe.gd:60)
+PASS Show me 1 stays in Community
+PASS Show me 1 opens Community > Plan
+PASS Show me 1 arms the community planner
+PASS Show me 1 binds the real planner HUD
+PASS the planner tips are visible
+PASS the catalog stays open with the planner
+PASS the checklist stays visible with tips and catalog
+NOTE sandbox logical=(1600.0, 900.0) checklist=[P: (0.0, 208.0), S: (300.0, 253.0)] view=[P: (0.0, 0.0), S: (538.0, 38.0)] guide=[P: (12.0, 46.0), S: (320.0, 52.0)] tips=[P: (12.0, 106.0), S: (320.0, 94.0)] flyout=[P: (286.0, 744.0), S: (1068.0, 156.0)] catalog=[P: (286.0, 744.0), S: (1068.0, 156.0)] bottom=[P: (0.0, 744.0), S: (286.0, 156.0)]
+PASS the checklist has a real on-screen size
+PASS the checklist is inside the HUD canvas
+PASS the checklist does not overlap the view panel
+PASS the checklist does not overlap the sandbox guide
+PASS the checklist does not overlap the planner tips
+PASS the checklist does not overlap the catalog
+PASS the checklist does not overlap the catalog drawer
+PASS the checklist does not overlap the bottom bar
+PASS the planner tips have a real on-screen size
+PASS the planner tips do not overlap the view panel
+PASS the planner tips do not overlap the sandbox guide
+PASS the planner tips do not overlap the catalog drawer
+PASS the catalog drawer has a real on-screen size
+PASS the catalog drawer is docked at the bottom
+PASS the checklist sits above the catalog band
+SHOT gate_2560x1415_sandbox_checklist_tips_catalog.png 2515x1415
+PASS the real district services are live
+PASS a community is recorded in the live parcel manager
+PASS step 1 ticks once the community exists
+PASS Show me 2 opens Community > Lots
+PASS Show me 2 arms the lot tool
+PASS the lot polygon is valid
+PASS a 24 x 28 m residential lot is recorded
+PASS step 2 ticks once the lot exists
+PASS Show me 3 switches to Build
+PASS Show me 3 opens Build > Buildings
+PASS a stock cottage is placed on the lot
+PASS step 3 ticks once the building exists
+PASS Show me 4 switches to Community
+PASS CR-080: Show me 4 opens Community > Services
+PASS Show me 4 arms the utility tool
+PASS a substation source is placed near the lot
+PASS a water_tower source is placed near the lot
+PASS a compactor source is placed near the lot
+PASS the lot has power
+PASS the lot has water
+PASS step 4 ticks once the lot is served
+PASS Show me 5 presses play
+PASS fast-forwarding to the demand hour moves residents in
+NOTE sim agents=2 GameState.population=2
+PASS the sim has live agents (2)
+PASS CR-081: GameState.population mirrors the live sim count
+PASS step 5 ticks with the clock running and people present
+PASS the checklist finished sentence shows
+PASS the finished sentence reads as designed
+PASS the interaction controller is live
+PASS the district has its building (1)
+PASS the inspector card shows for the selected building
+PASS Delete removes the selected building at once
+PASS Delete clears the selection of the removed building
+PASS the inspector card closes for the removed building
+PASS the removal toast reads 'Removed Terrace House.'
+PASS the removal toast card is on screen
+PASS the toast offers a visible Undo button
+SHOT gate_2560x1415_removed_building_inspector.png 2515x1415
+PASS Undo from the toast restores the building
+PASS four zone lots are added to the live district (4)
+PASS the live world has a ZoneOverlay mesh
+PASS the HUD owns the live GameSettings
+PASS the game switched to Settings mode
+PASS Settings mode opens the catalog
+PASS Settings > Accessibility selects
+PASS the Accessibility page has the Colour palette switch
+PASS the palette switch has four options
+PASS palette 0 writes GameSettings (standard)
+PASS the palette switch shows option 0
+PASS the overlay palette source follows standard
+PASS the live ZoneOverlay follows standard
+PASS the legend chip follows standard
+PASS the minimap follows standard
+PASS the live overlay residential tint matches standard
+PASS the live zone mesh carries the standard residential colour
+NOTE palette standard residential=a9c6e8 mesh_vertices=768
+SHOT gate_2560x1415_palette_standard.png 2515x1415
+PASS palette 1 writes GameSettings (deuteranopia)
+PASS the palette switch shows option 1
+PASS the overlay palette source follows deuteranopia
+PASS the live ZoneOverlay follows deuteranopia
+PASS the legend chip follows deuteranopia
+PASS the minimap follows deuteranopia
+PASS the live overlay residential tint matches deuteranopia
+PASS the live zone mesh carries the deuteranopia residential colour
+NOTE palette deuteranopia residential=56b4e9 mesh_vertices=768
+SHOT gate_2560x1415_palette_deuteranopia.png 2515x1415
+PASS palette 2 writes GameSettings (protanopia)
+PASS the palette switch shows option 2
+PASS the overlay palette source follows protanopia
+PASS the live ZoneOverlay follows protanopia
+PASS the legend chip follows protanopia
+PASS the minimap follows protanopia
+PASS the live overlay residential tint matches protanopia
+PASS the live zone mesh carries the protanopia residential colour
+NOTE palette protanopia residential=0072b2 mesh_vertices=768
+SHOT gate_2560x1415_palette_protanopia.png 2515x1415
+PASS palette 3 writes GameSettings (tritanopia)
+PASS the palette switch shows option 3
+PASS the overlay palette source follows tritanopia
+PASS the live ZoneOverlay follows tritanopia
+PASS the legend chip follows tritanopia
+PASS the minimap follows tritanopia
+PASS the live overlay residential tint matches tritanopia
+PASS the live zone mesh carries the tritanopia residential colour
+NOTE palette tritanopia residential=cc6677 mesh_vertices=768
+SHOT gate_2560x1415_palette_tritanopia.png 2515x1415
+PASS each palette has its own zone tints (4 distinct)
+PASS the palette is restored to standard
+PASS the live overlay returns to the standard tint
+PASS the fresh profile has no save yet
+PASS CR-078: one bus save_as writes exactly one named save (1)
+PASS CR-078: the HUD wrote save-1 and SaveService did not compete
+PASS the HUD posts the saved notice
+PASS the live HUD exposes player text to scan (192)
+PASS no live HUD text breaks the word rules: 
+PASS Main.tscn instantiates for the scenario
+PASS Main mounts the visible HUD for the scenario
+PASS the scenario's parcel manager is live
+PASS the scenario started
+PASS the scenario mounts the ScenarioHud
+PASS the checklist stays hidden in a scenario
+PASS the scenario brief opens on start
+PASS the brief holds play until Start
+PASS the brief names the scenario: 'Quiet Residential Haven'
+PASS the brief tells the story
+PASS the brief lists two goals (2)
+PASS the brief lists the enforced rule
+SHOT gate_2560x1415_scenario_brief.png 2515x1415
+PASS the brief has a Start button
+PASS Start closes the brief
+PASS Start resumes play
+PASS the goals panel shows after Start
+PASS the goals panel starts at 0 / 2 goals complete (got '0 / 2 goals complete')
+PASS the goals panel lists two goal rows
+PASS the Brief button is visible
+PASS the planner binds in the scenario
+PASS the planner tips are visible with the goals panel
+PASS the catalog is open with the goals panel and planner tips
+PASS the goals panel is drawn
+NOTE scenario logical=(1600.0, 900.0) goals=[P: (12.0, 46.0), S: (320.0, 130.0)] view=[P: (0.0, 0.0), S: (521.0, 38.0)] tips=[P: (12.0, 184.0), S: (320.0, 94.0)] flyout=[P: (286.0, 744.0), S: (1068.0, 156.0)] catalog=[P: (286.0, 744.0), S: (1068.0, 156.0)]
+PASS the goals panel has a real on-screen size
+PASS the goals panel is inside the HUD canvas
+PASS the goals panel does not overlap the view panel
+PASS the goals panel does not overlap the planner tips
+PASS the goals panel does not overlap the catalog
+PASS the goals panel does not overlap the catalog drawer
+PASS the planner tips have a real on-screen size in the scenario
+PASS the planner tips do not overlap the view panel
+PASS the planner tips do not overlap the catalog drawer
+SHOT gate_2560x1415_scenario_goals_tips_catalog.png 2515x1415
+PASS the scenario service is live
+PASS the first park lot is added to the scenario
+PASS one of two park lots gives half progress (got 0.50)
+PASS no goal is complete after one park lot (got '0 / 2 goals complete')
+PASS the second park lot is added to the scenario
+PASS a goal completion toast reads in full: 'Goal complete: Create 2 park lots of at least 900 m2.'
+PASS no toast says Objective
+PASS the goal completion is posted once (1)
+PASS the goals panel updates to 1 / 2 goals complete after the park goal completes (got '1 / 2 goals complete')
+PASS an industrial lot is added to the no-industrial scenario
+PASS a warning notice says the scenario does not allow industrial lots
+PASS the industrial notice uses the shared sentence
+PASS the industrial notice is a warning (severity 1)
+NOTE industrial notice='This scenario doesn't allow industrial lots. Remove the industrial lots to meet the scenario rules.' focus=(-35.0, 0.0, -70.0) severity=1
+PASS the industrial notice carries a world focus point
+PASS the calm-day goal completes after one quiet day
+PASS the scenario completes after a calm day
+PASS the goals panel updates to 2 / 2 goals complete after the calm day (got '2 / 2 goals complete')
+PASS the completion modal opens
+PASS the completion title is set
+NOTE completion labels: Scenario complete | Quiet Residential Haven
+
+All goals are complete.
+
+Scenario: Quiet Residential Haven
+Goals: 2 / 2 complete
+  Create 2 park lots of at least 900 m2 - 100% (done)
+  Keep the district at or below 65 dB(A) for 1 day - 100% (done) | Continue
+PASS the completion body says Goals: 2 / 2 complete
+PASS the completion body says All goals are complete.
+PASS the completion body does not say Objectives
+PASS the completion modal holds MODAL
+SHOT gate_2560x1415_scenario_completion.png 2515x1415
+PASS the completion modal has a Continue button
+PASS Continue closes the completion modal
+PASS Continue resumes play
+SHOTS 9
+GATE SUMMARY 2560x1415: checks=189 failures=0
+PROBE_EXIT=0
