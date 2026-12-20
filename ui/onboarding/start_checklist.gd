@@ -90,7 +90,7 @@ const STEPS: Array[Dictionary] = [
 		"title": "Connect water and power",
 		"detail": "Select the building, then Connect",
 		"tip": "Open Community > Services and add water and power",
-		"goto": &"catalog:goto:community/services",
+		"goto": FlyoutContent.GOTO_SERVICES,
 		"tool": &"tool:utility",
 	},
 	{

@@ -1492,7 +1492,7 @@ func test_settings_save_load_quit_answer_with_a_toast() -> void:
 	load_button.pressed.emit()
 	check_eq(
 		hud.get_toast_stack().get_messages(),
-		[saved_notice, "Quitting is not available yet", "Game loaded"],
+		[saved_notice, HUDRoot.QUIT_HEADLESS_TEXT, "Game loaded"],
 		"Quit answers, and Load round-trips the save, without killing the process"
 	)
 	_restore_save_target(target)

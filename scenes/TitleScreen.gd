@@ -282,7 +282,7 @@ func _build_setup() -> void:
 	_choice(column, "biome", "Biome", ["Meadow   ·   Flat", "Dry prairie   ·   Flat", "Highlands   ·   Rolling"], ["meadow", "prairie", "highlands"])
 	_choice(column, "border", "South edge", ["Road with traffic", "Waterfront", "Open grass"], ["road", "water", "grass"])
 	_gardens = CheckBox.new()
-	_gardens.text = "Landscape lots automatically"
+	_gardens.text = "Plant gardens on lots automatically"
 	_gardens.tooltip_text = "Add trees, flower beds and paths to lots. Turn off to plant by hand."
 	_gardens.button_pressed = true
 	column.add_child(_gardens)

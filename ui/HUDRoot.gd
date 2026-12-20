@@ -113,10 +113,6 @@ var _music: MusicPlayer = null
 ## of user://settings.cfg. MusicPlayer owns [music] of the same file.
 var _settings: GameSettings = null
 var _audio: AudioHooks = null
-## SaveService callables detached from EventBus.action_requested while this HUD
-## answers the player save, load and quit ids on the bus (UX1.1). Restored in
-## _exit_tree().
-var _detached_save_callables: Array[Callable] = []
 ## Test seam: an object with the SaveService slot surface (is_dirty, list_slots,
 ## get_current_slot, next_free_slot, save_slot, load_slot, delete_slot).
 var save_service_override: Object = null
@@ -168,6 +164,9 @@ func _enter_tree() -> void:
 	var tree := get_tree()
 	if tree != null:
 		tree.auto_accept_quit = false
+	# CR-078: this HUD answers the player save, load and quit ids on the bus while it
+	# is live; SaveService keeps its own listener and stands down until we leave.
+	SaveService.player_actions_owned_by_hud = true
 
 
 func _ready() -> void:
@@ -198,10 +197,10 @@ func _ready() -> void:
 	EventBus.parcel_removed.connect(_on_world_changed_id)
 	EventBus.building_placed.connect(_on_world_changed_id)
 	EventBus.building_removed.connect(_on_world_changed_id)
+	EventBus.building_removed.connect(_on_building_removed_selection)
 	EventBus.overlay_toggled.connect(_on_overlay_toggled)
 	if not EventBus.action_requested.is_connected(_on_action_requested):
 		EventBus.action_requested.connect(_on_action_requested)
-	_detach_save_service_listener()
 	if not _modal.closed.is_connected(_on_modal_closed):
 		_modal.closed.connect(_on_modal_closed)
 	_watch_communities()
@@ -223,34 +222,6 @@ func _ready() -> void:
 	if _start_checklist != null:
 		_start_checklist.refresh()
 	_relayout.call_deferred()
-
-
-## While this HUD is live it owns the save, load and quit ids on the bus. The
-## SaveService autoload connects to EventBus.action_requested before the main
-## scene, so it would act on the autosave path first; detach its callables and
-## restore them in _exit_tree(). Temporary HUD-side bridge: the durable fix is an
-## integrator change in core/SaveService.gd (see the report and contract requests).
-func _detach_save_service_listener() -> void:
-	var service: Object = SaveService
-	for connection in EventBus.action_requested.get_connections():
-		var callable: Callable = connection["callable"]
-		if callable.get_object() != service:
-			continue
-		if not _detached_save_callables.has(callable):
-			_detached_save_callables.append(callable)
-		if EventBus.action_requested.is_connected(callable):
-			EventBus.action_requested.disconnect(callable)
-
-
-## Leave the bus as it was found when this HUD leaves the tree, so core-only runs
-## keep SaveService's own bus behaviour.
-func _reconnect_save_service_listener() -> void:
-	if _detached_save_callables.is_empty():
-		return
-	for callable in _detached_save_callables:
-		if not EventBus.action_requested.is_connected(callable):
-			EventBus.action_requested.connect(callable)
-	_detached_save_callables.clear()
 
 
 ## UX1.1: route the window close button through the unsaved-changes prompt while
@@ -671,7 +642,8 @@ func _exit_tree() -> void:
 	var tree := get_tree()
 	if tree != null:
 		tree.auto_accept_quit = true
-	_reconnect_save_service_listener()
+	# CR-078: hand the player save, load and quit ids back to SaveService.
+	SaveService.player_actions_owned_by_hud = false
 	if _community_planner_host != null and is_instance_valid(_community_planner_host):
 		if _community_planner_host.session_bound.is_connected(_on_planner_bound):
 			_community_planner_host.session_bound.disconnect(_on_planner_bound)
@@ -1755,13 +1727,16 @@ func _request_quit_to_desktop() -> void:
 	confirm_discard(_do_quit_to_desktop)
 
 
+## UX4.1: a headless run (the test suite) must never change scene or end, so the HUD
+## tells the player what closes the game instead of promising a feature later.
+const QUIT_HEADLESS_TEXT := "To quit, close the game window."
+
+
 func _do_quit_to_menu() -> void:
 	if _modal != null and _modal.is_open():
 		_modal.close()
-	# A headless run (the test suite) must never change scene from a button: it
-	# answers with the old toast instead.
 	if DisplayServer.get_name() == "headless" or not is_inside_tree():
-		EventBus.toast.emit(0, "Quitting is not available yet")
+		EventBus.toast.emit(0, QUIT_HEADLESS_TEXT)
 		return
 	LaunchOptions.go_to_title(get_tree())
 
@@ -1771,7 +1746,7 @@ func _do_quit_to_desktop() -> void:
 		_modal.close()
 	# A headless run must never end: the test runner keeps going.
 	if DisplayServer.get_name() == "headless" or not is_inside_tree():
-		EventBus.toast.emit(0, "Quitting is not available yet")
+		EventBus.toast.emit(0, QUIT_HEADLESS_TEXT)
 		return
 	get_tree().quit()
 
@@ -1943,6 +1918,14 @@ func _on_world_changed_id(_id: StringName) -> void:
 			_finish_lot_refresh.call_deferred()
 		return
 	_refresh_flyout()
+
+
+## UX4.1: a removed building must not leave its inspector card on screen. Clear the
+## selection when it was the selected target; the removal toast still offers Undo.
+func _on_building_removed_selection(instance_id: StringName) -> void:
+	var selected := SelectionService.get_selected()
+	if selected is BuildingInstance and (selected as BuildingInstance).id == instance_id:
+		SelectionService.clear_selection()
 
 
 func _finish_lot_refresh() -> void:

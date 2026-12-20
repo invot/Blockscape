@@ -70,6 +70,8 @@ func _ready() -> void:
 		EventBus.parcel_changed.connect(_on_parcel_changed)
 	if not EventBus.parcel_removed.is_connected(_on_parcel_removed):
 		EventBus.parcel_removed.connect(_on_parcel_removed)
+	if not agents_changed.is_connected(_sync_population):
+		agents_changed.connect(_sync_population)
 	refresh_parcels()
 	set_process(true)
 
@@ -81,6 +83,8 @@ func _exit_tree() -> void:
 	_forget(EventBus.hour_changed, _on_hour_changed)
 	_forget(EventBus.parcel_changed, _on_parcel_changed)
 	_forget(EventBus.parcel_removed, _on_parcel_removed)
+	if agents_changed.is_connected(_sync_population):
+		agents_changed.disconnect(_sync_population)
 	ServiceLocator.unregister(SERVICE_KEY, self)
 	SaveService.unregister_provider(SERVICE_KEY, self)
 
@@ -88,6 +92,13 @@ func _exit_tree() -> void:
 func _forget(source: Signal, target: Callable) -> void:
 	if source.is_connected(target):
 		source.disconnect(target)
+
+
+## CR-081: the HUD population displays and the onboarding checklist read
+## GameState.population. While the sim is mounted it is the live source, so mirror
+## the visible agent count on every change and the two can never disagree.
+func _sync_population() -> void:
+	GameState.set_population(get_agent_count())
 
 
 func _process(_delta: float) -> void:

@@ -392,7 +392,11 @@ func test_refused_step_option_is_reported_not_retried() -> void:
 	check_eq(fake.requests.back()["payload"]["key"], &"gap_width_m", "the documented payload is unchanged")
 	check_eq(fake.option_calls.size(), 0, "a refusal is never retried through set_option")
 	check_false(fake.snapshot["params"].has(&"gap_width_m"), "nothing was applied behind the refusal")
-	check_true(hud.get_status_text().contains("not available"), "the HUD states the refusal")
+	check_eq(
+		hud.get_status_text(),
+		"That setting cannot be changed right now. Finish the current step first.",
+		"the HUD states the refusal in full"
+	)
 	check_false(host.submit(&"set_param", {"id": &"gap_width_m", "key": &"gap_width_m", "value": 9.0}), "the refusal is returned to the caller")
 	check_eq(fake.option_calls.size(), 0, "the direct call does not retry either")
 	_free_host()

@@ -1,31 +1,35 @@
 # Controls
 
 The key map is frozen in `skills/11-tools-and-input.md` §8. This page is the player-facing copy.
+The in-game copy is **Settings > Controls**.
 
 ## Camera
 
 | Input | Action |
 |---|---|
 | `W` `A` `S` `D` or the arrow keys | Pan across the ground. Pan speed scales with zoom. |
-| Mouse at the screen edge | Pan. You can switch this off in settings later. |
+| Mouse at the screen edge | Pan. Turn this off in **Settings > Camera**. |
 | `Q` / `E` | Turn left / right in 45° steps, smoothed |
 | Middle mouse drag | Orbit. Pitch stays between 25° and 80°. |
 | Left mouse drag (no tool armed) | Grab the map and drag it the way the mouse moves. A click without a drag still selects. |
-| Right mouse drag | Pan, as an alternative to `WASD` |
+| Right mouse drag | Pan, as an alternative to `WASD`. The armed tool stays armed. |
 | Mouse wheel | Zoom. The camera height stays between 10 m and 350 m. |
 | `F` | Frame the current selection |
 
 The camera stays inside the district plus 40 m and never goes below the terrain.
 
+**Settings > Camera** sets edge pan on or off, pan speed (50 % to 200 %), zoom speed (50 % to 200 %)
+and whether orbit is inverted.
+
 ## Modes
 
 | Input | Action |
 |---|---|
-| `1` | Build mode: buildings, driveways and sidewalks |
-| `2` | Community mode: plan a community, then draw its streets and lots |
-| `3` | Terrain mode: ground, open-land roads, plants and fences |
+| `1` | Terrain mode: ground, open-land roads, plants and fences |
+| `2` | Build mode: buildings, driveways and sidewalks |
+| `3` | Community mode: plan a community, then draw its streets and lots |
 | `4` | Settings |
-| `Tab` | Cycle through Build, Community, Terrain, Settings |
+| `Tab` | Cycle through Terrain, Build, Community, Settings |
 | `B` | Build mode |
 
 Data is no longer a mode: overlays open from the dropdown in the view panel, top left.
@@ -35,30 +39,117 @@ Data is no longer a mode: overlays open from the dropdown in the view panel, top
 | Where | What |
 |---|---|
 | Top left | The view: where you are (`District › <community>`), the overlay dropdown and its legend, and the camera buttons |
+| Top left, below the view | In a new sandbox, the **Start here** checklist. In a scenario, the goals panel with **Brief** and **Scenarios** |
 | Top centre | Tools that work in every mode: Select, Sample, Bulldoze, Undo, Redo and grid snap |
 | Top right | Money and time: the balance, the monthly net, **Pending** while a plan is quoted, the date and clock, and pause / play / fast. Click the balance for the monthly report |
 | Bottom left | The map and the four mode buttons. Click the active mode again to close the catalog |
 | Bottom middle | The catalog. Choices narrow from left to right: category, then sub-category, then the things to place. A column only appears when it offers a real choice |
-| Bottom right | Status for the whole map: Happy, Safety, School, Green and Water |
+| Bottom right | Status for the whole map: Happy, Safety, School, Green and Water. Each shows its number; click one to open the overlay that explains it |
+| Right edge | Notices, newest at the bottom, and the notice history button below them |
 
 A greyed-out category says why and offers the step that unlocks it. In a new sandbox only
 **Community > Plan** is live; Build waits for a community and then for a lot.
+
+## Getting started
+
+A new sandbox shows a **Start here** checklist in the top left. It has five steps:
+
+1. Plan a community
+2. Draw lots
+3. Place a building
+4. Connect water and power
+5. Press play
+
+Each step ticks from the district itself, not from a click on the list. **Show me** switches to the
+right mode, opens the right catalog page and arms the right tool for that step. **×** hides the list
+for this session; **Hide for good** keeps it hidden on new sandboxes. **Settings > Accessibility >
+Show tips again** brings it back. When every step is done the list says "You're set. Explore the
+other tools any time." and fades away.
+
+## Scenario brief and goals
+
+Starting a scenario opens its brief: the scenario name, the story, the goals, the rules it enforces
+and a **Start** button. Play waits until you press Start. After Start, the goals panel stays in the
+top left: each goal shows its progress numbers and a bar, closest to done first, and the summary
+reads "N / M goals complete". **Brief** reopens the brief card; **Scenarios** opens the scenario
+list. A sandbox shows no brief.
+
+## Minimap
+
+The map in the bottom left shows the district: communities, lots in their zone colours, roads,
+buildings and the camera footprint. Click or drag on it to move the view. Hover over the map to
+open the larger map popover; it closes when the pointer leaves.
+
+## Zone tints and colour palette
+
+Lots are tinted by zone: residential, commercial, civic and park. **Settings > Accessibility >
+Colour palette** offers Standard, Red-green, green weak, Red-green, red weak and Blue-yellow. The
+palette changes the zone tints in the world, the minimap colours and the overlay colours and
+legends, so the map stays readable for colour-blind players.
+
+## Notices and history
+
+Notices appear at the right edge, newest at the bottom. An info notice lasts 5 seconds, a warning
+lasts 8 seconds, and an error stays until you dismiss it. Hover a notice to pause its timer.
+
+| Control | Action |
+|---|---|
+| `×` | Dismiss the notice |
+| **Undo** | Undo the action that posted the notice, when it can be undone |
+| **Show me** | Frame the place on the map |
+| History button (stack icon) | Open or close the notice history |
+
+The history keeps the last 30 notices of the session, newest first, with the local time and the
+severity icon. **Show me** works from the history; **Undo** does not, because the undo stack has
+moved on.
+
+## Saving and quitting
+
+| Action | What it does |
+|---|---|
+| `Esc` with nothing armed | Opens the game menu. `Esc` or **Resume** closes it |
+| **Save** | Writes the current named slot, or the first free slot (`save-1`, `save-2`, …) for a new district |
+| **Save as new** | Always writes the next free slot |
+| **Load…** | Lists every save, newest first. Each row has **Load** and **Delete**; Delete asks first in the row |
+| **Settings** | Closes the menu and opens Settings |
+| **Quit to menu** / **Quit to desktop** | Leaves the district; asks first if there is unsaved work |
+
+The game menu pauses the clock while it is open and resumes the previous speed when it closes.
+
+- **Autosave** runs every 5 minutes by default while you play with unsaved changes. Change it in
+  **Settings > Game > Autosave** (Off, 2, 5 or 10 minutes). An autosave posts "Autosaved" and keeps
+  your work marked unsaved. The autosave is its own slot and **Save** never overwrites it.
+- **Unsaved work:** Quit to menu, Quit to desktop, Load… and closing the window ask "Unsaved
+  changes — You have unsaved changes. Save before you continue?" with **Save**, **Don't save** and
+  **Cancel**. Cancel keeps you in the district.
+- **Title screen:** **Continue** loads the newest save. **Load…** lists every save.
+- Undo history is not saved, and loading clears it.
+
+## Settings
+
+Settings has eight pages: **Game** (Save and quit, Autosave), **Graphics**, **Sound**, **Music**,
+**Difficulty**, **Controls**, **Camera** (Edge pan, Pan speed, Zoom speed, Invert orbit) and
+**Accessibility** (Colour palette, Show tips, Show tips again). **Controls** is a read-only key
+list grouped Camera, Modes, Editing, Planner and Studio.
 
 ## Editing
 
 | Input | Action |
 |---|---|
 | Left mouse button | Use the active tool |
-| Right mouse button | Cancel the stroke, then put the tool away |
-| `Esc` | Cancel the stroke, then put the tool away. It also closes an open modal or the grid-increment popover; it does not close the flyout. |
+| Right mouse button | Cancel the live stroke; with no stroke, put the tool away. A right-drag pans the camera and keeps the tool |
+| `Esc` | Cancel the stroke, then put the tool away. It also closes an open dialog or the grid-increment popover; it does not close the catalog. With nothing armed and no tool active, it opens the game menu |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |
-| `Del` | Demolish the selection. Press it again within 2.5 s to confirm. |
+| `Del` | Demolish the selection at once. The notice offers **Undo**. |
 | `G` | Toggle grid snap |
 | `R` | Rotate the building ghost +45°. Building placement only. |
 | `,` / `.` | Rotate the building ghost −15° / +15°. Building placement only. |
 | `Space` | Pause or resume the game clock |
 | `F12` | Save a screenshot to `user://shots/` (developer builds only) |
+
+Delete removes the selected building, road, lot or prop in one press and posts a notice with
+**Undo**. The inspector card closes for a removed building.
 
 ## Building Studio
 
@@ -144,12 +235,14 @@ Planner keys apply only while the planner tool is active. They never shadow the 
 | Right click | Cancel the gesture. On an item, open its context menu (merge, split, pin, gap, reset) |
 
 **Review** opens a card at the right edge: the total, the balance after, anything that blocks the
-commit, and the notes grouped by kind ("Lots below the minimum size ×3"). **Show me** frames a group's
-places on the map. Tick each group to acknowledge it; **Commit** is live once nothing blocks and
-every group is ticked.
+commit, and the notes grouped by kind ("Lots below the minimum size ×3"). **Show me** frames a
+group's places on the map. Notes are information only: **Commit** is live once nothing blocks the
+plan, and asks for one confirmation.
 
 First-run tips name the first three moves: draw an area, accept an entry, pick a pattern. They
-never block the map, and **Skip tips** hides them for the session.
+never block the map. **Skip tips** asks first ("Hide all tips? You can turn them back on in
+Settings > Accessibility.") and hides every tip only after you pick **Hide**. **Settings >
+Accessibility > Show tips again** brings them back.
 
 ## Building Studio grid and paint
 

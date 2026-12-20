@@ -5,8 +5,8 @@ You sculpt the terrain, lay roads, zone lots, design buildings, connect utilitie
 district's citizens, traffic, budgets and civic metrics react.
 
 The game is written in strongly typed GDScript for **Godot 4.8-beta3** (standard build, no C#).
-It targets Windows. It is in development: waves 0 to 5 are in the tree and wave 6 is hardening.
-There is no shipped binary (see [Export](#export)).
+It targets Windows. It is in development: development waves 0 to 6 and the usability pack (waves 0
+to 4) are in the tree. There is no shipped binary (see [Export](#export)).
 
 ## Run it
 
@@ -84,15 +84,18 @@ their record is the git history and `docs/02-PROMPT-PACK.md` §4–5.
 | 4 | 2026-12-08 | Statistical agents, visible crowds, sentiment and the citizen card | `agent-runs/wave4/` |
 | 5 | 2026-12-09 | Six scenarios, municipal economy, settings, performance pass, audio hooks, export presets | `agent-runs/wave5/` |
 | 6 | 2026-12-09 | Test hardening (P6.1) and this documentation set (P6.2) | `agent-runs/wave6/` |
+| Usability 0–4 | 2026-12-17 to 2026-12-20 | Game menu and save safety, notices, plain messages, readable chrome, catalog and settings, planner review and tips, minimap, getting-started checklist, colour-blind zone tints, scenario brief, release invariants | `agent-runs/usability/` |
 
-The last recorded wave gate (wave 5) was **22,264 assertions, 0 failures**. Wave 6 adds more.
-Run `bash scripts/test.sh` for the current number. `CHANGELOG.md` has one entry per wave.
+The last recorded gate before the usability pack (wave 5) was **22,264 assertions, 0 failures**. The
+usability wave 3 full gate ran **62,314 assertions, 0 failures**
+(`agent-runs/usability/wave-3/gate/full-test.log`); the wave 4 close-out runs the full suite again.
+Run `bash scripts/test.sh` for the current number. `CHANGELOG.md` has one entry per wave and one
+for the usability pack.
 
-Many cross-lane API changes are still requested, not applied. As this file was written,
-`docs/CONTRACT-REQUESTS.md` had 31 entries filed under its `## Open` heading, and 35 entries whose
-status line says open (the CR-000 format example is excluded). The two counts disagree: seven
-status-open entries sit under `## Resolved`, and three Open-section entries are already accepted or
-resolved. The contract version is v1.
+Cross-lane API changes are tracked in `docs/CONTRACT-REQUESTS.md`. At the usability pack close-out,
+the file has 23 entries under `## Open` and 61 under `## Resolved` (the CR-000 format example is
+excluded). An entry under `## Open` is still a request; `## Resolved` holds closed entries with
+their resolution. The contract version is v1.
 
 ## Known limitations
 
@@ -101,26 +104,34 @@ These are taken from the wave reports. Each one is a real gap, not a disclaimer.
 - **No playable export.** The 4.8-beta3 export templates are not installed on this machine, so
   the export command fails and no binary is shipped. `export_presets.cfg` has Windows and Linux
   presets. See [Export](#export).
-- **No full manual play-through is recorded.** Tests and recorded frames cover the systems, but
-  several reports mark the hand-driven acceptance as NOT RUN: the V0.1 click-through, clicking a
-  walking citizen, and judging overlay colours over the greybox. Treat the game as unplayed by a
-  human until someone does that pass.
+- **No human hand-driven play-through is recorded.** The usability release walkthrough drives the
+  real UI at 1280×720 from the title screen to a living district and saves 30 screenshots
+  (`agent-runs/usability/wave-4/UX4.1.walkthrough.md`), but it makes world edits through the same
+  managers the tools call, not pointer drags. Clicking a walking citizen and judging overlay
+  colours over the greybox remain unplayed by a human.
 - **A citizen cannot be picked with the mouse.** No pick tier exists for agents. The citizen card
   opens when a citizen selection is published; the Follow action works.
 - **Art is greybox.** No CC0 model kits are imported. Crowd bodies are capsules and billboards;
   road surfaces are generated textures.
-- **Pollution has no overlay chip.** Its provider exists and the field works, but the HUD catalogue
-  has no toggle for it.
+- **Pollution is in the overlay dropdown only.** Its provider is registered and the field draws on
+  the map, but the top-right strip has six toggles and no room for a seventh at 1280×720.
 - **Scenarios enforce only the `no_industrial` constraint.** `max_road_segments` is authored data,
   not enforced. Starting a scenario clears the district by design.
 - **Utility demand is attached by the utility tool, not by a building.** A newly placed building
-  draws no power, water or sewage until its lot is connected. Laying a utility edge is free.
+  draws no power, water or sewage until its lot is connected. The inspector says "Not connected"
+  for each missing service and offers **Connect water and power**; placing a utility source and
+  line by hand is free.
 - **Insolvency is published, not applied.** The economy publishes a 60 % service level and shows
   it in the report, but no other system reduces its output yet.
 - **Agents walk straight lines.** They do not follow the sidewalk graph. There are no vehicles,
   signals or crosswalks; those are 0.2 scope by design.
-- **Save limits.** Undo history is not saved, and a load clears it. Quit to Menu and Quit to
-  Desktop show "Quitting is not available yet"; save and load themselves work.
+- **Save limits.** Undo history is not saved, and a load clears it. Saves are named slots
+  (`save-1`, `save-2`, …) plus a separate autosave slot; **Save** writes the current slot or the
+  first free one, **Save as new** always adds a slot, and **Load…** lists them with **Load** and
+  **Delete**. Autosave runs every 5 minutes by default while there are unsaved changes (Off, 2, 5
+  or 10 minutes in **Settings > Game**). Quit to menu, Quit to desktop, Load… and closing the window
+  ask **Save / Don't save / Cancel** when there is unsaved work. Continue on the title screen loads
+  the newest save.
 - **Audio was not listened to.** The cues are generated placeholders (CC0). Tests count playback
   and check the players, not the mix. Bundled music is CC-BY-4.0, the one licence outside the
   CC0/MIT/OFL rule for assets, and it needs attribution.
@@ -147,8 +158,10 @@ release build until the command exits 0 and the binary launches.
 
 ## Documentation
 
-- `CONTROLS.md` — the player key map.
-- `CHANGELOG.md` — one entry per wave.
+- `CONTROLS.md` — the player key map, notices, saving and settings.
+- `CHANGELOG.md` — one entry per wave and one for the usability pack.
+- `docs/usability/PLAN.md` — the usability pack contract and the status of findings F1–F21.
+- `agent-runs/usability/` — wave reports, screenshots and the release walkthrough.
 - `assets/CREDITS.md` — every asset's source and licence. `assets/audio/CREDITS.md` covers the
   audio pack.
 - `skills/01-architecture-contracts.md` — the frozen cross-lane API. Read it before any edit.

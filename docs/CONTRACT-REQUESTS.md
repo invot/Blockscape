@@ -290,57 +290,50 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
-### CR-078 — `SaveService` bus handler still acts on player save ids while the district HUD owns them
-- **Requested by:** lane H (UX1.1 report, skills/01 §11)
+### CR-082 — `docs/hud-v2/PROPOSAL.md` still names Landscape and tick-to-acknowledge Review
+- **Requested by:** integrator (UX4.1 release walkthrough; docs outside the UX4.1 write grant)
 - **Status:** open
-- **Why:** `SaveService._on_action_requested()` (`core/SaveService.gd:642-648`) answers the frozen bus ids itself: `save_as` writes `next_free_slot()`, and `save`, `load`, `quit_menu` and `quit_desktop` go directly through `request_game_action()`, which writes the autosave path or loads the autosave with no unsaved-changes prompt. UX1.1 moved player saves to named slots (PLAN §3.2) and put the prompt and notices in `ui/HUDRoot.gd`; two handlers on one bus id mean the HUD must detach the core listener to own the ids.
-- **Proposed change:** no signature change. In `core/SaveService.gd`, stop acting on the player save ids (`save`, `load`, `quit_menu`, `quit_desktop`, and `save_as` if the HUD owns it) when a district HUD owns them — for example a HUD-owned flag checked by the handler, or removing those ids from the bus handler while keeping `request_game_action()` for direct callers and core-only tests.
-- **Fallback used meanwhile:** `HUDRoot._ready()` walks `EventBus.action_requested.get_connections()` and disconnects every callable whose object is the `SaveService` autoload (`_detached_save_callables`); `_exit_tree()` reconnects each saved callable only when not already connected, so core-only runs (`tests/test_save.gd`, `tests/test_ux01_seams.gd`) keep SaveService's bus behaviour.
-- **Blocks:** nothing; the HUD path works with the detach/reconnect bridge.
-- **Blast radius:** core (`core/SaveService.gd`) and lane H (`ui/HUDRoot.gd` drops the bridge when the core change lands); no frozen name or call site moves.
-
-### CR-079 — Utility lot hookup charges §250 per missing service (accepted interpretation)
-- **Requested by:** lane U (UX1.5 report; UX1.5.check.md §7)
-- **Status:** accepted (integrator, wave 1 contract bookkeeping)
-- **Why:** UX1.5 item 2 says "Charge the normal cost", but no lot-hookup fee existed and the README says hand-laid utility edges are free; the only existing connection fee is `UtilityConfig.IMPORT_CONNECTION_FEE_CENTS = 25_000` (§250) at `data/UtilityConfig.gd:75`.
-- **Accepted interpretation:** `UtilityConfig.CONNECT_FEE_CENTS = 25_000` (`data/UtilityConfig.gd:127`) is charged once per missing service (maximum §750 for power, water and sewage) inside the undoable `ConnectUtilityCommand` group and refunded on undo or a failed command. The manual Utility tool still passes cost 0, so hand-laid lines stay free. Changing the price is one constant.
-- **Fallback used meanwhile:** none needed; the hookup ships with this interpretation.
+- **Why:** the HUD v2 proposal is still the design record the pack points at, but it was not updated when the pack changed the names and the Review card. It still lists `Landscape › Props` and `Landscape › Roads` in the catalog map (lines 154 and 162), says Bulldoze is a tile in both Build and Landscape (line 196), and says one tick per advisory group is enough (lines 425-427). The game and `CONTROLS.md` now say Terrain and Commit needs no ticks.
+- **Proposed change:** update those lines to Terrain and to the no-tick Review card, or add a dated header note that the proposal is historical and `docs/usability/PLAN.md` plus `CONTROLS.md` are the current copy.
+- **Fallback used meanwhile:** none needed for play; the proposal is documentation only. `CONTROLS.md` and the in-game Controls page are correct.
 - **Blocks:** nothing.
-- **Blast radius:** lane U only (`data/UtilityConfig.gd`, `systems/utilities/UtilityService.gd`).
+- **Blast radius:** `docs/hud-v2/PROPOSAL.md` only.
 
-### CR-080 — `FlyoutContent` has no `GOTO_SERVICES` constant for Community > Services
-- **Requested by:** lane H (UX3.1)
+### CR-083 — Settings > Accessibility wide cards clip "Show tips again" at 1280×720
+- **Requested by:** integrator (UX4.1 release walkthrough, `agent-runs/usability/wave-4/UX4.1.24-settings-palette.png`)
 - **Status:** open
-- **Why:** the checklist's step 4 opens Community > Services with the literal
-  `&"catalog:goto:community/services"` (`ui/onboarding/start_checklist.gd:93`) because
-  `FlyoutContent` publishes `GOTO_PLAN`, `GOTO_LOTS` and `GOTO_HOMES` only (`ui/flyout/flyout_content.gd:711-713`).
-  The literal matches the `GOTO_PREFIX` format, but a rename of the category id would leave the
-  checklist pointing at a dead action with no compile error.
-- **Proposed signature:** no signature change; add
-  `const GOTO_SERVICES: StringName = &"catalog:goto:community/services"` beside the other
-  `GOTO_*` constants and use it in `StartChecklist.STEPS[3]["goto"]`.
-- **Fallback used meanwhile:** the literal works and the windowed check reaches Community > Services;
-  no blocker.
+- **Why:** at 1280×720 the Accessibility row holds three cards side by side and the third card (Tips, with the **Show tips again** button at `ui/flyout/flyout_content.gd:1277`) is cut off at the right edge of the catalog band. The row's right chevron scrolls to it, so the button is reachable, but a new player can read the cut-off card as broken. The card row lives in `ui/chrome/flyout_drawer.gd`, outside the UX4.1 write grant.
+- **Proposed change:** let the Accessibility cards wrap or fit the catalog band at 1280 logical width (or move the Show tips again action into the Show tips card), keeping the pinned card widths at 1920 and 2560.
+- **Fallback used meanwhile:** the row's right chevron scrolls the card into view; the button works when reached.
 - **Blocks:** nothing.
-- **Blast radius:** lane H only (`ui/flyout/flyout_content.gd`, `ui/onboarding/start_checklist.gd`);
-  no frozen name changes.
+- **Blast radius:** `ui/chrome/flyout_drawer.gd`, `ui/flyout/flyout_content.gd`, `tests/test_ux22_catalog_settings.gd`, `tests/test_hv41_release.gd`.
 
-### CR-081 — `GameState.population` has no in-game writer
-- **Requested by:** lane H (UX3.1)
+### CR-084 — Removing a prop or a road leaves its inspector card on screen
+- **Requested by:** integrator (UX4.1; UX1.2 report noted the prop case)
 - **Status:** open
-- **Why:** the checklist's step 5 needs the district to have people, but nothing in the game calls
-  `GameState.set_population()` (`core/GameState.gd:65`). In the wave-3 windowed run
-  `SimService.get_agent_count()` reached 2 while `GameState.population` stayed 0; the population
-  chips and the checklist therefore disagree with the sim.
-- **Proposed signature:** no frozen signature change; either `SimService` publishes its visible agent
-  count to `GameState.set_population()` when the agent set changes, or the duck-typed
-  `&"sim"`/`get_agent_count()` read becomes the contract.
-- **Fallback used meanwhile:** `ui/onboarding/start_checklist.gd:505-508` reads
-  `max(GameState.population, &"sim".get_agent_count())`; a build without the sim service still
-  reads `GameState.population`.
+- **Why:** UX4.1 fixed the building case in `ui/HUDRoot.gd` (`_on_building_removed_selection` clears the selection when the removed building was selected). A removed prop (`systems/interaction/DemolishTool.gd:370`) or road segment has no equivalent: `PropField` only emits `props_changed` (`systems/interaction/props/PropField.gd:11`), and the road removal path emits no selection clear, so the inspector card keeps showing the removed target until the player selects something else.
+- **Proposed change:** clear the selection when the selected prop or road segment disappears — for example a removed signal on `PropField`, or a HUD-side check on `props_changed` / `road_network_changed` that drops a selected target that is no longer present.
+- **Fallback used meanwhile:** clicking empty ground clears the selection; Undo still restores the removed prop or road.
 - **Blocks:** nothing.
-- **Blast radius:** lane S1 (`systems/sim/SimService.gd`) and lane H (checklist read path) if the
-  writer lands; no frozen name changes.
+- **Blast radius:** `systems/interaction/props/PropField.gd`, `systems/interaction/DemolishTool.gd`, `ui/HUDRoot.gd`, plus the interaction and HUD tests.
+
+### CR-085 — `Convex decomposing failed!` prints to stderr during a normal planner bind
+- **Requested by:** integrator (UX4.1 release walkthrough log and nested HV4.1 suite)
+- **Status:** open
+- **Why:** `LotTiler._convex_parts()` (`systems/community/generation/LotTiler.gd:1595`) calls `Geometry2D.decompose_polygon_in_convex()` at `systems/community/generation/LotTiler.gd:1603` on a ring that is not simple. The engine prints `ERROR: Convex decomposing failed!` to stderr before returning an empty list; the fallback handles the result, so nothing breaks, but the error appears four times in `agent-runs/usability/wave-4/UX4.1.walkthrough.log` and in headless test output. It is stderr noise, not player-visible.
+- **Proposed change:** pre-check the ring (or split it at repeated vertices first) so the engine call only sees a polygon it can decompose, or route the non-simple case straight to the existing fallback.
+- **Fallback used meanwhile:** the empty result falls back to the existing parts; all tests pass.
+- **Blocks:** nothing.
+- **Blast radius:** `systems/community/generation/LotTiler.gd` and its tests.
+
+### CR-086 — A new sandbox shows two different first moves at once
+- **Requested by:** integrator (UX4.1 release walkthrough, `agent-runs/usability/wave-4/UX4.1.03-sandbox-start.png`)
+- **Status:** open
+- **Why:** in a new free-build sandbox the top-left guide card says "Start with a street" / "Draw residential street" (`ui/scenario/ScenarioHud.gd:736-760`) while the **Start here** checklist says "Plan a community", and the catalog opens Build > Lots with "Build homes" (`scenes/Main.gd:110-115`). The guide and the checklist are two different first-move paths on the same screen; the guide's **Hide** button hides only the building tips. The checklist is the pack's new-player path (F5); the guide predates it.
+- **Proposed change:** hide the sandbox guide while the **Start here** checklist is visible (a public show/hide on `ScenarioHud`, called by `HUDRoot`), or fold the guide's next move into the checklist and drop the separate card. The scenario goals panel stays unchanged.
+- **Fallback used meanwhile:** the checklist's **Show me** is the authoritative path and reaches Community > Plan; the guide can be hidden with its own **Hide** button.
+- **Blocks:** nothing.
+- **Blast radius:** `ui/scenario/ScenarioHud.gd`, `ui/HUDRoot.gd`, `tests/test_ux31_onboarding.gd`, `tests/test_hv41_release.gd`.
 
 ## Resolved
 
@@ -1020,3 +1013,23 @@ Rules for the integrator:
 - **Blocks:** nothing.
 - **Blast radius:** `systems/community/editing/LotEditModule.gd`, `ui/community/community_planner_hud.gd`
   (three icons and the `select` filter), plus the two test suites.
+
+### CR-078 — `SaveService` bus handler still acts on player save ids while the district HUD owns them
+- **Requested by:** lane H (UX1.1 report, skills/01 §11)
+- **Status:** resolved (UX4.1, 2026-12-20)
+- **Resolution:** `core/SaveService.gd` gains `player_actions_owned_by_hud: bool = false` (`core/SaveService.gd:645`). `_on_action_requested()` returns early for `save_as`, `save`, `load`, `quit_menu` and `quit_desktop` while the flag is true (`core/SaveService.gd:649`); direct callers of `request_game_action()` and core-only tests keep the old behaviour. `ui/HUDRoot.gd` sets the flag true in `_enter_tree()` (`ui/HUDRoot.gd:169`) and false in `_exit_tree()` (`ui/HUDRoot.gd:646`). The detach/reconnect bridge (`_detached_save_callables`, `_detach_save_service_listener`, `_reconnect_save_service_listener`) is removed. Covered by `tests/test_ux11_game_menu.gd` and `tests/test_ux41_release.gd`.
+
+### CR-079 — Utility lot hookup charges §250 per missing service (accepted interpretation)
+- **Requested by:** lane U (UX1.5 report; UX1.5.check.md §7)
+- **Status:** resolved (wave 1; accepted interpretation, confirmed at UX4.1 close-out)
+- **Resolution:** `UtilityConfig.CONNECT_FEE_CENTS = 25_000` (`data/UtilityConfig.gd:127`) is charged once per missing service (maximum §750 for power, water and sewage) inside the undoable `ConnectUtilityCommand` group and refunded on undo or a failed command. The manual Utility tool still passes cost 0, so hand-laid lines stay free. `tests/test_ux15_utility_status.gd` covers the fee, the undo refund and the failed-connect refund. No code change was needed at UX4.1; the entry moves here from Open.
+
+### CR-080 — `FlyoutContent` has no `GOTO_SERVICES` constant for Community > Services
+- **Requested by:** lane H (UX3.1)
+- **Status:** resolved (UX4.1, 2026-12-20)
+- **Resolution:** `const GOTO_SERVICES: StringName = &"catalog:goto:community/services"` is added beside the other `GOTO_*` constants (`ui/flyout/flyout_content.gd:715`) and `StartChecklist.STEPS[3]["goto"]` uses it (`ui/onboarding/start_checklist.gd:93`). Covered by `tests/test_ux31_onboarding.gd` and `tests/test_ux41_release.gd`.
+
+### CR-081 — `GameState.population` has no in-game writer
+- **Requested by:** lane H (UX3.1)
+- **Status:** resolved (UX4.1, 2026-12-20)
+- **Resolution:** `SimService._sync_population()` calls `GameState.set_population(get_agent_count())` (`systems/sim/SimService.gd:100-101`). `SimService` connects its own `agents_changed` signal to it in `_ready()` (`systems/sim/SimService.gd:73-74`) and disconnects it in `_exit_tree()` (`systems/sim/SimService.gd:86-87`). Covered by `tests/test_ux41_release.gd`; the UX4.1 windowed walkthrough saw `sim agents=2 GameState.population=2`.

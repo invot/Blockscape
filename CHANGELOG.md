@@ -5,6 +5,47 @@ before that folder existed, so they come from `docs/02-PROMPT-PACK.md` §4–5 a
 The project follows waves 0 to 6, not semantic releases. The code in the tree is version 0.4 content
 plus hardening.
 
+## Usability pack — 2026-12-20 — Waves 0 to 4
+
+- UX0.1: the `notice_posted` seam and its plain toast, the eight PLAN §3.3 settings keys, named save
+  slots with list/delete/next-free, the autosave timer, and the `open_game_menu`, `save_as` and
+  `connect_utilities` action ids.
+- UX1.1: the game menu on Esc with Resume, Save, Save as new, Load…, Settings, Quit to menu and Quit
+  to desktop. Quit to menu, Quit to desktop, Load… and closing the window ask **Save / Don't save /
+  Cancel** when there is unsaved work. Save writes the current or first free slot, Save as new adds
+  a slot, Load lists every save with **Load** and **Delete**, and title **Continue** loads the
+  newest save.
+- UX1.2: right-drag pans and keeps the tool; right click cancels the live stroke, then puts the tool
+  away; Esc opens the game menu when nothing is armed; Delete removes the selection in one press
+  with an Undo notice; the camera listens to edge pan, pan speed, zoom speed and invert orbit.
+- UX1.3: notices last 5 s (info), 8 s (warning) or until dismissed (error); hovering pauses the
+  timer; a close ×, **Undo** and **Show me** buttons; a 30-notice history panel.
+- UX1.4 and UX1.5: player-word messages across tools, roads, lots, buildings, props, scenarios and
+  utilities; an unconnected building shows "Not connected" rows, a world badge and **Connect water
+  and power**; a failed scenario load posts a warning instead of silently becoming a sandbox.
+- UX2.1: the visible mode name is Terrain; tooltips name the button and its key from InputMap; the
+  status meters show numbers and click to their overlay; the date and clock are larger.
+- UX2.2: catalog names and one home each for roads and lots; Settings pages Game, Graphics, Sound,
+  Music, Difficulty, Controls, Camera and Accessibility; the read-only Controls page lists the
+  full key map in five groups.
+- UX2.3: the planner Review card has no ticks — Commit is live once nothing blocks the plan — with
+  grouped notes, **Show me** and whole-§ money; first tips match the outline tool, tips persist,
+  **Skip tips** asks first, and **Show tips again** brings them back.
+- UX2.4: the minimap draws communities, lots in palette colours, roads, buildings and the camera
+  footprint; click or drag moves the view; hover opens the larger map.
+- UX2.5: unfinished controls are hidden; overlay ramps and legends follow the colour palette with
+  Low/High labels and pattern cues.
+- UX3.1: a new sandbox shows the five-step **Start here** checklist that ticks from the district,
+  with **Show me**, hide for the session, **Hide for good** and a finished sentence; a new sandbox
+  opens in Community > Plan (or Build > Lots for a free-build sandbox).
+- UX3.2: zone tints in the world follow the colour palette.
+- UX3.3: a scenario opens on its brief (story, goals, rules, **Start**) and keeps a goals panel
+  with progress bars and a **Brief** button.
+- UX4.1: release invariants in `tests/test_ux41_release.gd`; `CONTROLS.md`, `README.md` and this
+  changelog match the game; CR-078 to CR-081 are resolved and CR-082 to CR-086 filed; a removed
+  building now closes its inspector card; a 1280×720 windowed walkthrough with 30 screenshots is in
+  `agent-runs/usability/wave-4/`.
+
 ## HUD v2 Wave 4 — 2026-12-12 — Release
 
 - HV4.1: `tests/test_hv41_release.gd` holds the release invariants. Across every mode and three

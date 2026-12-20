@@ -232,10 +232,10 @@ func _refusal_text(action: StringName) -> String:
 		if not reason.is_empty():
 			return reason
 	if action == &"set_param":
-		return "That setting is not available yet."
+		return "That setting cannot be changed right now. Finish the current step first."
 	if action == &"confirm_commit":
 		return "The plan's cost changed."
-	return "That action is not available right now."
+	return "That action cannot be done right now. Try another step."
 
 
 ## Lay the HUD out in design-space units, public so the acceptance sizes are testable.

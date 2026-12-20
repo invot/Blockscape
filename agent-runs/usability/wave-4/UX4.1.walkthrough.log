@@ -1,0 +1,275 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+UX4.1 WALKTHROUGH window=(1280, 720) viewport=(1280, 720) display=Windows
+PASS the walkthrough runs in a real window
+PASS the project autoloads are live
+PASS a fresh profile starts clean
+PASS a fresh profile starts with no saves
+PASS TitleScreen.tscn loads
+PASS the title screen offers Sandbox
+SHOT UX4.1.01-title.png 1280x720
+PASS Sandbox opens the setup card
+PASS House lots defaults to Standard 18 x 28 m
+PASS Unlimited funds defaults on
+PASS the gardens checkbox is built
+PASS the gardens label uses plain words: 'Plant gardens on lots automatically'
+SHOT UX4.1.02-sandbox-setup.png 1280x720
+PASS Create sandbox loads the real Main.tscn
+PASS Main mounts the visible district HUD
+PASS the default free-build sandbox opens in Build
+PASS the catalog is open on the sandbox start
+PASS the getting-started checklist is visible
+PASS the checklist lists five steps
+NOTE checklist steps: Plan a community, Draw lots, Place a building, Connect water and power, Press play
+PASS no checklist step is ticked at the start
+SHOT UX4.1.03-sandbox-start.png 1280x720
+PASS the real district services are live
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:166)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:729)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:758)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:308)
+       [13] refresh (res://ui/community/community_planner_hud_host.gd:170)
+       [14] bind_session (res://ui/community/community_planner_hud_host.gd:134)
+       [15] _bind_hud (res://systems/community/CommunityRoot.gd:478)
+       [16] arm (res://systems/community/CommunityRoot.gd:213)
+       [17] _on_action_requested (res://systems/community/CommunityRoot.gd:221)
+       [18] _on_checklist_show_me (res://ui/HUDRoot.gd:1430)
+       [19] _on_show_me_pressed (res://ui/onboarding/start_checklist.gd:734)
+       [20] _run (res://agent-runs/usability/wave-4/UX4.1.walkthrough_probe.gd:246)
+       [21] _shot (res://agent-runs/usability/wave-4/UX4.1.walkthrough_probe.gd:76)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:166)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:729)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:758)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:308)
+       [13] refresh (res://ui/community/community_planner_hud_host.gd:170)
+       [14] bind_session (res://ui/community/community_planner_hud_host.gd:134)
+       [15] _bind_hud (res://systems/community/CommunityRoot.gd:478)
+       [16] arm (res://systems/community/CommunityRoot.gd:213)
+       [17] _on_action_requested (res://systems/community/CommunityRoot.gd:221)
+       [18] _on_checklist_show_me (res://ui/HUDRoot.gd:1430)
+       [19] _on_show_me_pressed (res://ui/onboarding/start_checklist.gd:734)
+       [20] _run (res://agent-runs/usability/wave-4/UX4.1.walkthrough_probe.gd:246)
+       [21] _shot (res://agent-runs/usability/wave-4/UX4.1.walkthrough_probe.gd:76)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:166)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:729)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:758)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:308)
+       [13] refresh (res://ui/community/community_planner_hud_host.gd:170)
+       [14] bind_session (res://ui/community/community_planner_hud_host.gd:134)
+       [15] _bind_hud (res://systems/community/CommunityRoot.gd:478)
+       [16] arm (res://systems/community/CommunityRoot.gd:213)
+       [17] _on_action_requested (res://systems/community/CommunityRoot.gd:221)
+       [18] _on_checklist_show_me (res://ui/HUDRoot.gd:1430)
+       [19] _on_show_me_pressed (res://ui/onboarding/start_checklist.gd:734)
+       [20] _run (res://agent-runs/usability/wave-4/UX4.1.walkthrough_probe.gd:246)
+       [21] _shot (res://agent-runs/usability/wave-4/UX4.1.walkthrough_probe.gd:76)
+ERROR: Convex decomposing failed!
+   at: decompose_many_polygons_in_convex (core/math/geometry_2d.cpp:103)
+   GDScript backtrace (most recent call first):
+       [0] _convex_parts (res://systems/community/generation/LotTiler.gd:1603)
+       [1] _simple_parts (res://systems/community/generation/LotTiler.gd:1535)
+       [2] _simple_largest (res://systems/community/generation/LotTiler.gd:1875)
+       [3] tile_with_stations (res://systems/community/generation/LotTiler.gd:592)
+       [4] tile (res://systems/community/generation/LotTiler.gd:325)
+       [5] evaluate (res://systems/community/pipeline/PlanEvaluator.gd:166)
+       [6] _build_thumbnail (res://systems/community/generation/PresetLibrary.gd:633)
+       [7] thumbnail (res://systems/community/generation/PresetLibrary.gd:443)
+       [8] list (res://systems/community/generation/PresetLibrary.gd:148)
+       [9] presets (res://systems/community/generation/PresetLibrary.gd:161)
+       [10] _call_preset (res://systems/community/CommunityPlannerSession.gd:729)
+       [11] _presets_view (res://systems/community/CommunityPlannerSession.gd:758)
+       [12] get_planner_snapshot (res://systems/community/CommunityPlannerSession.gd:308)
+       [13] refresh (res://ui/community/community_planner_hud_host.gd:170)
+       [14] bind_session (res://ui/community/community_planner_hud_host.gd:134)
+       [15] _bind_hud (res://systems/community/CommunityRoot.gd:478)
+       [16] arm (res://systems/community/CommunityRoot.gd:213)
+       [17] _on_action_requested (res://systems/community/CommunityRoot.gd:221)
+       [18] _on_checklist_show_me (res://ui/HUDRoot.gd:1430)
+       [19] _on_show_me_pressed (res://ui/onboarding/start_checklist.gd:734)
+       [20] _run (res://agent-runs/usability/wave-4/UX4.1.walkthrough_probe.gd:246)
+       [21] _shot (res://agent-runs/usability/wave-4/UX4.1.walkthrough_probe.gd:76)
+PASS Show me 1 switches to Community
+PASS Show me 1 opens Community > Plan
+PASS Show me 1 arms the community planner
+PASS a sandbox shows no scenario brief
+SHOT UX4.1.04-show-me-plan.png 1280x720
+PASS a community is recorded in the live parcel manager
+PASS step 1 ticks once the community exists
+SHOT UX4.1.05-step1-community.png 1280x720
+PASS Show me 2 opens Community > Lots
+PASS Show me 2 arms the lot tool
+SHOT UX4.1.06-show-me-lots.png 1280x720
+PASS the lot polygon is valid
+PASS a 24 x 28 m residential lot is recorded
+PASS step 2 ticks once the lot exists
+PASS Show me 3 switches to Build
+PASS Show me 3 opens Build > Buildings
+SHOT UX4.1.07-show-me-building.png 1280x720
+PASS a stock cottage is placed on the lot
+PASS step 3 ticks once the building exists
+SHOT UX4.1.08-building-placed.png 1280x720
+PASS Show me 4 switches to Community
+PASS Show me 4 opens Community > Services
+SHOT UX4.1.09-show-me-services.png 1280x720
+PASS a substation source is placed near the lot
+PASS a water_tower source is placed near the lot
+PASS a compactor source is placed near the lot
+NOTE lot utility status: { &"power": true, &"water": true, &"sewage": true, "load": 15.9936, "demand": 15.9936 }
+PASS the lot has power
+PASS the lot has water
+PASS step 4 ticks once the lot is served
+SHOT UX4.1.10-utilities-connected.png 1280x720
+PASS Show me 5 presses play
+SHOT UX4.1.11-show-me-play.png 1280x720
+PASS fast-forwarding to the demand hour moves residents in
+NOTE sim agents=2 GameState.population=2
+PASS the sim has live agents (2)
+PASS CR-081: GameState.population mirrors the live sim count
+PASS step 5 ticks with the clock running and people present
+PASS the checklist finished sentence shows
+PASS the finished sentence reads as designed
+SHOT UX4.1.12-checklist-done.png 1280x720
+PASS the HUD mounts the minimap
+NOTE minimap layers: [&"grid", &"parcels", &"communities", &"roads", &"buildings", &"frustum"]
+PASS the minimap draws the lots
+PASS the minimap draws the community outline
+PASS the minimap draws the building
+PASS the minimap popover opens
+SHOT UX4.1.13-minimap-popover.png 1280x720
+PASS the Terrain mode button switches mode
+PASS the catalog opens in Terrain
+PASS the drawer title reads Terrain
+SHOT UX4.1.14-flyout-terrain.png 1280x720
+PASS an edit (a park lot) commits through the command stack
+PASS the new park lot is in the district
+PASS the edit marks the district as unsaved
+SHOT UX4.1.15-edit-made.png 1280x720
+PASS the interaction controller is live
+PASS Esc with nothing armed opens the game menu
+SHOT UX4.1.16-game-menu.png 1280x720
+PASS the game_menu modal has a quit_menu button
+PASS Quit to menu with unsaved work asks first
+PASS the prompt uses the shared question
+SHOT UX4.1.17-unsaved-prompt.png 1280x720
+PASS the confirm_discard modal has a cancel button
+PASS Cancel closes the prompt
+PASS Cancel keeps the district open
+PASS the game menu reopens
+PASS the game_menu modal has a save button
+PASS Save writes the first free named slot (save-1)
+PASS Save posts a 'Saved to ...' notice: 'Saved to Sandbox — 2026-12-20 07:41'
+SHOT UX4.1.18-saved.png 1280x720
+PASS the game_menu modal has a resume button
+PASS Resume closes the game menu
+PASS Esc opens the game menu again
+PASS the game_menu modal has a save_as button
+PASS Save as new writes the next free slot (save-2)
+PASS Save as new never overwrites the first save
+SHOT UX4.1.19-save-as-new.png 1280x720
+PASS the game_menu modal has a resume button
+PASS the game_menu modal has a load button
+PASS Load... opens the save list
+PASS the save list panel is mounted
+NOTE save list order: [&"save-2", &"save-1"]
+PASS the list shows both named saves
+SHOT UX4.1.20-load-list.png 1280x720
+PASS the first slot has a Load button
+PASS the list closes after loading
+PASS Load... loads the first slot (save-2)
+PASS Load posts 'Game loaded'
+PASS a loaded district starts clean
+SHOT UX4.1.21-loaded.png 1280x720
+PASS the loaded district has its building back (1)
+PASS Delete removes the selected building at once
+PASS Delete clears the selection of the removed building
+PASS the inspector card closes for the removed building
+PASS the removal toast reads 'Removed Terrace House.'
+PASS the removal toast card is on screen
+PASS the toast offers a visible Undo button
+SHOT UX4.1.22-delete-undo-toast.png 1280x720
+PASS Undo from the toast restores the building
+SHOT UX4.1.23-after-undo.png 1280x720
+PASS the Settings mode button switches mode
+PASS Settings opens the catalog
+PASS Settings > Accessibility selects
+PASS the Accessibility page has the palette control
+PASS the palette control lists four palettes
+PASS picking the second palette writes deuteranopia
+PASS the live minimap palette follows
+SHOT UX4.1.24-settings-palette.png 1280x720
+SHOT UX4.1.25-palette-world.png 1280x720
+PASS the district has unsaved work before the autosave
+PASS the autosave interval is shortened to 2 minutes for the run
+PASS the autosave file is written
+PASS the Autosaved notice appears
+PASS an autosave keeps the work marked unsaved
+SHOT UX4.1.26-autosaved.png 1280x720
+PASS closing the window with unsaved work asks first
+SHOT UX4.1.27-window-close-prompt.png 1280x720
+PASS the confirm_discard modal has a cancel button
+PASS Cancel closes the window-close prompt
+PASS Cancel keeps the district open
+PASS the HUD still owns the window close request
+PASS the game_menu modal has a quit_menu button
+PASS Quit to menu with unsaved work asks first again
+PASS the confirm_discard modal has a discard button
+PASS Don't save returns to the title screen
+PASS the title screen offers Scenario
+PASS the scenario list offers Quiet Residential Haven
+SHOT UX4.1.28-scenario-list.png 1280x720
+PASS the scenario starts the real Main.tscn
+PASS the scenario mounts the HUD
+PASS the scenario mounts the ScenarioHud
+PASS the scenario opens on its brief
+PASS the brief holds play until Start
+PASS the brief names the scenario: 'Quiet Residential Haven'
+PASS the brief tells the story
+PASS the brief lists its goals
+PASS the brief lists the enforced rule
+PASS the checklist stays hidden in a scenario
+SHOT UX4.1.29-scenario-brief.png 1280x720
+PASS the brief has a Start button
+PASS Start closes the brief
+PASS Start resumes play
+PASS the goals panel offers Brief after Start
+SHOT UX4.1.30-scenario-goals.png 1280x720
+SHOTS 30
+WALKTHROUGH SUMMARY checks=133 failures=0
+PROBE_EXIT=0

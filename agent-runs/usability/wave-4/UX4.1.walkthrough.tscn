@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://agent-runs/usability/wave-4/UX4.1.walkthrough_probe.gd" id="1"]
+
+[node name="UX41Walkthrough" type="Node"]
+script = ExtResource("1")

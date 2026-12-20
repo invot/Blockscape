@@ -639,7 +639,17 @@ func _on_command_committed(_cmd: EditorCommand) -> void:
 	_dirty = true
 
 
+## CR-078: while the district HUD is live it owns the player save, load and quit ids
+## on EventBus.action_requested. SaveService still answers them when no HUD is
+## mounted (core-only runs), so no HUD needs to detach the bus listener.
+var player_actions_owned_by_hud: bool = false
+
+
 func _on_action_requested(action_id: StringName, _target: Object) -> void:
+	if player_actions_owned_by_hud and action_id in [
+		ACTION_SAVE_AS, GAME_ACTION_SAVE, GAME_ACTION_LOAD, GAME_ACTION_QUIT_MENU, GAME_ACTION_QUIT_DESKTOP
+	]:
+		return
 	match action_id:
 		ACTION_SAVE_AS:
 			save_slot(next_free_slot())

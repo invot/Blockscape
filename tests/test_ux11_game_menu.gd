@@ -795,10 +795,12 @@ func test_bus_save_and_save_as_write_named_slots() -> void:
 	for notice in _notices:
 		check_ne(str((notice as Dictionary).get("text", "")), "Game saved", "no bus save notice says Game saved")
 	check_true(fake.request_game_actions.is_empty(), "the HUD answered the save ids, not SaveService.request_game_action")
-	check_true(_save_service_on_bus() == false, "the fake HUD run keeps SaveService detached while live")
+	check_true(_save_service_on_bus(), "SaveService keeps its bus listener while the HUD is live")
+	check_true(SaveService.player_actions_owned_by_hud, "the HUD owns the player save, load and quit ids while live")
 	_stop_notices()
 	_free_hud()
-	check_true(_save_service_on_bus(), "freeing the HUD reconnects SaveService to the bus")
+	check_true(_save_service_on_bus(), "freeing the HUD leaves SaveService on the bus")
+	check_false(SaveService.player_actions_owned_by_hud, "freeing the HUD hands the bus ids back to SaveService")
 
 
 func test_bus_quit_ids_run_through_the_prompt_and_headless_guard() -> void:
@@ -826,7 +828,7 @@ func test_bus_quit_ids_run_through_the_prompt_and_headless_guard() -> void:
 		check_false(modal.is_open(), "a clean bus %s opens no prompt" % action_id)
 		check_eq(
 			_toasts,
-			["Quitting is not available yet"],
+			[HUDRoot.QUIT_HEADLESS_TEXT],
 			"clean bus %s answers with the headless guard" % action_id
 		)
 		check_true(hud.is_inside_tree(), "clean bus %s does not quit the test runner" % action_id)
@@ -835,7 +837,7 @@ func test_bus_quit_ids_run_through_the_prompt_and_headless_guard() -> void:
 	_free_hud()
 
 
-func test_bus_save_detaches_save_service_and_reconnect_restores_it() -> void:
+func test_bus_save_is_owned_by_hud_without_detaching_save_service() -> void:
 	_reset_core()
 	var slot := session_slot("ux11_bus_save")
 	SaveSlots.delete_slot(slot)
@@ -850,7 +852,8 @@ func test_bus_save_detaches_save_service_and_reconnect_restores_it() -> void:
 	if hud == null:
 		SaveSlots.delete_slot(slot)
 		return
-	check_false(_save_service_on_bus(), "the HUD detaches the SaveService bus listener while live")
+	check_true(_save_service_on_bus(), "SaveService keeps its bus listener while the HUD is live")
+	check_true(SaveService.player_actions_owned_by_hud, "the HUD owns the player save, load and quit ids")
 	_start_notices()
 	EventBus.action_requested.emit(&"save", null)
 	check_eq(SaveService.get_current_slot(), slot, "bus save with the real autoload writes the current named slot")
@@ -863,7 +866,8 @@ func test_bus_save_detaches_save_service_and_reconnect_restores_it() -> void:
 		check_ne(text, "Game saved", "the notice is not the legacy words")
 	_stop_notices()
 	_free_hud()
-	check_true(_save_service_on_bus(), "freeing the HUD restores the SaveService bus listener")
+	check_true(_save_service_on_bus(), "SaveService keeps its bus listener after the HUD leaves")
+	check_false(SaveService.player_actions_owned_by_hud, "freeing the HUD hands the bus ids back to SaveService")
 
 	# A named-slot save never touches the autosave file.
 	if had_autosave:

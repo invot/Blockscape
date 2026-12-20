@@ -711,6 +711,8 @@ const GOTO_PREFIX := "catalog:goto:"
 const GOTO_PLAN := &"catalog:goto:community/plan"
 const GOTO_LOTS := &"catalog:goto:community/lots"
 const GOTO_HOMES := &"catalog:goto:build/residential"
+## CR-080: the onboarding checklist's fourth step and the Community > Services row.
+const GOTO_SERVICES := &"catalog:goto:community/services"
 const LOT_MODE_PREFIX := "lot_mode:"
 const STAMP_LOT := &"lot_mode:Stamp"
 const RESET_LOT := &"lot_reset_size"

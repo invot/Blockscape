@@ -175,7 +175,7 @@ func submit(action: StringName, payload: Dictionary = {}) -> bool:
 		# A refused Apply was revalidated and refused: the next press confirms the
 		# refreshed price instead of silently retrying it (DESIGN.md live lots).
 		hud.note_refused_action(action)
-		hud.set_status("That action is not available right now.", 2)
+		hud.set_status("That action cannot be done right now. Check the plan and try again.", 2)
 		refresh()
 		return false
 	_ensure_hud().set_status("")
