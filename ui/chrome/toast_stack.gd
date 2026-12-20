@@ -18,7 +18,7 @@ const BLOCK_GAP := float(Tokens.TOAST_GAP)
 ## Space kept above a visible planner review card so toasts never cover it.
 const AVOID_GAP := float(Tokens.TOAST_GAP)
 ## History button hit size: Tokens.TOP_BUTTON (28 px).
-const HISTORY_SIZE := 28.0
+const HISTORY_SIZE := float(Tokens.HIT_SIZE)
 ## Top-row panels the stack must stay below (duck-typed by node name).
 const TOP_PANEL_NAMES: Array[StringName] = [&"ViewPanel", &"ToolStrip", &"MoneyPanel"]
 

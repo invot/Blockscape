@@ -174,8 +174,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
-	# The factor no longer depends on the window width, but a resize re-applies the
-	# stored scale, so the engine's value always matches the setting.
+	# Re-evaluate the physical size of controls when the window changes.
 	var window := _window()
 	if window != null and not window.size_changed.is_connected(refresh_window_scale):
 		window.size_changed.connect(refresh_window_scale)
@@ -628,7 +627,22 @@ func _apply_ui_scale() -> void:
 	var window := _window()
 	if window == null:
 		return
-	window.content_scale_factor = applied_factor_for(ui_scale)
+	var factor := applied_factor_for(ui_scale)
+	if DisplayServer.get_name() != "headless":
+		factor = factor_for_canvas(ui_scale, window.size)
+	if not is_equal_approx(window.content_scale_factor, factor):
+		window.content_scale_factor = factor
+
+
+## Keep a 44-unit button at least 44 screen pixels as the design canvas
+## shrinks. Honour deliberate zoom-out and the existing minimum layout width.
+static func factor_for_canvas(percent: int, pixels: Vector2) -> float:
+	var requested := applied_factor_for(percent)
+	if percent < 100 or pixels.x <= 0 or pixels.y <= 0:
+		return requested
+	var design := design_size()
+	var minimum := maxf(design.x / pixels.x, design.y / pixels.y)
+	return minf(max_ui_factor(), maxf(requested, minimum))
 
 
 ## The engine's design canvas (`display/window/size/viewport_width/height`). With

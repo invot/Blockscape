@@ -81,7 +81,7 @@ func _build() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.theme_type_variation = &"PillButton"
 		button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
-		button.custom_minimum_size = Vector2(54, 30)
+		button.custom_minimum_size = Vector2(62, Tokens.HIT_SIZE)
 		button.pressed.connect(_on_option_pressed.bind(float(value)))
 		row.add_child(button)
 		_buttons.append(button)

@@ -2302,7 +2302,8 @@ func _sync_issues() -> void:
 	_issue_signature = signature
 	for child in _issues_box.get_children():
 		_issues_box.remove_child(child)
-		child.free()
+		# A fix can replace the issue list from inside the old button's signal.
+		child.queue_free()
 	_issue_count = 0
 	if issues.is_empty():
 		var clear := _label("No issues", &"NumericLabel", Tokens.FS_CAPTION)

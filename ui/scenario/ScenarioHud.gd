@@ -20,7 +20,7 @@ extends Control
 const SERVICE_KEY := &"scenarios"
 const SANDBOX_ID := &"sandbox"
 const REFRESH_SECONDS := 0.2
-const PANEL_POS := Vector2(12.0, 46.0)
+const PANEL_POS := Vector2(12.0, 62.0)
 const PANEL_MIN_WIDTH := 320.0
 const PICKER_WIDTH := 520.0
 const BRIEF_WIDTH := 520.0
@@ -698,6 +698,7 @@ func _build_panel() -> void:
 	head.add_child(actions)
 
 	_brief_button = Button.new()
+	_brief_button.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
 	_brief_button.name = "BriefButton"
 	_brief_button.text = "Brief"
 	_brief_button.tooltip_text = "Show this scenario's brief and goals again."
@@ -708,6 +709,7 @@ func _build_panel() -> void:
 	actions.add_child(_brief_button)
 
 	var choose := Button.new()
+	choose.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
 	choose.text = "Scenarios"
 	choose.focus_mode = Control.FOCUS_NONE
 	choose.theme_type_variation = &"PillButton"
@@ -724,10 +726,11 @@ func _build_panel() -> void:
 	_next = Button.new()
 	_next.name = "NextBuild"
 	_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_next.custom_minimum_size.y = 32
+	_next.custom_minimum_size.y = Tokens.HIT_SIZE
 	_next.pressed.connect(_start_step)
 	_guide.add_child(_next)
 	var dismiss := Button.new()
+	dismiss.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
 	dismiss.text = "Hide"
 	dismiss.tooltip_text = "Hide building tips for this session"
 	dismiss.pressed.connect(_dismiss_guide)

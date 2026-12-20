@@ -505,6 +505,24 @@ func test_show_tips_off_with_an_all_done_world_stays_hidden() -> void:
 # --- sandbox launch mode ------------------------------------------------------
 
 
+func test_free_build_introduces_services_after_first_home() -> void:
+	_reset_core()
+	_checklist_setup()
+	GridManager.configure_district({"lot": Vector2(18, 28)})
+	var buildings := FakeBuildings.new()
+	_register_fakes(FakeParcels.new(), buildings, FakeUtilities.new())
+	var checklist := StartChecklist.new()
+	checklist.refresh()
+	check_false(checklist.visible, "leave the first street and home to the short guide")
+	buildings.instances.append(FakeBuilding.new())
+	checklist.refresh()
+	check_true(checklist.visible, "offer utility help after the first house")
+	check_false(checklist.get_show_me_button(StartChecklist.STEP_PLAN).get_parent().visible, "no required community")
+	check_true(checklist.get_show_me_button(StartChecklist.STEP_UTILITIES).get_parent().visible, "services are next")
+	checklist.free()
+	_reset_core()
+
+
 func test_sandbox_launch_lands_in_community_or_build_for_free_build() -> void:
 	_reset_core()
 	var scenarios := FakeScenarioService.new()

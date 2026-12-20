@@ -35,6 +35,10 @@ const PREVIEW_POLL_SEC := 0.1
 const ANCHOR_METHOD := &"get_tool_bar_anchor"
 const BAD := Color("d1495b")
 const GOOD := Color("2f9e63")
+const TARGET := 44
+var _summary: Button
+var _expanded := false
+var _summary_slot := Rect2()
 
 var _panel: PanelContainer = null
 var _title: Label = null
@@ -102,6 +106,7 @@ func refresh() -> void:
 		_built_signature = signature
 	_apply_values(specs)
 	_update_cost(tool)
+	_refresh_summary()
 	_place.call_deferred()
 
 
@@ -152,6 +157,14 @@ func _bind_host() -> void:
 
 
 func _build_layout() -> void:
+	_summary = Button.new()
+	_summary.name = "ToolSettings"
+	_summary.custom_minimum_size = Vector2(156, TARGET)
+	_summary.clip_text = true
+	_summary.add_theme_font_size_override("font_size", 12)
+	_summary.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_summary.pressed.connect(_toggle_options)
+	add_child(_summary)
 	_panel = PanelContainer.new()
 	_panel.name = "Panel"
 	_panel.theme_type_variation = &"CardPanel"
@@ -195,6 +208,37 @@ func _build_layout() -> void:
 	_panel.minimum_size_changed.connect(_place, CONNECT_DEFERRED)
 
 
+func _toggle_options() -> void:
+	_expanded = not _expanded
+	_refresh_summary()
+	_place.call_deferred()
+
+
+func _refresh_summary() -> void:
+	var tool := ToolService.get_active_tool()
+	if tool == null:
+		return
+	var preview := tool.get_cost_preview()
+	var detail := get_reason_text()
+	var items: Array = preview.get("items", [])
+	if detail.is_empty() and not items.is_empty():
+		detail = str(items[0].get("label", ""))
+	if detail.is_empty():
+		detail = tool.display_name
+	var price := "   " + get_total_text() if _total_cents != 0 else ""
+	var title := "Hide options" if _expanded else "Options"
+	if _controls.is_empty():
+		title = "Hide details" if _expanded else "Details"
+	if _flyout != null and _flyout.visible and _flyout.has_method("get_tool_summary_slot"):
+		var hint := _flyout.call("get_tool_summary_slot") as Label
+		if hint != null and not hint.text.is_empty() and _total_cents == 0 and get_reason_text().is_empty():
+			detail = hint.text.get_slice("\n", 0)
+	_summary.text = title + price + "\n" + detail
+	_summary.tooltip_text = tool.display_name + " · " + detail + price
+	_summary.add_theme_color_override("font_color", Color("a02836") if _total_red and not get_reason_text().is_empty() else Color("102b48"))
+	_panel.visible = _expanded
+
+
 func _place() -> void:
 	if not is_inside_tree() or _panel == null:
 		return
@@ -230,6 +274,16 @@ func _place_on_anchor(host: Control, wanted: Vector2) -> void:
 	_last_anchor = rect
 	var origin := host.get_global_rect().position + rect.position
 	var width := maxf(rect.size.x - DOCK_GAP * 2.0, MIN_WIDTH)
+	_summary.size = Vector2(minf(width, 360.0), TARGET)
+	_summary.global_position = Vector2(origin.x + (rect.size.x - _summary.size.x) * 0.5, origin.y + 6)
+	if _flyout != null and _flyout.is_visible_in_tree() and _flyout.has_method("get_tool_summary_slot"):
+		var slot: Control = _flyout.call("get_tool_summary_slot")
+		if slot != null and slot.is_visible_in_tree():
+			_summary.size = slot.size
+			_summary.global_position = slot.global_position
+		else:
+			_summary.global_position.y = origin.y - DOCK_GAP - TARGET
+			origin.y -= TARGET + 4
 	_panel.size = Vector2(width, wanted.y)
 	_panel.global_position = Vector2(origin.x + DOCK_GAP, maxf(origin.y - DOCK_GAP - wanted.y, 0.0))
 
@@ -243,6 +297,14 @@ func _follow_anchor() -> void:
 	if host == null or not host.has_method(ANCHOR_METHOD):
 		return
 	var anchor: Variant = host.call(ANCHOR_METHOD)
+	if _flyout != null and _flyout.has_method("get_tool_summary_slot"):
+		var hint := _flyout.call("get_tool_summary_slot") as Control
+		var slot := hint.get_global_rect() if hint != null and hint.is_visible_in_tree() else Rect2()
+		if slot != _summary_slot:
+			_summary_slot = slot
+			_refresh_summary()
+			_place()
+			return
 	if anchor is Rect2 and anchor != _last_anchor:
 		_place()
 
@@ -315,6 +377,7 @@ func _build_rows(specs: Array[ToolOption]) -> void:
 		if control == null:
 			row.queue_free()
 			continue
+		control.custom_minimum_size = control.custom_minimum_size.max(Vector2.ONE * TARGET)
 		control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(control)
 		row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -353,7 +416,7 @@ func _build_slider(spec: ToolOption) -> Control:
 	slider.max_value = spec.max_value
 	slider.step = maxf(spec.step, 0.001)
 	slider.value = clampf(float(spec.value), spec.min_value, spec.max_value)
-	slider.custom_minimum_size = Vector2(90, 18)
+	slider.custom_minimum_size = Vector2(116, TARGET)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(slider)
@@ -361,7 +424,18 @@ func _build_slider(spec: ToolOption) -> Control:
 	value.theme_type_variation = &"NumericLabel"
 	value.text = _format_number(float(spec.value), spec.unit)
 	value.custom_minimum_size = Vector2(38, 0)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(value)
+	# Keep the wide drag track and offer one-click changes on either side of the value.
+	for direction in [-1, 1]:
+		var button := Button.new()
+		button.custom_minimum_size = Vector2.ONE * TARGET
+		button.text = "−" if direction < 0 else "+"
+		button.tooltip_text = ("%s " % ("Decrease" if direction < 0 else "Increase")) + spec.label
+		button.pressed.connect(func() -> void: slider.value += direction * slider.step)
+		box.add_child(button)
+		if direction < 0:
+			box.move_child(button, 1)
 	slider.value_changed.connect(func(number: float) -> void:
 		value.text = _format_number(number, spec.unit)
 		_push(spec.id, number)
@@ -375,7 +449,8 @@ func _build_select(spec: ToolOption) -> Control:
 	for option in spec.options:
 		picker.add_item(option)
 	picker.selected = _selected_index(spec)
-	picker.custom_minimum_size = Vector2(96, 0)
+	picker.custom_minimum_size = Vector2(110, TARGET)
+	picker.get_popup().add_theme_constant_override("v_separation", 26)
 	var value_is_label := spec.value is String or spec.value is StringName
 	picker.item_selected.connect(func(index: int) -> void:
 		_push(spec.id, picker.get_item_text(index) if value_is_label else index)
@@ -388,7 +463,7 @@ func _build_stepper(spec: ToolOption) -> Control:
 	box.add_theme_constant_override("separation", 4)
 	var minus := Button.new()
 	minus.text = "−"
-	minus.custom_minimum_size = Vector2(26, 0)
+	minus.custom_minimum_size = Vector2.ONE * TARGET
 	box.add_child(minus)
 	var value := Label.new()
 	value.theme_type_variation = &"NumericLabel"
@@ -398,7 +473,7 @@ func _build_stepper(spec: ToolOption) -> Control:
 	box.add_child(value)
 	var plus := Button.new()
 	plus.text = "+"
-	plus.custom_minimum_size = Vector2(26, 0)
+	plus.custom_minimum_size = Vector2.ONE * TARGET
 	box.add_child(plus)
 	box.set_meta(&"value_label", value)
 	box.set_meta(&"minus", minus)
@@ -622,6 +697,7 @@ func _disconnect_bus() -> void:
 
 
 func _on_tool_changed(_tool_id: StringName) -> void:
+	_expanded = false
 	refresh()
 
 

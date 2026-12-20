@@ -42,7 +42,7 @@ func test_tokens_match_the_mock() -> void:
 	check_eq(Tokens.TOOL_TILE_W, 92, "tile width")
 	check_eq(Tokens.TOOL_TILE_H, 82, "tile height")
 	check_eq(Tokens.SETTING_CARD_WIDTH, 230, "setting card width")
-	check_eq(Tokens.SEARCH_HEIGHT, 26, "search height (compact header, 2026-12-10)")
+	check_true(Tokens.SEARCH_HEIGHT >= 44, "search is a full-size target")
 	check_eq(Tokens.SHEEN_HEIGHT, 2, "sheen height matches the mock")
 	check_almost(Tokens.SHEEN_ALPHA, 0.7, 0.0001, "sheen alpha matches the mock")
 	check_eq(Tokens.FS_MICRO, 10, "9.5 rounds to 10")
@@ -377,7 +377,7 @@ func test_tool_tile_contract() -> void:
 	tile.pressed.connect(on_pressed)
 	tile.setup(&"build", "Build", &"ti-hammer")
 	check_eq(tile.id, &"build", "tile id")
-	check_eq(tile.custom_minimum_size.y, float(Tokens.CONTENT_ROW_H), "tile is one content row tall")
+	check_eq(tile.custom_minimum_size, Vector2.ONE * Tokens.CONTENT_BAND_H, "tool tile is a large square")
 	check_true(tile.custom_minimum_size.x >= float(Tokens.ROW_TILE_MIN_W), "tile is at least the row minimum wide")
 	check_eq(tile.get_child_count(), 2, "icon and label children")
 	var icon := tile.get_child(0) as TextureRect

@@ -18,7 +18,7 @@ var compact := false
 
 var _tooltip := ""
 var _content: Control = null
-var _row: HBoxContainer = null
+var _row: VBoxContainer = null
 var _icon: TextureRect = null
 var _icon_material: ShaderMaterial = null
 var _label: Label = null
@@ -56,9 +56,7 @@ func _apply_compact() -> void:
 	custom_minimum_size.x = COMPACT_WIDTH if compact else WIDTH
 	if _content != null:
 		_content.visible = not compact
-		# The icons line up down the column; alone in a compact button, one is centred.
-		_row.alignment = BoxContainer.ALIGNMENT_CENTER if compact else BoxContainer.ALIGNMENT_BEGIN
-		_row.offset_left = 0.0 if compact else float(Tokens.MODE_PADDING_H)
+		_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	# UX2.1: the tooltip names the mode and its key in both full and compact rows.
 	tooltip_text = _tooltip if not _tooltip.is_empty() else get_label_text()
 	update_minimum_size()
@@ -77,11 +75,11 @@ func get_label_text() -> String:
 func _build() -> void:
 	if _content != null:
 		return
-	var row := HBoxContainer.new()
+	var row := VBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 6)
+	row.add_theme_constant_override("separation", 0)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = float(Tokens.MODE_PADDING_H)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(row)
 	_row = row
 
@@ -90,7 +88,7 @@ func _build() -> void:
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.custom_minimum_size = Vector2(Tokens.MODE_ICON, Tokens.MODE_ICON)
-	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_icon_material = ShaderMaterial.new()
 	_icon_material.shader = ICON_TINT
 	_icon_material.set_shader_parameter("tint", Tokens.INK_700)
@@ -99,8 +97,8 @@ func _build() -> void:
 
 	_label = Label.new()
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.add_theme_font_size_override("font_size", Tokens.FS_LABEL)
-	_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_label.add_theme_font_size_override("font_size", Tokens.FS_BODY)
+	_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	row.add_child(_label)
 	_content = _label
 

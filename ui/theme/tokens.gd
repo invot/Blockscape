@@ -75,10 +75,12 @@ const MINIMAP_RADIUS := 11
 const MINIMAP_RING := 3
 const VIEW_BUTTON_SIZE := 24
 
-const MODE_HEIGHT := 25
+## Smallest interactive target in the district HUD, in logical pixels.
+const HIT_SIZE := 44
+const MODE_HEIGHT := HIT_SIZE
 const MODE_PADDING_H := 12
 const MODE_RADIUS := 12
-const MODE_ICON := 16
+const MODE_ICON := 21
 
 const STATUS_BORDER := 1
 const STATUS_PADDING_LEFT := 14
@@ -92,7 +94,7 @@ const PIP_LABEL_WIDTH := 50
 ## stacked bottom-up, the icon beneath, label + value in the tooltip.
 ## HUD v2: the meters fill the bottom panel's right block, so they are taller.
 const VPIP_WIDTH := 18
-const VPIP_HEIGHT := 6
+const VPIP_HEIGHT := 4
 const VPIP_GAP := 2
 const VITAL_ICON := 16
 
@@ -108,10 +110,10 @@ const TAB_PILL_PAD_H := 10
 const TAB_PILL_PAD_V := 3
 const CONTENT_ROW_PAD_H := 14
 const CONTENT_ROW_PAD_BOTTOM := 8
-const CONTENT_GAP := 6
+const CONTENT_GAP := 4
 ## The drawer's content band: two compact rows (tiles, stats, config rows) stack
 ## in one column, so the band is two of them plus the gap.
-const CONTENT_ROW_H := 31
+const CONTENT_ROW_H := HIT_SIZE
 const CONTENT_BAND_H := CONTENT_ROW_H * 2 + CONTENT_GAP
 
 const TOOL_TILE_W := 92
@@ -121,8 +123,8 @@ const TOOL_TILE_ICON := 20
 const TOOL_TILE_GAP := 7
 ## The drawer's compact tile: icon beside the label, one content row tall. The
 ## TOOL_TILE_* tokens above stay for the building creator's swatch tiles.
-const ROW_TILE_MIN_W := 96
-const ROW_TILE_ICON := 16
+const ROW_TILE_MIN_W := CONTENT_BAND_H
+const ROW_TILE_ICON := 32
 const ROW_TILE_PAD_H := 10
 
 const SETTING_CARD_WIDTH := 230
@@ -142,8 +144,8 @@ const MODAL_ACTIONS_PAD_TOP := 8
 const MODAL_ACTIONS_PAD_BOTTOM := 12
 
 const SEARCH_MAX_WIDTH := 220
-const SEARCH_HEIGHT := 26
-const CLOSE_BUTTON_SIZE := 24
+const SEARCH_HEIGHT := HIT_SIZE
+const CLOSE_BUTTON_SIZE := HIT_SIZE
 const CLOSE_BUTTON_RADIUS := 8
 
 const SHEEN_HEIGHT := 2
@@ -153,19 +155,19 @@ const SHEEN_ALPHA := 0.7
 # --- HUD v2 regions (docs/hud-v2/PROPOSAL.md §1, §8.2) ------------------------
 ## One bottom panel height: the minimap and the mode column on the left, the catalog
 ## area in the middle, the status meters on the right.
-const BOTTOM_PANEL_H := 124
-const BOTTOM_PAD := 8
-const MAP_SIZE := 108
+const BOTTOM_PANEL_H := CONTENT_BAND_H + 6
+const BOTTOM_PAD := 3
+const MAP_SIZE := CONTENT_BAND_H
 const MAP_RADIUS := 14
-const MODE_COLUMN_W := 120
-const MODE_COLUMN_GAP := 2
-const STATUS_PANEL_PAD_H := 14
+const MODE_COLUMN_W := 86
+const MODE_COLUMN_GAP := CONTENT_GAP
+const STATUS_PANEL_PAD_H := 6
 ## Top strips: view (left), tools (centre), money and time (right).
 const TOP_STRIP_H := 40
 const TOP_PAD_H := 12
 const TOP_PAD_V := 5
-const TOP_BUTTON := 28
-const TOP_GAP := 6
+const TOP_BUTTON := HIT_SIZE
+const TOP_GAP := 4
 const TOAST_WIDTH := 320
 const TOAST_GAP := 8
 ## Every region keeps this much world between itself and its neighbour.

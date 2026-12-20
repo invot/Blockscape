@@ -38,7 +38,7 @@ const CARD_WIDTH := 300.0
 const TICK_DONE := Color("1f7246")
 const TEXT_WIDTH := 160.0
 const PADDING_H := 14
-const PADDING_V := 12
+const PADDING_V := 6
 const STEP_IDS: Array[StringName] = [
 	&"plan_community",
 	&"draw_lots",
@@ -504,9 +504,17 @@ func _evaluate_steps() -> void:
 
 func _all_done() -> bool:
 	for id in STEP_IDS:
+		if not _requires_step(id):
+			continue
 		if not bool(_step_done.get(id, false)):
 			return false
 	return true
+
+
+## Free building starts with ScenarioHud's short street / lot / home guide.
+## Leave community planning optional and introduce utilities after a first home.
+func _requires_step(id: StringName) -> bool:
+	return GridManager.lot_size == Vector2.ZERO or id in [STEP_BUILDING, STEP_UTILITIES, STEP_PRESS_PLAY]
 
 
 ## People in the district: the saved/displayed population plus the live sim agents
@@ -639,7 +647,7 @@ func _update_visibility() -> void:
 		visible = true
 		modulate.a = _fade_alpha if _fading else 1.0
 		return
-	var show := should_show()
+	var show := should_show() and (GridManager.lot_size == Vector2.ZERO or is_step_done(STEP_BUILDING))
 	visible = show
 	if show:
 		modulate.a = 1.0
@@ -682,7 +690,7 @@ func _ensure_built() -> void:
 	_close_button.tooltip_text = CLOSE_TOOLTIP
 	_close_button.flat = true
 	_close_button.focus_mode = Control.FOCUS_NONE
-	_close_button.custom_minimum_size = Vector2(24, 24)
+	_close_button.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
 	_close_button.add_theme_font_size_override("font_size", Tokens.FS_BODY)
 	_close_button.add_theme_color_override("font_color", Tokens.TEXT_500)
 	_close_button.pressed.connect(hide_for_session)
@@ -700,16 +708,13 @@ func _ensure_built() -> void:
 
 	_steps_box = VBoxContainer.new()
 	_steps_box.name = "Steps"
-	_steps_box.add_theme_constant_override("separation", 6)
+	_steps_box.add_theme_constant_override("separation", 4)
 	column.add_child(_steps_box)
 	for step in STEPS:
 		_build_step_row(step)
 
-	var footer := HBoxContainer.new()
-	footer.name = "Footer"
-	footer.alignment = BoxContainer.ALIGNMENT_END
-	column.add_child(footer)
 	_hide_for_good_button = Button.new()
+	_hide_for_good_button.custom_minimum_size.y = Tokens.HIT_SIZE
 	_hide_for_good_button.name = "HideForGood"
 	_hide_for_good_button.text = "Hide for good"
 	_hide_for_good_button.tooltip_text = HIDE_FOR_GOOD_TOOLTIP
@@ -718,7 +723,8 @@ func _ensure_built() -> void:
 	_hide_for_good_button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
 	_hide_for_good_button.add_theme_color_override("font_color", Tokens.INK_700)
 	_hide_for_good_button.pressed.connect(hide_for_good)
-	footer.add_child(_hide_for_good_button)
+	header.add_child(_hide_for_good_button)
+	header.move_child(_hide_for_good_button, _close_button.get_index())
 
 
 func _build_step_row(step: Dictionary) -> void:
@@ -765,7 +771,7 @@ func _build_step_row(step: Dictionary) -> void:
 	button.tooltip_text = str(step.get("tip", "Show me"))
 	button.focus_mode = Control.FOCUS_NONE
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	button.custom_minimum_size = Vector2(64, 24)
+	button.custom_minimum_size = Vector2(78, Tokens.HIT_SIZE)
 	button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
 	button.pressed.connect(_on_show_me_pressed.bind(id))
 	row.add_child(button)
@@ -785,6 +791,7 @@ func _update_ui() -> void:
 		var done := bool(_step_done.get(id, false))
 		var tick := _tick_labels.get(id) as Label
 		if tick != null:
+			tick.get_parent().visible = _requires_step(id) and (GridManager.lot_size == Vector2.ZERO or not done)
 			tick.text = "✓" if done else "○"
 			tick.add_theme_color_override("font_color", TICK_DONE if done else Tokens.INK_700)
 		var title := _title_labels.get(id) as Label

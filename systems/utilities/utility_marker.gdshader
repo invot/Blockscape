@@ -12,6 +12,10 @@ void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
 		INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]
 	);
+	// Keep the warning readable without covering the roof when inspecting a yard.
+	float depth = (PROJECTION_MATRIX * MODELVIEW_MATRIX[3]).w;
+	float metres_per_pixel = 2.0 * max(depth, 0.0) / (VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]));
+	VERTEX.xy = clamp(VERTEX.xy, vec2(-13.0 * metres_per_pixel), vec2(13.0 * metres_per_pixel));
 }
 
 void fragment() {

@@ -1,26 +1,19 @@
 class_name CatalogColumn
 extends ScrollContainer
-## HUD v2 (PROPOSAL §1, §8.3): one column of the Sims-style catalog. A vertical list of
-## compact pill rows, one per entry; exactly one is selected. A disabled entry still
+## Two rows of categories with one selection. A disabled entry still
 ## selects (so the item area can say why) but reads dimmed and carries its reason as the
 ## tooltip. The drawer uses two (categories, sub-categories); the planner reuses it.
 
 signal entry_selected(index: int, id: StringName)
 
-const ROW_H := 19
-const ROW_GAP := 1
-const WIDTH := 128
-## The bar is four rows tall, the same four rows as the mode buttons beside it. A longer
-## list runs in two columns of them when the catalog is wide enough, else it scrolls.
-const TALL_ROWS := 4
-const TALL_ROW_H := Tokens.MODE_HEIGHT
-const TALL_GAP := Tokens.MODE_COLUMN_GAP
-const PAIR_WIDTH := 116
-const PAIR_MIN_CATALOG_W := 700.0
+const ROW_H := Tokens.HIT_SIZE
+const ROW_GAP := Tokens.CONTENT_GAP
+const WIDTH := 84
 const DISABLED_ALPHA := 0.45
 
 var _entries: Array[Dictionary] = []
 var _selected := -1
+var _icons_only := false
 var _list: GridContainer = null
 var _host: Control = null
 
@@ -76,7 +69,8 @@ func set_entries(entries: Array) -> void:
 		if raw is Dictionary:
 			_entries.append((raw as Dictionary).duplicate(true))
 	for child in _list.get_children():
-		child.free()
+		_list.remove_child(child)
+		child.queue_free()
 	_arrange()
 	for index in _entries.size():
 		var row := _make_row(index)
@@ -150,8 +144,11 @@ func _make_row(index: int) -> Button:
 	row.theme_type_variation = &"PillButton"
 	row.toggle_mode = true
 	row.focus_mode = Control.FOCUS_NONE
-	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	row.custom_minimum_size = Vector2(0, TALL_ROW_H if _is_tall() else ROW_H)
+	row.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	row.tooltip_text = row.text
+	row.custom_minimum_size = Vector2(ROW_H, ROW_H)
 	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.clip_text = true
@@ -162,8 +159,8 @@ func _make_row(index: int) -> Button:
 		row.add_theme_color_override("icon_hover_color", Tokens.INK_900)
 		row.add_theme_color_override("icon_pressed_color", Color.WHITE)
 		row.add_theme_color_override("icon_hover_pressed_color", Color.WHITE)
-		row.expand_icon = false
-		row.add_theme_constant_override("icon_max_width", 13)
+		row.expand_icon = true
+		row.add_theme_constant_override("icon_max_width", 19)
 	if not bool(entry.get("enabled", true)):
 		row.modulate = Color(1, 1, 1, DISABLED_ALPHA)
 		row.tooltip_text = str(entry.get("reason", ""))
@@ -171,30 +168,26 @@ func _make_row(index: int) -> Button:
 	return row
 
 
-func _is_tall() -> bool:
-	return _entries.size() <= TALL_ROWS or _list.columns == 2
-
-
-## One column or two, for the entries and the width of the catalog around this column.
+## Keep every choice in a two-row grid. Where space is tight, categories
+## with icons keep their full hit area and move the name to the tooltip.
 func _arrange() -> void:
-	var paired := (
-		_entries.size() > TALL_ROWS and _host != null and _host.size.x >= PAIR_MIN_CATALOG_W
-	)
-	_list.columns = 2 if paired else 1
-	var gap := TALL_GAP if _is_tall() else ROW_GAP
-	_list.add_theme_constant_override("h_separation", TALL_GAP)
-	_list.add_theme_constant_override("v_separation", gap)
-	custom_minimum_size.x = PAIR_WIDTH * 2 + TALL_GAP if paired else WIDTH
+	_list.columns = maxi(1, ceili(_entries.size() * 0.5))
+	_list.add_theme_constant_override("h_separation", ROW_GAP)
+	_list.add_theme_constant_override("v_separation", ROW_GAP)
+	_icons_only = _host != null and _host.size.x > 0 and _host.size.x < 660 and _entries.size() > 2
+	for entry in _entries:
+		if str(entry.get("icon", "")).is_empty():
+			_icons_only = false
+			break
+	var width := ROW_H if _icons_only else WIDTH
+	custom_minimum_size.x = width * _list.columns + ROW_GAP * (_list.columns - 1)
 
 
 func _on_host_resized() -> void:
-	var before := _list.columns
+	var previous := _icons_only
 	_arrange()
-	if _list.columns == before:
-		return
-	for child in _list.get_children():
-		(child as Button).custom_minimum_size.y = TALL_ROW_H if _is_tall() else ROW_H
-	_compact_all()
+	if previous != _icons_only:
+		_compact_all()
 
 
 func _watch_host() -> void:
@@ -228,8 +221,6 @@ func _compact_all() -> void:
 		_compact(child as Button)
 
 
-## The pill theme pads a row to ~22 px; a column row keeps the pill look at ROW_H, so
-## a long list stays short.
 func _compact(row: Button) -> void:
 	if row == null or not row.is_inside_tree():
 		return
@@ -241,10 +232,16 @@ func _compact(row: Button) -> void:
 		if base == null:
 			continue
 		var box := base.duplicate() as StyleBox
+		box.content_margin_left = 2.0
+		box.content_margin_right = 2.0
 		box.content_margin_top = 1.0
 		box.content_margin_bottom = 1.0
 		row.add_theme_stylebox_override(state, box)
-	row.add_theme_font_size_override("font_size", Tokens.FS_LABEL if _entries.size() <= TALL_ROWS else Tokens.FS_CAPTION)
+	row.add_theme_constant_override("v_separation", 0)
+	row.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+	row.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER if _icons_only else VERTICAL_ALIGNMENT_TOP
+	if row.get_index() < _entries.size():
+		row.text = "" if _icons_only else str(_entries[row.get_index()].get("label", ""))
 
 
 func _sync() -> void:

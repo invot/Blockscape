@@ -267,6 +267,23 @@ func test_the_goto_switches_mode() -> void:
 	_free_drawer()
 
 
+func test_a_tile_can_replace_its_own_page_during_a_click() -> void:
+	var drawer := _make_drawer()
+	if drawer == null:
+		return
+	drawer.set_tree(FlyoutContent.tree_for(&"community", _empty_context()))
+	var tile := drawer._rows[0]["control"] as ToolTile
+	drawer.action_requested.connect(func(_id: StringName) -> void:
+		drawer.set_tree(FlyoutContent.tree_for(&"landscape", _full_context()))
+	)
+	tile.activate()
+	check_eq(drawer.get_active_category_id(), &"shape", "the destination opens immediately")
+	check_true(drawer.get_row_ids().has(&"terrain_raise"), "the new controls are ready")
+	check_true(is_instance_valid(tile) and not tile.is_inside_tree() and tile.is_queued_for_deletion(),
+		"the previous tile lives through its own mouse event but takes no more input")
+	_free_drawer()
+
+
 func test_search_filters_and_items_send_actions() -> void:
 	var drawer := _make_drawer()
 	if drawer == null:

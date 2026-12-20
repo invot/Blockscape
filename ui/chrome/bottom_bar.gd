@@ -39,7 +39,7 @@ func get_block_width() -> float:
 ## Keep enough room for the catalog and meters when UI scaling leaves
 ## fewer than 960 logical pixels. Compact modes still expose their labels.
 func get_full_minimum_width() -> float:
-	return 960.0
+	return 1160.0
 
 
 func fit_to_width(width: float) -> bool:

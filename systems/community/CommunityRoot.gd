@@ -44,10 +44,9 @@ const SAVE_PROVIDER_KEY := &"communities"
 ## The preview overlay (CP2.2). Loaded by path, like the edit modules, so this file never
 ## takes a compile-time dependency on `PlanOverlay` and the autoload it reads (`TerrainService`).
 const OVERLAY_PATH := "res://systems/community/preview/PlanOverlay.gd"
-## The district bottom panel's height in design-space pixels (HUD v2:
-## `Tokens.BOTTOM_PANEL_H`). A systems file may not import `ui/`, so the number is
-## stated here with its source.
-const BOTTOM_BAR_INSET_PX := 124.0
+## Standalone host fallback in design pixels. The district HUD supplies its
+## actual height on session_bound and owns that measurement thereafter.
+const BOTTOM_BAR_INSET_PX := 98.0
 
 @export var enable_fallback_input := true
 ## Tests inject a picker so the pointer path runs without a camera.
@@ -482,7 +481,8 @@ func _bind_hud() -> bool:
 	if host.has_method("get_hud"):
 		var hud: Object = host.call("get_hud")
 		if hud != null and hud.has_method("set_bottom_inset"):
-			hud.call("set_bottom_inset", BOTTOM_BAR_INSET_PX)
+			if not hud.has_method("get_bottom_inset") or float(hud.call("get_bottom_inset")) <= 0.0:
+				hud.call("set_bottom_inset", BOTTOM_BAR_INSET_PX)
 	return true
 
 

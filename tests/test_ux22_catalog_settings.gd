@@ -446,10 +446,12 @@ func test_hud_setting_wiring_reset_tips_and_category_scrollbar() -> void:
 	var column := flyout.get_category_column()
 	check_true(column.get_entry_ids().has(&"accessibility"), "Accessibility is in the category column")
 	var bar := column.get_v_scroll_bar()
-	# Container layout lands on the next frame; check the facts that drive the
-	# indicator: eight 19 px rows overflow the 144 px band and AUTO shows the bar.
+	# All eight choices fit in two rows without precision scrolling.
 	var list := column.get_child(0) as Control
-	check_true(list != null and list.get_combined_minimum_size().y > 144.0, "the eight Settings rows overflow the category band")
+	check_true(list != null and list.get_combined_minimum_size().y <= Tokens.CONTENT_BAND_H, "Settings fits the two-row band")
+	for index in column.get_entry_count():
+		var target := column.get_row(index).get_combined_minimum_size()
+		check_true(target.x >= 44 and target.y >= 44, "every Settings category is a full target")
 	check_eq(column.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_AUTO, "the column shows its scrollbar when entries overflow")
 	check_true(bar.custom_minimum_size.x >= 6.0, "the scrollbar thumb is wide enough to see")
 	var grabber := bar.get_theme_stylebox("grabber") as StyleBoxFlat

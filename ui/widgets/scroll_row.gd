@@ -13,7 +13,7 @@ var _snap_index := 0
 
 
 func _ready() -> void:
-	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	follow_focus = true
 	custom_minimum_size.y = Tokens.CONTENT_BAND_H
@@ -49,9 +49,14 @@ func _on_scroll_changed() -> void:
 func setup(items: Array[Control]) -> void:
 	_build_row()
 	for child in _row.get_children():
-		child.free()
+		_row.remove_child(child)
+		child.queue_free()
 	for item in items:
 		_row.add_child(item)
+	reset_scroll()
+
+
+func reset_scroll() -> void:
 	_snap_index = 0
 	scroll_horizontal = 0
 
@@ -60,7 +65,11 @@ func setup(items: Array[Control]) -> void:
 func step(direction: int) -> void:
 	if _row == null or _row.get_child_count() == 0:
 		return
-	_snap_index = clampi(_snap_index + direction, 0, _row.get_child_count() - 1)
+	var count := 0
+	for item: Control in _row.get_children():
+		if item.visible:
+			count += 1
+	_snap_index = clampi(_snap_index + direction, 0, maxi(0, count - 1))
 	# Past the last full view a forward step only moves the index; keep it where
 	# the scroll actually is, so the next back step is not swallowed.
 	var bar := get_h_scroll_bar()
@@ -101,9 +110,14 @@ func _offset_for(index: int) -> int:
 		return 0
 	var offset := 0.0
 	var separation := float(_row.get_theme_constant("separation"))
-	for i in mini(index, _row.get_child_count()):
-		var child := _row.get_child(i) as Control
+	var remaining := index
+	for child: Control in _row.get_children():
+		if remaining <= 0:
+			break
+		if not child.visible:
+			continue
 		offset += child.get_combined_minimum_size().x + separation
+		remaining -= 1
 	return int(offset)
 
 

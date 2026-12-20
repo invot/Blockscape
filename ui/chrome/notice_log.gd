@@ -18,7 +18,7 @@ const ICON_SIZE := 14.0
 ## Fixed panel chrome around the scrolling list: padding, title and the title gap.
 const CHROME_H := PAD * 2.0 + TITLE_H + TITLE_GAP
 ## Minimum hit size for a row's Show me button (Tokens.TOP_BUTTON, 28 px).
-const MIN_HIT := 28.0
+const MIN_HIT := float(Tokens.HIT_SIZE)
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 
 var _entries: Array[Dictionary] = []

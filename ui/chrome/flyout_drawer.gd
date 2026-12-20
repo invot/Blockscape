@@ -45,12 +45,12 @@ const CONTENT_INSET_LEFT := (
 	Tokens.BAR_PADDING_H + Tokens.MINIMAP_SIZE + Tokens.CONTENT_ROW_PAD_H
 )
 ## Row kinds short enough to stack two per column.
-const STACKED_KINDS: Array[StringName] = [&"tile", &"stat", &"config"]
+const STACKED_KINDS: Array[StringName] = [&"stat", &"config"]
 const STACK_DEPTH := 2
 const RISE_OFFSET := Vector2(0, 10)
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 const LIST_WIDTH := 184
-const LIST_ROW_HEIGHT := 20
+const LIST_ROW_HEIGHT := Tokens.HIT_SIZE
 const LIST_GAP := 3
 const COLUMN_GAP := 6
 const PANEL_PAD := 8
@@ -87,7 +87,12 @@ var _mode := &""
 var _sub_index := 0
 var _categories: CatalogColumn = null
 var _subs: CatalogColumn = null
-var _items_column: VBoxContainer = null
+var _items_column: HBoxContainer = null
+var _utility: VBoxContainer
+var _pager: VBoxContainer
+var _section_picker: VBoxContainer
+var _category_picker: OptionButton
+var _sub_picker: OptionButton
 var _cta: VBoxContainer = null
 var _cta_label: Label = null
 var _cta_button: Button = null
@@ -109,6 +114,12 @@ func _ready() -> void:
 
 func get_search_field() -> SearchField:
 	return _search
+
+
+## The tool bar positions its summary over this noninteractive hint. Both
+## remain anchored to the same slot as the player cycles through the palette.
+func get_tool_summary_slot() -> Control:
+	return _hint if _hint.visible else null
 
 
 func get_tab_count() -> int:
@@ -166,11 +177,11 @@ func get_sub_column() -> CatalogColumn:
 
 
 func is_category_column_visible() -> bool:
-	return _categories != null and _categories.visible
+	return _categories != null and (_categories.visible or _section_picker.visible)
 
 
 func is_sub_column_visible() -> bool:
-	return _subs != null and _subs.visible
+	return _subs != null and (_subs.visible or (_section_picker.visible and _sub_picker.visible))
 
 
 func is_cta_visible() -> bool:
@@ -231,6 +242,40 @@ func _sync_override() -> void:
 
 func _catalog_row() -> Control:
 	return _categories.get_parent() as Control
+
+
+func _selector(parent: Control, title: String) -> OptionButton:
+	var picker := OptionButton.new()
+	picker.fit_to_longest_item = false
+	picker.clip_text = true
+	picker.tooltip_text = title
+	picker.custom_minimum_size = Vector2(146, Tokens.HIT_SIZE)
+	picker.get_popup().add_theme_constant_override("v_separation", 28)
+	parent.add_child(picker)
+	return picker
+
+
+func _fit_navigation() -> void:
+	if _section_picker == null or _categories == null or _subs == null:
+		return
+	var many := _tabs.size() > 4 or _subs.get_entry_count() > 0
+	var compact := size.x > 0 and (size.x < 615 or (size.x < 900 and many))
+	_section_picker.visible = compact and CatalogTree.shows_categories(_tabs)
+	_categories.visible = not compact and CatalogTree.shows_categories(_tabs)
+	var has_sub := _subs.get_entry_count() > 0 and _categories.is_entry_enabled(_active_index)
+	_sub_picker.visible = has_sub
+	_subs.visible = has_sub and not _section_picker.visible
+
+
+func _sync_navigation() -> void:
+	for pair in [[_categories, _category_picker], [_subs, _sub_picker]]:
+		var grid := pair[0] as CatalogColumn
+		var picker := pair[1] as OptionButton
+		picker.clear()
+		for label in grid.get_entry_labels():
+			picker.add_item(label)
+		picker.select(grid.get_selected_index())
+	_fit_navigation()
 
 
 func get_title_text() -> String:
@@ -503,7 +548,7 @@ func _build() -> void:
 		pad.add_theme_constant_override(side, PANEL_PAD)
 	# The same inset as the mode column, so the category rows line up with the modes.
 	for side in ["margin_top", "margin_bottom"]:
-		pad.add_theme_constant_override(side, PANEL_PAD / 2)
+		pad.add_theme_constant_override(side, Tokens.BOTTOM_PAD)
 	add_child(pad)
 
 	var stage := Control.new()
@@ -534,18 +579,33 @@ func _build() -> void:
 	_subs.visible = false
 	_subs.entry_selected.connect(func(index: int, _id: StringName) -> void: _select(_active_index, index))
 
-	_items_column = VBoxContainer.new()
+	_section_picker = VBoxContainer.new()
+	_section_picker.alignment = BoxContainer.ALIGNMENT_CENTER
+	_section_picker.add_theme_constant_override("separation", Tokens.CONTENT_GAP)
+	_section_picker.visible = false
+	row.add_child(_section_picker)
+	_category_picker = _selector(_section_picker, "Choose a category")
+	_sub_picker = _selector(_section_picker, "Choose a group")
+	_category_picker.item_selected.connect(_categories.press)
+	_sub_picker.item_selected.connect(_subs.press)
+	resized.connect(_fit_navigation)
+
+	_items_column = HBoxContainer.new()
 	_items_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_items_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_items_column.add_theme_constant_override("separation", 4)
 	row.add_child(_items_column)
 
-	# The item area's top line: the search pill, then the close button. The mode's
-	# name is not repeated here: the mode column beside the drawer already says it.
+	# Keep navigation beside the palette. The movement buttons stay in fixed
+	# positions, away from the tiles they move, even on the first and last page.
+	_utility = VBoxContainer.new()
+	_utility.custom_minimum_size.x = 168
+	_utility.add_theme_constant_override("separation", Tokens.CONTENT_GAP)
+	_items_column.add_child(_utility)
 	var head_row := HBoxContainer.new()
 	head_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head_row.add_theme_constant_override("separation", 6)
-	_items_column.add_child(head_row)
+	_utility.add_child(head_row)
 
 	_header_icon = TextureRect.new()
 	_header_icon.visible = false
@@ -563,7 +623,8 @@ func _build() -> void:
 
 	_search = SearchField.new()
 	head_row.add_child(_search)
-	_search.custom_minimum_size = Vector2(Tokens.SEARCH_MAX_WIDTH, Tokens.SEARCH_HEIGHT)
+	_search.custom_minimum_size = Vector2(100, Tokens.HIT_SIZE)
+	_search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_search.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_search.changed.connect(_on_search_changed)
 
@@ -572,14 +633,17 @@ func _build() -> void:
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hint.clip_text = true
-	_hint.add_theme_font_size_override("font_size", Tokens.FS_BODY)
+	_hint.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.max_lines_visible = 2
+	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint.add_theme_color_override("font_color", Tokens.TEXT_900)
-	head_row.add_child(_hint)
 
 	_next_step = Button.new()
 	_next_step.name = "NextStep"
 	_next_step.theme_type_variation = &"PrimaryButton"
-	_next_step.custom_minimum_size.y = 32
+	_next_step.custom_minimum_size.y = Tokens.HIT_SIZE
+	_next_step.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_next_step.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_next_step.add_theme_font_size_override("font_size", Tokens.FS_BODY)
 	_next_step.focus_mode = Control.FOCUS_NONE
@@ -591,22 +655,32 @@ func _build() -> void:
 	var close_button := IconButton.new()
 	head_row.add_child(close_button)
 	close_button.custom_minimum_size = Vector2(Tokens.CLOSE_BUTTON_SIZE, Tokens.CLOSE_BUTTON_SIZE)
-	close_button.setup(&"ti-x", "Close", 13.0)
+	close_button.setup(&"ti-x", "Close", 22.0)
 	close_button.pressed.connect(close)
 
 	var content_host := Control.new()
 	content_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content_host.custom_minimum_size.y = Tokens.CONTENT_BAND_H
 	_items_column.add_child(content_host)
+	_items_column.move_child(content_host, 0)
 
 	_tiles = ScrollRow.new()
 	content_host.add_child(_tiles)
 	_tiles.custom_minimum_size.y = Tokens.CONTENT_BAND_H
 	_tiles.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# The filled triangle is in the shipped icon set; mirrored, it points back.
-	_scroll_back = _scroll_chevron(content_host, &"ti-player-play-filled", "Scroll back", -1)
-	_scroll_forward = _scroll_chevron(content_host, &"ti-player-play-filled", "Scroll for more", 1)
+	content_host.resized.connect(_fit_tiles)
+	_pager = VBoxContainer.new()
+	_pager.add_theme_constant_override("separation", Tokens.CONTENT_GAP)
+	_pager.custom_minimum_size.y = Tokens.HIT_SIZE
+	_items_column.add_child(_pager)
+	_items_column.move_child(_pager, 1)
+	_pager.visible = false
+	_scroll_back = _scroll_chevron(_pager, &"ti-player-play-filled", "Previous tools", -1)
+	_hint.custom_minimum_size.y = Tokens.HIT_SIZE
+	_utility.add_child(_hint)
+	_scroll_forward = _scroll_chevron(_pager, &"ti-player-play-filled", "More tools", 1)
 	_tiles.scroll_state_changed.connect(_on_tiles_scroll_state)
 
 	_empty = Label.new()
@@ -629,11 +703,14 @@ func _build() -> void:
 	content_host.add_child(_cta)
 	_cta_label = Label.new()
 	_cta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cta_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cta_label.max_lines_visible = 2
 	_cta_label.add_theme_font_size_override("font_size", Tokens.FS_BODY)
 	_cta_label.add_theme_color_override("font_color", Tokens.TEXT_900)
 	_cta.add_child(_cta_label)
 	_cta_button = Button.new()
 	_cta_button.theme_type_variation = &"PillButton"
+	_cta_button.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
 	_cta_button.focus_mode = Control.FOCUS_NONE
 	_cta_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_cta_button.pressed.connect(_on_cta_pressed)
@@ -645,12 +722,16 @@ func get_scroll_buttons() -> Array[IconButton]:
 
 
 func _scroll_chevron(host: Control, icon_name: StringName, tooltip: String, direction: int) -> IconButton:
+	var slot := Control.new()
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
+	host.add_child(slot)
 	var button := IconButton.new()
-	host.add_child(button)
-	button.setup(icon_name, tooltip, 14.0)
+	slot.add_child(button)
+	button.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
+	button.setup(icon_name, tooltip, 19.0)
 	button.set_flip_h(direction < 0)
-	var preset := Control.PRESET_CENTER_LEFT if direction < 0 else Control.PRESET_CENTER_RIGHT
-	button.set_anchors_and_offsets_preset(preset, Control.PRESET_MODE_MINSIZE)
+	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	button.visible = false
 	button.pressed.connect(_on_scroll_chevron.bind(direction))
 	return button
@@ -659,11 +740,61 @@ func _scroll_chevron(host: Control, icon_name: StringName, tooltip: String, dire
 func _on_scroll_chevron(direction: int) -> void:
 	# A chevron moves a page of tiles, not one: three clicks for the whole row is
 	# what the wheel's one-tile step would take a dozen for.
-	var page := maxi(1, int(_tiles.size.x / 120.0) - 1)
+	var page := 0
+	var width := 0.0
+	for item: Control in _tiles.get_row().get_children():
+		if not item.visible:
+			continue
+		width += item.get_combined_minimum_size().x
+		if width > _tiles.size.x + 0.5:
+			break
+		width += Tokens.CONTENT_GAP
+		page += 1
+	page = maxi(1, page)
 	_tiles.step(direction * page)
 
 
+## Show complete square targets even when the catalog is only a few cells
+## wide. Measure before reserving the arrows to avoid a needless second page.
+func _fit_tiles() -> void:
+	if _tiles == null or _pager == null:
+		return
+	var count := 0
+	var gap := Tokens.CONTENT_GAP
+	var room := _items_column.size.x - _utility.size.x - gap
+	var min_side := 78
+	var roads := false
+	for item: Control in _tiles.get_row().get_children():
+		if not item.visible:
+			continue
+		if item is RoadThumbTile:
+			roads = true
+		elif not item is ToolTile:
+			_tiles.offset_right = 0
+			return
+		count += 1
+	if count == 0:
+		_pager.visible = false
+		return
+	if room <= 0:
+		return
+	if roads:
+		min_side = 86
+	var paging := count * (min_side + gap) - gap > room
+	# Only the full width tells us whether the last tile still needs a page.
+	# Waiting for a scrollbar change can leave the arrows reserving their own space.
+	_pager.visible = paging
+	if paging:
+		room -= Tokens.HIT_SIZE + gap
+	var visible_count := clampi(floori((room + gap) / (min_side + gap)), 1, count)
+	var side := clampi(floori((room + gap) / visible_count) - gap, min_side, Tokens.CONTENT_BAND_H)
+	for item: Control in _tiles.get_row().get_children():
+		item.custom_minimum_size = Vector2.ONE * side
+	_tiles.offset_right = minf(0, visible_count * (side + gap) - gap - room) if paging else 0.0
+
+
 func _on_tiles_scroll_state(can_back: bool, can_forward: bool) -> void:
+	_pager.visible = can_back or can_forward
 	_scroll_back.visible = can_back
 	_scroll_forward.visible = can_forward
 
@@ -710,7 +841,7 @@ func _sync_lot_mode() -> void:
 		if selected:
 			_hint.text = str(row.get("description", ""))
 	if mode == "Stamp":
-		_hint.text = "Click for one lot or drag a row.   Ctrl+Z  Undo\nR  Rotate on open land     Alt  Exact size, no snap"
+		_hint.text = "Click or drag a row\nR  Rotate   Alt  Exact"
 
 
 func _on_tab_pressed(index: int) -> void:
@@ -744,6 +875,7 @@ func _apply_tab() -> void:
 		leaf = subs[_sub_index]
 	else:
 		_subs.set_entries([])
+	_sync_navigation()
 	_hint.text = ""
 	var tab := get_active_tab_id()
 	var sandbox := enabled and GridManager.lot_size != Vector2.ZERO
@@ -751,6 +883,13 @@ func _apply_tab() -> void:
 	_next_step.visible = sandbox and tab in [&"roads", &"street_types", &"lots"]
 	_next_step.text = "Build homes" if lot_tools else "Place lots"
 	_next_step.tooltip_text = "Choose a home from Build" if lot_tools else "Open Lots and place a row of lots"
+	# Roads need both search and the shortcut. Give search the lower slot.
+	var search_below := _next_step.visible and not lot_tools
+	var search_host := _utility if search_below else _next_step.get_parent() as Container
+	if _search.get_parent() != search_host:
+		_search.reparent(search_host, false)
+		search_host.move_child(_search, 1 if search_below else 0)
+	_hint.visible = not search_below
 	_search.visible = not lot_tools
 	if lot_tools:
 		# Flush a pending search before hiding it, or it can filter every
@@ -760,7 +899,7 @@ func _apply_tab() -> void:
 	if enabled:
 		match get_active_tab_id():
 			&"shape":
-				_hint.text = "Pick a brush, then drag over the land.   Ctrl+Z  Undo"
+				_hint.text = "Drag to sculpt the land.\nCtrl+Z  Undo"
 			&"water":
 				_hint.text = "Set depth, then drag to dig a pond or stream."
 			&"plants":
@@ -768,7 +907,7 @@ func _apply_tab() -> void:
 			&"roads", &"street_types", &"alleys", &"paths":
 				_hint.text = "Click start and end, or drag.   Esc  Cancel"
 			&"residential", &"commercial", &"civic":
-				_hint.text = "Choose a design, then click to place it."
+				_hint.text = "Pick a design, then click a lot to build."
 	if not enabled:
 		_rebuild_rows({})
 		_show_cta(category)
@@ -828,8 +967,8 @@ func _apply_pending_goto() -> void:
 
 
 func _rebuild_rows(tab: Dictionary) -> void:
-	for entry in _rows:
-		(entry["control"] as Control).free()
+	# ScrollRow owns both the individual tiles and the stacked columns.
+	# Its setup detaches the old page, including any tile still emitting pressed.
 	_rows.clear()
 	_stacks.clear()
 	var items: Array[Control] = []
@@ -933,10 +1072,12 @@ func _build_row(row: Dictionary) -> Control:
 ## row is the one ink pill in the column; the rest stay flat so a long list reads
 ## as a list, not a wall of buttons.
 func _build_list(row: Dictionary) -> Control:
-	var column := VBoxContainer.new()
+	var column := GridContainer.new()
+	column.columns = maxi(1, ceili((row.get("items", []).size() + 1) / 2.0))
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.custom_minimum_size.x = LIST_WIDTH
-	column.add_theme_constant_override("separation", LIST_GAP)
+	column.add_theme_constant_override("h_separation", LIST_GAP)
+	column.add_theme_constant_override("v_separation", LIST_GAP)
 	# The caption and the pill strip share one line, so a column holds one more row.
 	var caption := String(row.get("title", ""))
 	var controls: Array = row.get("controls", [])
@@ -981,7 +1122,7 @@ func _list_button(entry: Dictionary, wide: bool) -> Button:
 	button.set_pressed_no_signal(active)
 	button.flat = wide and not active
 	button.clip_text = wide
-	button.custom_minimum_size = Vector2(0, LIST_ROW_HEIGHT - 4 if not wide else LIST_ROW_HEIGHT)
+	button.custom_minimum_size = Vector2(Tokens.HIT_SIZE, LIST_ROW_HEIGHT)
 	button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
 	if wide:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1042,7 +1183,7 @@ func _build_actions(actions: Array) -> Control:
 		var button := Button.new()
 		button.text = String(entry.get("label", String(action_id).capitalize()))
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(0, 24)
+		button.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
 		button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
 		if bool(entry.get("primary", false)):
 			button.theme_type_variation = &"PrimaryButton"
@@ -1060,6 +1201,7 @@ func _build_control(row: Dictionary) -> Control:
 	match String(row.get("control", "check")):
 		"options":
 			var option := OptionButton.new()
+			option.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
 			for item in row.get("options", []):
 				option.add_item(String(item))
 			if has_value:
@@ -1073,7 +1215,7 @@ func _build_control(row: Dictionary) -> Control:
 			slider.min_value = float(row.get("min", 0.0))
 			slider.max_value = float(row.get("max", 1.0))
 			slider.step = float(row.get("step", 0.05))
-			slider.custom_minimum_size.x = 120
+			slider.custom_minimum_size = Vector2(120, Tokens.HIT_SIZE)
 			slider.focus_mode = Control.FOCUS_NONE
 			if has_value:
 				slider.set_value_no_signal(float(row["current"]))
@@ -1082,6 +1224,7 @@ func _build_control(row: Dictionary) -> Control:
 				slider.value_changed.connect(_on_setting_changed.bind(id))
 			return slider
 	var check := CheckButton.new()
+	check.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
 	if has_value:
 		check.set_pressed_no_signal(bool(row["current"]))
 	if id != &"":
@@ -1107,6 +1250,7 @@ func _row_search_text(row: Dictionary) -> String:
 
 func _on_search_changed(text: String) -> void:
 	_query = text.strip_edges().to_lower()
+	_tiles.reset_scroll()
 	_apply_filter()
 
 
@@ -1130,6 +1274,7 @@ func _apply_filter() -> void:
 	var empty := visible_count == 0
 	_empty.visible = empty
 	_tiles.visible = not empty
+	_fit_tiles()
 	if empty:
 		_empty.text = (
 			"Nothing here yet" if _rows.is_empty() else "No tools match “%s”" % _query
@@ -1152,6 +1297,7 @@ func _on_tile_pressed(id: StringName) -> void:
 		var action := StringName(str(row.get("action", "")))
 		if action != &"":
 			action_requested.emit(action)
+		return
 
 
 ## A road thumbnail: it becomes the one selected cell and sends its action.

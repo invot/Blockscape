@@ -34,6 +34,7 @@ var _hovered := false
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(WIDTH, HEIGHT)
+	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	mouse_entered.connect(func() -> void: _set_hover(true))
@@ -69,8 +70,8 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
-			pressed.emit(id)
 			accept_event()
+			pressed.emit(id)
 
 
 func _set_hover(value: bool) -> void:
@@ -93,8 +94,10 @@ func _draw() -> void:
 
 	var font := get_theme_default_font()
 	var y := image.end.y + 15.0
-	draw_string(font, Vector2(PAD + 1.0, y), _type_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - PAD * 2.0, Tokens.FS_LABEL, Tokens.TEXT_900)
-	draw_string(font, Vector2(PAD + 1.0, y + 16.0), _width_text, HORIZONTAL_ALIGNMENT_LEFT, size.x - PAD * 2.0, Tokens.FS_CAPTION, Tokens.INK_800)
+	var compact := size.x < 116
+	var width := "%.1f m" % float(_profile.get("width_m", 0.0)) if compact else _width_text
+	draw_string(font, Vector2(PAD, y), _type_text, HORIZONTAL_ALIGNMENT_CENTER, size.x - PAD * 2.0, Tokens.FS_CAPTION if compact else Tokens.FS_LABEL, Tokens.TEXT_900)
+	draw_string(font, Vector2(PAD, y + 15.0), width, HORIZONTAL_ALIGNMENT_CENTER, size.x - PAD * 2.0, Tokens.FS_CAPTION, Tokens.INK_800)
 
 
 ## The cross-section, left curb at the top: bands are stacked downward at a scale

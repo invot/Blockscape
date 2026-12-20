@@ -255,6 +255,7 @@ func _build() -> void:
 	money_row.add_child(_delta)
 
 	_budget_button = Button.new()
+	_budget_button.custom_minimum_size.y = Tokens.HIT_SIZE
 	_budget_button.text = "Budget"
 	_budget_button.focus_mode = Control.FOCUS_NONE
 	_budget_button.theme_type_variation = &"PillButton"
@@ -318,7 +319,7 @@ func _build() -> void:
 	_speed_button.tooltip_text = "Cycle speed"
 	_speed_button.text = "1×"
 	_speed_button.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
-	_speed_button.custom_minimum_size = Vector2(30, Tokens.TOP_BUTTON)
+	_speed_button.custom_minimum_size = Vector2(Tokens.TOP_BUTTON, Tokens.TOP_BUTTON)
 	_speed_button.pressed.connect(_on_speed_pressed)
 	controls.add_child(_speed_button)
 

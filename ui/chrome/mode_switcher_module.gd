@@ -1,6 +1,6 @@
 class_name ModeSwitcherModule
-extends VBoxContainer
-## The four modes as one vertical column right of the minimap (HUD v2 §1): Terrain,
+extends GridContainer
+## The four modes as a two-by-two grid right of the minimap (HUD v2 §1): Terrain,
 ## Build, Community, Settings, in GameState.MODE_ORDER. Data is not a mode button
 ## any more: overlays live in the view panel and the budget in the money panel.
 ## Emits the intent; HUDRoot owns GameState.set_mode so the HUD never mutates state.
@@ -39,8 +39,9 @@ var _compact := false
 
 
 func _ready() -> void:
-	alignment = BoxContainer.ALIGNMENT_CENTER
-	add_theme_constant_override("separation", SEPARATION)
+	columns = 2
+	add_theme_constant_override("h_separation", SEPARATION)
+	add_theme_constant_override("v_separation", SEPARATION)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -86,11 +87,11 @@ func is_compact() -> bool:
 
 
 func get_full_width() -> float:
-	return float(ModeButton.WIDTH)
+	return float(ModeButton.WIDTH * 2 + SEPARATION)
 
 
 func get_compact_width() -> float:
-	return float(ModeButton.COMPACT_WIDTH)
+	return float(ModeButton.COMPACT_WIDTH * 2 + SEPARATION)
 
 
 func get_buttons() -> Array[ModeButton]:

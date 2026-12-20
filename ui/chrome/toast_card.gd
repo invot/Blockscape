@@ -27,7 +27,7 @@ const TONE_COLORS := [Tokens.BLUE_500, Tokens.GOLD_500, Tokens.RED_500]
 const TONE_ICONS := [&"ti-info-circle", &"ti-traffic-cone", &"ti-x"]
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 ## The HUD's minimum button hit size: Tokens.TOP_BUTTON, the top-strip buttons.
-const MIN_HIT := 28.0
+const MIN_HIT := float(Tokens.HIT_SIZE)
 const ICON_SIZE := 16.0
 const MARGIN_LEFT := 10.0
 const MARGIN_RIGHT := 8.0

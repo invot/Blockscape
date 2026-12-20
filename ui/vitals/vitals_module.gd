@@ -24,7 +24,7 @@ const MAX_STEPS_PER_FRAME := 4
 ## 1 Hz read is plenty and keeps the per-parcel walk off the frame budget.
 const FEED_HZ := 1.0
 const NO_READING := "—"
-const ROW_WIDTH := 34
+const ROW_WIDTH := Tokens.HIT_SIZE
 const ROW_RADIUS := 8
 
 ## The overlay that explains each meter. Happy has no sentiment overlay of its own;
@@ -85,7 +85,7 @@ var _has_values := false
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", Tokens.STATUS_GAP)
+	add_theme_constant_override("separation", Tokens.CONTENT_GAP)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_build()
@@ -323,7 +323,7 @@ func _build() -> void:
 
 	# Five short vertical meters side by side, each a button: pips, reading, icon.
 	var meters := HBoxContainer.new()
-	meters.add_theme_constant_override("separation", Tokens.STATUS_GAP)
+	meters.add_theme_constant_override("separation", Tokens.CONTENT_GAP)
 	meters.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	meters.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(meters)

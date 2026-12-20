@@ -120,7 +120,7 @@ func set_items(items: Array) -> void:
 ## Billboarded and distance-scaled, then clamped into the viewport and de-overlapped in
 ## screen space: call once per frame with the world camera.
 func update_view(camera: Camera3D) -> void:
-	if camera == null:
+	if camera == null or not camera.is_inside_tree() or not is_inside_tree():
 		return
 	var viewport := camera.get_viewport()
 	var screen := viewport.get_visible_rect().size if viewport != null else Vector2.ZERO

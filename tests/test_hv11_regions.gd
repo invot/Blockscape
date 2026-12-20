@@ -117,7 +117,10 @@ func test_four_mode_buttons_in_mode_order_without_data() -> void:
 	if hud == null:
 		return
 	var switcher := hud.get_mode_switcher()
-	check_true(switcher is VBoxContainer, "the modes are a vertical column")
+	check_eq(switcher.columns, 2, "four modes in a two-by-two grid")
+	check_true(Tokens.BOTTOM_PANEL_H <= 104, "dock leaves more space to build")
+	for button in switcher.get_buttons():
+		check_true(button.custom_minimum_size.x >= 44 and button.custom_minimum_size.y >= 44, "comfortable mode target")
 	var labels: Array[String] = []
 	var modes: Array[int] = []
 	for button in switcher.get_buttons():

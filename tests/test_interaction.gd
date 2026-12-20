@@ -116,7 +116,7 @@ class BarTool extends ToolBase:
 	func get_option_specs() -> Array[ToolOption]:
 		return [
 			_option(&"toggle", "Toggle", ToolOption.Kind.TOGGLE, true),
-			_option(&"slider", "Slider", ToolOption.Kind.SLIDER, 2.0, 0.0, 10.0, 1.0),
+			_option(&"slider", "Slider", ToolOption.Kind.SLIDER, applied.get(&"slider", 2.0), 0.0, 10.0, 1.0),
 			_option(&"select", "Select", ToolOption.Kind.SELECT, 0, 0.0, 0.0, 0.0, PackedStringArray(["A", "B"])),
 			_option(&"stepper", "Stepper", ToolOption.Kind.STEPPER, 3.0, 0.0, 5.0, 1.0),
 			_option(&"button", "Apply", ToolOption.Kind.BUTTON, false),
@@ -1569,6 +1569,12 @@ func test_options_bar_pushes_a_changed_control_back_to_the_tool() -> void:
 		if slider != null:
 			slider.value = 5.0
 		check_almost(float(tool.applied.get(&"slider", 0.0)), 5.0, 0.001, "the slider reached set_option")
+		for button in slider_box.find_children("*", "Button", false, false):
+			check_true(button.custom_minimum_size.x >= 44 and button.custom_minimum_size.y >= 44, "large slider adjustment")
+			button.pressed.emit()
+			var expected := 4.0 if button.text == "−" else 5.0
+			check_almost(float(tool.applied[&"slider"]), expected, 0.001, "one step per click")
+		check_eq(slider_box.find_children("*", "Button", false, false).size(), 2, "adjust without dragging")
 
 	ToolService.deactivate()
 	bar.free()
