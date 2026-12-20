@@ -107,7 +107,7 @@ func test_four_mode_buttons_in_mode_order_without_data() -> void:
 	for button in switcher.get_buttons():
 		labels.append(button.get_label_text())
 		modes.append(button.mode)
-	check_eq(labels, ["Terraform", "Build", "Community", "Settings"], "four labelled modes")
+	check_eq(labels, ["Terrain", "Build", "Community", "Settings"], "four labelled modes")
 	check_eq(modes, Array(GameState.MODE_ORDER), "in GameState.MODE_ORDER")
 	check_true(switcher.get_button(GameState.Mode.DATA) == null, "no Data button")
 	var map := hud.get_mini_map()

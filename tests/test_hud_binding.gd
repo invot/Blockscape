@@ -416,23 +416,34 @@ func test_community_flyout_is_parcel_derived_and_adr_018() -> void:
 
 
 func test_data_flyout_waits_for_wave_3() -> void:
+	# UX2.5 handoff: a provider-less overlay is absent (no disabled "No data yet"
+	# tile, no Wave-3/0.2 note); when none is live the tab carries one empty note.
 	var disabled := FlyoutContent.tabs_for(&"data", {
 		"overlays": [
 			{"id": &"noise", "label": "Noise", "icon": &"ti-wave-sine", "available": false, "active": false},
 		]
 	})
 	var rows: Array = disabled[0]["rows"]
-	check_eq(rows.size(), 2, "one toggle plus the Wave-3 note")
-	check_false(bool((rows[0] as Dictionary).get("enabled", true)), "an unregistered overlay is disabled")
-	check_eq(StringName(str((rows[1] as Dictionary).get("kind", ""))), &"note", "Wave-3 note")
+	check_eq(rows.size(), 1, "no dead tile for an overlay without a provider")
+	check_eq(StringName(str((rows[0] as Dictionary).get("kind", ""))), &"note", "one empty note row")
+	check_eq(str((rows[0] as Dictionary).get("text", "")), "No overlays yet.", "the UX2.5 empty note")
+	var empty := FlyoutContent.tabs_for(&"data", {"overlays": []})
+	check_eq((empty[0]["rows"] as Array).size(), 1, "no overlays means one note row")
+	check_eq(
+		str((((empty[0]["rows"] as Array)[0]) as Dictionary).get("text", "")),
+		"No overlays yet.", "an empty list shows the same note"
+	)
 
 	var enabled := FlyoutContent.tabs_for(&"data", {
 		"overlays": [
-			{"id": &"noise", "label": "Noise", "icon": &"ti-wave-sine", "available": true, "active": false},
+			{"id": &"noise", "label": "Noise", "icon": &"ti-wave-sine", "available": false, "active": false},
+			{"id": &"pollution", "label": "Pollution", "icon": &"ti-leaf", "available": true, "active": false},
 		]
 	})
-	check_true(bool(((enabled[0]["rows"] as Array)[0] as Dictionary).get("enabled", false)), "a provider enables its toggle")
-	check_eq((enabled[0]["rows"] as Array).size(), 1, "no note once a provider exists")
+	var live_rows: Array = enabled[0]["rows"]
+	check_eq(live_rows.size(), 1, "an absent overlay is skipped and no note is added beside a live one")
+	check_eq(StringName(str((live_rows[0] as Dictionary).get("id", ""))), &"pollution", "the live overlay is the only tile")
+	check_true(bool((live_rows[0] as Dictionary).get("enabled", false)), "a provider enables its toggle")
 
 
 # --- overlays: pollution reaches the world heatmap (FX5) --------------------
@@ -1550,7 +1561,7 @@ func test_flyout_refreshes_when_the_world_changes() -> void:
 		return
 	GameState.set_mode(GameState.Mode.LANDSCAPE)
 	var flyout := hud.get_flyout()
-	check_eq(flyout.get_title_text(), "Terraform", "terrain drawer")
+	check_eq(flyout.get_title_text(), "Terrain", "terrain drawer")
 	check_true(flyout.select_tab(&"shape"), "Terrain has Shape")
 	flyout.set_search_query("terrain")
 	var before := flyout.get_row_count()

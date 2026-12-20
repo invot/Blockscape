@@ -869,9 +869,10 @@ func test_pool_without_a_library_or_district_is_an_honest_empty_state() -> void:
 	# state, proven without depending on what the shipped library happens to hold.
 	panel.set_snapshot_provider(Callable(self, "_no_rows"))
 	panel.open_panel(null, Callable())
-	check_true(
-		panel.get_library_note_text().contains("design library is not connected"),
-		"a missing library explains itself"
+	check_eq(
+		panel.get_library_note_text(),
+		"No saved designs yet. Make one in the Studio.",
+		"a missing library shows the plain empty state"
 	)
 	check_true(panel.get_include_button().disabled, "nothing can be included without a design")
 	check_true(
@@ -1004,8 +1005,9 @@ func test_a_later_empty_session_cannot_read_the_previous_library() -> void:
 		_pool_host.get_panel().is_library_note_visible(),
 		"the card shows its library note"
 	)
-	check_true(
-		_pool_host.get_panel().get_library_note_text().contains("no saved designs"),
+	check_eq(
+		_pool_host.get_panel().get_library_note_text(),
+		"No saved designs yet. Make one in the Studio.",
 		"the note says this session is empty, not that the library is missing"
 	)
 	_free_pool_host()

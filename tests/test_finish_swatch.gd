@@ -94,12 +94,15 @@ func test_normalize_keeps_the_swatch() -> void:
 
 func test_studio_publishes_finishes_as_browse_only() -> void:
 	var catalog := BuildingStudio.StudioSession.catalog()
+	var raw_rows: Array = catalog[&"finishes"]
+	check_eq(raw_rows.size(), 11, "the Studio's static catalog lists every finish")
+	for raw in raw_rows:
+		var row: Dictionary = raw
+		check_false(bool(row.get("available", true)), "%s is browse-only in the legacy catalog" % str(row["id"]))
+		check_true(str(row.get("swatch", "")).length() > 0, "%s has a swatch" % str(row["id"]))
+	# UX2.5: a disconnected (browse-only) row is hidden from the HUD catalog.
 	var rows := CreatorCatalog.entries_for(catalog, &"finishes")
-	check_eq(rows.size(), 11, "the Studio's Finishes tab lists every finish")
-	for row in rows:
-		check_false(bool(row["available"]), "%s is browse-only until painting lands" % str(row["id"]))
-		check_false((row["swatch"] as Dictionary).is_empty(), "%s has a swatch" % str(row["id"]))
-		check_true(str(row["hint"]).contains("Painting"), "%s says why it cannot be picked" % str(row["id"]))
+	check_eq(rows.size(), 0, "browse-only finishes are hidden from the HUD")
 
 
 func test_a_finish_tile_draws_its_swatch_instead_of_an_icon() -> void:
@@ -127,7 +130,6 @@ func test_a_finish_tile_draws_its_swatch_instead_of_an_icon() -> void:
 					"id": &"masonry_brick",
 					"label": "Brick",
 					"icon": &"ti-droplet",
-					"available": false,
 					"swatch": "#b2705a",
 					"trim_swatch": "#e6dccd",
 					"pattern": &"running_bond",
@@ -294,7 +296,7 @@ func test_picking_a_paint_colour_repaints_every_finish_thumbnail() -> void:
 		"story_id": &"story_a",
 		"stories": [{"id": &"story_a", "label": "1", "height_m": 2.8}],
 		"selection": {},
-		"catalog": {&"finishes": BuildingStudio.StudioSession.finish_rows()},
+		"catalog": {&"finishes": FacadeModule.tool_rows(FacadeModule.TAB_FINISHES)},
 		"issues": [],
 		"estimated_cents": 0,
 		"paint_palette": PaintPalette.snapshot(),

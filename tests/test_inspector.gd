@@ -250,7 +250,7 @@ func test_building_card_offers_the_two_builder_defaults() -> void:
 	card.free()
 
 
-func test_citizen_card_shows_the_follow_cam_placeholder() -> void:
+func test_citizen_card_shows_no_placeholder_action() -> void:
 	var root := get_tree_root()
 	check_true(root != null, "live tree")
 	if root == null:
@@ -263,22 +263,8 @@ func test_citizen_card_shows_the_follow_cam_placeholder() -> void:
 	target.rows = [{"label": "Home", "value": "12 Elm", "tone": 0}]
 	target.actions = []
 	check_true(card.show_target(target), "citizen shown")
-	var ids: Array[StringName] = [&"follow_cam"]
-	check_eq(card.get_action_ids(), ids, "the 0.3 follow-cam placeholder is the only action")
-	var follow := card.get_action_button(&"follow_cam")
-	check_true(follow != null, "the button exists")
-	if follow == null:
-		card.free()
-		return
-	check_true(follow.disabled, "it is disabled until 0.3")
-	check_true(follow.toggle_mode, "it is a toggle, not a one-shot")
-	check_true(follow.tooltip_text.contains("0.3"), "the tooltip says when")
-	check_true(card.is_action_disabled(&"follow_cam"), "the card knows it is inert")
-	_seen_actions.clear()
-	EventBus.action_requested.connect(_record_action)
-	follow.pressed.emit()
-	check_eq(_seen_actions.size(), 0, "a disabled placeholder never reaches EventBus")
-	EventBus.action_requested.disconnect(_record_action)
+	check_true(card.get_action_ids().is_empty(), "a citizen shows no placeholder action")
+	check_eq(card.get_action_button(&"follow_cam"), null, "the unfinished follow-cam button is gone")
 	card.free()
 
 
@@ -495,7 +481,7 @@ func test_hud_shows_the_picker_on_the_data_surface() -> void:
 
 # --- overlays: picker, service, exclusivity ---------------------------------
 
-func test_overlay_picker_marks_unregistered_overlays_as_no_data() -> void:
+func test_overlay_picker_hides_unregistered_overlays() -> void:
 	_clear_overlays()
 	var root := get_tree_root()
 	check_true(root != null, "live tree")
@@ -503,12 +489,11 @@ func test_overlay_picker_marks_unregistered_overlays_as_no_data() -> void:
 		return
 	var picker := OverlayPicker.new()
 	root.add_child(picker)
-	check_eq(picker.get_chip_count(), OverlayCatalog.picker_ids().size(), "one chip per catalogue id")
-	check_eq(picker.get_chip(&"noise").text, "Noise · no data yet", "an id with no provider says no data")
-	check_true(picker.get_chip(&"noise").disabled, "and cannot be pressed")
-	check_true(picker.get_chip(&"noise").tooltip_text.contains("coming in 0.2"), "the tooltip says when")
-	check_true(picker.is_note_visible(), "the footnote explains the gap")
-	check_true(picker.get_chip(&"zoning") != null, "zoning has a row even with no provider")
+	check_eq(picker.get_chip_count(), 0, "no provider means no chip")
+	check_eq(picker.get_chip(&"noise"), null, "an unregistered overlay is absent")
+	check_eq(picker.get_chip(&"zoning"), null, "zoning is absent without a provider")
+	check_true(picker.is_note_visible(), "the empty picker says so")
+	check_false(picker.get_note_text().to_lower().contains("coming"), "the note has no coming-soon text")
 	check_eq(picker.get_chips().size(), picker.get_chip_count(), "every chip is reachable")
 	picker.free()
 
@@ -529,7 +514,7 @@ func test_overlay_exclusivity_is_visible_in_the_picker() -> void:
 	var safety := picker.get_chip(&"safety")
 	var grids := picker.get_chip(&"grids")
 	check_false(noise.disabled, "a registered provider enables its chip")
-	check_eq(noise.text, "Noise", "the live label replaces the no-data text")
+	check_eq(noise.text, "Noise", "the chip carries the provider's label")
 
 	noise.button_pressed = true
 	check_true(OverlayService.is_active(&"noise"), "the chip switches the overlay on")
@@ -552,8 +537,8 @@ func test_overlay_exclusivity_is_visible_in_the_picker() -> void:
 
 	_clear_overlays()
 	picker.refresh()
-	check_true(noise.disabled, "losing the provider returns the chip to no data")
-	check_true(noise.text.ends_with("no data yet"), "and says so")
+	check_eq(picker.get_chip(&"noise"), null, "losing the provider removes the chip")
+	check_eq(picker.get_chip_count(), 0, "no chips remain without providers")
 	picker.free()
 
 
@@ -866,11 +851,9 @@ func test_data_tab_tile_renders_pressed_for_the_active_overlay() -> void:
 		var noise := picker.get_chip(&"noise")
 		var safety := picker.get_chip(&"safety")
 		check_true(noise != null, "the Noise chip renders")
-		check_true(safety != null, "the Safety chip renders")
+		check_eq(safety, null, "a provider-less chip is absent")
 		if noise != null:
 			check_true(noise.button_pressed, "the active overlay's chip is pressed")
-		if safety != null:
-			check_false(safety.button_pressed, "a provider-less chip is not pressed")
 	_clear_overlays()
 	_free_hud()
 
@@ -886,18 +869,16 @@ func test_provider_presence_poll_lights_the_surfaces_late() -> void:
 	# panel's overlay dropdown shows it (HUD v2 §8.2).
 	var picker := hud.get_overlay_picker()
 	hud.get_view_panel().set_overlay_menu_open(true)
-	var safety := picker.get_chip(&"safety")
-	check_true(picker.visible and safety != null, "the picker is on screen")
-	if safety == null:
-		_clear_overlays()
-		_free_hud()
-		return
-	check_true(safety.disabled, "Safety has no provider yet")
+	check_true(picker.visible, "the picker is on screen")
+	check_eq(picker.get_chip(&"safety"), null, "Safety is absent without a provider")
 	_register_fake(&"safety", OverlayCatalog.GROUP_INFO, "Safety", _make_texture())
-	check_true(safety.disabled, "the chip waits for the pulse")
+	check_eq(picker.get_chip(&"safety"), null, "the chip waits for the pulse")
 	picker.poll(OverlayCatalog.POLL_SECONDS)
-	check_false(safety.disabled, "the pulse enables the chip")
-	check_eq(safety.text, "Safety", "and shows the provider's own label")
+	var safety := picker.get_chip(&"safety")
+	check_true(safety != null, "the pulse adds the chip")
+	if safety != null:
+		check_false(safety.disabled, "the live chip is enabled")
+		check_eq(safety.text, "Safety", "and shows the provider's own label")
 
 	_clear_overlays()
 	_free_hud()

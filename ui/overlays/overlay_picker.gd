@@ -1,25 +1,31 @@
 class_name OverlayPicker
 extends GlassPanel
 ## The overlay picker (P2.3 item 2), opened from the view panel's overlay dropdown and
-## docked under it (HUD v2 §8.2). A compact docked panel with one
-## chip per overlay, grouped exactly the way `OverlayService` groups them: "info"
-## overlays are exclusive with each other, the "grids" overlay is independent.
+## docked under it (HUD v2 §8.2). A compact docked panel with one chip per overlay
+## that has a registered provider, grouped the way `OverlayService` groups them:
+## "info" overlays are exclusive with each other, the "grids" overlay is independent.
+##
+## UX2.5: an overlay whose provider is not registered is absent, not a disabled
+## placeholder chip (PLAN §2, F13). A group with no live chip is hidden too.
 ##
 ## The picker is a pure consumer. Every click goes to `OverlayService.set_overlay()`;
 ## the pressed states are re-read from the service, so exclusivity is visible because
-## the service made it true, not because this file guessed. A chip with no provider
-## says "no data" and is disabled — a normal 0.1 state, never an error.
+## the service made it true, not because this file guessed.
 ##
 ## Provider registration has no signal in OverlayService (CR-019), so a 2 Hz signature
-## poll enables a chip the moment a lane registers its provider. `refresh()` is public
-## for the HUD and the tests; no test waits on wall-clock time.
+## poll adds or removes a chip the moment a lane registers its provider. `refresh()`
+## is public for the HUD and the tests; no test waits on wall-clock time.
 
 const PANEL_WIDTH := 320.0
 const PAD_H := 10
 const PAD_V := 8
 const CHIP_SEPARATION := 4
+const EMPTY_NOTE := "No overlays yet."
 
 var _chips: Dictionary = {}  ## StringName -> Button
+var _group_flows: Dictionary = {}  ## StringName -> HFlowContainer
+var _group_labels: Dictionary = {}  ## StringName -> Label
+var _hint: Label = null
 var _note: Label = null
 var _built := false
 var _poll_accumulator := 0.0
@@ -67,32 +73,35 @@ func _notification(what: int) -> void:
 
 # --- public surface ---------------------------------------------------------
 
-## Re-read every chip from OverlayService. Idempotent; safe to call per click.
+## Re-read the available overlays and every chip from OverlayService. Idempotent;
+## safe to call per click.
 func refresh() -> void:
 	if not _built:
 		return
-	var any_missing := false
+	var signature := OverlayCatalog.provider_signature(OverlayCatalog.picker_ids())
+	if signature != _signature:
+		_rebuild_chips()
+	var info_count := 0
 	for id in _chips:
 		var button := _chips[id] as Button
 		if button == null:
 			continue
 		var state := OverlayCatalog.state(id)
-		var available := bool(state.get("available", false))
 		var active := bool(state.get("active", false))
 		var overlay_label := String(state.get("label", String(id)))
-		any_missing = any_missing or not available
-
-		button.disabled = not available
+		var group := StringName(state.get("group", OverlayCatalog.GROUP_INFO))
+		if group == OverlayCatalog.GROUP_INFO:
+			info_count += 1
 		button.set_pressed_no_signal(active)
-		button.text = overlay_label if available else OverlayCatalog.no_data_text(id)
-		button.tooltip_text = _chip_tooltip(overlay_label, available, active)
-		button.add_theme_color_override(
-			"font_color", Tokens.TEXT_900 if available else Tokens.TEXT_400
-		)
+		button.text = overlay_label
+		button.tooltip_text = _chip_tooltip(overlay_label, active)
+		button.add_theme_color_override("font_color", Tokens.TEXT_900)
+	if _hint != null:
+		_hint.visible = info_count > 1
 	if _note != null:
-		_note.visible = any_missing
-		_note.text = "No-data overlays are %s." % OverlayCatalog.COMING_SOON
-	_signature = OverlayCatalog.provider_signature(OverlayCatalog.picker_ids())
+		_note.visible = _chips.is_empty()
+		_note.text = EMPTY_NOTE
+	_signature = signature
 
 
 func get_chip(id: StringName) -> Button:
@@ -114,6 +123,10 @@ func get_chip_count() -> int:
 
 func is_note_visible() -> bool:
 	return _note != null and _note.visible
+
+
+func get_note_text() -> String:
+	return _note.text if _note != null else ""
 
 
 # --- rendering --------------------------------------------------------------
@@ -150,12 +163,13 @@ func _build() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 
-	var hint := Label.new()
-	hint.text = "info: one at a time"
-	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
-	hint.add_theme_color_override("font_color", Tokens.TEXT_400)
-	head.add_child(hint)
+	_hint = Label.new()
+	_hint.text = "info: one at a time"
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
+	_hint.add_theme_color_override("font_color", Tokens.TEXT_400)
+	_hint.visible = false
+	head.add_child(_hint)
 
 	_add_group(column, "Info", OverlayCatalog.GROUP_INFO)
 	_add_group(column, "Grids", OverlayCatalog.GROUP_GRIDS)
@@ -178,6 +192,7 @@ func _add_group(parent: VBoxContainer, caption: String, group: StringName) -> vo
 	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flow.add_theme_constant_override("h_separation", CHIP_SEPARATION)
 	flow.add_theme_constant_override("v_separation", CHIP_SEPARATION)
+	flow.visible = false
 	parent.add_child(flow)
 
 	# The group caption leads its own chip line instead of taking a line above it.
@@ -190,14 +205,46 @@ func _add_group(parent: VBoxContainer, caption: String, group: StringName) -> vo
 	label.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
 	label.add_theme_color_override("font_color", Tokens.TEXT_400)
 	flow.add_child(label)
+	_group_flows[group] = flow
+	_group_labels[group] = label
 
-	for id in OverlayCatalog.picker_ids():
-		var spec := OverlayCatalog.spec(id)
-		if StringName(spec.get("group", OverlayCatalog.GROUP_INFO)) != group:
-			continue
-		var button := _make_chip(id)
-		flow.add_child(button)
-		_chips[id] = button
+
+## Rebuild the chip buttons from the overlays that have a provider right now. Every
+## absent overlay is simply not a control; an empty group hides its caption line.
+func _rebuild_chips() -> void:
+	for id in _chips.keys():
+		var old := _chips[id] as Button
+		if old != null and is_instance_valid(old):
+			var parent := old.get_parent()
+			if parent != null:
+				parent.remove_child(old)
+			old.queue_free()
+	_chips.clear()
+
+	for group in _group_flows:
+		var flow := _group_flows[group] as HFlowContainer
+		if flow != null:
+			for id in OverlayCatalog.ids_with_provider(OverlayCatalog.picker_ids()):
+				var spec := OverlayCatalog.spec(id)
+				if StringName(spec.get("group", OverlayCatalog.GROUP_INFO)) != group:
+					continue
+				var button := _make_chip(id)
+				flow.add_child(button)
+				_chips[id] = button
+
+	for group in _group_flows:
+		var flow := _group_flows[group] as HFlowContainer
+		var has_chips := false
+		if flow != null:
+			has_chips = _chips.size() > 0 and _group_has_chip(flow)
+			flow.visible = has_chips
+
+
+func _group_has_chip(flow: HFlowContainer) -> bool:
+	for child in flow.get_children():
+		if child is Button:
+			return true
+	return false
 
 
 func _make_chip(id: StringName) -> Button:
@@ -212,9 +259,7 @@ func _make_chip(id: StringName) -> Button:
 	return button
 
 
-func _chip_tooltip(overlay_label: String, available: bool, active: bool) -> String:
-	if not available:
-		return "%s overlay — %s" % [overlay_label, OverlayCatalog.COMING_SOON]
+func _chip_tooltip(overlay_label: String, active: bool) -> String:
 	if active:
 		return "Hide %s overlay" % overlay_label
 	return "Show %s overlay" % overlay_label
@@ -232,4 +277,3 @@ func _on_chip_toggled(pressed: bool, id: StringName) -> void:
 
 func _on_overlay_toggled(_overlay_id: StringName, _enabled: bool) -> void:
 	refresh()
-

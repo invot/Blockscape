@@ -683,14 +683,7 @@ func test_unregistering_the_service_does_not_crash_the_hud() -> void:
 	# HUD v2: the overlay toggles live in the picker under the view panel's dropdown.
 	var picker := hud.get_overlay_picker()
 	picker.refresh()
-	var grids := picker.get_chip(&"grids")
-	check_true(grids != null, "the overlay picker has the Grids chip")
-	if grids == null:
-		hud.free()
-		_end()
-		return
-	check_true(grids.disabled, "disabled with no provider")
-	check_true(grids.tooltip_text.contains("coming in 0.2"), "and it says when it arrives")
+	check_eq(picker.get_chip(&"grids"), null, "the Grids chip is absent with no provider")
 
 	var packed := load(ROOT_SCENE) as PackedScene
 	check_true(packed != null, "UtilityRoot.tscn loads")
@@ -708,11 +701,14 @@ func test_unregistering_the_service_does_not_crash_the_hud() -> void:
 	check_eq(OverlayService.get_provider(&"grids"), overlay, "registered as the grids provider")
 	check_true(OverlayService.is_active(&"grids"), "grids start on")
 	picker.refresh()
-	check_false(grids.disabled, "the provider lights the toggle")
+	var grids := picker.get_chip(&"grids")
+	check_true(grids != null, "the provider adds the Grids chip")
+	if grids != null:
+		check_false(grids.disabled, "the provider lights the toggle")
 
 	_dispose(root)
 	picker.refresh()
-	check_true(grids.disabled, "losing the provider returns the toggle to disabled")
+	check_eq(picker.get_chip(&"grids"), null, "losing the provider hides the toggle")
 	check_eq(ServiceLocator.get_service(&"utilities"), null, "the service unregisters in _exit_tree")
 	check_false(SaveService.has_provider(&"utilities"), "so does its save section")
 	check_false(OverlayService.has_provider(&"grids"), "so does the overlay")

@@ -6,13 +6,19 @@ extends RefCounted
 ##
 ## Wave 0.1 content:
 ##   Build      Buildings, Studio, Bulldoze, Lot rules (Studio launches the builder)
-##   Community  parcel-derived zone groupings, Terraform, Finances/Local laws/HOA;
+##   Community  parcel-derived zone groupings, Finances/Local laws/HOA;
 ##              Communities carries the planner and the Lots tile (HV0.1)
 ##              (ADR-018: no subdivision/shopping-centre/amenity entity layer)
-##   Data       overlay toggles from OverlayCatalog, disabled until a provider registers;
-##              a Budget tab that opens the monthly report (CR-042)
-##   Settings   Game tab (display, master/music/SFX volume, difficulty, save/load/quit)
-##              plus Calm/Steady/Upbeat music tabs: play a whole set or any single track
+##   Data       overlay toggles from OverlayCatalog, only while a provider is
+##              registered (UX2.5: "No overlays yet." when none is); a Budget tab
+##              that opens the monthly report (CR-042)
+##   Settings   Game tab (display, master/music/SFX volume, difficulty, save/load/quit),
+##              Camera and Accessibility controls (UX2.2, PLAN §3.3), the full read-only
+##              Controls page, plus Calm/Steady/Upbeat music tabs
+##
+## UX2.2: the Landscape mode is called Terrain in every visible string. Terrain > Roads
+## is the home of open-land roads; Community > Streets is the in-community entry. Lots
+## live in Community > Lots; Build only repeats the sandbox shortcuts and names that home.
 
 ## A tool row's action id: the prefix plus the tool's ToolBase.tool_id, so
 ## `tool_action_id(tool.tool_id)` derives the same string the row sends. The owning
@@ -89,6 +95,7 @@ static func _context_for(mode: StringName) -> Dictionary:
 		"population": GameState.population,
 		"music": music_state(),
 		"display": GameSettings.state(),
+		"prefs": settings_values(),
 		"planner_presets": planner_presets() if mode == &"community" else [],
 	}
 
@@ -168,7 +175,7 @@ const PROP_PICK_PREFIX := "prop_pick:"
 static func landscape_tabs(context: Dictionary) -> Array:
 	var segment_count := int(context.get("road_segment_count", 0))
 	var terrain_rows: Array = [
-		_tool_tile(&"terrain_tool", "Terraform", &"ti-mountain", &"terrain_brush", "Raise, lower, smooth and flatten the ground"),
+		_tool_tile(&"terrain_tool", "Shape", &"ti-mountain", &"terrain_brush", "Raise, lower, smooth and flatten the ground"),
 		_tool_tile(&"landscape_bulldoze", "Bulldoze", &"ti-bulldozer", &"demolish", "Remove roads and props; drag to clear a row"),
 		_stat("Street network", "%d %s" % [segment_count, _plural(segment_count, "segment")]),
 	]
@@ -180,11 +187,19 @@ static func landscape_tabs(context: Dictionary) -> Array:
 
 
 ## One thumbnail per road type and width. Picking one arms the road tool with that
-## cross-section; the player then drags the segment on the map.
-static func road_picker_rows(context: Dictionary) -> Array:
+## cross-section; the player then drags the segment on the map. `placement` names
+## where the road goes: `&"open_land"` (Terrain > Roads, the home of open-land roads)
+## or `&"community"` (Community > Streets, the in-community entry). UX2.2: each tile's
+## tooltip says which of the two it lays.
+static func road_picker_rows(context: Dictionary, placement: StringName = &"open_land") -> Array:
 	var rows: Array = []
 	var variants: Array = context.get("road_picker", []) as Array
 	var picked := StringName(str(context.get("road_picked", "")))
+	var where := (
+		"inside this community" if placement == &"community"
+		else "on open land, outside communities"
+	)
+	var description := "Lays this road %s. Click the start and end, or drag to draw." % where
 	for raw in variants:
 		if not (raw is Dictionary):
 			continue
@@ -199,6 +214,7 @@ static func road_picker_rows(context: Dictionary) -> Array:
 			"variant": variant,
 			"active": variant_id == picked,
 			"action": StringName(ROAD_PICK_PREFIX + String(variant_id)),
+			"description": description,
 		})
 	if rows.is_empty():
 		rows.append(_note("The road lane is not loaded, so there is nothing to pick."))
@@ -419,29 +435,27 @@ static func _zone_rows(context: Dictionary) -> Array:
 
 static func data_tabs(context: Dictionary) -> Array:
 	var rows: Array = []
-	var any_available := false
 	for overlay in context.get("overlays", []):
 		if not (overlay is Dictionary):
 			continue
-		var id := StringName(str(overlay.get("id", "")))
 		var available := bool(overlay.get("available", false))
-		any_available = any_available or available
+		# UX2.5: an overlay with no provider is absent, not a disabled placeholder.
+		if not available:
+			continue
+		var id := StringName(str(overlay.get("id", "")))
 		var row := _tile(
 			id,
 			String(overlay.get("label", "")),
 			StringName(str(overlay.get("icon", "ti-square"))),
 			{},
-			"" if available else OverlayCatalog.NO_DATA,
+			"",
 			overlay_action_id(id)
 		)
-		row["enabled"] = available
+		row["enabled"] = true
 		row["active"] = bool(overlay.get("active", false))
 		rows.append(row)
-	if not any_available:
-		rows.append(_note(
-			"Overlay toggles light up here as soon as their provider registers. "
-			+ "Heatmaps arrive with the 0.2 metric fields."
-		))
+	if rows.is_empty():
+		rows.append(_note("No overlays yet."))
 	return [
 		{"id": &"overlays", "label": "Overlays", "rows": rows},
 		{"id": &"budget", "label": "Budget", "rows": budget_rows()},
@@ -730,7 +744,7 @@ static func mode_label_for(mode: StringName) -> String:
 		&"build":
 			return "Build"
 		&"landscape":
-			return "Terraform"
+			return "Terrain"
 		&"settings":
 			return "Settings"
 	return "Community"
@@ -772,7 +786,7 @@ static func build_tree(context: Dictionary) -> Array:
 		{"id": &"props", "label": "Props", "icon": &"ti-armchair", "items": props_items},
 	]
 	if context.get("free_build", false):
-		tree.insert(1, _lot_category(true))
+		tree.insert(1, _lot_category(true, true))
 		return tree
 	var communities := int(context.get("community_count", 0))
 	var lots := int(context.get("parcel_count", 0))
@@ -833,7 +847,7 @@ static func _building_items(types: Array, group: StringName) -> Array:
 
 # Sandbox places a link to the same tools in Build. Each action uses the
 # published parcel mode label, so changes in enum order do not affect the HUD.
-static func _lot_category(free_build: bool) -> Dictionary:
+static func _lot_category(free_build: bool, in_build: bool = false) -> Dictionary:
 	var items: Array
 	if free_build:
 		items = [
@@ -852,6 +866,14 @@ static func _lot_category(free_build: bool) -> Dictionary:
 			_tool_tile(&"lots_erase", "Erase", &"ti-eraser", &"demolish", "Remove lots by dragging over them"),
 			_tile(&"lots", "Lot rules", &"ti-resize", ConfigSchemas.lot_tools()),
 		]
+	if in_build:
+		# UX2.2: Build only repeats the sandbox shortcuts; Community > Lots is the home.
+		for raw in items:
+			if not (raw is Dictionary):
+				continue
+			var item: Dictionary = raw
+			var base := str(item.get("description", "")).strip_edges()
+			item["description"] = "%s Find lots in Community > Lots." % base if not base.is_empty() else "Find lots in Community > Lots."
 	return {"id": &"lots", "label": "Lots", "icon": &"ti-crop", "items": items}
 
 
@@ -913,7 +935,7 @@ static func community_tree(context: Dictionary) -> Array:
 
 static func _street_subs(context: Dictionary) -> Array:
 	var groups := {&"streets": [], &"alleys": [], &"paths": []}
-	for row in road_picker_rows(context):
+	for row in road_picker_rows(context, &"community"):
 		if StringName(str(row.get("kind", ""))) != &"road_thumb":
 			continue
 		var type_name := str((row.get("variant", {}) as Dictionary).get("type", "")).to_lower()
@@ -960,7 +982,7 @@ static func terrain_tree(context: Dictionary) -> Array:
 	]
 
 
-# Settings: six categories, each straight to its cards (no sub-category column).
+# Settings: eight categories, each straight to its cards (no sub-category column).
 static func settings_tree(context: Dictionary) -> Array:
 	var music: Dictionary = context.get("music", {})
 	var display: Dictionary = context.get("display", {})
@@ -980,40 +1002,561 @@ static func settings_tree(context: Dictionary) -> Array:
 		music_items.append_array(set_rows)
 	music_items.append(_note(MusicLibrary.ATTRIBUTION))
 	return [
-		{"id": &"game", "label": "Game", "icon": &"ti-device-floppy", "items": [rows[4]]},
+		{"id": &"game", "label": "Game", "icon": &"ti-device-floppy", "items": [rows[4], _autosave_row(context)]},
 		{"id": &"graphics", "label": "Graphics", "icon": &"ti-device-desktop", "items": [rows[0]]},
 		{"id": &"sound", "label": "Sound", "icon": &"ti-volume", "items": [rows[1]]},
 		{"id": &"music", "label": "Music", "icon": &"ti-wave-sine", "items": music_items},
 		{"id": &"difficulty", "label": "Difficulty", "icon": &"ti-target-arrow", "items": [rows[3]]},
 		{"id": &"controls", "label": "Controls", "icon": &"ti-pointer", "items": controls_rows()},
+		{"id": &"camera", "label": "Camera", "icon": &"ti-focus-centered", "items": _camera_rows(context)},
+		{"id": &"accessibility", "label": "Accessibility", "icon": &"ti-accessible", "items": _accessibility_rows(context)},
 	]
 
 
-## The read-only key map (CONTROLS.md), as dense lists of three.
-const KEY_MAP := [
-	["1 · 2 · 3 · 4", "Terraform, Build, Community, Settings"],
-	["Tab", "Cycle the modes"],
-	["W A S D", "Pan"],
-	["Q / E", "Turn 45°"],
-	["Wheel", "Zoom"],
-	["F", "Frame the selection"],
-	["Esc", "Cancel, then put the tool away"],
-	["Ctrl+Z", "Undo"],
-	["Ctrl+Y", "Redo"],
-	["Del", "Demolish the selection"],
-	["G", "Grid snap"],
-	["Space", "Pause or resume"],
-]
+# --- usability settings (UX2.2, PLAN §3.3) ----------------------------------
+
+## Drawer control ids mapped to the frozen PLAN §3.3 keys. The drawer emits a
+## check's bool or an option's index; `apply_setting_control` turns it into the
+## key's value and writes it through GameSettings.set_value(). The HUD forwards
+## every flyout `setting_changed` id here (see the UX2.2 report for the exact
+## HUDRoot wiring request).
+const SETTING_CONTROL_KEYS := {
+	&"camera_edge_pan": GameSettings.KEY_EDGE_PAN,
+	&"camera_pan_speed": GameSettings.KEY_PAN_SPEED,
+	&"camera_zoom_speed": GameSettings.KEY_ZOOM_SPEED,
+	&"camera_invert_orbit": GameSettings.KEY_INVERT_ORBIT,
+	&"game_autosave": GameSettings.KEY_AUTOSAVE_MINUTES,
+	&"access_palette": GameSettings.KEY_PALETTE,
+	&"access_show_tips": GameSettings.KEY_SHOW_TIPS,
+}
+## The "Show tips again" button. Handling it clears game/tips_seen and turns tips
+## back on through GameSettings.reset_tips().
+const SETTING_RESET_TIPS := &"settings_reset_tips"
+const CAMERA_SPEED_LABELS: Array[String] = ["50 %", "75 %", "100 %", "150 %", "200 %"]
+const AUTOSAVE_LABELS: Array[String] = ["Off", "2 minutes", "5 minutes", "10 minutes"]
+const PALETTE_LABELS: Array[String] = ["Standard", "Red-green, green weak", "Red-green, red weak", "Blue-yellow"]
 
 
+## The eight PLAN §3.3 values as a plain dictionary, read from `settings` or the
+## live GameSettings node; missing fields fall back to the documented defaults.
+static func settings_values(settings: GameSettings = null) -> Dictionary:
+	var target: GameSettings = settings
+	if target == null or not is_instance_valid(target):
+		target = GameSettings.current
+	var out: Dictionary = {}
+	for key in GameSettings.FROZEN_KEYS:
+		var stored: Variant = null
+		if target != null and is_instance_valid(target):
+			stored = target.get_value(key)
+		out[key] = stored if stored != null else _setting_default(key)
+	return out
+
+
+static func _setting_default(key: StringName) -> Variant:
+	match key:
+		GameSettings.KEY_EDGE_PAN:
+			return GameSettings.DEFAULT_EDGE_PAN
+		GameSettings.KEY_PAN_SPEED:
+			return GameSettings.DEFAULT_PAN_SPEED
+		GameSettings.KEY_ZOOM_SPEED:
+			return GameSettings.DEFAULT_ZOOM_SPEED
+		GameSettings.KEY_INVERT_ORBIT:
+			return GameSettings.DEFAULT_INVERT_ORBIT
+		GameSettings.KEY_AUTOSAVE_MINUTES:
+			return GameSettings.DEFAULT_AUTOSAVE_MINUTES
+		GameSettings.KEY_SHOW_TIPS:
+			return GameSettings.DEFAULT_SHOW_TIPS
+		GameSettings.KEY_TIPS_SEEN:
+			return PackedStringArray()
+		GameSettings.KEY_PALETTE:
+			return GameSettings.DEFAULT_PALETTE
+	return null
+
+
+## The §3.3 key behind a drawer control id, or &"" for an unknown id.
+static func setting_key_for(control_id: StringName) -> StringName:
+	return StringName(str(SETTING_CONTROL_KEYS.get(control_id, &"")))
+
+
+## The allowed values for an options control, in the order of its labels.
+static func setting_options(control_id: StringName) -> Array:
+	var out: Array = []
+	match control_id:
+		&"camera_pan_speed", &"camera_zoom_speed":
+			for value in GameSettings.CAMERA_SPEED_OPTIONS:
+				out.append(int(value))
+		&"game_autosave":
+			for value in GameSettings.AUTOSAVE_OPTIONS:
+				out.append(int(value))
+		&"access_palette":
+			for value in GameSettings.PALETTE_OPTIONS:
+				out.append(value)
+	return out
+
+
+static func _raw_index(raw: Variant) -> int:
+	if raw is int:
+		return int(raw)
+	if raw is float:
+		return roundi(float(raw))
+	return -1
+
+
+## Turn a drawer control's raw value (bool for a check, option index for an
+## options row) into the value GameSettings.set_value() accepts, or null when
+## the value is outside the §3.3 table.
+static func setting_control_value(control_id: StringName, raw: Variant) -> Variant:
+	match control_id:
+		&"camera_edge_pan", &"camera_invert_orbit", &"access_show_tips":
+			if not (raw is bool):
+				return null
+			return raw
+		&"camera_pan_speed", &"camera_zoom_speed":
+			var speed_index := _raw_index(raw)
+			if speed_index < 0 or speed_index >= GameSettings.CAMERA_SPEED_OPTIONS.size():
+				return null
+			return int(GameSettings.CAMERA_SPEED_OPTIONS[speed_index])
+		&"game_autosave":
+			var autosave_index := _raw_index(raw)
+			if autosave_index < 0 or autosave_index >= GameSettings.AUTOSAVE_OPTIONS.size():
+				return null
+			return int(GameSettings.AUTOSAVE_OPTIONS[autosave_index])
+		&"access_palette":
+			if raw is int or raw is float:
+				var palette_index := _raw_index(raw)
+				if palette_index < 0 or palette_index >= GameSettings.PALETTE_OPTIONS.size():
+					return null
+				return GameSettings.PALETTE_OPTIONS[palette_index]
+			if raw is StringName or raw is String:
+				var candidate := StringName(str(raw))
+				if GameSettings.PALETTE_OPTIONS.has(candidate):
+					return candidate
+			return null
+	return null
+
+
+## Write one settings control through GameSettings.set_value(). `settings` is a
+## test seam; the live HUD uses GameSettings.current.
+static func apply_setting_control(control_id: StringName, raw: Variant, settings: GameSettings = null) -> bool:
+	var key := setting_key_for(control_id)
+	if key == &"":
+		return false
+	var value: Variant = setting_control_value(control_id, raw)
+	if value == null:
+		return false
+	var target: GameSettings = settings
+	if target == null or not is_instance_valid(target):
+		target = GameSettings.current
+	if target == null or not is_instance_valid(target):
+		return false
+	return target.set_value(key, value)
+
+
+## Handle a settings-card button action. True when the action was a settings
+## action this layer owns (the Show tips again button).
+static func handle_setting_action(action_id: StringName, settings: GameSettings = null) -> bool:
+	if action_id != SETTING_RESET_TIPS:
+		return false
+	var target: GameSettings = settings
+	if target == null or not is_instance_valid(target):
+		target = GameSettings.current
+	if target == null or not is_instance_valid(target):
+		return false
+	target.reset_tips()
+	return true
+
+
+## One PREFS value from the context. A context that carries `prefs` is pure (no
+## live GameSettings read); a context without it falls back to the live node so
+## tree_for_mode() reflects get_value() when the sheet reopens.
+static func _pref(context: Dictionary, key: StringName, fallback: Variant) -> Variant:
+	var prefs: Variant = context.get("prefs")
+	if prefs is Dictionary:
+		return (prefs as Dictionary).get(key, fallback)
+	var target := GameSettings.current
+	if target != null and is_instance_valid(target):
+		var stored: Variant = target.get_value(key)
+		if stored != null:
+			return stored
+	return fallback
+
+
+static func _option_index(options: Variant, value: Variant) -> int:
+	if not (options is Array):
+		return 0
+	var list: Array = options as Array
+	for index in list.size():
+		if list[index] == value:
+			return index
+	return 0
+
+
+static func _setting_card(
+	id: StringName,
+	title: String,
+	description: String,
+	control: String,
+	current: Variant,
+	options: Array = []
+) -> Dictionary:
+	var row: Dictionary = {
+		"kind": &"card",
+		"id": id,
+		"title": title,
+		"description": description,
+		"control": control,
+		"current": current,
+	}
+	if not options.is_empty():
+		row["options"] = options
+	return row
+
+
+static func _camera_rows(context: Dictionary) -> Array:
+	var pan_value: Variant = _pref(context, GameSettings.KEY_PAN_SPEED, GameSettings.DEFAULT_PAN_SPEED)
+	var zoom_value: Variant = _pref(context, GameSettings.KEY_ZOOM_SPEED, GameSettings.DEFAULT_ZOOM_SPEED)
+	return [
+		_setting_card(
+			&"camera_edge_pan",
+			"Edge pan",
+			"Pan when the mouse touches the screen edge",
+			"check",
+			bool(_pref(context, GameSettings.KEY_EDGE_PAN, GameSettings.DEFAULT_EDGE_PAN))
+		),
+		_setting_card(
+			&"camera_pan_speed",
+			"Pan speed",
+			"How fast the camera pans across the district",
+			"options",
+			_option_index(GameSettings.CAMERA_SPEED_OPTIONS, pan_value),
+			CAMERA_SPEED_LABELS.duplicate()
+		),
+		_setting_card(
+			&"camera_zoom_speed",
+			"Zoom speed",
+			"How fast the mouse wheel zooms",
+			"options",
+			_option_index(GameSettings.CAMERA_SPEED_OPTIONS, zoom_value),
+			CAMERA_SPEED_LABELS.duplicate()
+		),
+		_setting_card(
+			&"camera_invert_orbit",
+			"Invert orbit",
+			"Reverse the mouse drag direction when orbiting",
+			"check",
+			bool(_pref(context, GameSettings.KEY_INVERT_ORBIT, GameSettings.DEFAULT_INVERT_ORBIT))
+		),
+	]
+
+
+static func _accessibility_rows(context: Dictionary) -> Array:
+	var palette_value: Variant = _pref(context, GameSettings.KEY_PALETTE, GameSettings.DEFAULT_PALETTE)
+	return [
+		_setting_card(
+			&"access_palette",
+			"Colour palette",
+			"Colours that stay distinct for colour-blind players",
+			"options",
+			_option_index(GameSettings.PALETTE_OPTIONS, palette_value),
+			PALETTE_LABELS.duplicate()
+		),
+		_setting_card(
+			&"access_show_tips",
+			"Show tips",
+			"Show first-run tips on the map",
+			"check",
+			bool(_pref(context, GameSettings.KEY_SHOW_TIPS, GameSettings.DEFAULT_SHOW_TIPS))
+		),
+		{
+			"kind": &"card",
+			"id": &"access_reset_tips",
+			"title": "Tips",
+			"description": "Bring back the tips you skipped or dismissed",
+			"actions": [{"id": SETTING_RESET_TIPS, "label": "Show tips again"}],
+		},
+	]
+
+
+static func _autosave_row(context: Dictionary) -> Dictionary:
+	var minutes: Variant = _pref(context, GameSettings.KEY_AUTOSAVE_MINUTES, GameSettings.DEFAULT_AUTOSAVE_MINUTES)
+	return _setting_card(
+		&"game_autosave",
+		"Autosave",
+		"Save automatically while you work",
+		"options",
+		_option_index(GameSettings.AUTOSAVE_OPTIONS, minutes),
+		AUTOSAVE_LABELS.duplicate()
+	)
+
+
+# --- controls page (UX2.2, F20) ---------------------------------------------
+
+const CONTROL_GROUPS: Array[StringName] = [&"camera", &"modes", &"editing", &"planner", &"studio"]
+## Three dense rows fit the catalog band; the column with a group caption has room
+## for two (the caption takes the height of one row, as in the music columns).
+const CONTROLS_PER_COLUMN := 3
+
+
+## The full read-only key map from CONTROLS.md, grouped as Camera, Modes, Editing,
+## Planner and Studio. Key text is read from InputMap wherever an action exists,
+## so the page cannot drift from project.godot. F12 is listed in developer builds
+## only. Each row is `{key, action}`.
+static func controls_groups() -> Array:
+	return [
+		{"id": &"camera", "label": "Camera", "rows": _camera_key_rows()},
+		{"id": &"modes", "label": "Modes", "rows": _mode_key_rows()},
+		{"id": &"editing", "label": "Editing", "rows": _editing_key_rows()},
+		{"id": &"planner", "label": "Planner", "rows": _planner_key_rows()},
+		{"id": &"studio", "label": "Studio", "rows": _studio_key_rows()},
+	]
+
+
+static func _key_row(key: String, action: String) -> Dictionary:
+	return {"key": key, "action": action}
+
+
+static func _code_name(code: int) -> String:
+	match code:
+		KEY_COMMA:
+			return ","
+		KEY_PERIOD:
+			return "."
+		KEY_BRACKETLEFT:
+			return "["
+		KEY_BRACKETRIGHT:
+			return "]"
+		KEY_UP:
+			return "Up"
+		KEY_DOWN:
+			return "Down"
+		KEY_LEFT:
+			return "Left"
+		KEY_RIGHT:
+			return "Right"
+	var text := OS.get_keycode_string(code)
+	return text if not text.is_empty() else "?"
+
+
+static func _event_key_code(event: InputEventKey) -> int:
+	return event.keycode if event.keycode != 0 else event.physical_keycode
+
+
+static func _event_label(event: InputEvent) -> String:
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		var parts: Array[String] = []
+		if key.ctrl_pressed:
+			parts.append("Ctrl")
+		if key.shift_pressed:
+			parts.append("Shift")
+		if key.alt_pressed:
+			parts.append("Alt")
+		parts.append(_code_name(_event_key_code(key)))
+		return "+".join(parts)
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		match mouse.button_index:
+			MOUSE_BUTTON_LEFT:
+				return "Left mouse button"
+			MOUSE_BUTTON_RIGHT:
+				return "Right mouse button"
+			MOUSE_BUTTON_MIDDLE:
+				return "Middle mouse button"
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				return "Mouse wheel"
+	return ""
+
+
+## Every key text bound to an action in InputMap, in binding order.
+static func input_action_names(action: StringName) -> Array[String]:
+	var names: Array[String] = []
+	if not InputMap.has_action(action):
+		return names
+	for event in InputMap.action_get_events(action):
+		var text := _event_label(event)
+		if not text.is_empty() and not names.has(text):
+			names.append(text)
+	return names
+
+
+## "Ctrl+Z", or "Ctrl+Shift+Z or Ctrl+Y" for an action with two bindings.
+static func input_action_label(action: StringName, fallback: String = "") -> String:
+	var names := input_action_names(action)
+	if names.is_empty():
+		return fallback
+	return " or ".join(names)
+
+
+static func _is_arrow_name(name: String) -> bool:
+	return name == "Up" or name == "Down" or name == "Left" or name == "Right"
+
+
+static func _pan_label() -> String:
+	var letters: Array[String] = []
+	var extras: Array[String] = []
+	for action in [&"camera_pan_forward", &"camera_pan_left", &"camera_pan_back", &"camera_pan_right"]:
+		var names := input_action_names(StringName(str(action)))
+		if names.is_empty():
+			continue
+		letters.append(names[0])
+		for index in range(1, names.size()):
+			extras.append(names[index])
+	if letters.is_empty():
+		return "W A S D"
+	var text := " ".join(letters)
+	if extras.is_empty():
+		return text
+	var all_arrows := true
+	for extra in extras:
+		if not _is_arrow_name(extra):
+			all_arrows = false
+	if all_arrows:
+		return text + " or arrows"
+	return text + " or " + " ".join(extras)
+
+
+static func _mouse_drag_label(action: StringName, fallback: String) -> String:
+	if not InputMap.has_action(action):
+		return fallback
+	for event in InputMap.action_get_events(action):
+		if event is InputEventMouseButton:
+			match (event as InputEventMouseButton).button_index:
+				MOUSE_BUTTON_LEFT:
+					return "Left mouse drag"
+				MOUSE_BUTTON_RIGHT:
+					return "Right mouse drag"
+				MOUSE_BUTTON_MIDDLE:
+					return "Middle mouse drag"
+	return fallback
+
+
+static func _zoom_label() -> String:
+	for action in [&"camera_zoom_in", &"camera_zoom_out"]:
+		var action_name := StringName(str(action))
+		if not InputMap.has_action(action_name):
+			continue
+		for event in InputMap.action_get_events(action_name):
+			if event is InputEventMouseButton:
+				var button := (event as InputEventMouseButton).button_index
+				if button == MOUSE_BUTTON_WHEEL_UP or button == MOUSE_BUTTON_WHEEL_DOWN:
+					return "Mouse wheel"
+	return "Mouse wheel"
+
+
+static func _camera_key_rows() -> Array:
+	var yaw_left := input_action_label(&"camera_yaw_left", "Q")
+	var yaw_right := input_action_label(&"camera_yaw_right", "E")
+	return [
+		_key_row(_pan_label(), "Pan"),
+		_key_row("Screen edge", "Pan at the edge"),
+		_key_row("%s / %s" % [yaw_left, yaw_right], "Turn 45° left / right"),
+		_key_row(_mouse_drag_label(&"camera_orbit", "Middle mouse drag"), "Orbit"),
+		_key_row("Left mouse drag", "Drag the map"),
+		_key_row(_mouse_drag_label(&"camera_pan_drag", "Right mouse drag"), "Pan"),
+		_key_row(_zoom_label(), "Zoom"),
+		_key_row(input_action_label(&"camera_frame", "F"), "Frame selection"),
+	]
+
+
+static func _mode_key_rows() -> Array:
+	return [
+		_key_row(input_action_label(&"mode_landscape", "1"), "Terrain"),
+		_key_row(input_action_label(&"mode_build", "2"), "Build"),
+		_key_row(input_action_label(&"mode_community", "3"), "Community"),
+		_key_row(input_action_label(&"mode_settings", "4"), "Settings"),
+		_key_row(input_action_label(&"mode_cycle", "Tab"), "Cycle modes"),
+		_key_row(input_action_label(&"mode_build_last", "B"), "Open Build"),
+		_key_row("P", "Planner / road profile"),
+	]
+
+
+static func _editing_key_rows() -> Array:
+	var rows: Array = [
+		_key_row("Left click", "Use tool"),
+		_key_row("Right click", "Cancel stroke"),
+		_key_row(input_action_label(&"ui_cancel", "Esc"), "Cancel / close"),
+		_key_row(input_action_label(&"undo", "Ctrl+Z"), "Undo"),
+		_key_row(input_action_label(&"redo", "Ctrl+Y"), "Redo"),
+		_key_row(input_action_label(&"demolish", "Delete"), "Demolish"),
+		_key_row(input_action_label(&"grid_snap_toggle", "G"), "Grid snap"),
+		_key_row(input_action_label(&"rotate_45", "R"), "Rotate +45°"),
+		_key_row(
+			"%s / %s" % [input_action_label(&"rotate_neg_15", ","), input_action_label(&"rotate_pos_15", ".")],
+			"Rotate −15° / +15°"
+		),
+		_key_row(input_action_label(&"pause", "Space"), "Pause or resume"),
+	]
+	if OS.is_debug_build():
+		rows.append(_key_row(input_action_label(&"screenshot", "F12"), "Save screenshot"))
+	return rows
+
+
+static func _planner_key_rows() -> Array:
+	return [
+		_key_row("Left click", "Place / select"),
+		_key_row("Left drag on a handle", "Move handle"),
+		_key_row("Left drag on ground", "Draw street"),
+		_key_row("Double-click", "Close outline"),
+		_key_row("Backspace", "Remove last point"),
+		_key_row(input_action_label(&"demolish", "Delete"), "Delete item"),
+		_key_row("Shift", "Suspend snapping"),
+		_key_row("Ctrl", "Constrain 0° / 45° / 90°"),
+		_key_row("[ / ]", "Lot brush narrower / wider"),
+		_key_row(input_action_label(&"undo", "Ctrl+Z"), "Undo"),
+		_key_row(input_action_label(&"redo", "Ctrl+Y"), "Redo"),
+		_key_row("Enter", "Go to Review / commit"),
+		_key_row(input_action_label(&"ui_cancel", "Esc"), "Cancel gesture, leave step"),
+		_key_row("Right click", "Cancel gesture / item menu"),
+	]
+
+
+static func _studio_key_rows() -> Array:
+	return [
+		_key_row("Left mouse drag", "Draw block or run"),
+		_key_row("Drag edge or corner", "Resize block"),
+		_key_row("Drag inside a block", "Move block"),
+		_key_row("Drag a run's end", "Move run / reshape"),
+		_key_row("Run drawing", "Snaps to 45°"),
+		_key_row(_mouse_drag_label(&"camera_orbit", "Middle mouse drag"), "Orbit"),
+		_key_row(_mouse_drag_label(&"camera_pan_drag", "Right mouse drag"), "Pan"),
+		_key_row(_zoom_label(), "Zoom"),
+		_key_row(input_action_label(&"camera_frame", "F"), "Frame building"),
+		_key_row("T", "Top view"),
+		_key_row("O", "3/4 view"),
+		_key_row("Shift + click", "Paint wall faces"),
+		_key_row("%s / Backspace" % input_action_label(&"demolish", "Delete"), "Delete selection"),
+		_key_row(input_action_label(&"undo", "Ctrl+Z"), "Undo slider step"),
+		_key_row(input_action_label(&"redo", "Ctrl+Y"), "Redo"),
+		_key_row(input_action_label(&"ui_cancel", "Esc"), "Cancel drag / close"),
+	]
+
+
+## The Controls page as dense list columns, one group caption per group. Read-only.
 static func controls_rows() -> Array:
 	var rows: Array = []
-	var column: Array = []
-	for pair in KEY_MAP:
-		column.append({"id": StringName("key:" + String(pair[0])), "label": pair[1], "detail": pair[0], "read_only": true})
-		if column.size() == MUSIC_ROWS_PER_COLUMN:
-			rows.append({"kind": &"list", "items": column})
-			column = []
-	if not column.is_empty():
-		rows.append({"kind": &"list", "items": column})
+	for raw_group in controls_groups():
+		if not (raw_group is Dictionary):
+			continue
+		var group: Dictionary = raw_group
+		var entries: Array = group.get("rows", [])
+		var group_id := String(group.get("id", ""))
+		var index := 0
+		var first_column := true
+		while index < entries.size():
+			var capacity := CONTROLS_PER_COLUMN - (1 if first_column else 0)
+			var column: Array = []
+			for _slot in mini(capacity, entries.size() - index):
+				var entry: Dictionary = entries[index]
+				column.append({
+					"id": StringName("key:%s:%d" % [group_id, index]),
+					"label": str(entry.get("action", "")),
+					"detail": str(entry.get("key", "")),
+					"read_only": true,
+				})
+				index += 1
+			var list_row: Dictionary = {"kind": &"list", "items": column}
+			if first_column:
+				list_row["title"] = str(group.get("label", ""))
+				first_column = false
+			rows.append(list_row)
 	return rows

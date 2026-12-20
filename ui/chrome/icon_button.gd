@@ -7,6 +7,10 @@ extends Button
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 const DEFAULT_SIZE := 30
 const DEFAULT_ICON := 18.0
+## Optional short text label beside the glyph (ToolStrip shows these when the row
+## has room, UX2.1).
+const CAPTION_PAD_H := 8
+const CAPTION_GAP := 5
 
 var _icon_rect: TextureRect = null
 var _material: ShaderMaterial = null
@@ -15,6 +19,10 @@ var _icon_px := DEFAULT_ICON
 var _flip := false
 var _toggle_style := false
 var _toggle_tint := Tokens.INK_900
+var _caption: Label = null
+var _caption_text := ""
+var _caption_shown := false
+var _compact_min := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -42,6 +50,64 @@ func setup(icon_name: StringName, tooltip: String = "", icon_px: float = DEFAULT
 func set_icon_name(icon_name: StringName) -> void:
 	_build()
 	_icon_rect.texture = Icons.get_icon(icon_name)
+
+
+## Give the button a short text label beside its glyph. Hidden until
+## set_caption_visible(true); the compact minimum size is remembered so hiding
+## the label returns the button to its square hit box.
+func set_caption(text: String) -> void:
+	_caption_text = text
+	_ensure_caption()
+	_caption.text = text
+	if _caption_shown:
+		_apply_caption()
+
+
+func set_caption_visible(value: bool) -> void:
+	if _caption == null:
+		return
+	if value == _caption_shown:
+		return
+	if _compact_min == Vector2.ZERO:
+		_compact_min = custom_minimum_size if custom_minimum_size.x > 0.0 else Vector2(DEFAULT_SIZE, DEFAULT_SIZE)
+	_caption_shown = value
+	_apply_caption()
+
+
+func is_caption_visible() -> bool:
+	return _caption != null and _caption_shown
+
+
+func get_caption_text() -> String:
+	return _caption_text
+
+
+func _ensure_caption() -> void:
+	if _caption != null:
+		return
+	_caption = Label.new()
+	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_caption.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+	_caption.add_theme_color_override("font_color", Tokens.TEXT_900)
+	_caption.visible = false
+	add_child(_caption)
+
+
+func _apply_caption() -> void:
+	if _caption == null:
+		return
+	_caption.visible = _caption_shown
+	if _caption_shown:
+		var text_width := ceilf(_caption.get_minimum_size().x)
+		custom_minimum_size = Vector2(
+			CAPTION_PAD_H + _icon_px + CAPTION_GAP + text_width + CAPTION_PAD_H,
+			_compact_min.y
+		)
+	else:
+		custom_minimum_size = _compact_min
+	_layout()
+	update_minimum_size()
 
 
 func set_flip_h(value: bool) -> void:
@@ -134,5 +200,14 @@ func _layout() -> void:
 	if _icon_rect == null:
 		return
 	_icon_rect.size = Vector2(_icon_px, _icon_px)
-	_icon_rect.position = ((size - _icon_rect.size) * 0.5).floor()
 	_icon_rect.flip_h = _flip
+	if _caption_shown and _caption != null:
+		_icon_rect.position = Vector2(CAPTION_PAD_H, floorf((size.y - _icon_px) * 0.5))
+		var caption_size := _caption.get_minimum_size()
+		_caption.position = Vector2(
+			CAPTION_PAD_H + _icon_px + CAPTION_GAP,
+			floorf((size.y - caption_size.y) * 0.5)
+		)
+		_caption.size = Vector2(maxf(size.x - _caption.position.x - CAPTION_PAD_H, 0.0), caption_size.y)
+		return
+	_icon_rect.position = ((size - _icon_rect.size) * 0.5).floor()

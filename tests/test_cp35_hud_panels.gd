@@ -505,7 +505,7 @@ func test_sixty_quote_updates_rebuild_nothing() -> void:
 	check_true(hud.get_param_row(&"lot_width_m") == row, "the live row instance survives the burst")
 	check_eq(
 		hud.get_quote_total_text(),
-		HudFormat.format_money(1_100_059),
+		HudFormat.format_money_whole(1_100_059),
 		"the pill follows the last quote"
 	)
 	_free_host()

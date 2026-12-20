@@ -569,9 +569,9 @@ func test_vitals_follow_money_clock_and_speed() -> void:
 	check_eq(money.get_speed_button().text, "2×", "speed_changed updates the label")
 	GameClock.set_speed(0)
 	check_eq(money.get_speed_button().text, "0×", "paused reads 0x")
-	check_eq(money.get_play_button().tooltip_text, "Play", "paused shows the play glyph")
+	check_eq(money.get_play_button().tooltip_text, "Play (Space)", "paused shows the play glyph")
 	GameClock.set_speed(1)
-	check_eq(money.get_play_button().tooltip_text, "Pause", "playing shows pause")
+	check_eq(money.get_play_button().tooltip_text, "Pause (Space)", "playing shows pause")
 	check_true(money.get_play_button().get_icon_rect().texture != null, "play button has an icon")
 	var play_style := money.get_play_button().get_theme_stylebox("normal") as StyleBoxFlat
 	check_true(play_style != null, "play button has a fill style")

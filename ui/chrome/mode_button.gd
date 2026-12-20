@@ -16,6 +16,7 @@ var mode: int = 0
 var active := false
 var compact := false
 
+var _tooltip := ""
 var _content: Control = null
 var _icon: TextureRect = null
 var _icon_material: ShaderMaterial = null
@@ -32,8 +33,9 @@ func _ready() -> void:
 	_apply()
 
 
-func setup(p_mode: int, text: String, icon_name: StringName) -> void:
+func setup(p_mode: int, text: String, icon_name: StringName, tooltip: String = "") -> void:
 	mode = p_mode
+	_tooltip = tooltip if not tooltip.is_empty() else text
 	_build()
 	_label.text = text
 	_icon.texture = Icons.get_icon(icon_name)
@@ -53,8 +55,8 @@ func _apply_compact() -> void:
 	custom_minimum_size.x = COMPACT_WIDTH if compact else WIDTH
 	if _content != null:
 		_content.visible = not compact
-	var text := get_label_text()
-	tooltip_text = text if compact and not text.is_empty() else ""
+	# UX2.1: the tooltip names the mode and its key in both full and compact rows.
+	tooltip_text = _tooltip if not _tooltip.is_empty() else get_label_text()
 	update_minimum_size()
 
 

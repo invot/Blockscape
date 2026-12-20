@@ -447,7 +447,12 @@ func _save_template(blueprint_id: StringName) -> Dictionary:
 	var captured := TemplateLibrary.capture(source, "BC64 variant fixture")
 	if not bool(captured.get("ok", false)):
 		return {"ok": false, "reason": str(captured.get("reason", ""))}
-	var saved := TemplateLibrary.save(source, captured["template"])
+	# Template ids come from the process-local counter, so two suites sharing
+	# user:// at once would mint the same id and resolve each other's file. Tie
+	# the handle to the process-owned blueprint id, like the .tres name itself.
+	var stored_record: Dictionary = captured["template"]
+	stored_record["template_id"] = "tmpl_" + String(blueprint_id).trim_prefix("bp_")
+	var saved := TemplateLibrary.save(source, stored_record)
 	if not bool(saved.get("ok", false)):
 		return {"ok": false, "reason": str(saved.get("reason", ""))}
 	var saved_blueprint := StringName(str(saved.get("blueprint_id", "")))

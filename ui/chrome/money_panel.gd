@@ -161,6 +161,15 @@ func get_time_text() -> String:
 	return _time.text if _time != null else ""
 
 
+## The date and day/time labels, so a test can read their font sizes.
+func get_date_label() -> Label:
+	return _date
+
+
+func get_time_label() -> Label:
+	return _time
+
+
 func get_play_button() -> IconButton:
 	return _play_button
 
@@ -266,22 +275,24 @@ func _build() -> void:
 
 	var clock := VBoxContainer.new()
 	clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	clock.add_theme_constant_override("separation", -3)
+	clock.add_theme_constant_override("separation", -2)
 	clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(clock)
 
+	# F17 (UX2.1): both clock lines are at least the body size and in the dark ink,
+	# so the date and time are readable at 1280 x 720 with 100 % UI scale.
 	_date = Label.new()
 	_date.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_date.text = "Jan 1, Year 1"
-	_date.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
+	_date.add_theme_font_size_override("font_size", Tokens.FS_BODY)
 	_date.add_theme_color_override("font_color", Tokens.TEXT_900)
 	clock.add_child(_date)
 
 	_time = Label.new()
 	_time.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_time.text = "Day 1 · 00:00"
-	_time.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
-	_time.add_theme_color_override("font_color", Tokens.TEXT_500)
+	_time.add_theme_font_size_override("font_size", Tokens.FS_BODY)
+	_time.add_theme_color_override("font_color", Tokens.TEXT_900)
 	clock.add_child(_time)
 
 	var controls := HBoxContainer.new()
@@ -293,7 +304,7 @@ func _build() -> void:
 	_play_button = IconButton.new()
 	controls.add_child(_play_button)
 	_play_button.custom_minimum_size = Vector2(Tokens.TOP_BUTTON, Tokens.TOP_BUTTON)
-	_play_button.setup(&"ti-square", "Pause", 13.0)
+	_play_button.setup(&"ti-square", ShortcutText.with_key("Pause", &"pause"), 13.0)
 	for state in ["normal", "hover", "pressed"]:
 		var box := StyleBoxFlat.new()
 		box.bg_color = Tokens.INK_900
@@ -359,7 +370,7 @@ func _sync_speed() -> void:
 		"font_color", Tokens.TEXT_400 if paused else Tokens.TEXT_900
 	)
 	_play_button.set_icon_name(&"ti-player-play-filled" if paused else &"ti-square")
-	_play_button.tooltip_text = "Play" if paused else "Pause"
+	_play_button.tooltip_text = ShortcutText.with_key("Play" if paused else "Pause", &"pause")
 	_play_button.refresh_tint()
 
 

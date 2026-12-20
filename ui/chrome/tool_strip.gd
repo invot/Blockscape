@@ -17,6 +17,9 @@ const TOOLS: Array[Dictionary] = [
 	{"id": &"demolish", "label": "Bulldoze", "icon": &"ti-bulldozer"},
 ]
 const TOOL_ACTION_PREFIX := "tool:"
+## At this width and up the three tool buttons show their short text label beside
+## the glyph (1920 px yes, 1280 px icons with tooltips only).
+const LABELS_MIN_WIDTH := 1600.0
 
 var _tool_buttons: Dictionary = {}  ## StringName -> IconButton
 var _grid_button: IconButton = null
@@ -24,6 +27,7 @@ var _increment_button: Button = null
 var _undo_button: IconButton = null
 var _redo_button: IconButton = null
 var _active_tool := &""
+var _labels_visible := true
 
 
 func _ready() -> void:
@@ -93,6 +97,25 @@ func activate_tool(tool_id: StringName) -> void:
 		button.pressed.emit()
 
 
+## Show the short text label beside the three tool glyphs when the row has room
+## for it, so 1920 px names Select, Sample and Bulldoze and 1280 px stays icons.
+func fit_to_width(width: float) -> void:
+	set_labels_visible(width >= LABELS_MIN_WIDTH)
+
+
+func set_labels_visible(value: bool) -> void:
+	if value == _labels_visible:
+		return
+	_labels_visible = value
+	for id in _tool_buttons:
+		(_tool_buttons[id] as IconButton).set_caption_visible(value)
+	update_minimum_size()
+
+
+func are_labels_visible() -> bool:
+	return _labels_visible
+
+
 # --- build --------------------------------------------------------------------
 
 func _build() -> void:
@@ -118,6 +141,8 @@ func _build() -> void:
 		button.setup(spec["icon"], String(spec["label"]), 16.0)
 		button.toggle_mode = true
 		button.set_toggle_style(Tokens.BLUE_100, 8)
+		button.set_caption(String(spec["label"]))
+		button.set_caption_visible(_labels_visible)
 		button.pressed.connect(_on_tool_pressed.bind(StringName(spec["id"])))
 		_tool_buttons[spec["id"]] = button
 
@@ -126,13 +151,13 @@ func _build() -> void:
 	_undo_button = IconButton.new()
 	row.add_child(_undo_button)
 	_undo_button.custom_minimum_size = Vector2(Tokens.TOP_BUTTON, Tokens.TOP_BUTTON)
-	_undo_button.setup(&"ti-arrow-back-up", "Undo (Ctrl+Z)", 15.0)
+	_undo_button.setup(&"ti-arrow-back-up", ShortcutText.with_key("Undo", &"undo"), 15.0)
 	_undo_button.pressed.connect(_on_undo_pressed)
 
 	_redo_button = IconButton.new()
 	row.add_child(_redo_button)
 	_redo_button.custom_minimum_size = Vector2(Tokens.TOP_BUTTON, Tokens.TOP_BUTTON)
-	_redo_button.setup(&"ti-arrow-forward-up", "Redo (Ctrl+Shift+Z)", 15.0)
+	_redo_button.setup(&"ti-arrow-forward-up", ShortcutText.with_key("Redo", &"redo"), 15.0)
 	_redo_button.pressed.connect(_on_redo_pressed)
 
 	row.add_child(_divider())
@@ -140,7 +165,7 @@ func _build() -> void:
 	_grid_button = IconButton.new()
 	row.add_child(_grid_button)
 	_grid_button.custom_minimum_size = Vector2(Tokens.TOP_BUTTON, Tokens.TOP_BUTTON)
-	_grid_button.setup(&"ti-grid-dots", "World grid snap", 16.0)
+	_grid_button.setup(&"ti-grid-dots", ShortcutText.with_key("Grid snap", &"grid_snap_toggle"), 16.0)
 	_grid_button.toggle_mode = true
 	_grid_button.toggled.connect(_on_grid_toggled)
 
@@ -201,7 +226,7 @@ func _on_grid_toggled(pressed: bool) -> void:
 func _on_grid_changed(enabled: bool, increment: float, _angle_snap_deg: float) -> void:
 	if _grid_button != null:
 		_grid_button.set_pressed_no_signal(enabled)
-		_grid_button.tooltip_text = "Grid snap on" if enabled else "Grid snap off"
+		_grid_button.tooltip_text = ShortcutText.with_key("Grid snap", &"grid_snap_toggle")
 	if _increment_button != null:
 		_increment_button.text = GridIncrementPopover.increment_label(increment)
 

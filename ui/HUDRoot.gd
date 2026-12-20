@@ -654,6 +654,12 @@ func _exit_tree() -> void:
 		if _community_planner_host.session_unbound.is_connected(_on_planner_unbound):
 			_community_planner_host.session_unbound.disconnect(_on_planner_unbound)
 		if _owns_community_planner_host:
+			# This callback can run while a shared parent is busy removing children, where
+			# remove_child()/free() is refused. Detach the host's live listeners and service
+			# now, then let the tree free it at idle.
+			for node in _community_planner_host.find_children("*", "PlannerTips", true, false):
+				(node as PlannerTips).shutdown()
+			ServiceLocator.unregister(CommunityPlannerHudHost.SERVICE_KEY, _community_planner_host)
 			_community_planner_host.queue_free()
 	_community_planner_host = null
 	# The pool host listens to the creator host's `session_unbound`, so it goes first.
@@ -727,6 +733,9 @@ func layout_for_size(viewport: Vector2) -> void:
 	_money_panel.size = money_size
 	_money_panel.position = Vector2(viewport.x - money_size.x, 0.0)
 
+	# UX2.1: the three tool buttons show their text label when the row has room
+	# (1920 px and up) and stay icons with tooltips on narrow screens.
+	_tool_strip.fit_to_width(viewport.x)
 	# Centred, but never under its neighbours: when the top row has no room the
 	# strip drops under the row, still centred.
 	var strip_size := _tool_strip.get_combined_minimum_size()
@@ -1111,11 +1120,28 @@ func _handle_music_action(action_id: StringName) -> bool:
 	return false
 
 
-## The only card with a live control is the music slider. Display and audio changes
-## arrive from the Graphics/Sound sheets through `config_applied` instead.
+## The music slider keeps its own player path. Every other card control (Camera,
+## Accessibility and Game autosave) writes through FlyoutContent.apply_setting_control,
+## which calls GameSettings.set_value(). Display and audio sheets still arrive through
+## `config_applied`.
 func _on_flyout_setting(id: StringName, value: Variant) -> void:
-	if id == &"music_volume" and _music != null:
-		_music.set_volume(float(value))
+	if id == &"music_volume":
+		if _music != null:
+			_music.set_volume(float(value))
+		return
+	FlyoutContent.apply_setting_control(id, value)
+
+
+## Show tips again clears tips_seen and turns tips on in GameSettings; the switch
+## sits on the same tab as the button, so bring it in line without a rebuild.
+func _sync_tips_switch() -> void:
+	var control := _flyout.get_setting_control(&"access_show_tips") as BaseButton
+	if control == null:
+		return
+	var settings: Variant = GameSettings.current
+	if settings == null or not is_instance_valid(settings as Object):
+		return
+	control.set_pressed_no_signal(bool(settings.call("get_value", GameSettings.KEY_SHOW_TIPS)))
 
 
 # --- popover ----------------------------------------------------------------
@@ -1284,6 +1310,11 @@ func _on_inspector_config_requested(action_id: StringName, title: String, schema
 ## action and owns the notice wording (UX1.1): Save writes the player's named slot.
 func _on_flyout_action(action_id: StringName) -> void:
 	_close_popover()
+	if FlyoutContent.handle_setting_action(action_id):
+		# Show tips again turns the tips back on; flip the visible switch at once so
+		# the sheet never shows the old value until it is reopened.
+		_sync_tips_switch()
+		return
 	if _handle_music_action(action_id):
 		return
 	if _forward_game_action(action_id):

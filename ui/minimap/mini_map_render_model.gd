@@ -5,9 +5,11 @@ extends RefCounted
 ## assert the picture ("two layers, no frustum") without a rendering server.
 ##
 ## A "layer" is one data class that actually draws: the grid is chrome and always
-## counts, then parcels, roads, contours and the camera frustum only when they have
-## something to draw and their toggle is on. `layers` is the exact list, in draw
-## order, so a test can say "exactly 2 layers" without counting vertices.
+## counts, then parcels, communities, roads, buildings, contours and the camera
+## frustum only when they have something to draw and their toggle is on. `layers`
+## is the exact list, in draw order, so a test can say "exactly 2 layers" without
+## counting vertices. The district bounds outline is chrome like the grid: it
+## always draws and never adds a layer.
 ##
 ## Hover and selection outlines are not layers: they highlight a parcel that is
 ## already inside the parcel layer, and hiding parcels hides them too.
@@ -17,16 +19,31 @@ const GRID_STEP := 9.5
 
 const LAYER_GRID := &"grid"
 const LAYER_PARCELS := &"parcels"
+const LAYER_COMMUNITIES := &"communities"
 const LAYER_ROADS := &"roads"
+const LAYER_BUILDINGS := &"buildings"
 const LAYER_CONTOURS := &"contours"
 const LAYER_FRUSTUM := &"frustum"
+
+## Stroke width in pixels per road width class (narrow path, street, wide road).
+const ROAD_WIDTH_PX: Array[float] = [1.0, 1.75, 2.75]
 
 var background := Rect2()
 var ring := Rect2()
 var grid := PackedVector2Array()  ## line pairs
 var contours := PackedVector2Array()  ## line pairs
-var parcels: Array[Dictionary] = []  ## {"polygon": PackedVector2Array, "color": Color}
+## The four inner-map corners of the district bounds, in order (top-left first).
+var district_bounds := PackedVector2Array()
+## {"polygon": PackedVector2Array, "color": Color}
+var parcels: Array[Dictionary] = []
+## Mapped community polygons (outlines).
+var communities: Array[PackedVector2Array] = []
 var roads := PackedVector2Array()  ## line pairs
+## One road width class per road line pair, parallel to `roads`.
+var road_classes := PackedInt32Array()
+## Mapped building centres and (optional) footprints, same order.
+var buildings := PackedVector2Array()
+var building_footprints: Array[PackedVector2Array] = []
 var frustum: Array[PackedVector2Array] = []  ## clipped polygons
 var hover_outline := PackedVector2Array()  ## one closed-ish point ring
 var selected_outline := PackedVector2Array()
@@ -49,6 +66,12 @@ static func build(
 	if control_size.x <= 0.0 or control_size.y <= 0.0:
 		return model
 	var inner := model.background.grow(-INSET)
+	model.district_bounds = PackedVector2Array([
+		inner.position,
+		Vector2(inner.end.x, inner.position.y),
+		inner.end,
+		Vector2(inner.position.x, inner.end.y),
+	])
 
 	model.grid = grid_lines(inner)
 	model.layers.append(LAYER_GRID)
@@ -66,12 +89,39 @@ static func build(
 			model.hover_outline = _outline(snapshot, snapshot.hovered_id, bounds_rect, inner)
 			model.selected_outline = _outline(snapshot, snapshot.selected_id, bounds_rect, inner)
 
+	if _visible(layer_visibility, LAYER_COMMUNITIES) and not snapshot.communities.is_empty():
+		for entry in snapshot.communities:
+			var polygon: PackedVector2Array = entry.get("polygon", PackedVector2Array())
+			var mapped := PackedVector2Array()
+			for point in polygon:
+				mapped.append(map_point(bounds_rect, inner, point))
+			if mapped.size() >= 3:
+				model.communities.append(mapped)
+		if not model.communities.is_empty():
+			model.layers.append(LAYER_COMMUNITIES)
+
 	if _visible(layer_visibility, LAYER_ROADS) and not snapshot.roads.is_empty():
 		for road in snapshot.roads:
+			var width_class := clampi(
+				int(road.get("width_class", 1)), 0, MiniMapSnapshot.ROAD_WIDTH_CLASSES - 1
+			)
 			model.roads.append(map_point(bounds_rect, inner, road["a"]))
 			model.roads.append(map_point(bounds_rect, inner, road["b"]))
+			model.road_classes.append(width_class)
 		if not model.roads.is_empty():
 			model.layers.append(LAYER_ROADS)
+
+	if _visible(layer_visibility, LAYER_BUILDINGS) and not snapshot.buildings.is_empty():
+		for entry in snapshot.buildings:
+			var center: Vector2 = entry.get("center", Vector2.ZERO)
+			var polygon: PackedVector2Array = entry.get("polygon", PackedVector2Array())
+			var mapped := PackedVector2Array()
+			for point in polygon:
+				mapped.append(map_point(bounds_rect, inner, point))
+			model.buildings.append(map_point(bounds_rect, inner, center))
+			model.building_footprints.append(mapped)
+		if not model.buildings.is_empty():
+			model.layers.append(LAYER_BUILDINGS)
 
 	if _visible(layer_visibility, LAYER_CONTOURS) and not snapshot.contours.is_empty():
 		for i in range(0, snapshot.contours.size() - 1, 2):
@@ -109,6 +159,19 @@ func has_layer(layer: StringName) -> bool:
 
 func road_line_count() -> int:
 	return roads.size() / 2
+
+
+## How many road chords were drawn in one width class (0 narrow, 1 street, 2 wide).
+func road_class_count(width_class: int) -> int:
+	var count := 0
+	for value in road_classes:
+		if value == width_class:
+			count += 1
+	return count
+
+
+static func road_width_px(width_class: int) -> float:
+	return ROAD_WIDTH_PX[clampi(width_class, 0, ROAD_WIDTH_PX.size() - 1)]
 
 
 func contour_line_count() -> int:

@@ -2,9 +2,10 @@ class_name CreatorToolTile
 extends Control
 ## One catalog tile: icon or material swatch, label, selected and available states.
 ##
-## Same 92 x 82 pearl tile as the district flyout, with two differences the creator
-## needs: an unavailable tile still explains itself through its tooltip, and the tile
-## is keyboard focusable with a visible focus ring.
+## Same 92 x 82 pearl tile as the district flyout, with one difference the creator
+## needs: the tile is keyboard focusable with a visible focus ring. Rows from a
+## disconnected system are hidden by `CreatorCatalog` (UX2.5), so a tile that
+## renders is one the player can pick.
 ##
 ## The SVG glyphs are black, so they are tinted through icon_tint.gdshader; modulate
 ## cannot lighten them.
@@ -233,8 +234,8 @@ func _apply_icon() -> void:
 	_icon_material.set_shader_parameter("tint", tint)
 
 
-## The swatch keeps full colour on an unavailable tile: seeing the material is
-## the point, and the grey label and tooltip already say it cannot be picked.
+## A swatch keeps its full colour; it is the preview of the material the player
+## picks with this tile.
 func _apply_swatch() -> void:
 	if _swatch_view == null:
 		return
@@ -282,10 +283,6 @@ func _layout() -> void:
 
 
 func _tooltip() -> String:
-	if not available:
-		if _hint.is_empty():
-			return "%s — not available yet" % _label_text
-		return "%s — not available yet. %s" % [_label_text, _hint]
 	return _hint if not _hint.is_empty() else _label_text
 
 

@@ -48,23 +48,23 @@ const HINTS := {
 }
 
 const EMPTY_TITLES := {
-	&"structure": "Structure tools are not connected yet",
-	&"roofs": "Roof tools are not connected yet",
-	&"openings": "Opening tools are not connected yet",
-	&"finishes": "Finish tools are not connected yet",
-	&"details": "Detail tools are not connected yet",
-	&"site": "Site tools are not connected yet",
-	&"templates": "The template library is not connected yet",
+	&"structure": "No structure tools here",
+	&"roofs": "No roof tools here",
+	&"openings": "No opening tools here",
+	&"finishes": "No finish tools here",
+	&"details": "No detail tools here",
+	&"site": "No site tools here",
+	&"templates": "No saved templates yet",
 }
 
 const EMPTY_BODIES := {
-	&"structure": "Blocks, full walls, half walls and fences appear here when the structure module lands.",
-	&"roofs": "Gable, hip, flat and parapet roof pieces appear here.",
-	&"openings": "Residential and commercial doors and windows appear here.",
-	&"finishes": "Stucco, siding, masonry and curtain-wall finishes appear here.",
-	&"details": "Porches, decks, rails, columns and awnings appear here.",
-	&"site": "Garages, driveways, parking stamps and curb cuts appear here.",
-	&"templates": "Saved templates, facade variants and colorways appear here.",
+	&"structure": "Pick another tab to choose a tool.",
+	&"roofs": "Pick another tab to choose a tool.",
+	&"openings": "Pick another tab to choose a tool.",
+	&"finishes": "Pick another tab to choose a tool.",
+	&"details": "Pick another tab to choose a tool.",
+	&"site": "Pick another tab to choose a tool.",
+	&"templates": "Save a design in the Studio and it appears here.",
 }
 
 
@@ -118,7 +118,8 @@ static func entries_for(catalog: Variant, tab_id: StringName) -> Array[Dictionar
 ## the producer sent (family, controls, swatches, swatch, slots, …). Extras are
 ## kept verbatim so the HUD can render a descriptor without a second channel.
 ## Unknown shapes are skipped, a bare id string is accepted, and every base field
-## has a safe default.
+## has a safe default. UX2.5: a row from a disconnected system (`available`
+## false) is hidden, not shown as a disabled tile (PLAN §2, F13).
 static func normalize(value: Variant) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for raw in _as_rows(value):
@@ -192,14 +193,14 @@ static func _normalize_row(raw: Variant) -> Dictionary:
 		hint = str(row.get("hint", row.get("description", ""))).strip_edges()
 	elif raw is String or raw is StringName:
 		tool_id = StringName(str(raw).strip_edges())
-	if tool_id == &"":
+	if tool_id == &"" or not available:
 		return {}
 	if label.is_empty():
 		label = humanize(tool_id)
 	out["id"] = tool_id
 	out["label"] = label
 	out["icon"] = icon
-	out["available"] = available
+	out["available"] = true
 	out["hint"] = hint
 	# The tile draws the parsed material; the raw hex stays beside it because the
 	# tool strip's finish chips read the hex string. A row that is already

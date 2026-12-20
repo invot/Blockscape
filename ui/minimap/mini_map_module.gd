@@ -4,6 +4,10 @@ extends HBoxContainer
 ## Its layer toggles, the camera buttons and the legend live in the view panel; the
 ## clock lives in the money panel.
 ##
+## UX2.4: the map fills the space the bottom panel gives this module (it expands
+## with its holder instead of staying a fixed chip) and carries the tooltip
+## "Map: click to move the view".
+##
 ## The small map is too small to read, so resting the pointer on it opens a larger
 ## copy above the bar (the popover). It pans and picks like the small map, follows
 ## the layer toggles, and closes when the pointer leaves both.
@@ -22,7 +26,8 @@ var _hover_since := -1
 func _ready() -> void:
 	add_theme_constant_override("separation", 6)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tooltip_text = MiniMapView.TOOLTIP_TEXT
 	_build()
 	visibility_changed.connect(_on_visibility_changed)
 	set_process(true)
@@ -50,7 +55,12 @@ func open_map_popover() -> void:
 	_build_popover()
 	if not is_visible_in_tree():
 		return
-	for layer in [MiniMapRenderModel.LAYER_PARCELS, MiniMapRenderModel.LAYER_ROADS]:
+	for layer in [
+		MiniMapRenderModel.LAYER_PARCELS,
+		MiniMapRenderModel.LAYER_COMMUNITIES,
+		MiniMapRenderModel.LAYER_ROADS,
+		MiniMapRenderModel.LAYER_BUILDINGS,
+	]:
 		_popover_view.set_layer_visible(layer, _view.is_layer_visible(layer))
 	var anchor := _view.get_global_rect()
 	var edge := POPOVER_SIZE + 2.0 * Tokens.CONTENT_GAP
@@ -131,7 +141,7 @@ func get_view() -> MiniMapView:
 	return _view
 
 
-## The map's two layers (parcels, roads). The view panel owns the toggles; the map
+## The map's layers. The view panel owns the parcel and road toggles; the map
 ## and its popover follow them.
 func set_layer_visible(layer: StringName, on: bool) -> void:
 	if _view != null:
@@ -148,18 +158,32 @@ func _build() -> void:
 	if _view != null:
 		return
 	# Map only (HUD v2 §8.2): the camera buttons moved to the view panel, the clock
-	# to the money panel. The map fills the bottom panel's height.
+	# to the money panel. The map fills the space the bottom panel gives the module.
 	var holder := Control.new()
 	holder.name = "MiniMapHolder"
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.custom_minimum_size = Vector2(Tokens.MAP_SIZE, Tokens.MAP_SIZE)
-	holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(holder)
 	_view = MiniMapView.new()
 	_view.name = "MiniMapView"
 	holder.add_child(_view)
 	_view.custom_minimum_size = Vector2(Tokens.MAP_SIZE, Tokens.MAP_SIZE)
-	_view.size = _view.custom_minimum_size
-	_view.position = Vector2.ZERO
+	_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_view.size = holder.custom_minimum_size
+	holder.resized.connect(_sync_view_size)
 	_view.mouse_entered.connect(_on_view_mouse_entered)
 	_view.mouse_exited.connect(_on_view_mouse_exited)
+
+
+## The map fills the holder whatever height the bottom panel gives it.
+func _sync_view_size() -> void:
+	if _view == null or _view.get_parent() == null:
+		return
+	var holder := _view.get_parent() as Control
+	if holder == null or holder.size.x <= 0.0 or holder.size.y <= 0.0:
+		return
+	_view.position = Vector2.ZERO
+	_view.size = holder.size

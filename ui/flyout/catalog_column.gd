@@ -28,7 +28,37 @@ func _init() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_list)
+	_style_scrollbar()
 
+
+## The theme's scrollbar thumb is too faint to read on the dark dock, and the
+## Settings tree has more categories than one band holds (UX2.2 follow-up): draw
+## a clear thumb at the column's right edge whenever the list overflows, with no
+## arrow buttons. Columns whose entries fit never show it (SCROLL_MODE_AUTO).
+func _style_scrollbar() -> void:
+	var bar := get_v_scroll_bar()
+	bar.custom_minimum_size.x = 6
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0)
+	var grabber := StyleBoxFlat.new()
+	grabber.bg_color = Tokens.TEXT_400
+	grabber.set_corner_radius_all(3)
+	var highlight := StyleBoxFlat.new()
+	highlight.bg_color = Tokens.TEXT_500
+	highlight.set_corner_radius_all(3)
+	var pressed := StyleBoxFlat.new()
+	pressed.bg_color = Tokens.INK_700
+	pressed.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("scroll", track)
+	bar.add_theme_stylebox_override("scroll_focus", track)
+	bar.add_theme_stylebox_override("grabber", grabber)
+	bar.add_theme_stylebox_override("grabber_highlight", highlight)
+	bar.add_theme_stylebox_override("grabber_pressed", pressed)
+	var image := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	image.fill(Color(1, 1, 1, 0))
+	var blank := ImageTexture.create_from_image(image)
+	for icon_name in ["increment", "increment_highlight", "increment_pressed", "decrement", "decrement_highlight", "decrement_pressed"]:
+		bar.add_theme_icon_override(icon_name, blank)
 
 ## `entries`: `[{id, label, icon?, enabled?, reason?}]`. Keeps the selection by id when
 ## the same id is still present, else selects nothing (the owner calls `select`).
@@ -172,3 +202,14 @@ func _compact(row: Button) -> void:
 func _sync() -> void:
 	for index in _list.get_child_count():
 		(_list.get_child(index) as Button).set_pressed_no_signal(index == _selected)
+	_reveal_selected.call_deferred()
+
+
+## Keep the active row in view: the Settings tree has more categories than one
+## band holds, so choosing the last one (Camera, Accessibility) scrolls to it.
+func _reveal_selected() -> void:
+	if not is_inside_tree() or _selected < 0 or _selected >= _list.get_child_count():
+		return
+	var row := _list.get_child(_selected) as Control
+	if row != null and row.is_visible_in_tree():
+		ensure_control_visible(row)

@@ -113,21 +113,20 @@ func test_confirm_modal_sends_the_exact_quote_revision() -> void:
 	check_true(hud.is_modal_open(), "the confirm modal opens")
 	check_true(hud.get_modal_title_text().contains("Commit"), "the modal states what it does")
 	check_eq(hud.get_modal_confirm_button().text, "Commit", "the primary button is Commit")
-	check_eq(hud.get_modal_cancel_button().text, "Back", "the secondary button is Back")
+	check_eq(hud.get_modal_cancel_button().text, "Cancel", "the secondary button is Cancel")
 
 	var lines := hud.get_modal_line_texts()
 	var joined := " | ".join(lines)
-	check_true(joined.contains(HudFormat.format_money(1_250_000)), "the total is the integer cents quote")
-	check_true(joined.contains(HudFormat.format_money(8_750_000)), "the balance after is shown")
-	check_true(joined.contains("Streets"), "the line items are listed")
+	check_eq(lines.size(), 1, "the confirm dialog is one sentence")
+	check_true(joined.contains(HudFormat.format_money_whole(1_250_000)), "the total is whole units")
+	check_true(joined.contains(HudFormat.format_money_whole(8_750_000)), "the balance after is whole units")
+	check_false(joined.contains(".00"), "no cents appear in the dialog")
+	check_false(joined.contains("Streets"), "no line items crowd the dialog")
 
-	check_eq(hud.get_advisory_checkbox_count(), 1, "one advisory gets one acknowledge box")
-	check_false(hud.is_modal_confirm_enabled(), "Confirm waits for the acknowledgement")
-	var check_box := hud.get_advisory_checkbox(0)
-	if check_box != null:
-		check_true(check_box.text.contains("narrower than 9 m"), "the box states the advisory")
-		check_box.button_pressed = true
-	check_true(hud.is_modal_confirm_enabled(), "acknowledging enables Confirm")
+	check_eq(hud.get_advisory_checkbox_count(), 0, "the dialog has no advisory ticks")
+	check_true(hud.get_advisory_checkbox(0) == null, "no per-group tick exists")
+	check_true(hud.get_acknowledge_all_checkbox() == null, "no acknowledge-all control exists")
+	check_true(hud.is_modal_confirm_enabled(), "advisories never gate Confirm")
 
 	hud.get_modal_confirm_button().pressed.emit()
 	check_eq(fake.requests.back()["action"], &"confirm_commit", "the modal sends confirm_commit")
@@ -136,7 +135,7 @@ func test_confirm_modal_sends_the_exact_quote_revision() -> void:
 	_free_host()
 
 
-func test_acknowledge_all_clears_every_advisory_and_the_gate() -> void:
+func test_advisories_do_not_gate_the_commit_confirm() -> void:
 	_reset()
 	var host := _make_host()
 	if host == null:
@@ -152,64 +151,33 @@ func test_acknowledge_all_clears_every_advisory_and_the_gate() -> void:
 	var hud := host.get_hud()
 
 	hud.get_commit_button().pressed.emit()
-	check_eq(hud.get_advisory_checkbox_count(), 3, "three advisories get three rows")
-	var all_check := hud.get_acknowledge_all_checkbox()
-	check_true(all_check != null, "multiple advisories offer one acknowledge-all control")
-	if all_check != null:
-		check_eq(all_check.text, "Acknowledge all 3 groups", "the control states the count")
-		check_false(all_check.button_pressed, "it starts unticked while the list is unticked")
-	check_false(hud.is_modal_confirm_enabled(), "Confirm starts blocked")
-
-	if all_check != null:
-		all_check.button_pressed = true
-	for index in hud.get_advisory_checkbox_count():
-		var row := hud.get_advisory_checkbox(index)
-		check_true(row != null and row.button_pressed, "advisory %d is acknowledged" % index)
-	check_true(hud.is_modal_confirm_enabled(), "a single tick unblocks Confirm")
-
-	# Unticking one row closes the gate again and unticks the collective control.
-	var second := hud.get_advisory_checkbox(1)
-	if second != null:
-		second.button_pressed = false
-	check_false(hud.is_modal_confirm_enabled(), "one unticked advisory blocks Confirm again")
-	if all_check != null:
-		check_false(all_check.button_pressed, "the collective control follows the list")
-
-	if all_check != null:
-		all_check.button_pressed = true
+	check_eq(hud.get_advisory_checkbox_count(), 0, "advisories add no tick rows")
+	check_true(hud.get_acknowledge_all_checkbox() == null, "no acknowledge-all control")
+	check_true(hud.is_modal_confirm_enabled(), "Confirm is live with advisories present")
 	hud.get_modal_confirm_button().pressed.emit()
-	check_eq(fake.requests.back()["action"], &"confirm_commit", "the acknowledgement unlocks the commit")
+	check_eq(fake.requests.back()["action"], &"confirm_commit", "Confirm commits without any tick")
 	_free_host()
 
 
-func test_a_new_quote_resets_the_acknowledge_all_control() -> void:
+func test_a_new_quote_reopens_the_confirm_with_the_new_numbers() -> void:
 	_reset()
 	var host := _make_host()
 	if host == null:
 		return
 	var fake := FakeSession.new()
 	fake.snapshot = _snapshot(&"review")
-	fake.snapshot["commit_confirm"]["advisories"] = [
-		{"code": &"narrow_lots", "reason": "3 lots are narrower than 9 m"},
-		{"code": &"short_frontage", "reason": "2 lots have under 9 m of frontage"},
-	]
 	fake.refuse_confirm = true
 	check_true(host.bind_session(fake), "the planner session binds")
 	var hud := host.get_hud()
 
 	hud.get_commit_button().pressed.emit()
-	var all_check := hud.get_acknowledge_all_checkbox()
-	if all_check != null:
-		all_check.button_pressed = true
 	check_true(hud.is_modal_confirm_enabled(), "confirming is possible before the change")
 	hud.get_modal_confirm_button().pressed.emit()
 
 	check_true(hud.is_commit_modal_changed(), "the republished quote reopens the modal")
-	var fresh := hud.get_acknowledge_all_checkbox()
-	check_true(fresh != null, "the acknowledge-all control is rebuilt with the new quote")
-	if fresh != null:
-		check_false(fresh.button_pressed, "the new quote starts unacknowledged")
-	check_false(hud.is_modal_confirm_enabled(), "a changed quote re-blocks Confirm")
+	check_true(hud.is_modal_confirm_enabled(), "a changed quote still needs no tick")
+	var joined := " | ".join(hud.get_modal_line_texts())
+	check_true(joined.contains(HudFormat.format_money_whole(1_500_000)), "the new total is shown")
 	_free_host()
 
 
@@ -249,7 +217,7 @@ func test_issue_rows_render_every_supported_fix_type() -> void:
 	_free_host()
 
 
-func test_thirty_five_advisories_keep_the_footer_reachable() -> void:
+func test_thirty_five_advisories_do_not_crowd_the_confirm_dialog() -> void:
 	_reset()
 	var host := _make_host()
 	if host == null:
@@ -268,19 +236,9 @@ func test_thirty_five_advisories_keep_the_footer_reachable() -> void:
 	hud.layout_for_size(Vector2(1280, 720))
 
 	hud.get_commit_button().pressed.emit()
-	check_eq(hud.get_advisory_checkbox_count(), 35, "all 35 advisories are listed")
-	var scroll := hud.get_advisory_scroll()
-	check_true(scroll != null and scroll.visible, "the advisory list has its own scroll")
-	if scroll != null:
-		check_true(
-			scroll.get_combined_minimum_size().y <= CommunityPlannerHud.MAX_ADVISORY_HEIGHT + 0.5,
-			"the list is bounded to the cap"
-		)
-		var list := scroll.get_child(0) as Control
-		check_true(
-			list != null and list.get_combined_minimum_size().y > scroll.get_combined_minimum_size().y,
-			"35 rows are taller than the window, so they scroll"
-		)
+	check_eq(hud.get_advisory_checkbox_count(), 0, "advisories add no rows to the dialog")
+	check_eq(hud.get_modal_line_texts().size(), 1, "the dialog stays one sentence")
+	check_false(hud.get_advisory_scroll().visible, "no advisory scroll appears")
 	var card := hud.get_modal_card()
 	check_true(card != null, "the modal card exists")
 	if card != null:
@@ -288,15 +246,10 @@ func test_thirty_five_advisories_keep_the_footer_reachable() -> void:
 			card.get_combined_minimum_size().y <= 720.0,
 			"the card stays inside 720p with 35 advisories"
 		)
-	var all_check := hud.get_acknowledge_all_checkbox()
-	check_true(all_check != null, "the acknowledge-all control is pinned above the scroll")
-	check_false(hud.is_modal_confirm_enabled(), "Confirm starts blocked")
+	check_true(hud.is_modal_confirm_enabled(), "Confirm is live at once")
 	var confirm := hud.get_modal_confirm_button()
 	confirm.grab_focus()
 	check_true(confirm.has_focus(), "the footer keeps keyboard focus reachable")
-	if all_check != null:
-		all_check.button_pressed = true
-	check_true(hud.is_modal_confirm_enabled(), "one tick acknowledges all 35")
 	_free_host()
 
 
@@ -312,9 +265,6 @@ func test_a_hard_refusal_does_not_claim_a_cost_change() -> void:
 	var hud := host.get_hud()
 
 	hud.get_commit_button().pressed.emit()
-	var box := hud.get_advisory_checkbox(0)
-	if box != null:
-		box.button_pressed = true
 	hud.get_modal_confirm_button().pressed.emit()
 
 	check_eq(fake.requests.back()["action"], &"confirm_commit", "the refusal was a refused confirm")
@@ -341,9 +291,6 @@ func test_refused_confirm_shows_the_changed_cost_and_new_numbers() -> void:
 	var hud := host.get_hud()
 
 	hud.get_commit_button().pressed.emit()
-	var check_box := hud.get_advisory_checkbox(0)
-	if check_box != null:
-		check_box.button_pressed = true
 	hud.get_modal_confirm_button().pressed.emit()
 
 	check_eq(fake.requests.back()["action"], &"confirm_commit", "the refusal was a refused confirm")
@@ -351,15 +298,12 @@ func test_refused_confirm_shows_the_changed_cost_and_new_numbers() -> void:
 	check_true(hud.is_commit_modal_changed(), "the HUD knows the cost moved")
 	check_eq(hud.get_commit_notice_text(), "The plan's cost changed", "the banner says so in words")
 	var joined := " | ".join(hud.get_modal_line_texts())
-	check_true(joined.contains(HudFormat.format_money(1_500_000)), "the new total is shown")
-	check_false(joined.contains(HudFormat.format_money(1_250_000)), "the stale total is gone")
+	check_true(joined.contains(HudFormat.format_money_whole(1_500_000)), "the new total is shown")
+	check_false(joined.contains(HudFormat.format_money_whole(1_250_000)), "the stale total is gone")
 	check_eq(host.get_hud().get_status_text(), "The plan's cost changed.", "the hint strip repeats it")
 
-	check_eq(hud.get_advisory_checkbox_count(), 1, "the advisories are re-read with the new quote")
-	check_false(hud.is_modal_confirm_enabled(), "the new numbers need a fresh acknowledgement")
-	var again := hud.get_advisory_checkbox(0)
-	if again != null:
-		again.button_pressed = true
+	check_eq(hud.get_advisory_checkbox_count(), 0, "the dialog is still tick-free")
+	check_true(hud.is_modal_confirm_enabled(), "Confirm stays live after the new quote")
 	hud.get_modal_confirm_button().pressed.emit()
 	check_eq(
 		fake.requests.back()["payload"],

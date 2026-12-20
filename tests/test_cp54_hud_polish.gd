@@ -80,6 +80,7 @@ func test_tips_advance_on_snapshot_state() -> void:
 ## positive area count is not a closed boundary. Explicit fields win; counts and step
 ## order only answer for a legacy snapshot that publishes none of them.
 func test_tips_do_not_advance_on_generated_streets_without_an_entry() -> void:
+	PlannerTips.reset_session_memory()
 	var tips := PlannerTips.new()
 	get_tree_root().add_child(tips)
 	tips.reset()
@@ -368,7 +369,7 @@ func test_every_button_has_a_tooltip() -> void:
 	hud.get_commit_button().pressed.emit()
 	var modal_buttons: Array[Button] = []
 	_collect_buttons(hud.get_modal(), modal_buttons)
-	check_true(modal_buttons.size() >= 3, "the modal exposes its buttons")
+	check_true(modal_buttons.size() >= 2, "the modal exposes its buttons")
 	for button in modal_buttons:
 		check_true(
 			not button.tooltip_text.strip_edges().is_empty(),

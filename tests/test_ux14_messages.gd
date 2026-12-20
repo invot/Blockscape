@@ -408,6 +408,10 @@ func test_a_prop_that_is_already_gone_is_refused_with_its_last_place() -> void:
 
 
 func test_an_industrial_lot_in_a_residential_scenario_names_what_to_remove() -> void:
+	# Starting a scenario rewrites global district state; put it back afterwards so
+	# later tests (test_ux21_chrome's strip width) see the sandbox HUD they expect.
+	var saved_district := GameState.district_name
+	var saved_scenario := GameState.scenario_id
 	_begin()
 	var fake := FakeParcels.new()
 	var industrial := ZoneParcel.new()
@@ -426,6 +430,8 @@ func test_an_industrial_lot_in_a_residential_scenario_names_what_to_remove() -> 
 		_check_player_words(text)
 	ServiceLocator.unregister(&"parcels", fake)
 	service.free()
+	GameState.district_name = saved_district
+	GameState.scenario_id = saved_scenario
 	_end()
 
 

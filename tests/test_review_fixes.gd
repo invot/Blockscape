@@ -198,7 +198,7 @@ func test_vitals_module_starts_empty_and_says_why_in_its_tooltips() -> void:
 	vitals.apply_reading({"values": [0.0, 0.0, 0.0, 0.0, 0.0], "residents": 0, "available": true})
 	check_true(vitals.get_tooltip_texts()[0].contains("no residents"), "an empty district says so")
 	vitals.apply_reading({"values": [0.72, 0.5, 0.5, 0.5, 1.0], "residents": 12, "available": true})
-	check_eq(vitals.get_tooltip_texts()[0], "Happy · 72%", "the tooltip names the meter and its reading")
+	check_eq(vitals.get_tooltip_texts()[0].get_slice("\n", 0), "Happy · 72%", "the tooltip names the meter and its reading")
 	check_true(vitals.is_animating(), "a new reading animates the meters")
 	vitals.free()
 
@@ -462,7 +462,7 @@ func test_the_bottom_bar_goes_compact_so_150_percent_applies() -> void:
 	var bar := hud.get_bottom_bar()
 	hud.layout_for_size(Vector2(1600, 900))
 	check_false(bar.is_compact(), "the full row shows at 100 %")
-	check_eq(bar.get_mode_switcher().get_buttons()[0].tooltip_text, "", "a labelled button needs no tooltip")
+	check_eq(bar.get_mode_switcher().get_buttons()[0].tooltip_text, "Terrain (1)", "a labelled button still names itself and its key")
 	var scaled := GameSettings.design_size() / 1.5
 	hud.layout_for_size(scaled)
 	# The compact bar (2026-12-10) fits the 150 % layout with its labels; whichever
@@ -480,7 +480,7 @@ func test_the_bottom_bar_goes_compact_so_150_percent_applies() -> void:
 		bar.get_combined_minimum_size().x <= narrow.x + 1.0,
 		"the compact bar fits the narrow slot (%.0f of %.0f)" % [bar.get_combined_minimum_size().x, narrow.x]
 	)
-	check_eq(bar.get_mode_switcher().get_buttons()[0].tooltip_text, "Terraform", "an icon-only button names itself")
+	check_eq(bar.get_mode_switcher().get_buttons()[0].tooltip_text, "Terrain (1)", "an icon-only button names itself")
 	check_almost(GameSettings.applied_factor_for(150), 1.5, 0.001, "150 % is no longer capped at 129 %")
 	hud.layout_for_size(Vector2(1600, 900))
 	check_false(bar.is_compact(), "the labels come back when there is room")

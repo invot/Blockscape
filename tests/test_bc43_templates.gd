@@ -99,6 +99,10 @@ func _template(blueprint: BuildingBlueprint) -> Dictionary:
 	if not bool(captured["ok"]):
 		return {}
 	var record: Dictionary = captured["template"]
+	# Template ids come from the process-local counter, so two suites sharing
+	# user:// at once would mint the same id and resolve each other's file. Tie
+	# the handle to the process-owned blueprint id, like the .tres name itself.
+	record["template_id"] = "tmpl_" + String(blueprint.id).trim_prefix("bp_")
 	var added := TemplateSchema.add_variant(record, "Render hip", &"HIP", &"render",
 		TemplateSchema.LAYOUT_SHARED)
 	check_true(bool(added["ok"]), "a second variant is added: %s" % added["reason"])
@@ -952,7 +956,9 @@ func test_a_fresh_process_write_mints_new_ids() -> void:
 	# capture mints, then removes it before the next test runs. The id comes from a
 	# counter above every live fixture, so the clash holds whatever counter the
 	# suite left behind and whichever test stored what.
-	var clash_counter := 4096
+	# Start above every live fixture and give each process its own 4096-wide band,
+	# so two suites running at once never pick the same clash id.
+	var clash_counter := 4096 + OS.get_process_id() * 4096
 	var clash_handle := &""
 	for _attempt in 4096:
 		Ids.restore({&"tmpl": clash_counter})

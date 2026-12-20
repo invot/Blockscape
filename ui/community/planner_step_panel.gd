@@ -391,15 +391,16 @@ func _apply_review(snapshot: Dictionary) -> void:
 	for entry in issues:
 		if not entry is Dictionary:
 			continue
-		if String(str((entry as Dictionary).get("severity", "advisory"))) == "blocking":
+		# Same rule as the Review card and ValidationGates.advisory_groups: only
+		# `advisory` rows are advisories; `info` housekeeping is neither.
+		var severity := String(str((entry as Dictionary).get("severity", "advisory")))
+		if severity == "blocking":
 			blocking += 1
-		else:
+		elif severity == "advisory":
 			advisory += 1
 	if _review_label != null:
 		_review_label.text = "%d blocking · %d advisory" % [blocking, advisory]
-		_review_label.add_theme_color_override(
-			"font_color", Tokens.RED_500 if blocking > 0 else Tokens.GREEN_500
-		)
+		_review_label.add_theme_color_override("font_color", Tokens.TEXT_900)
 	_refresh_quote(snapshot)
 
 
@@ -441,7 +442,7 @@ func _refresh_quote(snapshot: Dictionary) -> void:
 
 func _quote_chip(label: String, cents: int, strong: bool = false) -> Label:
 	var text := _label(
-		"%s %s" % [label, HudFormat.format_money(cents)],
+		"%s %s" % [label, HudFormat.format_money_whole(cents)],
 		Tokens.FS_CAPTION if strong else Tokens.FS_MICRO
 	)
 	text.add_theme_color_override("font_color", Tokens.INK_900 if strong else Tokens.INK_800)

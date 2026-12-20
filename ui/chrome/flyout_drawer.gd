@@ -475,7 +475,7 @@ static func mode_label(mode: StringName) -> String:
 		&"settings":
 			return "Settings"
 		&"landscape":
-			return "Terraform"
+			return "Terrain"
 	return "Community"
 
 
@@ -886,6 +886,9 @@ func _build_row(row: Dictionary) -> Control:
 			var thumb := RoadThumbTile.new()
 			var variant: Variant = row.get("variant", {})
 			thumb.setup(variant as Dictionary if variant is Dictionary else {})
+			var description := String(row.get("description", ""))
+			if not description.is_empty():
+				thumb.tooltip_text = description
 			thumb.set_selected(bool(row.get("active", false)))
 			thumb.pressed.connect(_on_thumb_pressed.bind(StringName(str(row.get("id", "")))))
 			return thumb

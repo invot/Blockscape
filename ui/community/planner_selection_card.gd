@@ -194,7 +194,7 @@ func _tone_color(tone: int) -> Color:
 		1:
 			return Tokens.GREEN_500
 		2:
-			return Tokens.GOLD_500
+			return Tokens.TEXT_900
 		3:
 			return Tokens.RED_500
 	return Tokens.TEXT_900

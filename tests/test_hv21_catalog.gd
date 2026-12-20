@@ -129,7 +129,7 @@ func test_terrain_tree() -> void:
 
 func test_settings_tree_has_no_sub_column() -> void:
 	var tree := FlyoutContent.tree_for(&"settings", _full_context())
-	check_eq(_ids(tree), [&"game", &"graphics", &"sound", &"music", &"difficulty", &"controls"] as Array[StringName], "Settings categories")
+	check_eq(_ids(tree), [&"game", &"graphics", &"sound", &"music", &"difficulty", &"controls", &"camera", &"accessibility"] as Array[StringName], "Settings categories")
 	for category in tree:
 		check_true((category["subs"] as Array).is_empty(), "%s goes straight to its cards" % category["id"])
 	check_false((_category(tree, &"controls")["items"] as Array).is_empty(), "a read-only key map")

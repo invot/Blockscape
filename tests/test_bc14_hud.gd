@@ -419,17 +419,13 @@ func test_a_focused_tool_tile_activates_with_the_keyboard() -> void:
 	check_eq(fake.requests.back()["payload"]["tool_id"], &"wall", "the payload names the tool")
 	check_eq(hud.get_tool_state_text(), "Wall", "the readout follows the keyboard pick")
 
-	# An unavailable tile keeps its focus ring off and stays inert.
+	# UX2.5: a row from a disconnected system is hidden instead of shown disabled.
 	fake.snapshot["catalog"] = {
 		&"structure": [{"id": &"fence", "label": "Fence", "available": false}],
 	}
 	fake.editor_state_changed.emit()
-	var fence := hud.get_tool_tile(&"fence")
-	check_true(fence != null, "the unavailable tile exists")
-	if fence != null:
-		check_eq(fence.focus_mode, Control.FOCUS_NONE, "an unavailable tile takes no focus")
-		fence._gui_input(accept)
-		check_eq(fake.requests.size(), 1, "an unavailable tile sends nothing")
+	check_eq(hud.get_tool_tile(&"fence"), null, "the unavailable tile is hidden")
+	check_eq(hud.get_visible_tools(), 0, "no tiles render for a disconnected system")
 	_free_host()
 
 
@@ -525,22 +521,21 @@ func test_tool_states_come_from_the_snapshot_catalog() -> void:
 	}
 	check_true(host.bind_session(fake), "the catalog session binds")
 	var hud := host.get_hud()
-	check_eq(hud.get_visible_tools(), 3, "three catalog rows render")
+	check_eq(hud.get_visible_tools(), 2, "two available catalog rows render")
 	check_eq(hud.get_tool_state_text(), "Block", "the top bar names the active tool")
 	check_true(hud.is_empty_state_visible() == false, "a supplied catalog replaces the empty state")
 	var block := hud.get_tool_tile(&"block")
-	var fence := hud.get_tool_tile(&"fence")
 	check_true(block != null, "the Block tile exists")
-	check_true(fence != null, "the Fence tile exists")
+	check_eq(hud.get_tool_tile(&"fence"), null, "the unavailable Fence tile is hidden")
 	if block != null:
 		check_true(block.selected, "the active tool tile is selected")
 		check_eq(block.get_background_color(), Tokens.INK_900, "a selected tile paints ink")
 		check_eq(block.focus_mode, Control.FOCUS_ALL, "an available tool is keyboard reachable")
-	if fence != null:
-		check_false(fence.is_available(), "an unavailable tool is marked")
-		check_eq(fence.focus_mode, Control.FOCUS_NONE, "an unavailable tool is not focusable")
-		check_true(fence.tooltip_text.contains("not available"), "the tooltip explains the state")
-		check_ne(fence.get_background_color(), Tokens.INK_900, "an unavailable tool is never painted active")
+
+
+
+
+
 
 	hud.get_tool_tile(&"wall").pressed.emit(&"wall")
 	check_eq(fake.requests.back()["action"], &"select_tool", "a tile press sends select_tool")

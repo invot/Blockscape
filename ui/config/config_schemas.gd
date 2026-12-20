@@ -107,7 +107,7 @@ static func detailing() -> Dictionary:
 
 
 static func terrain() -> Dictionary:
-	return _sheet(&"terrain", "Terraform", "Sculpt, smooth and flatten the ground", [
+	return _sheet(&"terrain", "Terrain", "Sculpt, smooth and flatten the ground", [
 		_chips(
 			&"brush",
 			"Brush",

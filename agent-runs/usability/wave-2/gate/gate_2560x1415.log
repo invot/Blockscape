@@ -1,0 +1,231 @@
+NOTE window=(2560, 1415) root.size=(100, 100)
+PASS Main mounts HUDRoot under %HUD
+PASS Main has the RTSCamera3D
+PASS the live community_planner session exists
+PASS community registry and parcel manager exist
+PASS OverlayService and metrics service exist
+PASS MetricsRoot mounts the world HeatmapOverlay
+PASS the HUD owns the live GameSettings
+PASS the planner arms in Community mode
+PASS the plan loads in the live session
+PASS the Review step opens: 
+PASS the planner HUD is bound to the live session
+NOTE planner review: blocking=0 advisory=62 groups=5
+PASS the planner HUD builds its Review card and step panel
+PASS the planner HUD is on the Review step
+PASS the Review card is visible on the Review step
+PASS step panel summary '0 blocking · 62 advisory' matches the snapshot issues
+PASS Review card blocking count matches the step panel
+PASS Review card advisory count matches the step panel (62)
+PASS Review card group count matches the advisory groups (5)
+NOTE review card: blocking=0 advisory=62 groups=5
+NOTE snapshot issue severities={ "info": 1, "advisory": 62 } expected groups=[{ "group": &"block_depth", "label": "Blocks deeper than a lot can reach", "count": 39 }, { "group": &"lot_size", "label": "Lots below the minimum size", "count": 8 }, { "group": &"street_stubs", "label": "Dead-end stubs removed", "count": 8 }, { "group": &"street_links", "label": "Isolated streets joined up", "count": 5 }, { "group": &"lot_oversized", "label": "Lots wider than twice the target width", "count": 2 }]
+PASS Review card advisory notes match the grouped snapshot advisories
+PASS Review card shows readable advisory notes
+PASS each advisory group carries a Show me button
+PASS the Review card is laid out on screen ([P: (1318.628, 398.0), S: (300.0, 336.0)])
+PASS screenshot planner_review saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_planner_review.png -> (2515, 1415)
+PASS the live gates clear the plan
+PASS Commit opens a confirm: 
+PASS the commit confirm carries a quote_revision
+PASS the community commits: 
+PASS exactly one community is committed
+PASS the committed community owns lots (22)
+PASS the planner closes after the commit
+NOTE metrics revision=2
+PASS the HUD mounts the minimap module
+PASS the minimap module has its map view
+NOTE minimap view size=(140.0, 148.0) frustum_pts=4
+PASS the minimap view has a real on-screen size ((140.0, 148.0))
+PASS the minimap camera frustum has four world corners
+PASS HUD minimap builds a render model
+PASS HUD minimap draws the district outline (4 corners)
+NOTE HUD minimap layers=[&"grid", &"parcels", &"communities", &"roads", &"contours", &"frustum"] communities=1 roads=1514 parcels=22 frustum=1
+PASS HUD minimap draws the grid
+PASS HUD minimap draws the community outline
+PASS HUD minimap draws the streets (1514 lines)
+PASS HUD minimap draws the lots (22)
+PASS HUD minimap draws the camera rectangle
+PASS screenshot minimap_hud saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_minimap_hud.png -> (2515, 1415)
+PASS the minimap popover opens on the real HUD
+PASS the minimap popover has its own view
+NOTE minimap popover size=(260.0, 260.0) frustum_pts=4
+PASS minimap popover builds a render model
+PASS minimap popover draws the district outline (4 corners)
+NOTE minimap popover layers=[&"grid", &"parcels", &"communities", &"roads", &"contours", &"frustum"] communities=1 roads=1514 parcels=22 frustum=1
+PASS minimap popover draws the grid
+PASS minimap popover draws the community outline
+PASS minimap popover draws the streets (1514 lines)
+PASS minimap popover draws the lots (22)
+PASS minimap popover draws the camera rectangle
+PASS screenshot minimap_popover saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_minimap_popover.png -> (2515, 1415)
+PASS view panel, legend chip and overlay picker exist
+PASS the overlay dropdown opens the picker
+NOTE picker live ids=[&"noise", &"traffic", &"safety", &"education", &"land_value", &"pollution", &"grids", &"zoning"] (catalog ids_with_provider=[&"noise", &"traffic", &"safety", &"education", &"land_value", &"pollution", &"grids", &"zoning"])
+PASS picker ids follow OverlayService providers
+NOTE picker chips=[&"OverlayChip_noise", &"OverlayChip_traffic", &"OverlayChip_safety", &"OverlayChip_education", &"OverlayChip_land_value", &"OverlayChip_pollution", &"OverlayChip_zoning", &"OverlayChip_grids"] note_visible=false
+PASS pollution has a live provider in the real Main
+PASS grids has a live provider in the real Main
+PASS the overlay picker shows a live Pollution chip
+PASS the Pollution chip is enabled
+PASS the Pollution chip is labelled (Pollution)
+PASS an off chip says Show (Show Pollution overlay)
+PASS live picker overlay noise has an enabled chip
+PASS live picker overlay traffic has an enabled chip
+PASS live picker overlay safety has an enabled chip
+PASS live picker overlay education has an enabled chip
+PASS live picker overlay land_value has an enabled chip
+PASS live picker overlay pollution has an enabled chip
+PASS live picker overlay grids has an enabled chip
+PASS live picker overlay zoning has an enabled chip
+PASS the Grids chip shows the live service state
+PASS UtilityBar script loads
+PASS UtilityBar shows live overlay noise
+PASS UtilityBar button noise is enabled
+PASS UtilityBar button noise reflects the live service state
+PASS UtilityBar shows live overlay traffic
+PASS UtilityBar button traffic is enabled
+PASS UtilityBar button traffic reflects the live service state
+PASS UtilityBar shows live overlay safety
+PASS UtilityBar button safety is enabled
+PASS UtilityBar button safety reflects the live service state
+PASS UtilityBar shows live overlay education
+PASS UtilityBar button education is enabled
+PASS UtilityBar button education reflects the live service state
+PASS UtilityBar shows live overlay land_value
+PASS UtilityBar button land_value is enabled
+PASS UtilityBar button land_value reflects the live service state
+PASS UtilityBar shows live overlay grids
+PASS UtilityBar button grids is enabled
+PASS UtilityBar button grids reflects the live service state
+NOTE toolbar live ids=[&"noise", &"traffic", &"safety", &"education", &"land_value", &"grids"] (catalog ids_with_provider=[&"noise", &"traffic", &"safety", &"education", &"land_value", &"grids"])
+PASS UtilityBar buttons follow live providers
+PASS UtilityBar has the live Grids toggle
+PASS UtilityBar has no Pollution toggle (info overlay, not in TOOLBAR_IDS)
+PASS the live Grids utility button toggles the service
+PASS the Grids button shows the new state
+PASS the Grids utility button restores its state
+PASS pressing the live Pollution chip activates the overlay
+NOTE active overlays=[&"grids", &"pollution"]
+PASS pollution is active
+PASS the view panel names the active overlay
+PASS metrics computed at least one revision
+PASS the pollution field has live cells (10000)
+PASS the pollution provider builds a live heatmap texture
+PASS the world heatmap layer draws pollution (got pollution)
+PASS the world heatmap layer has cells (10000)
+PASS the world heatmap layer built its mesh (1)
+PASS the world heatmap layer holds the pollution texture
+PASS the overlay legend chip is visible
+PASS the legend chip names pollution
+PASS the legend title reads Pollution (Pollution)
+PASS the legend shows live data, not 'no data yet'
+PASS the legend has the live heatmap swatch
+PASS the legend has no 'no data yet' state
+PASS the legend ramp has Low/High labels (Low/High)
+PASS the legend ramp has colour stops (3)
+PASS the legend ramp has accessibility patterns (3)
+PASS the active chip tooltip says Hide (Hide Pollution overlay)
+PASS screenshot overlays_pollution saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_overlays_pollution.png -> (2515, 1415)
+PASS the HUD has its flyout drawer
+PASS Terrain mode opens the flyout
+NOTE terrain categories=[&"shape", &"roads", &"water", &"plants"]
+PASS Terrain has a Roads category
+PASS Terrain > Roads is the active tab (roads)
+NOTE terrain roads thumbnails=13 with road tooltips=13 hidden=0
+PASS Terrain > Roads shows at least four road thumbnails (13)
+PASS every Terrain > Roads thumbnail carries a road tooltip (13 of 13)
+PASS every Terrain road thumbnail tooltip says it lays the road on open land
+PASS no Terrain road tooltip claims it lays inside a community
+PASS Terrain > Roads has other tooltips (4)
+PASS screenshot terrain_roads saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_terrain_roads.png -> (2515, 1415)
+PASS Settings mode opens the flyout
+NOTE settings categories (8)=[&"game", &"graphics", &"sound", &"music", &"difficulty", &"controls", &"camera", &"accessibility"] labels=["Game", "Graphics", "Sound", "Music", "Difficulty", "Controls", "Camera", "Accessibility"]
+PASS Settings has eight categories (8)
+PASS Settings has Game, Camera and Accessibility
+NOTE settings column band_h=144.0 list_min_h=159.0 bar.visible=true bar.size=(6.0, 144.0) bar.page=144.0 bar.max=159.0 grabber_alpha=1.00
+PASS the eight Settings categories overflow the column band (159.0 > 144.0)
+PASS the Settings category scrollbar is visible when the list overflows
+PASS the scrollbar is wide enough to see (6.0 px)
+PASS the scrollbar grabber is visibly coloured
+PASS the scrollbar range covers the overflow (max 159.0 > page 144.0)
+PASS Settings opens on the Game page (game)
+PASS the Game page renders the autosave option
+PASS screenshot settings_game saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_settings_game.png -> (2515, 1415)
+PASS Camera is in the Settings column
+PASS pressing Camera opens the Camera settings page (camera)
+PASS the Camera page renders the Edge pan switch
+PASS the Camera page renders the Pan speed option
+PASS Accessibility is in the Settings column
+PASS Accessibility selects in the category column
+PASS pressing Accessibility opens the Accessibility settings page
+NOTE settings accessibility: column scroll_vertical=15 bar.visible=true bar.value=15.0
+PASS the column scrolls Accessibility into view
+PASS the scrollbar is still visible on Accessibility
+PASS the Accessibility page has the four-option palette switch
+PASS the Accessibility page has the Show tips switch
+PASS the Accessibility page has the Show tips again button
+PASS screenshot settings_accessibility saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_settings_accessibility.png -> (2515, 1415)
+PASS palette 0 writes GameSettings (standard)
+PASS palette 0 is the live overlay palette
+PASS the palette OptionButton shows option 0
+PASS the legend follows palette standard
+PASS palette standard has legend ramp colours (3)
+PASS palette standard keeps the Low/High labels
+PASS palette standard has ramp patterns (3)
+PASS palette standard keeps the live pollution legend
+NOTE palette standard ramp=[(0.2471, 0.6824, 0.4196, 1.0), (0.8784, 0.6392, 0.1804, 1.0), (0.8196, 0.2863, 0.3569, 1.0)] patterns=[&"hatch", &"flat", &"dots"]
+PASS the minimap follows palette standard
+PASS palette standard keeps the pollution heatmap on
+PASS screenshot palette_standard saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_palette_standard.png -> (2515, 1415)
+PASS palette 1 writes GameSettings (deuteranopia)
+PASS palette 1 is the live overlay palette
+PASS the palette OptionButton shows option 1
+PASS the legend follows palette deuteranopia
+PASS palette deuteranopia has legend ramp colours (3)
+PASS palette deuteranopia keeps the Low/High labels
+PASS palette deuteranopia has ramp patterns (3)
+PASS palette deuteranopia keeps the live pollution legend
+NOTE palette deuteranopia ramp=[(0.0, 0.4471, 0.698, 1.0), (0.9412, 0.8941, 0.2588, 1.0), (0.8353, 0.3686, 0.0, 1.0)] patterns=[&"hatch", &"flat", &"dots"]
+PASS the minimap follows palette deuteranopia
+PASS palette deuteranopia keeps the pollution heatmap on
+PASS screenshot palette_deuteranopia saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_palette_deuteranopia.png -> (2515, 1415)
+PASS palette 2 writes GameSettings (protanopia)
+PASS palette 2 is the live overlay palette
+PASS the palette OptionButton shows option 2
+PASS the legend follows palette protanopia
+PASS palette protanopia has legend ramp colours (3)
+PASS palette protanopia keeps the Low/High labels
+PASS palette protanopia has ramp patterns (3)
+PASS palette protanopia keeps the live pollution legend
+NOTE palette protanopia ramp=[(0.3373, 0.7059, 0.9137, 1.0), (0.9412, 0.8941, 0.2588, 1.0), (0.8353, 0.3686, 0.0, 1.0)] patterns=[&"hatch", &"flat", &"dots"]
+PASS the minimap follows palette protanopia
+PASS palette protanopia keeps the pollution heatmap on
+PASS screenshot palette_protanopia saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_palette_protanopia.png -> (2515, 1415)
+PASS palette 3 writes GameSettings (tritanopia)
+PASS palette 3 is the live overlay palette
+PASS the palette OptionButton shows option 3
+PASS the legend follows palette tritanopia
+PASS palette tritanopia has legend ramp colours (3)
+PASS palette tritanopia keeps the Low/High labels
+PASS palette tritanopia has ramp patterns (3)
+PASS palette tritanopia keeps the live pollution legend
+NOTE palette tritanopia ramp=[(0.5333, 0.8, 0.9333, 1.0), (0.902, 0.6235, 0.0, 1.0), (0.5333, 0.1333, 0.3333, 1.0)] patterns=[&"hatch", &"flat", &"dots"]
+PASS the minimap follows palette tritanopia
+PASS palette tritanopia keeps the pollution heatmap on
+PASS screenshot palette_tritanopia saved (2515x1415)
+NOTE shot res://agent-runs/usability/wave-2/gate/gate_2560x1415_palette_tritanopia.png -> (2515, 1415)
+PASS all four palettes were applied through the real switch (["standard", "deuteranopia", "protanopia", "tritanopia"])
+PASS each palette has its own legend ramp colours
+PASS the palette is restored to standard
+GATE SUMMARY 2560x1415: checks=197 failures=0

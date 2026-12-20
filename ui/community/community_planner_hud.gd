@@ -255,13 +255,6 @@ var _advisory_signature := ""
 var _modal_cancel: Button = null
 var _modal_extra: Button = null
 var _modal_confirm: Button = null
-var _advisory_checks: Array[CheckBox] = []
-## HV3.1: the group id behind each acknowledge box, in order.
-var _advisory_group_ids: Array[StringName] = []
-## CP4.4 follow-up: one accessible control that acknowledges every advisory at once,
-## shown only when there is more than one. The individual toggles and the hard Confirm
-## gate stay exactly as they were.
-var _modal_all_check: CheckBox = null
 ## CP4.4: the modal is re-opened in its changed state after the session refused a
 ## confirm because the quote moved. Cleared at the start of every commit flow.
 var _commit_changed := false
@@ -298,6 +291,8 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	_ensure_built()
 	set_process_unhandled_input(_input_enabled)
+	if not EventBus.action_requested.is_connected(_on_planner_action_hint):
+		EventBus.action_requested.connect(_on_planner_action_hint)
 	var viewport := get_viewport()
 	if viewport != null and not viewport.size_changed.is_connected(_on_viewport_resized):
 		viewport.size_changed.connect(_on_viewport_resized)
@@ -305,6 +300,19 @@ func _ready() -> void:
 	# An inert shell still shows the six design steps and their empty states; a
 	# session snapshot replaces this the moment it binds.
 	apply_snapshot({})
+
+
+## UX2.3 F6: the catalog's preset entry opens a polygon draft with no preset id in
+## the snapshot, so the HUD remembers the open long enough for the first tip to
+## talk about dragging the preset. An outline pick from the Shape column clears it.
+func _on_planner_action_hint(action_id: StringName, _target: Object) -> void:
+	if _tips == null:
+		return
+	var text := String(action_id)
+	if text.begins_with("planner:preset:"):
+		_tips.set_tool_hint(&"preset")
+	elif text.begins_with("planner:new:"):
+		_tips.clear_tool_hint()
 
 
 func _notification(what: int) -> void:
@@ -316,6 +324,8 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	if EventBus.action_requested.is_connected(_on_planner_action_hint):
+		EventBus.action_requested.disconnect(_on_planner_action_hint)
 	var viewport := get_viewport()
 	if viewport != null and viewport.size_changed.is_connected(_on_viewport_resized):
 		viewport.size_changed.disconnect(_on_viewport_resized)
@@ -417,6 +427,9 @@ func handle_shortcut(event: InputEvent) -> bool:
 			return true
 		if is_modal_open():
 			_close_modal()
+			return true
+		if _tips != null and _tips.is_confirm_open():
+			_tips.keep_tips()
 			return true
 		# Plain Esc is not the HUD's: leave it unhandled so the world routes it to the
 		# session cascade (gesture -> step -> discard offer -> close). Only an open
@@ -706,22 +719,20 @@ func is_commit_modal_changed() -> bool:
 	return _commit_changed
 
 
+## UX2.3 F16: the confirm dialog has no per-group ticks and no acknowledge-all
+## control; these accessors stay for older callers and report that none exist.
 func get_advisory_checkbox_count() -> int:
-	return _advisory_checks.size()
+	return 0
 
 
-func get_advisory_checkbox(index: int) -> CheckBox:
-	if index < 0 or index >= _advisory_checks.size():
-		return null
-	return _advisory_checks[index]
+func get_advisory_checkbox(_index: int) -> CheckBox:
+	return null
 
 
-## Null when the modal has one advisory or none: a single row needs no second control.
 func get_acknowledge_all_checkbox() -> CheckBox:
-	return _modal_all_check
+	return null
 
 
-## The bounded inner list. Its height is capped, so the modal footer stays on screen.
 func get_advisory_scroll() -> ScrollContainer:
 	return _modal_advisory_scroll
 
@@ -1103,42 +1114,6 @@ func _on_catalog_tool(id: StringName) -> void:
 	_on_param_changed(StringName(str(option.get("id", &""))), String(id))
 
 
-## The confirm dialog lists advisory groups, never one row per advisory, and starts from
-## the review card's ticks.
-func _build_advisory_groups(confirm: Dictionary) -> void:
-	var groups := PlannerReviewCard.groups_for({"commit_confirm": confirm, "issues": confirm.get("advisories", [])})
-	_advisory_group_ids.clear()
-	for group in groups:
-		var id := StringName(str(group.get("group", &"")))
-		var label := str(group.get("label", "")).strip_edges()
-		if label.is_empty():
-			continue
-		var count := int(group.get("count", 1))
-		var check := CheckBox.new()
-		check.name = "Acknowledge_%d" % _advisory_checks.size()
-		check.text = "Acknowledge: %s" % label if count <= 1 else "Acknowledge: %s ×%d" % [label, count]
-		check.tooltip_text = label
-		check.focus_mode = Control.FOCUS_ALL
-		check.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-		check.set_pressed_no_signal(_review_card != null and _review_card.is_group_acknowledged(id))
-		var index := _advisory_checks.size()
-		check.toggled.connect(func(pressed: bool) -> void:
-			_mirror_group_tick(index, pressed)
-			_on_advisory_toggled(pressed))
-		_modal_advisory_list.add_child(check)
-		_advisory_checks.append(check)
-		_advisory_group_ids.append(id)
-	_advisory_signature = _advisory_signature_of(confirm.get("advisories", []))
-	var rows := _advisory_checks.size()
-	_modal_advisory_scroll.visible = rows > 0
-	_modal_advisory_scroll.custom_minimum_size.y = minf(float(rows) * ADVISORY_ROW_HEIGHT, MAX_ADVISORY_HEIGHT)
-
-
-func _mirror_group_tick(index: int, pressed: bool) -> void:
-	if _review_card != null and index >= 0 and index < _advisory_group_ids.size():
-		_review_card.set_group_acknowledged(_advisory_group_ids[index], pressed)
-
-
 ## Reduced motion makes the tips appear instantly and leaves no tween running.
 func set_reduced_motion(value: bool) -> void:
 	_ensure_built()
@@ -1160,7 +1135,11 @@ func get_focus_order() -> Array[Control]:
 	for id in _rail.get_step_ids():
 		_append_focus(out, _rail.get_step_button(id))
 	if _tips != null:
-		_append_focus(out, _tips.get_skip_button())
+		if _tips.is_confirm_open():
+			_append_focus(out, _tips.get_hide_button())
+			_append_focus(out, _tips.get_keep_button())
+		else:
+			_append_focus(out, _tips.get_skip_button())
 	_append_focus(out, _selection_button)
 	_collect_focus(_step_panel, out)
 	_collect_focus(_presets_flow, out)
@@ -1288,6 +1267,19 @@ func _sync_focus_order() -> void:
 		var previous := order[(index - 1 + count) % count]
 		order[index].focus_next = order[index].get_path_to(next)
 		order[index].focus_previous = order[index].get_path_to(previous)
+
+
+## The Skip question swaps Skip for Hide/Keep; rebuild the chain and move focus off
+## the hidden Skip button when it had keyboard focus.
+func _on_tips_confirm_changed() -> void:
+	var refocus := false
+	if is_inside_tree() and _tips != null and _tips.is_confirm_open():
+		refocus = get_viewport() != null and get_viewport().gui_get_focus_owner() == _tips.get_skip_button()
+	_sync_focus_order()
+	if refocus and _tips != null:
+		var hide := _tips.get_hide_button()
+		if hide != null and hide.is_visible_in_tree():
+			hide.grab_focus()
 
 
 # --- CP3.5 step panels -------------------------------------------------------
@@ -1439,6 +1431,7 @@ func _build_tips() -> void:
 	_tips.name = "PlannerTips"
 	add_child(_tips)
 	_tips.dismissed.connect(_sync_focus_order)
+	_tips.skip_confirm_changed.connect(_on_tips_confirm_changed)
 
 
 func _build_hint() -> void:
@@ -1723,7 +1716,7 @@ func _build_modal() -> void:
 	_modal_notice.name = "ModalNotice"
 	_modal_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_modal_notice.custom_minimum_size.x = 360.0
-	_modal_notice.add_theme_color_override("font_color", Tokens.GOLD_500)
+	_modal_notice.add_theme_color_override("font_color", Tokens.TEXT_900)
 	_modal_notice.visible = false
 	box.add_child(_modal_notice)
 	_modal_lines = VBoxContainer.new()
@@ -1917,9 +1910,9 @@ func _sync_quote() -> void:
 	if balance == null:
 		var confirm: Dictionary = _snapshot.get("commit_confirm", {})
 		balance = confirm.get("balance_after_cents", null)
-	_quote_total.text = HudFormat.format_money(total)
+	_quote_total.text = HudFormat.format_money_whole(total)
 	if balance != null:
-		_quote_balance.text = "Balance after %s" % HudFormat.format_money(int(balance))
+		_quote_balance.text = "Balance after %s" % HudFormat.format_money_whole(int(balance))
 	else:
 		_quote_balance.text = "Nothing is charged until Commit"
 	_quote_expand.disabled = items.is_empty()
@@ -1953,7 +1946,7 @@ func _rebuild_quote_items(items: Array) -> void:
 		var name := _label(str(row.get("label", "Item")), &"NumericLabel", Tokens.FS_MICRO)
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(name)
-		var cents := _label(HudFormat.format_money(int(row.get("cents", 0))), &"NumericLabel", Tokens.FS_MICRO)
+		var cents := _label(HudFormat.format_money_whole(int(row.get("cents", 0))), &"NumericLabel", Tokens.FS_MICRO)
 		line.add_child(cents)
 		_quote_items.add_child(line)
 
@@ -2307,12 +2300,12 @@ func _sync_issues() -> void:
 		else:
 			advisory.append(entry)
 	if not blocking.is_empty():
-		_issues_box.add_child(_issue_group_heading("Blocking", &"IssuesBlocking", Tokens.RED_500))
+		_issues_box.add_child(_issue_group_heading("Blocking", &"IssuesBlocking", Tokens.TEXT_900))
 		for entry in blocking:
 			_add_issue_row(entry)
 			_issue_count += 1
 	if not advisory.is_empty():
-		_issues_box.add_child(_issue_group_heading("Advisory", &"IssuesAdvisory", Tokens.GOLD_500))
+		_issues_box.add_child(_issue_group_heading("Advisory", &"IssuesAdvisory", Tokens.TEXT_900))
 		for entry in advisory:
 			_add_issue_row(entry)
 			_issue_count += 1
@@ -2328,7 +2321,7 @@ func _issue_group_heading(text: String, node_name: StringName, tint: Color) -> L
 func _add_issue_row(issue: Dictionary) -> void:
 	var blocking := String(str(issue.get("severity", &"advisory"))) == "blocking"
 	var severity_icon: StringName = &"ti-x" if blocking else &"ti-info-circle"
-	var severity_tint := Tokens.RED_500 if blocking else Tokens.GOLD_500
+	var severity_tint := Tokens.RED_500 if blocking else Tokens.TEXT_500
 	var row := HBoxContainer.new()
 	row.name = "Issue_%s" % str(issue.get("code", "issue"))
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2373,11 +2366,23 @@ func _sync_footer() -> void:
 	_discard_button.disabled = not bool(_snapshot.get("dirty", false))
 
 
+## UX2.3 F16: Commit is live only when nothing blocks and the session can commit.
+func _commit_allowed() -> bool:
+	if not bool(_snapshot.get("can_commit", false)):
+		return false
+	var issues: Variant = _snapshot.get("issues", [])
+	if issues is Array:
+		for raw in issues as Array:
+			if raw is Dictionary and str((raw as Dictionary).get("severity", "")) == "blocking":
+				return false
+	return true
+
+
 func _sync_hint() -> void:
 	if not _status_text.is_empty():
 		_hint_label.text = _status_text
 		_hint_label.add_theme_color_override("font_color", Tokens.TEXT_900)
-		var tint := Tokens.RED_500 if _status_tone >= 2 else Tokens.GOLD_500
+		var tint := Tokens.RED_500 if _status_tone >= 2 else Tokens.TEXT_500
 		_set_icon_tint(_hint_icon, tint)
 		return
 	var hint := str(_snapshot.get("hint", ""))
@@ -2407,6 +2412,8 @@ func _sync_selection() -> void:
 func _sync_tips() -> void:
 	if _tips == null:
 		return
+	if bool(_snapshot.get("area_closed", false)) or _active_step != &"area":
+		_tips.clear_tool_hint()
 	_tips.apply_snapshot(_snapshot)
 	if _tips.visible:
 		layout_for_size(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
@@ -2498,6 +2505,8 @@ func _toggle_quote() -> void:
 
 func _on_param_changed(id: StringName, value: Variant) -> void:
 	# The session reads `key`; `id` stays for the CP1.5 tests and older fakes.
+	if id == &"area_shape" and _tips != null:
+		_tips.clear_tool_hint()
 	intent.emit(&"set_param", {"id": id, "key": id, "value": value})
 
 
@@ -2662,8 +2671,8 @@ func _on_fix_pressed(code: StringName, key: StringName) -> void:
 
 func _on_modal_confirm() -> void:
 	var kind := _modal_kind
-	# The gate is the button's `disabled` state (`_sync_confirm_gate()`); a real click
-	# cannot reach here unacknowledged, and a programmatic emit keeps its old meaning.
+	# The gate is the button's `disabled` state (`_sync_confirm_gate()`); a programmatic
+	# emit keeps the same intent.
 	_close_modal()
 	if kind == &"commit":
 		intent.emit(&"confirm_commit", {"quote_revision": _pending_quote_revision})
@@ -2680,6 +2689,9 @@ func _on_modal_extra() -> void:
 		intent.emit(&"keep_draft", {})
 
 
+## UX2.3 F16: the confirm dialog is one sentence with the total and the balance
+## after, plus Commit and Cancel. Advisories are notes on the review card, never a
+## gate here.
 func _open_commit_modal() -> void:
 	var confirm: Dictionary = {}
 	var raw_confirm: Variant = _snapshot.get("commit_confirm", {})
@@ -2691,123 +2703,43 @@ func _open_commit_modal() -> void:
 		quote = raw_quote
 	var revision := int(confirm.get("quote_revision", quote.get("revision", 0)))
 	_pending_quote_revision = revision
-	var lines: Array[String] = []
-	var items: Variant = confirm.get("items", null)
-	if not (items is Array):
-		items = quote.get("items", [])
-	var rows: Array = items as Array
-	var total := 0
-	for entry in rows:
-		if not entry is Dictionary:
-			continue
-		var row: Dictionary = entry
-		var cents := int(row.get("cents", 0))
-		total += cents
-		lines.append("%s   %s" % [str(row.get("label", "Item")), HudFormat.format_money(cents)])
-	if rows.is_empty():
-		total = int(quote.get("total_cents", 0))
-	lines.append("Total   %s" % HudFormat.format_money(total))
+	var total := int(confirm.get("total_cents", quote.get("total_cents", 0)))
+	if not confirm.has("total_cents") and not quote.has("total_cents"):
+		var items: Variant = confirm.get("items", quote.get("items", []))
+		if items is Array:
+			for entry in items as Array:
+				if entry is Dictionary:
+					total += int((entry as Dictionary).get("cents", 0))
 	var balance: Variant = confirm.get("balance_after_cents", quote.get("balance_after_cents", null))
+	var sentence := "This commits the plan for %s." % HudFormat.format_money_whole(total)
 	if balance != null:
-		lines.append("Balance after   %s" % HudFormat.format_money(int(balance)))
-	_open_modal(&"commit", "Commit this community?", lines)
+		sentence = "This commits the plan for %s and leaves %s." % [
+			HudFormat.format_money_whole(total), HudFormat.format_money_whole(int(balance))
+		]
+	_open_modal(&"commit", "Commit this community?", [sentence])
+	_advisory_signature = _advisory_signature_of(confirm.get("advisories", []))
 	_modal_confirm.text = "Commit"
 	_modal_confirm.theme_type_variation = &"PrimaryButton"
 	# A filled primary keeps the pearl label the theme gives it.
 	_modal_confirm.remove_theme_color_override("font_focus_color")
-	_modal_cancel.text = "Back"
-	_modal_cancel.tooltip_text = "Back to the plan (Esc)"
-	_build_advisory_groups(confirm)
-	_build_acknowledge_all()
+	_modal_cancel.text = "Cancel"
+	_modal_cancel.tooltip_text = "Cancel (Esc)"
 	if _commit_changed:
 		_modal_notice.text = "The plan's cost changed"
 		_modal_notice.visible = true
 	_sync_confirm_gate()
-	# The advisory checkboxes were added after the dialog opened, so the chain is
-	# rebuilt once the whole body exists.
 	_sync_focus_order()
 
 
-func _build_advisories(source: Variant) -> void:
-	if not (source is Array):
-		return
-	for entry in source as Array:
-		var text := ""
-		if entry is Dictionary:
-			text = str((entry as Dictionary).get("reason", (entry as Dictionary).get("code", "Advisory")))
-		else:
-			text = str(entry)
-		text = text.strip_edges()
-		if text.is_empty():
-			continue
-		var check := CheckBox.new()
-		check.name = "Acknowledge_%d" % _advisory_checks.size()
-		check.text = "Acknowledge: %s" % text
-		check.tooltip_text = text
-		check.focus_mode = Control.FOCUS_ALL
-		check.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-		check.toggled.connect(_on_advisory_toggled)
-		_modal_advisory_list.add_child(check)
-		_advisory_checks.append(check)
-	_advisory_signature = _advisory_signature_of(source)
-	var rows := _advisory_checks.size()
-	_modal_advisory_scroll.visible = rows > 0
-	_modal_advisory_scroll.custom_minimum_size.y = minf(
-		float(rows) * ADVISORY_ROW_HEIGHT,
-		MAX_ADVISORY_HEIGHT
-	)
-
-
-func _on_advisory_toggled(_pressed: bool) -> void:
-	_sync_acknowledge_all()
-	_sync_confirm_gate()
-
-
-## One tick for the whole list. The individual boxes keep their own state, so a player
-## can untick one afterwards and the Confirm gate closes again.
-func _build_acknowledge_all() -> void:
-	if _advisory_checks.size() <= 1:
-		return
-	_modal_all_check = CheckBox.new()
-	_modal_all_check.name = "AcknowledgeAll"
-	_modal_all_check.text = "Acknowledge all %d groups" % _advisory_checks.size()
-	_modal_all_check.tooltip_text = "Ticking this acknowledges every group below"
-	_modal_all_check.focus_mode = Control.FOCUS_ALL
-	_modal_all_check.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-	_modal_all_check.toggled.connect(_on_acknowledge_all_toggled)
-	_modal_advisories.add_child(_modal_all_check)
-	_modal_advisories.move_child(_modal_all_check, 0)
-
-
-func _on_acknowledge_all_toggled(pressed: bool) -> void:
-	for index in _advisory_checks.size():
-		var check := _advisory_checks[index]
-		if check != null:
-			check.set_pressed_no_signal(pressed)
-			_mirror_group_tick(index, pressed)
-	_sync_confirm_gate()
-
-
-## The single control mirrors the list: it reads as ticked only while every advisory is.
-func _sync_acknowledge_all() -> void:
-	if _modal_all_check == null:
-		return
-	_modal_all_check.set_pressed_no_signal(_all_advisories_acknowledged())
-
-
-## Only the commit modal gates its Confirm on the acknowledgements; every other modal
-## keeps its primary live.
+## Only the commit modal gates its Confirm: live when nothing blocks and `can_commit`.
 func _sync_confirm_gate() -> void:
 	if _modal_confirm == null:
 		return
-	_modal_confirm.disabled = _modal_kind == &"commit" and not _all_advisories_acknowledged()
-
-
-func _all_advisories_acknowledged() -> bool:
-	for check in _advisory_checks:
-		if check != null and not check.button_pressed:
-			return false
-	return true
+	_modal_confirm.disabled = _modal_kind == &"commit" and not _commit_allowed()
+	if _modal_kind == &"commit":
+		_modal_confirm.tooltip_text = "Confirm (Enter)" if not _modal_confirm.disabled else "Fix the blocking issues first"
+	else:
+		_modal_confirm.tooltip_text = "Confirm (Enter)"
 
 
 func _open_modal(kind: StringName, title: String, lines: Array[String]) -> void:
@@ -2837,9 +2769,6 @@ func _open_modal(kind: StringName, title: String, lines: Array[String]) -> void:
 
 
 func _clear_advisories() -> void:
-	_advisory_checks.clear()
-	_advisory_group_ids.clear()
-	_modal_all_check = null
 	_advisory_signature = ""
 	for box in [_modal_advisories, _modal_advisory_list]:
 		if box == null:

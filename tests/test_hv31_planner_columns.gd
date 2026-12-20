@@ -294,7 +294,7 @@ func test_pending_money_follows_the_quote_and_clears_on_close() -> void:
 
 # --- review -----------------------------------------------------------------------
 
-func test_the_review_card_groups_ticks_and_frames() -> void:
+func test_the_review_card_groups_notes_and_frames() -> void:
 	var hud := _make_hud()
 	if hud == null:
 		return
@@ -312,12 +312,9 @@ func test_the_review_card_groups_ticks_and_frames() -> void:
 	check_true(card.position.x > viewport.x * 0.5, "on the right half")
 	check_true(card.position.y + card.size.y <= viewport.y - HUDRoot.BAR_HEIGHT + 0.5, "above the status block")
 	check_eq(card.get_group_count(), 2, "two advisory groups, not three rows")
-	check_eq(card.get_group_check(0).text, "Lots narrower than the zone allows ×2", "largest group first, with its count")
-	check_true(card.get_commit_button().disabled, "Commit waits for the ticks")
-	card.get_group_check(0).button_pressed = true
-	check_true(card.get_commit_button().disabled, "one group is not enough")
-	card.get_group_check(1).button_pressed = true
-	check_false(card.get_commit_button().disabled, "one tick per group enables Commit")
+	check_eq(card.get_group_label(0), "Lots narrower than the zone allows ×2", "largest group first, with its count")
+	check_false(card.get_commit_button().disabled, "advisories never gate Commit: it is live at once")
+	check_eq(card.get_acknowledged_groups().size(), 2, "the adapter reports every group acknowledged")
 	var framed: Array = []
 	planner.focus_framed.connect(func(center: Vector2, radius: float) -> void: framed.append([center, radius]))
 	card.get_show_me_button(0).pressed.emit()
@@ -327,8 +324,8 @@ func test_the_review_card_groups_ticks_and_frames() -> void:
 		check_true(float(framed[0][1]) >= 20.0, "with room around them")
 	card.get_commit_button().pressed.emit()
 	check_true(planner.is_modal_open(), "Commit opens the confirm dialog")
-	check_eq(planner.get_advisory_checkbox_count(), 2, "the dialog lists groups, not advisories")
-	check_true(planner.is_modal_confirm_enabled(), "and starts from the card's ticks")
+	check_eq(planner.get_advisory_checkbox_count(), 0, "the dialog has no advisory ticks")
+	check_true(planner.is_modal_confirm_enabled(), "and Confirm is live at once")
 	_free_hud()
 
 
@@ -371,7 +368,7 @@ func test_no_internal_id_reaches_the_planner_hud_for_cp55_fixtures() -> void:
 			continue
 		var code := RegEx.create_from_string("[a-z0-9]+_[a-z0-9_]+")
 		for index in planner.get_review_card().get_group_count():
-			var label := planner.get_review_card().get_group_check(index).text
+			var label := planner.get_review_card().get_group_label(index)
 			check_true(code.search(label) == null, "%s: the group label is words, not a code: \"%s\"" % [preset, label])
 		for step in [&"area", &"access", &"streets", &"lots", &"gaps_alleys", &"zones", &"review"]:
 			planner.select_step(step)

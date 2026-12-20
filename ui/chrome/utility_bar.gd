@@ -5,11 +5,12 @@ extends GlassPanel
 ## directly: overlays go through OverlayService, grid through GridManager, history
 ## through CommandStack.
 ##
-## P2.3 wires the six overlay buttons to the real service. A button with no provider
-## is disabled and says "coming in 0.2"; a registered one toggles, and its pressed
-## state is always re-read from OverlayService, so group exclusivity is the service's
-## truth and not a second copy kept here. Provider registration has no signal
-## (CR-019), so a 2 Hz signature poll lights a button when its lane registers.
+## P2.3 wires the overlay buttons to the real service. UX2.5 hides an overlay whose
+## provider is not registered instead of showing a disabled placeholder (PLAN §2,
+## F13); a live one toggles, and its pressed state is always re-read from
+## OverlayService, so group exclusivity is the service's truth and not a second copy
+## kept here. Provider registration has no signal (CR-019), so a 2 Hz signature poll
+## adds or removes a button when its lane registers or leaves.
 
 signal increment_requested()
 
@@ -18,6 +19,9 @@ const BUTTON := 28
 
 var _overlays: Array[IconButton] = []
 var _overlay_chips: Dictionary = {}  ## StringName -> IconButton
+var _overlay_box: HBoxContainer = null
+var _overlay_divider: ColorRect = null
+var _row: HBoxContainer = null
 var _grid_button: IconButton = null
 var _increment_button: Button = null
 var _undo_button: IconButton = null
@@ -61,7 +65,7 @@ func poll(delta: float) -> void:
 	if _poll_accumulator < OverlayCatalog.POLL_SECONDS:
 		return
 	_poll_accumulator = 0.0
-	if OverlayCatalog.provider_signature(_overlay_chips.keys()) != _signature:
+	if OverlayCatalog.provider_signature(OverlayCatalog.TOOLBAR_IDS) != _signature:
 		refresh_overlay_buttons()
 
 
@@ -73,21 +77,48 @@ func get_overlay_button(id: StringName) -> IconButton:
 	return _overlay_chips.get(id) as IconButton
 
 
-## Re-read every toggle from OverlayService. Public so the HUD and the tests can
-## force the state without waiting on the poll.
+## Re-read the live overlays from OverlayService and rebuild the visible buttons
+## when a provider registers or leaves. Public so the HUD and the tests can force
+## the state without waiting on the poll.
 func refresh_overlay_buttons() -> void:
+	var signature := OverlayCatalog.provider_signature(OverlayCatalog.TOOLBAR_IDS)
+	if signature != _signature:
+		_rebuild_overlay_buttons()
 	for id in _overlay_chips:
 		var button := _overlay_chips[id] as IconButton
 		if button == null:
 			continue
-		var available := OverlayService.has_provider(id)
-		var active := available and OverlayService.is_active(id)
+		var active := OverlayService.is_active(id)
 		var overlay_label := OverlayCatalog.label(id)
 		button.set_pressed_no_signal(active)
-		button.disabled = not available
-		button.tooltip_text = _overlay_tooltip(overlay_label, available, active)
+		button.disabled = false
+		button.tooltip_text = _overlay_tooltip(overlay_label, active)
 		button.refresh_tint()
-	_signature = OverlayCatalog.provider_signature(_overlay_chips.keys())
+	_signature = signature
+
+
+func _rebuild_overlay_buttons() -> void:
+	if _overlay_box == null:
+		return
+	for child in _overlay_box.get_children():
+		_overlay_box.remove_child(child)
+		child.queue_free()
+	_overlays.clear()
+	_overlay_chips.clear()
+	for id in OverlayCatalog.ids_with_provider(OverlayCatalog.TOOLBAR_IDS):
+		var button := IconButton.new()
+		_overlay_box.add_child(button)
+		button.custom_minimum_size = Vector2(BUTTON, BUTTON)
+		button.setup(OverlayCatalog.icon_for(id), "", 16.0)
+		button.toggle_mode = true
+		button.set_toggle_style(Tokens.BLUE_100, 8)
+		button.toggled.connect(_on_overlay_button_toggled.bind(id))
+		_overlays.append(button)
+		_overlay_chips[id] = button
+	var has_overlays := _overlays.size() > 0
+	_overlay_box.visible = has_overlays
+	if _overlay_divider != null:
+		_overlay_divider.visible = has_overlays
 
 
 func get_grid_button() -> IconButton:
@@ -117,26 +148,23 @@ func _build() -> void:
 	margin.add_theme_constant_override("margin_bottom", 5)
 	add_child(margin)
 
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 6)
-	margin.add_child(row)
+	_row = HBoxContainer.new()
+	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_row.add_theme_constant_override("separation", 6)
+	margin.add_child(_row)
 
-	for id in OverlayCatalog.TOOLBAR_IDS:
-		var button := IconButton.new()
-		row.add_child(button)
-		button.custom_minimum_size = Vector2(BUTTON, BUTTON)
-		button.setup(OverlayCatalog.icon_for(id), "", 16.0)
-		button.toggle_mode = true
-		button.set_toggle_style(Tokens.BLUE_100, 8)
-		button.toggled.connect(_on_overlay_button_toggled.bind(id))
-		_overlays.append(button)
-		_overlay_chips[id] = button
+	_overlay_box = HBoxContainer.new()
+	_overlay_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay_box.add_theme_constant_override("separation", 6)
+	_overlay_box.visible = false
+	_row.add_child(_overlay_box)
 
-	row.add_child(_divider())
+	_overlay_divider = _divider()
+	_overlay_divider.visible = false
+	_row.add_child(_overlay_divider)
 
 	_grid_button = IconButton.new()
-	row.add_child(_grid_button)
+	_row.add_child(_grid_button)
 	_grid_button.custom_minimum_size = Vector2(BUTTON, BUTTON)
 	_grid_button.setup(&"ti-grid-dots", "World grid snap", 16.0)
 	_grid_button.toggle_mode = true
@@ -148,20 +176,20 @@ func _build() -> void:
 	_increment_button.tooltip_text = "Grid increment"
 	_increment_button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
 	_increment_button.text = GridIncrementPopover.increment_label(GridManager.snap_increment)
-	row.add_child(_increment_button)
+	_row.add_child(_increment_button)
 	_increment_button.custom_minimum_size = Vector2(56, 28)
 	_increment_button.pressed.connect(_on_increment_pressed)
 
-	row.add_child(_divider())
+	_row.add_child(_divider())
 
 	_undo_button = IconButton.new()
-	row.add_child(_undo_button)
+	_row.add_child(_undo_button)
 	_undo_button.custom_minimum_size = Vector2(BUTTON, BUTTON)
 	_undo_button.setup(&"ti-rotate", "Undo (Ctrl+Z)", 15.0)
 	_undo_button.pressed.connect(_on_undo_pressed)
 
 	_redo_button = IconButton.new()
-	row.add_child(_redo_button)
+	_row.add_child(_redo_button)
 	_redo_button.custom_minimum_size = Vector2(BUTTON, BUTTON)
 	_redo_button.setup(&"ti-rotate", "Redo (Ctrl+Shift+Z)", 15.0)
 	_redo_button.set_flip_h(true)
@@ -177,9 +205,7 @@ func _divider() -> ColorRect:
 	return divider
 
 
-func _overlay_tooltip(overlay_label: String, available: bool, active: bool) -> String:
-	if not available:
-		return "%s overlay — %s" % [overlay_label, OverlayCatalog.COMING_SOON]
+func _overlay_tooltip(overlay_label: String, active: bool) -> String:
 	if active:
 		return "Hide %s overlay" % overlay_label
 	return "Show %s overlay" % overlay_label

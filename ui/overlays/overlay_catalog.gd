@@ -5,15 +5,22 @@ extends RefCounted
 ## between three copies.
 ##
 ## This is not a provider registry: `OverlayService` owns that, and a feature lane
-## owns each provider. An id with no provider is a normal 0.1 state and renders as
-## "no data" — never an error (contract §5c).
+## owns each provider. UX2.5 hides an id whose provider is not registered rather
+## than showing an unfinished entry (PLAN §2, contract §5c).
 ##
 ## The eight ids are the six Wave-3 metric overlays — noise, traffic, safety,
 ## education, land value and pollution — plus grids and zoning, which P0.1/P1.3 draw
 ## in the world. `TOOLBAR_IDS` is the subset the top-right strip shows, in mock order.
+## Pollution registers from `MetricsRoot` today, so the picker and the legend offer
+## it like the other metric overlays.
 
-const COMING_SOON := "coming in 0.2"
 const NO_DATA := "No data yet"
+const PALETTE_KEY := &"access/palette"
+const DEFAULT_PALETTE := &"standard"
+const RAMP_LOW_LABEL := "Low"
+const RAMP_HIGH_LABEL := "High"
+## Non-colour cues on the ramp bar: stripes at the low end, dots at the high end.
+const RAMP_PATTERNS: Array[StringName] = [&"hatch", &"flat", &"dots"]
 ## How often the picker and the strip re-read which ids have a provider.
 const POLL_SECONDS := 0.5
 const GROUP_INFO := &"info"
@@ -77,6 +84,54 @@ static func label(id: StringName) -> String:
 	return String(id).capitalize()
 
 
+## The ids in `ids` that have a provider right now, in the order given. The picker
+## and the utility bar build their visible controls from this list, so an
+## unregistered overlay is absent, not a disabled placeholder (UX2.5).
+static func ids_with_provider(ids: Array) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for raw in ids:
+		var id := StringName(raw)
+		if OverlayService.has_provider(id) and not out.has(id):
+			out.append(id)
+	return out
+
+
+## The palette selected in the live settings, or the default when no GameSettings
+## instance exists (tests, headless runs).
+static func active_palette() -> StringName:
+	var settings: Variant = GameSettings.current
+	if settings != null and is_instance_valid(settings as Object):
+		var obj := settings as Object
+		if obj.has_method("get_value"):
+			var value: Variant = obj.call("get_value", PALETTE_KEY)
+			if value is StringName and StringName(value) != &"":
+				return value as StringName
+			if value is String and not String(value).is_empty():
+				return StringName(value)
+	return DEFAULT_PALETTE
+
+
+## The low, middle and high ramp colours for `palette` (or the active palette when
+## empty), read from `GameSettings.palette_colors()` (PLAN §3.3).
+static func ramp_colors(palette: StringName = &"") -> Array[Color]:
+	var chosen := palette if palette != &"" else active_palette()
+	var colors := GameSettings.palette_colors(chosen)
+	var out: Array[Color] = []
+	for key in [&"ramp_low", &"ramp_mid", &"ramp_high"]:
+		var value: Variant = colors.get(key)
+		out.append(value as Color if value is Color else Color(0.5, 0.5, 0.5))
+	return out
+
+
+## Plain-word end labels so the ramp reads without colour.
+static func ramp_end_labels() -> Array[String]:
+	return [RAMP_LOW_LABEL, RAMP_HIGH_LABEL]
+
+
+static func ramp_patterns() -> Array[StringName]:
+	return RAMP_PATTERNS.duplicate()
+
+
 ## Everything a chip or a row needs, read fresh from `OverlayService`. Never errors:
 ## no provider simply means `available = false` (contract §5c).
 static func state(id: StringName) -> Dictionary:
@@ -110,8 +165,8 @@ static func states() -> Array[Dictionary]:
 	return out
 
 
-## A short, honest text for a provider with no data yet: the picker, the flyout row
-## and the legend all say the same thing.
+## A short, honest text for a registered provider with no data yet: the flyout row
+## and the legend say the same thing.
 static func no_data_text(id: StringName) -> String:
 	return "%s · no data yet" % label(id)
 

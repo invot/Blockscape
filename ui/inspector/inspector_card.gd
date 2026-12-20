@@ -9,7 +9,10 @@ extends GlassPanel
 ## P2.3 finishes the surface:
 ##   - a 120 ms fade in and out (`advance_fade()` is the headless clock);
 ##   - per-kind default actions: "Edit Shell in Builder" and "Relocate" for a
-##     building, a disabled follow-cam toggle for a citizen (0.3);
+##     building; a citizen has no placeholder action (UX2.5 hides unfinished
+##     controls instead of showing them disabled);
+##   - a tone 2 warning row (UX1.5's utility status) uses the warning colour plus
+##     an icon, so colour is never the only signal;
 ##   - zero rows collapse instead of leaving an empty band;
 ##   - the card is clamped fully inside the viewport and hides on an empty selection
 ##     (the HUD calls hide_card()).
@@ -35,20 +38,15 @@ const SCREEN_MARGIN := 16.0
 const ANCHOR_OFFSET := Vector2(18, 18)
 const FADE_SECONDS := 0.12
 const TONE_COLORS := [Tokens.TEXT_900, Tokens.GREEN_500, Tokens.GOLD_500, Tokens.RED_500]
+const TONE_WARNING := 2
+## Shown beside a tone 2 row so its warning does not depend on colour alone.
+const WARNING_ICON := &"ti-info-circle"
+const WARNING_ICON_SIZE := 12.0
 
 ## Default actions per inspect kind. Target-supplied actions win by id.
 const BUILDING_EXTRAS := [
 	{"id": &"edit_shell", "label": "Edit Shell in Builder"},
 	{"id": &"relocate", "label": "Relocate"},
-]
-const CITIZEN_EXTRAS := [
-	{
-		"id": &"follow_cam",
-		"label": "Follow cam",
-		"toggle": true,
-		"disabled": true,
-		"tooltip": "Follow cam — coming in 0.3",
-	},
 ]
 
 var _target: Object = null
@@ -59,6 +57,7 @@ var _badge: Label = null
 var _rows_box: VBoxContainer = null
 var _actions_box: HFlowContainer = null
 var _tone_colors: Array[Color] = []
+var _row_icons: Array[TextureRect] = []
 var _action_order: Array[StringName] = []
 var _action_schemas: Dictionary = {}
 var _action_disabled: Dictionary = {}
@@ -156,6 +155,13 @@ func get_row_tone_color(index: int) -> Color:
 	if index < 0 or index >= _tone_colors.size():
 		return Tokens.PEARL_0
 	return _tone_colors[index]
+
+
+## The warning icon for a tone 2 row, or null for every other row.
+func get_row_icon(index: int) -> TextureRect:
+	if index < 0 or index >= _row_icons.size():
+		return null
+	return _row_icons[index]
 
 
 ## Only an action that declares a schema opens the shared sheet; a plain
@@ -383,6 +389,7 @@ func _rebuild_rows(rows: Array) -> void:
 	for child in _rows_box.get_children():
 		child.free()
 	_tone_colors.clear()
+	_row_icons.clear()
 	for row in rows:
 		if not (row is Dictionary):
 			continue
@@ -402,6 +409,21 @@ func _rebuild_rows(rows: Array) -> void:
 		bar.custom_minimum_size = Vector2(3, 14)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(bar)
+
+		var icon: TextureRect = null
+		if tone == TONE_WARNING:
+			icon = TextureRect.new()
+			icon.name = "WarningIcon"
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.texture = Icons.get_mask(WARNING_ICON)
+			icon.modulate = tone_color
+			icon.custom_minimum_size = Vector2(WARNING_ICON_SIZE, WARNING_ICON_SIZE)
+			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			icon.tooltip_text = "Warning"
+			line.add_child(icon)
+		_row_icons.append(icon)
 
 		var label := Label.new()
 		label.text = String(entry.get("label", ""))
@@ -486,11 +508,8 @@ func _add_action_button(entry: Dictionary) -> void:
 
 
 static func _extras_for(kind: StringName) -> Array:
-	match kind:
-		&"building":
-			return BUILDING_EXTRAS
-		&"citizen":
-			return CITIZEN_EXTRAS
+	if kind == &"building":
+		return BUILDING_EXTRAS
 	return []
 
 
@@ -535,7 +554,7 @@ func _index_of_action(action_id: StringName) -> int:
 
 
 func _on_action_pressed(action_id: StringName) -> void:
-	# A disabled placeholder (follow cam in 0.1) is inert even if a caller emits the
+	# A disabled action declared by a target is inert even if a caller emits the
 	# button's signal directly, so no test and no code path can fake it into the bus.
 	if bool(_action_disabled.get(action_id, false)):
 		return

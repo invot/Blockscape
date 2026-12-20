@@ -474,15 +474,9 @@ func _refresh_count() -> void:
 func _refresh_library() -> void:
 	var signature := _library_signature()
 	_library_note.visible = _rows.is_empty()
-	# A bound session with no designs is not a missing library; say what the
-	# player can do about it.
-	_library_note.text = (
-		"This session has no saved designs yet. Save one in the Building Studio and "
-		+ "it appears here."
-		if _library_source == &"session"
-		else "The design library is not connected yet. Saved templates appear here "
-		+ "once the Building Studio library is mounted."
-	)
+	# One plain empty state for every source: no session, no service and no
+	# snapshot rows all mean the player has no saved design to pick yet.
+	_library_note.text = "No saved designs yet. Make one in the Studio."
 	if signature == _library_signature_value:
 		_refresh_library_selection()
 		return
