@@ -657,3 +657,27 @@ func _luminance(color: Color) -> float:
 	for value in channels:
 		out.append(value / 12.92 if value <= 0.03928 else pow((value + 0.055) / 1.055, 2.4))
 	return 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2]
+
+
+func test_repeated_blocking_issues_are_one_row_with_one_show_me() -> void:
+	var card := PlannerReviewCard.new()
+	get_tree_root().add_child(card)
+	var snapshot := _snapshot(&"review")
+	snapshot["issues"] = []
+	for x in 3:
+		(snapshot["issues"] as Array).append({
+			"code": &"lot_overlap", "severity": &"blocking", "reason": "Two lots overlap.",
+			"focus": Vector2(10.0 + x, 5.0),
+		})
+	card.setup(snapshot)
+	check_eq(card.get_blocking_count(), 1, "the same problem is listed once")
+	check_true(card.get_texts().has("Two lots overlap. ×3"), "with how many places (%s)" % [card.get_texts()])
+	check_true(card.get_commit_button().disabled, "and still blocks Commit")
+	var points: Array = []
+	card.show_me.connect(func(focus: Array) -> void: points.append_array(focus))
+	var button := card.find_child("ShowBlocking", true, false) as Button
+	check_true(button != null, "it has a Show me")
+	if button != null:
+		button.pressed.emit()
+	check_eq(points.size(), 3, "that frames every place")
+	card.free()

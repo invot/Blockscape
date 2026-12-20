@@ -68,6 +68,10 @@ const LOOP_HALF_ACROSS_M := 24.0
 const MIN_INSET_AREA_M2 := 400.0
 const MIN_PATTERN_EDGE_M := 24.0
 const MAX_ASTAR_CELLS := 40000
+## Shorter than this inside the area, an existing road only brushes the corner.
+const MIN_ROAD_SPAN_M := 2.0
+## An existing road whose centre stays this close to the boundary follows the edge.
+const EDGE_ROAD_M := 4.0
 
 
 ## The seam. `entries` rows are `{id, mode, pos, inward}`; `existing` rows are
@@ -86,14 +90,29 @@ static func generate(
 		return graph.to_dict()
 
 	var resolved := resolve_params(params)
-	var adopted := _adopted_rows(resolved, existing)
-	var fixed := _is_fixed(adopted)
+	var adopted := _touching_rows(_adopted_rows(resolved, existing), poly)
 	var ctx := build_context(poly, resolved, entries)
 	# Every road is a band the patterns stay clear of, so a grid row is never laid 4 m down the
 	# middle of an existing street. Routing keeps its Wave 1 field for a plain `existing` row: a
 	# road that was not adopted must not move a collector route.
 	ctx["existing_edges"] = existing_bands(adopted) if not adopted.is_empty() else []
 	var entry_nodes := _add_entries(graph, ctx, poly, resolved)
+	# Streets fitted to the lots, whenever no existing road cuts through the area. The routed
+	# collector below stays for that case and for a shape no fitted layout suits.
+	# A road that only runs along the edge is fixed ground beside the plan, not a reason to
+	# route around it.
+	if not _any_through(adopted, poly) and FittedLayout.build(graph, ctx, resolved, entry_nodes):
+		_add_entry_pairs(graph, ctx, resolved)
+		if bool(resolved["perimeter_street"]):
+			_add_perimeter_street(graph, ctx, resolved)
+		PathSynth.build_beside(graph, ctx, resolved)
+		if bool(resolved["perimeter_street"]):
+			_finalise(graph, poly, ctx, resolved)
+			_relax_curves(graph)
+		graph.refresh_kinds()
+		graph.clamp_points_inside(poly)
+		_add_existing(graph, adopted, poly, resolved)
+		return graph.to_dict()
 	_add_entry_pairs(graph, ctx, resolved)
 	_add_collector(graph, ctx, resolved, entry_nodes)
 	_add_pattern(graph, ctx, resolved)
@@ -107,12 +126,37 @@ static func generate(
 	return graph.to_dict()
 
 
-## True when any row marks the road fixed (`ExistingRoadAdoption` sets `protected`).
-static func _is_fixed(rows: Array) -> bool:
+## The rows with a real stretch in or along the area. The world snapshot lists every road near
+## the plan; one that never reaches it is no part of the plan and no news to the player.
+static func _touching_rows(rows: Array, poly: PackedVector2Array) -> Array:
+	var out: Array = []
 	for raw in rows:
-		if raw is Dictionary and bool((raw as Dictionary).get("protected", false)):
+		if raw is Dictionary and (bool((raw as Dictionary).get("preclipped", false))
+				or _length_inside(raw, poly) >= MIN_ROAD_SPAN_M):
+			out.append(raw)
+	return out
+
+
+## True when an existing road really crosses the area, rather than following its edge.
+static func _any_through(rows: Array, poly: PackedVector2Array) -> bool:
+	if rows.is_empty():
+		return false
+	var core := StreetGraph.inset_polygon(poly, EDGE_ROAD_M)
+	if core.size() < 3:
+		core = poly
+	for row in rows:
+		if _length_inside(row, core) >= MIN_ROAD_SPAN_M:
 			return true
 	return false
+
+
+static func _length_inside(row: Dictionary, poly: PackedVector2Array) -> float:
+	var points: PackedVector2Array = row.get("points", PackedVector2Array())
+	var total := 0.0
+	if points.size() >= 2:
+		for span in _clip_polyline_spans(points, poly):
+			total += RoadDraftMath.polyline_length(span)
+	return total
 
 
 ## Adoption rows win over raw world rows: `ExistingRoadAdoption.collect()` has already clipped
@@ -565,6 +609,26 @@ static func _finalise(graph: StreetGraph, poly: PackedVector2Array, ctx: Diction
 			break
 	graph.refresh_kinds()
 	graph.clamp_points_inside(poly)
+
+
+## Cleanup moves nodes, and an edge it shortened can end up bent tighter than a street may be.
+## Such a short bend is laid straight.
+static func _relax_curves(graph: StreetGraph) -> void:
+	for key in graph.edges.keys():
+		var edge: Dictionary = graph.edges[key]
+		if not bool(edge["is_curve"]) or edge["source"] == &"existing":
+			continue
+		var edge_class: StringName = edge["class"]
+		if edge_class == &"bike" or edge_class == &"walk":
+			continue
+		var a := graph.node_pos(edge["a"])
+		var b := graph.node_pos(edge["b"])
+		var sagitta := absf(float(edge["bulge"]))
+		var radius := (a.distance_squared_to(b) * 0.25 + sagitta * sagitta) / maxf(2.0 * sagitta, 0.001)
+		if radius < FittedLayout.MIN_RADIUS_M * 0.5:
+			edge["is_curve"] = false
+			edge["bulge"] = 0.0
+			edge["points"] = RoadDraftMath.sample_draft_2d(a, b, false, 0.0)
 
 
 ## Drop a generated street that runs along an adopted road instead of meeting it. Two roads

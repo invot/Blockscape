@@ -92,7 +92,7 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 		if segment == null or segment.profile == null:
 			continue
 		parts.append(end_rect(segment, node.id, center, curb_half(segment.profile), reach, 0.5))
-	parts.append(disc_polygon(center, max_curb, DISC_SEGMENTS))
+	parts.append(disc_polygon(center, maxf(max_curb, turnaround_curb(node, incident)), DISC_SEGMENTS))
 	var union := union_of(parts)
 	if union.size() < 3:
 		fail["reason"] = "Junction union produced no pavement."
@@ -212,7 +212,22 @@ static func apron_reach(node: RoadNode, incident: Array) -> float:
 			continue
 		var corner := maxf(float(here["half_width"]), float(next["half_width"])) / sin(gap * 0.5)
 		reach = maxf(reach, corner + 1.0)
+	# A turning head paves its whole circle, so the street's own lanes stop at its rim.
+	var head := turnaround_curb(node, incident)
+	if head > 0.0:
+		reach = maxf(reach, head + 1.0)
 	return minf(reach, MAX_APRON_REACH_M)
+
+
+## Asphalt radius of the turning head at a dead end, or 0 when the node has none.
+static func turnaround_curb(node: RoadNode, incident: Array) -> float:
+	if node == null or node.turnaround_m <= 0.0 or incident.size() != 1:
+		return 0.0
+	var segment: RoadSegment = incident[0]
+	if segment == null or segment.profile == null:
+		return 0.0
+	var curb := node.turnaround_m - segment.profile.get_sidewalk_width()
+	return curb if curb > curb_half(segment.profile) else 0.0
 
 
 ## Triangulate a pavement polygon; if that fails, pave the bounding disc instead.

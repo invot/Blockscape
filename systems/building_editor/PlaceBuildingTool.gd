@@ -359,7 +359,8 @@ func _refresh(ground_hit: Dictionary) -> void:
 	if not fit.is_empty():
 		anchor_xz = fit["anchor"]
 		rotation_rad = fit["rotation"]
-	_apply_default_rotation(target_lot)
+	else:
+		_apply_default_rotation(target_lot)
 	var request := _quote_request(anchor_xz, target_lot, not fit.is_empty())
 	# An acknowledgement applies to one proposal. A different anchor, rotation,
 	# building, lot or curb plan drops it before the quote is asked to honour it.
@@ -522,9 +523,16 @@ func _fit_to_lot(cursor: Vector2, target: StringName) -> Dictionary:
 					return {"anchor": GridManager.snap_position(cursor), "rotation": atan2(-toward.x, -toward.y)}
 		return {}
 	var parcel := _parcel(target)
-	if parcel == null or parcel.is_community_lot() or not parcel.building_ids.is_empty():
+	if parcel == null or not parcel.building_ids.is_empty():
 		return {}
 	if registry != null and not registry.overlaps_polygon(parcel.get_polygon()).is_empty():
+		return {}
+	# The fit lines up a front door on -Z. On a planned lot a garage or another door side
+	# is turned by the lot's own rule instead.
+	if parcel.is_community_lot() and (
+		bool(LotAccessOrientation.garage_info(blueprint)["has_garage"])
+		or not LotAccessOrientation.front_local(blueprint).is_equal_approx(Vector2.UP)
+	):
 		return {}
 	if not _fit_bounds.has_area():
 		_fit_bounds = LOT_FIT.design_bounds(blueprint)

@@ -95,9 +95,9 @@ func execute() -> bool:
 	if book == null:
 		book = ServiceLocator.get_service(&"communities") as CommunityRegistry
 	if roads == null or lots == null or book == null:
-		return _refuse("The district is not ready to revise this community.")
+		return _refuse("This community can't be changed right now. Save, reload and try again.")
 	if not book.has_community(plan.id):
-		return _refuse("This community is not in the registry.")
+		return _refuse("This community no longer exists. Pick another one.")
 
 	# Roads first: additions built silently, removed spans trimmed out of the captured
 	# state, then installed through `revert()` (which refreshes the batch's own guard).
@@ -271,16 +271,16 @@ func undo() -> bool:
 		book = ServiceLocator.get_service(&"communities") as CommunityRegistry
 	var roads: Object = ServiceLocator.get_service(CommunityRoadEdit.ROAD_BATCH_KEY)
 	if plan_ref == null or lots == null or book == null or roads == null:
-		return _fail_undo("The district is not ready to undo this revision.")
+		return _fail_undo("This change can't be undone right now. Save, reload and try again.")
 	if not book.has_community(plan_ref.id):
-		return _fail_undo("The community is not in the registry.")
+		return _fail_undo("This community no longer exists, so there is nothing to undo.")
 	var registered: Array = _state.get("registered_parcels", [])
 	for raw in registered:
 		if raw is ZoneParcel and lots.call("get_parcel", (raw as ZoneParcel).id) == null:
 			return _fail_undo("A revised lot no longer exists.")
 	if not bool(roads.call("revert", _state.get("road_before", {}))):
 		EventBus.toast.emit(1, "The revision cannot be undone here; the roads changed.")
-		return _fail_undo("The road graph changed since the revision.")
+		return _fail_undo("Roads changed after this edit, so it can't be undone.")
 	var charged := int(_state.get("charge_cents", 0))
 	var previous: Variant = _state.get("registry_previous", {})
 	if previous is Dictionary and not (previous as Dictionary).is_empty():

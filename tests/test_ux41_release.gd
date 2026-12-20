@@ -507,7 +507,7 @@ func test_every_chrome_button_with_an_action_names_its_key() -> void:
 		[money.get_play_button(), &"pause", "Pause"],
 		[view_buttons[0], &"camera_zoom_in", "Zoom in"],
 		[view_buttons[1], &"camera_zoom_out", "Zoom out"],
-		[view_buttons[2], &"rotate_45", "Rotate 45°"],
+		[view_buttons[2], &"camera_yaw_left", "Rotate 45°"],
 		[view_buttons[3], &"camera_frame", "Frame selection"],
 	]
 	for entry in mapped:
@@ -559,12 +559,11 @@ func test_every_frozen_setting_is_reachable_and_round_trips() -> void:
 		for raw_item in items:
 			var item: Dictionary = raw_item
 			var control_id := StringName(str(item.get("id", "")))
-			if control_id == &"access_reset_tips":
+			if control_id == &"access_show_tips":
 				var actions: Array = item.get("actions", []) as Array
 				for raw_action in actions:
 					if StringName(str((raw_action as Dictionary).get("id", ""))) == FlyoutContent.SETTING_RESET_TIPS:
 						covered.append(GameSettings.KEY_TIPS_SEEN)
-				continue
 			var key := FlyoutContent.setting_key_for(control_id)
 			if key != &"":
 				covered.append(key)

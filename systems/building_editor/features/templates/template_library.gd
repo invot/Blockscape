@@ -425,7 +425,7 @@ static func _persist(blueprint: BuildingBlueprint, record: Dictionary, forced_id
 	var error := BlueprintLibrary.save_user(stored)
 	if error != OK:
 		return TemplateLibrary.refusal(CODE_SAVE_FAILED,
-			"The library refused the template (error %d)." % error)
+			"Could not save the template. Check that the disk has room, then try again.")
 	# Read the file back from disk and replace the loader's cached copy: a second
 	# save under the same id must be visible to the next load_blueprint() in this
 	# process, or a renamed or reselected template would read as stale.

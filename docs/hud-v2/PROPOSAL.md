@@ -69,7 +69,7 @@ offers a real choice:
 - The same goes for titles. A panel title never repeats the label of the column item that opened
   it.
 
-The bottom panel is one height (about 156 px, set by the 140 px map). **Closed**, only its two
+The bottom panel is one height (124 px since 2026-12-20, set by the four mode rows; 108 px map, square corners). **Closed**, only its two
 ends show: the map and modes at the left, the status at the right, with open world between them.
 **Open**, the category, sub-category and item columns fill the space between. Clicking the active
 mode again closes it.
@@ -151,7 +151,7 @@ breadcrumb. Picking a community in the world or in Community › Communities set
 |---|---|---|---|
 | **Buildings** | Residential · Commercial · Civic · My designs | rendered building thumbnails with price; "New design…" opens the Studio | Build › Buildings, Studio tile |
 | **Access** | Driveways · Sidewalks · Walkways | lot-scale paving pieces (new; the garage-to-alley rule from CP4.3 picks the default driveway side) | new |
-| **Props** | Furniture · Lighting | bench, bin, streetlamp… | Landscape › Props |
+| **Props** | Furniture · Lighting | bench, bin, streetlamp… | Terrain › Props |
 
 ### Community (community scale)
 
@@ -159,7 +159,7 @@ breadcrumb. Picking a community in the world or in Community › Communities set
 |---|---|---|---|
 | **Plan** | New · Presets · Drafts | New: Polygon, Rectangle and Circle outline tools; one thumbnail per starter preset; draft cards | Communities tab |
 | **Communities** | — | one card per committed community: Revise, Delete, fly there | Communities tab |
-| **Streets** | Streets · Alleys · Paths | one picture per type and width (cross-section thumbs already exist), inside a community | Landscape › Roads |
+| **Streets** | Streets · Alleys · Paths | one picture per type and width (cross-section thumbs already exist), inside a community | Terrain › Roads |
 | **Lots** | Draw · Rules | Draw lot, Erase lot, Lot rules card (inside a community only) | Build › Tools |
 | **Zones** | — | Residential, Commercial, Park, Civic paint tools | Zones tab |
 | **Services** | — | Water, Power: the utility tool (it seems to have **no HUD entry point today**) | `UtilityTool` |
@@ -193,7 +193,7 @@ sub-category column: its items sit directly right of the category.
 
 ### Removed duplicates
 
-- **Bulldoze** is a tile in both Build and Landscape. It becomes one tool in the top strip.
+- **Bulldoze** is a tile in both Build and Terrain. It becomes one tool in the top strip.
 - **Select / Sample / Demolish / Point**, the floating left toolbar in Build, folds into the top
   strip.
 - **Undo, Redo and grid snap** leave the top-right utility bar and join the top strip.
@@ -422,5 +422,5 @@ prompt that needs a change records a contract request instead of changing them.
   count, as severity `info`, not `advisory`.
 - `commit_confirm.advisory_groups` is a new list of groups `{group, label, count, focus:
   Array[Vector2]}`, sorted by count. The old flat `advisories` key stays for compatibility.
-  Acknowledgement is a HUD concern, as it is today: the session does not check it, and one tick
-  per group is enough.
+  Notes never hold up Commit: the Review card has no ticks (UX2.3), and the session does not check
+  acknowledgement.

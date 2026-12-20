@@ -10,11 +10,19 @@ signal entry_selected(index: int, id: StringName)
 const ROW_H := 19
 const ROW_GAP := 1
 const WIDTH := 128
+## The bar is four rows tall, the same four rows as the mode buttons beside it. A longer
+## list runs in two columns of them when the catalog is wide enough, else it scrolls.
+const TALL_ROWS := 4
+const TALL_ROW_H := Tokens.MODE_HEIGHT
+const TALL_GAP := Tokens.MODE_COLUMN_GAP
+const PAIR_WIDTH := 116
+const PAIR_MIN_CATALOG_W := 700.0
 const DISABLED_ALPHA := 0.45
 
 var _entries: Array[Dictionary] = []
 var _selected := -1
-var _list: VBoxContainer = null
+var _list: GridContainer = null
+var _host: Control = null
 
 
 func _init() -> void:
@@ -23,8 +31,7 @@ func _init() -> void:
 	custom_minimum_size = Vector2(WIDTH, 0)
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	_list = VBoxContainer.new()
-	_list.add_theme_constant_override("separation", ROW_GAP)
+	_list = GridContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_list)
@@ -70,6 +77,7 @@ func set_entries(entries: Array) -> void:
 			_entries.append((raw as Dictionary).duplicate(true))
 	for child in _list.get_children():
 		child.free()
+	_arrange()
 	for index in _entries.size():
 		var row := _make_row(index)
 		_list.add_child(row)
@@ -143,7 +151,7 @@ func _make_row(index: int) -> Button:
 	row.toggle_mode = true
 	row.focus_mode = Control.FOCUS_NONE
 	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	row.custom_minimum_size = Vector2(0, 33 if _entries.size() <= 4 else ROW_H)
+	row.custom_minimum_size = Vector2(0, TALL_ROW_H if _is_tall() else ROW_H)
 	row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.clip_text = true
@@ -163,9 +171,49 @@ func _make_row(index: int) -> Button:
 	return row
 
 
+func _is_tall() -> bool:
+	return _entries.size() <= TALL_ROWS or _list.columns == 2
+
+
+## One column or two, for the entries and the width of the catalog around this column.
+func _arrange() -> void:
+	var paired := (
+		_entries.size() > TALL_ROWS and _host != null and _host.size.x >= PAIR_MIN_CATALOG_W
+	)
+	_list.columns = 2 if paired else 1
+	var gap := TALL_GAP if _is_tall() else ROW_GAP
+	_list.add_theme_constant_override("h_separation", TALL_GAP)
+	_list.add_theme_constant_override("v_separation", gap)
+	custom_minimum_size.x = PAIR_WIDTH * 2 + TALL_GAP if paired else WIDTH
+
+
+func _on_host_resized() -> void:
+	var before := _list.columns
+	_arrange()
+	if _list.columns == before:
+		return
+	for child in _list.get_children():
+		(child as Button).custom_minimum_size.y = TALL_ROW_H if _is_tall() else ROW_H
+	_compact_all()
+
+
+func _watch_host() -> void:
+	var host := get_parent_control()
+	if host == _host:
+		return
+	if _host != null and is_instance_valid(_host) and _host.resized.is_connected(_on_host_resized):
+		_host.resized.disconnect(_on_host_resized)
+	_host = host
+	if _host != null:
+		_host.resized.connect(_on_host_resized)
+
+
 func _notification(what: int) -> void:
 	if _list == null:
 		return
+	if what == NOTIFICATION_ENTER_TREE:
+		_watch_host()
+		_on_host_resized()
 	if what == NOTIFICATION_THEME_CHANGED:
 		_compact_all()
 	elif what == NOTIFICATION_ENTER_TREE:
@@ -181,7 +229,7 @@ func _compact_all() -> void:
 
 
 ## The pill theme pads a row to ~22 px; a column row keeps the pill look at ROW_H, so
-## seven categories fit the 156 px bottom bar without a scroll.
+## a long list stays short.
 func _compact(row: Button) -> void:
 	if row == null or not row.is_inside_tree():
 		return
@@ -196,7 +244,7 @@ func _compact(row: Button) -> void:
 		box.content_margin_top = 1.0
 		box.content_margin_bottom = 1.0
 		row.add_theme_stylebox_override(state, box)
-	row.add_theme_font_size_override("font_size", Tokens.FS_LABEL if _entries.size() <= 4 else Tokens.FS_CAPTION)
+	row.add_theme_font_size_override("font_size", Tokens.FS_LABEL if _entries.size() <= TALL_ROWS else Tokens.FS_CAPTION)
 
 
 func _sync() -> void:

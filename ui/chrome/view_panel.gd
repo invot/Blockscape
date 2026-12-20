@@ -204,7 +204,7 @@ func _build() -> void:
 
 	_add_view_button(row, &"ti-zoom-in", ShortcutText.with_key("Zoom in", &"camera_zoom_in"), func() -> void: _camera_call(&"zoom_by", 0.88))
 	_add_view_button(row, &"ti-zoom-out", ShortcutText.with_key("Zoom out", &"camera_zoom_out"), func() -> void: _camera_call(&"zoom_by", 1.14))
-	_add_view_button(row, &"ti-rotate", ShortcutText.with_key("Rotate 45°", &"rotate_45"), func() -> void: _camera_call(&"step_yaw", 1))
+	_add_view_button(row, &"ti-rotate", ShortcutText.with_key("Rotate 45°", &"camera_yaw_left"), func() -> void: _camera_call(&"step_yaw", 1))
 	_add_view_button(row, &"ti-target-arrow", ShortcutText.with_key("Frame selection", &"camera_frame"), func() -> void: _camera_call(&"frame", null))
 	_add_layer_button(row, MiniMapRenderModel.LAYER_PARCELS, &"ti-square", "Map parcels")
 	_add_layer_button(row, MiniMapRenderModel.LAYER_ROADS, &"ti-road", "Map roads")

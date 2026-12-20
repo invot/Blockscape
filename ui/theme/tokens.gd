@@ -75,7 +75,7 @@ const MINIMAP_RADIUS := 11
 const MINIMAP_RING := 3
 const VIEW_BUTTON_SIZE := 24
 
-const MODE_HEIGHT := 34
+const MODE_HEIGHT := 25
 const MODE_PADDING_H := 12
 const MODE_RADIUS := 12
 const MODE_ICON := 16
@@ -92,8 +92,8 @@ const PIP_LABEL_WIDTH := 50
 ## stacked bottom-up, the icon beneath, label + value in the tooltip.
 ## HUD v2: the meters fill the bottom panel's right block, so they are taller.
 const VPIP_WIDTH := 18
-const VPIP_HEIGHT := 9
-const VPIP_GAP := 3
+const VPIP_HEIGHT := 6
+const VPIP_GAP := 2
 const VITAL_ICON := 16
 
 ## Docked drawer: square corners (HUDRoot also squares them on every layout).
@@ -153,12 +153,12 @@ const SHEEN_ALPHA := 0.7
 # --- HUD v2 regions (docs/hud-v2/PROPOSAL.md §1, §8.2) ------------------------
 ## One bottom panel height: the minimap and the mode column on the left, the catalog
 ## area in the middle, the status meters on the right.
-const BOTTOM_PANEL_H := 156
+const BOTTOM_PANEL_H := 124
 const BOTTOM_PAD := 8
-const MAP_SIZE := 140
+const MAP_SIZE := 108
 const MAP_RADIUS := 14
 const MODE_COLUMN_W := 120
-const MODE_COLUMN_GAP := 4
+const MODE_COLUMN_GAP := 2
 const STATUS_PANEL_PAD_H := 14
 ## Top strips: view (left), tools (centre), money and time (right).
 const TOP_STRIP_H := 40

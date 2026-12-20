@@ -107,7 +107,7 @@ const STEP_OPTION_ALIASES := {
 }
 
 const STEP_HINTS := {
-	&"area": "Click to place points. Close on the first vertex or double-click.",
+	&"area": "Click to place points. Click the first point again, or double-click, to finish.",
 	&"access": "Click the boundary to add an entrance. Choose Streets when ready.",
 	&"streets": "Pick a pattern, then drag a node or draw an extra street.",
 	&"lots": "Drag a lot line, or place a lot on a frontage.",
@@ -161,6 +161,10 @@ var _terrain_grid_data: Dictionary = {}
 var _terrain_rect := Rect2()
 var _terrain_service_revision := -1
 
+## The built community's own preview, and the last preview priced against it.
+var _built_preview: Dictionary = {}
+var _priced_preview: Dictionary = {}
+var _priced_quote: Dictionary = {}
 ## CP4.1: the quote the player is confirming, and the prepared write behind it.
 var _commit_confirm: Dictionary = {}
 var _prepared_commit: Dictionary = {}
@@ -184,6 +188,7 @@ func setup(owner_registry: CommunityRegistry = null, initial_plan: CommunityPlan
 	_pattern_authored_before_session = initial_plan != null and not plan.entries.is_empty() and plan.is_closed()
 	_pattern_chosen = _pattern_authored_before_session
 	_revision_base = plan.duplicate_plan() if plan.is_committed else null
+	_built_preview = {}
 	_load_modules()
 	_refresh_preview()
 
@@ -201,6 +206,7 @@ func open_revision(source: CommunityPlan) -> bool:
 	# maps verbatim, and a revision must know which parcel belongs to which lot key.
 	plan = duplicate
 	_revision_base = duplicate.duplicate_plan()
+	_built_preview = {}
 	_site_revision = -1
 	_pattern_authored_before_session = true
 	_pattern_chosen = duplicate.params.pattern != &""
@@ -242,6 +248,9 @@ func set_active(value: bool) -> void:
 		active = true
 		if _pipeline == null and not _pipeline_loaded:
 			_load_pipeline()
+		# A discard leaves no step tools behind, so opening again brings them back.
+		if _active_module == null:
+			_activate_module_for(step)
 		_refresh_preview()
 	else:
 		_keep_draft()
@@ -330,7 +339,7 @@ func get_planner_snapshot() -> Dictionary:
 		"site": get_site_metadata(),
 		"quote": get_quote(),
 		"issues": _issues(),
-		"hint": str(STEP_HINTS.get(step, "")),
+		"hint": _step_hint(closed),
 		"can_undo": can_undo(),
 		"can_redo": can_redo(),
 		"can_commit": can_commit(),
@@ -345,9 +354,12 @@ func get_planner_snapshot() -> Dictionary:
 
 ## `{items, total_cents, revision}` in int cents. Empty until CP2.2's pipeline
 ## reports a quote; the commit function will be the same one (DESIGN.md §7).
+##
+## A built community is already paid for, so while it is open for changes the quote is the
+## new work only: the same figure the confirm shows and the commit charges.
 func get_quote() -> Dictionary:
 	var out := {"items": [], "total_cents": 0, "revision": revision}
-	var quote: Variant = _preview_result.get("quote")
+	var quote: Variant = _revision_quote() if is_revision() else _preview_result.get("quote")
 	if quote is Dictionary:
 		var rows: Dictionary = quote
 		for key in rows.keys():
@@ -355,6 +367,25 @@ func get_quote() -> Dictionary:
 	out["total_cents"] = int(out.get("total_cents", 0))
 	out["revision"] = int(out.get("revision", revision))
 	return out
+
+
+## The price of what changed since the community was built, worked out once per preview.
+func _revision_quote() -> Dictionary:
+	if _preview_result.is_empty() or bool(_preview_result.get("outline_only", false)):
+		return {}
+	if is_same(_priced_preview, _preview_result):
+		return _priced_quote
+	_priced_preview = _preview_result
+	if not dirty:
+		# Nothing is changed yet: this preview is the community as it was built.
+		_built_preview = _preview_result
+		_priced_quote = {}
+		return _priced_quote
+	if _built_preview.is_empty():
+		_built_preview = _evaluate_plan(_revision_base)
+	var diff := PlanDiff.diff(_built_preview, _preview_result, {}, {"snapshot": build_preview_snapshot()})
+	_priced_quote = diff.get("quote", {})
+	return _priced_quote
 
 
 func get_cost_preview() -> Dictionary:
@@ -651,6 +682,7 @@ func _confirm_commit(payload: Dictionary) -> bool:
 	if revising:
 		# The revision is the new base: a second pass diffs against it, not the original.
 		_revision_base = plan.duplicate_plan()
+		_built_preview = {}
 	active = false
 	_gesture_open = false
 	_gesture_before = {}
@@ -1300,7 +1332,8 @@ func _site_for(source: CommunityPlan) -> Dictionary:
 	var polygon := _authored_polygon(source)
 	if polygon.size() < 3:
 		return out
-	var world := WorldSnapshot.build(_bounds_of(polygon).grow(NeighbourSnap.WELD_RADIUS_M + 0.5))
+	var bounds := _bounds_of(polygon)
+	var world := WorldSnapshot.build(bounds.grow(NeighbourSnap.WELD_RADIUS_M + 0.5), source)
 	var others: Array[Dictionary] = []
 	var other_entries: Array = []
 	for raw in world.get("communities", []):
@@ -1313,7 +1346,10 @@ func _site_for(source: CommunityPlan) -> Dictionary:
 	var own_entries := _site_entries(source, polygon)
 	var snap := NeighbourSnap.snap(polygon, others)
 	var adoption := ExistingRoadAdoption.collect(snap.get("boundary", polygon), world.get("road_edges", []))
-	var links := ExternalLinker.resolve(own_entries, world.get("road_edges", []))
+	# An entrance reaches for a road well outside the area, so this looks further than the rest.
+	var links := ExternalLinker.resolve(
+		own_entries, WorldSnapshot.road_rows(bounds.grow(ExternalLinker.DEFAULT_MAX_DISTANCE_M), source)
+	)
 	var paired := NeighbourSnap.pair_entries(own_entries, other_entries)
 	var issues: Array = []
 	for collection in [snap.get("issues", []), adoption.get("issues", []), links.get("issues", [])]:
@@ -1411,7 +1447,7 @@ func _snapshot_for(source: CommunityPlan, extra: Dictionary = {}) -> Dictionary:
 	snapshot["revision"] = revision
 	snapshot["profile_table"] = _profile_table()
 	snapshot["terrain_grid"] = _terrain_grid()
-	snapshot["world"] = WorldSnapshot.build(_plan_bounds())
+	snapshot["world"] = WorldSnapshot.build(_plan_bounds(), source)
 	# CP4.2 site handoff: the snapped boundary, adopted roads and entry pairings the
 	# generator consumes. A plan with no neighbours, no roads and no entries stays
 	# byte-identical to before, so existing fixtures never see an extra key.
@@ -1466,6 +1502,21 @@ static func _stamp_site_entries(snapshot: Dictionary, site: Dictionary) -> void:
 			row["pair_id"] = pair_by_entry[key]
 
 
+## What to do next on this step. The area hint follows the chosen outline tool, and changes
+## once the outline is closed.
+func _step_hint(closed: bool) -> String:
+	if step == STEP_AREA:
+		if closed:
+			return "Drag a corner or an edge to change the area. Choose Access when ready."
+		if _active_module != null and _active_module.has_method("get_shape"):
+			match StringName(str(_active_module.call("get_shape"))):
+				&"rectangle":
+					return "Press and drag on the ground to draw a rectangle."
+				&"circle":
+					return "Press and drag on the ground to draw a circle."
+	return str(STEP_HINTS.get(step, ""))
+
+
 ## Synchronous evaluation for tests and for the Accept path. No history, no submit.
 func evaluate_preview_now() -> Dictionary:
 	if _pipeline == null or not _pipeline.has_method("evaluate_now"):
@@ -1502,6 +1553,7 @@ func teardown() -> void:
 	_module_by_id.clear()
 	registry = null
 	_revision_base = null
+	_built_preview = {}
 	plan = null
 	_site_cache = {}
 	_site_revision = -1
@@ -1557,6 +1609,7 @@ func load_plan(source: Dictionary) -> bool:
 	# A committed plan is always revised, never rebuilt from scratch: the loaded copy is
 	# the diff base (a resumed draft that kept a community id included).
 	_revision_base = loaded.duplicate_plan() if loaded.is_committed else null
+	_built_preview = {}
 	_history.clear()
 	selection = {}
 	hover = {}
@@ -2055,6 +2108,7 @@ func _discard_plan() -> void:
 	_pattern_authored_before_session = false
 	_pattern_chosen = false
 	_revision_base = null
+	_built_preview = {}
 	_history.clear()
 	selection = {}
 	hover = {}

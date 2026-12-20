@@ -34,6 +34,8 @@ extends GlassPanel
 signal show_me_requested(step_id: StringName)
 
 const CARD_WIDTH := 300.0
+## Green dark enough to read on the glass over a bright district.
+const TICK_DONE := Color("1f7246")
 const TEXT_WIDTH := 160.0
 const PADDING_H := 14
 const PADDING_V := 12
@@ -88,7 +90,7 @@ const STEPS: Array[Dictionary] = [
 	{
 		"id": &"connect_utilities",
 		"title": "Connect water and power",
-		"detail": "Select the building, then Connect",
+		"detail": "Click the building, then Connect",
 		"tip": "Open Community > Services and add water and power",
 		"goto": FlyoutContent.GOTO_SERVICES,
 		"tool": &"tool:utility",
@@ -541,6 +543,46 @@ func _utilities_done() -> bool:
 	return false
 
 
+## Labels of the utility sources the district still has none of, in the order to place them.
+## A lot can only be connected to a source, so these come before any Connect button works.
+func missing_sources() -> Array[String]:
+	var out: Array[String] = []
+	var utilities: Object = ServiceLocator.get_service(&"utilities")
+	if utilities == null or not utilities.has_method("get_capacity"):
+		return out
+	for kind in UtilityConfig.SOURCE_KINDS:
+		if float(utilities.call("get_capacity", UtilityConfig.source_service(kind))) <= 0.0:
+			out.append(UtilityConfig.source_label(kind))
+	return out
+
+
+## The first building on a lot that still lacks power or water, or null.
+func first_unserved_building() -> Object:
+	var utilities: Object = ServiceLocator.get_service(&"utilities")
+	var registry: Object = ServiceLocator.get_service(&"buildings")
+	if utilities == null or registry == null or not utilities.has_method("get_parcel_status"):
+		return null
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	for raw in _building_instances(registry):
+		if not (raw is Object) or not is_instance_valid(raw as Object):
+			continue
+		var lot_id := _lot_id_for_building(raw, parcels)
+		if lot_id == &"":
+			continue
+		var status: Variant = utilities.call("get_parcel_status", lot_id)
+		if status is Dictionary and not (bool((status as Dictionary).get(&"power", false))
+				and bool((status as Dictionary).get(&"water", false))):
+			return raw
+	return null
+
+
+func _utilities_detail() -> String:
+	var missing := missing_sources()
+	if missing.is_empty():
+		return str(step_for(STEP_UTILITIES)["detail"])
+	return "First place near your lots: %s" % ", ".join(PackedStringArray(missing)).to_lower()
+
+
 func _building_instances(registry: Object) -> Array:
 	for method in ["get_all", "get_instances", "get_buildings", "get_all_buildings"]:
 		if registry.has_method(method):
@@ -673,8 +715,8 @@ func _ensure_built() -> void:
 	_hide_for_good_button.tooltip_text = HIDE_FOR_GOOD_TOOLTIP
 	_hide_for_good_button.flat = true
 	_hide_for_good_button.focus_mode = Control.FOCUS_NONE
-	_hide_for_good_button.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
-	_hide_for_good_button.add_theme_color_override("font_color", Tokens.TEXT_500)
+	_hide_for_good_button.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+	_hide_for_good_button.add_theme_color_override("font_color", Tokens.INK_700)
 	_hide_for_good_button.pressed.connect(hide_for_good)
 	footer.add_child(_hide_for_good_button)
 
@@ -692,7 +734,7 @@ func _build_step_row(step: Dictionary) -> void:
 	tick.custom_minimum_size = Vector2(14, 0)
 	tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tick.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-	tick.add_theme_color_override("font_color", Tokens.TEXT_400)
+	tick.add_theme_color_override("font_color", Tokens.INK_700)
 	row.add_child(tick)
 	_tick_labels[id] = tick
 
@@ -712,8 +754,8 @@ func _build_step_row(step: Dictionary) -> void:
 	detail.text = str(step["detail"])
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.custom_minimum_size.x = TEXT_WIDTH
-	detail.add_theme_font_size_override("font_size", Tokens.FS_MICRO)
-	detail.add_theme_color_override("font_color", Tokens.TEXT_500)
+	detail.add_theme_font_size_override("font_size", Tokens.FS_TINY)
+	detail.add_theme_color_override("font_color", Tokens.INK_700)
 	text_column.add_child(detail)
 	_detail_labels[id] = detail
 
@@ -744,10 +786,18 @@ func _update_ui() -> void:
 		var tick := _tick_labels.get(id) as Label
 		if tick != null:
 			tick.text = "✓" if done else "○"
-			tick.add_theme_color_override("font_color", Tokens.GREEN_500 if done else Tokens.TEXT_400)
+			tick.add_theme_color_override("font_color", TICK_DONE if done else Tokens.INK_700)
 		var title := _title_labels.get(id) as Label
 		if title != null:
-			title.add_theme_color_override("font_color", Tokens.TEXT_500 if done else Tokens.TEXT_900)
+			title.add_theme_color_override("font_color", Tokens.INK_700 if done else Tokens.TEXT_900)
 		var detail := _detail_labels.get(id) as Label
 		if detail != null:
-			detail.add_theme_color_override("font_color", Tokens.TEXT_400 if done else Tokens.TEXT_500)
+			detail.add_theme_color_override("font_color", Tokens.INK_700)
+			# A finished step has nothing left to show. Transparent, so the row keeps its shape.
+			var button := _buttons.get(id) as Button
+			if button != null:
+				button.disabled = done
+				button.modulate.a = 0.0 if done else 1.0
+				button.mouse_filter = Control.MOUSE_FILTER_IGNORE if done else Control.MOUSE_FILTER_STOP
+			if id == STEP_UTILITIES:
+				detail.text = str(step["detail"]) if done else _utilities_detail()

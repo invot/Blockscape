@@ -477,7 +477,8 @@ func test_history_has_no_rendered_undo_and_the_walker_finds_a_real_one() -> void
 
 
 func test_stack_fits_below_top_strip_and_on_screen_at_1280x720() -> void:
-	var viewport_size := Vector2(1280.0, 720.0)
+	# The bar is 32 px shorter than it was, so take that off to still need the cap.
+	var viewport_size := Vector2(1280.0, 688.0)
 	var bottom_panel_top := viewport_size.y - float(BottomBar.HEIGHT)
 	var uncapped_log := NoticeLog.CHROME_H + NoticeLog.MAX_LIST_H
 

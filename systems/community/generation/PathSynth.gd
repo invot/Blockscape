@@ -17,6 +17,7 @@ const SPUR_MIN_SPACING_M := 60.0
 const SPUR_MAX_SPACING_M := 100.0
 const SPUR_MIN_LENGTH_M := 8.0
 const SPUR_SEARCH_M := 120.0
+const MIN_PATH_EDGE_M := 4.0
 
 
 static func build(graph: StreetGraph, ctx: Dictionary, params: Dictionary) -> void:
@@ -31,6 +32,51 @@ static func build(graph: StreetGraph, ctx: Dictionary, params: Dictionary) -> vo
 			_single_path(graph, ctx, params, path)
 		return
 	_greenway(graph, ctx, params, paths)
+
+
+## Paths for a street layout that is already final: they join it and never move it. The
+## greenway stays when it meets every street cleanly; otherwise each entrance gets the short
+## way to the nearest street, and the sidewalks carry on from there.
+static func build_beside(graph: StreetGraph, ctx: Dictionary, params: Dictionary) -> void:
+	var paths := _path_entries(ctx)
+	if paths.is_empty():
+		return
+	if paths.size() > 1 and bool(params.get("greenway", true)):
+		var trial := StreetGraph.new()
+		trial.nodes = graph.nodes.duplicate(true)
+		trial.edges = graph.edges.duplicate(true)
+		build(trial, ctx, params)
+		trial.split_crossings()
+		if _is_clean(trial):
+			graph.nodes = trial.nodes
+			graph.edges = trial.edges
+			return
+	for path in paths:
+		_stub(graph, ctx, path)
+
+
+static func _is_clean(graph: StreetGraph) -> bool:
+	for key in graph.edges.keys():
+		if graph.edge_length(key) < MIN_PATH_EDGE_M:
+			return false
+	return graph.acute_junctions().is_empty() and graph.is_fully_connected()
+
+
+static func _stub(graph: StreetGraph, ctx: Dictionary, entry: Dictionary) -> void:
+	var start: Vector2 = entry["pos"]
+	var target := _nearest_street(graph, start, SPUR_SEARCH_M)
+	if target.is_empty():
+		graph.add_issue(&"path_no_street", &"advisory", "No street to connect a path to.", entry["key"])
+		return
+	if start.distance_to(target["point"]) < MIN_PATH_EDGE_M:
+		return
+	var mode: StringName = entry["mode"]
+	var street_key := graph.find_node_near(target["point"], StreetGraph.MERGE_RADIUS_M, entry["key"])
+	if street_key == &"" or StringName(graph.nodes[street_key]["kind"]) == &"entry":
+		street_key = _node_on_edge(graph, target)
+	if street_key != &"":
+		graph.add_edge(StringName("g:path:%s" % _short_key(entry["key"])), entry["key"], street_key,
+			mode, _path_profile(mode), _path_half_width(ctx, mode))
 
 
 static func _path_entries(ctx: Dictionary) -> Array[Dictionary]:

@@ -132,7 +132,7 @@ func _fixture_params(depth: float) -> Dictionary:
 	}
 
 
-## A 60 m front and the given depth, with explicit front stations that make 1, 5 and
+## A 60 m front and the given depth, with explicit front stations that make 2, 5 and
 ## 34 m² lots before the merge (the sizes PROPOSAL §4 measured).
 func _sliver_fixture(depth: float) -> Dictionary:
 	var blocks := BlockExtractor.extract(
@@ -149,9 +149,10 @@ func _sliver_fixture(depth: float) -> Dictionary:
 			break
 	if start < 0.0:
 		return {}
-	# The block's buildable depth is ~3.39 m (the rear line is inset), so these front
-	# widths make 1, 5 and 34 m² lots before the merge.
-	var widths := [0.2946, 1.4732, 9.29]
+	# Lots run to the middle of the block, so these front widths make 2, 5 and 34 m² lots
+	# before the merge.
+	var half := depth * 0.5
+	var widths := [2.0 / half, 5.0 / half, 34.0 / half]
 	var stations: Array = [{"s": start + 1.0, "kind": &"lot"}]
 	var s := start + 1.0
 	for width in widths:
@@ -170,8 +171,8 @@ func _lots_below(lots: Array, floor_area: float) -> int:
 	return count
 
 
-func test_the_one_five_thirty_four_square_metre_fixture_merges_to_none() -> void:
-	var depth := 4.8
+func test_the_two_five_thirty_four_square_metre_fixture_merges_to_none() -> void:
+	var depth := 12.0
 	var params := _fixture_params(depth)
 	var block := _sliver_fixture(depth)
 	check_false(block.is_empty(), "the fixture block extracts")
@@ -184,7 +185,7 @@ func test_the_one_five_thirty_four_square_metre_fixture_merges_to_none() -> void
 	for lot in before:
 		if StringName(str(lot.get("kind", &"lot"))) == &"lot":
 			areas.append(float(lot.get("area_m2", 0.0)))
-	for want in [1.0, 5.0, 34.0]:
+	for want in [2.0, 5.0, 34.0]:
 		var found := false
 		for area in areas:
 			if absf(area - want) <= 0.5:
@@ -197,7 +198,7 @@ func test_the_one_five_thirty_four_square_metre_fixture_merges_to_none() -> void
 	var after := LotTiler.tile(block, params)
 	var floor_area := LotTiler.SLIVER_AREA_RATIO * 30.0 * depth
 	# The three named lots are gone: no merged lot has anything like their area.
-	for want in [1.0, 5.0, 34.0]:
+	for want in [2.0, 5.0, 34.0]:
 		var survives := false
 		for lot in after:
 			if StringName(str(lot.get("kind", &"lot"))) == &"lot" and absf(float(lot.get("area_m2", 0.0)) - want) <= 2.0:

@@ -391,6 +391,13 @@ func list_slots() -> Array[Dictionary]:
 			return a_time > b_time
 		return String(a.get("slot", "")) < String(b.get("slot", ""))
 	)
+	# Two saves in one minute would read the same; the later ones are numbered.
+	var seen := {}
+	for index in range(rows.size() - 1, -1, -1):
+		var label := str(rows[index]["label"])
+		seen[label] = int(seen.get(label, 0)) + 1
+		if int(seen[label]) > 1:
+			rows[index]["label"] = "%s (%d)" % [label, int(seen[label])]
 	return rows
 
 

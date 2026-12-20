@@ -4,6 +4,7 @@ extends RefCounted
 
 const ROAD_REACH := 30.0
 const EPSILON := 0.001
+const PLANNED_STEP := 0.5
 
 
 static func design_bounds(design: BuildingBlueprint) -> Rect2:
@@ -25,6 +26,8 @@ static func propose(parcel: ZoneParcel, body: Rect2, residential: bool, roads: N
 	var outline := parcel.get_polygon()
 	if outline.size() < 3 or not body.has_area():
 		return {}
+	if parcel.is_community_lot() and not parcel.frontage_dir.is_zero_approx():
+		return _propose_planned(outline, body, parcel.frontage_dir.normalized(), residential)
 	var edges: Array = []
 	if roads != null and roads.has_method("query_edges_in_rect"):
 		edges = roads.call("query_edges_in_rect", ZoneGeom.bounds(outline).grow(ROAD_REACH))
@@ -59,6 +62,45 @@ static func propose(parcel: ZoneParcel, body: Rect2, residential: bool, roads: N
 		var anchor := origin + Vector2(x, depth).rotated(-yaw)
 		return {"anchor": anchor, "rotation": yaw}
 	return {}
+
+
+# A planned lot already knows its street. Its outline can follow a rounded corner or a
+# turning circle, so test the real shape: start at the building line in the middle of the
+# lot, then look further back and to the sides until the whole house is on the land.
+static func _propose_planned(
+	outline: PackedVector2Array, body: Rect2, out: Vector2, residential: bool
+) -> Dictionary:
+	var yaw := -Vector2(-out.y, out.x).angle()
+	var local := PackedVector2Array()
+	for point in outline:
+		local.append(point.rotated(yaw))
+	var limits := ZoneGeom.bounds(local)
+	var room := limits.size - body.size
+	if room.x < -EPSILON or room.y < -EPSILON:
+		return {}
+	var yard := minf(4.0 if residential else 2.0, room.y * 0.5)
+	var depths: Array[float] = [yard]
+	var further := yard + PLANNED_STEP
+	while further < room.y:
+		depths.append(further)
+		further += PLANNED_STEP
+	depths.append(0.0)
+	for depth in depths:
+		var y := limits.position.y + depth - body.position.y
+		var middle := limits.get_center().x - body.get_center().x
+		for step in ceili(room.x * 0.5 / PLANNED_STEP) + 1:
+			for side: float in [1.0, -1.0]:
+				var at := Vector2(middle + side * step * PLANNED_STEP, y)
+				if _on_land(local, Rect2(body.position + at, body.size)):
+					return {"anchor": at.rotated(-yaw), "rotation": yaw}
+	return {}
+
+
+static func _on_land(outline: PackedVector2Array, body: Rect2) -> bool:
+	var inner := body.grow(-0.01)
+	return Geometry2D.clip_polygons(PackedVector2Array([
+		inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y),
+	]), outline).is_empty()
 
 
 # Choose from parcel edges, never the mouse point. Parallel streets on a corner

@@ -185,6 +185,10 @@ func remove_prop(prop_id: StringName) -> Dictionary:
 	_records.erase(prop_id)
 	_order.erase(prop_id)
 	_rebuild_type(StringName(record.get("entry_id", &"")))
+	# A removed prop leaves no inspector card behind.
+	var selected := SelectionService.get_selected()
+	if selected is PropHandle and (selected as PropHandle).id == prop_id:
+		SelectionService.clear_selection()
 	props_changed.emit()
 	return record
 

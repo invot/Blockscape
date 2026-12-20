@@ -293,6 +293,12 @@ func test_alley_access_forces_rear_alley_unless_pinned() -> void:
 				check_eq(StringName(lot.get("garage", &"")), &"side_turn",
 					"an ordinary street corner keeps its side-turn garage")
 	check_true(alley_lots > 0, "the fixture really has alley-access lots (got %d)" % alley_lots)
+	# With an alley every lot backs onto it, so an uncarved block supplies the ordinary corners.
+	for lot in LotTiler.tile(_extract_rect(120.0, 70.0)[0], _params({"garage": "side_turn"})):
+		if StringName(lot.get("kind", &"")) == &"lot" and bool(lot.get("corner", false)):
+			street_corners += 1
+			check_eq(StringName(lot.get("garage", &"")), &"side_turn",
+				"an ordinary street corner keeps its side-turn garage")
 	check_true(street_corners > 0, "and street corners to compare against (got %d)" % street_corners)
 
 	# An explicit pin is the one thing that outranks the rule.

@@ -286,6 +286,12 @@ func open_brief() -> void:
 	_show_brief(def_object, def_id)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if is_brief_open() and event.is_action_pressed("ui_cancel"):
+		dismiss_brief()
+		get_viewport().set_input_as_handled()
+
+
 ## The Start button: close the brief and give the pause back.
 func dismiss_brief() -> void:
 	_close_brief()
@@ -728,6 +734,17 @@ func _build_panel() -> void:
 	_guide.add_child(dismiss)
 
 
+var _guide_allowed := true
+
+
+## False while another card already tells a new player what to do first.
+func set_guide_allowed(value: bool) -> void:
+	if _guide_allowed == value:
+		return
+	_guide_allowed = value
+	refresh()
+
+
 func _dismiss_guide() -> void:
 	_dismissed = true
 	refresh()
@@ -735,7 +752,7 @@ func _dismiss_guide() -> void:
 
 func _update_sandbox_guide(id: String) -> void:
 	var sandbox := id == "sandbox" and GridManager.lot_size != Vector2.ZERO
-	var show_steps := sandbox and not _dismissed and WorldRead.building_count() == 0
+	var show_steps := sandbox and _guide_allowed and not _dismissed and WorldRead.building_count() == 0
 	if _guide.visible != show_steps:
 		_guide.visible = show_steps
 		_panel.reset_size.call_deferred()

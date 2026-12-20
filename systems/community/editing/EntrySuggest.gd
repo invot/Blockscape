@@ -22,6 +22,9 @@ extends RefCounted
 const ROAD_RANGE_M := 30.0
 const PATH_RANGE_M := 15.0
 const SPACING_M := 40.0
+## A road running along an edge gets one entrance per this much shared length, evenly spaced.
+const ALONG_SPACING_M := 120.0
+const PARALLEL := 0.87
 const ROAD_SAMPLE_STEP_M := 5.0
 const NODE_SNAP_M := 6.0
 const EPSILON := 0.000001
@@ -30,7 +33,10 @@ const EPSILON := 0.000001
 ## Every suggestion for the boundary, nearest first, at least SPACING_M apart.
 static func suggest(edges: Array, context: Dictionary) -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
-	for row in _rows(context.get("road_edges", [])):
+	var along := _along_roads(edges, _rows(context.get("road_edges", [])))
+	for found in along["found"] as Array:
+		candidates.append(_suggestion(found, found["row"], EntryNode.Mode.ROAD, found["distance"]))
+	for row in along["rest"] as Array:
 		var found := nearest_road_point(edges, row)
 		if found.is_empty() or float(found["distance"]) > ROAD_RANGE_M:
 			continue
@@ -55,6 +61,70 @@ static func suggest(edges: Array, context: Dictionary) -> Array[Dictionary]:
 		if not crowded:
 			out.append(row)
 	return out
+
+
+## Roads that run beside a straight edge: `{found, rest}`. `found` holds evenly spaced entrances
+## over the stretch they share, so one long road gives one entrance in the middle and not a few
+## wherever its segments happen to come closest. `rest` is every other road.
+static func _along_roads(edges: Array, rows: Array) -> Dictionary:
+	var found: Array[Dictionary] = []
+	var used := {}
+	for index in edges.size():
+		var edge: Variant = edges[index]
+		if absf(float(edge.get("bulge_h"))) > 0.01:
+			continue
+		var start: Vector2 = edge.get("start")
+		var length := start.distance_to(edge.get("end"))
+		if length < 1.0:
+			continue
+		var tangent: Vector2 = ((edge.get("end") as Vector2) - start) / length
+		var spans: Array[Dictionary] = []
+		for r in rows.size():
+			var row: Dictionary = rows[r]
+			if not (row.get("a") is Vector2) or not (row.get("b") is Vector2):
+				continue
+			var a: Vector2 = (row["a"] as Vector2) - start
+			var b: Vector2 = (row["b"] as Vector2) - start
+			if absf((b - a).normalized().dot(tangent)) < PARALLEL:
+				continue
+			var low := maxf(minf(a.dot(tangent), b.dot(tangent)), 0.0)
+			var high := minf(maxf(a.dot(tangent), b.dot(tangent)), length)
+			var gap := maxf(absf(tangent.cross(a)), absf(tangent.cross(b)))
+			if high < low - SPACING_M or gap > ROAD_RANGE_M:
+				continue
+			# The next stretch of the same road, just past the corner, adds no entrance of its own.
+			used[r] = true
+			if high - low < 1.0:
+				continue
+			spans.append({"low": low, "high": high, "row": row})
+		spans.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["low"]) < float(b["low"]))
+		var i := 0
+		while i < spans.size():
+			var low := float(spans[i]["low"])
+			var high := float(spans[i]["high"])
+			var j := i + 1
+			while j < spans.size() and float(spans[j]["low"]) <= high + 10.0:
+				high = maxf(high, float(spans[j]["high"]))
+				j += 1
+			var count := maxi(1, int(round((high - low) / ALONG_SPACING_M)))
+			for k in count:
+				var at := low + (high - low) * (float(k) + 0.5) / float(count)
+				for span in spans.slice(i, j):
+					if at < float(span["low"]) - 10.0 or at > float(span["high"]) + 10.0:
+						continue
+					var point := start + tangent * at
+					var row: Dictionary = span["row"]
+					found.append({
+						"point": point, "edge_index": index, "t": at / length, "row": row,
+						"distance": float(_nearest_on_segment(row["a"], row["b"], point)["distance"]),
+					})
+					break
+			i = j
+	var rest: Array = []
+	for r in rows.size():
+		if not used.has(r):
+			rest.append(rows[r])
+	return {"found": found, "rest": rest}
 
 
 ## Nearest perimeter point to one road/path row: `{point, edge_index, t, distance, on_row}`.

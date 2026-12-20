@@ -9,6 +9,9 @@ extends Resource
 var id: StringName = &""
 var position: Vector3 = Vector3.ZERO
 var segment_ids: Array[StringName] = []
+## Turning head at a dead end: the radius of its whole right of way, sidewalk included.
+## 0 is a plain road end. Ignored while more than one road meets here.
+var turnaround_m: float = 0.0
 
 var elevation: float:
 	get:

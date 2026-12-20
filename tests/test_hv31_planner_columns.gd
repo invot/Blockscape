@@ -449,6 +449,18 @@ func test_a_plan_item_keeps_the_drawer_open_for_the_planner() -> void:
 	check_true(drawer.is_open(), "the drawer stays open")
 	check_true(drawer.has_override(), "and shows the planner's columns")
 	hud.get_community_planner_host().unbind_session()
+	# Edit and Resume on a community card open the same planner.
+	for action in ["edit_community", "resume_draft"]:
+		var launcher := func(action_id: StringName, _target: Object) -> void:
+			if String(action_id).begins_with(action):
+				hud.open_community_planner(session)
+		EventBus.action_requested.connect(launcher)
+		drawer.open_with(&"community")
+		hud.call("_on_flyout_action", FlyoutContent.launch_action_id(
+			FlyoutContent.community_action_id(StringName(action), &"community_1")))
+		EventBus.action_requested.disconnect(launcher)
+		check_true(drawer.is_open() and drawer.has_override(), "%s shows the planner's columns" % action)
+		hud.get_community_planner_host().unbind_session()
 	# A planner action nobody answers still gets the drawer out of the way.
 	drawer.open_with(&"community")
 	hud.call("_on_flyout_action", &"planner:new:circle")

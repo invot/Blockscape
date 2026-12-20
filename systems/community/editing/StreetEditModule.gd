@@ -684,7 +684,21 @@ func graph() -> Dictionary:
 	if not (result is Dictionary):
 		return {}
 	var value: Variant = (result as Dictionary).get("street_graph", {})
-	return value if value is Dictionary else {}
+	if not (value is Dictionary):
+		return {}
+	# The street from an entrance to the road outside follows the entrance; it has no handles.
+	var rows := _rows((value as Dictionary).get("edges", []))
+	if not rows.any(_is_entry_link):
+		return value
+	var own: Dictionary = (value as Dictionary).duplicate()
+	own["edges"] = rows.filter(func(edge: Variant) -> bool: return not _is_entry_link(edge))
+	own["nodes"] = _rows(own.get("nodes", [])).filter(func(node: Variant) -> bool:
+		return not (node is Dictionary and str((node as Dictionary).get("key", "")).begins_with("n:link:")))
+	return own
+
+
+static func _is_entry_link(edge: Variant) -> bool:
+	return edge is Dictionary and StringName(str((edge as Dictionary).get("source", &""))) == &"link"
 
 
 func _as_graph() -> StreetGraph:

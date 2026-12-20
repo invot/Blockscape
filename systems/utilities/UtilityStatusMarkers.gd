@@ -26,6 +26,7 @@ var _unserved: Array[StringName] = []
 ## writes, and the tests read the same truth the viewport draws.
 var _transforms: Array[Transform3D] = []
 var _camera_hidden := false
+var _refresh_queued := false
 
 
 func _ready() -> void:
@@ -156,10 +157,24 @@ func _marker_position(building: Object) -> Vector3:
 
 
 func _on_world_changed(_id: StringName) -> void:
-	refresh_now()
+	_refresh_soon()
 
 
 func _on_parcel_changed(_parcel_id: StringName) -> void:
+	_refresh_soon()
+
+
+## Now, and once more when the change has settled: an undo announces the building before its
+## lot is linked again, and a badge can only be decided with both.
+func _refresh_soon() -> void:
+	refresh_now()
+	if not _refresh_queued:
+		_refresh_queued = true
+		_refresh_settled.call_deferred()
+
+
+func _refresh_settled() -> void:
+	_refresh_queued = false
 	refresh_now()
 
 

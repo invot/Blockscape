@@ -1,9 +1,9 @@
 class_name BottomBar
 extends GlassPanel
 ## The left block of the bottom panel (HUD v2 §1, §8.2), docked bottom-left: the
-## 140 px minimap and, right of it, the four modes as a vertical column. The panel
-## is one height (Tokens.BOTTOM_PANEL_H); its square corners touch the screen edges
-## and the top-right corner faces the world.
+## minimap and, right of it, the four modes as a vertical column. The panel is one
+## height (Tokens.BOTTOM_PANEL_H) and every corner is square, so it meets the catalog
+## beside it in one straight bar.
 ##
 ## The catalog area (the drawer) and the status block (StatusPanel, bottom-right)
 ## are separate panels, so with the drawer closed the space between them is world.
@@ -17,7 +17,7 @@ var _modes: ModeSwitcherModule = null
 
 func _ready() -> void:
 	super._ready()
-	set_corner_radii(0, Tokens.DOCK_RADIUS, 0, 0)
+	set_corner_radii(0, 0, 0, 0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size.y = HEIGHT
 	_build()
@@ -60,7 +60,7 @@ func _build() -> void:
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# The glass panel's own stylebox already pads 4 px top and bottom; the margin
-	# keeps the 140 px map inside the one panel height.
+	# keeps the map inside the one panel height.
 	var vertical := maxi(int((HEIGHT - Tokens.MAP_SIZE) / 2) - 4, 0)
 	margin.add_theme_constant_override("margin_left", PADDING)
 	margin.add_theme_constant_override("margin_right", PADDING)

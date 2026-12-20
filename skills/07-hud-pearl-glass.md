@@ -50,7 +50,7 @@ Metre→pixel does not exist here: **CSS px == Godot Control units at 100 % UI s
 
 | Element | Spec |
 |---|---|
-| Bottom panel | **HUD v2 (2026-12-12)**: one height, `Tokens.BOTTOM_PANEL_H` (156), docked to the bottom edge. `BottomBar` (map + mode column) at the left, `StatusPanel` (meters) at the right, the catalog rect between them (`HUDRoot.get_catalog_rect()`) |
+| Bottom panel | **HUD v2 (2026-12-12)**: one height, `Tokens.BOTTOM_PANEL_H` (124), every corner square, docked to the bottom edge. `BottomBar` (map + mode column) at the left, `StatusPanel` (meters) at the right, the catalog rect between them (`HUDRoot.get_catalog_rect()`) |
 | Mini-map | `Tokens.MAP_SIZE` 140 × 140, radius `MAP_RADIUS` 14, inset ring `3` white 0.6; map only, no buttons |
 | View panel | **HUD v2**: top-left corner; breadcrumb `District › <community>`, overlay dropdown, legend chip and the camera buttons (`TOP_BUTTON` 28); row height `TOP_STRIP_H` 40, padding `TOP_PAD_H 12` / `TOP_PAD_V 5`, gap `TOP_GAP 6` |
 | Mode column | **HUD v2**: vertical, right of the map; buttons `MODE_COLUMN_W` 120 wide, gap `MODE_COLUMN_GAP` 4, icon + label (Build, Community, Terrain, Settings); active `INK_900` bg, white text. Clicking the active mode closes the catalog |
@@ -110,7 +110,7 @@ HUDRoot (Control, full rect, mouse_filter = IGNORE)
 │  ├─ items                  tiles, cards or presets
 │  └─ override               PlannerCatalog while the Community Planner is open
 ├─ ToolOptionsBar            docks above `get_tool_bar_anchor()` when a tool is active
-├─ BottomBar                 bottom-left: MiniMapModule (140 px map) + ModeSwitcherModule (vertical)
+├─ BottomBar                 bottom-left: MiniMapModule (`Tokens.MAP_SIZE`) + ModeSwitcherModule (vertical)
 ├─ StatusPanel               bottom-right: VitalsModule (five pip columns)
 ├─ InspectorCard             floats near the selection
 ├─ CommunityPlannerHud      planner overlays: hint strip on the catalog's top edge, tips, menus;

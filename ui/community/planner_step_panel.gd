@@ -80,7 +80,7 @@ const ZONE_DEFAULT_PARAMS := {
 }
 
 const STEP_HINTS := {
-	&"area": "Click to place points. Close on the first vertex or double-click.",
+	&"area": "Click to place points. Click the first point again, or double-click, to finish.",
 	&"access": "Pick a mode, then click the perimeter; or accept the suggestions.",
 	&"streets": "Pick a pattern, then drag a node or draw an extra street.",
 	&"lots": "Drag a lot line, or place a lot on a frontage.",
@@ -99,6 +99,7 @@ var _quote_signature := ""
 
 var _hint: Label = null
 var _hint_visible := true
+var _review_visible := true
 var _lead: HFlowContainer = null
 var _rows_line: HFlowContainer = null
 var _suggestion_label: Label = null
@@ -138,6 +139,14 @@ func set_hint_visible(value: bool) -> void:
 	_hint_visible = value
 	if _hint != null:
 		_hint.visible = value
+
+
+## The review card beside the panel already lists the issues and the costs.
+func set_review_visible(value: bool) -> void:
+	_review_visible = value
+	if _review_label != null:
+		_review_label.visible = value
+		_quote_box.visible = value
 
 
 func get_hint_text() -> String:
@@ -229,6 +238,9 @@ func _rebuild(step: StringName, snapshot: Dictionary) -> void:
 	_lead = HFlowContainer.new()
 	_lead.name = "StepCards"
 	_lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Room to run along the line; without it every card drops to a row of its own.
+	_lead.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lead.size_flags_stretch_ratio = 3.0
 	_lead.add_theme_constant_override("h_separation", 6)
 	_lead.add_theme_constant_override("v_separation", 4)
 	lead_line.add_child(_lead)
@@ -279,6 +291,9 @@ func _build_access(snapshot: Dictionary) -> void:
 	_accept_button.name = "AcceptAll"
 	_accept_button.pressed.connect(_on_accept_all)
 	_lead.add_child(_accept_button)
+	# The quickest way on leads the step, so a short window never hides it under the modes.
+	_lead.move_child(_accept_button, 0)
+	_lead.move_child(_suggestion_label, 0)
 
 
 func _build_zones(snapshot: Dictionary) -> void:
@@ -310,6 +325,7 @@ func _build_review() -> void:
 	_quote_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_quote_box.add_theme_constant_override("separation", 12)
 	_rows_line.add_child(_quote_box)
+	set_review_visible(_review_visible)
 
 
 func _add_row(spec: Dictionary) -> void:
@@ -361,8 +377,10 @@ func _apply_access(snapshot: Dictionary) -> void:
 		_suggestion_label.add_theme_color_override(
 			"font_color", Tokens.TEXT_900 if count > 0 else Tokens.TEXT_500
 		)
+		_suggestion_label.visible = count > 0
 	if _accept_button != null:
 		_accept_button.disabled = count <= 0
+		_accept_button.visible = count > 0
 
 
 func _apply_zones(snapshot: Dictionary) -> void:

@@ -12,10 +12,14 @@ extends RefCounted
 ##
 ## All functions are static and pure: plain Dictionaries in, plain Dictionaries out.
 
+## cos 45 degrees: one of a lot's four sides is always at least this close to its front.
+const FRONT_SQUARE_DOT := 0.7
 const DEFAULT_LOT_WIDTH_M := 15.2
 const DEFAULT_LOT_DEPTH_M := 33.5
 const HARD_MIN_WIDTH_M := 9.1
 const DEFAULT_MIN_DEPTH_M := 15.2
+## Lots may run this much past the target depth so the land behind them is not left over.
+const MAX_DEPTH_RATIO := 1.6
 const DEFAULT_SETBACKS := Vector3(7.6, 1.5, 6.1)
 const COVERAGE_TOLERANCE := 0.005
 const OVERLAP_TOLERANCE_M2 := 0.05
@@ -62,7 +66,8 @@ static func resolve_params(params: Dictionary) -> Dictionary:
 		"zone": int(params.get("zone", 0)),
 		"corner_lot_width_m": float(params.get("corner_lot_width_m", width)),
 		"alley_access_tolerance_m": float(params.get("alley_access_tolerance_m", 4.0)),
-		"max_depth_m": float(params.get("max_depth_m", params.get("lot_depth_m", DEFAULT_LOT_DEPTH_M))),
+		"max_depth_m": float(params.get("max_depth_m",
+			float(params.get("lot_depth_m", DEFAULT_LOT_DEPTH_M)) * MAX_DEPTH_RATIO)),
 	}
 	return out
 
@@ -151,109 +156,20 @@ static func default_stations(block: Dictionary, params: Dictionary = {}) -> Arra
 	if count == 0:
 		return out
 
-	var corner_width := float(p.get("corner_lot_width_m", DEFAULT_LOT_WIDTH_M))
-	var seeds: Array[Dictionary] = []
-	var corner_id := 0
-	for i in count:
-		var current: Dictionary = stretches[i]
-		var previous: Dictionary = stretches[(i - 1 + count) % count]
-		var boundary_s := float(current.get("s0", 0.0))
-		var current_len := float(current.get("s1", 0.0)) - boundary_s
-		var previous_len := float(previous.get("s1", 0.0)) - float(previous.get("s0", 0.0))
-		var buildable_pair := _buildable(StringName(previous.get("kind", &"gap"))) \
-			and _buildable(StringName(current.get("kind", &"gap"))) \
-			and StringName(previous.get("edge_key", &"")) != StringName(current.get("edge_key", &""))
-		if buildable_pair \
-			and previous_len >= corner_width * 2.0 \
-			and current_len >= corner_width * 2.0 \
-			and FrontageLoop.is_convex_corner(loop, boundary_s) \
-			and FrontageLoop.corner_turn_deg(loop, boundary_s) >= 20.0:
-			corner_id += 1
-			var before := FrontageLoop.wrap_s(loop, boundary_s - corner_width)
-			var after := FrontageLoop.wrap_s(loop, boundary_s + corner_width)
-			seeds.append(_seed(loop, before, corner_id))
-			seeds.append(_seed(loop, after, corner_id))
-		else:
-			seeds.append(_seed(loop, boundary_s, 0))
-	seeds.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["s"]) < float(b["s"]))
-	seeds = _dedupe_seeds(seeds)
-	if seeds.is_empty():
-		return out
-
-	var width := float(p.get("lot_width_m", DEFAULT_LOT_WIDTH_M))
-	var min_width := float(p.get("min_width_m", HARD_MIN_WIDTH_M))
-	seeds = _absorb_short_walls(loop, seeds, min_width)
-	var fill: Array[Dictionary] = []
-	for i in seeds.size():
-		var a: Dictionary = seeds[i]
-		var b: Dictionary = seeds[(i + 1) % seeds.size()]
-		if int(a.get("corner_id", 0)) != 0 and int(a.get("corner_id", 0)) == int(b.get("corner_id", 0)):
-			continue
-		# An absorbed end wall joins two corner lots; neither side gets interior lots.
-		if bool(a.get("wall_join", false)) or bool(b.get("wall_join", false)):
-			continue
-		var start := float(a["s"])
-		var span := float(b["s"]) - start
-		if span <= 0.0:
-			span += length
-		if span <= STATION_EPSILON:
-			continue
-		var lots := maxi(1, int(round(span / width)))
-		if lots > 1 and span / float(lots) < min_width:
-			lots = maxi(1, int(span / min_width))
-		for k in range(1, lots):
-			fill.append(_seed(loop, FrontageLoop.wrap_s(loop, start + span * float(k) / float(lots)), 0))
-
-	out.append_array(seeds)
-	out.append_array(fill)
+	p["full_depth"] = bool(block.get("alley", false))
+	var runs := LotFronts.build(loop, p)
+	for index in runs.size():
+		var cuts := LotFronts.divide(loop, runs, index, p)
+		for k in cuts.size():
+			var station := _seed(loop, FrontageLoop.wrap_s(loop, cuts[k]), 0)
+			station["kind"] = &"lot"
+			# The ends of a run are where two rows meet, not lines between two lots.
+			station["fixed"] = k == 0 or k == cuts.size() - 1
+			out.append(station)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["s"]) < float(b["s"]))
+	if out.size() > 1 and float(out[0]["s"]) + length - float(out[-1]["s"]) <= 0.2:
+		out.remove_at(out.size() - 1)
 	return _dedupe_stations(out)
-
-
-## A wall between two corner lots shorter than min_width would otherwise be one sliver
-## lot. Absorb it into the earlier corner lot: that lot's frontage grows across the wall
-## and the divider disappears, so the block keeps a partition with no sub-width item.
-## Only freshly generated (unpinned) stations are touched - an edited plan's stations
-## never reach this function, so no pin can be lost.
-static func _absorb_short_walls(
-	loop: Dictionary,
-	seeds: Array[Dictionary],
-	min_width: float
-) -> Array[Dictionary]:
-	var count := seeds.size()
-	if count < 2:
-		return seeds
-	var length := float(loop.get("length", 0.0))
-	var keep: Array[bool] = []
-	keep.resize(count)
-	for i in count:
-		keep[i] = true
-	for i in count:
-		var j := (i + 1) % count
-		if not keep[i] or not keep[j]:
-			continue
-		var first: Dictionary = seeds[i]
-		var second: Dictionary = seeds[j]
-		var first_corner := int(first.get("corner_id", 0))
-		var second_corner := int(second.get("corner_id", 0))
-		if first_corner == 0 or second_corner == 0 or first_corner == second_corner:
-			continue
-		var span := float(second["s"]) - float(first["s"])
-		if span <= 0.0:
-			span += length
-		if span <= STATION_EPSILON or span >= min_width:
-			continue
-		first["s"] = FrontageLoop.wrap_s(loop, float(second["s"]))
-		var anchor := FrontageLoop.anchor_for(loop, float(first["s"]))
-		first["edge_key"] = StringName(anchor["edge_key"])
-		first["t"] = float(anchor["t"])
-		first["wall_join"] = true
-		keep[j] = false
-	var out: Array[Dictionary] = []
-	for i in count:
-		if keep[i]:
-			out.append(seeds[i])
-	return out
 
 
 static func _seed(loop: Dictionary, s: float, corner_id: int) -> Dictionary:
@@ -268,17 +184,6 @@ static func _seed(loop: Dictionary, s: float, corner_id: int) -> Dictionary:
 		"t": float(anchor["t"]),
 		"corner_id": corner_id,
 	}
-
-
-static func _dedupe_seeds(seeds: Array[Dictionary]) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for seed in seeds:
-		if not out.is_empty() and absf(float(out[out.size() - 1]["s"]) - float(seed["s"])) <= 0.2:
-			if int(seed.get("corner_id", 0)) > int(out[out.size() - 1].get("corner_id", 0)):
-				out[out.size() - 1] = seed
-			continue
-		out.append(seed)
-	return out
 
 
 static func _buildable(kind: StringName) -> bool:
@@ -427,6 +332,7 @@ static func _sliver_merge_station(
 		if station >= 0 and refused.has(int(roundf(float(stations[station].get("s", 0.0)) * 1000.0))):
 			continue
 		if station >= 0 and not bool(stations[station].get("pinned", false)) \
+				and not bool(stations[station].get("fixed", false)) \
 				and StringName(str(stations[station].get("kind", &"lot"))) in [&"lot", &""]:
 			return station
 	return -1
@@ -529,8 +435,11 @@ static func tile_with_stations(
 	var length := float(loop.get("length", 0.0))
 	var lots: Array[Dictionary] = []
 	var placed: Array[PackedVector2Array] = []
-	if outer.size() < 3 or length <= STATION_EPSILON or stations.size() < 1:
+	if outer.size() < 3 or length <= STATION_EPSILON:
 		return lots
+	if stations.is_empty() and freeform_lots.is_empty():
+		# Too shallow for a lot on any side: the block is green space, not a hole in the plan.
+		return _append_core(block_key, block, loop, lots, p)
 
 	for raw in freeform_lots:
 		var record: Dictionary = raw
@@ -571,6 +480,7 @@ static func tile_with_stations(
 		placed.append(freeform_poly)
 
 	var count := stations.size()
+	var runs := LotFronts.build(loop, p)
 	for i in count:
 		var station: Dictionary = stations[i]
 		var next: Dictionary = stations[(i + 1) % count]
@@ -581,38 +491,75 @@ static func tile_with_stations(
 		if s1 - s0 <= 0.2:
 			continue
 		var kind := StringName(station.get("kind", &"lot"))
-		var strip := _strip(loop, s0, s1, p)
+		var strip := LotFronts.strip(loop, runs, s0, s1, p)
 		if strip.size() < 3:
 			continue
-		var pieces := _intersect_with(strip, region)
-		pieces = _subtract_pieces(pieces, holes, false)
-		pieces = _subtract_pieces(pieces, placed, false)
-		if pieces.is_empty():
+		var polygon := _claim(strip, region, holes, placed)
+		# Two lots share their whole dividing line, and now and then the clipper loses most of a
+		# lot to an edge that coincides. Pulling the outline in by millimetres settles it.
+		if absf(Geom2D.signed_area(polygon)) < _claimable(strip, region, holes, placed) * 0.9:
+			for step in [0.003, 0.01]:
+				for inset in Geometry2D.offset_polygon(strip, -float(step)):
+					var retry := _claim(Geom2D.to_ccw(inset), region, holes, placed)
+					if absf(Geom2D.signed_area(retry)) > absf(Geom2D.signed_area(polygon)):
+						polygon = retry
+		if polygon.size() < 3:
 			continue
-		var chosen := _simple_largest(pieces)
-		var polygon := _hole_free(chosen["polygon"], holes)
-		if absf(Geom2D.signed_area(polygon)) <= CORE_EPSILON_M2:
-			continue
-		# The strip is subtracted against the placed rings, but Clipper can hand back a lobe
-		# that survives when the two share a nearly-coincident edge: measured on fuzz case 35,
-		# `lot_3` (a 4.115 m² triangle) sat wholly inside `lot_15` (11.138 m²). Normalize every
-		# candidate before it becomes an item - subtract the placed rings and keep only the
-		# clear remainder - so an item can never overlap a placed one, split choice or not.
-		if _overlaps_placed(placed, polygon):
-			var clear := _subtract_pieces([polygon], _union_rings(placed), false)
-			if clear.is_empty():
-				continue
-			polygon = _hole_free(_simple_largest(clear)["polygon"], holes)
-			if absf(Geom2D.signed_area(polygon)) <= CORE_EPSILON_M2 \
-					or _overlaps_placed(placed, polygon):
-				continue
-		var lot := _make_lot(block_key, loop, station, s0, s1, polygon, p, lots.size())
+		var lot := _make_lot(block_key, loop, station, s0, s1, polygon, p, lots.size(), &"", runs)
 		lot["kind"] = kind if kind != &"" else &"lot"
+		if _gap_station_kind(StringName(lot["kind"])):
+			# A gap is as wide as it was opened, round a corner included; it faces no one street.
+			lot["frontage_m"] = maxf(0.0, s1 - s0)
 		lots.append(lot)
 		placed.append(polygon)
 
 	_demote_unserved(lots)
 	return _append_core(block_key, block, loop, lots, p)
+
+
+## The land a strip gets: clipped to the block, clear of the lots already placed, or empty.
+static func _claim(
+	strip: PackedVector2Array,
+	region: Array[PackedVector2Array],
+	holes: Array[PackedVector2Array],
+	placed: Array[PackedVector2Array]
+) -> PackedVector2Array:
+	var none := PackedVector2Array()
+	var pieces := _intersect_with(strip, region)
+	pieces = _subtract_pieces(pieces, holes, false)
+	pieces = _subtract_pieces(pieces, placed, false)
+	if pieces.is_empty():
+		return none
+	var chosen := _simple_largest(pieces)
+	var polygon := _hole_free(chosen["polygon"], holes)
+	if absf(Geom2D.signed_area(polygon)) <= CORE_EPSILON_M2:
+		return none
+	# The strip is subtracted against the placed rings, but Clipper can hand back a lobe
+	# that survives when the two share a nearly-coincident edge: measured on fuzz case 35,
+	# `lot_3` (a 4.115 m² triangle) sat wholly inside `lot_15` (11.138 m²). Normalize every
+	# candidate before it becomes an item - subtract the placed rings and keep only the
+	# clear remainder - so an item can never overlap a placed one, split choice or not.
+	if _overlaps_placed(placed, polygon):
+		var clear := _subtract_pieces([polygon], _union_rings(placed), false)
+		if clear.is_empty():
+			return none
+		polygon = _hole_free(_simple_largest(clear)["polygon"], holes)
+		# A hairline that survives both subtractions is shaved off; the lot is never lost to it.
+		polygon = _without_overlap(polygon, placed)
+		if polygon.size() < 3 or absf(Geom2D.signed_area(polygon)) <= CORE_EPSILON_M2:
+			return none
+	return polygon
+
+
+## How much land a strip should get, measured one ring at a time.
+static func _claimable(
+	strip: PackedVector2Array,
+	region: Array[PackedVector2Array],
+	holes: Array[PackedVector2Array],
+	placed: Array[PackedVector2Array]
+) -> float:
+	return _intersection_area(strip, region) - _intersection_area(strip, holes) \
+		- _intersection_area(strip, placed)
 
 
 static func _demote_unserved(lots: Array[Dictionary]) -> void:
@@ -640,31 +587,6 @@ static func _has_legal_access(lot: Dictionary) -> bool:
 		if raw is Dictionary and StringName((raw as Dictionary).get("edge_key", &"")) != &"":
 			return true
 	return false
-
-
-static func _strip(loop: Dictionary, s0: float, s1: float, p: Dictionary) -> PackedVector2Array:
-	var chain := FrontageLoop.chain(loop, s0, s1, STRIP_STEP_M)
-	if chain.size() < 2:
-		return PackedVector2Array()
-	var polygon := PackedVector2Array()
-	for entry in chain:
-		polygon.append(entry["p"] as Vector2)
-	for i in range(chain.size() - 1, -1, -1):
-		var entry: Dictionary = chain[i]
-		var point: Vector2 = entry["p"]
-		var ray := FrontageLoop.inward_ray(loop, float(entry["s"]))
-		var direction: Vector2 = ray["direction"]
-		polygon.append(point + direction * _depth_at(loop, float(entry["s"]), p))
-	return Geom2D.to_ccw(FrontageLoop.clean_ring(polygon))
-
-
-static func _depth_at(loop: Dictionary, s: float, p: Dictionary) -> float:
-	var ray := FrontageLoop.inward_ray(loop, s)
-	var chord := FrontageLoop.ray_exit_distance(loop, ray["origin"], ray["direction"])
-	var available := chord if bool(p.get("full_depth", false)) else chord * 0.5
-	var nominal := float(p.get("lot_depth_m", DEFAULT_LOT_DEPTH_M))
-	var floor_depth := float(p.get("min_depth_m", DEFAULT_MIN_DEPTH_M)) * 0.5
-	return minf(nominal, maxf(available, floor_depth))
 
 
 ## Stable identity for a freehand lot: the override id when it has one, otherwise a hash
@@ -716,7 +638,8 @@ static func _make_lot(
 	polygon: PackedVector2Array,
 	p: Dictionary,
 	index: int,
-	key_override: StringName = &""
+	key_override: StringName = &"",
+	runs: Array[Dictionary] = []
 ) -> Dictionary:
 	var lot_key := key_override
 	if lot_key == &"":
@@ -725,17 +648,29 @@ static func _make_lot(
 			lot_key = StringName("%s/place_%s" % [String(block_key), key_id])
 		else:
 			lot_key = StringName("%s/lot_%d" % [String(block_key), index])
-	var midpoint_s := s0 + (s1 - s0) * 0.5
+	# The lot faces the street along [front_a, front_b]. An end lot also runs round the corner
+	# and along the next side, which is its flank and never counts as frontage.
+	var front := LotFronts.front_span(loop, runs, s0, s1)
+	var front_a := s0 if front.is_empty() else float(front["a"])
+	var front_b := s1 if front.is_empty() else float(front["b"])
+	var midpoint_s := (front_a + front_b) * 0.5
 	var spans: Array[Dictionary] = []
-	if s1 > s0:
-		spans = FrontageLoop.spans(loop, s0, s1)
+	if front_b > front_a:
+		spans = FrontageLoop.spans(loop, front_a, front_b)
+	var front_spans := spans.size()
+	for flank in [[s0, front_a], [front_b, s1]]:
+		if float(flank[1]) - float(flank[0]) < 1.0:
+			continue
+		for raw in FrontageLoop.spans(loop, flank[0], flank[1]):
+			if StringName(raw.get("edge_key", &"")) != &"" and float(raw["s1"]) - float(raw["s0"]) >= 1.0:
+				spans.append(raw)
 	var frontage_edge := StringName(station.get("edge_key", &""))
 	var best_span := 0.0
 	var best_rank := -1
 	var frontage_stretches: Array[Dictionary] = []
-	var corner := false
-	for raw in spans:
-		var span: Dictionary = raw
+	var corner := spans.size() > front_spans
+	for span_index in spans.size():
+		var span: Dictionary = spans[span_index]
 		var span_len := float(span["s1"]) - float(span["s0"])
 		if _buildable(StringName(span["kind"])):
 			frontage_stretches.append({
@@ -749,17 +684,16 @@ static func _make_lot(
 			# an empty `frontage_edge` even though it fronts a real street. Length still
 			# decides; a real street or alley only breaks an exact tie (1 mm).
 			var rank := 0 if StringName(span.get("edge_key", &"")) == &"" else 1
+			if span_index >= front_spans:
+				continue
 			if span_len > best_span + FRONTAGE_TIE_M \
 					or (absf(span_len - best_span) <= FRONTAGE_TIE_M and rank > best_rank):
 				best_span = span_len
 				best_rank = rank
 				frontage_edge = StringName(span.get("edge_key", frontage_edge))
-	var distinct_edges := {}
-	for entry in frontage_stretches:
-		distinct_edges[StringName(entry["edge_key"])] = true
-	corner = distinct_edges.size() >= 2
 
-	var depth := _depth_at(loop, midpoint_s, p) if s1 > s0 else float(p.lot_depth_m)
+	var depth := float(p.lot_depth_m) if front.is_empty() \
+		else LotFronts.depth_at(loop, runs, int(front["run"]), midpoint_s, p)
 	var ray := FrontageLoop.inward_ray(loop, midpoint_s)
 	var rear_point: Vector2 = (ray["origin"] as Vector2) + (ray["direction"] as Vector2) * depth
 	var alley_key := _nearest_alley(loop, rear_point, float(p.get("alley_access_tolerance_m", 3.0)))
@@ -787,7 +721,12 @@ static func _make_lot(
 		"polygon": Geom2D.to_ccw(polygon),
 		"s0": s0,
 		"s1": s1,
-		"frontage_m": maxf(0.0, s1 - s0),
+		# The middle of the street front. An end lot also covers the corner and its flank, so
+		# halfway between `s0` and `s1` can be round the corner.
+		"front_s": midpoint_s,
+		# From the lot straight out to its street: where a building's front door faces.
+		"front_dir": _squared_front(polygon, -(ray["direction"] as Vector2)),
+		"frontage_m": maxf(0.0, front_b - front_a),
 		"depth_m": depth,
 		"area_m2": area,
 		"frontage_edge": frontage_edge,
@@ -1396,6 +1335,8 @@ static func _emit_leftover(
 		var area := Geom2D.signed_area(piece)
 		if area <= CORE_EPSILON_M2:
 			continue
+		if area <= 0.6 * float(p.lot_width_m) * float(p.lot_depth_m) and _join_neighbour(lots, piece, holes, p):
+			continue
 		if area <= CORE_MERGE_M2 and not lots.is_empty():
 			var target := _nearest_lot(lots, _centroid(piece))
 			if target >= 0:
@@ -1460,6 +1401,50 @@ static func _emit_leftover(
 			"frontage_stretches": [],
 			"anchor": {"edge_key": &"", "t": 0.0},
 		})
+
+
+## Give a left-over corner to the lot it shares most of its edge with. A long thin strip that
+## touches many lots a little is refused, so no lot grows a tail.
+static func _join_neighbour(
+	lots: Array[Dictionary], piece: PackedVector2Array, holes: Array[PackedVector2Array], p: Dictionary
+) -> bool:
+	var edge := _perimeter(piece)
+	var box := _bounds(piece).grow(0.1)
+	var best := -1
+	var best_shared := maxf(edge * 0.2, 0.5)
+	var best_ring := PackedVector2Array()
+	for index in lots.size():
+		var lot := lots[index]
+		if StringName(lot.get("kind", &"")) != &"lot" or _is_manual(lot):
+			continue
+		var ring := FrontageLoop.polygon_of(lot["polygon"])
+		if not box.intersects(_bounds(ring)):
+			continue
+		var merged := Geometry2D.merge_polygons(ring, piece)
+		if merged.size() != 1:
+			continue
+		var joined := Geom2D.to_ccw(FrontageLoop.clean_ring(merged[0]))
+		var shared := (_perimeter(ring) + edge - _perimeter(joined)) * 0.5
+		if shared <= best_shared or not Geom2D.is_simple(joined):
+			continue
+		if _intersection_area(joined, holes) > EMIT_OVERLAP_M2 or _overlaps_other_lots(lots, index, joined):
+			continue
+		best = index
+		best_shared = shared
+		best_ring = joined
+	if best < 0 or absf(Geom2D.signed_area(best_ring)) \
+			> 2.0 * float(p.lot_width_m) * float(p.lot_depth_m):
+		return false
+	lots[best]["polygon"] = best_ring
+	lots[best]["area_m2"] = absf(Geom2D.signed_area(best_ring))
+	return true
+
+
+static func _perimeter(ring: PackedVector2Array) -> float:
+	var total := 0.0
+	for i in ring.size():
+		total += ring[i].distance_to(ring[(i + 1) % ring.size()])
+	return total
 
 
 ## CP5.3 review-fix: the leftover of a block, as simple rings that nothing else covers.
@@ -1599,6 +1584,8 @@ static func _convex_parts(ring: PackedVector2Array) -> Array[PackedVector2Array]
 		return out
 	if Geom2D.is_simple(cleaned):
 		out.append(Geom2D.to_ccw(cleaned))
+		return out
+	if Geometry2D.triangulate_polygon(cleaned).is_empty():
 		return out
 	for part in Geometry2D.decompose_polygon_in_convex(cleaned):
 		var piece := FrontageLoop.clean_ring(part)
@@ -2213,7 +2200,7 @@ static func _apply_overrides(
 			var added: Array[Dictionary] = []
 			for raw_cut in cuts:
 				var cut := clampf(float(raw_cut), 0.001, 0.999)
-				added.append(_station_at(loop, FrontageLoop.wrap_s(loop, start + span * cut), p))
+				added.append(_station_at(loop, split_s(loop, p, start, start + span, cut), p))
 			working.append_array(added)
 			working[lot_index]["pinned"] = true
 		elif kind == &"add_gap":
@@ -2455,6 +2442,14 @@ static func _refresh_station_anchor(loop: Dictionary, station: Dictionary) -> vo
 # --- depth and re-flow ------------------------------------------------------
 
 
+## The ring position that leaves `cut` of a lot's street frontage on its first side.
+static func split_s(loop: Dictionary, p: Dictionary, s0: float, s1: float, cut: float) -> float:
+	var front := LotFronts.front_span(loop, LotFronts.build(loop, p), s0, s1)
+	if front.is_empty():
+		return FrontageLoop.wrap_s(loop, lerpf(s0, s1, cut))
+	return FrontageLoop.wrap_s(loop, lerpf(float(front["a"]), float(front["b"]), cut))
+
+
 ## The station set of a block after every stored record has been applied and re-flow
 ## has run. Wave 3's edit helpers resolve an index against this, so a second edit in a
 ## sequence sees the same stations a replay will.
@@ -2491,6 +2486,8 @@ static func block_params(block: Dictionary, params: Dictionary, overrides: Array
 		return out
 	out = params.duplicate(true)
 	out["lot_depth_m"] = depth
+	# The player asked for this depth, so the lots stop there.
+	out["max_depth_m"] = depth
 	return out
 
 
@@ -2507,12 +2504,17 @@ static func reflow_stations(
 	if length <= STATION_EPSILON or working.size() < 2:
 		return working
 	var pinned: Array[int] = []
+	var has_pin := false
 	for i in working.size():
-		if bool(working[i].get("pinned", false)):
+		has_pin = has_pin or bool(working[i].get("pinned", false))
+		if bool(working[i].get("pinned", false)) or bool(working[i].get("fixed", false)):
 			pinned.append(i)
-	if pinned.size() < 2:
+	if pinned.size() < 2 or not has_pin:
 		return working
-	var min_width := float(resolve_params(params).min_width_m)
+	var resolved := resolve_params(params)
+	resolved["full_depth"] = bool(params.get("full_depth", false))
+	var min_width := float(resolved.min_width_m)
+	var runs := LotFronts.build(loop, resolved)
 	var drops := {}
 	var updates := {}
 	for k in pinned.size():
@@ -2531,8 +2533,24 @@ static func reflow_stations(
 		var span := float(working[b]["s"]) - start
 		if span <= 0.0:
 			span += length
+		# Space along the street: the part of the ring round a corner is the end lot's flank.
+		var front := LotFronts.front_span(loop, runs, start, start + span)
+		if not front.is_empty():
+			start = float(front["a"])
+			span = float(front["b"]) - start
 		var slots := between.size()
 		var slot := span / float(slots + 1)
+		# A slot no edit disturbed keeps its equal-area lots.
+		var even := true
+		var last := start
+		for j in slots + 1:
+			var end := start + span
+			if j < slots:
+				end = start + fposmod(float(working[between[j]]["s"]) - start, length)
+			even = even and end - last >= slot * 0.8 and end - last <= slot * 1.25
+			last = end
+		if even and slot >= min_width - 0.0001:
+			continue
 		while slots > 0 and slot < min_width - 0.0001:
 			drops[between[slots - 1]] = true
 			slots -= 1
@@ -2623,7 +2641,8 @@ static func check_coverage(block: Dictionary, lots: Array) -> Dictionary:
 		var buildable := _net_area_inside(polygons[i], outer, holes)
 		if hole_area > OVERLAP_TOLERANCE_M2:
 			outside.append({"index": i, "key": keys[i], "area_m2": hole_area, "reason": &"in_hole"})
-		elif total - buildable > OVERLAP_TOLERANCE_M2:
+		elif total - buildable > OVERLAP_TOLERANCE_M2 \
+				and _area_outside(polygons[i], outer) > OVERLAP_TOLERANCE_M2:
 			outside.append({"index": i, "key": keys[i], "area_m2": total - buildable, "reason": &"outside_block"})
 
 	# CP5.3 follow-up: subtract ONE merged region, not N separate rings. Subtracting a
@@ -2688,6 +2707,15 @@ static func _net_area_inside(
 	return absf(total)
 
 
+## How far an item really leaves the ring. `_net_area_inside()` joins points under a centimetre
+## apart, which on a long shallow curve reads as a few hundredths of a square metre missing.
+static func _area_outside(polygon: PackedVector2Array, outer: PackedVector2Array) -> float:
+	var total := 0.0
+	for piece in Geometry2D.clip_polygons(polygon, outer):
+		total += Geom2D.signed_area(piece)
+	return absf(total)
+
+
 static func _intersection_area(polygon: PackedVector2Array, others: Array[PackedVector2Array]) -> float:
 	var total := 0.0
 	for other in others:
@@ -2705,3 +2733,21 @@ static func _bounds(polygon: PackedVector2Array) -> Rect2:
 	for point in polygon:
 		bounds = bounds.expand(point)
 	return bounds
+
+
+## `out` turned to run along the lot's own sides. Round a turning circle the street's
+## normal swings with the curve, and a house set to it would stand askew on a square lot.
+static func _squared_front(polygon: PackedVector2Array, out: Vector2) -> Vector2:
+	var along := Vector2.ZERO
+	for index in polygon.size():
+		var edge := polygon[(index + 1) % polygon.size()] - polygon[index]
+		if edge.length_squared() > along.length_squared():
+			along = edge
+	along = along.normalized()
+	var best := out.normalized()
+	var best_dot := FRONT_SQUARE_DOT
+	for axis: Vector2 in [along, -along, along.orthogonal(), -along.orthogonal()]:
+		if axis.dot(out) > best_dot:
+			best_dot = axis.dot(out)
+			best = axis
+	return best

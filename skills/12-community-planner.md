@@ -37,12 +37,23 @@ Anything else is read-only. A path you need but do not own is a contract request
 5. **No scene or service access from a worker thread.** The generator is pure: polygons and
    dictionaries in, dictionaries out. `PreviewPipeline` runs it on `WorkerThreadPool` with a revision
    token; `ServiceLocator`, `EventBus` and nodes are main-thread only.
-6. **Coverage invariant.** Lots tile every frontage edge to edge (`LotTiler.check_coverage()`); a
+6. **Streets are fitted, lots are equal.** `FittedLayout` spaces the streets so whole rows of lots
+   fit between them and the boundary; `LotFronts` gives every block corner to one side and cuts
+   each street front into lots of equal area. Tune those two, not the tiler. They need a road
+   entrance: without one `StreetSynth` uses the older pattern code.
+   A dead end is a one-arm `bulb` node, and the block extractor reserves its turning circle.
+   Paths are added afterwards and never move a street; each keeps its own strip of land.
+   An entrance near a road gets a `g:link:` street out to it.
+7. **Coverage invariant.** Lots tile every frontage edge to edge (`LotTiler.check_coverage()`); a
    short remainder re-flows into neighbours instead of becoming a sliver.
-7. **Junctions are 45° or more.** Generation is valid by construction, edits project to the angle
+8. **Junctions are 45° or more.** Generation is valid by construction, edits project to the angle
    envelope, Gate 3 verifies and blocks.
-8. **Tolerate a missing seam.** `ServiceLocator.get_service()` returns `null` in early waves and in
+9. **Tolerate a missing seam.** `ServiceLocator.get_service()` returns `null` in early waves and in
    tests; degrade, never crash.
+
+- **A building faces its lot's own street.** `LotTiler` writes `front_dir` on every lot, the commit
+  stores it as `ZoneParcel.frontage_dir`, and `LotAccessOrientation.front_local()` says which side the
+  design's front door is on. Never pick the nearest road: a lot can back onto a closer one outside.
 
 ## 3. Reserved names (contract §9, §14)
 

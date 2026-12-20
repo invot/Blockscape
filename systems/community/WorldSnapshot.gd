@@ -26,7 +26,10 @@ const ENTRY_MODE_NAMES: Array[StringName] = [&"road", &"bike", &"walk"]
 ##   road_edges         Array[Dictionary]    (RoadService.query_edges_in_rect rows)
 ##   road_nodes         Array[Dictionary]    {node_id, pos} (RoadService.get_nodes, CP4.2 join)
 ## Nothing here is a live reference; the caller may hand it to a worker thread.
-static func build(rect: Rect2) -> Dictionary:
+##
+## `own_plan` leaves the streets that plan built out of the road rows: they are the plan, not
+## roads it has to fit around, and a revision regenerates them.
+static func build(rect: Rect2, own_plan: CommunityPlan = null) -> Dictionary:
 	var bounds := rect if rect.has_area() else GridManager.get_bounds()
 	var out := {
 		"bounds": bounds,
@@ -42,7 +45,7 @@ static func build(rect: Rect2) -> Dictionary:
 	}
 	_collect_communities(bounds, out)
 	_collect_parcels(bounds, out)
-	_collect_roads(bounds, out)
+	out["road_edges"] = road_rows(bounds, own_plan)
 	_collect_road_nodes(bounds, out)
 	return out
 
@@ -171,13 +174,31 @@ static func _collect_road_nodes(rect: Rect2, out: Dictionary) -> void:
 	out["road_nodes"] = rows
 
 
-static func _collect_roads(rect: Rect2, out: Dictionary) -> void:
+## The road rows in `rect`, without the streets `own_plan` built itself.
+static func road_rows(rect: Rect2, own_plan: CommunityPlan = null) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
-	if RoadService.is_ready():
-		for row in RoadService.query_edges_in_rect(rect):
-			if row is Dictionary:
-				rows.append((row as Dictionary).duplicate(true))
-	out["road_edges"] = rows
+	if not RoadService.is_ready():
+		return rows
+	var own := built_segment_ids(own_plan)
+	for row in RoadService.query_edges_in_rect(rect):
+		if row is Dictionary and not own.has(StringName(str((row as Dictionary).get("segment_id", &"")))):
+			rows.append((row as Dictionary).duplicate(true))
+	return rows
+
+
+## Segment ids a committed plan built (roads it only adopted are not its own), as a set.
+static func built_segment_ids(plan: CommunityPlan) -> Dictionary:
+	var out := {}
+	if plan == null or not plan.is_committed:
+		return out
+	var adopted := {}
+	for key in plan.key_to_segment_ids.keys():
+		var target: Dictionary = adopted if String(key).begins_with("g:existing:") else out
+		for raw in plan.key_to_segment_ids[key] as Array:
+			target[StringName(str(raw))] = true
+	for id in adopted.keys():
+		out.erase(id)
+	return out
 
 
 static func _average(polygon: PackedVector2Array) -> Vector2:

@@ -253,7 +253,7 @@ func test_settings_has_camera_accessibility_and_game_autosave() -> void:
 	check_false(camera.is_empty(), "Camera category exists")
 	check_false(accessibility.is_empty(), "Accessibility category exists")
 	check_eq((camera.get("items", []) as Array).size(), 4, "Camera has four controls")
-	check_eq((accessibility.get("items", []) as Array).size(), 3, "Accessibility has two controls and the show-tips-again button")
+	check_eq((accessibility.get("items", []) as Array).size(), 2, "Accessibility has two cards; the tips card also brings tips back")
 
 	var covered: Array[StringName] = []
 	for raw in camera.get("items", []) as Array:
@@ -266,14 +266,13 @@ func test_settings_has_camera_accessibility_and_game_autosave() -> void:
 	for raw in accessibility.get("items", []) as Array:
 		var row: Dictionary = raw
 		var control_id := StringName(str(row.get("id", "")))
-		if control_id == &"access_reset_tips":
+		if control_id == &"access_show_tips":
 			var actions: Array = row.get("actions", []) as Array
 			check_eq(actions.size(), 1, "one button on the tips card")
 			if actions.size() == 1:
 				check_eq(StringName(str((actions[0] as Dictionary).get("id", ""))), FlyoutContent.SETTING_RESET_TIPS, "the button is the resettips action")
 				check_eq(str((actions[0] as Dictionary).get("label", "")), "Show tips again", "the button reads Show tips again")
 			covered.append(GameSettings.KEY_TIPS_SEEN)
-			continue
 		var key := FlyoutContent.setting_key_for(control_id)
 		check_ne(key, &"", "Accessibility row %s maps to a §3.3 key" % control_id)
 		if key != &"":

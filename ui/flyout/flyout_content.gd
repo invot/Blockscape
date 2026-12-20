@@ -1262,20 +1262,14 @@ static func _accessibility_rows(context: Dictionary) -> Array:
 			_option_index(GameSettings.PALETTE_OPTIONS, palette_value),
 			PALETTE_LABELS.duplicate()
 		),
+		# One card for both tip actions: a second card ran off the row on a narrow screen.
 		_setting_card(
 			&"access_show_tips",
 			"Show tips",
 			"Show first-run tips on the map",
 			"check",
 			bool(_pref(context, GameSettings.KEY_SHOW_TIPS, GameSettings.DEFAULT_SHOW_TIPS))
-		),
-		{
-			"kind": &"card",
-			"id": &"access_reset_tips",
-			"title": "Tips",
-			"description": "Bring back the tips you skipped or dismissed",
-			"actions": [{"id": SETTING_RESET_TIPS, "label": "Show tips again"}],
-		},
+		).merged({"actions": [{"id": SETTING_RESET_TIPS, "label": "Show tips again"}]}),
 	]
 
 

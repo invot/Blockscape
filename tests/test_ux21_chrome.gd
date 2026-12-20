@@ -90,7 +90,7 @@ func test_every_icon_button_has_a_tooltip_and_its_inputmap_key() -> void:
 		[money.get_play_button(), &"pause", "Pause"],
 		[view_buttons[0], &"camera_zoom_in", "Zoom in"],
 		[view_buttons[1], &"camera_zoom_out", "Zoom out"],
-		[view_buttons[2], &"rotate_45", "Rotate 45°"],
+		[view_buttons[2], &"camera_yaw_left", "Rotate 45°"],
 		[view_buttons[3], &"camera_frame", "Frame selection"],
 	]
 	for entry in mapped:

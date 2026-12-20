@@ -100,7 +100,7 @@ static func group_issues(issues: Variant) -> Array[Dictionary]:
 		var entry: Dictionary = by_group[group]
 		entry["count"] = int(entry["count"]) + 1
 		var point: Variant = row.get("focus", null)
-		if point is Vector2:
+		if point is Vector2 and point != Vector2.ZERO:
 			(entry["focus"] as Array).append(point)
 	for group in order:
 		out.append(by_group[group])
@@ -164,12 +164,12 @@ func setup(snapshot: Dictionary) -> void:
 			balance = (confirm as Dictionary).get("balance_after_cents", null)
 	_balance.text = "Balance after %s" % HudFormat.format_money_whole(int(balance)) if balance != null else "Nothing is charged until Commit"
 	_can_commit = bool(snapshot.get("can_commit", true))
-	var blocking: Array[String] = []
+	var blocking: Array[Dictionary] = []
 	var issues: Variant = snapshot.get("issues", [])
 	if issues is Array:
 		for raw in issues as Array:
 			if raw is Dictionary and str((raw as Dictionary).get("severity", "")) == "blocking":
-				blocking.append(CommunityPlannerHud.issue_sentence(raw as Dictionary))
+				_add_blocking(blocking, raw as Dictionary)
 	var groups := groups_for(snapshot)
 	var items: Array = quote.get("items", []) if quote.get("items", []) is Array else []
 	var signature := "%s|%s|%s" % [str(blocking), _groups_signature(groups), str(items)]
@@ -256,7 +256,20 @@ func get_texts() -> Array[String]:
 	return out
 
 
-func _rebuild(blocking: Array[String], groups: Array[Dictionary], items: Array) -> void:
+## The same sentence in ten places is one row with a count and one Show me for all of them.
+static func _add_blocking(rows: Array[Dictionary], issue: Dictionary) -> void:
+	var sentence := CommunityPlannerHud.issue_sentence(issue)
+	var point: Variant = issue.get("focus", null)
+	for row in rows:
+		if str(row["text"]) == sentence:
+			row["count"] = int(row["count"]) + 1
+			if point is Vector2 and point != Vector2.ZERO:
+				(row["focus"] as Array).append(point)
+			return
+	rows.append({"text": sentence, "count": 1, "focus": [point] if point is Vector2 and point != Vector2.ZERO else []})
+
+
+func _rebuild(blocking: Array[Dictionary], groups: Array[Dictionary], items: Array) -> void:
 	for box in [_blocking_box, _groups_box, _lines_box]:
 		for child in box.get_children():
 			box.remove_child(child)
@@ -271,11 +284,31 @@ func _rebuild(blocking: Array[String], groups: Array[Dictionary], items: Array) 
 	if not blocking.is_empty():
 		_blocking_heading = _caption(WARNING_HEADING, Tokens.TEXT_900)
 		_blocking_box.add_child(_blocking_heading)
-		for sentence in blocking:
-			var line := _label(sentence, Tokens.FS_CAPTION, Tokens.TEXT_900)
+		for entry in blocking:
+			var count := int(entry["count"])
+			var focus: Array = entry["focus"]
+			var line := _label(
+				str(entry["text"]) if count == 1 else "%s ×%d" % [str(entry["text"]), count],
+				Tokens.FS_CAPTION, Tokens.TEXT_900
+			)
 			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			line.custom_minimum_size.x = WIDTH - PAD * 2.0
-			_blocking_box.add_child(line)
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.custom_minimum_size.x = WIDTH - PAD * 2.0 - (0.0 if focus.is_empty() else 86.0)
+			if focus.is_empty():
+				_blocking_box.add_child(line)
+				continue
+			var row := HBoxContainer.new()
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_theme_constant_override("separation", 6)
+			row.add_child(line)
+			var find := Button.new()
+			find.name = "ShowBlocking"
+			find.text = "Show me"
+			find.theme_type_variation = &"PillButton"
+			find.tooltip_text = "Frame where this happens"
+			find.pressed.connect(func() -> void: show_me.emit(focus.duplicate()))
+			row.add_child(find)
+			_blocking_box.add_child(row)
 	_groups_box.visible = not groups.is_empty()
 	if not groups.is_empty():
 		_group_heading = _caption(NOTES_HEADING, Tokens.TEXT_900)

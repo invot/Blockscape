@@ -172,7 +172,7 @@ func test_list_slots_returns_rows_newest_first_and_labels_autosave() -> void:
 		check_eq(new_row.get("district"), "UX01 District", "the newer row reads its header too")
 		check_true(int(new_row.get("modified_unix", 0)) >= int(old_row.get("modified_unix", 0)) if old_row != null else false, "modified times are ordered")
 		check_true(
-			String(new_row.get("label", "")).ends_with(_local_save_time_text(int(new_row.get("modified_unix", 0)))),
+			String(new_row.get("label", "")).trim_suffix(" (2)").ends_with(_local_save_time_text(int(new_row.get("modified_unix", 0)))),
 			"the newer label ends with the local save time"
 		)
 	if auto_row != null:

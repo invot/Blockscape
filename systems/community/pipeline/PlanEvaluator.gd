@@ -191,6 +191,7 @@ static func evaluate(
 	# time: the tiler's `path` item stays the corridor's only footprint in the lots, and the
 	# edge added here is what `paths`, `path_m` and the quote read.
 	_append_walk_gaps(graph, blocks, params, overrides)
+	_append_entry_links(graph, snapshot, params)
 	var paths := _collect_paths(graph)
 	paths.append_array(zone_paths)
 	var counts := _counts(boundary, graph, blocks, lots, paths)
@@ -818,7 +819,10 @@ static func _rekey_garage_records(
 		rows.append(row)
 	if rows.is_empty():
 		return {}
-	var base_lots := LotTiler.tile(parent, params)
+	# The player clicked a lot of the block as it was before the alley, so number it that way.
+	var before := parent.duplicate()
+	before["alley"] = false
+	var base_lots := LotTiler.tile(before, params)
 	var out := {}
 	for raw in halves:
 		if not (raw is Dictionary):
@@ -866,7 +870,7 @@ static func _lot_aim(parent: Dictionary, params: Dictionary, lot: Dictionary) ->
 	var s1 := float(lot.get("s1", -1.0))
 	var loop := LotTiler.loop_for(parent, params)
 	if s1 > s0 and float(loop.get("length", 0.0)) > 0.0:
-		var ray := FrontageLoop.inward_ray(loop, (s0 + s1) * 0.5)
+		var ray := FrontageLoop.inward_ray(loop, float(lot.get("front_s", (s0 + s1) * 0.5)))
 		var origin: Vector2 = ray.get("origin", Vector2.ZERO)
 		var direction: Vector2 = ray.get("direction", Vector2.ZERO)
 		if direction.length_squared() > 0.0001:
@@ -1034,6 +1038,51 @@ static func _append_alley_edge(graph: Dictionary, alley: Dictionary) -> void:
 		if raw is Dictionary and StringName(str((raw as Dictionary).get("key", &""))) == key:
 			return
 	edges.append(alley.duplicate(true))
+	graph["edges"] = edges
+
+
+## The short streets outside the boundary that join each entrance to the road it faces
+## (`site.links`, resolved by `ExternalLinker`). They are ordinary new streets from here on:
+## drawn, priced, built, undone and revised with the rest of the plan.
+static func _append_entry_links(graph: Dictionary, snapshot: Dictionary, params: Dictionary) -> void:
+	var rows := _rows(_dict(_dict(snapshot.get("site", {})).get("links", {})).get("edges", []))
+	if rows.is_empty():
+		return
+	var edges: Array = graph.get("edges", []) as Array
+	var nodes: Array = graph.get("nodes", []) as Array
+	var world_nodes := {}
+	for node in _rows(_dict(snapshot.get("world", {})).get("road_nodes", [])):
+		world_nodes[StringName(str(node.get("node_id", &"")))] = true
+	var entrances := {}
+	for raw in nodes:
+		entrances[StringName(str((raw as Dictionary).get("key", &"")))] = raw
+	var widths := _dict(StreetSynth.resolve_params(params)["profile_half_widths"])
+	for link in rows:
+		var entry_key := StringName(str(link.get("a", &"")))
+		if not entrances.has(entry_key):
+			continue
+		# An entrance already welded to a road junction needs no street of its own.
+		if world_nodes.has(StringName(str((entrances[entry_key] as Dictionary).get("external_node_id", &"")))):
+			continue
+		var street: Dictionary = {}
+		for raw in edges:
+			var edge: Dictionary = raw
+			if StringName(str(edge.get("a", &""))) == entry_key or StringName(str(edge.get("b", &""))) == entry_key:
+				street = edge
+				break
+		var profile := StringName(str(street.get("profile_id", link.get("profile_id", &"street"))))
+		var end_key := StringName(String(link["key"]).replace("g:link:", "n:link:"))
+		nodes.append({
+			"key": end_key, "pos": link["b_pos"], "kind": &"junction",
+			"external_node_id": &"", "entry_id": &"",
+		})
+		edges.append({
+			"key": link["key"], "a": entry_key, "b": end_key,
+			"class": link.get("class", &"local"), "profile_id": profile,
+			"half_width": float(widths.get(profile, 6.0)), "is_curve": false, "bulge": 0.0,
+			"source": &"link", "existing_segment_id": &"", "points": link["points"],
+		})
+	graph["nodes"] = nodes
 	graph["edges"] = edges
 
 

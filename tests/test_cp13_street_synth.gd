@@ -329,32 +329,10 @@ func test_one_entry_on_small_area_makes_a_bulb() -> void:
 	for node in result["nodes"] as Array:
 		if StringName(str(node["kind"])) == &"bulb":
 			bulbs.append(node["pos"])
-	check_true(bulbs.size() >= 6, "the turning head is modelled (got %d bulb nodes)" % bulbs.size())
-	if bulbs.is_empty():
-		return
-	var centre := Vector2.ZERO
+	check_true(bulbs.size() >= 1, "a dead end has its turning head (got %d)" % bulbs.size())
 	for point in bulbs:
-		centre += point
-	centre /= float(bulbs.size())
-	var radius := 0.0
-	for point in bulbs:
-		radius = maxf(radius, point.distance_to(centre))
-	check_true(radius >= 12.5 - 0.05, "bulb radius is at least 12.5 m (got %.2f)" % radius)
-	var ring_edges := _bulb_ring_edges(result)
-	check_eq(ring_edges, bulbs.size(), "the turning head is a closed ring, not a stub")
-
-
-## Edges whose two endpoints are both bulb nodes: the ring around the turning head.
-func _bulb_ring_edges(result: Dictionary) -> int:
-	var bulbs: Dictionary = {}
-	for node in result["nodes"] as Array:
-		if StringName(str(node["kind"])) == &"bulb":
-			bulbs[node["key"]] = true
-	var count := 0
-	for edge in result["edges"] as Array:
-		if bulbs.has(edge["a"]) and bulbs.has(edge["b"]):
-			count += 1
-	return count
+		var room := StreetGraph.polygon_clearance(point, boundary)
+		check_true(room >= 12.0, "the turning circle fits inside the area (%.2f m)" % room)
 
 
 func test_one_entry_on_large_area_makes_a_loop() -> void:
@@ -370,7 +348,7 @@ func test_one_entry_on_large_area_makes_a_loop() -> void:
 	check_true(bulbs.is_empty(), "a large area gets a loop, not a turning head")
 
 
-func test_curving_on_a_circle_keeps_a_ring() -> void:
+func test_curving_on_a_circle_bows_its_streets() -> void:
 	var boundary := _circle(70.0, 32)
 	var entries := _two_entries(140.0, 140.0)
 	# The entries sit on the bounding square, not the circle: move them onto the ring.
@@ -380,12 +358,11 @@ func test_curving_on_a_circle_keeps_a_ring() -> void:
 	]
 	var result := _generate(&"curving", boundary, entries)
 	_check_graph(result, boundary, "curving circle")
-	var ring_edges := 0
+	var curved := 0
 	for edge in result["edges"] as Array:
-		if String(edge["key"]).begins_with("g:curving:ring:"):
-			ring_edges += 1
-	check_true(ring_edges >= 3, "curving keeps at least one ring (got %d edges)" % ring_edges)
-	check_true(_edge_cycle_count(result) >= 1, "the ring closes")
+		if bool(edge["is_curve"]):
+			curved += 1
+	check_true(curved >= 2, "curving bows its streets (got %d curved edges)" % curved)
 
 
 func test_existing_road_is_kept() -> void:
@@ -590,7 +567,9 @@ func test_profile_half_widths_come_from_params() -> void:
 	for edge in _edges_of_class(result, &"local"):
 		check_almost(float(edge["half_width"]), 8.0, 0.001, "local half width comes from params")
 	for edge in _edges_of_class(result, &"collector"):
-		check_almost(float(edge["half_width"]), 11.0, 0.001, "collector half width comes from params")
+		# Below 4 ha the main street keeps the local profile, so the lots get the land.
+		check_almost(float(edge["half_width"]), float(widths[String(edge["profile_id"])]), 0.001,
+			"collector half width comes from params")
 
 
 func test_invalid_boundary_reports_a_blocking_issue() -> void:

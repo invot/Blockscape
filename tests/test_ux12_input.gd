@@ -622,6 +622,9 @@ func test_delete_on_a_stale_prop_posts_one_warning_and_no_request() -> void:
 	SelectionService.set_selection(handle)
 	if handle is PropHandle:
 		field.remove_prop((handle as PropHandle).id)
+	check_true(SelectionService.get_selected() == null, "removing the prop clears it from the selection")
+	# Something may still hold the old handle, such as a click already on its way.
+	SelectionService.set_selection(handle)
 	notices.clear()
 
 	check_false(controller.request_demolish_selection(), "Delete on a stale prop is refused")

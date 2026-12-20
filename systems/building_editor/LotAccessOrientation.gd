@@ -25,8 +25,9 @@ const GARAGE_SIDE_TURN := &"side_turn"
 
 const SEVERITY_ADVISORY := &"advisory"
 
-## The building's front in blueprint plan space: +Z, the face the studio draws a
-## front-load door on.
+## The building's front in blueprint plan space when the design has no door to say
+## otherwise: +Z, the face the studio draws a front-load garage door on. A design with
+## a front door uses that door's own side (`front_local`); the stock houses have it on -Z.
 const FRONT_LOCAL := Vector2(0.0, 1.0)
 ## A front-load garage door opens on the same face as the front.
 const DOOR_FRONT_LOCAL := Vector2(0.0, 1.0)
@@ -100,11 +101,12 @@ static func orient(parcel: ZoneParcel, footprint: Variant = null) -> Dictionary:
 	var access := stored_access
 	if frontage == Vector2.ZERO:
 		frontage = longest_edge_outward(parcel.get_polygon())
+	var front := front_local(footprint)
 	if access == Vector2.ZERO and side == GARAGE_REAR_ALLEY:
 		# A legacy lot still knows which way the alley is: opposite its frontage.
 		access = -frontage
 
-	var local := FRONT_LOCAL
+	var local := front
 	var want := Vector2.ZERO
 	match side:
 		GARAGE_REAR_ALLEY:
@@ -112,6 +114,7 @@ static func orient(parcel: ZoneParcel, footprint: Variant = null) -> Dictionary:
 			if garage["has_garage"]:
 				local = garage["dir"]
 			else:
+				want = frontage
 				issues.append(make_issue(
 					CODE_NO_GARAGE,
 					"This design has no garage, so the rear alley stays unused.",
@@ -123,6 +126,7 @@ static func orient(parcel: ZoneParcel, footprint: Variant = null) -> Dictionary:
 			if garage["has_garage"]:
 				local = garage["dir"]
 			else:
+				want = frontage
 				issues.append(make_issue(
 					CODE_NO_GARAGE,
 					"This design has no garage for the side street.",
@@ -133,6 +137,8 @@ static func orient(parcel: ZoneParcel, footprint: Variant = null) -> Dictionary:
 			if side == &"" and garage["has_garage"]:
 				# A design with a garage on a lot that names no intent: face the street.
 				side = GARAGE_FRONT
+			if garage["has_garage"]:
+				local = FRONT_LOCAL
 			want = frontage if frontage != Vector2.ZERO else access
 
 	out["garage_side"] = side
@@ -146,7 +152,7 @@ static func orient(parcel: ZoneParcel, footprint: Variant = null) -> Dictionary:
 	out["ok"] = true
 	out["rotation_y"] = rotation_y
 	out["rotation_deg"] = wrapf(-rad_to_deg(rotation_y), -180.0, 180.0)
-	out["front_dir"] = FRONT_LOCAL.rotated(-rotation_y)
+	out["front_dir"] = front.rotated(-rotation_y)
 	var facing: Vector2 = out["front_dir"]
 	if bool(garage["has_garage"]):
 		var door: Vector2 = out["door_dir"]
@@ -163,7 +169,7 @@ static func evaluate(parcel: ZoneParcel, footprint: Variant, rotation_y: float) 
 	var issues: Array[Dictionary] = out["issues"]
 	out["rotation_y"] = rotation_y
 	out["rotation_deg"] = wrapf(-rad_to_deg(rotation_y), -180.0, 180.0)
-	out["front_dir"] = FRONT_LOCAL.rotated(-rotation_y)
+	out["front_dir"] = front_local(footprint).rotated(-rotation_y)
 	out["matches"] = true
 	if not out["ok"]:
 		return out
@@ -239,6 +245,31 @@ static func required_direction(parcel: ZoneParcel) -> Vector2:
 		GARAGE_FRONT:
 			return frontage if frontage != Vector2.ZERO else access
 	return Vector2.ZERO
+
+
+## The side the design's front door is on, in blueprint plan space: the outward normal
+## of the first ground-floor wall with a door. `FRONT_LOCAL` for a design with no door.
+static func front_local(footprint: Variant) -> Vector2:
+	if not (footprint is BuildingBlueprint):
+		return FRONT_LOCAL
+	var blueprint: BuildingBlueprint = footprint
+	if blueprint.floors.is_empty() or blueprint.floors[0] == null:
+		return FRONT_LOCAL
+	var centre := blueprint.footprint_centroid()
+	for wall in blueprint.floors[0].walls:
+		if wall == null:
+			continue
+		for opening in wall.openings:
+			if str(opening.get("kind", "")) != "door":
+				continue
+			var along := wall.end_pt - wall.start_pt
+			var outward := _unit(Vector2(along.y, -along.x))
+			if outward == Vector2.ZERO:
+				continue
+			if outward.dot((wall.start_pt + wall.end_pt) * 0.5 - centre) < 0.0:
+				outward = -outward
+			return outward
+	return FRONT_LOCAL
 
 
 ## The design's garage, read from the blueprint's BC3.4 site feature bucket.

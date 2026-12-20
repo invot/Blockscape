@@ -5,6 +5,32 @@ before that folder existed, so they come from `docs/02-PROMPT-PACK.md` §4–5 a
 The project follows waves 0 to 6, not semantic releases. The code in the tree is version 0.4 content
 plus hardening.
 
+## Usability follow-up — 2026-12-20
+
+- Neighbourhoods: streets are laid out to fit the drawn area, so lots fill it and match in size in
+  every pattern. Dead ends get a turning head, every street is part of one network, and the
+  entrance is built out to the road it faces. Bike and walk paths run between lots.
+- Building a community no longer fails on small grids, on zones with paths, or after reopening a
+  plan, and reopening one no longer treats its own streets as someone else's road.
+- Turning on a rear alley keeps the garage choice on the lot it was made for.
+- Planner: the steps work again after discarding a plan; each step says what to do next; Accept
+  all sits at the top of Access; a problem found in many places is one row with **Show me**.
+- Start here: it names the water and power sources still missing, then takes you to the building
+  that needs connecting. Finished steps no longer offer **Show me**.
+- Money: one-time grants no longer inflate the monthly figure.
+- Saves made in the same minute are numbered; a removed prop or road closes its card; badges
+  refresh after undo; the sandbox guide waits for the checklist; quitting pauses the clock while
+  it asks; the review card fits windows that are not 16:9.
+- Buildings in a community face the street inside it, also on lots that back onto a main road, and
+  only that door gets a garden path. Buildings that grow by themselves follow the same rule. **Fit to
+  lot** works on planned lots, so a click anywhere on one places the house properly.
+- The bottom bar is one straight band, about a fifth shorter. Mode icons and names are left-aligned,
+  and long category lists run in two columns that line up with them.
+- Entrances: **Accept all** gives every entrance its own id (they shared one, which tangled the
+  streets), suggestions along a road are evenly spaced, and an entrance too close to another is named.
+- **Edit** and **Resume** on a community show the planner's steps again, and the price shown while
+  editing a built community covers only what changed.
+
 ## Usability pack — 2026-12-20 — Waves 0 to 4
 
 - UX0.1: the `notice_posted` seam and its plain toast, the eight PLAN §3.3 settings keys, named save

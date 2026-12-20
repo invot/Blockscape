@@ -341,7 +341,7 @@ func test_accrual_moves_the_treasury_by_the_net_and_publishes_it() -> void:
 	service.accrue_hour(9, 1, 1, 1)
 	# The first hour also pays every milestone the reference block reaches.
 	check_eq(EconomyManager.get_balance_cents(), before + REFERENCE_NET + REFERENCE_GRANT, "one hour moves the balance by the net plus the grants")
-	check_eq(EconomyManager.get_hourly_cashflow_source(&"economy"), REFERENCE_NET + REFERENCE_GRANT, "the cashflow source publishes the posted amount")
+	check_eq(EconomyManager.get_hourly_cashflow_source(&"economy"), REFERENCE_NET, "the published hourly figure leaves the one-time grant out")
 	var report := service.get_current_report()
 	check_true(bool(report["partial"]), "the month in progress is a partial report")
 	check_eq(int(report["revenue_cents"]), REFERENCE_REVENUE + REFERENCE_GRANT, "the partial report totals the hour's revenue")

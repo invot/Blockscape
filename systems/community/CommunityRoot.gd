@@ -47,7 +47,7 @@ const OVERLAY_PATH := "res://systems/community/preview/PlanOverlay.gd"
 ## The district bottom panel's height in design-space pixels (HUD v2:
 ## `Tokens.BOTTOM_PANEL_H`). A systems file may not import `ui/`, so the number is
 ## stated here with its source.
-const BOTTOM_BAR_INSET_PX := 156.0
+const BOTTOM_BAR_INSET_PX := 124.0
 
 @export var enable_fallback_input := true
 ## Tests inject a picker so the pointer path runs without a camera.

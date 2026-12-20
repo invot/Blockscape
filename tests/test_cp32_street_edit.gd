@@ -969,6 +969,7 @@ func _road_reserve(street_graph: Dictionary) -> Dictionary:
 				node_map[StringName(node.get("key", &""))] = pos
 	var bands: Array = []
 	var radius := {}
+	var arms := {}
 	for raw in street_graph.get("edges", []) as Array:
 		if not (raw is Dictionary):
 			continue
@@ -988,6 +989,13 @@ func _road_reserve(street_graph: Dictionary) -> Dictionary:
 				continue
 			var node_key := StringName(str(endpoint))
 			radius[node_key] = maxf(float(radius.get(node_key, 0.0)), half_width)
+			arms[node_key] = int(arms.get(node_key, 0)) + 1
+	# A dead end reserves the land of its turning head.
+	for raw in street_graph.get("nodes", []) as Array:
+		var head: Dictionary = raw
+		var head_key := StringName(str(head.get("key", &"")))
+		if StringName(str(head.get("kind", &""))) == &"bulb" and int(arms.get(head_key, 0)) == 1:
+			radius[head_key] = BlockExtractor.TURNING_HEAD_RADIUS_M
 	var discs: Array = []
 	for node_key in radius.keys():
 		if node_map.has(node_key):

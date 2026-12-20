@@ -288,9 +288,7 @@ func _on_viewport_resized() -> void:
 	var viewport := get_viewport()
 	if viewport == null:
 		return
-	var physical := Vector2(get_window().size) if get_window() != null else viewport.get_visible_rect().size
-	var canvas_scale := viewport.get_final_transform().get_scale()
-	_ensure_hud().layout_for_size(logical_size(physical, canvas_scale))
+	_ensure_hud().layout_for_size(viewport.get_visible_rect().size)
 
 
 func _disconnect_session() -> void:

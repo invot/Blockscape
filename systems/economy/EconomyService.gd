@@ -124,8 +124,9 @@ func accrue_hour(hour: int, day: int, month: int, year: int) -> void:
 	var budget := _compute_hour_budget()
 	EconomyManager.apply_budget_delta(int(budget.get("posted_cents", 0)), REASON)
 	_record(budget)
+	# The published rate is projected over a month, so a one-time grant stays out of it.
 	EconomyManager.set_hourly_cashflow_source(
-		CASHFLOW_SOURCE, int(budget.get("posted_cents", 0))
+		CASHFLOW_SOURCE, int(budget.get("posted_cents", 0)) - _grants_in(budget)
 	)
 
 	# The hour is billed at its end, so the hour that ends on the 1st at 00:00 is
@@ -150,6 +151,14 @@ func _compute_hour_budget() -> Dictionary:
 		int(budget.get("revenue_cents", 0)) - int(budget.get("expense_cents", 0))
 	)
 	return budget
+
+
+static func _grants_in(budget: Dictionary) -> int:
+	var total := 0
+	for line in budget.get("revenue_lines", []):
+		if StringName(str((line as Dictionary).get("id", ""))) == MunicipalBudget.GRANTS:
+			total += int((line as Dictionary).get("cents", 0))
+	return total
 
 
 func _record(budget: Dictionary) -> void:

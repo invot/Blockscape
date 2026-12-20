@@ -41,9 +41,12 @@ extends "res://tests/TestCase.gd"
 ## the only change. Before it:
 ## grid_150 107977-b764fd76-201626ce (48 lots), mixed_400 959278-2ad4489a-6a9a2cf4 (535;
 ## already stale at 959863-9fb1f94e-ef92f0ca before HV1.3), courts 99899-865755fe-813269ca (30).
-const GRID_150_SIGNATURE := "112799-99bb9e29-10aeeb35"
-const MIXED_400_SIGNATURE := "899418-3dbfceb8-8c87e5e6"
-const COURTS_SIGNATURE := "83852-dd2ea2e7-86103e97"
+## Re-recorded for the fitted street layout (FittedLayout, LotFronts): the streets are laid out
+## to fit the area, so lots are the same size and fill it, and the leftover strips along the
+## boundary are gone. Lots and blocks both moved on all three fixtures.
+const GRID_150_SIGNATURE := "50427-a5f881b6-0ee879f2"
+const MIXED_400_SIGNATURE := "485478-fd40ee87-302425cf"
+const COURTS_SIGNATURE := "29975-ad896fcc-d870e1a8"
 const FIXTURES: Array[String] = ["grid_150", "mixed_400", "courts"]
 
 ## The plan's shape on the frozen kernel, re-recorded by CP53-REBASELINE-PREP and measured
@@ -51,9 +54,9 @@ const FIXTURES: Array[String] = ["grid_150", "mixed_400", "courts"]
 ## `test_lots_without_street_access_are_typed_commons`
 ## is what keeps them honest (no dropped area, no unserved lot).
 const PLAN_SHAPE := {
-	"grid_150": {"lots": 36, "blocks": 3},
-	"mixed_400": {"lots": 438, "blocks": 27},
-	"courts": {"lots": 18, "blocks": 4},
+	"grid_150": {"lots": 51, "blocks": 5},
+	"mixed_400": {"lots": 386, "blocks": 37},
+	"courts": {"lots": 19, "blocks": 3},
 }
 
 ## Fixtures are expensive (the 400 m plan is ~2.6 s cold) and deterministic, so the file
@@ -173,7 +176,7 @@ func _drag_record(result: Dictionary) -> Dictionary:
 			continue
 		return {
 			"kind": &"move_node", "key": StringName(str(node.get("key", &""))),
-			"pos": (pos as Vector2) + Vector2(0, 6),
+			"pos": (pos as Vector2) + Vector2(5, 6),
 		}
 	return {"kind": &"delete_edge", "key": &"none"}
 
@@ -603,7 +606,7 @@ func test_lots_without_street_access_are_typed_commons() -> void:
 		if not served:
 			unserved.append(String(row.get("key", &"")))
 	check_eq(unserved, [] as Array[String], "no lot fronts only the plan boundary")
-	check_true(commons > 0, "the unserved boundary band is carried as commons")
+	check_eq(commons, 0, "and every bit of the area belongs to a lot with a street")
 
 
 func test_preview_drag_paints_before_the_worker_pass() -> void:

@@ -45,10 +45,10 @@ func execute() -> bool:
 	if book == null:
 		book = ServiceLocator.get_service(&"communities") as CommunityRegistry
 	if lots == null or roads == null or book == null:
-		return _refuse("The district is not ready to delete this community.")
+		return _refuse("This community can't be deleted right now. Save, reload and try again.")
 	var stored: CommunityPlan = book.get_community(plan.id)
 	if stored == null:
-		return _refuse("This community is not in the registry.")
+		return _refuse("This community no longer exists. Pick another one.")
 	var occupied := _occupied_lot(stored, lots)
 	if not occupied.is_empty():
 		_refusal = REFUSAL_BUILDING % [str(occupied.get("building", "A building")), str(occupied.get("lot", ""))]
@@ -93,7 +93,7 @@ func execute() -> bool:
 		_restore_lots(lots, old_parcels, old_indices)
 		CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
 		CommunityTransaction.restore_zoning_community(lots, community)
-		return _refuse("The community could not be removed from the registry.")
+		return _refuse("The community could not be removed. Nothing changed. Try again.")
 	_state = {
 		"road_before": captured.get("before_state", {}),
 		"road_after": road_state,

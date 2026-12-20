@@ -228,7 +228,7 @@ func _delete_entry(target: StringName) -> bool:
 
 func _accept(ghost: Dictionary) -> bool:
 	var rows := _entries()
-	var row := _entry_row(ghost)
+	var row := _entry_row(ghost, rows)
 	rows.append(row)
 	if not _apply({"kind": &"set_entries", "entries": rows}, LABEL_ACCEPT):
 		return true
@@ -240,7 +240,7 @@ func _add_entry(edge_index: int, t: float) -> bool:
 	var point := ArcEdgeMath.param_to_point(_edges(), edge_index, t)
 	var link := EntrySuggest.link_preview(point, _link_context())
 	var row := {
-		"id": _next_entry_id(),
+		"id": _next_entry_id(_entries()),
 		"edge_index": edge_index,
 		"t_along_edge": clampf(t, 0.0, 1.0),
 		"mode": _mode,
@@ -272,9 +272,9 @@ func _abort() -> void:
 		ctx.cancel_gesture()
 
 
-func _entry_row(ghost: Dictionary) -> Dictionary:
+func _entry_row(ghost: Dictionary, rows: Array) -> Dictionary:
 	return {
-		"id": _next_entry_id(),
+		"id": _next_entry_id(rows),
 		"edge_index": int(ghost.get("edge_index", 0)),
 		"t_along_edge": clampf(float(ghost.get("t", 0.5)), 0.0, 1.0),
 		"mode": int(ghost.get("mode", EntryNode.Mode.ROAD)),
@@ -283,9 +283,10 @@ func _entry_row(ghost: Dictionary) -> Dictionary:
 	}
 
 
-func _next_entry_id() -> String:
+## `rows` are the entrances so far, the ones being added in this same edit included.
+func _next_entry_id(rows: Array) -> String:
 	var used: Dictionary = {}
-	for raw in _entries():
+	for raw in rows:
 		if raw is Dictionary:
 			used[StringName(str((raw as Dictionary).get("id", &"")))] = true
 	var index := 1
@@ -428,7 +429,7 @@ func accept_suggestions() -> bool:
 		return false
 	var rows := _entries()
 	for ghost in _suggestions:
-		rows.append(_entry_row(ghost))
+		rows.append(_entry_row(ghost, rows))
 	if not _apply({"kind": &"set_entries", "entries": rows}, "Accept entries"):
 		return false
 	_suggestions.clear()

@@ -74,12 +74,30 @@ func sanitise() -> void:
 	for entry in entries:
 		if entry != null:
 			entry.sanitise()
+	_split_shared_entry_ids()
 	for zone in zones:
 		if zone != null:
 			zone.sanitise()
 	if params == null:
 		params = PlanParams.new()
 	params.sanitise()
+
+
+## Two entrances under one id become one junction and pull the streets across the area. Plans
+## saved while "Accept all" handed out the same id are repaired here.
+func _split_shared_entry_ids() -> void:
+	var used := {}
+	for entry in entries:
+		if entry != null and not used.has(entry.id):
+			used[entry.id] = entry
+	for entry in entries:
+		if entry == null or used[entry.id] == entry:
+			continue
+		var index := 1
+		while used.has(StringName("entry_%d" % index)):
+			index += 1
+		entry.id = StringName("entry_%d" % index)
+		used[entry.id] = entry
 
 
 # --- plain data -------------------------------------------------------------

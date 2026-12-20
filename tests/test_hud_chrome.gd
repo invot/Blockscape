@@ -113,12 +113,12 @@ func test_layout_at_the_two_acceptance_sizes() -> void:
 		var bar := hud.get_bottom_bar()
 		check_eq(bar.position, Vector2(0.0, viewport.y - bar.size.y), "map block docked bottom-left at %s" % viewport)
 		check_almost(bar.size.y, float(BottomBar.HEIGHT), 0.01, "map block is %d px tall at %s" % [BottomBar.HEIGHT, viewport])
-		check_eq(bar.get_corner_radii(), Vector4i(0, Tokens.DOCK_RADIUS, 0, 0), "only the map block's inward corner is round")
+		check_eq(bar.get_corner_radii(), Vector4i.ZERO, "the map block is square, so the bar is one straight band")
 
 		var status := hud.get_status_panel()
 		check_almost(status.position.x + status.size.x, viewport.x, 0.01, "status block docked to the right edge")
 		check_almost(status.position.y + status.size.y, viewport.y, 0.01, "status block docked to the bottom edge")
-		check_eq(status.get_corner_radii(), Vector4i(Tokens.DOCK_RADIUS, 0, 0, 0), "only the status block's inward corner is round")
+		check_eq(status.get_corner_radii(), Vector4i.ZERO, "the status block is square too")
 
 		var flyout := hud.get_flyout()
 		var target := flyout.get_target_position()
@@ -587,7 +587,7 @@ func test_vitals_follow_money_clock_and_speed() -> void:
 	check_eq(
 		mini_map.get_view().custom_minimum_size,
 		Vector2(Tokens.MAP_SIZE, Tokens.MAP_SIZE),
-		"the minimap is 140 x 140"
+		"the minimap keeps its one size"
 	)
 	var speed_before := GameClock.get_speed_index()
 	money.get_speed_button().pressed.emit()

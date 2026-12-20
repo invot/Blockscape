@@ -1,15 +1,15 @@
 class_name StatusPanel
 extends GlassPanel
 ## The right block of the bottom panel (HUD v2 §1, §8.2), docked bottom-right: the
-## five vital meters for the whole map, icons beneath, readings in the tooltips. The
-## top-left corner faces the world; the other three touch the screen edges.
+## five vital meters for the whole map, icons beneath, readings in the tooltips. Every
+## corner is square, so it meets the catalog beside it in one straight bar.
 
 var _vitals: VitalsModule = null
 
 
 func _ready() -> void:
 	super._ready()
-	set_corner_radii(Tokens.DOCK_RADIUS, 0, 0, 0)
+	set_corner_radii(0, 0, 0, 0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size.y = Tokens.BOTTOM_PANEL_H
 	_build()

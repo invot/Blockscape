@@ -35,6 +35,10 @@ The audit ran on 2026-12-17 against commit `bf5ce04`. F-numbers are used in prom
 | F20 | The in-game Controls page lists 12 keys and leaves out rotate, `P`, `Enter`, modifiers and the Studio keys. | `FlyoutContent.KEY_MAP` | UX2.2 | Fixed — UX2.2; `tests/test_ux22_catalog_settings.gd` |
 | F21 | A scenario starts with no brief on screen. The goals sit in a small panel. | `ui/scenario/ScenarioHud.gd` | UX3.3 | Fixed — UX3.3; `tests/test_ux33_scenario_brief.gd`, walkthrough scenario brief check |
 
+A second audit on 2026-12-20 found 15 gaps in the work above. All are fixed; the CHANGELOG entry
+"Usability follow-up" lists them, and `tests/test_cp62_fitted_neighbourhood.gd`,
+`tests/test_ux23_planner_review.gd` and `tests/test_ux31_onboarding.gd` hold the new behaviour.
+
 ## 2. Rules every task follows
 
 - **The player never loses work silently.** Anything that discards unsaved changes asks first, in

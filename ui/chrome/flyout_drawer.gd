@@ -501,9 +501,9 @@ func _build() -> void:
 	pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["margin_left", "margin_right"]:
 		pad.add_theme_constant_override(side, PANEL_PAD)
-	# Seven 19 px category rows fit the bar's height without a scroll.
+	# The same inset as the mode column, so the category rows line up with the modes.
 	for side in ["margin_top", "margin_bottom"]:
-		pad.add_theme_constant_override(side, PANEL_PAD - 2)
+		pad.add_theme_constant_override(side, PANEL_PAD / 2)
 	add_child(pad)
 
 	var stage := Control.new()
@@ -1009,9 +1009,18 @@ func _list_button(entry: Dictionary, wide: bool) -> Button:
 
 func _build_card_control(row: Dictionary) -> Control:
 	var actions: Array = row.get("actions", [])
-	if not actions.is_empty():
-		return _build_actions(actions)
-	return _build_control(row)
+	if actions.is_empty():
+		return _build_control(row)
+	var buttons := _build_actions(actions)
+	if not row.has("control"):
+		return buttons
+	# A switch with its own button beside it.
+	var both := HBoxContainer.new()
+	both.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	both.add_theme_constant_override("separation", 8)
+	both.add_child(_build_control(row))
+	both.add_child(buttons)
+	return both
 
 
 ## A card may carry one control (check/options/slider) or a single row of action

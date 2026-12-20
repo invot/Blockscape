@@ -390,7 +390,7 @@ func place_growth(request: Dictionary) -> Dictionary:
 	# publish building_placed before the reciprocal association, so a refused lot
 	# write would leave listeners believing a building exists that does not.
 	if not registry.restore(instance):
-		return _growth_refusal(&"registry_refused", "The building registry refused the insert.")
+		return _growth_refusal(&"registry_refused", "That building can't go there. Pick another lot.")
 	if not manager.assign_building(parcel_id, instance.id, false):
 		registry.detach(instance.id)
 		return _growth_refusal(&"assign_failed", "The lot refused the building association.")

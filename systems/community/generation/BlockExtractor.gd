@@ -10,7 +10,10 @@ extends RefCounted
 
 const MIN_BLOCK_AREA_M2 := 200.0
 const JUNCTION_SEGMENTS := 20
+## Right-of-way radius of the turning head at the end of a street (a `bulb` node with one arm).
+const TURNING_HEAD_RADIUS_M := 12.6
 const EPSILON := 0.0001
+const PINCH_M := 0.005
 
 
 ## Stable 32-bit FNV-1a over a UTF-8 string. Deliberately not hash(): a key must not
@@ -84,21 +87,32 @@ static func extract(
 	var zone_cutters: Array[PackedVector2Array] = []
 
 	var node_map := {}
+	var bulbs := {}
 	var nodes: Array = street_graph.get("nodes", []) as Array
 	for raw in nodes:
 		var node: Dictionary = raw
 		var pos: Variant = node.get("pos", Vector2.ZERO)
 		if pos is Vector2:
 			node_map[StringName(node.get("key", &""))] = pos
+			if StringName(node.get("kind", &"")) == &"bulb":
+				bulbs[StringName(node.get("key", &""))] = true
 
 	var edges: Array = street_graph.get("edges", []) as Array
 	var node_radius := {}
+	var arms := {}
 	for raw in edges:
 		var edge: Dictionary = raw
 		var edge_class := StringName(edge.get("class", &"local"))
-		if edge_class == &"bike" or edge_class == &"walk":
-			continue
 		var half_width := float(edge.get("half_width", 0.0))
+		if edge_class == &"bike" or edge_class == &"walk":
+			# A path keeps its own strip of ground, so it runs between lots and never across one.
+			if half_width > EPSILON:
+				var strip := band_polygon(
+					FrontageLoop.polygon_of(edge.get("points", PackedVector2Array())), half_width
+				)
+				if strip.size() >= 3:
+					cutters.append(strip)
+			continue
 		if half_width <= EPSILON:
 			continue
 		var points := FrontageLoop.polygon_of(edge.get("points", PackedVector2Array()))
@@ -111,10 +125,14 @@ static func extract(
 			var node_key := StringName(endpoint) if not (endpoint is Vector2) else &""
 			if node_key != &"":
 				node_radius[node_key] = maxf(float(node_radius.get(node_key, 0.0)), half_width)
+				arms[node_key] = int(arms.get(node_key, 0)) + 1
 
 	for raw in node_radius.keys():
 		var pos: Variant = node_map.get(raw, null)
 		if pos is Vector2:
+			# A street that ends in a turning head needs the land for the whole circle.
+			if bulbs.has(raw) and int(arms[raw]) == 1:
+				node_radius[raw] = maxf(float(node_radius[raw]), TURNING_HEAD_RADIUS_M)
 			var disc := circle_polygon(pos, float(node_radius[raw]))
 			if disc.size() >= 3:
 				cutters.append(disc)
@@ -203,6 +221,7 @@ static func extract(
 			if Geom2D.signed_area(piece["outer"]) > 0.01:
 				regions.append(piece)
 
+	regions = _unpinched(regions)
 	var min_area := float(params.get("min_block_area_m2", MIN_BLOCK_AREA_M2))
 	var blocks: Array[Dictionary] = []
 	# CP5.3 follow-up: two DIFFERENT components can front the same edge set - the two
@@ -362,6 +381,39 @@ static func _union_parts(rings: Array[PackedVector2Array]) -> Dictionary:
 				break
 		outers.append(current)
 	return {"outers": outers, "islands": islands}
+
+
+## A street that just touches the boundary pinches the land beside it to a point, and the ring
+## comes back touching itself. That is really two pieces of land, so it leaves as two blocks;
+## lots cannot be cut cleanly out of a ring that meets itself.
+static func _unpinched(regions: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for region in regions:
+		var outer: PackedVector2Array = region["outer"]
+		if Geom2D.is_simple(outer):
+			out.append(region)
+			continue
+		var parts: Array[PackedVector2Array] = []
+		var kept := 0.0
+		for raw in Geometry2D.offset_polygon(outer, -PINCH_M, Geometry2D.JOIN_MITER):
+			var part := FrontageLoop.clean_ring(raw)
+			if part.size() >= 3 and Geom2D.signed_area(part) > 0.01:
+				parts.append(part)
+				kept += Geom2D.signed_area(part)
+		var clean := not parts.is_empty()
+		for part in parts:
+			clean = clean and Geom2D.is_simple(part)
+		var total := absf(Geom2D.signed_area(outer))
+		if not clean or total - kept > maxf(1.0, total * 0.002):
+			out.append(region)
+			continue
+		for part in parts:
+			var holes: Array[PackedVector2Array] = []
+			for hole in region["holes"] as Array:
+				if _hole_belongs(hole, part):
+					holes.append(hole)
+			out.append({"outer": part, "holes": holes})
+	return out
 
 
 static func _regions_after(

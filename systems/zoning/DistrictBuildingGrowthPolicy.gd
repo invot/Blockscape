@@ -628,6 +628,16 @@ static func _place(
 	rules: Dictionary,
 	context: Dictionary
 ) -> Dictionary:
+	# A planned lot knows its street, so its door faces that street whenever the design
+	# fits that way round. The other angles are only for a design that does not.
+	if not context.has(CONTEXT_ROTATIONS) and parcel.is_community_lot():
+		var facing := LotAccessOrientation.orient(parcel, candidate.get("blueprint", null))
+		if bool(facing.get("ok", false)):
+			var facing_context := context.duplicate()
+			facing_context[CONTEXT_ROTATIONS] = [float(facing["rotation_deg"])]
+			var placed := _place(candidate, parcel, rules, facing_context)
+			if bool(placed.get("ok", false)):
+				return placed
 	var parcel_polygon := parcel.get_polygon()
 	var setback := maxf(float(rules.get(BuildingLotPolicy.RULE_SETBACK_M, 0.0)), 0.0)
 	var buildable := _inset(parcel_polygon, setback)

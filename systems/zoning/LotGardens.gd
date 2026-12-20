@@ -60,6 +60,10 @@ func _layout(parcel: ZoneParcel) -> void:
 	var bounds := ZoneGeom.bounds(polygon)
 	var nearest := RoadService.nearest_segment(center, 55)
 	_front = center.direction_to(nearest.point) if not nearest.is_empty() else Vector2.UP
+	# A planned lot can back onto a busier road outside its community. Its own street wins.
+	var planned := parcel.is_community_lot() and not parcel.frontage_dir.is_zero_approx()
+	if planned:
+		_front = parcel.frontage_dir.normalized()
 	var homes: Array = []
 	if _registry != null and _registry.has_method("query_aabb"):
 		for home: BuildingInstance in _registry.call("query_aabb", bounds.grow(2.0)):
@@ -67,7 +71,7 @@ func _layout(parcel: ZoneParcel) -> void:
 			if Geometry2D.is_point_in_polygon(Vector2(home.transform.origin.x, home.transform.origin.z), polygon):
 				homes.append(home)
 	for home: BuildingInstance in homes:
-		_entrances(home, polygon)
+		_entrances(home, polygon, planned)
 	var residential := parcel.zone == ZoneParcel.Zone.RESIDENTIAL
 	var neighbours: Array[ZoneParcel] = []
 	if residential and manager != null:
@@ -192,7 +196,9 @@ func _fence_line(a: Vector2, b: Vector2, frontage: bool, kind: String, neighbour
 					_put("post", pos)
 
 
-func _entrances(home: BuildingInstance, outline: PackedVector2Array) -> void:
+## `planned`: the lot belongs to a community, so only a door on its own street gets a
+## path; a back door never opens one to a road behind the lot.
+func _entrances(home: BuildingInstance, outline: PackedVector2Array, planned := false) -> void:
 	var house := home.blueprint
 	if house == null or house.floors.is_empty():
 		return
@@ -206,6 +212,8 @@ func _entrances(home: BuildingInstance, outline: PackedVector2Array) -> void:
 			var along := wall.end_pt - wall.start_pt
 			var facing := home.transform.basis * Vector3(along.y, 0, -along.x)
 			var normal := Vector2(facing.x, facing.z).normalized()
+			if planned and normal.dot(_lot.frontage_dir.normalized()) < 0.7:
+				continue
 			var length := 100.0
 			for i in outline.size():
 				var hit: Variant = Geometry2D.segment_intersects_segment(start, start + normal * 100, outline[i], outline[(i + 1) % outline.size()])

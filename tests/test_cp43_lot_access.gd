@@ -632,16 +632,16 @@ func test_the_ghost_defaults_to_the_lot_rotation_and_keeps_a_manual_turn() -> vo
 	var tool := PlaceBuildingTool.new(_design(false), null, null)
 
 	tool.handle_pointer(_motion(Vector2(10, 10)), _hit(Vector2(10, 10)))
-	check_almost(tool.rotation_rad, PI * 0.5, 0.001, "the first community lot supplies the default angle")
+	check_almost(tool.rotation_rad, -PI * 0.5, 0.001, "the first community lot supplies the default angle")
 	var hinted: Dictionary = tool.placement.get("orientation", {})
 	check_true(bool(hinted.get("ok", false)), "the placement publishes its orientation")
 	check_false(bool(hinted.get("has_garage", true)), "the design's missing garage is reported")
 
 	# Untouched ghosts adopt each lot's own default.
 	tool.handle_pointer(_motion(Vector2(70, 10)), _hit(Vector2(70, 10)))
-	check_almost(tool.rotation_rad, 0.0, 0.001, "another lot defaults the untouched ghost")
+	check_almost(absf(tool.rotation_rad), PI, 0.001, "another lot defaults the untouched ghost")
 	tool.handle_pointer(_motion(Vector2(10, 10)), _hit(Vector2(10, 10)))
-	check_almost(tool.rotation_rad, PI * 0.5, 0.001, "and the first lot defaults it again")
+	check_almost(tool.rotation_rad, -PI * 0.5, 0.001, "and the first lot defaults it again")
 
 	# An explicit turn owns the angle from then on, across lots and empty ground.
 	var key := InputEventKey.new()
@@ -649,7 +649,7 @@ func test_the_ghost_defaults_to_the_lot_rotation_and_keeps_a_manual_turn() -> vo
 	key.pressed = true
 	tool.handle_pointer(key, {})
 	var manual := tool.rotation_rad
-	check_ne(manual, PI * 0.5, "R still rotates freely")
+	check_ne(manual, -PI * 0.5, "R still rotates freely")
 
 	tool.handle_pointer(_motion(Vector2(11, 10)), _hit(Vector2(11, 10)))
 	check_almost(tool.rotation_rad, manual, 0.0001, "the manual angle survives the next hover")
@@ -658,6 +658,26 @@ func test_the_ghost_defaults_to_the_lot_rotation_and_keeps_a_manual_turn() -> vo
 	check_almost(tool.rotation_rad, manual, 0.0001, "empty ground does not reset a manual angle")
 	tool.handle_pointer(_motion(Vector2(70, 10)), _hit(Vector2(70, 10)))
 	check_almost(tool.rotation_rad, manual, 0.0001, "a later lot does not reset a manual angle either")
+	tool.free()
+	_dispose(manager)
+
+
+## "Fit to lot" places the whole house inside a planned lot, wherever in it you click.
+func test_a_click_at_the_edge_of_a_planned_lot_still_fits_the_house() -> void:
+	_begin()
+	var manager := _make_manager()
+	var community_id := manager.add_community(_rect(-40, -40, 200, 200), "Fit")
+	var lot := _parcel(_rect(0, 0, 20, 30), "lot_east", community_id)
+	lot.frontage_dir = Vector2(1, 0)
+	manager.add_parcel(lot)
+	GridManager.lot_size = Vector2(18, 28)
+	var tool := PlaceBuildingTool.new(StockBlueprints.find(&"stock_cottage"), null, null)
+	tool.handle_pointer(_motion(Vector2(1, 1)), _hit(Vector2(1, 1)))
+	var footprint: PackedVector2Array = tool.placement.get("footprint", PackedVector2Array())
+	check_true(footprint.size() >= 4, "there is a house to place")
+	for point in footprint:
+		check_true(Rect2(0, 0, 20, 30).grow(0.01).has_point(point), "the corner %s is on the lot" % point)
+	check_almost(tool.rotation_rad, -PI * 0.5, 0.001, "and its front door faces the street")
 	tool.free()
 	_dispose(manager)
 

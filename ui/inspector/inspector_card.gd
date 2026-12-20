@@ -39,6 +39,9 @@ const ANCHOR_OFFSET := Vector2(18, 18)
 const FADE_SECONDS := 0.12
 const TONE_COLORS := [Tokens.TEXT_900, Tokens.GREEN_500, Tokens.GOLD_500, Tokens.RED_500]
 const TONE_WARNING := 2
+## The same tones as text. Gold and green mark a bar or an icon well enough, but words on the
+## glass need more contrast.
+const TONE_TEXT := [Tokens.TEXT_900, Color("1f7246"), Color("7a5610"), Color("b3283c")]
 ## Shown beside a tone 2 row so its warning does not depend on colour alone.
 const WARNING_ICON := &"ti-info-circle"
 const WARNING_ICON_SIZE := 12.0
@@ -72,6 +75,8 @@ func _ready() -> void:
 	set_corner_radius(Tokens.R_MD)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_ensure_built()
+	# Rows that go away (a service that got connected) must not leave a gap below.
+	minimum_size_changed.connect(reset_size, CONNECT_DEFERRED)
 	_apply_fade()
 
 
@@ -429,7 +434,7 @@ func _rebuild_rows(rows: Array) -> void:
 		label.text = String(entry.get("label", ""))
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
-		label.add_theme_color_override("font_color", Tokens.TEXT_500)
+		label.add_theme_color_override("font_color", Tokens.INK_700)
 		label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(label)
 
@@ -442,7 +447,7 @@ func _rebuild_rows(rows: Array) -> void:
 		value.text = String(entry.get("value", ""))
 		value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		value.theme_type_variation = &"NumericLabel"
-		value.add_theme_color_override("font_color", tone_color)
+		value.add_theme_color_override("font_color", TONE_TEXT[tone])
 		value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(value)
 

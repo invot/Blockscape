@@ -552,7 +552,9 @@ static func _half_garage_records(
 
 
 static func _lot_centre(parent: Dictionary, params: Dictionary, lot_key: StringName) -> Variant:
-	for raw in LotTiler.tile(parent, params):
+	var before := parent.duplicate()
+	before["alley"] = false
+	for raw in LotTiler.tile(before, params):
 		var lot: Dictionary = raw
 		if StringName(lot.get("key", &"")) != lot_key:
 			continue

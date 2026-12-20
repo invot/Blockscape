@@ -409,6 +409,11 @@ func _place(network: RoadNetwork, row: Dictionary, batch_nodes: Dictionary) -> D
 	# A T/crossing moves the edge's end onto the host, so record the nodes that exist now.
 	_record_node(network, batch_nodes, row["a_key"], placement["start_position"])
 	_record_node(network, batch_nodes, row["b_key"], placement["end_position"])
+	for side in ["a", "b"]:
+		var radius := float(row[side + "_turnaround"])
+		var made := network.get_road_node(StringName(batch_nodes.get(row[side + "_key"], &"")))
+		if radius > 0.0 and made != null:
+			made.turnaround_m = radius
 	return {
 		"ok": true,
 		"reason": NO_REASON,
@@ -420,12 +425,12 @@ func _place(network: RoadNetwork, row: Dictionary, batch_nodes: Dictionary) -> D
 func _resolve_node(
 	network: RoadNetwork, row: Dictionary, batch_nodes: Dictionary, is_start: bool
 ) -> StringName:
-	var node_key := StringName(row["a_key"] if is_start else "b_key")
+	var node_key := StringName(row["a_key" if is_start else "b_key"])
 	if not node_key.is_empty() and batch_nodes.has(node_key):
 		var made := StringName(batch_nodes[node_key])
 		if network.get_road_node(made) != null:
 			return made
-	var external := StringName(row["a_external"] if is_start else "b_external")
+	var external := StringName(row["a_external" if is_start else "b_external"])
 	if not external.is_empty() and network.get_road_node(external) != null:
 		return external
 	return &""
@@ -507,6 +512,8 @@ func _prepare(edges: Array[Dictionary]) -> Dictionary:
 			"b_pos": b_pos,
 			"a_external": _edge_external(edge, node_rows, a_key, "a"),
 			"b_external": _edge_external(edge, node_rows, b_key, "b"),
+			"a_turnaround": float((node_rows.get(a_key, {}) as Dictionary).get("turnaround_m", 0.0)),
+			"b_turnaround": float((node_rows.get(b_key, {}) as Dictionary).get("turnaround_m", 0.0)),
 			"profile": profile,
 			"is_curve": is_curve,
 			"bulge": bulge,

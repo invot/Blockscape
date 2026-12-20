@@ -709,7 +709,7 @@ func _lot_middle(lot: Dictionary, block: Dictionary, params: Dictionary) -> Vect
 	var s1 := float(lot.get("s1", -1.0))
 	var loop := LotTiler.loop_for(block, params)
 	if s1 > s0 and float(loop.get("length", 0.0)) > 0.0:
-		var ray := FrontageLoop.inward_ray(loop, (s0 + s1) * 0.5)
+		var ray := FrontageLoop.inward_ray(loop, float(lot.get("front_s", (s0 + s1) * 0.5)))
 		var origin: Vector2 = ray.get("origin", Vector2.ZERO)
 		var direction: Vector2 = ray.get("direction", Vector2.ZERO)
 		if direction.length_squared() > 0.0001:

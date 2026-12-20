@@ -102,6 +102,10 @@ static func build(
 	var edge_polylines: Array = []
 	for raw in edges:
 		var edge: Dictionary = raw
+		# No lot faces a bike or walk path; its side of the block is a plain fence line.
+		var path_class := StringName(edge.get("class", &"local"))
+		if path_class == &"bike" or path_class == &"walk":
+			continue
 		var polyline := _edge_points(edge, node_map)
 		if polyline.size() < 2:
 			continue
@@ -111,6 +115,8 @@ static func build(
 			"half_width": float(edge.get("half_width", 0.0)),
 			"points": polyline,
 		})
+	var heads := _turning_heads(street_graph, edges, node_map)
+	edge_polylines.append_array(heads)
 
 	var zone_polygons: Array = []
 	var zones: Array = params.get("zones", []) as Array
@@ -150,6 +156,7 @@ static func build(
 		"s_at": s_at,
 		"length": total,
 		"stretches": stretches,
+		"heads": heads,
 	}
 
 
@@ -162,6 +169,38 @@ static func _node_positions(street_graph: Dictionary) -> Dictionary:
 		var pos: Variant = node.get("pos", Vector2.ZERO)
 		if pos is Vector2:
 			out[key] = pos
+	return out
+
+
+## The turning head at the end of a street faces its lots like the street does.
+static func _turning_heads(street_graph: Dictionary, edges: Array, node_map: Dictionary) -> Array:
+	var out: Array = []
+	for raw in street_graph.get("nodes", []) as Array:
+		var node: Dictionary = raw
+		if StringName(node.get("kind", &"")) != &"bulb":
+			continue
+		var key := StringName(node.get("key", &""))
+		var owner := {}
+		var arms := 0
+		for raw_edge in edges:
+			var edge: Dictionary = raw_edge
+			if StringName(str(edge.get("a", &""))) == key or StringName(str(edge.get("b", &""))) == key:
+				owner = edge
+				arms += 1
+		if arms != 1 or not node_map.has(key):
+			continue
+		var centre: Vector2 = node_map[key]
+		var points := _edge_points(owner, node_map)
+		if points.size() < 2:
+			continue
+		var along := centre - (points[1] if StringName(str(owner.get("a", &""))) == key else points[points.size() - 2])
+		out.append({
+			"key": StringName(owner.get("key", &"")),
+			"class": StringName(owner.get("class", &"local")),
+			"half_width": BlockExtractor.TURNING_HEAD_RADIUS_M,
+			"along": along.normalized(),
+			"points": PackedVector2Array([centre, centre + Vector2(0.01, 0.0)]),
+		})
 	return out
 
 

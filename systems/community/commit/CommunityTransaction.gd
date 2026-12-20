@@ -127,15 +127,15 @@ func apply(prepared: Dictionary, registry: CommunityRegistry = null) -> Dictiona
 
 	var roads: Object = ServiceLocator.get_service(ROAD_BATCH_KEY)
 	if roads == null or not roads.has_method("apply"):
-		return _refuse("The road batch service is unavailable.")
+		return _refuse("Something went wrong, so nothing was built. Save, reload and try again.")
 	var lots: Object = ServiceLocator.get_service(PARCELS_KEY)
 	if lots == null or not lots.has_method("register_batch"):
-		return _refuse("The lot registry is unavailable.")
+		return _refuse("Something went wrong, so nothing was built. Save, reload and try again.")
 	var book: CommunityRegistry = registry
 	if book == null:
 		book = ServiceLocator.get_service(COMMUNITIES_KEY) as CommunityRegistry
 	if book == null:
-		return _refuse("The community registry is unavailable.")
+		return _refuse("Something went wrong, so nothing was built. Save, reload and try again.")
 
 	# Allocation happens here, inside the accepted execution, never in `prepare()`: a
 	# quoted-but-cancelled confirm and a refused quote move neither the counters nor the
@@ -146,7 +146,7 @@ func apply(prepared: Dictionary, registry: CommunityRegistry = null) -> Dictiona
 		plan.id = Ids.next(&"community")
 		if plan.id == &"":
 			_restore_ids(ids_before, plan, plan_id_before)
-			return _refuse("A community needs an id.")
+			return _refuse("Something went wrong, so nothing was built. Save, reload and try again.")
 	var parcels: Array[ZoneParcel] = []
 	for raw in rows:
 		if not (raw is Dictionary):
@@ -154,7 +154,7 @@ func apply(prepared: Dictionary, registry: CommunityRegistry = null) -> Dictiona
 		var parcel := _parcel_from_row(raw as Dictionary, plan.id if plan != null else &"")
 		if parcel == null:
 			_restore_ids(ids_before, plan, plan_id_before)
-			return _refuse("A lot could not be given an id.")
+			return _refuse("Something went wrong, so nothing was built. Save, reload and try again.")
 		parcels.append(parcel)
 
 	# Deferred publication: the graph and the lots are written silently, the charge is the
@@ -484,7 +484,19 @@ static func _quote_of(source: Variant) -> Dictionary:
 ## treasury never pays twice for it.
 static func _road_edges(graph: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var nodes := _rows(graph.get("nodes", []))
+	var arms := {}
+	for raw in _rows(graph.get("edges", [])):
+		for end in ["a", "b"]:
+			var node_key := StringName(str(raw.get(end, &"")))
+			arms[node_key] = int(arms.get(node_key, 0)) + 1
+	var nodes: Array[Dictionary] = []
+	for raw in _rows(graph.get("nodes", [])):
+		var node: Dictionary = raw.duplicate()
+		# A dead end is built as the turning head the lots around it were cut for.
+		if StringName(str(node.get("kind", &""))) == &"bulb" \
+				and int(arms.get(StringName(str(node.get("key", &""))), 0)) == 1:
+			node["turnaround_m"] = BlockExtractor.TURNING_HEAD_RADIUS_M
+		nodes.append(node)
 	for raw in _rows(graph.get("edges", [])):
 		var edge: Dictionary = raw
 		var source := StringName(str(edge.get("source", &"generated")))
@@ -555,6 +567,10 @@ static func parcel_row(lot: Dictionary, graph: Dictionary) -> Dictionary:
 	if clean.is_empty():
 		return {}
 	var frontage_dir := _edge_dir(graph, lot.get("frontage_edge", &""), clean)
+	# A street that bends has no single direction; the lot's own front does.
+	var front: Variant = lot.get("front_dir", null)
+	if frontage_dir != Vector2.ZERO and front is Vector2 and not (front as Vector2).is_zero_approx():
+		frontage_dir = (front as Vector2).normalized()
 	var access_edge := StringName(str(lot.get("access_edge", &"")))
 	var frontage_edge := StringName(str(lot.get("frontage_edge", &"")))
 	var setbacks: Variant = lot.get("setbacks_m", null)

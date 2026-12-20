@@ -164,6 +164,7 @@ static func divider_at(
 		return {}
 	var block_key := StringName(block.get("key", &""))
 	var stations := _base_stations(block, params)
+	var runs := LotFronts.build(loop, _resolved(block, params))
 	var best := {}
 	var best_distance := tolerance_m
 	for raw in lots:
@@ -181,6 +182,10 @@ static func divider_at(
 		var distance := divider_point.distance_to(point)
 		if distance > best_distance:
 			continue
+		# Where two rows of lots meet is not a line between two lots, so it does not drag.
+		var index := LotTiler.nearest_station(loop, stations, s1)
+		if index >= 0 and bool(stations[index].get("fixed", false)):
+			continue
 		best_distance = distance
 		var prev_s := _neighbouring_station_s(loop, stations, s1, -1)
 		var next_s := _neighbouring_station_s(loop, stations, s1, 1)
@@ -191,9 +196,9 @@ static func divider_at(
 			"s": s1,
 			"position": divider_point,
 			"distance": distance,
-			"station_index": LotTiler.nearest_station(loop, stations, s1),
-			"width_a": fposmod(s1 - prev_s, length),
-			"width_b": fposmod(next_s - s1, length),
+			"station_index": index,
+			"width_a": LotFronts.front_width(loop, runs, prev_s, s1),
+			"width_b": LotFronts.front_width(loop, runs, s1, next_s),
 			"lot_a": _lot_ending_at(lots, block_key, s1),
 			"lot_b": _lot_starting_at(lots, block_key, s1),
 		}
@@ -216,14 +221,21 @@ static func move_divider(block: Dictionary, station_s: float, new_s: float, over
 	var prev_s := float(stations[(index - 1 + count) % count]["s"])
 	var next_s := float(stations[(index + 1) % count]["s"])
 	var min_width := float(LotTiler.resolve_params(params).min_width_m)
+	if bool(stations[index].get("fixed", false)):
+		return _fail("unknown_lot_line")
 	var span := fposmod(next_s - prev_s, length)
-	if span <= min_width * 2.0 + EPSILON:
+	# An end lot also covers the flank round the corner; that part is not street frontage.
+	var runs := LotFronts.build(loop, _resolved(block, params))
+	var own_s := float(stations[index]["s"])
+	var flank_a := fposmod(own_s - prev_s, length) - LotFronts.front_width(loop, runs, prev_s, own_s)
+	var flank_b := fposmod(next_s - own_s, length) - LotFronts.front_width(loop, runs, own_s, next_s)
+	if span - flank_a - flank_b <= min_width * 2.0 + EPSILON:
 		return _fail("no_room")
 	# Snap the offset from the previous station: steps stay 0.5 m apart, and because the
 	# window itself is snapped the clamp lands exactly on min_width instead of up to one
 	# step above it (an absolute grid leaves a sub-minimal sliver).
-	var low := min_width
-	var high := span - min_width
+	var low := flank_a + min_width
+	var high := span - flank_b - min_width
 	var requested := fposmod(new_s - prev_s, length)
 	var chosen := clampf(snappedf(requested, QUANTUM_M), low, high)
 	var final_s := FrontageLoop.wrap_s(loop, prev_s + chosen)
@@ -243,8 +255,8 @@ static func move_divider(block: Dictionary, station_s: float, new_s: float, over
 	var result := _finish(block, params, stations, [record], overrides)
 	if not bool(result.get("ok", false)):
 		return result
-	result["width_a"] = fposmod(final_s - prev_s, length)
-	result["width_b"] = fposmod(next_s - final_s, length)
+	result["width_a"] = LotFronts.front_width(loop, runs, prev_s, final_s)
+	result["width_b"] = LotFronts.front_width(loop, runs, final_s, next_s)
 	result["clamped"] = absf(final_s - FrontageLoop.wrap_s(loop, new_s)) > 0.01
 	result["min_s"] = FrontageLoop.wrap_s(loop, prev_s + low)
 	result["max_s"] = FrontageLoop.wrap_s(loop, prev_s + high)
@@ -293,6 +305,7 @@ static func split(
 	var loop := LotTiler.loop_for(block, params)
 	var stations := _base_stations(block, params)
 	var pieces := maxi(2, parts)
+	var resolved := _resolved(block, params)
 	if stations.is_empty():
 		return _fail("unknown_lot")
 	var index := _station_index_of_lot(block, params, stations, lot)
@@ -311,7 +324,7 @@ static func split(
 		cuts.append(float(k) / float(pieces))
 	var added: Array[Dictionary] = []
 	for cut in cuts:
-		var station := _station(loop, start + span * float(cut), &"lot")
+		var station := _station(loop, LotTiler.split_s(loop, resolved, start, start + span, float(cut)), &"lot")
 		station["pinned"] = true
 		added.append(station)
 	stations.append_array(added)
@@ -643,6 +656,12 @@ static func _params(block: Dictionary) -> Dictionary:
 	if raw is Dictionary:
 		return raw
 	return {}
+
+
+static func _resolved(block: Dictionary, params: Dictionary) -> Dictionary:
+	var out := LotTiler.resolve_params(LotTiler.block_params(block, params, block.get("overrides", [])))
+	out["full_depth"] = bool(block.get("alley", false))
+	return out
 
 
 static func _fail(reason: String) -> Dictionary:

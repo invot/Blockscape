@@ -290,52 +290,42 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
+## Resolved
+
 ### CR-082 — `docs/hud-v2/PROPOSAL.md` still names Landscape and tick-to-acknowledge Review
 - **Requested by:** integrator (UX4.1 release walkthrough; docs outside the UX4.1 write grant)
-- **Status:** open
-- **Why:** the HUD v2 proposal is still the design record the pack points at, but it was not updated when the pack changed the names and the Review card. It still lists `Landscape › Props` and `Landscape › Roads` in the catalog map (lines 154 and 162), says Bulldoze is a tile in both Build and Landscape (line 196), and says one tick per advisory group is enough (lines 425-427). The game and `CONTROLS.md` now say Terrain and Commit needs no ticks.
-- **Proposed change:** update those lines to Terrain and to the no-tick Review card, or add a dated header note that the proposal is historical and `docs/usability/PLAN.md` plus `CONTROLS.md` are the current copy.
-- **Fallback used meanwhile:** none needed for play; the proposal is documentation only. `CONTROLS.md` and the in-game Controls page are correct.
-- **Blocks:** nothing.
-- **Blast radius:** `docs/hud-v2/PROPOSAL.md` only.
+- **Status:** resolved (usability follow-up, 2026-12-20)
+- **Resolution:** `docs/hud-v2/PROPOSAL.md` names Terrain and describes the Review card without ticks.
 
 ### CR-083 — Settings > Accessibility wide cards clip "Show tips again" at 1280×720
 - **Requested by:** integrator (UX4.1 release walkthrough, `agent-runs/usability/wave-4/UX4.1.24-settings-palette.png`)
-- **Status:** open
-- **Why:** at 1280×720 the Accessibility row holds three cards side by side and the third card (Tips, with the **Show tips again** button at `ui/flyout/flyout_content.gd:1277`) is cut off at the right edge of the catalog band. The row's right chevron scrolls to it, so the button is reachable, but a new player can read the cut-off card as broken. The card row lives in `ui/chrome/flyout_drawer.gd`, outside the UX4.1 write grant.
-- **Proposed change:** let the Accessibility cards wrap or fit the catalog band at 1280 logical width (or move the Show tips again action into the Show tips card), keeping the pinned card widths at 1920 and 2560.
-- **Fallback used meanwhile:** the row's right chevron scrolls the card into view; the button works when reached.
-- **Blocks:** nothing.
-- **Blast radius:** `ui/chrome/flyout_drawer.gd`, `ui/flyout/flyout_content.gd`, `tests/test_ux22_catalog_settings.gd`, `tests/test_hv41_release.gd`.
+- **Status:** resolved (usability follow-up, 2026-12-20)
+- **Resolution:** the button is part of the **Show tips** card now, so the Accessibility row fits at 1280×720 (`ui/flyout/flyout_content.gd`, `ui/chrome/flyout_drawer.gd`).
 
 ### CR-084 — Removing a prop or a road leaves its inspector card on screen
 - **Requested by:** integrator (UX4.1; UX1.2 report noted the prop case)
-- **Status:** open
-- **Why:** UX4.1 fixed the building case in `ui/HUDRoot.gd` (`_on_building_removed_selection` clears the selection when the removed building was selected). A removed prop (`systems/interaction/DemolishTool.gd:370`) or road segment has no equivalent: `PropField` only emits `props_changed` (`systems/interaction/props/PropField.gd:11`), and the road removal path emits no selection clear, so the inspector card keeps showing the removed target until the player selects something else.
-- **Proposed change:** clear the selection when the selected prop or road segment disappears — for example a removed signal on `PropField`, or a HUD-side check on `props_changed` / `road_network_changed` that drops a selected target that is no longer present.
-- **Fallback used meanwhile:** clicking empty ground clears the selection; Undo still restores the removed prop or road.
-- **Blocks:** nothing.
-- **Blast radius:** `systems/interaction/props/PropField.gd`, `systems/interaction/DemolishTool.gd`, `ui/HUDRoot.gd`, plus the interaction and HUD tests.
+- **Status:** resolved (usability follow-up, 2026-12-20)
+- **Resolution:** `PropField.remove_prop()` and `HUDRoot._on_roads_changed_selection()` clear a selection that no longer exists.
 
 ### CR-085 — `Convex decomposing failed!` prints to stderr during a normal planner bind
 - **Requested by:** integrator (UX4.1 release walkthrough log and nested HV4.1 suite)
-- **Status:** open
-- **Why:** `LotTiler._convex_parts()` (`systems/community/generation/LotTiler.gd:1595`) calls `Geometry2D.decompose_polygon_in_convex()` at `systems/community/generation/LotTiler.gd:1603` on a ring that is not simple. The engine prints `ERROR: Convex decomposing failed!` to stderr before returning an empty list; the fallback handles the result, so nothing breaks, but the error appears four times in `agent-runs/usability/wave-4/UX4.1.walkthrough.log` and in headless test output. It is stderr noise, not player-visible.
-- **Proposed change:** pre-check the ring (or split it at repeated vertices first) so the engine call only sees a polygon it can decompose, or route the non-simple case straight to the existing fallback.
-- **Fallback used meanwhile:** the empty result falls back to the existing parts; all tests pass.
-- **Blocks:** nothing.
-- **Blast radius:** `systems/community/generation/LotTiler.gd` and its tests.
+- **Status:** resolved (usability follow-up, 2026-12-20)
+- **Resolution:** `LotTiler._convex_parts()` triangulates first and takes its fallback when a ring cannot be decomposed, so the engine call never fails.
 
 ### CR-086 — A new sandbox shows two different first moves at once
 - **Requested by:** integrator (UX4.1 release walkthrough, `agent-runs/usability/wave-4/UX4.1.03-sandbox-start.png`)
-- **Status:** open
-- **Why:** in a new free-build sandbox the top-left guide card says "Start with a street" / "Draw residential street" (`ui/scenario/ScenarioHud.gd:736-760`) while the **Start here** checklist says "Plan a community", and the catalog opens Build > Lots with "Build homes" (`scenes/Main.gd:110-115`). The guide and the checklist are two different first-move paths on the same screen; the guide's **Hide** button hides only the building tips. The checklist is the pack's new-player path (F5); the guide predates it.
-- **Proposed change:** hide the sandbox guide while the **Start here** checklist is visible (a public show/hide on `ScenarioHud`, called by `HUDRoot`), or fold the guide's next move into the checklist and drop the separate card. The scenario goals panel stays unchanged.
-- **Fallback used meanwhile:** the checklist's **Show me** is the authoritative path and reaches Community > Plan; the guide can be hidden with its own **Hide** button.
-- **Blocks:** nothing.
-- **Blast radius:** `ui/scenario/ScenarioHud.gd`, `ui/HUDRoot.gd`, `tests/test_ux31_onboarding.gd`, `tests/test_hv41_release.gd`.
+- **Status:** resolved (usability follow-up, 2026-12-20)
+- **Resolution:** `HUDRoot` hides the sandbox guide while the **Start here** checklist is on screen (`ScenarioHud.set_guide_allowed()`).
 
-## Resolved
+### CR-087 — Additive seams for fitted neighbourhoods
+- **Requested by:** integrator (usability follow-up)
+- **Status:** resolved (2026-12-20)
+- **Resolution:** additive only, every old call and save keeps working. `RoadNode.turnaround_m`
+  (default 0, saved as `turnaround` only when set) and the batch row keys `a_turnaround` /
+  `b_turnaround` carry a turning head. `WorldSnapshot.build(rect, own_plan = null)` leaves a
+  revised plan's own streets out of the roads it adopts. `PlanEvaluator` adds `source: &"link"`
+  edges (`g:link:<entry>`) that join an entrance to the road outside. A lot record carries
+  `front_s`, the middle of its street front.
 
 ### CR-001 — One cents formatter in `core` for P0.1
 - **Requested by:** lane C (P0.1)

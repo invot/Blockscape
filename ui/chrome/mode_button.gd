@@ -1,6 +1,6 @@
 class_name ModeButton
 extends Button
-## One of the four 120 x 34 mode buttons (skill 07 §1, compacted). The Button draws the themed
+## One of the four mode buttons (skill 07 §1, compacted), icon and label left-aligned. The Button draws the themed
 ## background (transparent normal, ink pressed); the icon and the one label are children
 ## laid out in one row, so the active state recolours them explicitly. The mock's
 ## uppercase sub-caption is gone (user decision 2026-12-10).
@@ -18,6 +18,7 @@ var compact := false
 
 var _tooltip := ""
 var _content: Control = null
+var _row: HBoxContainer = null
 var _icon: TextureRect = null
 var _icon_material: ShaderMaterial = null
 var _label: Label = null
@@ -55,6 +56,9 @@ func _apply_compact() -> void:
 	custom_minimum_size.x = COMPACT_WIDTH if compact else WIDTH
 	if _content != null:
 		_content.visible = not compact
+		# The icons line up down the column; alone in a compact button, one is centred.
+		_row.alignment = BoxContainer.ALIGNMENT_CENTER if compact else BoxContainer.ALIGNMENT_BEGIN
+		_row.offset_left = 0.0 if compact else float(Tokens.MODE_PADDING_H)
 	# UX2.1: the tooltip names the mode and its key in both full and compact rows.
 	tooltip_text = _tooltip if not _tooltip.is_empty() else get_label_text()
 	update_minimum_size()
@@ -73,16 +77,13 @@ func get_label_text() -> String:
 func _build() -> void:
 	if _content != null:
 		return
-	# Icon beside one label: the bar stays a single 34 px row.
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 6)
-	center.add_child(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = float(Tokens.MODE_PADDING_H)
+	add_child(row)
+	_row = row
 
 	_icon = TextureRect.new()
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE

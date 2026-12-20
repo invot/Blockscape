@@ -855,3 +855,27 @@ func _free_hud() -> void:
 	if _hud != null and is_instance_valid(_hud):
 		_hud.free()
 	_hud = null
+
+
+func test_a_finished_step_has_no_show_me_and_unfinished_utilities_say_what_to_place() -> void:
+	_checklist_setup()
+	var checklist := StartChecklist.new()
+	get_tree_root().add_child(checklist)
+	checklist._step_done[StartChecklist.STEP_PLAN] = true
+	checklist._update_ui()
+	check_true(checklist.get_show_me_button(StartChecklist.STEP_PLAN).disabled, "a ticked step offers nothing to press")
+	check_false(checklist.get_show_me_button(StartChecklist.STEP_LOTS).disabled, "the next step still does")
+	var utilities := UtilityService.new()
+	get_tree_root().add_child(utilities)
+	_remember_service(&"utilities")
+	ServiceLocator.register(&"utilities", utilities)
+	check_true(checklist.missing_sources().size() >= 2, "an empty district is missing its sources (%s)" % [checklist.missing_sources()])
+	check_true(checklist._utilities_detail().begins_with("First place near your lots: "), "and the step says so")
+	ServiceLocator.unregister(&"utilities", utilities)
+	utilities.get_parent().remove_child(utilities)
+	utilities.free()
+	_restore_all_services()
+	checklist.get_parent().remove_child(checklist)
+	checklist.free()
+	_free_settings()
+	_reset_core()

@@ -273,9 +273,9 @@ func _s3_plan() -> CommunityPlan:
 		entry.mode = spec[2]
 		plan.entries.append(entry)
 	plan.zones.append(_zone(&"zone_park", CustomZonePlan.Category.PARK,
-		Rect2(Vector2(-58.0, -36.0), Vector2(46.0, 44.0))))
+		Rect2(Vector2(-78.0, -36.0), Vector2(30.0, 60.0))))
 	plan.zones.append(_zone(&"zone_shops", CustomZonePlan.Category.COMMERCIAL,
-		Rect2(Vector2(-4.0, -38.0), Vector2(58.0, 60.0))))
+		Rect2(Vector2(-30.0, -38.0), Vector2(60.0, 60.0))))
 	plan.sanitise()
 	return plan
 

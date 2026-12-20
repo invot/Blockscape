@@ -186,6 +186,11 @@ func _ready() -> void:
 	_flyout.action_requested.connect(_on_flyout_action)
 	_flyout.setting_changed.connect(_on_flyout_setting)
 	_start_checklist.show_me_requested.connect(_on_checklist_show_me)
+	_start_checklist.visibility_changed.connect(_sync_scenario_guide)
+	# A step that loses a line leaves the panel taller than its rows.
+	_start_checklist.minimum_size_changed.connect(_start_checklist.reset_size, CONNECT_DEFERRED)
+	# The panel is docked right, so a longer figure has to push its left edge, not its right.
+	_money_panel.minimum_size_changed.connect(_dock_money_panel, CONNECT_DEFERRED)
 	_increment_popover.increment_selected.connect(_on_increment_selected)
 	_modal.action_selected.connect(_on_modal_action)
 	_modal.config_applied.connect(_on_config_applied)
@@ -193,6 +198,7 @@ func _ready() -> void:
 	EventBus.tool_activated.connect(_sync_tool_category, CONNECT_DEFERRED)
 	EventBus.selection_changed.connect(_on_selection_changed)
 	EventBus.road_network_changed.connect(_on_world_changed)
+	EventBus.road_network_changed.connect(_on_roads_changed_selection)
 	EventBus.parcel_changed.connect(_on_world_changed_id)
 	EventBus.parcel_removed.connect(_on_world_changed_id)
 	EventBus.building_placed.connect(_on_world_changed_id)
@@ -211,6 +217,7 @@ func _ready() -> void:
 	_build_settings()
 	_build_audio()
 	_build_scenario_hud()
+	_sync_scenario_guide()
 	_build_economy_card()
 	_build_building_creator_host()
 	_build_building_pool_host()
@@ -698,6 +705,16 @@ func is_stroke_armed() -> bool:
 
 ## The whole HUD layout for a viewport size. Public and explicit so the two
 ## acceptance sizes are testable without resizing a window.
+var _money_dock_x := 0.0
+
+
+func _dock_money_panel() -> void:
+	if _money_dock_x <= 0.0:
+		return
+	_money_panel.size = _money_panel.get_combined_minimum_size()
+	_money_panel.position = Vector2(_money_dock_x - _money_panel.size.x, 0.0)
+
+
 func layout_for_size(viewport: Vector2) -> void:
 	if viewport.x <= 0.0 or viewport.y <= 0.0:
 		return
@@ -745,9 +762,9 @@ func layout_for_size(viewport: Vector2) -> void:
 		_start_checklist.size = _start_checklist.get_combined_minimum_size()
 		_start_checklist.position = Vector2(0.0, dock_y + EDGE)
 
-	var money_size := _money_panel.get_combined_minimum_size()
-	_money_panel.size = money_size
-	_money_panel.position = Vector2(viewport.x - money_size.x, 0.0)
+	_money_dock_x = viewport.x
+	_dock_money_panel()
+	var money_size := _money_panel.size
 
 	# UX2.1: the three tool buttons show their text label when the row has room
 	# (1920 px and up) and stay icons with tooltips on narrow screens.
@@ -1422,6 +1439,13 @@ func _on_checklist_show_me(step_id: StringName) -> void:
 	if step.is_empty():
 		return
 	_close_popover()
+	if step_id == StartChecklist.STEP_UTILITIES and _start_checklist.missing_sources().is_empty():
+		# Every source stands: what is left is the Connect button on the building's card.
+		var home := _start_checklist.first_unserved_building()
+		if home != null:
+			ToolService.deactivate()
+			SelectionService.set_selection(home)
+			return
 	var goto_action := StringName(str(step.get("goto", "")))
 	if goto_action != &"":
 		_flyout.goto(goto_action)
@@ -1432,8 +1456,18 @@ func _on_checklist_show_me(step_id: StringName) -> void:
 			# Arming a tool can bind or unbind the planner, which reopens the drawer on
 			# its first column; re-apply the goto so the requested column stays open.
 			_flyout.goto(goto_action)
+	if step_id == StartChecklist.STEP_UTILITIES:
+		ToolService.set_option(&"mode", "Source")
+		ToolService.set_option(&"source", _start_checklist.missing_sources()[0])
 	if step_id == StartChecklist.STEP_PRESS_PLAY and GameClock.is_paused():
 		GameClock.set_speed(1)
+
+
+## One first step at a time: the sandbox guide waits while the checklist is on screen.
+func _sync_scenario_guide() -> void:
+	if _scenario_hud != null and is_instance_valid(_scenario_hud) \
+			and _scenario_hud.has_method("set_guide_allowed"):
+		_scenario_hud.set_guide_allowed(not _start_checklist.visible)
 
 
 ## Open the drawer on a category for the current mode. Main's sandbox launch calls
@@ -1504,7 +1538,9 @@ func _on_flyout_action(action_id: StringName) -> void:
 		EventBus.action_requested.emit(
 			StringName(action_text.trim_prefix(FlyoutContent.LAUNCH_ACTION_PREFIX)), null
 		)
-		_flyout.close()
+		# Editing a community or resuming a draft opens the planner inside the drawer.
+		if not (_planner_bound() and _flyout.has_override()):
+			_flyout.close()
 		return
 	# A road thumbnail or a prop tile (Landscape): the owning lane arms its tool with
 	# that choice. The drawer stays open so the player can compare and re-pick.
@@ -1600,6 +1636,8 @@ func confirm_discard(then: Callable) -> void:
 			{"id": &"cancel", "label": "Cancel"},
 		]
 	)
+	# The district waits while the question is open, whichever menu asked it.
+	_pause_menu_clock()
 
 
 ## The Load… list: every slot in SaveService.list_slots(), newest first. Each row
@@ -1650,7 +1688,7 @@ func _on_action_requested(action_id: StringName, _target: Object) -> void:
 
 
 func _on_modal_closed(modal_id: StringName) -> void:
-	if modal_id == GAME_MENU_ID:
+	if modal_id == GAME_MENU_ID or modal_id == CONFIRM_ID:
 		_restore_menu_clock()
 	elif modal_id == LOAD_LIST_ID:
 		_save_list_panel = null
@@ -1925,6 +1963,13 @@ func _on_world_changed_id(_id: StringName) -> void:
 func _on_building_removed_selection(instance_id: StringName) -> void:
 	var selected := SelectionService.get_selected()
 	if selected is BuildingInstance and (selected as BuildingInstance).id == instance_id:
+		SelectionService.clear_selection()
+
+
+## A removed road leaves no card behind, the same as a removed building.
+func _on_roads_changed_selection() -> void:
+	var selected := SelectionService.get_selected()
+	if selected is RoadSegment and RoadService.get_segment((selected as RoadSegment).id) == null:
 		SelectionService.clear_selection()
 
 

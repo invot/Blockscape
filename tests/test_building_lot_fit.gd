@@ -150,8 +150,8 @@ func test_manual_controls_relocation_and_planned_lots() -> void:
 	lot.community_id = &"example_plan"
 	lot.frontage_dir = Vector2.RIGHT
 	_hover(tool, point)
-	check_false(tool.placement["lot_fitted"], "a planner lot keeps its own placement")
-	check_almost(tool.rotation_rad, PI / 2, 0.001, "planner direction preserved")
+	check_true(tool.placement["lot_fitted"], "a planned lot is fitted too")
+	check_almost(tool.rotation_rad, -PI / 2, 0.001, "with the front door to its own street")
 	lot.community_id = &""
 	var instance := BuildingInstance.new()
 	instance.id = &"test_moving"

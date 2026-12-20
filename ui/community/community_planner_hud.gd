@@ -224,6 +224,9 @@ var _content_scroll: ScrollContainer = null
 var _step_title: Label = null
 var _step_note: Label = null
 var _seed_label: Label = null
+var _header: HBoxContainer = null
+var _footer: HBoxContainer = null
+var _footer_spacer: Control = null
 var _selection_button: IconButton = null
 var _params_section: VBoxContainer = null
 var _params_box: VBoxContainer = null
@@ -859,6 +862,8 @@ func set_catalog_mounted(value: bool, rect: Rect2 = Rect2()) -> void:
 		# The hint strip already says the step's sentence, and the review card lists the
 		# issues: the catalog's short item area keeps the step's own controls.
 		_step_panel.set_hint_visible(not value)
+		_step_panel.set_review_visible(not value)
+		_share_footer(value)
 		_issues_section.visible = not value
 		_content_scroll.custom_minimum_size.y = 0.0 if value else CONTENT_MIN_HEIGHT
 		# The Streets patterns are the tool column; the Vary button stays.
@@ -869,6 +874,19 @@ func set_catalog_mounted(value: bool, rect: Rect2 = Rect2()) -> void:
 		_sync_review_card()
 		_sync_focus_order()
 	layout_for_size(_last_viewport if _last_viewport.x > 0.0 else _logical_viewport())
+
+
+## The bottom bar is short: while mounted, the note and the seed sit in the button row
+## instead of a line of their own.
+func _share_footer(shared: bool) -> void:
+	var target := _footer if shared else _header
+	for index in 3:
+		var item: Control = [_step_note, _seed_label, _selection_button][index]
+		if item.get_parent() != target:
+			item.reparent(target, false)
+		target.move_child(item, (2 if shared else 1) + index)
+	_header.visible = not shared
+	_footer_spacer.visible = not shared
 
 
 func set_catalog_rect(rect: Rect2) -> void:
@@ -1474,6 +1492,7 @@ func _build_content() -> void:
 	_selection_button.pressed.connect(_on_selection_pressed)
 	header.add_child(_selection_button)
 	box.add_child(header)
+	_header = header
 
 	_content_scroll = ScrollContainer.new()
 	_content_scroll.name = "ContentScroll"
@@ -1646,6 +1665,8 @@ func _build_content() -> void:
 	footer_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	footer_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(footer_spacer)
+	_footer = footer
+	_footer_spacer = footer_spacer
 	_discard_button = _text_button("Discard", &"", "Discard this plan (Esc)")
 	_discard_button.name = "Discard"
 	_discard_button.pressed.connect(_on_discard_pressed)
@@ -1990,8 +2011,8 @@ func _sync_header() -> void:
 	if dirty:
 		notes.append("unsaved changes")
 	if revision:
-		notes.append("revision")
-	if _snapshot.has("name"):
+		notes.append("editing a built community")
+	if not str(_snapshot.get("name", "")).is_empty():
 		notes.append(str(_snapshot.get("name")))
 	_step_note.text = " · ".join(notes)
 
@@ -2484,8 +2505,9 @@ func _logical_viewport() -> Vector2:
 	var viewport := get_viewport()
 	if viewport == null:
 		return get_viewport_rect().size
-	var physical := Vector2(get_window().size) if get_window() != null else get_viewport_rect().size
-	return CommunityPlannerHudHost.logical_size(physical, viewport.get_final_transform().get_scale())
+	# The visible canvas, not the window divided by the scale: a window that is not 16:9 is
+	# letterboxed, and the bars are not part of the screen the cards dock to.
+	return viewport.get_visible_rect().size
 
 
 func _on_viewport_resized() -> void:
@@ -2635,7 +2657,7 @@ func open_close_modal() -> void:
 		&"close",
 		"Discard this plan?",
 		[
-			"Keep draft saves the uncommitted plan; Resume in Community > Communities opens it again.",
+			"Keep draft saves the uncommitted plan; you can open it again from Plan > Drafts.",
 			"Discard drops the uncommitted work. Nothing has been charged.",
 			"Cancel stays in the planner.",
 		]

@@ -258,7 +258,7 @@ static func compute(request: Dictionary) -> Dictionary:
 		issues.append({
 			"code": CODE_SITE_REFUSED,
 			"severity": SEVERITY_BLOCKING,
-			"reason": site_refusal if not site_refusal.is_empty() else "The driveway plan is not ready.",
+			"reason": site_refusal if not site_refusal.is_empty() else "The driveway doesn't fit yet. Move the house or the garage.",
 			"target": &"",
 		})
 	elif not site_refusal.is_empty():

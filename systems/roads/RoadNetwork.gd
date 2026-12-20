@@ -552,11 +552,14 @@ func duplicate_for_dry_run() -> RoadNetwork:
 func capture_state() -> Dictionary:
 	var nodes: Array[Dictionary] = []
 	for node in get_nodes():
-		nodes.append({
+		var row := {
 			"id": String(node.id),
 			"pos": [node.position.x, node.position.y, node.position.z],
 			"segments": _ids_to_strings(node.segment_ids),
-		})
+		}
+		if node.turnaround_m > 0.0:
+			row["turnaround"] = node.turnaround_m
+		nodes.append(row)
 	var segments: Array[Dictionary] = []
 	for segment in get_segments():
 		segments.append({
@@ -585,6 +588,7 @@ func apply_state(state: Dictionary) -> void:
 		var pos: Array = data.get("pos", [0.0, 0.0, 0.0])
 		if pos.size() >= 3:
 			node.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
+		node.turnaround_m = maxf(float(data.get("turnaround", 0.0)), 0.0)
 		_nodes[id] = node
 
 	for raw in state.get("segments", []):
