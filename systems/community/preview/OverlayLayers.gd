@@ -21,7 +21,7 @@ const LAYER_ORDER: Array[StringName] = [
 
 const BOUNDARY_FILL := Color(0.35, 0.62, 0.95, 0.13)
 const BOUNDARY_LINE := Color(0.55, 0.80, 1.0, 0.95)
-const ZONE_FILL := Color(0.55, 0.85, 0.55, 0.10)
+const ZONE_FILL_ALPHA := 0.10
 const LOT_FILL := Color(0.55, 0.80, 0.95, 0.20)
 const GAP_FILL := Color(0.95, 0.78, 0.35, 0.14)
 const COMMONS_FILL := Color(0.62, 0.90, 0.62, 0.16)
@@ -37,11 +37,30 @@ const LOT_FILL_ALPHA := 0.62
 const LOT_LINE := Color(0.97, 0.99, 1.0, 0.92)
 const FRONTAGE_TICK := Color(0.06, 0.16, 0.28, 0.85)
 const FRONTAGE_TICK_M := 1.6
-## The zone category palette, stated with its source (`ZoneOverlayMesh.ZONE_COLORS`) so
-## the preview never imports lane Z: residential, commercial, civic, industrial, park.
-const ZONE_TINTS := [
-	Color("6fbf73"), Color("4a8fe0"), Color("9457c9"), Color("d8a13a"), Color("3fae8f"),
+## UX3.2: zone tints follow `GameSettings.palette_colors()` for the active
+## `access/palette` (PLAN §3.3), read duck-typed from the live settings node so the
+## preview never imports ui/ or lane Z. Order mirrors `ZoneParcel.Zone`.
+const PALETTE_SETTING := &"access/palette"
+const DEFAULT_PALETTE := &"standard"
+const PALETTE_ZONE_KEYS: Array[StringName] = [
+	&"residential", &"commercial", &"civic", &"", &"park",
 ]
+## The frozen palette key set has no colour for industrial, so that one zone keeps its
+## standard tint under every palette (UX2.4 note O3; reported as an open gap).
+const INDUSTRIAL_COLOR := Color("d8a13a")
+## Used only when no live GameSettings node exists (bare headless tests, early boot).
+## The standard literals match `GameSettings.PALETTE_STANDARD`.
+const FALLBACK_STANDARD := {
+	&"residential": Color("a9c6e8"),
+	&"commercial": Color("e8d3a0"),
+	&"civic": Color("c9d4e0"),
+	&"park": Color("b7dcb9"),
+}
+## Role codes tagged on built surfaces so `PlanOverlay` can rewrite vertex colours in
+## place on a palette switch without re-triangulating: a lot fill is its zone index, a
+## zone wash is `PALETTE_ROLE_WASH + zone`, and `-1` marks a fixed colour.
+const PALETTE_ROLE_FIXED := -1
+const PALETTE_ROLE_WASH := 64
 const BLOCK_LINE := Color(0.55, 0.72, 0.90, 0.40)
 const HANDLE_COLOR := Color(1.0, 1.0, 1.0, 0.90)
 const ROAD_ENTRY := Color(0.95, 0.85, 0.35, 1.0)
@@ -58,7 +77,7 @@ const HIGHLIGHT_COLOR := Color(1.0, 0.95, 0.45, 1.0)
 ## `result` is `PlanEvaluator.evaluate()`'s output, `highlights` is the session snapshot's
 ## hover/selection, `height_at` returns the surface height (terrain + lift) for a plan point.
 ## Returns `{layer_name: [surface_dictionary, ...]}` for every entry in `LAYER_ORDER`.
-static func build(result: Dictionary, highlights: Dictionary, height_at: Callable) -> Dictionary:
+static func build(result: Dictionary, highlights: Dictionary, height_at: Callable, palette: StringName = &"") -> Dictionary:
 	var layers: Dictionary = {}
 	for layer_name in LAYER_ORDER:
 		var bucket: Array[Dictionary] = []
@@ -75,6 +94,7 @@ static func build(result: Dictionary, highlights: Dictionary, height_at: Callabl
 	var edges := _rows(graph.get("edges", []))
 	var points_by_key := _edge_points(graph)
 	var highlight_keys := _highlight_keys(highlights)
+	var zone_colors := resolved_palette(palette if palette != &"" else active_palette())
 
 	# boundary
 	_add(layers[&"boundary"], _fill(boundary, BOUNDARY_FILL, height_at))
@@ -91,7 +111,13 @@ static func build(result: Dictionary, highlights: Dictionary, height_at: Callabl
 
 	# lots: zone fills under them, then each item by kind, with hatched gaps
 	for zone in zones:
-		_add(layers[&"lots"], _fill(_polyline(zone.get("polygon", PackedVector2Array())), ZONE_FILL, height_at))
+		var zone_index := int(zone.get("zone", 0))
+		var wash := _fill(
+			_polyline(zone.get("polygon", PackedVector2Array())),
+			_zone_fill_color(zone_index, zone_colors), height_at
+		)
+		_tag_role(wash, wash_role(zone_index))
+		_add(layers[&"lots"], wash)
 	for lot in lots:
 		var polygon := _polyline(lot.get("polygon", PackedVector2Array()))
 		var kind := StringName(str(lot.get("kind", &"lot")))
@@ -104,7 +130,12 @@ static func build(result: Dictionary, highlights: Dictionary, height_at: Callabl
 			&"path":
 				_add(layers[&"lots"], _fill(polygon, PATH_FILL, height_at))
 			_:
-				_add(layers[&"lots"], _fill(polygon, lot_fill_color(int(lot.get("zone", 0))), height_at))
+				var lot_index := int(lot.get("zone", 0))
+				var lot_surface := _fill(
+					polygon, _lot_fill_color(lot_index, zone_colors), height_at
+				)
+				_tag_role(lot_surface, lot_role(lot_index))
+				_add(layers[&"lots"], lot_surface)
 
 	# lines: block and lot outlines, a garage tick per lot, hover/selection highlights
 	for block in blocks:
@@ -377,12 +408,104 @@ static func _hatch(polygon: PackedVector2Array, spacing: float, color: Color, he
 
 # --- lookups -------------------------------------------------------------------------------
 
-## The one place a lot's fill colour is decided: the zone category's colour (the same
-## palette the zoning overlay uses, `ZONE_TINTS`) at `LOT_FILL_ALPHA`.
-static func lot_fill_color(zone: int) -> Color:
-	var colour: Color = ZONE_TINTS[clampi(zone, 0, ZONE_TINTS.size() - 1)]
+## The active `access/palette` value, read without importing ui/.
+static func active_palette() -> StringName:
+	var settings := _settings_probe()
+	if settings != null:
+		return _palette_id(settings.call("get_value", PALETTE_SETTING))
+	return DEFAULT_PALETTE
+
+
+## The HUD's live GameSettings node, found duck-typed in the scene tree. Null in bare
+## headless tests, where the standard literals are the fallback.
+static func _settings_probe() -> Object:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return null
+	for node in tree.root.find_children("GameSettings", "", true, false):
+		if node.has_method("palette_colors") and node.has_method("get_value"):
+			return node
+	for node in tree.root.find_children("*", "", true, false):
+		if node.has_method("palette_colors") and node.has_method("get_value"):
+			return node
+	return null
+
+
+static func _palette_id(value: Variant) -> StringName:
+	if value is StringName:
+		return value as StringName
+	if value is String:
+		return StringName(value)
+	return DEFAULT_PALETTE
+
+
+## `GameSettings.palette_colors()` through the live settings node; the standard literals
+## are the fallback when no settings node exists.
+static func resolved_palette(palette: StringName) -> Dictionary:
+	var settings := _settings_probe()
+	if settings != null:
+		var value: Variant = settings.call("palette_colors", palette)
+		if value is Dictionary and (value as Dictionary).has(&"residential"):
+			return value as Dictionary
+	return FALLBACK_STANDARD.duplicate()
+
+
+## The opaque zone tint for `zone` under `palette` (empty = active palette).
+static func zone_color_for(zone: int, palette: StringName = &"") -> Color:
+	var colors := resolved_palette(palette if palette != &"" else active_palette())
+	return _zone_color_in(zone, colors)
+
+
+static func _zone_color_in(zone: int, colors: Dictionary) -> Color:
+	var index := clampi(zone, 0, PALETTE_ZONE_KEYS.size() - 1)
+	var key: StringName = PALETTE_ZONE_KEYS[index]
+	if key == &"":
+		return INDUSTRIAL_COLOR
+	var colour: Variant = colors.get(key)
+	return colour if colour is Color else INDUSTRIAL_COLOR
+
+
+## HV1.5: a lot is one flat zone-tinted plate at `LOT_FILL_ALPHA`.
+static func _lot_fill_color(zone: int, colors: Dictionary) -> Color:
+	var colour := _zone_color_in(zone, colors)
 	colour.a = LOT_FILL_ALPHA
 	return colour
+
+
+static func _zone_fill_color(zone: int, colors: Dictionary) -> Color:
+	var colour := _zone_color_in(zone, colors)
+	colour.a = ZONE_FILL_ALPHA
+	return colour
+
+
+## The palette role of a lot fill for `zone` (a vertex-colour tag, not a colour).
+static func lot_role(zone: int) -> int:
+	return clampi(zone, 0, PALETTE_ZONE_KEYS.size() - 1)
+
+
+## The palette role of a zone-layer wash for `zone`.
+static func wash_role(zone: int) -> int:
+	return PALETTE_ROLE_WASH + clampi(zone, 0, PALETTE_ZONE_KEYS.size() - 1)
+
+
+## The colour a tagged vertex takes under `colors`: a lot fill at `LOT_FILL_ALPHA`
+## or a zone wash at `ZONE_FILL_ALPHA`. Fixed vertices are ignored by the caller.
+static func role_color(role: int, colors: Dictionary) -> Color:
+	if role >= PALETTE_ROLE_WASH:
+		return _zone_fill_color(role - PALETTE_ROLE_WASH, colors)
+	return _lot_fill_color(role, colors)
+
+
+static func _tag_role(surface: Dictionary, role: int) -> void:
+	if not surface.is_empty():
+		surface["palette_role"] = role
+
+
+## The one place a lot's fill colour is decided: the palette's zone colour at
+## `LOT_FILL_ALPHA`. `palette` empty = the active palette.
+static func lot_fill_color(zone: int, palette: StringName = &"") -> Color:
+	var colors := resolved_palette(palette if palette != &"" else active_palette())
+	return _lot_fill_color(zone, colors)
 
 
 ## A short inward tick at the midpoint of the lot side that faces its frontage street.

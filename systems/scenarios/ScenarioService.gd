@@ -329,11 +329,11 @@ func get_summary_lines() -> Array[String]:
 	lines.append("Scenario: %s" % _active.name)
 	if _active.objectives.is_empty():
 		lines.append(
-			"Objectives: none (stub scenario)" if _active.stub else "Objectives: none (sandbox)"
+			"Goals: none (stub scenario)" if _active.stub else "Goals: none (sandbox)"
 		)
 		return lines
 	lines.append(
-		"Objectives: %d / %d complete" % [get_completed_count(), get_objective_count()]
+		"Goals: %d / %d complete" % [get_completed_count(), get_objective_count()]
 	)
 	for row in get_objective_rows():
 		lines.append(
@@ -363,7 +363,7 @@ func evaluate_now() -> void:
 			_completed_announced[id] = true
 			var objective := _active.get_objective(id)
 			var label := objective.label if objective != null else String(id)
-			EventBus.toast.emit(0, "Objective complete: %s." % label)
+			EventBus.toast.emit(0, "Goal complete: %s." % label)
 	if not changed.is_empty():
 		objectives_changed.emit()
 	if not _completed_fired and _tracker.all_complete():

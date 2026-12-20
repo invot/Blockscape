@@ -42,6 +42,15 @@ const NUDGE_M := 0.35
 
 var _instances: Dictionary = {}
 var _materials: Dictionary = {}
+## UX3.2: the active `access/palette`; empty until resolved, then the layer meshes are
+## recoloured in place from the existing result.
+var _palette: StringName = &""
+## Per layer: one role array per mesh surface, matching `_combined_surfaces()`. A role
+## tells `_recolour_layers()` which vertex colours come from the palette; -1 is fixed.
+var _layer_roles: Dictionary = {}
+## How many times the layer geometry was built (triangulated and height-sampled).
+## A palette switch must leave this count unchanged.
+var _geometry_builds: int = 0
 var _result: Dictionary = {}
 var _highlights: Dictionary = {}
 ## The newest revision drawn so far; an older delivery is dropped.
@@ -77,8 +86,16 @@ var _guide_builds := 0
 
 
 func _ready() -> void:
+	_palette = OverlayLayers.active_palette()
+	if not EventBus.setting_changed.is_connected(_on_setting_changed):
+		EventBus.setting_changed.connect(_on_setting_changed)
 	_ensure_layers()
 	_ensure_feel()
+
+
+func _exit_tree() -> void:
+	if EventBus.setting_changed.is_connected(_on_setting_changed):
+		EventBus.setting_changed.disconnect(_on_setting_changed)
 
 
 func _process(delta: float) -> void:
@@ -193,6 +210,7 @@ func clear() -> void:
 	_reference = {}
 	_last_refusal = ""
 	_revision = -1
+	_layer_roles.clear()
 	_ensure_layers()
 	for layer_name in LAYER_NAMES:
 		var instance: MeshInstance3D = _instances[layer_name]
@@ -234,6 +252,36 @@ func get_result() -> Dictionary:
 	return _result
 
 
+func get_palette() -> StringName:
+	return _palette if _palette != &"" else OverlayLayers.active_palette()
+
+
+## Recolour the live blueprint immediately: the seven layer nodes and their ArrayMesh
+## resources stay, and only the palette-driven vertex colour arrays are rewritten.
+## There is no re-triangulation and no terrain sampling: `_geometry_builds` does not
+## change.
+func set_palette(palette: StringName) -> void:
+	var next := palette if palette != &"" else OverlayLayers.DEFAULT_PALETTE
+	if next == _palette:
+		return
+	_palette = next
+	if not _result.is_empty() and _instances.has(&"lots"):
+		_recolour_layers()
+
+
+func _on_setting_changed(key: StringName, value: Variant) -> void:
+	if key != OverlayLayers.PALETTE_SETTING:
+		return
+	var palette := OverlayLayers.DEFAULT_PALETTE
+	if value is StringName:
+		palette = value
+	elif value is String:
+		palette = StringName(value)
+	else:
+		palette = OverlayLayers.active_palette()
+	set_palette(palette)
+
+
 func get_highlights() -> Dictionary:
 	return _highlights
 
@@ -253,6 +301,12 @@ func get_guide_vertex_count() -> int:
 
 func get_guide_build_count() -> int:
 	return _guide_builds
+
+
+## How many times `OverlayLayers.build()` ran (full layer geometry build). A palette
+## switch rewrites colours in place and must leave this count unchanged.
+func get_geometry_builds() -> int:
+	return _geometry_builds
 
 
 ## The plan-space rectangle the current guide segments span: clipped to the plan bounds by
@@ -333,21 +387,62 @@ func _ensure_motion() -> bool:
 
 func _rebuild() -> void:
 	_ensure_layers()
-	var layers := OverlayLayers.build(_static_result(), _highlights, Callable(self, "_height_at"))
+	_geometry_builds += 1
+	var palette := _palette if _palette != &"" else OverlayLayers.active_palette()
+	var layers := OverlayLayers.build(
+		_static_result(), _highlights, Callable(self, "_height_at"), palette
+	)
 	for layer_name in LAYER_NAMES:
 		var instance: MeshInstance3D = _instances[layer_name]
 		var mesh: ArrayMesh = instance.mesh
 		mesh.clear_surfaces()
+		var role_arrays: Array = []
 		var surfaces: Variant = layers.get(layer_name, [])
-		if not (surfaces is Array):
+		if surfaces is Array:
+			# Godot caps a mesh at 8 surfaces; a 120-lot plan has hundreds of small pieces.
+			# Merge them into at most one triangle surface and one line surface per layer.
+			for surface in _combined_surfaces(surfaces as Array):
+				role_arrays.append(surface.get("roles", PackedInt32Array()))
+				mesh.add_surface_from_arrays(
+					int(surface.get("primitive", Mesh.PRIMITIVE_TRIANGLES)),
+					_surface_arrays(surface)
+				)
+				mesh.surface_set_material(mesh.get_surface_count() - 1, _material_for(layer_name))
+		_layer_roles[layer_name] = role_arrays
+
+
+## Rewrite the palette-driven vertex colours of the existing layer meshes from `_palette`.
+## Vertices keep their position and indices (arrays are read back from the same mesh and
+## re-added to the same ArrayMesh); fixed-colour vertices keep their old colour.
+func _recolour_layers() -> void:
+	var colors := OverlayLayers.resolved_palette(_palette)
+	for layer_name in LAYER_NAMES:
+		if not _instances.has(layer_name) or not _layer_roles.has(layer_name):
 			continue
-		# Godot caps a mesh at 8 surfaces; a 120-lot plan has hundreds of small pieces.
-		# Merge them into at most one triangle surface and one line surface per layer.
-		for surface in _combined_surfaces(surfaces as Array):
-			mesh.add_surface_from_arrays(
-				int(surface.get("primitive", Mesh.PRIMITIVE_TRIANGLES)),
-				_surface_arrays(surface)
-			)
+		var instance: MeshInstance3D = _instances[layer_name]
+		var mesh: ArrayMesh = instance.mesh
+		var role_arrays: Array = _layer_roles[layer_name]
+		if mesh.get_surface_count() != role_arrays.size():
+			continue
+		var surfaces: Array = []
+		for index in mesh.get_surface_count():
+			var primitive := mesh.surface_get_primitive_type(index)
+			var arrays := mesh.surface_get_arrays(index)
+			var old_colours: Variant = arrays[Mesh.ARRAY_COLOR]
+			var roles: PackedInt32Array = role_arrays[index]
+			if old_colours is PackedColorArray and old_colours != null:
+				var old := old_colours as PackedColorArray
+				var count := mini(roles.size(), old.size())
+				var colours := PackedColorArray()
+				colours.resize(old.size())
+				for vertex in old.size():
+					var role := roles[vertex] if vertex < count else OverlayLayers.PALETTE_ROLE_FIXED
+					colours[vertex] = old[vertex] if role < 0 else OverlayLayers.role_color(role, colors)
+				arrays[Mesh.ARRAY_COLOR] = colours
+			surfaces.append({"primitive": primitive, "arrays": arrays})
+		mesh.clear_surfaces()
+		for entry in surfaces:
+			mesh.add_surface_from_arrays(int(entry["primitive"]), entry["arrays"] as Array)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, _material_for(layer_name))
 
 
@@ -549,11 +644,13 @@ static func _camera() -> Camera3D:
 static func _combined_surfaces(surfaces: Array) -> Array[Dictionary]:
 	var triangles := {
 		"vertices": PackedVector3Array(), "colors": PackedColorArray(),
-		"indices": PackedInt32Array(), "primitive": Mesh.PRIMITIVE_TRIANGLES,
+		"indices": PackedInt32Array(), "roles": PackedInt32Array(),
+		"primitive": Mesh.PRIMITIVE_TRIANGLES,
 	}
 	var lines := {
 		"vertices": PackedVector3Array(), "colors": PackedColorArray(),
-		"indices": PackedInt32Array(), "primitive": Mesh.PRIMITIVE_LINES,
+		"indices": PackedInt32Array(), "roles": PackedInt32Array(),
+		"primitive": Mesh.PRIMITIVE_LINES,
 	}
 	for raw in surfaces:
 		if not (raw is Dictionary):
@@ -566,8 +663,14 @@ static func _combined_surfaces(surfaces: Array) -> Array[Dictionary]:
 		var incoming: Variant = surface.get("vertices", PackedVector3Array())
 		if not (incoming is PackedVector3Array) or (incoming as PackedVector3Array).is_empty():
 			continue
-		vertices.append_array(incoming as PackedVector3Array)
+		var incoming_vertices := incoming as PackedVector3Array
+		vertices.append_array(incoming_vertices)
 		target["vertices"] = vertices
+		var roles: PackedInt32Array = target["roles"]
+		var role := int(surface.get("palette_role", OverlayLayers.PALETTE_ROLE_FIXED))
+		for _vertex in incoming_vertices.size():
+			roles.append(role)
+		target["roles"] = roles
 		var colors: PackedColorArray = target["colors"]
 		var incoming_colors: Variant = surface.get("colors", PackedColorArray())
 		if incoming_colors is PackedColorArray:

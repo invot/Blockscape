@@ -36,13 +36,26 @@ const MAX_FILL_DEPTH := 3
 const OUTLINE_STEP := 4.0
 const SHADER_PATH := "res://systems/zoning/zone_fill.gdshader"
 
-const ZONE_COLORS := [
-	Color("6fbf73"), # Residential
-	Color("4a8fe0"), # Commercial
-	Color("9457c9"), # Civic
-	Color("d8a13a"), # Industrial
-	Color("3fae8f"), # Park
+## UX3.2: zone tints follow `GameSettings.palette_colors()` for the active
+## `access/palette` (PLAN §3.3). The live settings node is read duck-typed from the scene
+## tree and `EventBus.setting_changed` pushes every change, so this system never imports
+## ui/ (skills/01 §1). Order mirrors `ZoneParcel.Zone`: res, com, civic, industrial, park.
+const PALETTE_SETTING := &"access/palette"
+const DEFAULT_PALETTE := &"standard"
+const PALETTE_ZONE_KEYS: Array[StringName] = [
+	&"residential", &"commercial", &"civic", &"", &"park",
 ]
+## The frozen palette key set has no colour for industrial, so that one zone keeps its
+## standard tint under every palette (UX2.4 note O3; reported as an open gap).
+const INDUSTRIAL_COLOR := Color("d8a13a")
+## Used only when no live GameSettings node exists (bare headless tests, early boot).
+## The standard literals match `GameSettings.PALETTE_STANDARD`.
+const FALLBACK_STANDARD := {
+	&"residential": Color("a9c6e8"),
+	&"commercial": Color("e8d3a0"),
+	&"civic": Color("c9d4e0"),
+	&"park": Color("b7dcb9"),
+}
 const OUTLINE_SELECTED := Color("f2c14e")
 const OUTLINE_HOVER := Color(1.0, 1.0, 1.0, 0.55)
 const PREVIEW_VALID := Color("3d72c4")
@@ -71,6 +84,9 @@ var _countdown: float = 0.0
 var _fill_material: ShaderMaterial
 var _line_material: StandardMaterial3D
 var _preview_instance: MeshInstance3D = null
+var _palette: StringName = &""
+var _palette_colors: Dictionary = {}
+var _geometry_builds: int = 0
 ## id -> {polygon, zone, vertices, indices, base_colors, highlight_colors}:
 ## a hover rebuild must not re-triangulate or re-sample 800 lots.
 var _geometry_cache: Dictionary = {}
@@ -78,6 +94,7 @@ var _geometry_cache: Dictionary = {}
 
 func _ready() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_refresh_palette()
 	_fill_material = ShaderMaterial.new()
 	var fill_shader := load(SHADER_PATH) as Shader
 	if fill_shader == null:
@@ -97,6 +114,7 @@ func _ready() -> void:
 	EventBus.parcel_changed.connect(_on_parcel_changed)
 	EventBus.parcel_removed.connect(_on_parcel_removed)
 	EventBus.terrain_edited.connect(_on_terrain_edited)
+	EventBus.setting_changed.connect(_on_setting_changed)
 	rebuild_now()
 
 
@@ -107,6 +125,8 @@ func _exit_tree() -> void:
 		EventBus.parcel_removed.disconnect(_on_parcel_removed)
 	if EventBus.terrain_edited.is_connected(_on_terrain_edited):
 		EventBus.terrain_edited.disconnect(_on_terrain_edited)
+	if EventBus.setting_changed.is_connected(_on_setting_changed):
+		EventBus.setting_changed.disconnect(_on_setting_changed)
 
 
 # --- OverlayService provider (contract §5c) ----------------------------------
@@ -205,7 +225,11 @@ func rebuild_now() -> void:
 		for parcel in registry.get_parcels():
 			_append_parcel(parcel, vertices, colors, indices, line_vertices, line_colors)
 
-	var built := ArrayMesh.new()
+	var built := mesh as ArrayMesh
+	if built == null:
+		built = ArrayMesh.new()
+	else:
+		built.clear_surfaces()
 	if not vertices.is_empty() and not indices.is_empty():
 		var arrays: Array = []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -312,6 +336,7 @@ func _geometry_for(parcel: ZoneParcel, polygon: PackedVector2Array) -> Dictionar
 			and bool(cached.get("community", false)) == community:
 		return cached
 
+	_geometry_builds += 1
 	var triangles := Geom2D.triangulate(polygon)
 	var vertices := PackedVector3Array()
 	var indices := PackedInt32Array()
@@ -321,7 +346,7 @@ func _geometry_for(parcel: ZoneParcel, polygon: PackedVector2Array) -> Dictionar
 		var c := polygon[triangles[step + 2]]
 		_append_fill_triangle(a, b, c, _fill_depth(a, b, c), vertices, indices)
 
-	var zone_colour := zone_color(int(parcel.zone))
+	var zone_colour := get_zone_color(int(parcel.zone))
 	var base_colors := PackedColorArray()
 	var highlight_colors := PackedColorArray()
 	base_colors.resize(vertices.size())
@@ -414,8 +439,132 @@ func _registry() -> ParcelManager:
 	return ServiceLocator.get_service(&"parcels") as ParcelManager
 
 
+# --- palette (UX3.2) ------------------------------------------------------------------
+
+
+## The active `access/palette` value, read without importing ui/.
+static func active_palette() -> StringName:
+	var settings := _settings_probe()
+	if settings != null:
+		return _palette_id(settings.call("get_value", PALETTE_SETTING))
+	return DEFAULT_PALETTE
+
+
+## The HUD's live GameSettings node, found duck-typed in the scene tree. Null in bare
+## headless tests, where the standard literals are the fallback.
+static func _settings_probe() -> Object:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return null
+	for node in tree.root.find_children("GameSettings", "", true, false):
+		if node.has_method("palette_colors") and node.has_method("get_value"):
+			return node
+	for node in tree.root.find_children("*", "", true, false):
+		if node.has_method("palette_colors") and node.has_method("get_value"):
+			return node
+	return null
+
+
+static func _palette_id(value: Variant) -> StringName:
+	if value is StringName:
+		return value as StringName
+	if value is String:
+		return StringName(value)
+	return DEFAULT_PALETTE
+
+
+## `GameSettings.palette_colors()` through the live settings node; the standard literals
+## are the fallback when no settings node exists.
+static func resolved_palette(palette: StringName) -> Dictionary:
+	var settings := _settings_probe()
+	if settings != null:
+		var value: Variant = settings.call("palette_colors", palette)
+		if value is Dictionary and (value as Dictionary).has(&"residential"):
+			return value as Dictionary
+	return FALLBACK_STANDARD.duplicate()
+
+
+## The opaque zone tint for `zone_value` under `palette` (empty = active palette).
+static func zone_color_for(zone_value: int, palette: StringName = &"") -> Color:
+	var index := clampi(zone_value, 0, PALETTE_ZONE_KEYS.size() - 1)
+	var key: StringName = PALETTE_ZONE_KEYS[index]
+	if key == &"":
+		return INDUSTRIAL_COLOR
+	var colors := resolved_palette(palette if palette != &"" else active_palette())
+	var colour: Variant = colors.get(key)
+	return colour if colour is Color else INDUSTRIAL_COLOR
+
+
+## The opaque zone tint for the active palette (kept for existing callers).
 static func zone_color(zone_value: int) -> Color:
-	return ZONE_COLORS[clampi(zone_value, 0, ZONE_COLORS.size() - 1)]
+	return zone_color_for(zone_value)
+
+
+func get_palette() -> StringName:
+	return _palette if _palette != &"" else active_palette()
+
+
+## The opaque zone tint currently applied to this mesh.
+func get_zone_color(zone_value: int) -> Color:
+	var index := clampi(zone_value, 0, PALETTE_ZONE_KEYS.size() - 1)
+	var key: StringName = PALETTE_ZONE_KEYS[index]
+	if key == &"":
+		return INDUSTRIAL_COLOR
+	var colour: Variant = _palette_colors.get(key)
+	return colour if colour is Color else zone_color_for(zone_value, _palette)
+
+
+## Recolour every lot from `palette` without re-triangulating or re-sampling terrain:
+## cached geometry is reused and only the vertex colour arrays change.
+func set_palette(palette: StringName) -> void:
+	var next := palette if palette != &"" else DEFAULT_PALETTE
+	var colors := resolved_palette(next)
+	if next == _palette and colors == _palette_colors:
+		return
+	_palette = next
+	_palette_colors = colors
+	_recolour_cache()
+	if _fill_material != null and is_inside_tree():
+		rebuild_now()
+
+
+## How many times a lot's fill geometry was triangulated and sampled (cache misses).
+## A palette change must leave this count unchanged.
+func get_geometry_builds() -> int:
+	return _geometry_builds
+
+
+func _refresh_palette() -> void:
+	_palette = active_palette()
+	_palette_colors = resolved_palette(_palette)
+
+
+func _on_setting_changed(key: StringName, value: Variant) -> void:
+	if key != PALETTE_SETTING:
+		return
+	var palette := _palette_id(value) if (value is StringName or value is String) else active_palette()
+	set_palette(palette)
+
+
+## Refresh the cached colour arrays in place; `_geometry_for()` then hits the cache and
+## `rebuild_now()` reuses the same ArrayMesh and vertex/index arrays.
+func _recolour_cache() -> void:
+	for parcel_id in _geometry_cache.keys():
+		var entry: Dictionary = _geometry_cache[parcel_id]
+		var vertex_count: int = (entry.get("vertices", PackedVector3Array()) as PackedVector3Array).size()
+		var zone_colour := get_zone_color(int(entry.get("zone", 0)))
+		var idle_alpha := COMMUNITY_ALPHA if bool(entry.get("community", false)) else BASE_ALPHA
+		var base_colors := PackedColorArray()
+		var highlight_colors := PackedColorArray()
+		base_colors.resize(vertex_count)
+		highlight_colors.resize(vertex_count)
+		var idle := Color(zone_colour, idle_alpha)
+		var hot := Color(zone_colour, HIGHLIGHT_ALPHA)
+		for i in vertex_count:
+			base_colors[i] = idle
+			highlight_colors[i] = hot
+		entry["base_colors"] = base_colors
+		entry["highlight_colors"] = highlight_colors
 
 
 func _on_parcel_changed(_parcel_id: StringName) -> void:

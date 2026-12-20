@@ -308,6 +308,40 @@ Rules for the integrator:
 - **Blocks:** nothing.
 - **Blast radius:** lane U only (`data/UtilityConfig.gd`, `systems/utilities/UtilityService.gd`).
 
+### CR-080 — `FlyoutContent` has no `GOTO_SERVICES` constant for Community > Services
+- **Requested by:** lane H (UX3.1)
+- **Status:** open
+- **Why:** the checklist's step 4 opens Community > Services with the literal
+  `&"catalog:goto:community/services"` (`ui/onboarding/start_checklist.gd:93`) because
+  `FlyoutContent` publishes `GOTO_PLAN`, `GOTO_LOTS` and `GOTO_HOMES` only (`ui/flyout/flyout_content.gd:711-713`).
+  The literal matches the `GOTO_PREFIX` format, but a rename of the category id would leave the
+  checklist pointing at a dead action with no compile error.
+- **Proposed signature:** no signature change; add
+  `const GOTO_SERVICES: StringName = &"catalog:goto:community/services"` beside the other
+  `GOTO_*` constants and use it in `StartChecklist.STEPS[3]["goto"]`.
+- **Fallback used meanwhile:** the literal works and the windowed check reaches Community > Services;
+  no blocker.
+- **Blocks:** nothing.
+- **Blast radius:** lane H only (`ui/flyout/flyout_content.gd`, `ui/onboarding/start_checklist.gd`);
+  no frozen name changes.
+
+### CR-081 — `GameState.population` has no in-game writer
+- **Requested by:** lane H (UX3.1)
+- **Status:** open
+- **Why:** the checklist's step 5 needs the district to have people, but nothing in the game calls
+  `GameState.set_population()` (`core/GameState.gd:65`). In the wave-3 windowed run
+  `SimService.get_agent_count()` reached 2 while `GameState.population` stayed 0; the population
+  chips and the checklist therefore disagree with the sim.
+- **Proposed signature:** no frozen signature change; either `SimService` publishes its visible agent
+  count to `GameState.set_population()` when the agent set changes, or the duck-typed
+  `&"sim"`/`get_agent_count()` read becomes the contract.
+- **Fallback used meanwhile:** `ui/onboarding/start_checklist.gd:505-508` reads
+  `max(GameState.population, &"sim".get_agent_count())`; a build without the sim service still
+  reads `GameState.population`.
+- **Blocks:** nothing.
+- **Blast radius:** lane S1 (`systems/sim/SimService.gd`) and lane H (checklist read path) if the
+  writer lands; no frozen name changes.
+
 ## Resolved
 
 ### CR-001 — One cents formatter in `core` for P0.1

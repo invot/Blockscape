@@ -88,8 +88,10 @@ const SCENARIO_HUD_SCENE := "res://ui/scenario/ScenarioHud.tscn"
 @onready var _increment_popover: GridIncrementPopover = %GridIncrementPopover
 @onready var _bottom_bar: BottomBar = %BottomBar
 @onready var _modal: ModalHost = %ModalHost
+@onready var _start_checklist: StartChecklist = %StartChecklist
 
 var _popover_blocker: Control = null
+var _overlay_relayout_running := false
 var _inspector: InspectorCard = null
 var _card_anchor := Vector2.INF
 ## The mounted citizen card, kept as a plain Control: the scene's script lives in
@@ -184,6 +186,7 @@ func _ready() -> void:
 	_flyout.config_requested.connect(_on_config_requested)
 	_flyout.action_requested.connect(_on_flyout_action)
 	_flyout.setting_changed.connect(_on_flyout_setting)
+	_start_checklist.show_me_requested.connect(_on_checklist_show_me)
 	_increment_popover.increment_selected.connect(_on_increment_selected)
 	_modal.action_selected.connect(_on_modal_action)
 	_modal.config_applied.connect(_on_config_applied)
@@ -217,6 +220,8 @@ func _ready() -> void:
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(GameState.get_mode_name())
 	_sync_overlay_picker()
+	if _start_checklist != null:
+		_start_checklist.refresh()
 	_relayout.call_deferred()
 
 
@@ -338,6 +343,11 @@ func get_toast_stack() -> ToastStack:
 
 func get_flyout() -> FlyoutDrawer:
 	return _flyout
+
+
+## The getting-started checklist (UX3.1), docked top-left under the view panel.
+func get_start_checklist() -> StartChecklist:
+	return _start_checklist
 
 
 func get_increment_popover() -> GridIncrementPopover:
@@ -475,7 +485,8 @@ func _apply_planner_inset(host: CommunityPlannerHudHost) -> void:
 	var hud := host.get_hud()
 	if hud != null:
 		hud.set_bottom_inset(BAR_HEIGHT)
-		hud.set_top_inset(_top_strip_bottom())
+		var viewport := _last_viewport if _last_viewport.x > 0.0 and _last_viewport.y > 0.0 else size
+		hud.set_top_inset(_planner_top_inset(viewport))
 
 
 ## The planner owns the screen while it is open: hide the district drawer so it
@@ -483,6 +494,14 @@ func _apply_planner_inset(host: CommunityPlannerHudHost) -> void:
 ## HV3.1 (PROPOSAL §3): the planner lives in the catalog while it is bound. The drawer
 ## shows only the planner's columns (`set_override`), the quote is the Money panel's
 ## Pending line, and closing the planner gives the catalog back to the current mode.
+## UX3.1 gate fix: the planner tips (and rail) also clear the scenario HUD's
+## top-left panel (the sandbox guide or the goals card), so no two panels overlap.
+## Clamp to the planner's own RAIL_TOP so `get_top_inset()` and this value agree;
+## otherwise a smaller top inset would be re-applied forever.
+func _planner_top_inset(viewport: Vector2) -> float:
+	return maxf(CommunityPlannerHud.RAIL_TOP, maxf(_top_strip_bottom(), _scenario_top_left_bottom(viewport) + EDGE))
+
+
 func _on_planner_bound(_session: Object) -> void:
 	_planner_drawer_was_open = _flyout.is_open()
 	_suppress_tool_options_bar()
@@ -490,6 +509,10 @@ func _on_planner_bound(_session: Object) -> void:
 	_tool_strip.visible = false
 	_apply_planner_inset(_active_community_planner_host())
 	_mount_planner_catalog()
+	var planner := _planner_hud()
+	if planner != null:
+		_hook_planner_tips_layout(planner)
+	_on_scenario_overlay_changed()
 
 
 func _on_planner_unbound() -> void:
@@ -504,6 +527,7 @@ func _on_planner_unbound() -> void:
 	_planner_drawer_was_open = false
 	_restore_tool_options_bar()
 	_tool_strip.visible = _tool_strip_was_visible
+	_on_scenario_overlay_changed()
 
 
 func _planner_hud() -> CommunityPlannerHud:
@@ -729,6 +753,26 @@ func layout_for_size(viewport: Vector2) -> void:
 	_view_panel.size = _view_panel.get_combined_minimum_size()
 	_view_panel.position = Vector2.ZERO
 
+	# UX3.1 gate fix: keep the bound planner's tips and rail below the scenario HUD's
+	# top-left panel when that panel grows, shrinks or hides (for example the goals card
+	# after Start). Only push when the inset really moves, so a tip resize never loops.
+	# This runs before the checklist dock so the checklist sees the moved tips card.
+	if _planner_bound():
+		var planner := _planner_hud()
+		if planner != null and is_instance_valid(planner):
+			var planner_top := _planner_top_inset(viewport)
+			if absf(planner.get_top_inset() - planner_top) > 0.5:
+				planner.set_top_inset(planner_top)
+
+	# UX3.1: the start checklist docks flush left, under the view panel and under
+	# any panel the scenario HUD draws in the same top-left corner (the sandbox
+	# guide or the goals card), so no panel ever covers its rows.
+	if _start_checklist != null:
+		var dock_y := _view_panel.position.y + _view_panel.size.y
+		dock_y = maxf(dock_y, _top_left_overlay_bottom(viewport))
+		_start_checklist.size = _start_checklist.get_combined_minimum_size()
+		_start_checklist.position = Vector2(0.0, dock_y + EDGE)
+
 	var money_size := _money_panel.get_combined_minimum_size()
 	_money_panel.size = money_size
 	_money_panel.position = Vector2(viewport.x - money_size.x, 0.0)
@@ -782,6 +826,95 @@ func layout_for_size(viewport: Vector2) -> void:
 
 func _relayout() -> void:
 	layout_for_size(size)
+
+
+## UX3.1: watch the scenario HUD's panels (the sandbox guide or the goals card)
+## for size and visibility changes so the checklist below them moves with them.
+func _hook_scenario_overlay_layout(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	for child in node.get_children():
+		var control := child as Control
+		if control != null and not control.has_meta(&"ux31_overlay_hook"):
+			control.set_meta(&"ux31_overlay_hook", true)
+			if not control.resized.is_connected(_on_scenario_overlay_changed):
+				control.resized.connect(_on_scenario_overlay_changed)
+			if not control.visibility_changed.is_connected(_on_scenario_overlay_changed):
+				control.visibility_changed.connect(_on_scenario_overlay_changed)
+		_hook_scenario_overlay_layout(child)
+
+
+## Relayout on a panel resize or visibility change, guarded so a resize signal
+## raised inside layout cannot call back into layout. The planner inset is moved
+## before the checklist dock, so one pass sees the final tips-card bounds.
+func _on_scenario_overlay_changed() -> void:
+	if _overlay_relayout_running or not is_inside_tree():
+		return
+	if _last_viewport.x <= 0.0 or _last_viewport.y <= 0.0:
+		return
+	_overlay_relayout_running = true
+	layout_for_size(_last_viewport)
+	_overlay_relayout_running = false
+
+
+## Only the planner's tips card can change the top-left stack; its other panels
+## resize inside layout, so hooking them would feed layout back into itself.
+func _hook_planner_tips_layout(planner: CommunityPlannerHud) -> void:
+	if planner == null or not is_instance_valid(planner):
+		return
+	var tips := planner.get_tips()
+	if tips == null:
+		return
+	if not tips.resized.is_connected(_on_scenario_overlay_changed):
+		tips.resized.connect(_on_scenario_overlay_changed)
+	if not tips.visibility_changed.is_connected(_on_scenario_overlay_changed):
+		tips.visibility_changed.connect(_on_scenario_overlay_changed)
+
+
+## The bottom edge of the lowest visible panel drawn in the top-left corner by
+## the scenario HUD (guide or goals) or by the bound planner HUD (its tips card),
+## in HUD coordinates; zero when neither draws one.
+func _top_left_overlay_bottom(viewport: Vector2) -> float:
+	var inverse := get_global_transform().affine_inverse()
+	var bottom := _scenario_top_left_bottom(viewport)
+	if _planner_bound():
+		var planner := _planner_hud()
+		if planner != null and is_instance_valid(planner) and planner.is_visible_in_tree():
+			_hook_planner_tips_layout(planner)
+			bottom = _top_left_overlay_bottom_in(planner, inverse, viewport, bottom)
+	return bottom
+
+
+## The bottom edge of the lowest visible panel the scenario HUD draws in the top-left
+## corner (the sandbox guide or the goals card), in HUD coordinates; zero when it draws
+## none. The planner top inset uses this alone, never the planner's own panels, so the
+## inset cannot chase its own tips.
+func _scenario_top_left_bottom(viewport: Vector2) -> float:
+	if _scenario_hud == null or not is_instance_valid(_scenario_hud) or not _scenario_hud.visible:
+		return 0.0
+	_hook_scenario_overlay_layout(_scenario_hud)
+	var inverse := get_global_transform().affine_inverse()
+	return _top_left_overlay_bottom_in(_scenario_hud, inverse, viewport, 0.0)
+
+
+func _top_left_overlay_bottom_in(node: Node, inverse: Transform2D, viewport: Vector2, bottom: float) -> float:
+	for child in node.get_children():
+		var control := child as Control
+		if control != null and not control.is_visible_in_tree():
+			continue
+		if control != null:
+			var global_rect := control.get_global_rect()
+			var corner := inverse * global_rect.position
+			var far := inverse * global_rect.end
+			var local := Rect2(corner, far - corner)
+			# Only panels docked at the left edge, never a centred modal card.
+			var at_left := local.position.x >= 0.0 and local.position.x <= 48.0
+			var in_corner := at_left and local.position.y < viewport.y * 0.6
+			var not_full := local.size.x < viewport.x * 0.8 and local.size.y < viewport.y * 0.8
+			if in_corner and not_full and local.size.y > 1.0 and local.end.y > 0.0:
+				bottom = maxf(bottom, local.end.y)
+		bottom = _top_left_overlay_bottom_in(child, inverse, viewport, bottom)
+	return bottom
 
 
 ## Toasts: right edge, newest at the bottom, rising from just above the bottom panel.
@@ -1062,6 +1195,7 @@ func _build_scenario_hud() -> void:
 	add_child(_scenario_hud)
 	# Below the modal shade, so an open sheet always draws on top of the panel.
 	move_child(_scenario_hud, _modal.get_index())
+	_hook_scenario_overlay_layout(_scenario_hud)
 
 
 ## CR-042. The economy lane opens and centres the card itself (the report action and
@@ -1308,6 +1442,37 @@ func _on_inspector_config_requested(action_id: StringName, title: String, schema
 
 ## Settings > Game. The card only forwards its id (CR-016). The HUD performs the
 ## action and owns the notice wording (UX1.1): Save writes the player's named slot.
+## UX3.1: a checklist Show me button. The goto action switches mode and selects
+## the catalog column; the tool action arms the lane tool where one exists; the
+## play step starts the clock.
+func _on_checklist_show_me(step_id: StringName) -> void:
+	var step := StartChecklist.step_for(step_id)
+	if step.is_empty():
+		return
+	_close_popover()
+	var goto_action := StringName(str(step.get("goto", "")))
+	if goto_action != &"":
+		_flyout.goto(goto_action)
+	var tool_action := StringName(str(step.get("tool", "")))
+	if tool_action != &"":
+		EventBus.action_requested.emit(tool_action, null)
+		if goto_action != &"":
+			# Arming a tool can bind or unbind the planner, which reopens the drawer on
+			# its first column; re-apply the goto so the requested column stays open.
+			_flyout.goto(goto_action)
+	if step_id == StartChecklist.STEP_PRESS_PLAY and GameClock.is_paused():
+		GameClock.set_speed(1)
+
+
+## Open the drawer on a category for the current mode. Main's sandbox launch calls
+## this for the starting column (Plan in Community, Lots in Build).
+func open_catalog_tab(tab_id: StringName) -> bool:
+	if _flyout == null:
+		return false
+	_flyout.open_with(GameState.get_mode_name())
+	return _flyout.select_tab(tab_id)
+
+
 func _on_flyout_action(action_id: StringName) -> void:
 	_close_popover()
 	if FlyoutContent.handle_setting_action(action_id):

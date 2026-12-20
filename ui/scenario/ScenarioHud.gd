@@ -1,29 +1,42 @@
 class_name ScenarioHud
 extends Control
-## The scenario lane's HUD surface: a compact objectives panel under the district
-## chip, a picker for the six content scenarios and the sandbox, and the completion
-## modal. It reads the service through ServiceLocator only (no systems import), so a
-## missing service hides the panel instead of breaking the HUD.
+## The scenario lane's HUD surface: a goals panel under the view panel with a
+## progress bar and the numbers per goal, the scenario brief card that opens when a
+## scenario starts, a picker for the six content scenarios and the sandbox, and the
+## completion modal. It reads the service through ServiceLocator only (no systems
+## import), so a missing service hides everything instead of breaking the HUD.
 ##
-## The panel is deliberately lane-owned: the district chip and the District Overview
-## modal are lane H chrome (skills/10 §1). Lane H mounts this scene from HUDRoot
-## (CR-044, resolved), and objective completion is also announced through
-## EventBus.toast so a build without the mount still tells the player.
-##
+## The brief card is scenario-only (a sandbox never shows it) and holds the play
+## state while it is open, with the same pause-holding rule as the completion modal.
 ## The service is duck-typed: a test registers a fake under the same key and drives
-## the panel without a live district.
+## the panel and the brief without a live district. When the service exposes the
+## scenario_started signal the brief opens on it; a fake without the signal falls
+## back to the active-definition change, so both paths behave the same.
+##
+## Notices (PLAN §3.1): a goal completion, a scenario completion and a broken
+## no-industrial constraint post one notice each (severity 0 or 1). A notice the
+## service already sent as EventBus.toast in the same moment is not repeated.
 
 const SERVICE_KEY := &"scenarios"
+const SANDBOX_ID := &"sandbox"
 const REFRESH_SECONDS := 0.2
 const PANEL_POS := Vector2(12.0, 46.0)
-const PANEL_MIN_WIDTH := 240.0
+const PANEL_MIN_WIDTH := 320.0
 const PICKER_WIDTH := 520.0
+const BRIEF_WIDTH := 520.0
+const INDUSTRIAL_ZONE := 3 ## Mirrors ZoneParcel.Zone.INDUSTRIAL; read duck-typed.
+const CONSTRAINT_NO_INDUSTRIAL_TEXT := (
+	"This scenario doesn't allow industrial lots. Remove the industrial lots to meet the scenario rules."
+)
+## How long a service toast suppresses the identical HUD notice, in ms.
+const TOAST_DEDUPE_MSEC := 1500
 
 var _panel: PanelContainer = null
 var _title: Label = null
 var _summary: Label = null
 var _rows_box: VBoxContainer = null
 var _row_labels: Array[Label] = []
+var _brief_button: Button = null
 
 var _guide: HBoxContainer
 var _next: Button
@@ -35,17 +48,43 @@ var _picker_ids: Array[StringName] = []
 var _infinite_funds: CheckBox = null
 var _generated_terrain: CheckBox = null
 
+var _brief: Control = null
+var _brief_title: Label = null
+var _brief_story: Label = null
+var _brief_goals_heading: Label = null
+var _brief_goals_box: VBoxContainer = null
+var _brief_rules_heading: Label = null
+var _brief_rules_box: VBoxContainer = null
+var _start_button: Button = null
+var _brief_open_for: StringName = &""
+var _brief_goal_texts: Array[String] = []
+var _brief_constraint_texts: Array[String] = []
+
 var _completion: Control = null
 var _completion_title: Label = null
 var _completion_body: Label = null
 
-var _rows_signature := ""
+## Goal rows in display order (closest to done first).
+var _goal_entries: Array[Dictionary] = []
+var _goal_views: Array[Dictionary] = []
+var _rows_shape_signature := ""
 var _active_signature := ""
 var _completion_seen := ""
 var _refresh_accum := 0.0
-## Mirrors ModalHost: the completion modal holds the play state while it is open, so
-## the camera and a live tool stand down. If a ModalHost sheet was already open, the
-## sheet owns the pause and this modal does not touch it.
+
+## Brief / notice state.
+var _bound_service: Object = null
+var _service_announces_start := false
+var _brief_requested_id: StringName = &""
+var _completed_seen: Dictionary = {}
+var _notices_baseline_pending := false
+var _constraint_warned: Dictionary = {}
+var _constraint_revision := -1
+var _recent_toasts: Array[Dictionary] = []
+
+## Mirrors ModalHost: the completion modal and the brief card hold the play state
+## while open, so the camera and a live tool stand down. If a ModalHost sheet was
+## already open, the sheet owns the pause and this surface does not touch it.
 var _previous_play_state := GameState.PlayState.PLAYING
 var _holds_play_state := false
 
@@ -55,8 +94,26 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_panel()
 	_build_picker()
+	_build_brief()
 	_build_completion()
+	if not EventBus.toast.is_connected(_on_service_toast):
+		EventBus.toast.connect(_on_service_toast)
 	refresh()
+
+
+func _exit_tree() -> void:
+	if _bound_service != null and is_instance_valid(_bound_service):
+		if _bound_service.has_signal("scenario_started") and _bound_service.is_connected(
+			"scenario_started", _on_scenario_started
+		):
+			_bound_service.disconnect("scenario_started", _on_scenario_started)
+	_bound_service = null
+	if EventBus.toast.is_connected(_on_service_toast):
+		EventBus.toast.disconnect(_on_service_toast)
+	if _holds_play_state and GameState.play_state == GameState.PlayState.MODAL:
+		if not _another_modal_is_open():
+			GameState.play_state = _previous_play_state
+	_holds_play_state = false
 
 
 func _process(delta: float) -> void:
@@ -73,29 +130,58 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	_rehold_pause_if_needed()
 	var service := _service()
+	_bind_service(service)
 	if service == null or not service.has_method("get_active_def"):
-		_panel.visible = false
+		_hide_for_missing_service()
 		return
 	var def: Variant = service.call("get_active_def")
-	# HUD v2 §8.2: the card shows only while a scenario is running; a sandbox
-	# district has nothing to track, and the overview modal still says "sandbox".
+	# HUD v2 §8.2: the goals panel shows only while a district has a scenario
+	# definition; a sandbox has no goals and keeps its short build guide.
 	_panel.visible = def != null
 	var def_id := ""
 	var def_name := ""
 	var is_stub := false
+	var def_object: Object = null
 	if def != null:
-		var def_object: Object = def
-		def_id = str(def_object.get("id"))
-		def_name = str(def_object.get("name"))
-		is_stub = bool(def_object.get("stub"))
+		def_object = def
+		def_id = str(_def_field(def_object, &"id", &""))
+		def_name = str(_def_field(def_object, &"name", ""))
+		is_stub = bool(_def_field(def_object, &"stub", false))
 	var signature := "%s|%s" % [def_id, def_name]
-	if signature != _active_signature:
+	var new_run := signature != _active_signature
+	if new_run:
 		_active_signature = signature
 		_completion_seen = ""
+		_rows_shape_signature = ""
+		_goal_entries.clear()
+		_goal_views.clear()
+		_clear_goal_children()
+		_completed_seen.clear()
+		_notices_baseline_pending = def_object != null and def_id != "" and def_id != SANDBOX_ID
+		_constraint_warned.clear()
+		_constraint_revision = -1
 		# Only our own modal may restore the play state; a ModalHost sheet that is
 		# open at the same time keeps its pause.
 		if is_completion_open():
 			_close_completion()
+
+	var is_scenario := def_object != null and def_id != "" and def_id != SANDBOX_ID
+	_brief_button.visible = is_scenario
+	var wants_brief := false
+	if is_scenario:
+		if _brief_requested_id == StringName(def_id):
+			wants_brief = true
+		elif new_run and not _service_announces_start:
+			wants_brief = true
+	if wants_brief:
+		_brief_requested_id = &""
+		if not is_brief_open() or _brief_open_for != StringName(def_id):
+			_show_brief(def_object, def_id)
+	else:
+		if _brief_requested_id != &"" and new_run:
+			_brief_requested_id = &""
+		if new_run and is_brief_open():
+			_close_brief()
 
 	var total := int(service.call("get_objective_count"))
 	var done := int(service.call("get_completed_count"))
@@ -105,18 +191,22 @@ func refresh() -> void:
 	else:
 		_title.text = def_name
 		if total <= 0:
-			_summary.text = "Stub scenario: no objectives" if is_stub else "No objectives"
+			_summary.text = "No goals yet" if is_stub else "No goals"
 		else:
-			_summary.text = "%d / %d objectives complete" % [done, total]
+			_summary.text = "%d / %d goals complete" % [done, total]
 
-	var rows: Array = service.call("get_objective_rows")
-	_set_rows(rows)
+	var rows_value: Variant = service.call("get_objective_rows")
+	var rows: Array = rows_value if rows_value is Array else []
+	_set_rows(rows, _objectives_by_id(def_object))
 	_update_sandbox_guide(def_id)
+	_announce_goal_transitions(rows)
+	_check_constraint_notice(def_object, def_id)
 
 	if def != null and total > 0 and bool(service.call("is_scenario_complete")):
 		if _completion_seen != def_id:
 			_completion_seen = def_id
 			_open_completion(service, def_name)
+			_post_scenario_complete_notice(def_name)
 
 
 func get_title_text() -> String:
@@ -129,9 +219,8 @@ func get_summary_text() -> String:
 
 func get_objective_texts() -> Array[String]:
 	var texts: Array[String] = []
-	for label in _row_labels:
-		if is_instance_valid(label):
-			texts.append(label.text)
+	for entry in _goal_entries:
+		texts.append("%s — %s" % [str(entry.get("label", "")), str(entry.get("numbers", ""))])
 	return texts
 
 
@@ -151,16 +240,139 @@ func dismiss_completion() -> void:
 	_close_completion()
 
 
-func _close_completion() -> void:
-	if _completion != null:
-		_completion.visible = false
-	# Only give back the pause this modal itself took, and only while nobody else
+# --- brief card -------------------------------------------------------------
+
+
+func is_brief_open() -> bool:
+	return _brief != null and _brief.visible
+
+
+func get_brief_title() -> String:
+	return _brief_title.text if _brief_title != null else ""
+
+
+func get_brief_text() -> String:
+	return _brief_story.text if _brief_story != null else ""
+
+
+func get_brief_goal_texts() -> Array[String]:
+	return _brief_goal_texts.duplicate()
+
+
+func get_brief_constraint_texts() -> Array[String]:
+	return _brief_constraint_texts.duplicate()
+
+
+func get_start_button() -> Button:
+	return _start_button
+
+
+func get_brief_button() -> Button:
+	return _brief_button
+
+
+## Reopen the brief card for the active scenario. A sandbox has no brief.
+func open_brief() -> void:
+	var service := _service()
+	if service == null or not service.has_method("get_active_def"):
+		return
+	var def: Variant = service.call("get_active_def")
+	if def == null:
+		return
+	var def_object: Object = def
+	var def_id := str(_def_field(def_object, &"id", &""))
+	if def_id == "" or def_id == SANDBOX_ID:
+		return
+	_show_brief(def_object, def_id)
+
+
+## The Start button: close the brief and give the pause back.
+func dismiss_brief() -> void:
+	_close_brief()
+
+
+# --- goals panel getters ----------------------------------------------------
+
+
+func get_goal_labels() -> Array[String]:
+	var out: Array[String] = []
+	for entry in _goal_entries:
+		out.append(str(entry.get("label", "")))
+	return out
+
+
+func get_goal_numbers() -> Array[String]:
+	var out: Array[String] = []
+	for entry in _goal_entries:
+		out.append(str(entry.get("numbers", "")))
+	return out
+
+
+func get_goal_tooltips() -> Array[String]:
+	var out: Array[String] = []
+	for entry in _goal_entries:
+		out.append(str(entry.get("tooltip", "")))
+	return out
+
+
+func get_goal_progress_values() -> Array[float]:
+	var out: Array[float] = []
+	for entry in _goal_entries:
+		out.append(float(entry.get("progress", 0.0)))
+	return out
+
+
+func get_goal_bars() -> Array[ProgressBar]:
+	var out: Array[ProgressBar] = []
+	for view in _goal_views:
+		var bar: Variant = view.get("bar")
+		if bar is ProgressBar:
+			out.append(bar as ProgressBar)
+	return out
+
+
+func get_goal_row_count() -> int:
+	return _goal_entries.size()
+
+
+func _close_brief() -> void:
+	if _brief != null:
+		_brief.visible = false
+	_brief_open_for = &""
+	_release_pause()
+
+
+# --- pause-holding rule (shared with the completion modal) ------------------
+
+
+func _owns_pause_surface() -> bool:
+	return is_completion_open() or is_brief_open()
+
+
+func _take_pause() -> void:
+	if GameState.play_state == GameState.PlayState.MODAL:
+		return
+	_previous_play_state = GameState.play_state
+	GameState.play_state = GameState.PlayState.MODAL
+	_holds_play_state = true
+
+
+func _release_pause() -> void:
+	if _owns_pause_surface():
+		return
+	# Only give back the pause this surface itself took, and only while nobody else
 	# holds it. A ModalHost sheet opened on top sets MODAL again; restoring PLAYING
 	# here would clear that sheet's pause (B7).
 	if _holds_play_state and GameState.play_state == GameState.PlayState.MODAL:
 		if not _another_modal_is_open():
 			GameState.play_state = _previous_play_state
 	_holds_play_state = false
+
+
+func _close_completion() -> void:
+	if _completion != null:
+		_completion.visible = false
+	_release_pause()
 
 
 ## True when a modal sheet elsewhere in the HUD is open. ModalHost is lane H's file
@@ -173,11 +385,12 @@ func _another_modal_is_open() -> bool:
 	return _find_open_modal(get_tree().root)
 
 
-## A visible completion modal must own the pause. When a ModalHost sheet that opened
-## first closes underneath it, the sheet restores PLAYING; take the pause back on the
-## next refresh, so the camera and the tools never run behind a modal the player sees.
+## A visible brief or completion modal must own the pause. When a ModalHost sheet
+## that opened first closes underneath it, the sheet restores PLAYING; take the
+## pause back on the next refresh, so the camera and the tools never run behind a
+## card the player sees.
 func _rehold_pause_if_needed() -> void:
-	if not is_completion_open() or _holds_play_state:
+	if not _owns_pause_surface() or _holds_play_state:
 		return
 	if GameState.play_state != GameState.PlayState.PLAYING:
 		return
@@ -196,6 +409,167 @@ func _find_open_modal(node: Node) -> bool:
 		if _find_open_modal(child):
 			return true
 	return false
+
+
+func _hide_for_missing_service() -> void:
+	if _panel != null:
+		_panel.visible = false
+	if _picker != null:
+		_picker.visible = false
+	if is_brief_open():
+		_close_brief()
+	if is_completion_open():
+		_close_completion()
+	_active_signature = ""
+	_brief_requested_id = &""
+	_rows_shape_signature = ""
+	_goal_entries.clear()
+	_goal_views.clear()
+	_clear_goal_children()
+
+
+# --- service binding and notices -------------------------------------------
+
+
+func _bind_service(service: Object) -> void:
+	if service == _bound_service and (service == null or is_instance_valid(service)):
+		return
+	if _bound_service != null and is_instance_valid(_bound_service):
+		if _bound_service.has_signal("scenario_started") and _bound_service.is_connected(
+			"scenario_started", _on_scenario_started
+		):
+			_bound_service.disconnect("scenario_started", _on_scenario_started)
+	_bound_service = service
+	_service_announces_start = service != null and service.has_signal("scenario_started")
+	if _service_announces_start:
+		if not service.is_connected("scenario_started", _on_scenario_started):
+			service.connect("scenario_started", _on_scenario_started)
+
+
+func _on_scenario_started(scenario_id: StringName) -> void:
+	# A real start is a new run even when the same scenario id was already active.
+	_active_signature = ""
+	_completion_seen = ""
+	_brief_requested_id = scenario_id if scenario_id != SANDBOX_ID else &""
+	if scenario_id == SANDBOX_ID and is_brief_open():
+		_close_brief()
+	refresh()
+
+
+func _on_service_toast(_severity: int, message: String) -> void:
+	_recent_toasts.append({"text": message, "msec": Time.get_ticks_msec()})
+	while _recent_toasts.size() > 12:
+		_recent_toasts.pop_front()
+
+
+func _recent_toast(text: String) -> bool:
+	var now := Time.get_ticks_msec()
+	for raw in _recent_toasts:
+		var row: Dictionary = raw
+		if str(row.get("text", "")) == text and now - int(row.get("msec", 0)) <= TOAST_DEDUPE_MSEC:
+			return true
+	return false
+
+
+func _announce_goal_transitions(rows: Array) -> void:
+	for index in rows.size():
+		var raw: Variant = rows[index]
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		var key := str(row.get("id", row.get("label", index)))
+		if key == "":
+			key = str(index)
+		if bool(row.get("completed", false)) and not _completed_seen.has(key):
+			_completed_seen[key] = true
+			if not _notices_baseline_pending:
+				_post_goal_complete_notice(str(row.get("label", "")))
+	if not rows.is_empty():
+		_notices_baseline_pending = false
+
+
+func _post_goal_complete_notice(label: String) -> void:
+	if label.is_empty():
+		return
+	# ScenarioService already sends "Goal complete: <label>." as a toast; do not
+	# repeat the same event when that toast is already on screen.
+	if _recent_toast("Goal complete: %s." % label):
+		return
+	EventBus.notice_posted.emit({"text": "Goal complete: %s." % label, "severity": 0})
+
+
+func _post_scenario_complete_notice(def_name: String) -> void:
+	var text := "Scenario complete: %s." % def_name
+	if _recent_toast(text):
+		return
+	EventBus.notice_posted.emit({"text": text, "severity": 0})
+
+
+## The one enforced constraint (no_industrial) raises a severity-1 notice with the
+## offending lot as the focus point when the player zones an industrial lot.
+func _check_constraint_notice(def_object: Object, def_id: String) -> void:
+	if def_object == null or def_id == "" or def_id == SANDBOX_ID:
+		return
+	var constraints_value: Variant = _def_field(def_object, &"constraints", {})
+	if not (constraints_value is Dictionary):
+		return
+	var constraints: Dictionary = constraints_value
+	if not bool(constraints.get("no_industrial", false)):
+		return
+	var parcels_service: Object = ServiceLocator.get_service(&"parcels")
+	if parcels_service == null or not parcels_service.has_method("get_parcels"):
+		return
+	if parcels_service.has_method("get_revision"):
+		var revision := int(parcels_service.call("get_revision"))
+		if revision == _constraint_revision:
+			return
+		_constraint_revision = revision
+	var rows_value: Variant = parcels_service.call("get_parcels")
+	if not (rows_value is Array):
+		return
+	var first: Object = null
+	var found: Array[String] = []
+	for raw in rows_value as Array:
+		var parcel: Object = raw as Object
+		if parcel == null:
+			continue
+		var zone_value: Variant = parcel.get(&"zone")
+		if zone_value == null or int(zone_value) != INDUSTRIAL_ZONE:
+			continue
+		var key := "%s:%s" % [def_id, str(parcel.get(&"id"))]
+		found.append(key)
+		if first == null and not _constraint_warned.has(key):
+			first = parcel
+	for key in found:
+		_constraint_warned[key] = true
+	if first == null:
+		return
+	if _recent_toast(CONSTRAINT_NO_INDUSTRIAL_TEXT):
+		return
+	var notice := {"text": CONSTRAINT_NO_INDUSTRIAL_TEXT, "severity": 1}
+	var focus: Variant = _parcel_focus(first)
+	if focus is Vector3:
+		notice["focus"] = focus
+	EventBus.notice_posted.emit(notice)
+
+
+func _parcel_focus(parcel: Object) -> Variant:
+	if parcel == null or not parcel.has_method("get_polygon"):
+		return null
+	var polygon: Variant = parcel.call("get_polygon")
+	if not (polygon is PackedVector2Array):
+		return null
+	var points: PackedVector2Array = polygon
+	if points.is_empty():
+		return null
+	var sum := Vector2.ZERO
+	for point in points:
+		sum += point
+	var center := sum / float(points.size())
+	return Vector3(center.x, 0.0, center.y)
+
+
+# --- picker -----------------------------------------------------------------
 
 
 func open_picker() -> void:
@@ -222,6 +596,7 @@ func start_scenario_from_picker(scenario_id: StringName) -> bool:
 	if ok:
 		_picker.visible = false
 		_completion_seen = ""
+		_active_signature = ""
 		refresh()
 	return ok
 
@@ -234,6 +609,7 @@ func start_sandbox(infinite_funds: bool, generated_terrain: bool) -> bool:
 	if ok:
 		_picker.visible = false
 		_completion_seen = ""
+		_active_signature = ""
 		refresh()
 	return ok
 
@@ -255,7 +631,7 @@ static func build_overview_lines(service: Object) -> Array[String]:
 		var total := int(service.call("get_objective_count"))
 		if total > 0:
 			lines.append(
-				"Objectives: %d / %d complete"
+				"Goals: %d / %d complete"
 				% [int(service.call("get_completed_count")), total]
 			)
 			if service.has_method("get_objective_rows"):
@@ -270,7 +646,7 @@ static func build_overview_lines(service: Object) -> Array[String]:
 						]
 					)
 		else:
-			lines.append("Objectives: none")
+			lines.append("Goals: none")
 	return lines
 
 
@@ -288,18 +664,18 @@ func _build_panel() -> void:
 
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 6)
-	margin.add_theme_constant_override("margin_top", 6)
-	margin.add_theme_constant_override("margin_bottom", 6)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 10)
 	_panel.add_child(margin)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
+	box.add_theme_constant_override("separation", 6)
 	margin.add_child(box)
 
-	# Name and status on the left, the picker button on the right: one line.
+	# Name and status on the left, the Brief and picker buttons on the right.
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
+	head.add_theme_constant_override("separation", 8)
 	box.add_child(head)
 
 	var names := VBoxContainer.new()
@@ -310,16 +686,31 @@ func _build_panel() -> void:
 	_title = _make_label(names, 13, true)
 	_summary = _make_label(names, 11, false)
 
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 4)
+	actions.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	head.add_child(actions)
+
+	_brief_button = Button.new()
+	_brief_button.name = "BriefButton"
+	_brief_button.text = "Brief"
+	_brief_button.tooltip_text = "Show this scenario's brief and goals again."
+	_brief_button.focus_mode = Control.FOCUS_NONE
+	_brief_button.theme_type_variation = &"PillButton"
+	_brief_button.visible = false
+	_brief_button.pressed.connect(open_brief)
+	actions.add_child(_brief_button)
+
 	var choose := Button.new()
 	choose.text = "Scenarios"
 	choose.focus_mode = Control.FOCUS_NONE
 	choose.theme_type_variation = &"PillButton"
 	choose.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	choose.pressed.connect(open_picker)
-	head.add_child(choose)
+	actions.add_child(choose)
 
 	_rows_box = VBoxContainer.new()
-	_rows_box.add_theme_constant_override("separation", 0)
+	_rows_box.add_theme_constant_override("separation", 4)
 	box.add_child(_rows_box)
 	_guide = HBoxContainer.new()
 	_guide.hide()
@@ -392,39 +783,327 @@ func _make_label(parent: Node, font_size: int, strong: bool) -> Label:
 	label.add_theme_font_size_override("font_size", font_size)
 	if strong:
 		label.add_theme_color_override("font_color", Color(0.05, 0.12, 0.22, 1.0))
+	else:
+		label.add_theme_color_override("font_color", Color(0.20, 0.28, 0.38, 1.0))
 	parent.add_child(label)
 	return label
 
 
-func _set_rows(rows: Array) -> void:
-	var signature := ""
-	for raw in rows:
+# --- goals rows -------------------------------------------------------------
+
+
+func _objectives_by_id(def_object: Object) -> Dictionary:
+	var out: Dictionary = {}
+	if def_object == null:
+		return out
+	var value: Variant = _def_field(def_object, &"objectives", [])
+	if not (value is Array):
+		return out
+	for raw in value as Array:
+		var objective := raw as ScenarioObjective
+		if objective != null:
+			out[str(objective.id)] = objective
+	return out
+
+
+func _set_rows(rows: Array, objectives: Dictionary) -> void:
+	var entries: Array[Dictionary] = []
+	for index in rows.size():
+		var raw: Variant = rows[index]
+		if not (raw is Dictionary):
+			continue
 		var row: Dictionary = raw
-		signature += "%s|%.3f|%d\n" % [
-			str(row.get("label", "")),
-			float(row.get("progress", 0.0)),
-			1 if bool(row.get("completed", false)) else 0,
+		var key := str(row.get("id", row.get("label", index)))
+		if key == "":
+			key = str(index)
+		var objective: ScenarioObjective = objectives.get(str(row.get("id", "")), null) as ScenarioObjective
+		var progress := clampf(float(row.get("progress", 0.0)), 0.0, 1.0)
+		var completed := bool(row.get("completed", false))
+		entries.append({
+			"key": key,
+			"index": index,
+			"label": str(row.get("label", "")),
+			"numbers": _goal_numbers(row, objective, progress, completed),
+			"tooltip": _goal_tooltip(objective),
+			"progress": progress,
+			"completed": completed,
+			"sort_key": 1.0 if completed else progress,
+		})
+	entries.sort_custom(_sort_goals)
+	_goal_entries = entries
+
+	var shape := ""
+	for entry in entries:
+		shape += "%s|%s|%s\n" % [
+			str(entry.get("key", "")),
+			str(entry.get("label", "")),
+			str(entry.get("tooltip", "")),
 		]
-	if signature == _rows_signature:
+	if shape != _rows_shape_signature:
+		_rows_shape_signature = shape
+		_rebuild_goal_rows(entries)
+	_apply_goal_values(entries)
+
+
+## Closest to done first; ties keep the definition order.
+func _sort_goals(a: Dictionary, b: Dictionary) -> bool:
+	var ka := float(a.get("sort_key", 0.0))
+	var kb := float(b.get("sort_key", 0.0))
+	if not is_equal_approx(ka, kb):
+		return ka > kb
+	return int(a.get("index", 0)) < int(b.get("index", 0))
+
+
+func _clear_goal_children() -> void:
+	if _rows_box == null:
 		return
-	_rows_signature = signature
-	for label in _row_labels:
-		if is_instance_valid(label):
-			label.queue_free()
+	for child in _rows_box.get_children():
+		_rows_box.remove_child(child)
+		# Removed from the tree first: free at once so repeated refreshes in a
+		# synchronous test run do not pile up orphaned rows in the message queue.
+		child.free()
 	_row_labels.clear()
-	for raw in rows:
-		var row: Dictionary = raw
+
+
+func _rebuild_goal_rows(entries: Array[Dictionary]) -> void:
+	_clear_goal_children()
+	_goal_views.clear()
+	for entry in entries:
+		var row_panel := PanelContainer.new()
+		row_panel.name = "Goal_%s" % str(entry.get("key", ""))
+		row_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		row_panel.tooltip_text = str(entry.get("tooltip", ""))
+		row_panel.add_theme_stylebox_override("panel", _goal_row_style())
+		_rows_box.add_child(row_panel)
+
+		var column := VBoxContainer.new()
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_theme_constant_override("separation", 4)
+		row_panel.add_child(column)
+
+		var top := HBoxContainer.new()
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_theme_constant_override("separation", 8)
+		column.add_child(top)
+
 		var label := Label.new()
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.add_theme_font_size_override("font_size", 11)
-		label.add_theme_color_override("font_color", Color(0.20, 0.28, 0.38, 1.0))
-		label.text = "%s  -  %d%%%s" % [
-			str(row.get("label", "")),
-			int(round(clampf(float(row.get("progress", 0.0)), 0.0, 1.0) * 100.0)),
-			" (done)" if bool(row.get("completed", false)) else "",
-		]
-		_rows_box.add_child(label)
+		label.add_theme_color_override("font_color", Tokens.TEXT_900)
+		top.add_child(label)
+
+		var numbers := Label.new()
+		numbers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		numbers.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		numbers.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		numbers.add_theme_font_size_override("font_size", 11)
+		numbers.add_theme_color_override("font_color", Tokens.TEXT_500)
+		top.add_child(numbers)
+
+		var bar := ProgressBar.new()
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.show_percentage = false
+		bar.min_value = 0.0
+		bar.max_value = 100.0
+		bar.custom_minimum_size = Vector2(0.0, 8.0)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var track := StyleBoxFlat.new()
+		track.bg_color = Tokens.PEARL_200
+		track.set_corner_radius_all(4)
+		track.set_content_margin_all(0)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Tokens.BLUE_500
+		fill.set_corner_radius_all(4)
+		fill.set_content_margin_all(0)
+		bar.add_theme_stylebox_override("background", track)
+		bar.add_theme_stylebox_override("fill", fill)
+		column.add_child(bar)
+
 		_row_labels.append(label)
+		_goal_views.append({
+			"key": str(entry.get("key", "")),
+			"row": row_panel,
+			"label": label,
+			"numbers": numbers,
+			"bar": bar,
+			"fill": fill,
+		})
+
+
+func _apply_goal_values(entries: Array[Dictionary]) -> void:
+	var count := mini(entries.size(), _goal_views.size())
+	for i in count:
+		var entry: Dictionary = entries[i]
+		var view: Dictionary = _goal_views[i]
+		var label: Label = view.get("label") as Label
+		if label != null:
+			label.text = str(entry.get("label", ""))
+		var numbers: Label = view.get("numbers") as Label
+		if numbers != null:
+			numbers.text = str(entry.get("numbers", ""))
+		var bar: ProgressBar = view.get("bar") as ProgressBar
+		if bar != null:
+			bar.value = clampf(float(entry.get("progress", 0.0)), 0.0, 1.0) * 100.0
+		var fill: StyleBoxFlat = view.get("fill") as StyleBoxFlat
+		if fill != null:
+			fill.bg_color = Tokens.GREEN_500 if bool(entry.get("completed", false)) else Tokens.BLUE_500
+
+
+func _goal_row_style() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(1.0, 1.0, 1.0, 0.62)
+	box.set_corner_radius_all(Tokens.R_SM)
+	box.border_color = Tokens.LINE
+	box.set_border_width_all(1)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 5
+	box.content_margin_bottom = 6
+	return box
+
+
+# --- goal text helpers ------------------------------------------------------
+
+
+func _goal_numbers(
+	row: Dictionary, objective: ScenarioObjective, progress: float, completed: bool
+) -> String:
+	if objective == null:
+		return "%d%%" % int(round(progress * 100.0))
+	match objective.kind:
+		ScenarioObjective.Kind.COUNT:
+			var target := maxi(objective.count, 1)
+			var current := target if completed else int(round(progress * float(target)))
+			return "%d / %d %s" % [current, objective.count, _count_noun(objective)]
+		ScenarioObjective.Kind.BUDGET, ScenarioObjective.Kind.METRIC:
+			if objective.required_days > 0:
+				var held := objective.required_days if completed else int(
+					round(progress * float(objective.required_days))
+				)
+				return "%d / %d %s" % [
+					clampi(held, 0, objective.required_days),
+					objective.required_days,
+					"day" if objective.required_days == 1 else "days",
+				]
+			return "%d%%" % int(round(progress * 100.0))
+		ScenarioObjective.Kind.PRESERVE:
+			var kept := 1 if (completed or progress >= 0.5) else 0
+			return "%d / 1 lot kept" % kept
+	return "%d%%" % int(round(progress * 100.0))
+
+
+func _count_noun(objective: ScenarioObjective) -> String:
+	if objective.use_tag != &"":
+		match String(objective.use_tag):
+			"residential":
+				return "homes"
+			"commercial":
+				return "shops"
+			"civic":
+				return "civic buildings"
+			"industrial":
+				return "industrial buildings"
+			_:
+				return "buildings"
+	match objective.zone:
+		0:
+			return "residential lots"
+		1:
+			return "commercial lots"
+		2:
+			return "civic lots"
+		3:
+			return "industrial lots"
+		4:
+			return "park lots"
+	return "lots"
+
+
+func _zone_word(zone: int) -> String:
+	match zone:
+		0:
+			return "residential"
+		1:
+			return "commercial"
+		2:
+			return "civic"
+		3:
+			return "industrial"
+		4:
+			return "park"
+	return ""
+
+
+func _format_number(value: float) -> String:
+	if is_equal_approx(value, round(value)):
+		return str(int(round(value)))
+	return "%.1f" % value
+
+
+func _goal_tooltip(objective: ScenarioObjective) -> String:
+	if objective == null:
+		return "Counts your progress toward this goal."
+	match objective.kind:
+		ScenarioObjective.Kind.COUNT:
+			if objective.use_tag != &"":
+				match String(objective.use_tag):
+					"residential":
+						return "Counts each home you build on a lot."
+					"commercial":
+						return "Counts each shop or office you build on a lot."
+					"civic":
+						return "Counts each civic building you build on a lot."
+					"industrial":
+						return "Counts each industrial building you build on a lot."
+				return "Counts each building of this type you build on a lot."
+			var word := _zone_word(objective.zone)
+			if word.is_empty():
+				return "Counts each lot you zone for this goal."
+			if objective.min_area_m2 > 0.0:
+				return "Counts each %s lot of at least %d m² you zone." % [
+					word, int(round(objective.min_area_m2))
+				]
+			return "Counts each %s lot you zone." % word
+		ScenarioObjective.Kind.PRESERVE:
+			return "Counts while this lot keeps its starting outline and zone."
+		ScenarioObjective.Kind.BUDGET:
+			if objective.required_days > 0:
+				return "Counts each full day the treasury stays at or above the target."
+			return "Counts once the treasury reaches the target."
+		ScenarioObjective.Kind.METRIC:
+			var side := "below" if objective.comparison == ScenarioObjective.Comparison.AT_MOST else "above"
+			if objective.required_days > 0:
+				return "Counts each full day the district average stays at or %s the target." % side
+			return "Counts once the district average is at or %s the target." % side
+	return "Counts your progress toward this goal."
+
+
+func _goal_target_text(objective: ScenarioObjective) -> String:
+	match objective.kind:
+		ScenarioObjective.Kind.COUNT:
+			return "%d %s" % [objective.count, _count_noun(objective)]
+		ScenarioObjective.Kind.PRESERVE:
+			return "lot unchanged"
+		ScenarioObjective.Kind.BUDGET:
+			var money := HudFormat.format_money_whole(int(round(objective.threshold)))
+			if objective.required_days > 0:
+				return "%s for %d %s" % [
+					money, objective.required_days, "day" if objective.required_days == 1 else "days"
+				]
+			return money
+		ScenarioObjective.Kind.METRIC:
+			var direction := "at most" if objective.comparison == ScenarioObjective.Comparison.AT_MOST else "at least"
+			var text := "%s %s" % [direction, _format_number(objective.threshold)]
+			if not objective.unit.is_empty():
+				text += " %s" % objective.unit
+			if objective.required_days > 0:
+				text += " for %d %s" % [
+					objective.required_days, "day" if objective.required_days == 1 else "days"
+				]
+			return text
+	return ""
 
 
 # --- picker -----------------------------------------------------------------
@@ -525,6 +1204,130 @@ func _on_sandbox_pressed() -> void:
 	start_sandbox(_infinite_funds.button_pressed, _generated_terrain.button_pressed)
 
 
+# --- brief card -------------------------------------------------------------
+
+
+func _build_brief() -> void:
+	_brief = Control.new()
+	_brief.name = "ScenarioBrief"
+	_brief.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brief.visible = false
+	_brief.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_brief)
+
+	_brief.add_child(_shade())
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_brief.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(BRIEF_WIDTH, 0.0)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_%s" % side, 20)
+	panel.add_child(margin)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	margin.add_child(box)
+
+	_brief_title = _make_label(box, 20, true)
+	_brief_story = _make_label(box, 13, false)
+
+	_brief_goals_heading = _make_label(box, 11, true)
+	_brief_goals_heading.text = "Goals"
+	_brief_goals_box = VBoxContainer.new()
+	_brief_goals_box.add_theme_constant_override("separation", 4)
+	box.add_child(_brief_goals_box)
+
+	_brief_rules_heading = _make_label(box, 11, true)
+	_brief_rules_heading.text = "Rules"
+	_brief_rules_box = VBoxContainer.new()
+	_brief_rules_box.add_theme_constant_override("separation", 2)
+	box.add_child(_brief_rules_box)
+
+	_start_button = Button.new()
+	_start_button.name = "StartButton"
+	_start_button.text = "Start"
+	_start_button.focus_mode = Control.FOCUS_NONE
+	_start_button.theme_type_variation = &"PrimaryButton"
+	_start_button.custom_minimum_size = Vector2(120.0, 36.0)
+	_start_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_start_button.pressed.connect(dismiss_brief)
+	box.add_child(_start_button)
+
+
+func _show_brief(def_object: Object, def_id: String) -> void:
+	var def_name := str(_def_field(def_object, &"name", ""))
+	var story := str(_def_field(def_object, &"brief", ""))
+	_brief_title.text = def_name
+	_brief_story.text = story
+	_brief_story.visible = not story.strip_edges().is_empty()
+
+	for child in _brief_goals_box.get_children():
+		_brief_goals_box.remove_child(child)
+		child.free()
+	_brief_goal_texts.clear()
+	var objectives := _def_objectives(def_object)
+	if objectives.is_empty():
+		var empty_label := _make_label(_brief_goals_box, 12, false)
+		empty_label.text = "This scenario has no goals."
+	else:
+		for objective in objectives:
+			var target := _goal_target_text(objective)
+			var line := "• %s" % objective.label
+			if not target.is_empty():
+				line = "• %s — %s" % [objective.label, target]
+			var goal_label := _make_label(_brief_goals_box, 12, false)
+			goal_label.text = line
+			_brief_goal_texts.append(line)
+
+	for child in _brief_rules_box.get_children():
+		_brief_rules_box.remove_child(child)
+		child.free()
+	_brief_constraint_texts.clear()
+	var constraints_value: Variant = _def_field(def_object, &"constraints", {})
+	var constraint_lines: Array[String] = []
+	if constraints_value is Dictionary:
+		constraint_lines = _constraint_lines(constraints_value as Dictionary)
+	_brief_rules_heading.visible = not constraint_lines.is_empty()
+	_brief_rules_box.visible = not constraint_lines.is_empty()
+	for line in constraint_lines:
+		var rule_label := _make_label(_brief_rules_box, 12, false)
+		rule_label.text = "• %s" % line
+		_brief_constraint_texts.append(line)
+
+	_brief_open_for = StringName(def_id)
+	_brief.visible = true
+	_take_pause()
+
+
+func _def_objectives(def_object: Object) -> Array[ScenarioObjective]:
+	var out: Array[ScenarioObjective] = []
+	if def_object == null:
+		return out
+	var value: Variant = _def_field(def_object, &"objectives", [])
+	if not (value is Array):
+		return out
+	for raw in value as Array:
+		var objective := raw as ScenarioObjective
+		if objective != null:
+			out.append(objective)
+	return out
+
+
+## The rules shown on the brief. Only constraints the game enforces are listed.
+func _constraint_lines(constraints: Dictionary) -> Array[String]:
+	var lines: Array[String] = []
+	if bool(constraints.get("no_industrial", false)):
+		lines.append("No industrial zones")
+	return lines
+
+
 # --- completion modal -------------------------------------------------------
 
 
@@ -569,12 +1372,7 @@ func _build_completion() -> void:
 
 
 func _open_completion(service: Object, def_name: String) -> void:
-	if GameState.play_state != GameState.PlayState.MODAL:
-		_previous_play_state = GameState.play_state
-		GameState.play_state = GameState.PlayState.MODAL
-		_holds_play_state = true
-	else:
-		_holds_play_state = false
+	_take_pause()
 	_completion_title.text = "Scenario complete"
 	var summary := ""
 	if service.has_method("get_summary_lines"):
@@ -583,7 +1381,7 @@ func _open_completion(service: Object, def_name: String) -> void:
 		for line in lines:
 			parts.append(str(line))
 		summary = "\n".join(parts)
-	_completion_body.text = "%s\n\nAll objectives are complete.\n\n%s" % [def_name, summary]
+	_completion_body.text = "%s\n\nAll goals are complete.\n\n%s" % [def_name, summary]
 	_completion.visible = true
 
 
@@ -597,3 +1395,14 @@ func _shade() -> ColorRect:
 
 func _service() -> Object:
 	return ServiceLocator.get_service(SERVICE_KEY)
+
+
+## Read a property from a duck-typed definition or object without assuming the
+## concrete class: a fake definition with a subset of the fields is valid.
+static func _def_field(object: Object, key: StringName, fallback: Variant) -> Variant:
+	if object == null:
+		return fallback
+	for info in object.get_property_list():
+		if StringName(str(info.get("name", ""))) == key:
+			return object.get(key)
+	return fallback

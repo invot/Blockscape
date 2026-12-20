@@ -172,6 +172,7 @@ func test_every_region_docks_without_overlap_at_three_sizes() -> void:
 		return
 	var toasts := hud.get_toast_stack()
 	toasts.push_toast(0, "Saved.")
+	var checklist := hud.get_start_checklist()
 	for mode in MODES:
 		var drawer := hud.get_flyout()
 		drawer.open_with(mode)
@@ -190,6 +191,7 @@ func test_every_region_docks_without_overlap_at_three_sizes() -> void:
 				"status": _rect(hud.get_status_panel()),
 				"catalog": catalog,
 				"toasts": _rect(toasts),
+				"checklist": _rect(checklist),
 			}
 			for key in rects:
 				var rect: Rect2 = rects[key]
@@ -203,6 +205,10 @@ func test_every_region_docks_without_overlap_at_three_sizes() -> void:
 			check_almost(rects["status"].end.x, viewport.x, 0.5, "%s: status docks right" % where)
 			check_almost(rects["status"].end.y, viewport.y, 0.5, "%s: status docks to the bottom" % where)
 			check_almost(catalog.end.y, viewport.y, 0.5, "%s: the catalog docks to the bottom" % where)
+			var check_rect := _rect(checklist)
+			check_almost(check_rect.position.x, 0.0, 0.5, "%s: the checklist docks left" % where)
+			check_true(check_rect.position.y >= rects["view"].end.y, "%s: the checklist sits under the view panel" % where)
+			check_true(check_rect.end.y <= catalog.position.y + 0.5, "%s: the checklist stays above the catalog" % where)
 			var drawn := _rect(drawer)
 			check_true(catalog.grow(0.5).encloses(drawn), "%s: the open catalog stays inside its rect (%s in %s)" % [where, drawn, catalog])
 			var names: Array = rects.keys()

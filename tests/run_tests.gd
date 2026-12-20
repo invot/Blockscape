@@ -28,7 +28,7 @@ func _initialize() -> void:
 	# not yet inside the tree (verified on 4.8-beta3): _enter_tree/_ready are deferred
 	# and Node3D.look_at() refuses. One frame makes add_child() behave normally.
 	await process_frame
-	var exit_code: Variant = _run_suite()
+	var exit_code: Variant = await _run_suite()
 	quit(exit_code if exit_code is int else 1)
 
 
@@ -75,6 +75,10 @@ func _run_suite() -> int:
 		for failure in case_failures:
 			failures.append("%s: %s" % [file_name, failure])
 		print("%-30s %4d assertions, %d failures" % [file_name, assertions, case_failures.size()])
+		# Let deferred UI layout and queue_free work run between suites. Without a
+		# frame here the whole run shares one MessageQueue, and UI-heavy suites
+		# overflow it at shutdown (Godot 4.8-beta3 crashes in statistics()).
+		await process_frame
 
 	for failure in failures:
 		printerr("FAIL  ", failure)

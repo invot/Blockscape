@@ -307,7 +307,7 @@ func test_overview_names_the_scenario_and_its_objectives() -> void:
 	if body.size() != 8:
 		return
 	check_eq(body[4], "Scenario: Riverside Renewal", "the active scenario is named")
-	check_eq(body[5], "Objectives: 1 / 2 complete", "the progress count is shown")
+	check_eq(body[5], "Goals: 1 / 2 complete", "the progress count is shown")
 	check_eq(body[6], "  Plant 12 trees - 50%", "an unfinished objective shows its progress")
 	check_eq(body[7], "  Open the park - 100% (done)", "a finished objective is marked")
 

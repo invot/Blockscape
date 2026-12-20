@@ -747,7 +747,7 @@ func test_ui_panel_shows_scenario_rows_picker_and_completion() -> void:
 	var hud := _mount_hud()
 	check_true(hud.is_panel_visible(), "the panel is visible with a service")
 	check_eq(hud.get_title_text(), "Fake Haven", "the scenario name")
-	check_eq(hud.get_summary_text(), "0 / 1 objectives complete", "the progress summary")
+	check_eq(hud.get_summary_text(), "0 / 1 goals complete", "the progress summary")
 	var texts := hud.get_objective_texts()
 	check_eq(texts.size(), 1, "one objective row")
 	if texts.size() == 1:

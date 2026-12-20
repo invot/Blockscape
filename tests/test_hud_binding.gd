@@ -1690,7 +1690,7 @@ func test_wave_five_lane_surfaces_mount_and_missing_scenes_fall_back() -> void:
 			String(panel.call("get_title_text")), "Riverside Renewal", "the panel names the scenario"
 		)
 		check_eq(
-			String(panel.call("get_summary_text")), "1 / 2 objectives complete", "and its progress"
+			String(panel.call("get_summary_text")), "1 / 2 goals complete", "and its progress"
 		)
 		panel.call("open_picker")
 		check_true(bool(panel.call("is_picker_open")), "the picker opens")

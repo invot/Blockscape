@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://ui/HUDRoot.gd" id="1_root"]
 [ext_resource type="Script" path="res://ui/chrome/view_panel.gd" id="2_view"]
@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://ui/chrome/modal_host.gd" id="8_modal"]
 [ext_resource type="Script" path="res://ui/chrome/money_panel.gd" id="9_money"]
 [ext_resource type="Script" path="res://ui/chrome/status_panel.gd" id="10_status"]
+[ext_resource type="Script" path="res://ui/onboarding/start_checklist.gd" id="11_start"]
 
 [node name="HUDRoot" type="Control"]
 layout_mode = 3
@@ -88,6 +89,14 @@ offset_right = 1600.0
 offset_bottom = 156.0
 mouse_filter = 0
 script = ExtResource("10_status")
+
+[node name="StartChecklist" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_right = 300.0
+mouse_filter = 0
+script = ExtResource("11_start")
 
 [node name="ModalHost" type="Control" parent="."]
 unique_name_in_owner = true

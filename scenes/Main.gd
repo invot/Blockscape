@@ -106,7 +106,13 @@ func _apply_launch(request: Dictionary) -> void:
 				scenarios.call("start_sandbox", bool(LaunchOptions.sandbox_settings.get("free", true)), GridManager.biome == "highlands")
 			if GridManager.border == "road":
 				_ensure_edge_avenue(scenarios)
-			GameState.set_mode(GameState.Mode.LANDSCAPE)
+			# UX3.1 (F5): a sandbox opens where the checklist's first step lives.
+			# A free-build sandbox (a fixed house-lot preset) opens in Build with
+			# Lots, because lots are placed from there too; every other sandbox
+			# opens in Community with Plan.
+			var free_build := GridManager.lot_size != Vector2.ZERO
+			GameState.set_mode(GameState.Mode.BUILD if free_build else GameState.Mode.COMMUNITY)
+			_open_sandbox_catalog(&"lots" if free_build else &"plan")
 		LaunchOptions.Kind.SCENARIO:
 			var id := StringName(str(request.get("scenario_id", "")))
 			if scenarios != null and not bool(scenarios.call("start_scenario", id)):
@@ -138,6 +144,16 @@ func _apply_launch(request: Dictionary) -> void:
 			_enable_community_rule()
 	CommandStack.clear()
 	SaveService.mark_clean()
+
+
+## Open the starting catalog column after a sandbox launch. The drawer is owned by
+## the HUD; Main asks it duck-typed and does nothing outside a live HUD (tests).
+func _open_sandbox_catalog(tab_id: StringName) -> void:
+	if hud == null:
+		return
+	var hud_root := hud.get_node_or_null("HUDRoot")
+	if hud_root != null and hud_root.has_method("open_catalog_tab"):
+		hud_root.call("open_catalog_tab", tab_id)
 
 
 ## Lots and buildings only inside zoned communities. A scenario's starting lots or

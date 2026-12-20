@@ -60,6 +60,7 @@ func test_regions_dock_to_their_corners_without_overlapping() -> void:
 		var left := hud.get_bottom_bar()
 		var status := hud.get_status_panel()
 		var catalog := hud.get_catalog_rect()
+		var checklist := hud.get_start_checklist()
 		check_eq(view.position, Vector2.ZERO, "view panel top-left at %s" % viewport)
 		check_almost(money.position.x + money.size.x, viewport.x, 0.5, "money panel top-right at %s" % viewport)
 		check_almost(money.position.y, 0.0, 0.5, "money panel on the top edge at %s" % viewport)
@@ -76,12 +77,27 @@ func test_regions_dock_to_their_corners_without_overlapping() -> void:
 		check_almost(catalog.end.x, status.position.x, 0.5, "catalog area ends at the status block at %s" % viewport)
 		check_almost(catalog.size.y, float(Tokens.BOTTOM_PANEL_H), 0.5, "catalog area is the panel height at %s" % viewport)
 		check_true(catalog.size.x > 300.0, "the catalog area has room at %s" % viewport)
+		# UX3.1: the start checklist docks left under the view panel (and under any
+		# panel the scenario HUD draws in that corner), above the catalog.
+		var check_rect := Rect2(checklist.position, checklist.size)
+		var dock_y := view.position.y + view.size.y
+		var scenario_hud := hud.get_scenario_hud()
+		if scenario_hud != null and scenario_hud.visible:
+			var corner_panel := scenario_hud.get_node_or_null("ScenarioPanel") as Control
+			if corner_panel != null and corner_panel.is_visible_in_tree():
+				dock_y = maxf(dock_y, corner_panel.position.y + corner_panel.size.y)
+		check_almost(check_rect.position.x, 0.0, 0.5, "checklist on the left edge at %s" % viewport)
+		check_almost(check_rect.position.y, dock_y + HUDRoot.EDGE, 0.5,
+			"checklist under the view panel at %s" % viewport)
+		check_true(check_rect.size.x > 0.0 and check_rect.size.y > 0.0, "checklist has a size at %s" % viewport)
+		check_true(check_rect.end.y <= catalog.position.y + 0.5, "checklist stays above the catalog at %s" % viewport)
 		var rects := {
 			"view": Rect2(view.position, view.size),
 			"strip": Rect2(strip.position, strip.size),
 			"money": Rect2(money.position, money.size),
 			"left": Rect2(left.position, left.size),
 			"status": Rect2(status.position, status.size),
+			"checklist": check_rect,
 		}
 		var names: Array = rects.keys()
 		for i in names.size():
