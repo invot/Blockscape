@@ -44,9 +44,11 @@ extends "res://tests/TestCase.gd"
 ## Re-recorded for the fitted street layout (FittedLayout, LotFronts): the streets are laid out
 ## to fit the area, so lots are the same size and fill it, and the leftover strips along the
 ## boundary are gone. Lots and blocks both moved on all three fixtures.
-const GRID_150_SIGNATURE := "50427-a5f881b6-0ee879f2"
-const MIXED_400_SIGNATURE := "485478-fd40ee87-302425cf"
-const COURTS_SIGNATURE := "29975-ad896fcc-d870e1a8"
+## Re-recorded again when the quote lost its "Trenching" line with the utility game. Geometry
+## did not move.
+const GRID_150_SIGNATURE := "50384-12eac1a8-873eb3e2"
+const MIXED_400_SIGNATURE := "485433-b19f3b0f-f1fb0c4f"
+const COURTS_SIGNATURE := "29932-27f1bd88-74b46a96"
 const FIXTURES: Array[String] = ["grid_150", "mixed_400", "courts"]
 
 ## The plan's shape on the frozen kernel, re-recorded by CP53-REBASELINE-PREP and measured

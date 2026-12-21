@@ -71,6 +71,9 @@ class FakeMetrics:
 	func sample_education(xz: Vector2) -> float:
 		return 60.0 if xz.x < 50.0 else 20.0
 
+	func sample_noise(point: Vector2) -> float:
+		return 0.0 if point.x < 50 else 100.0
+
 	func sample_pollution(_xz: Vector2) -> float:
 		return 30.0
 
@@ -182,7 +185,7 @@ func test_vitals_feed_weights_civic_readings_by_residents() -> void:
 	check_almost(float(values[1]), 0.80, 0.0001, "safety samples each inhabited parcel")
 	check_almost(float(values[2]), 0.50, 0.0001, "school weights each parcel by its residents")
 	check_almost(float(values[3]), 0.70, 0.0001, "green is 100 minus pollution")
-	check_almost(float(values[4]), 0.75, 0.0001, "water is the served share of residents")
+	check_almost(float(values[4]), 0.75, 0.0001, "quiet is the inverse of resident-weighted noise")
 
 
 func test_vitals_module_starts_empty_and_says_why_in_its_tooltips() -> void:

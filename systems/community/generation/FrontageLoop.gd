@@ -67,6 +67,21 @@ static func cyclic_delta(loop: Dictionary, delta: float) -> float:
 ## Build the tagged ring for a block. `block` must carry `polygon`; `street_graph`
 ## follows DESIGN §6.3. `boundary` (optional) tags stretches that face the community
 ## boundary so a perimeter lot stays a lot instead of degrading to an untyped gap.
+## Existing streets still carve their full right of way. They can provide
+## frontage only if the whole plan has no internal vehicle streets.
+static func external_street(edge: Dictionary) -> bool:
+	return StringName(str(edge.get("source", ""))) == &"existing" \
+		or not str(edge.get("existing_segment_id", "")).is_empty() \
+		or str(edge.get("key", "")).begins_with("g:link:")
+
+
+static func has_internal_street(edges: Array) -> bool:
+	for raw in edges:
+		if raw is Dictionary and not external_street(raw) and StringName(str(raw.get("class", "local"))) not in [&"bike", &"walk", &"alley"]:
+			return true
+	return false
+
+
 static func build(
 	block: Dictionary,
 	street_graph: Dictionary = {},
@@ -100,8 +115,11 @@ static func build(
 	var edges: Array = street_graph.get("edges", []) as Array
 	var node_map := _node_positions(street_graph)
 	var edge_polylines: Array = []
+	var internal := has_internal_street(edges)
 	for raw in edges:
 		var edge: Dictionary = raw
+		if internal and external_street(edge):
+			continue
 		# No lot faces a bike or walk path; its side of the block is a plain fence line.
 		var path_class := StringName(edge.get("class", &"local"))
 		if path_class == &"bike" or path_class == &"walk":
@@ -115,8 +133,20 @@ static func build(
 			"half_width": float(edge.get("half_width", 0.0)),
 			"points": polyline,
 		})
-	var heads := _turning_heads(street_graph, edges, node_map)
-	edge_polylines.append_array(heads)
+	var heads := turning_heads(street_graph, edges, node_map)
+	var wraps := wraps_heads(params)
+	for head in heads:
+		head["wraps"] = wraps
+	for head in heads:
+		if internal:
+			var external := false
+			for edge in edges:
+				if edge.key == head.key and external_street(edge):
+					external = true
+					break
+			if external:
+				continue
+		edge_polylines.append(head)
 
 	var zone_polygons: Array = []
 	var zones: Array = params.get("zones", []) as Array
@@ -129,7 +159,15 @@ static func build(
 	var segment_kind: Array[StringName] = []
 	var segment_key: Array[StringName] = []
 	var segment_class: Array[StringName] = []
+	var walls: Array[Dictionary] = []
 	for i in count:
+		var wall := _head_wall(ring[i], ring[(i + 1) % count], heads) if wraps else -1
+		if wall >= 0:
+			walls.append({"s0": float(s_at[i]), "s1": float(s_at[i + 1]), "head": wall})
+			segment_kind.append(KIND_BOUNDARY)
+			segment_key.append(&"")
+			segment_class.append(&"boundary")
+			continue
 		var midpoint := (ring[i] + ring[(i + 1) % count]) * 0.5
 		var tag := _classify(midpoint, edge_polylines, zone_polygons, boundary, tolerance)
 		segment_kind.append(tag["kind"])
@@ -157,7 +195,34 @@ static func build(
 		"length": total,
 		"stretches": stretches,
 		"heads": heads,
+		"walls": walls,
 	}
+
+
+## A plan with a community type, drawn since turning heads stand back (`PlanParams.layout`).
+static func stands_back(params: Dictionary) -> bool:
+	return not str(params.get("land_use", "")).is_empty() and int(params.get("layout", 1)) >= 2
+
+
+## Lots run round the turning heads of a community laid out lots first. Plans from before
+## community types, and blocks split by a rear alley, keep the plain ends they were built with.
+static func wraps_heads(params: Dictionary) -> bool:
+	return stands_back(params) \
+		and not bool(params.get("perimeter_street", false)) and not bool(params.get("rear_alleys", false))
+
+
+## The turning head whose property line (`BlockExtractor._head_walls`) this segment is, or -1.
+static func _head_wall(a: Vector2, b: Vector2, heads: Array) -> int:
+	if a.distance_to(b) < 0.1:
+		return -1
+	for i in heads.size():
+		var head: Dictionary = heads[i]
+		var centre: Vector2 = (head["points"] as PackedVector2Array)[0]
+		var along: Vector2 = head["along"]
+		if absf((a - centre).cross(along)) < 0.05 and absf((b - centre).cross(along)) < 0.05 \
+				and minf((a - centre).dot(along), (b - centre).dot(along)) > float(head["half_width"]) - 0.5:
+			return i
+	return -1
 
 
 static func _node_positions(street_graph: Dictionary) -> Dictionary:
@@ -173,7 +238,7 @@ static func _node_positions(street_graph: Dictionary) -> Dictionary:
 
 
 ## The turning head at the end of a street faces its lots like the street does.
-static func _turning_heads(street_graph: Dictionary, edges: Array, node_map: Dictionary) -> Array:
+static func turning_heads(street_graph: Dictionary, edges: Array, node_map: Dictionary) -> Array:
 	var out: Array = []
 	for raw in street_graph.get("nodes", []) as Array:
 		var node: Dictionary = raw
@@ -198,6 +263,7 @@ static func _turning_heads(street_graph: Dictionary, edges: Array, node_map: Dic
 			"key": StringName(owner.get("key", &"")),
 			"class": StringName(owner.get("class", &"local")),
 			"half_width": BlockExtractor.TURNING_HEAD_RADIUS_M,
+			"street_half": float(owner.get("half_width", 0.0)),
 			"along": along.normalized(),
 			"points": PackedVector2Array([centre, centre + Vector2(0.01, 0.0)]),
 		})

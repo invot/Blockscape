@@ -89,6 +89,7 @@ static func _context_for(mode: StringName) -> Dictionary:
 		"road_segment_count": WorldRead.road_segments().size(),
 		"building_count": WorldRead.building_count(),
 		"building_types": WorldRead.building_types(),
+		"user_designs": _saved_designs() if mode == &"build" else {},
 		"parcel_count": parcel_list.size(),
 		"zones": WorldRead.zone_groupings(parcel_list),
 		"overlays": overlay_states(),
@@ -711,8 +712,6 @@ const GOTO_PREFIX := "catalog:goto:"
 const GOTO_PLAN := &"catalog:goto:community/plan"
 const GOTO_LOTS := &"catalog:goto:community/lots"
 const GOTO_HOMES := &"catalog:goto:build/residential"
-## CR-080: the onboarding checklist's fourth step and the Community > Services row.
-const GOTO_SERVICES := &"catalog:goto:community/services"
 const LOT_MODE_PREFIX := "lot_mode:"
 const STAMP_LOT := &"lot_mode:Stamp"
 const RESET_LOT := &"lot_reset_size"
@@ -770,26 +769,32 @@ static func _gate(category: Dictionary, reason: String, cta_label: String, cta_a
 
 
 # Build (lot scale): Buildings and Props. Access waits for its system (§2).
+static func _saved_designs() -> Dictionary:
+	var registry := WorldRead.buildings()
+	if registry == null or not registry.has_method("get_saved_designs"):
+		return {}
+	return registry.call("get_saved_designs")
+
+
 static func build_tree(context: Dictionary) -> Array:
-	var types: Array = context.get("building_types", []) as Array
+	var saved: Dictionary = context.get("user_designs", {})
+	var all_types: Array = context.get("building_types", [])
+	var types := all_types.filter(func(id: Variant) -> bool: return not saved.has(id))
 	var buildings_subs: Array = []
-	for group in [["residential", "Residential"], ["commercial", "Commercial"], ["civic", "Civic"]]:
+	for group in [["residential", "Residential"], ["commercial", "Commercial"], ["civic", "Public"], ["industrial", "Industrial"]]:
 		buildings_subs.append({
 			"id": StringName(group[0]), "label": group[1],
 			"items": _building_items(types, StringName(group[0])),
 		})
 	buildings_subs.append({
 		"id": &"my_designs", "label": "My designs",
-		"items": [_tile(&"studio", "New design", &"ti-building-cottage", {}, "Open the building studio", launch_action_id(&"edit_shell"))],
+		"items": [_tile(&"studio", "New design", &"ti-building-cottage", {}, "Create a reusable lot template in Build mode", launch_action_id(&"edit_shell"))] + _building_items(saved.keys(), &"saved", saved),
 	})
 	var props_items := prop_rows().filter(func(row: Dictionary) -> bool: return not bool(row.get("plant", false)))
 	var tree: Array = [
-		{"id": &"buildings", "label": "Buildings", "icon": &"ti-building-community", "subs": buildings_subs},
+		{"id": &"buildings", "label": "Lot designs", "icon": &"ti-building-community", "subs": buildings_subs},
 		{"id": &"props", "label": "Props", "icon": &"ti-armchair", "items": props_items},
 	]
-	if context.get("free_build", false):
-		tree.insert(1, _lot_category(true, true))
-		return tree
 	var communities := int(context.get("community_count", 0))
 	var lots := int(context.get("parcel_count", 0))
 	for category in tree:
@@ -819,6 +824,8 @@ const DEFAULT_BUILDING_TYPES := [&"house", &"duplex", &"apartment", &"shop"]
 
 static func building_group(type_id: StringName) -> StringName:
 	var text := String(type_id).to_lower()
+	if text.contains("workshop") or text.contains("warehouse"):
+		return &"industrial"
 	for word in COMMERCIAL_WORDS:
 		if text.contains(word):
 			return &"commercial"
@@ -828,26 +835,26 @@ static func building_group(type_id: StringName) -> StringName:
 	return &"residential"
 
 
-static func _building_items(types: Array, group: StringName) -> Array:
-	var source: Array = types if not types.is_empty() else DEFAULT_BUILDING_TYPES
+static func _building_items(types: Array, group: StringName, titles: Dictionary = {}) -> Array:
+	var source: Array = types if not types.is_empty() or group == &"saved" else DEFAULT_BUILDING_TYPES
 	var items: Array = []
 	for raw in source:
 		var type_id := StringName(str(raw))
-		if type_id == &"" or building_group(type_id) != group:
+		if type_id == &"" or (group != &"saved" and building_group(type_id) != group):
 			continue
-		var name := _title_case(type_id).trim_prefix("Stock ")
+		var name := str(titles.get(type_id, _title_case(type_id).trim_prefix("Stock ")))
 		items.append(_tile(
 			StringName("building:" + String(type_id)),
 			name,
 			&"ti-building",
 			{},
-			"Place %s" % name,
+			"Apply %s to a vacant lot" % name,
 			place_building_action_id(type_id)
 		))
 	return items
 
 
-# Sandbox places a link to the same tools in Build. Each action uses the
+# Lots belong to Community in every mode. Each action uses the
 # published parcel mode label, so changes in enum order do not affect the HUD.
 static func _lot_category(free_build: bool, in_build: bool = false) -> Dictionary:
 	var items: Array
@@ -917,9 +924,6 @@ static func community_tree(context: Dictionary) -> Array:
 		{"id": &"streets", "label": "Streets", "icon": &"ti-road", "subs": _street_subs(context)},
 		_lot_category(bool(context.get("free_build", false))),
 		{"id": &"zones", "label": "Zones", "icon": &"ti-map-pin", "items": _zone_items(context)},
-		{"id": &"services", "label": "Services", "icon": &"ti-bulb", "items": [
-			_tool_tile(&"utility_tool", "Water and power", &"ti-bulb", &"utility", "Run water and power lines"),
-		]},
 		{"id": &"rules", "label": "Rules", "icon": &"ti-gavel", "items": [
 			_config(&"local_laws", "Local laws", "Noise, setbacks and permits", &"ti-gavel", ConfigSchemas.local_laws()),
 			_config(&"hoa_rules", "HOA rules", "Shared standards for the block", &"ti-home", ConfigSchemas.hoa_rules()),
@@ -928,8 +932,6 @@ static func community_tree(context: Dictionary) -> Array:
 	]
 	if int(context.get("community_count", 0)) <= 0:
 		for category in tree:
-			if context.get("free_build", false) and category["id"] in [&"lots", &"streets", &"zones"]:
-				continue
 			if StringName(category["id"]) != &"plan":
 				_gate(category, NEED_COMMUNITY, "Plan a community", GOTO_PLAN)
 	return tree

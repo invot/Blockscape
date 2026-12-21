@@ -60,10 +60,11 @@ func _init() -> void:
 	_lines_box = _section("ReviewLines")
 	_commit = Button.new()
 	_commit.name = "ReviewCommit"
-	_commit.text = "Commit"
+	_commit.text = "Build community"
+	_commit.custom_minimum_size.y = 44
 	_commit.theme_type_variation = &"PrimaryButton"
 	_commit.focus_mode = Control.FOCUS_ALL
-	_commit.tooltip_text = "Commit the plan (Enter): one charge and one undo entry"
+	_commit.tooltip_text = "Build the community (Enter). One undo takes it all back"
 	_commit.pressed.connect(func() -> void: commit_pressed.emit())
 	_box.add_child(_commit)
 
@@ -162,7 +163,7 @@ func setup(snapshot: Dictionary) -> void:
 		var confirm: Variant = snapshot.get("commit_confirm", {})
 		if confirm is Dictionary:
 			balance = (confirm as Dictionary).get("balance_after_cents", null)
-	_balance.text = "Balance after %s" % HudFormat.format_money_whole(int(balance)) if balance != null else "Nothing is charged until Commit"
+	_balance.text = "Balance after %s" % HudFormat.format_money_whole(int(balance)) if balance != null else "Nothing is charged until you build"
 	_can_commit = bool(snapshot.get("can_commit", true))
 	var blocking: Array[Dictionary] = []
 	var issues: Variant = snapshot.get("issues", [])
@@ -361,7 +362,7 @@ func _sync_commit() -> void:
 	elif not _can_commit:
 		_commit.tooltip_text = "Fix what blocks this plan first"
 	else:
-		_commit.tooltip_text = "Commit the plan (Enter): one charge and one undo entry"
+		_commit.tooltip_text = "Build the community (Enter). One undo takes it all back"
 
 
 func _groups_signature(groups: Array[Dictionary]) -> String:

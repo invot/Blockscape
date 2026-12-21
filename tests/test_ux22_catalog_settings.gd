@@ -202,10 +202,7 @@ func test_roads_and_lots_have_one_home_and_tooltips_name_where_they_go() -> void
 	var sandbox := context.duplicate(true)
 	sandbox["free_build"] = true
 	var build := FlyoutContent.tree_for(&"build", sandbox)
-	check_true(_category_ids(build).has(&"lots"), "Build shows Lots in the free-build sandbox")
-	var build_lots := _category(build, &"lots")
-	for raw in build_lots.get("items", []) as Array:
-		check_true(str((raw as Dictionary).get("description", "")).contains("Community > Lots"), "each Build > Lots tooltip names the Community home")
+	check_false(_category_ids(build).has(&"lots"), "fixed-size lots still belong to Community")
 
 
 # --- gating --------------------------------------------------------------------------
@@ -502,6 +499,64 @@ func test_hud_setting_wiring_reset_tips_and_category_scrollbar() -> void:
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 	_restore_ux22_settings(settings, saved, saved_autosave)
 	_free_ux22_hud(hud)
+
+
+## CR-083: both Accessibility cards, and the Show tips again button, sit inside the
+## catalog band. A narrow row stacks compact cards; 1920 and 2560 keep the full ones.
+func test_accessibility_cards_fit_the_band_at_every_width() -> void:
+	var root := get_tree_root()
+	if root == null:
+		return
+	var packed := load("res://ui/HUDRoot.tscn") as PackedScene
+	check_true(packed != null, "HUDRoot.tscn loads")
+	if packed == null:
+		return
+	var hud := packed.instantiate() as HUDRoot
+	root.add_child(hud)
+	GameState.set_mode(GameState.Mode.SETTINGS)
+	var flyout := hud.get_flyout()
+	var full_widths: Array[float] = []
+	# 1280 again at the end: a wide layout must not leave the cards unstacked.
+	for viewport: Vector2 in [Vector2(1280, 720), Vector2(1600, 900), Vector2(1920, 1080), Vector2(2560, 1440), Vector2(1280, 720)]:
+		hud.layout_for_size(viewport)
+		check_true(flyout.select_tab(&"accessibility"), "Accessibility selects at %s" % viewport)
+		_sort_now(flyout)
+		var button := flyout.get_action_button(FlyoutContent.SETTING_RESET_TIPS)
+		var scroller: Node = button
+		while scroller != null and not scroller is ScrollRow:
+			scroller = scroller.get_parent()
+		check_true(scroller != null, "the cards live in the tile row at %s" % viewport)
+		if scroller == null:
+			continue
+		var band := (scroller as ScrollRow).get_global_rect().grow(0.5)
+		check_true(band.size.x > 100.0, "the band is laid out at %s" % viewport)
+		check_true(band.encloses(button.get_global_rect()), "Show tips again is inside the band at %s" % viewport)
+		var widths: Array[float] = []
+		for card: SettingCard in (scroller as ScrollRow).get_row().get_children():
+			check_true(band.encloses(card.get_global_rect()), "%s is inside the band at %s" % [card.get_title_text(), viewport])
+			check_eq(card.is_compact(), viewport.x < 1920.0, "%s is compact only on a narrow row at %s" % [card.get_title_text(), viewport])
+			widths.append(card.size.x)
+		check_eq(widths.size(), 2, "two cards at %s" % viewport)
+		if viewport.x == 1920.0:
+			full_widths = widths
+		elif viewport.x == 2560.0:
+			check_eq(widths, full_widths, "the full card widths match at 1920 and 2560")
+	GameState.set_mode(GameState.Mode.COMMUNITY)
+	_free_ux22_hud(hud)
+
+
+## Containers sort on a later frame; a test runs inside one. Parents go first, and a
+## few passes let a width that changes a child's minimum settle.
+func _sort_now(node: Node) -> void:
+	for pass_index in 4:
+		_sort_tree(node)
+
+
+func _sort_tree(node: Node) -> void:
+	if node is Container:
+		node.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	for child in node.get_children():
+		_sort_tree(child)
 
 
 func _restore_ux22_settings(settings: GameSettings, saved: Dictionary, autosave_minutes: int) -> void:

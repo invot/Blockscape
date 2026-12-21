@@ -86,7 +86,7 @@ const STEP_HINTS := {
 	&"lots": "Drag a lot line, or place a lot on a frontage.",
 	&"gaps_alleys": "Open a gap between lots or turn on rear alleys.",
 	&"zones": "Draw a zone inside the community and set its parameters.",
-	&"review": "Read the issues and the quote, then commit.",
+	&"review": "Check the layout and the price, then build it.",
 }
 
 var _step: StringName = &""

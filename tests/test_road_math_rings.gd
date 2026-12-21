@@ -243,6 +243,58 @@ func test_ring_is_translation_invariant() -> void:
 	_dispose(net)
 
 
+## Street corners are an arc between the crosswalks, not a point: the sharp curb crossing is
+## paved, no turn on the outline is steep, and the arc is over before the apron edge.
+func test_street_corners_are_rounded_between_the_crosswalks() -> void:
+	_begin()
+	var net := _network()
+	var street := _profile()
+	var half := RoadIntersectionBuilder.curb_half(street)
+	# T junctions in both draw orders: the apron reach must not depend on the order.
+	for angles in [[0, 90, 180, 270], [0, 180, 90], [0, 180, 270], [0, 60, 200], [0, 50, 200], [0, 90]]:
+		# The 50° fork at world zero is where micron-apart union points once lost the rounding.
+		var node := net.add_node(Vector3.ZERO if 50 in angles else Vector3(30, 0, -20))
+		var origin := node.get_position_2d()
+		var incident: Array[RoadSegment] = []
+		for degrees in angles:
+			var ray := Vector2.from_angle(deg_to_rad(degrees)) * 40.0
+			var far := net.add_node(node.position + Vector3(ray.x, 0.0, ray.y))
+			incident.append(net.add_segment(node.id, far.id, street))
+		var pavement: PackedVector2Array = RoadIntersectionBuilder.plan(node, incident)["pavement"]
+		var reach := RoadIntersectionBuilder.apron_reach(node, incident)
+		var sorted_angles: Array = angles.duplicate()
+		sorted_angles.sort()
+		for i in sorted_angles.size():
+			var gap := deg_to_rad(fposmod(sorted_angles[(i + 1) % sorted_angles.size()] - sorted_angles[i], 360.0))
+			if gap > deg_to_rad(140.0):  # nearly straight: the arc barely leaves the sharp point
+				continue
+			var middle := Vector2.from_angle(deg_to_rad(sorted_angles[i]) + gap * 0.5)
+			var sharp := origin + middle * (half / sin(gap * 0.5) + 0.1)
+			check_true(
+				Geometry2D.is_point_in_polygon(sharp, pavement),
+				"%s corner %d is cut back past the sharp point" % [str(angles), i]
+			)
+		var steepest := 0.0
+		var count := pavement.size()
+		for i in count:
+			var before := pavement[i] - pavement[(i - 1 + count) % count]
+			var after := pavement[(i + 1) % count] - pavement[i]
+			if before.length() < 0.01 or after.length() < 0.01:
+				continue
+			# Only turns into the pavement are street corners; the arm ends turn the other way.
+			steepest = maxf(steepest, -rad_to_deg(before.angle_to(after)))
+		check_true(steepest < 25.0, "%s has no sharp street corner (%.0f°)" % [str(angles), steepest])
+		var patches := RoadIntersectionBuilder.corner_returns(node, incident, reach)
+		check_true(patches.size() >= 1, "%s has rounded corners" % str(angles))
+		for patch in patches:
+			for point in patch:
+				for degrees in angles:
+					var ray := Vector2.from_angle(deg_to_rad(degrees))
+					check_true((point - origin).dot(ray) < reach, "%s arc ends before the crosswalk" % str(angles))
+		net.clear()
+	_dispose(net)
+
+
 # --- helpers ----------------------------------------------------------------
 
 ## Unit vectors from the junction node down each incident arm, in `incident` order.

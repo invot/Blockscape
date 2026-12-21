@@ -158,7 +158,7 @@ const EMPTY_BODIES := {
 	&"lots": "Lots tile every frontage edge to edge once the street graph exists. Manual lots and pins come next.",
 	&"gaps_alleys": "Open a green gap between lots or turn on rear alleys for a block.",
 	&"zones": "Carve residential, commercial, park and civic zones from the subdivision.",
-	&"review": "Read the counts, issues and quote, then Commit or Discard.",
+	&"review": "Check the layout and the price, then build it.",
 }
 
 var _snapshot: Dictionary = {}
@@ -1671,7 +1671,7 @@ func _build_content() -> void:
 	_discard_button.name = "Discard"
 	_discard_button.pressed.connect(_on_discard_pressed)
 	footer.add_child(_discard_button)
-	_commit_button = _text_button("Commit", &"PrimaryButton", "Commit the plan (Enter)")
+	_commit_button = _text_button("Build", &"PrimaryButton", "Build the community (Enter)")
 	_commit_button.name = "Commit"
 	_commit_button.pressed.connect(_on_commit_pressed)
 	footer.add_child(_commit_button)
@@ -1775,8 +1775,10 @@ func _build_modal() -> void:
 	_modal_extra.visible = false
 	_modal_extra.pressed.connect(_on_modal_extra)
 	actions.add_child(_modal_extra)
-	_modal_confirm = _text_button("Commit", &"PrimaryButton", "Confirm (Enter)")
+	_modal_confirm = _text_button("Build", &"PrimaryButton", "Confirm (Enter)")
 	_modal_confirm.name = "ModalConfirm"
+	for choice in [_modal_confirm, _modal_cancel, _modal_extra]:
+		choice.custom_minimum_size = Vector2(104, 44)
 	_modal_confirm.pressed.connect(_on_modal_confirm)
 	actions.add_child(_modal_confirm)
 	box.add_child(actions)
@@ -1935,7 +1937,7 @@ func _sync_quote() -> void:
 	if balance != null:
 		_quote_balance.text = "Balance after %s" % HudFormat.format_money_whole(int(balance))
 	else:
-		_quote_balance.text = "Nothing is charged until Commit"
+		_quote_balance.text = "Nothing is charged until you build"
 	_quote_expand.disabled = items.is_empty()
 	var signature := "%d|%s" % [total, str(balance)]
 	for entry in items:
@@ -2634,7 +2636,7 @@ func show_commit_refused(sent_revision: int = -1, sent_advisories: String = "") 
 	var revision := int(confirm.get("quote_revision", quote.get("revision", 0)))
 	var signature := _advisory_signature_of(confirm.get("advisories", []))
 	if sent_revision >= 0 and revision == sent_revision and signature == sent_advisories:
-		set_status("Commit was refused. Nothing has changed.", 2)
+		set_status("The community could not be built. Nothing has changed.", 2)
 		return false
 	_commit_changed = true
 	set_status("The plan's cost changed.", 2)
@@ -2734,14 +2736,14 @@ func _open_commit_modal() -> void:
 				if entry is Dictionary:
 					total += int((entry as Dictionary).get("cents", 0))
 	var balance: Variant = confirm.get("balance_after_cents", quote.get("balance_after_cents", null))
-	var sentence := "This commits the plan for %s." % HudFormat.format_money_whole(total)
+	var sentence := "It costs %s." % HudFormat.format_money_whole(total)
 	if balance != null:
-		sentence = "This commits the plan for %s and leaves %s." % [
+		sentence = "It costs %s and leaves you %s." % [
 			HudFormat.format_money_whole(total), HudFormat.format_money_whole(int(balance))
 		]
-	_open_modal(&"commit", "Commit this community?", [sentence])
+	_open_modal(&"commit", "Build this community?", [sentence])
 	_advisory_signature = _advisory_signature_of(confirm.get("advisories", []))
-	_modal_confirm.text = "Commit"
+	_modal_confirm.text = "Build"
 	_modal_confirm.theme_type_variation = &"PrimaryButton"
 	# A filled primary keeps the pearl label the theme gives it.
 	_modal_confirm.remove_theme_color_override("font_focus_color")

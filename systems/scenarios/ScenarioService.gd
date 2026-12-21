@@ -525,6 +525,22 @@ func _apply_parcels(rows: Array) -> int:
 	if parcels == null or not parcels.has_method("add_parcel"):
 		push_warning("ScenarioService: no parcel registry; %d starting lots skipped." % rows.size())
 		return 0
+	# The scenario authors the initial district before its first parcel.
+	var owner := &""
+	if parcels is ParcelManager and parcels.enforce_communities:
+		var sites := PackedVector2Array()
+		for site in rows:
+			if site is Dictionary and site.get("polygon", null) is Array:
+				for point in site.polygon:
+					if point is Array and point.size() >= 2:
+						sites.append(Vector2(float(point[0]), float(point[1])))
+		if sites.size() >= 3:
+			var bounds := ZoneGeom.bounds(sites).grow(2.0)
+			owner = parcels.add_community(PackedVector2Array([bounds.position,
+				Vector2(bounds.end.x, bounds.position.y), bounds.end,
+				Vector2(bounds.position.x, bounds.end.y)]), "Starting community")
+		if owner == &"":
+			return 0
 	var applied := 0
 	for raw in rows:
 		if not (raw is Dictionary):
@@ -544,6 +560,7 @@ func _apply_parcels(rows: Array) -> int:
 		if polygon.size() < 3:
 			continue
 		var parcel := ZoneParcel.new()
+		parcel.community_id = owner
 		parcel.id = StringName(str(row.get("id", "")))
 		if parcel.id == &"":
 			parcel.id = Ids.next(&"parcel")

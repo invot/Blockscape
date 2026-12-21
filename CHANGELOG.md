@@ -7,9 +7,15 @@ plus hardening.
 
 ## Usability follow-up — 2026-12-20
 
+- Roads: street corners at intersections are rounded between the crosswalks.
 - Neighbourhoods: streets are laid out to fit the drawn area, so lots fill it and match in size in
   every pattern. Dead ends get a turning head, every street is part of one network, and the
   entrance is built out to the road it faces. Bike and walk paths run between lots.
+- Cul-de-sacs: turning heads stand back from the boundary and lots wrap round them. **Courts** is a
+  layout of its own, with wedge lots fanned round each head. Slanted sites no longer lose lots to
+  slivers. A community built before this keeps its old layout when you edit it.
+- `Esc` clears the selection before it opens the game menu. The planner says **Build** throughout,
+  and the price dialog no longer subtracts from an unlimited balance.
 - Building a community no longer fails on small grids, on zones with paths, or after reopening a
   plan, and reopening one no longer treats its own streets as someone else's road.
 - Turning on a rear alley keeps the garage choice on the lot it was made for.

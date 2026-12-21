@@ -12,6 +12,15 @@ extends RefCounted
 
 const SLAB_SINK_M := 0.005
 const FILLET_RADIUS_M := 6.0
+## Curb return: the arc that joins two neighbouring curbs, between their crosswalks.
+const CORNER_RADIUS_M := 3.0
+const CORNER_STEP_DEG := 9.0
+## Straight curb left between the end of a curb return and the apron edge, where the crosswalk is.
+const CORNER_MARGIN_M := 0.1
+## Outline points closer than this are one point.
+const WELD_M := 0.01
+## A curb face stands exactly on the carriageway edge; this keeps float noise from clipping it away.
+const CLIP_SLACK_M := 0.002
 ## Longest apron reach: past this an acute fork would pave half the map between its arms.
 const MAX_APRON_REACH_M := 26.0
 const DISC_SEGMENTS := 32
@@ -102,12 +111,18 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 
 	# Only enough grow/shrink to round residual spikes: a full FILLET_RADIUS_M closes the notch
 	# where two arm ends meet, leaving a peninsula of asphalt sticking out into the gap between
-	# their sidewalks (the ears the windowed probe showed at every mouth). The curb returns in
-	# _curb_ring do the visible corner rounding instead.
+	# their sidewalks (the ears the windowed probe showed at every mouth). The curb returns added
+	# below do the visible corner rounding instead.
 	var fillet := minf(0.75, max_width * 0.25)
 	var smoothed := _close(union, fillet)
 	if smoothed.size() >= 3 and Geom2D.is_simple(smoothed):
 		union = smoothed
+	var returns: Array = [union]
+	returns.append_array(corner_returns(node, incident, reach))
+	# The union repeats points a few microns apart, which reads as self-intersecting.
+	var rounded := _dedupe(union_of(returns), WELD_M)
+	if rounded.size() >= 3 and Geom2D.is_simple(rounded):
+		union = rounded
 	return {
 		"ok": true,
 		"reason": "",
@@ -217,6 +232,56 @@ static func apron_reach(node: RoadNode, incident: Array) -> float:
 	if head > 0.0:
 		reach = maxf(reach, head + 1.0)
 	return minf(reach, MAX_APRON_REACH_M)
+
+
+## One asphalt patch per street corner: the area between the sharp point where two neighbouring
+## curbs cross and an arc tangent to both. The arc must end before the apron does, because the
+## crosswalk and the segment's own straight curb start there, so a tight corner gets a smaller
+## radius. Paths have no curb and are skipped.
+static func corner_returns(node: RoadNode, incident: Array, reach: float) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var streets: Array = []
+	for raw in incident:
+		var segment: RoadSegment = raw
+		if segment != null and segment.profile != null and not segment.profile.is_path():
+			streets.append(segment)
+	var arms := _carriageways(node, streets)
+	if arms.size() < 2:
+		return out
+	for i in arms.size():
+		var here: Dictionary = arms[i]
+		var next: Dictionary = arms[(i + 1) % arms.size()]
+		var first: Vector2 = here["along"]
+		var second: Vector2 = next["along"]
+		var gap := wrapf(second.angle() - first.angle(), 0.0, TAU)
+		if gap <= 0.05 or gap >= PI - 0.05:
+			continue
+		var first_half: float = here["half_width"]
+		var second_half: float = next["half_width"]
+		# Distance along each arm to the point where the two curb lines cross.
+		var first_run := (second_half + first_half * cos(gap)) / sin(gap)
+		var second_run := (first_half + second_half * cos(gap)) / sin(gap)
+		if first_run < 0.0 or second_run < 0.0:
+			continue
+		var room := reach - CORNER_MARGIN_M - maxf(first_run, second_run)
+		var radius := minf(CORNER_RADIUS_M, room * tan(gap * 0.5))
+		if radius <= 0.05:
+			continue
+		var origin: Vector2 = here["origin"]
+		var lateral: Vector2 = here["lateral"]
+		var tangent := radius / tan(gap * 0.5)
+		var corner := origin + first * first_run + lateral * first_half
+		var centre := corner + first * tangent + lateral * radius
+		var from := (corner + first * tangent - centre).angle()
+		var sweep := angle_difference(from, (corner + second * tangent - centre).angle())
+		var steps := maxi(3, ceili(absf(rad_to_deg(sweep)) / CORNER_STEP_DEG))
+		# Start inside the pavement so the patch overlaps it: a patch that only shares the curb
+		# edges could union to two pieces.
+		var patch := PackedVector2Array([corner.lerp(origin, 0.25)])
+		for step in steps + 1:
+			patch.append(centre + Vector2.from_angle(from + sweep * float(step) / float(steps)) * radius)
+		out.append(patch)
+	return out
 
 
 ## Asphalt radius of the turning head at a dead end, or 0 when the node has none.
@@ -371,6 +436,8 @@ static func curb_half(profile: RoadProfile) -> float:
 
 ## One incident arm's carriageway as clip tests: the half-plane behind the node plus the two
 ## sides of the road. Any ring geometry can be trimmed against these so it never lies on a road.
+## Sorted by angle, so neighbours in the array are neighbours on the ground whatever order the
+## roads were drawn in.
 static func _carriageways(node: RoadNode, incident: Array) -> Array:
 	var out: Array = []
 	var origin := node.get_position_2d()
@@ -393,6 +460,8 @@ static func _carriageways(node: RoadNode, incident: Array) -> Array:
 			"lateral": Vector2(-along.y, along.x),
 			"half_width": curb_half(segment.profile),
 		})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return (a["along"] as Vector2).angle() < (b["along"] as Vector2).angle())
 	return out
 
 
@@ -535,7 +604,7 @@ static func _outside_carriageway(polygon: PackedVector3Array, arm: Dictionary) -
 	var origin: Vector2 = arm["origin"]
 	var along: Vector2 = arm["along"]
 	var lateral: Vector2 = arm["lateral"]
-	var half: float = arm["half_width"]
+	var half: float = float(arm["half_width"]) - CLIP_SLACK_M
 	var out: Array = []
 	var behind := _clip(polygon, -along, -along.dot(origin))
 	if behind.size() >= 3:

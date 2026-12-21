@@ -130,7 +130,7 @@ func _run() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check(_hud.is_modal_open(), "the commit modal is open at 720p")
-	_check(_hud.get_modal_confirm_button().text == "Commit", "the primary button is Commit")
+	_check(_hud.get_modal_confirm_button().text == "Build", "the primary button is Build")
 	_check(_hud.get_modal_cancel_button().text == "Back", "the secondary button is Back")
 	_check(_hud.get_advisory_checkbox_count() == 35, "all 35 advisories are listed")
 	var all_check := _hud.get_acknowledge_all_checkbox()
@@ -281,7 +281,7 @@ func _snapshot() -> Dictionary:
 				"reason": "One block has no road entry",
 				"fix": true, "target": &"block_2"},
 		],
-		"hint": "Read the issues and the quote, then commit.",
+		"hint": "Check the layout and the price, then build it.",
 		"can_undo": true,
 		"can_redo": false,
 		"can_commit": true,

@@ -538,6 +538,10 @@ func test_hud_root_mounts_and_docks_the_real_planner() -> void:
 	check_true(drawer.is_open(), "the district drawer starts open")
 
 	check_true(community_root.handle_input(_key_p()), "P opens the planner on the normal Main")
+	var begin := main.find_child("DrawBoundary", true, false) as Button
+	check_true(begin != null, "P requests the new community settings first")
+	if begin != null:
+		begin.pressed.emit()
 	check_true(host.is_bound(), "HUDRoot's host feeds the real session")
 	check_true(host.visible, "the planner HUD is visible")
 	# HUD v2 HV3.1: the planner lives in the catalog, so the drawer stays open and shows
@@ -591,6 +595,10 @@ func test_escape_runs_the_cascade_through_real_scene_tree_events() -> void:
 	root.session.set_pipeline(FakePipeline.new())
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 	check_true(root.handle_input(_key_p()), "P opens the planner")
+	var begin := main.find_child("DrawBoundary", true, false) as Button
+	check_true(begin != null, "P requests the new community settings first")
+	if begin != null:
+		begin.pressed.emit()
 	check_true(root.session.load_plan(_square_plan().to_snapshot()), "a closed fixture plan loads")
 	# HUD v2 step gate: Streets needs one accepted entry.
 	check_true(

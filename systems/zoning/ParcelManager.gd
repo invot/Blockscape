@@ -267,6 +267,10 @@ func _register(index: int, parcel: ZoneParcel) -> bool:
 ## Insert one row (uniqueness, area floor, order, index dirty) without bumping the
 ## revision or publishing anything.
 func _stage_parcel(index: int, parcel: ZoneParcel) -> bool:
+	if not accepts_site(parcel):
+		return false
+	if enforce_communities and parcel.community_id == &"":
+		parcel.community_id = community_for_outline(parcel.get_polygon())
 	if _parcels.has(parcel.id):
 		push_warning("ParcelManager: id '%s' already exists; parcel rejected." % parcel.id)
 		return false
@@ -297,6 +301,8 @@ func _announce_registered(id: StringName) -> void:
 
 func remove_parcel(id: StringName) -> bool:
 	if not _parcels.has(id):
+		return false
+	if enforce_communities and not get_parcel(id).building_ids.is_empty():
 		return false
 	_parcels.erase(id)
 	_ids.erase(id)
@@ -378,6 +384,8 @@ func _stage_batch(parcels: Array[ZoneParcel]) -> bool:
 		if clean.is_empty() or ZoneGeom.area(clean) <= MIN_AREA_EPSILON:
 			push_warning("ParcelManager.register_batch(): parcel '%s' has no usable outline; batch refused." % parcel.id)
 			return false
+		if enforce_communities and community_for_outline(clean, parcel.community_id) == &"":
+			return false
 		seen[parcel.id] = true
 		outlines.append(clean)
 
@@ -456,6 +464,8 @@ func _take_batch(ids: Array[StringName]) -> Array[ZoneParcel]:
 	for id in ids:
 		if seen.has(id) or not _parcels.has(id):
 			return removed
+		if enforce_communities and not get_parcel(id).building_ids.is_empty():
+			return removed
 		seen[id] = true
 		wanted.append(id)
 	wanted.sort_custom(func(a: StringName, b: StringName) -> bool: return _ids.find(a) < _ids.find(b))
@@ -513,6 +523,15 @@ func apply_boundary_polygon(id: StringName, polygon: PackedVector2Array) -> bool
 	var clean := ZoneParcel.canonical_outline(polygon)
 	if clean.is_empty() or ZoneGeom.area(clean) <= MIN_AREA_EPSILON:
 		return false
+	if enforce_communities:
+		if community_for_outline(clean, parcel.community_id) == &"":
+			return false
+		var buildings := ServiceLocator.get_service(&"buildings")
+		if buildings != null and buildings.has_method("get_instance"):
+			for key in parcel.building_ids:
+				var home := buildings.call("get_instance", key) as BuildingInstance
+				if home != null and not contains_outline(clean, home.get_footprint_world()):
+					return false
 	if not parcel.assign_polygon(clean, 0.0):
 		return false
 	_index_dirty = true
@@ -635,7 +654,8 @@ func get_community(id: StringName) -> Dictionary:
 ## Zone a community over `polygon` (clipped to the district). Returns its id, or an
 ## empty id when the area is too small. `forced_id` restores a saved or undone one.
 func add_community(polygon: PackedVector2Array, community_name: String = "", forced_id: StringName = &"") -> StringName:
-	var clipped := ZoneGeom.clip_to_rect(polygon, GridManager.get_bounds())
+	var bounds := GridManager.get_bounds()
+	var clipped := Geom2D.to_ccw(polygon) if bounds.encloses(ZoneGeom.bounds(polygon)) else ZoneGeom.clip_to_rect(polygon, bounds)
 	if clipped.size() < 3 or absf(Geom2D.signed_area(clipped)) < 25.0:
 		return &""
 	var id := forced_id if forced_id != &"" else Ids.next(&"community")
@@ -682,24 +702,32 @@ func community_at(world_xz: Vector2) -> Dictionary:
 	return {}
 
 
-## True when every corner of `polygon` lies inside some community (a lot or a
-## footprint never straddles open land). Always true while the rule is off.
-func is_inside_communities(polygon: PackedVector2Array) -> bool:
-	if not enforce_communities:
-		return true
-	if polygon.is_empty():
+## Containment uses the whole outline, including edges crossing a concavity.
+## Shared borders count. A union of adjacent communities is never a single site.
+static func contains_outline(outer: PackedVector2Array, inner: PackedVector2Array) -> bool:
+	if outer.size() < 3 or inner.size() < 3:
 		return false
-	var remaining: Array[PackedVector2Array] = [polygon]
-	for community in _communities:
-		var next: Array[PackedVector2Array] = []
-		for piece in remaining:
-			for left in Geometry2D.clip_polygons(piece, community["polygon"]):
-				if absf(Geom2D.signed_area(left)) > 0.25:
-					next.append(left)
-		remaining = next
-		if remaining.is_empty():
-			return true
-	return remaining.is_empty()
+	if not ZoneGeom.bounds(outer).grow(0.002).encloses(ZoneGeom.bounds(inner)):
+		return false
+	for part in Geometry2D.clip_polygons(inner, outer):
+		if absf(Geom2D.signed_area(part)) > 0.001:
+			return false
+	return true
+
+
+func community_for_outline(polygon: PackedVector2Array, owner: StringName = &"") -> StringName:
+	for row in _communities:
+		if (owner == &"" or owner == row.id) and contains_outline(row.polygon, polygon):
+			return row.id
+	return &""
+
+
+func is_inside_communities(polygon: PackedVector2Array) -> bool:
+	return not enforce_communities or community_for_outline(polygon) != &""
+
+
+func accepts_site(parcel: ZoneParcel) -> bool:
+	return parcel != null and (not enforce_communities or community_for_outline(parcel.get_polygon(), parcel.community_id) != &"")
 
 
 ## The parts of `polygon` that fall inside a community, largest first. Returns
@@ -753,6 +781,15 @@ func is_inside_communities_ignoring_rule(polygon: PackedVector2Array) -> bool:
 # --- district building pool (BC5.3) -----------------------------------------
 
 ## The district's pool object. Callers may stage edits on it; persist with save().
+func seed_growth_library() -> void:
+	if not _building_pool.is_empty():
+		return
+	for design in [&"stock_cottage", &"stock_garden_house", &"stock_row_house", &"stock_duplex",
+			&"stock_cafe", &"stock_bakery_shop", &"stock_office", &"stock_office_tower",
+			&"stock_clinic", &"stock_library", &"stock_workshop", &"stock_warehouse"]:
+		_building_pool.add_entry(design)
+
+
 func get_building_pool() -> DistrictBuildingPool:
 	return _building_pool
 

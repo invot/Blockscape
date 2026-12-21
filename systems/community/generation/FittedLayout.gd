@@ -29,6 +29,9 @@ const MIN_ROW_M := 24.0
 ## 0.3 m overlap separates the land on either side of the street into two clean blocks.
 const BULB_ROW_RADIUS_M := BlockExtractor.TURNING_HEAD_RADIUS_M
 const BULB_INSET_M := 12.3
+## An end street runs along the boundary with lots on one side only.
+const JOIN_COST := 0.12
+const MIN_BEHIND_HEAD_M := 4.0
 ## A wide collector is only worth its land in a large community.
 const COLLECTOR_MIN_AREA_M2 := 40000.0
 const MAX_SHEAR := 0.7
@@ -80,9 +83,37 @@ static func _most_crowded(entries: Array[Dictionary]) -> int:
 static func _build_with(
 	graph: StreetGraph, ctx: Dictionary, params: Dictionary, entries: Array[Dictionary]
 ) -> bool:
+	# Land behind the turning heads when the area has room for it, heads by the boundary if not.
+	for inset in _head_insets(ctx, params):
+		if _build_inset(graph, ctx, params, entries, inset):
+			return true
+	return false
+
+
+## How far a turning head stays from the boundary. Pulled in, the lots run round it: far enough
+## that the end lot, with the head's bite out of it, is as big as the others. In `courts` the
+## lots fan out round the head, which takes most of a lot's depth.
+static func _head_insets(ctx: Dictionary, params: Dictionary) -> Array[float]:
+	var out: Array[float] = []
+	if FrontageLoop.wraps_heads(params):
+		var width := float(params["lot_width_m"])
+		var depth := maxf(float(params["lot_depth_m"]), 12.0)
+		var behind := (width * depth + 0.25 * PI * BULB_ROW_RADIUS_M * BULB_ROW_RADIUS_M) \
+			/ (depth + float(ctx["local_half_width"])) - BULB_ROW_RADIUS_M
+		if StringName(str(params["pattern"])) == &"courts":
+			behind = depth * 0.7
+		out.append(BULB_ROW_RADIUS_M + clampf(behind, MIN_BEHIND_HEAD_M, depth))
+	out.append(BULB_INSET_M)
+	return out
+
+
+static func _build_inset(
+	graph: StreetGraph, ctx: Dictionary, params: Dictionary, entries: Array[Dictionary], inset: float
+) -> bool:
 	var candidates: Array[Dictionary] = []
 	for angle in _angles(ctx, params, entries):
 		var frame := _frame(ctx, params, entries, angle)
+		frame["head_inset"] = inset
 		for count in _row_counts(frame):
 			for ends in _end_modes(frame, count):
 				var candidate := _candidate(frame, count, ends)
@@ -202,6 +233,8 @@ static func _frame(
 		"along": along, "across": across, "poly": poly, "bounds": bounds, "entries": rows,
 		"samples": samples, "half": half, "area": float(ctx["area_m2"]),
 		"depth": maxf(float(params["lot_depth_m"]), 12.0),
+		"lots_first": not str(params.get("land_use", "")).is_empty() and not bool(params["perimeter_street"]),
+		"stands_back": FrontageLoop.stands_back(params),
 		"block": maxf(float(params["block_length_m"]), 60.0),
 		"curviness": clampf(float(params["curviness"]), 0.0, 1.0),
 		"seed": int(params["seed"]), "pattern": StringName(str(params["pattern"])),
@@ -229,6 +262,8 @@ static func _row_counts(frame: Dictionary) -> Array[int]:
 static func _end_modes(frame: Dictionary, count: int) -> Array[StringName]:
 	if count < 2:
 		return [ENDS_OPEN]
+	if frame["lots_first"]:
+		return [ENDS_OPEN, ENDS_LOW, ENDS_HIGH]
 	if frame["pattern"] == &"courts":
 		return [ENDS_LOW, ENDS_HIGH, ENDS_OPEN]
 	return [ENDS_LOOP, ENDS_LOW, ENDS_HIGH, ENDS_OPEN]
@@ -286,7 +321,7 @@ static func _candidate(frame: Dictionary, count: int, ends: StringName) -> Dicti
 			slants += float(cross["slant"])
 			lines.append(cross)
 	lines.append_array(joins)
-	if count >= 2:
+	if count >= 2 and (not frame["lots_first"] or (crosses.is_empty() and joins.is_empty())):
 		lines.append_array(_block_crosses(frame, pieces, crosses))
 	for piece in pieces:
 		slants += absf((piece["b"] as Vector2).y - (piece["a"] as Vector2).y) \
@@ -399,17 +434,17 @@ static func _row_pieces(
 		var end_a := low if low_entry != &"" else corner_a
 		var end_b := high if high_entry != &"" else corner_b
 		if bulb_a:
-			end_a = _inset_point(poly, a, along, BULB_INSET_M)
+			end_a = _inset_point(poly, a, along, frame["head_inset"])
 		if bulb_b:
-			end_b = _inset_point(poly, b, -along, BULB_INSET_M)
+			end_b = _inset_point(poly, b, -along, frame["head_inset"])
 		if (end_b - end_a).dot(along) < MIN_ROW_M * 0.5:
 			continue
 		out.append({
 			"name": "r%d%s" % [int(row["index"]), "" if out.is_empty() else "_%d" % out.size()],
 			"row": int(row["index"]), "a": end_a, "b": end_b,
 			"corner_a": corner_a, "corner_b": corner_b,
-			"head_a": _inset_point(poly, a, along, BULB_INSET_M),
-			"head_b": _inset_point(poly, b, -along, BULB_INSET_M),
+			"head_a": _inset_point(poly, a, along, frame["head_inset"]),
+			"head_b": _inset_point(poly, b, -along, frame["head_inset"]),
 			"a_entry": low_entry, "b_entry": high_entry,
 			"a_bulb": bulb_a, "b_bulb": bulb_b,
 			"main": low_entry != &"" or high_entry != &"",
@@ -541,7 +576,7 @@ static func _entry_cross(
 	for known in crosses:
 		# One spine is enough for a block; a second entrance close by just meets the first row.
 		through = through and (absf(known - x) < JOIN_M or absf(known - x) >= float(frame["block"]) * 0.75)
-	if through or joins.is_empty():
+	if (through and not frame["lots_first"]) or joins.is_empty():
 		for piece in pieces:
 			if x < (piece["a"] as Vector2).x - 0.1 or x > (piece["b"] as Vector2).x + 0.1:
 				continue
@@ -599,7 +634,7 @@ static func _block_crosses(
 	stops.sort()
 	for s in range(1, stops.size()):
 		var gap := stops[s] - stops[s - 1]
-		var cuts := int(round(gap / float(frame["block"]))) - 1
+		var cuts := 1 if frame["lots_first"] else int(round(gap / float(frame["block"]))) - 1
 		for k in range(1, cuts + 1):
 			var x := stops[s - 1] + gap * float(k) / float(cuts + 1)
 			for i in pieces.size():
@@ -661,14 +696,17 @@ static func _score(
 			missed += 1
 	var road := 0.0
 	var dead := 0
+	var joined := 0
 	for line in lines:
+		joined += int(line.has("end"))
 		road += (line["a"] as Vector2).distance_to(line["b"])
 		dead += int(bool(line.get("a_bulb", false))) + int(bool(line.get("b_bulb", false)))
 	var courts: bool = frame["pattern"] == &"courts"
 	return 2.0 * off / maxf(strips, 1.0) \
 		+ 4.0 * float(missed) / maxf(float(samples.size()), 1.0) \
 		+ 2.0 * road * 2.0 * half / maxf(float(frame["area"]), 1.0) \
-		+ (0.0 if courts else 0.06) * float(dead) + 0.5 * slants
+		+ (0.0 if courts or frame["lots_first"] else 0.06) * float(dead) \
+		+ (JOIN_COST * float(joined) if frame["lots_first"] and frame["stands_back"] else 0.0) + 0.5 * slants
 
 
 # --- graph ---------------------------------------------------------------------------------

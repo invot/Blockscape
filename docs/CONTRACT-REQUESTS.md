@@ -300,7 +300,10 @@ Rules for the integrator:
 ### CR-083 — Settings > Accessibility wide cards clip "Show tips again" at 1280×720
 - **Requested by:** integrator (UX4.1 release walkthrough, `agent-runs/usability/wave-4/UX4.1.24-settings-palette.png`)
 - **Status:** resolved (usability follow-up, 2026-12-20)
-- **Resolution:** the button is part of the **Show tips** card now, so the Accessibility row fits at 1280×720 (`ui/flyout/flyout_content.gd`, `ui/chrome/flyout_drawer.gd`).
+- **Resolution:** the button is part of the **Show tips** card (`ui/flyout/flyout_content.gd`). That alone still
+  clipped the row, so one or two cards wider than the band now stack as compact cards when that makes them
+  fit (`FlyoutDrawer._fit_cards()`, `SettingCard.set_compact()`, `ScrollRow.set_stacked()`). The full cards and
+  their widths are unchanged at 1920 and 2560 logical. Covered by `tests/test_ux22_catalog_settings.gd`.
 
 ### CR-084 — Removing a prop or a road leaves its inspector card on screen
 - **Requested by:** integrator (UX4.1; UX1.2 report noted the prop case)
@@ -315,7 +318,7 @@ Rules for the integrator:
 ### CR-086 — A new sandbox shows two different first moves at once
 - **Requested by:** integrator (UX4.1 release walkthrough, `agent-runs/usability/wave-4/UX4.1.03-sandbox-start.png`)
 - **Status:** resolved (usability follow-up, 2026-12-20)
-- **Resolution:** `HUDRoot` hides the sandbox guide while the **Start here** checklist is on screen (`ScenarioHud.set_guide_allowed()`).
+- **Resolution:** `HUDRoot` hides the sandbox guide while the **Start here** checklist is on screen (`ScenarioHud.set_guide_allowed()`). Covered by `tests/test_ux31_onboarding.gd`.
 
 ### CR-087 — Additive seams for fitted neighbourhoods
 - **Requested by:** integrator (usability follow-up)
@@ -1023,3 +1026,10 @@ Rules for the integrator:
 - **Requested by:** lane H (UX3.1)
 - **Status:** resolved (UX4.1, 2026-12-20)
 - **Resolution:** `SimService._sync_population()` calls `GameState.set_population(get_agent_count())` (`systems/sim/SimService.gd:100-101`). `SimService` connects its own `agents_changed` signal to it in `_ready()` (`systems/sim/SimService.gd:73-74`) and disconnects it in `_exit_tree()` (`systems/sim/SimService.gd:86-87`). Covered by `tests/test_ux41_release.gd`; the UX4.1 windowed walkthrough saw `sim agents=2 GameState.population=2`.
+
+### CR-088 — Community ownership, lot designs and retirement of utility gameplay
+
+- **Requested by** the player, superseding the utility flow in CR-080 and the open-land sandbox behavior.
+- **Status:** resolved (2026-12-20). Implemented with existing public method signatures. The historical utility provider stays available to isolated compatibility tests. Main no longer mounts it.
+- **Rule** [Community before lot, lot before building](COMMUNITY-FIRST.md). The district cannot accept a free-standing building. The template studio creates designs only. Street frontage defaults to internal streets exclusively whenever any exist.
+- **Persistence** Configured plans carry optional `land_use` and `auto_grow` parameters. Existing unconfigured snapshots retain their original keys. Save loading checks ownership before replacing the district.

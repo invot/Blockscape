@@ -111,6 +111,8 @@ var indices := Geometry2D.triangulate_polygon(smooth[0])
   crash a scenario load over one bad junction.
 - The sidewalk ring at a junction = `offset_polygon(union, sidewalk_width)` minus `union`, via
   `clip_polygons`. Same code path as parcels.
+- Street corners are rounded by `corner_returns()`: an arc of `CORNER_RADIUS_M` tangent to both
+  curbs, shortened where needed so it ends before the apron edge, where the crosswalk starts.
 - Extrude at `node.elevation`. If incident elevations differ by > 0.5 m, refuse the junction and
   emit `toast` — slope-limited junctions arrive with bridges in 0.4.
 

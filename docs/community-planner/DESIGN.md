@@ -321,8 +321,8 @@ Each category maps to a `ZoneParcel.Zone` value.
 - **Rendering:** a translucent overlay at `terrain + 0.08 m`, one `ArrayMesh` per layer (streets,
   lots, lines, handles). Never one node per lot. Use `Geom2D.ensure_upward` on every surface.
 - **Quote (int cents):** roads use `RoadProfile.get_cost_cents(length)`. Paths use the same. Add
-  `BASE_LOT_SURVEY_CENTS` per lot, a junction fee per new junction and trenching per street metre
-  from a `CommunityCosts` config, plus grading. Grading is
+  `BASE_LOT_SURVEY_CENTS` per lot, a junction fee per new junction and grading. There are no
+  utility connections or trenching charges. Grading is
   `TerrainService.sample_height_grid` cut and fill under streets times `EARTHWORK_CENTS_PER_M3`.
   Existing streets cost 0. The quote function is the commit function's cost.
 

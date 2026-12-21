@@ -19,8 +19,6 @@ const LANE_ROOTS := [
 	"res://systems/building_editor/BuildingRoot.tscn",
 	"res://systems/interaction/InteractionRoot.tscn",
 	"res://systems/sim/AgentRoot.tscn",
-	# Wave 3 lane roots (integrator addition, see docs/CONTRACT-REQUESTS.md CR-026).
-	"res://systems/utilities/UtilityRoot.tscn",
 	"res://systems/metrics/MetricsRoot.tscn",
 	"res://systems/mobility/MobilityRoot.tscn",
 	# Wave 5 lane roots (integrator addition, CR-040).
@@ -100,19 +98,15 @@ func _refresh_district() -> void:
 func _apply_launch(request: Dictionary) -> void:
 	var kind := int(request.get("kind", LaunchOptions.Kind.NONE))
 	var scenarios: Object = ServiceLocator.get_service(&"scenarios")
+	_enable_community_rule()
 	match kind:
 		LaunchOptions.Kind.SANDBOX:
 			if scenarios != null:
 				scenarios.call("start_sandbox", bool(LaunchOptions.sandbox_settings.get("free", true)), GridManager.biome == "highlands")
 			if GridManager.border == "road":
 				_ensure_edge_avenue(scenarios)
-			# UX3.1 (F5): a sandbox opens where the checklist's first step lives.
-			# A free-build sandbox (a fixed house-lot preset) opens in Build with
-			# Lots, because lots are placed from there too; every other sandbox
-			# opens in Community with Plan.
-			var free_build := GridManager.lot_size != Vector2.ZERO
-			GameState.set_mode(GameState.Mode.BUILD if free_build else GameState.Mode.COMMUNITY)
-			_open_sandbox_catalog(&"lots" if free_build else &"plan")
+			GameState.set_mode(GameState.Mode.COMMUNITY)
+			_open_sandbox_catalog(&"plan")
 		LaunchOptions.Kind.SCENARIO:
 			var id := StringName(str(request.get("scenario_id", "")))
 			if scenarios != null and not bool(scenarios.call("start_scenario", id)):
@@ -139,9 +133,10 @@ func _apply_launch(request: Dictionary) -> void:
 				_ensure_edge_avenue(scenarios)
 		LaunchOptions.Kind.BUILDER:
 			_open_builder_session()
-	if kind != LaunchOptions.Kind.NONE and kind != LaunchOptions.Kind.BUILDER:
-		if GameState.scenario_id != &"sandbox":
-			_enable_community_rule()
+	if kind == LaunchOptions.Kind.SANDBOX:
+		var parcels := ServiceLocator.get_service(&"parcels")
+		if parcels != null and parcels.has_method("seed_growth_library"):
+			parcels.call("seed_growth_library")
 	CommandStack.clear()
 	SaveService.mark_clean()
 
@@ -156,14 +151,11 @@ func _open_sandbox_catalog(tab_id: StringName) -> void:
 		hud_root.call("open_catalog_tab", tab_id)
 
 
-## Lots and buildings only inside zoned communities. A scenario's starting lots or
-## an older save's lots get a community drawn around them so none is stranded.
+## All district entry points, including unlimited funds, share the same rule.
 func _enable_community_rule() -> void:
-	var parcels: Object = ServiceLocator.get_service(&"parcels")
-	if parcels == null or not parcels.has_method("ensure_communities_cover_parcels"):
-		return
-	parcels.set("enforce_communities", true)
-	parcels.call("ensure_communities_cover_parcels")
+	var parcels := ServiceLocator.get_service(&"parcels")
+	if parcels != null and parcels.has_method("is_inside_communities"):
+		parcels.set("enforce_communities", true)
 
 
 func _ensure_edge_avenue(scenarios: Object) -> void:

@@ -41,6 +41,7 @@ var road_service: Node = null
 var _snap_enabled := true
 var _fit_enabled := false
 var _free_pointer := false
+var _just_applied: StringName = &""
 var _fit_available := false
 var _fit_bounds := Rect2()
 var _replace_existing := false
@@ -67,7 +68,7 @@ func _init(
 	display_name = "Place Building"
 	icon_name = ICON
 	blueprint = p_blueprint if p_blueprint != null else StockBlueprints.default_blueprint()
-	_fit_available = GridManager.lot_size != Vector2.ZERO and BlueprintLibrary.is_stock_only(blueprint.id)
+	_fit_available = blueprint != null and (GridManager.lot_size != Vector2.ZERO or _district_requires_lot())
 	_fit_enabled = _fit_available
 	registry = p_registry if p_registry != null else ServiceLocator.get_service(&"buildings")
 	world = p_world
@@ -119,13 +120,14 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
 	if event is InputEventMouse:
-		_free_pointer = _fit_available and (event as InputEventMouse).alt_pressed
+		_free_pointer = _fit_available and not _district_requires_lot() and (event as InputEventMouse).alt_pressed
 	var hit := _resolve_hit(event, ground_hit)
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return false
 		if button.pressed:
+			_just_applied = &""
 			_pressed = true
 			_dragging = false
 			_press_x = button.position.x
@@ -141,7 +143,7 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			return true
 		return false
 	if event is InputEventMouseMotion:
-		if _pressed:
+		if _pressed and (is_relocating() or not _district_requires_lot()):
 			var motion := event as InputEventMouseMotion
 			if absf(motion.position.x - _press_x) >= DRAG_THRESHOLD_PX:
 				_dragging = true
@@ -179,6 +181,8 @@ func _resolve_hit(event: InputEvent, ground_hit: Dictionary) -> Dictionary:
 
 
 func get_option_specs() -> Array[ToolOption]:
+	if _district_requires_lot() and not is_relocating():
+		return []
 	var snap := ToolOption.new()
 	snap.id = &"snap_mode"
 	snap.label = "Snap"
@@ -284,6 +288,9 @@ func commit() -> bool:
 		return false
 	if relocating_id != &"":
 		_finish_relocate()
+	elif _district_requires_lot():
+		_just_applied = placement.get("parcel_id", &"")
+		cancel()
 	return true
 
 
@@ -320,6 +327,8 @@ func _take_rotation() -> void:
 func _handle_key(event: InputEventKey) -> bool:
 	if not event.pressed or event.echo:
 		return false
+	if _district_requires_lot() and not is_relocating() and event.physical_keycode in [KEY_R, KEY_COMMA, KEY_PERIOD]:
+		return false
 	match event.physical_keycode:
 		KEY_Y:
 			if event.ctrl_pressed or event.meta_pressed:
@@ -355,11 +364,24 @@ func _refresh(ground_hit: Dictionary) -> void:
 	var position: Vector3 = ground_hit.get("position", Vector3.ZERO)
 	var anchor_xz := Vector2(position.x, position.z)
 	var target_lot := _target_lot(anchor_xz)
+	if _district_requires_lot():
+		if _just_applied != &"" and _just_applied == target_lot:
+			return
+		_just_applied = &""
+		if target_lot == &"":
+			placement = {"valid": false, "reason": "Choose a vacant lot inside a community."}
+			if ghost != null:
+				ghost.clear()
+			return
 	var fit := _fit_to_lot(anchor_xz, target_lot)
 	if not fit.is_empty():
 		anchor_xz = fit["anchor"]
 		rotation_rad = fit["rotation"]
 	else:
+		if _district_requires_lot() and not is_relocating():
+			var site := _parcel(target_lot)
+			if site != null:
+				anchor_xz = site.get_centroid()
 		_apply_default_rotation(target_lot)
 	var request := _quote_request(anchor_xz, target_lot, not fit.is_empty())
 	# An acknowledgement applies to one proposal. A different anchor, rotation,
@@ -495,8 +517,8 @@ func _parcel(parcel_id: StringName) -> ZoneParcel:
 	return found as ZoneParcel if found is ZoneParcel else null
 
 
-## The lot the pointer is over, unless a caller pinned one. An empty answer is a
-## legal off-lot placement and lets the quote skip lot policy.
+## The lot the pointer is over, unless a caller pinned one. An empty
+## result clears the preview and cannot be used as a placement target.
 func _target_lot(anchor_xz: Vector2) -> StringName:
 	if lot_id != &"":
 		return lot_id
@@ -509,18 +531,16 @@ func _target_lot(anchor_xz: Vector2) -> StringName:
 	return &""
 
 
-func _fit_to_lot(cursor: Vector2, target: StringName) -> Dictionary:
+func _district_requires_lot() -> bool:
+	var sites := ServiceLocator.get_service(&"parcels") as ParcelManager
+	return sites != null and sites.enforce_communities
+
+
+func _fit_to_lot(_cursor: Vector2, target: StringName) -> Dictionary:
 	if not _fit_enabled or _free_pointer or _player_rotation or is_relocating() or site_plan != null:
 		return {}
 	var roads := road_service if road_service != null else RoadService
 	if target == &"":
-		# Outside a lot, keep the cursor in charge and only aim the door.
-		if roads.has_method("nearest_segment"):
-			var edge: Dictionary = roads.call("nearest_segment", cursor, 35.0)
-			if not edge.is_empty():
-				var toward: Vector2 = edge["point"] - cursor
-				if toward.length_squared() > 0.01:
-					return {"anchor": GridManager.snap_position(cursor), "rotation": atan2(-toward.x, -toward.y)}
 		return {}
 	var parcel := _parcel(target)
 	if parcel == null or not parcel.building_ids.is_empty():

@@ -132,8 +132,8 @@ func undo() -> bool:
 	var previous: Variant = _state.get("registry_previous", {})
 	if previous is Dictionary and not (previous as Dictionary).is_empty():
 		book.add(CommunityPlan.from_save_dict(previous as Dictionary))
-	_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 	CommunityTransaction.restore_zoning_community(lots, _state.get("community", {}))
+	_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 	cost_cents = 0
 	_is_reverted = true
 	return true

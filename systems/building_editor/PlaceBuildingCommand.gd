@@ -133,6 +133,10 @@ func to_dict() -> Dictionary:
 ## manual acknowledgement is honoured, a strict growth caller never supplies one.
 ## With no lot and no gate this is the pre-Wave-5 placement exactly.
 func _lot_gate_ok() -> bool:
+	var manager := ServiceLocator.get_service(&"parcels") as ParcelManager
+	if manager != null and manager.enforce_communities and lot_id == &"":
+		EventBus.toast.emit(1, "Choose a vacant lot inside a community.")
+		return false
 	if lot_gate.is_empty() and lot_id == &"":
 		return true
 	if not lot_gate.is_empty() and not bool(lot_gate.get("can_apply", false)):

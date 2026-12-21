@@ -42,6 +42,12 @@ Anything else is read-only. A path you need but do not own is a contract request
    each street front into lots of equal area. Tune those two, not the tiler. They need a road
    entrance: without one `StreetSynth` uses the older pattern code.
    A dead end is a one-arm `bulb` node, and the block extractor reserves its turning circle.
+   In a plan with a `land_use` the head stands back from the boundary and a hairline property
+   line (`BlockExtractor._head_walls`) splits the land behind it on the street's axis. Lots there
+   are plain rectangles measured from the straight kerb, with the head's bite out of the corner;
+   only `courts` fans wedge lots round the head. Plans without a `land_use`, with
+   `PlanParams.layout` 1 (built before this rule, kept so edits diff against what stands), or with
+   `rear_alleys` or `perimeter_street`, keep the head at the boundary.
    Paths are added afterwards and never move a street; each keeps its own strip of land.
    An entrance near a road gets a `g:link:` street out to it.
 7. **Coverage invariant.** Lots tile every frontage edge to edge (`LotTiler.check_coverage()`); a

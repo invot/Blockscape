@@ -280,6 +280,12 @@ func apply_save(game: SaveGame) -> Error:
 	var version_error := _check_provider_versions(game)
 	if version_error != OK:
 		return version_error
+	var district := get_provider(&"buildings")
+	if district != null and district.has_method("district_load_problem"):
+		var problem := str(district.call("district_load_problem", game.sections))
+		if not problem.is_empty():
+			EventBus.notice_posted.emit({"text": "Save kept unchanged. " + problem, "severity": 2})
+			return ERR_INVALID_DATA
 	var failures := 0
 
 	# Geometry first: parcels and buildings read the terrain height when they restore

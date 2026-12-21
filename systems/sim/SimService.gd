@@ -14,7 +14,7 @@ extends Node
 ##
 ## Demand (item 5) runs once per game day at 03:00: households leave a game-week
 ## after their mean sentiment fell below 25, and move-in pressure from land value,
-## utility coverage and sentiment fills the free slots, never past the parcel's
+## sentiment fills the free slots, never past the parcel's
 ## capacity. The 1 Hz parcel rollup has exactly one writer, lane S3's
 ## SentimentService (CR-038): this file owns the sentiment bytes, not the publish.
 
@@ -375,7 +375,7 @@ func refresh_parcels() -> void:
 					centroid,
 					DemandModel.parcel_capacity_for_zone(zone, area, density),
 					_sample_land_value(centroid),
-					_utility_coverage(parcel)
+					1.0
 				)
 	_anchors = fresh
 	_parcels_dirty = false
@@ -391,23 +391,6 @@ func _sample_land_value(xz: Vector2) -> float:
 	if metrics == null or not metrics.has_method("sample_land_value"):
 		return 50.0
 	return clampf(float(metrics.call("sample_land_value", xz)), 0.0, 100.0)
-
-
-## Fraction of the three grids that reach the lot. No utility service yet means
-## 0.5: better than "no water" and far short of encouraging a boom.
-func _utility_coverage(parcel: Object) -> float:
-	var utilities: Object = ServiceLocator.get_service(&"utilities")
-	if utilities == null or not utilities.has_method("is_served"):
-		return 0.5
-	var parcel_id := StringName(str(parcel.get("id")))
-	var served := 0
-	if bool(utilities.call("is_served", parcel_id, &"power")):
-		served += 1
-	if bool(utilities.call("is_served", parcel_id, &"water")):
-		served += 1
-	if bool(utilities.call("is_served", parcel_id, &"sewage")):
-		served += 1
-	return float(served) / 3.0
 
 
 # --- the 2 Hz step ----------------------------------------------------------

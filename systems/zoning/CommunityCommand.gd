@@ -76,6 +76,8 @@ func undo() -> bool:
 		return false
 	match kind:
 		Kind.CREATE:
+			if manager.enforce_communities and _holds_lots():
+				return false
 			return manager.remove_community(_community["id"])
 		Kind.DELETE:
 			return manager.insert_community(_index, _community)

@@ -119,6 +119,8 @@ var _quote_caption: Label = null
 var _quote_label: Label = null
 var _quote_meta: Label = null
 var _ack_button: Button = null
+var _design_name: LineEdit
+var _last_design_title := ""
 var _save_button: Button = null
 var _primary_button: Button = null
 ## BC6.3 — the live-lot price block and the Templates tab surface.
@@ -860,6 +862,14 @@ func _build_side_panel() -> void:
 	_side_scroll.add_child(column)
 	_side_content = column
 
+	_design_name = LineEdit.new()
+	_design_name.name = "DesignName"
+	_design_name.placeholder_text = "Lot design name"
+	_design_name.tooltip_text = "Name shown under the lot thumbnail"
+	_design_name.max_length = 60
+	_design_name.custom_minimum_size.y = 44
+	_design_name.select_all_on_focus = true
+	column.add_child(_design_name)
 	column.add_child(_section("CONTEXT"))
 	_context_kind = _label("SELECTION", &"TrackedLabel", Tokens.FS_MICRO, TEXT_SMALL)
 	column.add_child(_context_kind)
@@ -961,10 +971,10 @@ func _build_side_panel() -> void:
 	_ack_button.tooltip_text = "Accept the advisory warnings for the current quote"
 	_ack_button.visible = false
 	_side_footer.add_child(_ack_button)
-	_save_button = _wide_button("Save to Library", &"PillButton", _on_save_pressed)
+	_save_button = _wide_button("Save as template", &"PillButton", _on_save_pressed)
 	_save_button.tooltip_text = "Save this design to the library and stay in the session"
 	_side_footer.add_child(_save_button)
-	_primary_button = _wide_button("Save & Place", &"PrimaryButton", _on_primary_pressed)
+	_primary_button = _wide_button("Save template", &"PrimaryButton", _on_primary_pressed)
 	_side_footer.add_child(_primary_button)
 
 
@@ -2100,9 +2110,14 @@ func _sync_actions() -> void:
 		return
 	var live := _mode_id() == LIVE_MODE
 	var quote := _quote()
-	_primary_button.text = "Apply to district" if live else "Save & Place"
+	var title := str(_snapshot.get("design_title", ""))
+	if title != _last_design_title:
+		_design_name.text = title
+		_last_design_title = title
+	_save_button.visible = live
+	_primary_button.text = "Apply to district" if live else "Save template"
 	_primary_button.tooltip_text = (
-		"Apply this draft as one city change" if live else "Place this design in the district"
+		"Apply this draft as one city change" if live else "Save this lot design to My designs"
 	)
 	if live:
 		var gate := _apply_gate(quote)
@@ -2299,7 +2314,7 @@ func _wide_button(text: String, variation: StringName, callback: Callable) -> Bu
 	var button := Button.new()
 	button.text = text
 	button.theme_type_variation = variation
-	button.custom_minimum_size.y = 30.0
+	button.custom_minimum_size.y = 44.0
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.focus_mode = Control.FOCUS_ALL
 	button.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)
@@ -2386,7 +2401,7 @@ func _on_redo_pressed() -> void:
 
 
 func _on_save_pressed() -> void:
-	intent.emit(&"save_template", {})
+	intent.emit(&"save_template", {"title": _design_name.text, "copy": _mode_id() == LIVE_MODE})
 
 
 func _on_ack_pressed() -> void:
@@ -2402,7 +2417,7 @@ func _on_primary_pressed() -> void:
 			payload["confirm_quote_change"] = true
 		intent.emit(&"apply_lot", payload)
 	else:
-		intent.emit(&"save_and_place", {})
+		_on_save_pressed()
 
 
 func _on_live_intent(action: StringName, payload: Dictionary) -> void:

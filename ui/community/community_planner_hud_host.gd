@@ -220,7 +220,7 @@ func _session_refusal_text() -> String:
 		var reason := str(_session.call("get_last_refusal")).strip_edges()
 		if not reason.is_empty():
 			return reason
-	return "Commit was refused. Nothing has changed."
+	return "The community could not be built. Nothing has changed."
 
 
 func _refusal_text(action: StringName) -> String:

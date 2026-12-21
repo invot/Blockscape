@@ -375,7 +375,7 @@ func _ensure_built() -> void:
 	_live_lot_button.text = "Edit Lot in Studio"
 	_live_lot_button.tooltip_text = "Open this parcel in a live Studio draft; nothing changes until you apply"
 	_live_lot_button.theme_type_variation = &"PillButton"
-	_live_lot_button.custom_minimum_size = Vector2(0.0, 30.0)
+	_live_lot_button.custom_minimum_size = Vector2(0.0, 44.0)
 	_live_lot_button.focus_mode = Control.FOCUS_ALL
 	_live_lot_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_live_lot_button.add_theme_font_size_override("font_size", Tokens.FS_CAPTION)

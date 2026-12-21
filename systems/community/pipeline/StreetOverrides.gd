@@ -443,6 +443,10 @@ static func _check_connectivity(nodes: Array, edges: Array, issues: Array) -> vo
 		if not (raw is Dictionary):
 			continue
 		var edge: Dictionary = raw
+		# An adopted through road already connects outside this plan. Only
+		# streets the player is creating need to reach the new entry.
+		if FrontageLoop.external_street(edge):
+			continue
 		if seen.has(StringName(str(edge.get("a", &"")))) or seen.has(StringName(str(edge.get("b", &"")))):
 			continue
 		issues.append(_issue(

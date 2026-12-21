@@ -289,6 +289,10 @@ func _select_lot_tool(event: InputEvent) -> bool:
 func _arm_lot_tool() -> void:
 	if GameState.mode != GameState.Mode.COMMUNITY:
 		return
+	if parcels != null and parcels.enforce_communities and parcels.get_community_count() == 0:
+		EventBus.toast.emit(1, "Draw a community before adding lots.")
+		EventBus.action_requested.emit(&"planner:setup", null)
+		return
 	if ToolService.get_active_tool() != lot_tool:
 		ToolService.activate_tool(lot_tool)
 

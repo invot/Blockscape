@@ -210,7 +210,7 @@ func get_cost_preview() -> Dictionary:
 		for parcel in affected:
 			# A planner lot is refused on commit, so it must not advertise a refund the
 			# player will never get: the preview shows the same numbers the command does.
-			if parcel.is_community_lot():
+			if parcel.is_community_lot() and (parcel.lot_key != &"" or not _manager().enforce_communities):
 				planner_lots += 1
 				continue
 			editable += 1
@@ -945,7 +945,7 @@ func _manager_revision() -> int:
 ## the DESIGN §11 `{community_id}` dictionary cannot pass through it. The emitting
 ## parcel carries the same id and is a valid Object until the contract is widened.
 func _refuse_community_lot(parcel: ZoneParcel) -> bool:
-	if parcel == null or not parcel.is_community_lot():
+	if parcel == null or not parcel.is_community_lot() or (_manager().enforce_communities and parcel.lot_key == &""):
 		return false
 	var label := _community_label(parcel)
 	EventBus.notice_posted.emit({

@@ -26,6 +26,7 @@ const PAST_EDGE_M := 0.5
 ## How far a lot's width may move from the target so that every lot gets the same area.
 const MIN_WIDTH_RATIO := 0.85
 const MAX_WIDTH_RATIO := 1.35
+const FAN_REACH_M := 150.0
 
 
 static func build(loop: Dictionary, p: Dictionary) -> Array[Dictionary]:
@@ -119,7 +120,51 @@ static func build(loop: Dictionary, p: Dictionary) -> Array[Dictionary]:
 		if float(side["claim1"]) <= 0.0:
 			s1 += float(sides[(i + 1) % count]["claim0"])
 		out.append({"s0": s0, "f0": f0, "f1": f1, "s1": s1})
+	_run_round_heads(loop, out, p)
 	return out
+
+
+## The end lot at a turning head takes the land behind the head too: along the property line on
+## the street's axis, then along the boundary as far as its own back line.
+static func _run_round_heads(loop: Dictionary, runs: Array[Dictionary], p: Dictionary) -> void:
+	var length := float(loop["length"])
+	var ends: Array[Array] = []
+	for raw in loop.get("walls", []) as Array:
+		var wall: Dictionary = raw
+		for index in runs.size():
+			for end in ["f0", "f1"]:
+				var at := float(wall["s1"] if end == "f0" else wall["s0"])
+				if absf(fposmod(float(runs[index][end]) - at + length * 0.5, length) - length * 0.5) < 0.6:
+					ends.append([index, end, wall])
+	for row in ends:
+		var run := runs[row[0]]
+		run["cap0" if row[1] == "f0" else "cap1"] = true
+	# Off to the side of a leaning boundary the land across can end before the other row starts.
+	# The back line there carries straight on from beside the head.
+	for row in ends:
+		var run := runs[row[0]]
+		var inward := 1.0 if row[1] == "f0" else -1.0
+		var at := float(run[row[1]]) + inward
+		while at > float(run["f0"]) and at < float(run["f1"]) and _wrapped_head_at(loop, at):
+			at += inward
+		var beside := _reach(loop, runs, row[0], at + inward, p)
+		if bool(beside["shared"]):
+			run["back0" if row[1] == "f0" else "back1"] = float(beside["depth"])
+	for row in ends:
+		var run := runs[row[0]]
+		var head: Dictionary = (loop["heads"] as Array)[int((row[2] as Dictionary)["head"])]
+		var first: bool = row[1] == "f0"
+		var ray := _reach(loop, runs, row[0], float(run[row[1]]), p)
+		var back := (ray["tip"] as Vector2) - (ray["normal"] as Vector2) * 0.05
+		var hit := _hit(loop, back, head["along"])
+		var span := fposmod(float(run["f0"]) - float(hit["s"]), length) if first \
+			else fposmod(float(hit["s"]) - float(run["f1"]), length)
+		if float(hit["distance"]) >= FrontageLoop.EXIT_RAY_LENGTH or span > length * 0.5:
+			run.erase("cap0" if first else "cap1")
+		elif first:
+			run["s0"] = float(run["f0"]) - span
+		else:
+			run["s1"] = float(run["f1"]) + span
 
 
 ## The part of [s0, s1] that faces a street: `{run, a, b}` with `s0 <= a < b <= s1`, or empty.
@@ -154,17 +199,28 @@ static func divide(loop: Dictionary, runs: Array[Dictionary], index: int, p: Dic
 	var f1 := float(run["f1"])
 	var span := f1 - f0
 	var steps := maxi(4, int(ceil(span / 2.0)))
+	var fans := _fans(run, p)
 	var total := PackedFloat32Array([_wedge(loop, runs, index, p, true)])
-	var previous := _slice(loop, runs, index, f0, p)
-	for i in range(1, steps + 1):
-		var here := _slice(loop, runs, index, f0 + span * float(i) / float(steps), p)
-		total.append(total[i - 1] + (previous + here) * 0.5 * span / float(steps))
-		previous = here
-	var area := total[steps] + _wedge(loop, runs, index, p, false)
+	var area := 0.0
+	if fans:
+		var cell := _strip_square(loop, runs, float(run["s0"]), float(run["s1"]), p)
+		area = absf(Geom2D.signed_area(cell))
+		for i in range(1, steps + 1):
+			var from := f0 + span * float(i - 1) / float(steps)
+			var part := _area_in(cell, _fan(loop, runs, index, from, from + span / float(steps)))
+			total.append(total[i - 1] + part)
+	else:
+		var previous := _slice(loop, runs, index, f0, p)
+		for i in range(1, steps + 1):
+			var here := _slice(loop, runs, index, f0 + span * float(i) / float(steps), p)
+			total.append(total[i - 1] + (previous + here) * 0.5 * span / float(steps))
+			previous = here
+		area = total[steps] + _wedge(loop, runs, index, p, false)
 	var width := float(p["lot_width_m"])
 	var min_width := float(p["min_width_m"])
 	var fewest := maxi(1, int(ceil(span / (width * MAX_WIDTH_RATIO) - 0.001)))
-	var most := maxi(1, int(floor(span / maxf(width * MIN_WIDTH_RATIO, min_width) + 0.001)))
+	# A wedge lot is narrow at the kerb and wide behind it, so a turning head takes more of them.
+	var most := maxi(1, int(floor(span / (min_width if fans else maxf(width * MIN_WIDTH_RATIO, min_width)) + 0.001)))
 	var lots := maxi(1, int(round(span / width)))
 	if fewest <= most:
 		lots = clampi(int(round(area / (width * float(p["lot_depth_m"])))), fewest, most)
@@ -193,6 +249,92 @@ static func divide(loop: Dictionary, runs: Array[Dictionary], index: int, p: Dic
 
 ## The outline of the lot between two ring positions, or empty when it faces no street.
 static func strip(
+	loop: Dictionary, runs: Array[Dictionary], s0: float, s1: float, p: Dictionary
+) -> PackedVector2Array:
+	var square := _strip_square(loop, runs, s0, s1, p)
+	var span := front_span(loop, runs, s0, s1)
+	if span.is_empty() or not _fans(runs[int(span["run"])], p):
+		return square
+	var index := int(span["run"])
+	var run := runs[index]
+	var shift := float(loop["length"]) * roundf(
+		(float(span["a"]) + float(span["b"]) - float(run["f0"]) - float(run["f1"])) * 0.5 / float(loop["length"]))
+	var a := float(span["a"]) - shift
+	var b := float(span["b"]) - shift
+	if not _on_fan(loop, a) and not _on_fan(loop, b):
+		return square
+	# The row's own land, then the slice of it between the two dividers.
+	var cell := _strip_square(loop, runs, float(run["s0"]), float(run["s1"]), p)
+	var parts: Array[PackedVector2Array] = []
+	if a <= float(run["f0"]) + 0.05 and not run.has("cap0"):
+		parts = Geometry2D.clip_polygons(cell, _fan(loop, runs, index, b, float(run["f1"])))
+	elif b >= float(run["f1"]) - 0.05 and not run.has("cap1"):
+		parts = Geometry2D.clip_polygons(cell, _fan(loop, runs, index, float(run["f0"]), a))
+	else:
+		parts = Geometry2D.intersect_polygons(cell, _fan(loop, runs, index, a, b))
+	var best := PackedVector2Array()
+	for part in parts:
+		if Geom2D.signed_area(part) > Geom2D.signed_area(best) or best.is_empty():
+			best = part
+	best = Geom2D.to_ccw(FrontageLoop.clean_ring(best))
+	return best if best.size() >= 3 and Geom2D.is_simple(best) else square
+
+
+## Wedge lots: only in the `courts` layout, and only on a row that ends at a turning head.
+static func _fans(run: Dictionary, p: Dictionary) -> bool:
+	return bool(p.get("wedges", false)) and (run.has("cap0") or run.has("cap1"))
+
+
+## The turning head `s` lies on the far half of, where dividers point away from its centre.
+static func _on_fan(loop: Dictionary, s: float) -> bool:
+	return _fan_direction(loop, s) != Vector2.ZERO
+
+
+static func _fan_direction(loop: Dictionary, s: float) -> Vector2:
+	var point := FrontageLoop.point_at(loop, s)
+	for raw in loop.get("heads", []) as Array:
+		var head: Dictionary = raw
+		var offset := point - (head["points"] as PackedVector2Array)[0]
+		if offset.length() <= float(head["half_width"]) + 0.3 and offset.dot(head["along"]) > 0.0:
+			return offset.normalized()
+	return Vector2.ZERO
+
+
+## Everything between the dividers at two kerb positions, far past the back of any lot.
+static func _fan(
+	loop: Dictionary, runs: Array[Dictionary], index: int, a: float, b: float
+) -> PackedVector2Array:
+	var run := runs[index]
+	var near := PackedVector2Array()
+	var far := PackedVector2Array()
+	var steps := maxi(1, int(ceil((b - a) / SAMPLE_M)))
+	for i in steps + 1:
+		var s := clampf(a + (b - a) * float(i) / float(steps), float(run["f0"]) + 0.02, float(run["f1"]) - 0.02)
+		var point := FrontageLoop.point_at(loop, s)
+		var direction := _fan_direction(loop, s)
+		if direction == Vector2.ZERO:
+			direction = _normal(loop, s, float(run["f0"]), float(run["f1"]))
+		# Start a little inside the street and past the axis, so only the dividers cut.
+		var side := Vector2.ZERO
+		if i == 0 and run.has("cap0") and a <= float(run["f0"]) + 0.05:
+			side = direction.orthogonal() * 0.3
+		elif i == steps and run.has("cap1") and b >= float(run["f1"]) - 0.05:
+			side = -direction.orthogonal() * 0.3
+		near.append(point - direction * 3.0 + side)
+		far.append(point + direction * FAN_REACH_M + side)
+	far.reverse()
+	near.append_array(far)
+	return Geom2D.to_ccw(near)
+
+
+static func _area_in(cell: PackedVector2Array, cutter: PackedVector2Array) -> float:
+	var out := 0.0
+	for part in Geometry2D.intersect_polygons(cell, cutter):
+		out += Geom2D.signed_area(part)
+	return absf(out)
+
+
+static func _strip_square(
 	loop: Dictionary, runs: Array[Dictionary], s0: float, s1: float, p: Dictionary
 ) -> PackedVector2Array:
 	var span := front_span(loop, runs, s0, s1)
@@ -257,25 +399,76 @@ static func _reach(
 	var middle := (float(run["f0"]) + float(run["f1"])) * 0.5
 	var at := s + length * roundf((middle - s) / length)
 	var normal := _normal(loop, at, float(run["f0"]), float(run["f1"]))
+	# The very end of a kerb at a turning head is also the start of the line behind it.
+	if run.has("cap0"):
+		at = maxf(at, float(run["f0"]) + 0.03)
+	if run.has("cap1"):
+		at = minf(at, float(run["f1"]) - 0.03)
 	var origin := FrontageLoop.point_at(loop, at)
 	var hit := _hit(loop, origin, normal)
 	var depth := float(hit["distance"])
+	# Lots are measured from the straight kerb line, so a turning head bites a piece out of the
+	# lots beside it and leaves the back line, and the lots across it, straight.
+	var bite := _bite(loop, origin)
+	var cap := float(p["max_depth_m"]) - bite
 	var flank := _within(float(hit["s"]), float(run["s0"]), float(run["f0"]), length) \
 		or _within(float(hit["s"]), float(run["f1"]), float(run["s1"]), length)
 	var edge := not flank
+	var shared := false
 	if not flank and not bool(p.get("full_depth", false)):
+		shared = _on_wall(loop, float(hit["s"]))
 		for other in runs:
-			if _within(float(hit["s"]), float(other["f0"]), float(other["f1"]), length):
-				depth *= 0.5
-				edge = false
-				break
-	if depth > float(p["max_depth_m"]):
-		depth = float(p["max_depth_m"])
+			shared = shared or _within(float(hit["s"]), float(other["f0"]), float(other["f1"]), length)
+		if shared:
+			depth = maxf((depth + bite + _bite(loop, origin + normal * depth)) * 0.5 - bite, 1.0)
+			edge = false
+	var back := "back0" if at < middle else "back1"
+	if run.has(back) and not shared and _wrapped_head_at(loop, at) and depth + bite > float(run[back]):
+		depth = maxf(float(run[back]) - bite, 1.0)
+		flank = false
+		edge = false
+	if depth > cap:
+		depth = cap
 		flank = false
 		edge = false
 	return {
 		"depth": depth, "tip": origin + normal * depth, "flank": flank, "normal": normal, "edge": edge,
+		"shared": shared,
 	}
+
+
+## How much further back than the straight kerb line a point on a turning head, or on the
+## property line behind one, starts. Negative right behind the head, zero along the street.
+static func _bite(loop: Dictionary, point: Vector2) -> float:
+	for raw in loop.get("heads", []) as Array:
+		var head: Dictionary = raw
+		if not bool(head.get("wraps", false)):
+			continue
+		var offset := point - (head["points"] as PackedVector2Array)[0]
+		var along: Vector2 = head["along"]
+		var lateral := absf(offset.cross(along))
+		if offset.length() <= float(head["half_width"]) + 0.3 \
+				or (lateral < 0.05 and offset.dot(along) > 0.0 and _near_wall(loop, point)):
+			return lateral - float(head["street_half"])
+	return 0.0
+
+
+static func _near_wall(loop: Dictionary, point: Vector2) -> bool:
+	for raw in loop.get("walls", []) as Array:
+		var wall: Dictionary = raw
+		var from := FrontageLoop.point_at(loop, float(wall["s0"]) + 0.001)
+		var to := FrontageLoop.point_at(loop, float(wall["s1"]) - 0.001)
+		if point.distance_to(Geometry2D.get_closest_point_to_segment(point, from, to)) < 0.05:
+			return true
+	return false
+
+
+static func _on_wall(loop: Dictionary, s: float) -> bool:
+	for raw in loop.get("walls", []) as Array:
+		var wall: Dictionary = raw
+		if _within(s, float(wall["s0"]), float(wall["s1"]), float(loop["length"])):
+			return true
+	return false
 
 
 ## The triangle an end wall leaning outward adds beyond the last square ray.
@@ -283,6 +476,11 @@ static func _wedge(
 	loop: Dictionary, runs: Array[Dictionary], index: int, p: Dictionary, first: bool
 ) -> float:
 	var run := runs[index]
+	if run.has("cap0" if first else "cap1"):
+		var land := FrontageLoop.chain(loop, float(run["s0" if first else "f1"]),
+			float(run["f0" if first else "s1"]), SAMPLE_M).map(func(entry: Dictionary) -> Vector2: return entry["p"])
+		land.append(_reach(loop, runs, index, float(run["f0" if first else "f1"]), p)["tip"])
+		return absf(Geom2D.signed_area(PackedVector2Array(land)))
 	var corner := FrontageLoop.point_at(loop, float(run["f0" if first else "f1"]))
 	var wall := FrontageLoop.point_at(loop, float(run["s0" if first else "s1"]))
 	var tip: Vector2 = _reach(loop, runs, index, float(run["f0" if first else "f1"]), p)["tip"]
@@ -297,7 +495,8 @@ static func _within(s: float, from: float, to: float, length: float) -> bool:
 ## Inward normal smoothed over a few metres, so a curved street gives an even fan of dividers.
 static func _normal(loop: Dictionary, s: float, low: float, high: float) -> Vector2:
 	# Round a turning head the dividers stay square to the street, so the last lots are the same
-	# plain rectangles as the rest with a bite out of the corner, not a fan of wedges.
+	# plain rectangles as the rest with a bite out of the corner. `courts` cuts wedges out of that
+	# same row afterwards (`_fans`).
 	for raw in loop.get("heads", []) as Array:
 		var head: Dictionary = raw
 		var centre: Vector2 = (head["points"] as PackedVector2Array)[0]
@@ -308,10 +507,26 @@ static func _normal(loop: Dictionary, s: float, low: float, high: float) -> Vect
 			return square if offset.dot(square) >= 0.0 else -square
 	var a := maxf(s - NORMAL_WINDOW_M, low + 0.02)
 	var b := minf(s + NORMAL_WINDOW_M, high - 0.02)
+	# Beside a turning head only the street's own kerb counts: a window reaching round the head
+	# would lean the divider, and the lot's outline would fold over itself.
+	if _wrapped_head_at(loop, a):
+		a = s - 0.02
+	if _wrapped_head_at(loop, b):
+		b = s + 0.02
 	var tangent := FrontageLoop.point_at(loop, b) - FrontageLoop.point_at(loop, a)
 	if b <= a or tangent.length_squared() < 0.0001:
 		return FrontageLoop.inward_normal_at(loop, s)
 	return Vector2(-tangent.y, tangent.x).normalized()
+
+
+static func _wrapped_head_at(loop: Dictionary, s: float) -> bool:
+	var point := FrontageLoop.point_at(loop, s)
+	for raw in loop.get("heads", []) as Array:
+		var head: Dictionary = raw
+		if bool(head.get("wraps", false)) \
+				and point.distance_to((head["points"] as PackedVector2Array)[0]) <= float(head["half_width"]) + 0.3:
+			return true
+	return false
 
 
 static func _hit(loop: Dictionary, origin: Vector2, direction: Vector2) -> Dictionary:

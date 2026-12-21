@@ -1,24 +1,7 @@
 class_name StartChecklist
 extends GlassPanel
-## Usability wave 3 (UX3.1, F5): the getting-started checklist for a new sandbox.
-##
-## A small pearl-glass card docked at the left edge under the view panel. It lists
-## five steps; each one ticks from world state (never from clicks alone):
-##   1. Plan a community   -> a zoned community exists (WorldRead.community_count)
-##   2. Draw lots          -> a parcel exists (WorldRead.parcel_count); in a
-##                            free-build sandbox this also counts lots placed from
-##                            Build because the parcel count is the one truth
-##   3. Place a building   -> a building exists (WorldRead.building_count)
-##   4. Connect water and power -> any building's lot reports power and water served
-##                            through ServiceLocator &"utilities" (duck-typed)
-##   5. Press play         -> the clock runs and the district has people
-##                            (GameState.population or the sim agent count)
-##
-## Every step carries one **Show me** button. It emits `show_me_requested(step_id)`;
-## HUDRoot switches mode, opens the catalog column through FlyoutContent's goto
-## action and requests the right tool where one exists. The fifth step starts the
-## clock.
-##
+## Show the next unfinished step. Community creation normally completes both
+## the area and lot steps. Only a community without lots needs the second prompt.
 ## Visibility: sandbox only, `game/show_tips` true, `start:done` absent from
 ## `game/tips_seen`, and not hidden for this session with the x button. These rules
 ## hold for the finished state too: the card enters the finished state, shows the
@@ -43,13 +26,11 @@ const STEP_IDS: Array[StringName] = [
 	&"plan_community",
 	&"draw_lots",
 	&"place_building",
-	&"connect_utilities",
 	&"press_play",
 ]
 const STEP_PLAN := &"plan_community"
 const STEP_LOTS := &"draw_lots"
 const STEP_BUILDING := &"place_building"
-const STEP_UTILITIES := &"connect_utilities"
 const STEP_PRESS_PLAY := &"press_play"
 const START_DONE := "start:done"
 const FINISHED_TEXT := "You're set. Explore the other tools any time."
@@ -66,14 +47,14 @@ const STEPS: Array[Dictionary] = [
 	{
 		"id": &"plan_community",
 		"title": "Plan a community",
-		"detail": "Community > Plan",
+		"detail": "Choose a type and draw an area",
 		"tip": "Open Community > Plan and draw an area",
 		"goto": FlyoutContent.GOTO_PLAN,
-		"tool": &"tool:community_planner",
+		"tool": &"planner:setup",
 	},
 	{
 		"id": &"draw_lots",
-		"title": "Draw lots",
+		"title": "Add lots inside the community",
 		"detail": "Community > Lots",
 		"tip": "Open Community > Lots and draw a lot",
 		"goto": FlyoutContent.GOTO_LOTS,
@@ -81,19 +62,11 @@ const STEPS: Array[Dictionary] = [
 	},
 	{
 		"id": &"place_building",
-		"title": "Place a building",
-		"detail": "Build > Buildings",
-		"tip": "Open Build > Buildings and pick a building",
+		"title": "Choose a lot design",
+		"detail": "Pick a vacant lot or select it to edit",
+		"tip": "Open the lot design library",
 		"goto": FlyoutContent.GOTO_HOMES,
-		"tool": &"tool:place_building:stock_cottage",
-	},
-	{
-		"id": &"connect_utilities",
-		"title": "Connect water and power",
-		"detail": "Click the building, then Connect",
-		"tip": "Open Community > Services and add water and power",
-		"goto": FlyoutContent.GOTO_SERVICES,
-		"tool": &"tool:utility",
+		"tool": &"",
 	},
 	{
 		"id": &"press_play",
@@ -497,7 +470,6 @@ func _evaluate_steps() -> void:
 		STEP_PLAN: WorldRead.community_count() > 0,
 		STEP_LOTS: WorldRead.parcel_count() > 0,
 		STEP_BUILDING: WorldRead.building_count() > 0,
-		STEP_UTILITIES: _utilities_done(),
 		STEP_PRESS_PLAY: GameClock.get_speed_index() > 0 and _population() > 0,
 	}
 
@@ -511,10 +483,8 @@ func _all_done() -> bool:
 	return true
 
 
-## Free building starts with ScenarioHud's short street / lot / home guide.
-## Leave community planning optional and introduce utilities after a first home.
 func _requires_step(id: StringName) -> bool:
-	return GridManager.lot_size == Vector2.ZERO or id in [STEP_BUILDING, STEP_UTILITIES, STEP_PRESS_PLAY]
+	return id in STEP_IDS
 
 
 ## People in the district: the saved/displayed population plus the live sim agents
@@ -526,102 +496,6 @@ func _population() -> int:
 		population = maxi(population, int(sim.call("get_agent_count")))
 	return population
 
-
-## Any placed building whose lot is served with power and water.
-func _utilities_done() -> bool:
-	var utilities: Object = ServiceLocator.get_service(&"utilities")
-	if utilities == null or not utilities.has_method("get_parcel_status"):
-		return false
-	var registry: Object = ServiceLocator.get_service(&"buildings")
-	if registry == null:
-		return false
-	var parcels: Object = ServiceLocator.get_service(&"parcels")
-	for raw in _building_instances(registry):
-		if not (raw is Object) or not is_instance_valid(raw as Object):
-			continue
-		var lot_id := _lot_id_for_building(raw, parcels)
-		if lot_id == &"":
-			continue
-		var status: Variant = utilities.call("get_parcel_status", lot_id)
-		if not (status is Dictionary):
-			continue
-		var map: Dictionary = status as Dictionary
-		if bool(map.get(&"power", false)) and bool(map.get(&"water", false)):
-			return true
-	return false
-
-
-## Labels of the utility sources the district still has none of, in the order to place them.
-## A lot can only be connected to a source, so these come before any Connect button works.
-func missing_sources() -> Array[String]:
-	var out: Array[String] = []
-	var utilities: Object = ServiceLocator.get_service(&"utilities")
-	if utilities == null or not utilities.has_method("get_capacity"):
-		return out
-	for kind in UtilityConfig.SOURCE_KINDS:
-		if float(utilities.call("get_capacity", UtilityConfig.source_service(kind))) <= 0.0:
-			out.append(UtilityConfig.source_label(kind))
-	return out
-
-
-## The first building on a lot that still lacks power or water, or null.
-func first_unserved_building() -> Object:
-	var utilities: Object = ServiceLocator.get_service(&"utilities")
-	var registry: Object = ServiceLocator.get_service(&"buildings")
-	if utilities == null or registry == null or not utilities.has_method("get_parcel_status"):
-		return null
-	var parcels: Object = ServiceLocator.get_service(&"parcels")
-	for raw in _building_instances(registry):
-		if not (raw is Object) or not is_instance_valid(raw as Object):
-			continue
-		var lot_id := _lot_id_for_building(raw, parcels)
-		if lot_id == &"":
-			continue
-		var status: Variant = utilities.call("get_parcel_status", lot_id)
-		if status is Dictionary and not (bool((status as Dictionary).get(&"power", false))
-				and bool((status as Dictionary).get(&"water", false))):
-			return raw
-	return null
-
-
-func _utilities_detail() -> String:
-	var missing := missing_sources()
-	if missing.is_empty():
-		return str(step_for(STEP_UTILITIES)["detail"])
-	return "First place near your lots: %s" % ", ".join(PackedStringArray(missing)).to_lower()
-
-
-func _building_instances(registry: Object) -> Array:
-	for method in ["get_all", "get_instances", "get_buildings", "get_all_buildings"]:
-		if registry.has_method(method):
-			var value: Variant = registry.call(method)
-			if value is Array:
-				return value as Array
-			if value is Dictionary:
-				return (value as Dictionary).values()
-	return []
-
-
-func _lot_id_for_building(instance: Variant, parcels: Object) -> StringName:
-	var raw: Variant = WorldRead.read_member(instance, ["parcel_id", "get_parcel_id"])
-	var lot_id := StringName(str(raw)) if raw != null else &""
-	if lot_id == &"" and parcels != null and parcels.has_method("get_parcels_for_building"):
-		var building_id: Variant = WorldRead.read_member(instance, ["id", "get_id"])
-		var lots: Variant = parcels.call("get_parcels_for_building", building_id)
-		if lots is Array and not (lots as Array).is_empty():
-			var first: Variant = (lots as Array)[0]
-			lot_id = StringName(str(WorldRead.read_member(first, ["id", "get_id"])))
-	if lot_id == &"" and parcels != null and parcels.has_method("parcel_at"):
-		var transform: Variant = WorldRead.read_property(instance, ["transform"])
-		if transform is Transform3D:
-			var origin := (transform as Transform3D).origin
-			var found: Variant = parcels.call("parcel_at", Vector2(origin.x, origin.z))
-			if found != null:
-				lot_id = StringName(str(WorldRead.read_member(found, ["id", "get_id"])))
-	return lot_id
-
-
-# --- visibility -------------------------------------------------------------
 
 ## True while the finished card is still allowed on screen: a sandbox, tips on,
 ## and not hidden for this session. `start:done` is not checked here because
@@ -636,6 +510,11 @@ func _finish_allowed() -> bool:
 	return true
 
 
+func _planning() -> bool:
+	var active := ToolService.get_active_tool()
+	return active != null and active.tool_id == &"community_planner"
+
+
 func _update_visibility() -> void:
 	if _hidden_after_fade:
 		visible = false
@@ -647,7 +526,7 @@ func _update_visibility() -> void:
 		visible = true
 		modulate.a = _fade_alpha if _fading else 1.0
 		return
-	var show := should_show() and (GridManager.lot_size == Vector2.ZERO or is_step_done(STEP_BUILDING))
+	var show := should_show() and not _planning()
 	visible = show
 	if show:
 		modulate.a = 1.0
@@ -786,12 +665,15 @@ func _update_ui() -> void:
 	if not _built:
 		return
 	_status_label.visible = is_finish_shown()
+	var pending := true
 	for step in STEPS:
 		var id: StringName = step["id"]
 		var done := bool(_step_done.get(id, false))
 		var tick := _tick_labels.get(id) as Label
 		if tick != null:
-			tick.get_parent().visible = _requires_step(id) and (GridManager.lot_size == Vector2.ZERO or not done)
+			tick.get_parent().visible = GridManager.lot_size == Vector2.ZERO or (pending and not done)
+			if not done:
+				pending = false
 			tick.text = "✓" if done else "○"
 			tick.add_theme_color_override("font_color", TICK_DONE if done else Tokens.INK_700)
 		var title := _title_labels.get(id) as Label
@@ -806,5 +688,3 @@ func _update_ui() -> void:
 				button.disabled = done
 				button.modulate.a = 0.0 if done else 1.0
 				button.mouse_filter = Control.MOUSE_FILTER_IGNORE if done else Control.MOUSE_FILTER_STOP
-			if id == STEP_UTILITIES:
-				detail.text = str(step["detail"]) if done else _utilities_detail()

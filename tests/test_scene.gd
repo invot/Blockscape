@@ -245,7 +245,6 @@ func test_lane_root_list_matches_contract() -> void:
 		"res://systems/building_editor/BuildingRoot.tscn",
 		"res://systems/interaction/InteractionRoot.tscn",
 		"res://systems/sim/AgentRoot.tscn",
-		"res://systems/utilities/UtilityRoot.tscn",
 		"res://systems/metrics/MetricsRoot.tscn",
 		"res://systems/mobility/MobilityRoot.tscn",
 		"res://systems/scenarios/ScenarioRoot.tscn",

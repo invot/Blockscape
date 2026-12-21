@@ -51,7 +51,26 @@ func _exit_tree() -> void:
 	shutdown()
 
 
+## Registry writes also validate ownership. This covers silent growth and restore
+## as well as ordinary player commands. Isolated preview meshes never come here.
+func accepts_instance(instance: BuildingInstance, destination: StringName = &"") -> bool:
+	var lots := ServiceLocator.get_service(&"parcels") as ParcelManager
+	if lots == null or not lots.enforce_communities:
+		return true
+	if instance == null or instance.blueprint == null:
+		return false
+	var lot := lots.get_parcel(destination if destination != &"" else instance.parcel_id)
+	if not lots.accepts_site(lot):
+		return false
+	for id in lot.building_ids:
+		if id != instance.id:
+			return false
+	return ParcelManager.contains_outline(lot.get_polygon(), instance.get_footprint_world())
+
+
 func add(instance: BuildingInstance) -> bool:
+	if not accepts_instance(instance):
+		return false
 	if instance == null or not instance.is_valid():
 		return false
 	var id := instance.id
@@ -67,6 +86,8 @@ func add(instance: BuildingInstance) -> bool:
 ## Put an instance back without announcing a placement. An undo of a replacement
 ## must not look like a new building to metrics, audio or save listeners.
 func restore(instance: BuildingInstance) -> bool:
+	if not accepts_instance(instance):
+		return false
 	if instance == null or not instance.is_valid():
 		return false
 	if _instances.has(instance.id):
@@ -119,6 +140,12 @@ func replace_blueprint(id: StringName, blueprint: BuildingBlueprint, transform: 
 	var instance: BuildingInstance = _instances[id]
 	if instance == null:
 		return false
+	var candidate := BuildingInstance.new()
+	candidate.id = id
+	candidate.blueprint = blueprint
+	candidate.transform = transform
+	if not accepts_instance(candidate, instance.parcel_id):
+		return false
 	_remove_from_index(id)
 	instance.blueprint = blueprint
 	instance.blueprint_id = blueprint.id
@@ -150,6 +177,15 @@ func move(id: StringName, transform: Transform3D) -> bool:
 	var instance: BuildingInstance = _instances[id]
 	if instance == null or instance.blueprint == null:
 		return false
+	var lots := ServiceLocator.get_service(&"parcels") as ParcelManager
+	if lots != null and lots.enforce_communities:
+		var destination := lots.parcel_at(Vector2(transform.origin.x, transform.origin.z))
+		var candidate := BuildingInstance.new()
+		candidate.blueprint = instance.blueprint
+		candidate.transform = transform
+		candidate.id = id
+		if destination == null or not accepts_instance(candidate, destination.id):
+			return false
 	_remove_from_index(id)
 	instance.transform = transform
 	instance.revision += 1
@@ -220,7 +256,14 @@ func get_catalog_types() -> Array[StringName]:
 	return ids
 
 
-## Load only the design under the pointer. The catalog reuses the same
+func get_saved_designs() -> Dictionary:
+	var titles := {}
+	for design in BlueprintLibrary.list_user():
+		titles[design.id] = design.name
+	return titles
+
+
+## The catalog reuses the same
 ## mesh cache as placed buildings and never creates a district instance.
 func get_catalog_preview(id: StringName) -> Dictionary:
 	var blueprint := BlueprintLibrary.load_blueprint(id)
@@ -323,6 +366,54 @@ func save_state() -> Dictionary:
 	}
 
 
+## Validate both sections before SaveService replaces anything in the live world.
+## An obsolete open-land district stays intact on disk for the earlier build.
+func district_load_problem(sections: Dictionary) -> String:
+	var lots := ServiceLocator.get_service(&"parcels") as ParcelManager
+	if lots == null or not lots.enforce_communities:
+		return ""
+	var zoning: Variant = sections.get(&"parcels", {})
+	var buildings: Variant = sections.get(&"buildings", {})
+	if not zoning is Dictionary or not buildings is Dictionary:
+		return "The lot or building section is damaged."
+	var owners: Dictionary = {}
+	var sites: Dictionary = {}
+	var occupied: Dictionary = {}
+	var communities: Variant = zoning.get("communities", [])
+	var parcels: Variant = zoning.get("parcels", [])
+	var instances: Variant = buildings.get("instances", [])
+	if not communities is Array or not parcels is Array or not instances is Array:
+		return "The community, lot or building list is damaged."
+	for row in communities:
+		if not row is Dictionary or not row.get("polygon") is PackedVector2Array:
+			return "A community has no usable boundary."
+		owners[str(row.get("id", ""))] = row.polygon
+	for site in parcels:
+		if not site is Dictionary or not site.get("polygon") is PackedVector2Array:
+			return "A lot has no usable outline."
+		var owner := str(site.get("community_id", ""))
+		var id := str(site.get("id", ""))
+		var found := false
+		for key in owners:
+			if (owner == "" or owner == key) and ParcelManager.contains_outline(owners[key], site.polygon):
+				found = true
+				break
+		if not found or sites.has(id) or id.is_empty():
+			return "Lot %s needs a single enclosing community." % id
+		sites[id] = site
+	for row in instances:
+		var instance := BuildingInstance.from_dict(row) if row is Dictionary else null
+		if instance == null:
+			return "A building record is damaged."
+		var id := String(instance.parcel_id)
+		if not sites.has(id) or occupied.has(id) or not ParcelManager.contains_outline(sites[id].polygon, instance.get_footprint_world()):
+			return "Building %s needs its own lot inside a community." % instance.id
+		if not sites[id].get("building_ids", []).has(String(instance.id)):
+			return "Building %s has no matching lot record." % instance.id
+		occupied[id] = true
+	return ""
+
+
 func load_state(state: Dictionary) -> Error:
 	_bulk_load = true
 	_clear_silent()
@@ -338,7 +429,7 @@ func load_state(state: Dictionary) -> Error:
 			skipped += 1
 			continue
 		var instance := BuildingInstance.from_dict(raw as Dictionary)
-		if instance == null or _instances.has(instance.id):
+		if instance == null or _instances.has(instance.id) or not accepts_instance(instance):
 			skipped += 1
 			continue
 		_insert(instance, false)

@@ -570,6 +570,7 @@ func _apply_building() -> bool:
 		return false
 	match kind:
 		LiveLotQuote.KIND_NEW:
+			instance.parcel_id = parcel_id
 			if not registry.restore(instance):
 				return false
 			_building_applied = true

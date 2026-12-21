@@ -154,7 +154,30 @@ static func upward_indices(vertices: PackedVector3Array, indices: PackedInt32Arr
 static func point_in_polygon(point: Vector2, poly: PackedVector2Array) -> bool:
 	if poly.size() < 3:
 		return false
-	return Geometry2D.is_point_in_polygon(point, to_ccw(poly))
+	if Geometry2D.is_point_in_polygon(point, to_ccw(poly)):
+		return true
+	# The engine casts one ray and miscounts when it grazes a corner, so a point well inside a
+	# finely sampled outline can read as outside. Count the crossings again, leaving the points
+	# on the outline itself to the engine's answer.
+	return _crosses_odd(point, poly)
+
+
+static func _crosses_odd(point: Vector2, poly: PackedVector2Array) -> bool:
+	var odd := false
+	var a := poly[poly.size() - 1]
+	for b in poly:
+		if (a.y > point.y) != (b.y > point.y):
+			if point.x < a.x + (b.x - a.x) * (point.y - a.y) / (b.y - a.y):
+				odd = not odd
+		a = b
+	if not odd:
+		return false
+	a = poly[poly.size() - 1]
+	for b in poly:
+		if point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point, a, b)) < EPSILON:
+			return false
+		a = b
+	return true
 
 
 ## Shrink toward the centre. Oversized insets collapse to a zero-size rect at the

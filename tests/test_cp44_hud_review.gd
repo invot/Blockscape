@@ -111,8 +111,8 @@ func test_confirm_modal_sends_the_exact_quote_revision() -> void:
 	hud.get_commit_button().pressed.emit()
 	check_eq(fake.requests.back()["action"], &"commit", "Commit first asks the session for the quote")
 	check_true(hud.is_modal_open(), "the confirm modal opens")
-	check_true(hud.get_modal_title_text().contains("Commit"), "the modal states what it does")
-	check_eq(hud.get_modal_confirm_button().text, "Commit", "the primary button is Commit")
+	check_true(hud.get_modal_title_text().contains("Build"), "the modal states what it does")
+	check_eq(hud.get_modal_confirm_button().text, "Build", "the primary button is Build")
 	check_eq(hud.get_modal_cancel_button().text, "Cancel", "the secondary button is Cancel")
 
 	var lines := hud.get_modal_line_texts()
@@ -546,7 +546,7 @@ func _snapshot(step: StringName) -> Dictionary:
 			"quote_revision": 41,
 		},
 		"issues": [],
-		"hint": "Read the issues and the quote, then commit.",
+		"hint": "Check the layout and the price, then build it.",
 		"can_undo": true,
 		"can_redo": false,
 		"can_commit": true,

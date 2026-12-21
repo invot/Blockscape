@@ -184,6 +184,13 @@ func _run_cycle(provider: Object, facade: Object, pool: DistrictBuildingPool) ->
 		"used_designs": _used_designs.duplicate(true),
 		"limit": MAX_PLACEMENTS_PER_CYCLE,
 	}
+	var book := ServiceLocator.get_service(&"communities")
+	if book is CommunityRegistry:
+		var policies := {}
+		for community in book.get_communities():
+			if community.params.land_use != &"":
+				policies[community.id] = {"auto": community.params.auto_grow, "use": community.params.land_use}
+		context["community_policies"] = policies
 	var roads := _roads_snapshot()
 	if not roads.is_empty():
 		context["roads"] = roads

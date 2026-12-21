@@ -480,6 +480,11 @@ func test_main_arms_with_p_and_routes_area_keys() -> void:
 	root.session.set_pipeline(EvalPipeline.new())
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 	check_true(root.handle_input(_key_event(KEY_P)), "P arms the planner on the normal Main")
+	var begin := main.find_child("DrawBoundary", true, false) as Button
+	check_true(begin != null, "P opens the community parameters")
+	if begin != null:
+		begin.pressed.emit()
+	root.session.set_option(&"area_shape", "polygon")
 	check_true(root.session.is_active(), "the session is open")
 	for corner in CORNERS:
 		root.session.handle_pointer(_press_event(corner.x, corner.y), _ground(corner.x, corner.y))
@@ -521,6 +526,11 @@ func test_the_root_draws_the_live_preview_overlay() -> void:
 	root.session.set_pipeline(EvalPipeline.new())
 	GameState.set_mode(GameState.Mode.COMMUNITY)
 	check_true(root.handle_input(_key_event(KEY_P)), "P arms the planner")
+	var begin := main.find_child("DrawBoundary", true, false) as Button
+	check_true(begin != null, "P opens the community parameters")
+	if begin != null:
+		begin.pressed.emit()
+	root.session.set_option(&"area_shape", "polygon")
 	for corner in CORNERS:
 		root.session.handle_pointer(_press_event(corner.x, corner.y), _ground(corner.x, corner.y))
 	var last := CORNERS[3]

@@ -1439,13 +1439,9 @@ func _on_checklist_show_me(step_id: StringName) -> void:
 	if step.is_empty():
 		return
 	_close_popover()
-	if step_id == StartChecklist.STEP_UTILITIES and _start_checklist.missing_sources().is_empty():
-		# Every source stands: what is left is the Connect button on the building's card.
-		var home := _start_checklist.first_unserved_building()
-		if home != null:
-			ToolService.deactivate()
-			SelectionService.set_selection(home)
-			return
+	if step_id == StartChecklist.STEP_PLAN:
+		_show_community_setup(&"planner:new:rectangle")
+		return
 	var goto_action := StringName(str(step.get("goto", "")))
 	if goto_action != &"":
 		_flyout.goto(goto_action)
@@ -1456,9 +1452,6 @@ func _on_checklist_show_me(step_id: StringName) -> void:
 			# Arming a tool can bind or unbind the planner, which reopens the drawer on
 			# its first column; re-apply the goto so the requested column stays open.
 			_flyout.goto(goto_action)
-	if step_id == StartChecklist.STEP_UTILITIES:
-		ToolService.set_option(&"mode", "Source")
-		ToolService.set_option(&"source", _start_checklist.missing_sources()[0])
 	if step_id == StartChecklist.STEP_PRESS_PLAY and GameClock.is_paused():
 		GameClock.set_speed(1)
 
@@ -1516,6 +1509,9 @@ func _on_flyout_action(action_id: StringName) -> void:
 		if tool != null and tool.tool_id == &"terrain_brush":
 			ToolService.set_option(&"mode", planner_text.trim_prefix(FlyoutContent.BRUSH_PREFIX))
 		return
+	if planner_text.begins_with("planner:new:") or planner_text.begins_with("planner:preset:"):
+		_show_community_setup(action_id)
+		return
 	if planner_text.begins_with("planner:"):
 		EventBus.action_requested.emit(action_id, null)
 		# HV3.1: an opened planner has just mounted its columns in the drawer (the
@@ -1527,6 +1523,9 @@ func _on_flyout_action(action_id: StringName) -> void:
 	# A tool entry (Build > Lots): the owning lane arms its tool off the bus, and the
 	# sheet gets out of the way so the pointer has the world again. The HUD knows the
 	# prefix, never the tool.
+	if String(action_id).begins_with(FlyoutContent.PLACE_BUILDING_ACTION_PREFIX):
+		EventBus.action_requested.emit(action_id, null)
+		return
 	if String(action_id).begins_with(FlyoutContent.TOOL_ACTION_PREFIX):
 		EventBus.action_requested.emit(action_id, null)
 		_flyout.close()
@@ -1671,8 +1670,27 @@ func get_save_list_panel() -> SaveListPanel:
 ## The player's save, load and quit ids keep their meaning on the bus (PLAN §3.4).
 ## Before acting they run through the shared unsaved-changes prompt. Save and
 ## save_as write named slots directly, never the autosave file.
+func _show_community_setup(action_id: StringName) -> void:
+	if _modal.is_open():
+		return
+	var setup := CommunitySetup.new()
+	setup.setup(String(action_id).get_slice(":", 2), String(action_id).begins_with("planner:preset:"))
+	setup.accepted.connect(_start_community.bind(action_id))
+	_modal.open_content(&"community_setup", "New community", setup)
+
+
+func _start_community(settings: Dictionary, action_id: StringName) -> void:
+	_modal.close()
+	EventBus.action_requested.emit(action_id, null)
+	var planner := ServiceLocator.get_service(&"community_planner")
+	if planner != null and planner.has_method("configure_community"):
+		planner.call("configure_community", settings)
+
+
 func _on_action_requested(action_id: StringName, _target: Object) -> void:
 	match action_id:
+		&"planner:setup":
+			_show_community_setup(&"planner:new:rectangle")
 		&"open_game_menu":
 			open_game_menu()
 		&"save":

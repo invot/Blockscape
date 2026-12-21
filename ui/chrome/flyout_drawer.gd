@@ -762,6 +762,7 @@ func _fit_tiles() -> void:
 	var count := 0
 	var gap := Tokens.CONTENT_GAP
 	var room := _items_column.size.x - _utility.size.x - gap
+	_fit_cards(room)
 	var min_side := 78
 	var roads := false
 	for item: Control in _tiles.get_row().get_children():
@@ -793,29 +794,51 @@ func _fit_tiles() -> void:
 	_tiles.offset_right = minf(0, visible_count * (side + gap) - gap - room) if paging else 0.0
 
 
+## One or two setting cards wider than the band turn compact and stack, so none is
+## cut off (CR-083). A row that already fits, would still not fit stacked, or holds
+## anything else keeps its full cards.
+func _fit_cards(room: float) -> void:
+	var cards: Array[SettingCard] = []
+	var only_cards := true
+	for item: Control in _tiles.get_row().get_children():
+		if not item.visible:
+			continue
+		if item is SettingCard and (item as SettingCard).get_control() != null:
+			cards.append(item as SettingCard)
+		else:
+			only_cards = false
+	var width := -float(Tokens.CONTENT_GAP)
+	for card in cards:
+		card.set_compact(false)
+		width += card.get_combined_minimum_size().x + Tokens.CONTENT_GAP
+	var stack := only_cards and room > 0.0 and width > room and cards.size() in [1, 2]
+	if stack:
+		for card in cards:
+			card.set_compact(true)
+			stack = stack and card.get_combined_minimum_size().x <= room
+	if not stack:
+		for card in cards:
+			card.set_compact(false)
+	_tiles.set_stacked(stack)
+
+
 func _on_tiles_scroll_state(can_back: bool, can_forward: bool) -> void:
 	_pager.visible = can_back or can_forward
 	_scroll_back.visible = can_back
 	_scroll_forward.visible = can_forward
 
 
-func _on_category_pressed(index: int, id: StringName) -> void:
+func _on_category_pressed(index: int, _id: StringName) -> void:
 	_select(index, 0)
-	if id == &"lots" and _mode == &"build" and GridManager.lot_size != Vector2.ZERO:
-		# Changing modes replaces this column. Let the button finish its click.
-		_open_lots.call_deferred()
-
-
-func _open_lots() -> void:
-	if is_open() and _mode == &"build" and get_active_tab_id() == &"lots" and not has_override():
-		action_requested.emit(FlyoutContent.STAMP_LOT)
 
 
 func _on_next_step() -> void:
-	if get_active_tab_id() == &"lots":
+	if WorldRead.community_count() == 0:
+		action_requested.emit(&"planner:new:rectangle")
+	elif get_active_tab_id() == &"lots":
 		goto(FlyoutContent.GOTO_HOMES)
 	else:
-		action_requested.emit(FlyoutContent.STAMP_LOT)
+		goto(FlyoutContent.GOTO_LOTS)
 
 
 func _sync_lot_mode() -> void:
@@ -881,8 +904,11 @@ func _apply_tab() -> void:
 	var sandbox := enabled and GridManager.lot_size != Vector2.ZERO
 	var lot_tools := sandbox and tab == &"lots"
 	_next_step.visible = sandbox and tab in [&"roads", &"street_types", &"lots"]
-	_next_step.text = "Build homes" if lot_tools else "Place lots"
-	_next_step.tooltip_text = "Choose a home from Build" if lot_tools else "Open Lots and place a row of lots"
+	_next_step.text = "Lot designs" if lot_tools else "Edit lots"
+	_next_step.tooltip_text = "Choose a design for a vacant lot" if lot_tools else "Manage lots in your community"
+	if _next_step.visible and WorldRead.community_count() == 0:
+		_next_step.text = "New community"
+		_next_step.tooltip_text = "Set the community type, streets and lot size"
 	# Roads need both search and the shortcut. Give search the lower slot.
 	var search_below := _next_step.visible and not lot_tools
 	var search_host := _utility if search_below else _next_step.get_parent() as Container

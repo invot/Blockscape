@@ -15,6 +15,7 @@ var _title_text := ""
 var _description_text := ""
 var _control: Control = null
 var _built := false
+var _compact := false
 
 
 func _ready() -> void:
@@ -28,6 +29,19 @@ func setup(title: String, description: String, control: Control) -> void:
 	_control = control
 	_ensure_built()
 	_apply()
+
+
+## Title and control only, one content row tall, for a row too narrow for the full
+## card. The description stays in the tooltip.
+func set_compact(value: bool) -> void:
+	if _compact == value:
+		return
+	_compact = value
+	_apply()
+
+
+func is_compact() -> bool:
+	return _compact
 
 
 func get_title_text() -> String:
@@ -92,6 +106,14 @@ func _apply() -> void:
 			_text_column.move_child(_description, 1)
 	_description.add_theme_font_size_override("font_size", Tokens.FS_BODY if stat else Tokens.FS_MICRO)
 	_description.add_theme_color_override("font_color", Tokens.TEXT_900 if stat else Tokens.TEXT_500)
+	var compact := _compact and not stat
+	_description.visible = not compact
+	remove_theme_stylebox_override("panel")
+	if compact:
+		var flat := get_theme_stylebox("panel").duplicate() as StyleBox
+		flat.content_margin_top = 0.0
+		flat.content_margin_bottom = 0.0
+		add_theme_stylebox_override("panel", flat)
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN if stat else Control.SIZE_FILL
 	custom_minimum_size = Vector2(
 		STAT_WIDTH if stat else Tokens.SETTING_CARD_WIDTH, Tokens.CONTENT_ROW_H if stat else 0.0

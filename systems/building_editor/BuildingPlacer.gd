@@ -118,7 +118,7 @@ func compute(
 	if parcels != null and parcels.has_method("is_inside_communities") \
 			and not bool(parcels.call("is_inside_communities", polygon)):
 		return _refuse(result, &"community", "Buildings go inside a zoned community.")
-	if lot.is_empty():
+	if lot.is_empty() and not (parcels is ParcelManager and parcels.enforce_communities):
 		var zone_reason := _zone_refusal(snapped_anchor, blueprint)
 		if not zone_reason.is_empty():
 			return _refuse(result, &"zone", zone_reason)
@@ -139,7 +139,7 @@ func compute(
 		result["can_apply"] = bool(gate.get("can_apply", true))
 		# Echo the lot wiring so the command's live re-check uses the same target
 		# and the same overrides the player saw on the ghost.
-		result["parcel_id"] = parcel_id
+		result["parcel_id"] = gate.get("parcel_id", parcel_id)
 		result["acknowledged"] = _string_name_array(lot.get("acknowledged", []))
 		result["reason_code"] = gate.get("reason_code", &"")
 		if not bool(gate.get("ok", true)):
@@ -382,18 +382,24 @@ func gate_footprint(
 		if parcels != null and parcel_id != &"":
 			result["stale"] = true
 			return _gate_fail(result, BuildingLotPolicy.CODE_STALE_TARGET, "The target lot is no longer available.")
-		if GridManager.lot_size == Vector2.ZERO:
+		if parcels == null and GridManager.lot_size == Vector2.ZERO:
 			return result
+		return _gate_fail(result, BuildingLotPolicy.CODE_STALE_TARGET, "Choose a vacant lot inside a community.")
+	if parcels is ParcelManager and parcels.enforce_communities:
+		if not parcels.accepts_site(lot):
+			return _gate_fail(result, &"community", "The lot must be inside one community.")
+		if not ParcelManager.contains_outline(lot.get_polygon(), polygon):
+			return _gate_fail(result, BuildingLotPolicy.CODE_OUTSIDE_PARCEL, "The whole design must fit on this lot.")
+		for occupant in lot.building_ids:
+			if occupant != options.get("ignore_id", &""):
+				return _gate_fail(result, &"occupied", "Select this lot and choose Edit, or use a vacant lot.")
 	result["parcel_id"] = lot.id if lot != null else &""
 	# The lot's own counter, not the manager-wide one: a quote stamps the lot it
 	# targets, so another lot's edit must not make this proposal stale (BC6 F2).
 	result["parcel_revision"] = _parcel_revision(lot.id) if lot != null else -1
 
 	var request: Dictionary = {}
-	# Open sandbox land has no frontage or zoning requirement. Physical checks
-	# still apply to every square metre of a shell, including its hardscape.
-	if lot == null:
-		request["open_land"] = true
+
 	request[BuildingLotPolicy.KEY_USE_TAG] = blueprint.use_tag
 	request[BuildingLotPolicy.KEY_HEIGHT_M] = blueprint.total_height()
 	if options.get("rules", null) is Dictionary:
@@ -562,6 +568,10 @@ static func _gate_fail(result: Dictionary, code: StringName, reason: String) -> 
 	result["can_apply"] = false
 	result["reason_code"] = code
 	result["reason"] = reason
+	var issue := {"code": code, "severity": &"blocking", "reason": reason, "target": result.get("parcel_id", &"")}
+	result["issues"] = [issue]
+	result["blocking"] = [issue]
+	result["codes"] = [code]
 	return result
 
 

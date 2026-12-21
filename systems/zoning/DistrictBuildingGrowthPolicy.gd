@@ -439,7 +439,15 @@ static func rank(
 	var used := _used_designs(context)
 	var all_parcels := _parcels_from(context)
 	var nearby := _nearby_designs(parcel, all_parcels, used)
+	var policy: Dictionary = context.get("community_policies", {}).get(parcel.community_id, {})
 	for candidate in candidates:
+		if not policy.is_empty():
+			if not BuildingLotPolicy.zone_allows_use(parcel.zone, candidate.get("use_tag", &"")):
+				continue
+			var source_id := str(candidate.get("template_id", ""))
+			if source_id.begins_with("stock_") and candidate.get("use_tag") == &"commercial":
+				if source_id.contains("office") != (policy.get("use") == &"office"):
+					continue
 		var placement := _place(candidate, parcel, rules, context)
 		var strict: Dictionary
 		if bool(placement.get("ok", false)):
@@ -543,6 +551,11 @@ static func plan(
 			continue
 		if revisions is Dictionary and (revisions as Dictionary).has(parcel.id):
 			step["parcel_revision"] = int((revisions as Dictionary)[parcel.id])
+		var policy: Dictionary = context.get("community_policies", {}).get(parcel.community_id, {})
+		if not policy.get("auto", true):
+			step["reason"] = REASON_PROTECTED
+			steps.append(step)
+			continue
 		step["reason"] = _lot_refusal(parcel, stale_targets)
 		if step["reason"] == REASON_PROTECTED or step["reason"] == REASON_OCCUPIED or step["reason"] == REASON_STALE_TARGET:
 			steps.append(step)

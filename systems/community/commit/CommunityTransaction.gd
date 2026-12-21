@@ -188,13 +188,6 @@ func apply(prepared: Dictionary, registry: CommunityRegistry = null) -> Dictiona
 		"deferred": deferred,
 		"plan": plan,
 	}
-	if not bool(lots.call("register_batch_deferred" if deferred else "register_batch", parcels)):
-		return _rollback_roads("The lots could not be registered.")
-	var parcel_ids: Array[StringName] = []
-	for parcel in parcels:
-		if parcel is ZoneParcel:
-			parcel_ids.append((parcel as ZoneParcel).id)
-	_state["parcel_ids"] = parcel_ids
 	# CP6.1: the zoning lane's optional `communities` section is a second provider. A
 	# community row with the plan's id makes the committed lots one zoning community and
 	# is what ParcelManager saves under `&"parcels"`; without it the second provider stays
@@ -203,6 +196,13 @@ func apply(prepared: Dictionary, registry: CommunityRegistry = null) -> Dictiona
 	_state["community"] = community
 	if not bool(community.get("ok", false)):
 		return _rollback_roads("The community could not be zoned.")
+	if not bool(lots.call("register_batch_deferred" if deferred else "register_batch", parcels)):
+		return _rollback_roads("The lots could not be registered.")
+	var parcel_ids: Array[StringName] = []
+	for parcel in parcels:
+		if parcel is ZoneParcel:
+			parcel_ids.append((parcel as ZoneParcel).id)
+	_state["parcel_ids"] = parcel_ids
 	_state["registry"] = book
 	var stored := plan.duplicate_plan()
 	stored.is_committed = true
@@ -251,7 +251,11 @@ func revert() -> bool:
 	# Validate everything first: a half-removed community is worse than a refused undo.
 	if lots != null:
 		for id in ids:
-			if lots.call("get_parcel", id) == null:
+			var parcel := lots.call("get_parcel", id) as ZoneParcel
+			if parcel == null:
+				return false
+			if lots is ParcelManager and lots.enforce_communities and not parcel.building_ids.is_empty():
+				EventBus.toast.emit(1, "Remove the buildings before undoing this community.")
 				return false
 	if book == null or plan == null:
 		return false
@@ -660,9 +664,14 @@ static func upsert_zoning_community(lots: Object, plan: CommunityPlan) -> Dictio
 			out["previous"] = (previous as Dictionary).duplicate(true)
 	if lots.has_method("get_community_index"):
 		out["index"] = int(lots.call("get_community_index", plan.id))
-	if not (out["previous"] as Dictionary).is_empty():
-		lots.call("remove_community", plan.id)
 	var polygon := _clean_ring(WorldSnapshot.plan_polygon(plan))
+	if not (out["previous"] as Dictionary).is_empty():
+		if lots is ParcelManager and lots.enforce_communities:
+			for site in lots.community_parcels(plan.id):
+				if not ParcelManager.contains_outline(polygon, site.get_polygon()):
+					out["ok"] = false
+					return out
+		lots.call("remove_community", plan.id)
 	var made := StringName(str(lots.call("add_community", polygon, plan.name, plan.id)))
 	if made == &"":
 		# `add_community()` clips through Godot's polygon boolean, which can return nothing for a
@@ -701,16 +710,8 @@ static func _clean_ring(points: PackedVector2Array) -> PackedVector2Array:
 			out.append(point)
 	while out.size() > 1 and out[0].distance_squared_to(out[out.size() - 1]) <= 0.000001:
 		out.remove_at(out.size() - 1)
-	# Arc sampling emits a vertex every ~0.7 m. `ParcelManager.load_state()` passes the stored
-	# ring back through `add_community()`'s clipper; a 300-vertex ring can lose its pieces to
-	# rounding there. A 2 m step keeps the outline within a few centimetres and reloads exactly.
-	if out.size() <= 96:
-		return out
-	var spaced := PackedVector2Array()
-	for point in out:
-		if spaced.is_empty() or spaced[spaced.size() - 1].distance_squared_to(point) >= 4.0:
-			spaced.append(point)
-	return spaced if spaced.size() >= 3 else out
+	# Never decimate a corner. The tiler uses the full sampled boundary.
+	return out
 
 
 ## Undo `upsert_zoning_community()`: remove the current row and put the captured one

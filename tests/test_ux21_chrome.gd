@@ -5,7 +5,7 @@ extends "res://tests/TestCase.gd"
 ## still dock without overlap at the three acceptance sizes.
 
 const SIZES: Array[Vector2] = [Vector2(1280, 720), Vector2(1920, 1080), Vector2(2560, 1440)]
-const METER_OVERLAYS: Array[StringName] = [&"land_value", &"safety", &"education", &"pollution", &"grids"]
+const METER_OVERLAYS: Array[StringName] = [&"land_value", &"safety", &"education", &"pollution", &"noise"]
 const METER_LABELS: Array[String] = ["Land value", "Safety", "Education", "Pollution", "Grids"]
 const MODE_ACTIONS := [&"mode_landscape", &"mode_build", &"mode_community", &"mode_settings"]
 const MODE_LABELS: Array[String] = ["Terrain", "Build", "Community", "Settings"]
@@ -172,7 +172,7 @@ func test_meters_show_numbers_that_match_their_values() -> void:
 	check_eq(tips[0].get_slice("\n", 0), "Happy · 72%", "the Happy tooltip starts with its reading")
 	check_true(tips[2].contains("school and a library"), "the School tooltip names its real inputs")
 	check_true(tips[3].contains("industry and busy roads"), "the Green tooltip names its real inputs")
-	check_true(tips[4].contains("water network"), "the Water tooltip names its real inputs")
+	check_true(tips[4].contains("traffic noise"), "the Quiet tooltip names its real inputs")
 
 	# The number shows the reading at once while the pips animate to it.
 	vitals.set_vitals([0.5, 0.5, 0.5, 0.5, 0.5])

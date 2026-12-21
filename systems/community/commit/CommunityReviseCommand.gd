@@ -197,34 +197,33 @@ func execute() -> bool:
 			CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
 			Ids.restore(ids_before)
 			return _refuse("The old lots could not be taken back.")
-	if not registered.is_empty() and not bool(lots.call("register_batch_deferred", registered)):
-		_restore_lots(lots, old_parcels, old_indices)
-		CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
-		Ids.restore(ids_before)
-		return _refuse("The revised lots could not be registered.")
-	# CP6.1: keep the zoning community row (the second save provider) in step with the
-	# revised boundary/name. Captured before the replace so undo can restore it exactly.
 	var community := CommunityTransaction.upsert_zoning_community(lots, plan)
 	if not bool(community.get("ok", false)):
 		_restore_lots(lots, old_parcels, old_indices)
 		CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
 		Ids.restore(ids_before)
 		return _refuse("The community's zoning area could not be updated.")
+	if not registered.is_empty() and not bool(lots.call("register_batch_deferred", registered)):
+		CommunityTransaction.restore_zoning_community(lots, community)
+		_restore_lots(lots, old_parcels, old_indices)
+		CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
+		Ids.restore(ids_before)
+		return _refuse("The revised lots could not be registered.")
 
 	var maps := _maps_after(captured, registered)
 	var stored := _stored_plan(maps)
 	var previous := book.get_community(plan.id)
 	if previous == null or not book.replace(stored):
-		_restore_lots(lots, old_parcels, old_indices)
 		CommunityTransaction.restore_zoning_community(lots, community)
+		_restore_lots(lots, old_parcels, old_indices)
 		CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
 		Ids.restore(ids_before)
 		return _refuse("The community could not be stored.")
 
 	if total > 0 and not EconomyManager.deduct(total, CHARGE_REASON % stored.name):
 		book.replace(previous)
-		_restore_lots(lots, old_parcels, old_indices)
 		CommunityTransaction.restore_zoning_community(lots, community)
+		_restore_lots(lots, old_parcels, old_indices)
 		CommunityRoadEdit.cancel(roads, captured.get("before_state", {}))
 		Ids.restore(ids_before)
 		return _refuse("The treasury cannot cover the revision.")
@@ -278,6 +277,9 @@ func undo() -> bool:
 	for raw in registered:
 		if raw is ZoneParcel and lots.call("get_parcel", (raw as ZoneParcel).id) == null:
 			return _fail_undo("A revised lot no longer exists.")
+		if lots is ParcelManager and lots.enforce_communities and raw is ZoneParcel:
+			if not lots.get_parcel(raw.id).building_ids.is_empty():
+				return _fail_undo("Remove the buildings on revised lots first.")
 	if not bool(roads.call("revert", _state.get("road_before", {}))):
 		EventBus.toast.emit(1, "The revision cannot be undone here; the roads changed.")
 		return _fail_undo("Roads changed after this edit, so it can't be undone.")
@@ -288,9 +290,9 @@ func undo() -> bool:
 	var returned: Variant = lots.call("remove_batch", _parcel_ids(registered))
 	if returned is Array:
 		_state["registered_parcels"] = returned
+	CommunityTransaction.restore_zoning_community(lots, _state.get("community", {}))
 	_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 	_apply_attribute_rows(lots, _state.get("attributes_before", []))
-	CommunityTransaction.restore_zoning_community(lots, _state.get("community", {}))
 	if charged > 0:
 		EconomyManager.credit(charged, REFUND_REASON % plan_ref.name)
 	var maps: Variant = _state.get("maps_before", {})
@@ -323,29 +325,30 @@ func redo() -> bool:
 			roads.call("revert", _state.get("road_before", {}))
 			CommunityRoadEdit.publish(roads)
 			return false
-	if not registered.is_empty() and not bool(lots.call("register_batch_deferred", registered)):
-		_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
-		roads.call("revert", _state.get("road_before", {}))
-		CommunityRoadEdit.publish(roads)
-		return false
 	var community := CommunityTransaction.upsert_zoning_community(lots, plan_ref)
 	if not bool(community.get("ok", false)):
 		_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 		roads.call("revert", _state.get("road_before", {}))
 		CommunityRoadEdit.publish(roads)
 		return false
+	if not registered.is_empty() and not bool(lots.call("register_batch_deferred", registered)):
+		CommunityTransaction.restore_zoning_community(lots, community)
+		_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
+		roads.call("revert", _state.get("road_before", {}))
+		CommunityRoadEdit.publish(roads)
+		return false
 	var stored := _stored_plan(_state.get("maps_after", {}) as Dictionary)
 	if not book.replace(stored):
-		_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 		CommunityTransaction.restore_zoning_community(lots, community)
+		_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 		roads.call("revert", _state.get("road_before", {}))
 		CommunityRoadEdit.publish(roads)
 		return false
 	var charged := int(_state.get("charge_cents", 0))
 	if charged > 0 and not EconomyManager.deduct(charged, CHARGE_REASON % stored.name):
 		book.replace(CommunityPlan.from_save_dict(_state.get("registry_previous", {})))
-		_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 		CommunityTransaction.restore_zoning_community(lots, community)
+		_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 		roads.call("revert", _state.get("road_before", {}))
 		CommunityRoadEdit.publish(roads)
 		return false

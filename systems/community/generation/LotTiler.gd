@@ -41,6 +41,7 @@ const CORE_MERGE_M2 := 2.0
 ## CP5.3 review-fix: the hairline slit that frees an island from a leftover region, the
 ## minimum y-distance between two slits (closer islands share one), and the split bound.
 const SLIT_HALF_M := 0.0005
+const SPUR_HALF_M := 0.01
 
 const SLIT_SPACING_M := 0.5
 const SPLIT_LIMIT := 64
@@ -55,8 +56,13 @@ const FRONTAGE_TIE_M := 0.001
 
 static func resolve_params(params: Dictionary) -> Dictionary:
 	var width := float(params.get("lot_width_m", DEFAULT_LOT_WIDTH_M))
+	var configured := not str(params.get("land_use", "")).is_empty()
 	var out := {
 		"lot_width_m": width,
+		"configured": configured,
+		"tidy": FrontageLoop.stands_back(params),
+		"wedges": FrontageLoop.wraps_heads(params) and str(params.get("pattern", "")) == "courts",
+		"lots_first": configured and not bool(params.get("perimeter_street", false)),
 		"lot_depth_m": float(params.get("lot_depth_m", DEFAULT_LOT_DEPTH_M)),
 		"min_width_m": float(params.get("min_width_m", maxf(0.6 * width, HARD_MIN_WIDTH_M))),
 		"min_depth_m": float(params.get("min_depth_m", DEFAULT_MIN_DEPTH_M)),
@@ -373,6 +379,10 @@ static func _is_sliver(lot: Dictionary, p: Dictionary) -> bool:
 	var target_width := float(p.get("lot_width_m", 15.0))
 	var target_depth := float(p.get("lot_depth_m", 30.0))
 	var target_area := target_width * target_depth
+	# Fold a triangle or hooked remnant below the planner's minimum area
+	# into its neighbour, provided the new division still covers the block.
+	if bool(p.get("configured", false)) and area < 0.4 * width * float(lot.get("depth_m", 0.0)):
+		return true
 	if area < SLIVER_AREA_RATIO * target_area:
 		return true
 	# A cul-de-sac wedge is narrow at the street and full-sized behind it: narrow alone
@@ -494,13 +504,14 @@ static func tile_with_stations(
 		var strip := LotFronts.strip(loop, runs, s0, s1, p)
 		if strip.size() < 3:
 			continue
-		var polygon := _claim(strip, region, holes, placed)
+		var clean := bool(p.get("tidy", false))
+		var polygon := _claim(strip, region, holes, placed, clean)
 		# Two lots share their whole dividing line, and now and then the clipper loses most of a
 		# lot to an edge that coincides. Pulling the outline in by millimetres settles it.
 		if absf(Geom2D.signed_area(polygon)) < _claimable(strip, region, holes, placed) * 0.9:
 			for step in [0.003, 0.01]:
 				for inset in Geometry2D.offset_polygon(strip, -float(step)):
-					var retry := _claim(Geom2D.to_ccw(inset), region, holes, placed)
+					var retry := _claim(Geom2D.to_ccw(inset), region, holes, placed, clean)
 					if absf(Geom2D.signed_area(retry)) > absf(Geom2D.signed_area(polygon)):
 						polygon = retry
 		if polygon.size() < 3:
@@ -522,12 +533,15 @@ static func _claim(
 	strip: PackedVector2Array,
 	region: Array[PackedVector2Array],
 	holes: Array[PackedVector2Array],
-	placed: Array[PackedVector2Array]
+	placed: Array[PackedVector2Array],
+	clean: bool = false
 ) -> PackedVector2Array:
 	var none := PackedVector2Array()
 	var pieces := _intersect_with(strip, region)
 	pieces = _subtract_pieces(pieces, holes, false)
 	pieces = _subtract_pieces(pieces, placed, false)
+	if clean:
+		pieces = _opened_out(pieces)
 	if pieces.is_empty():
 		return none
 	var chosen := _simple_largest(pieces)
@@ -549,6 +563,31 @@ static func _claim(
 		if polygon.size() < 3 or absf(Geom2D.signed_area(polygon)) <= CORE_EPSILON_M2:
 			return none
 	return polygon
+
+
+## Two back lines a few millimetres apart leave a lot joined to hairline spurs at single points.
+## Such a ring is not simple, and splitting it would keep one convex part of the lot. Shrinking
+## it a touch and growing it back drops the spurs and keeps the lot whole.
+static func _opened_out(pieces: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for piece in pieces:
+		if Geom2D.is_simple(piece):
+			out.append(piece)
+			continue
+		var whole := absf(Geom2D.signed_area(piece))
+		var kept: Array[PackedVector2Array] = []
+		var area := 0.0
+		for core in Geometry2D.offset_polygon(piece, -SPUR_HALF_M, Geometry2D.JOIN_MITER):
+			for grown in Geometry2D.offset_polygon(core, SPUR_HALF_M, Geometry2D.JOIN_MITER):
+				var ring := Geom2D.to_ccw(FrontageLoop.clean_ring(grown))
+				if ring.size() >= 3 and Geom2D.is_simple(ring):
+					kept.append(ring)
+					area += absf(Geom2D.signed_area(ring))
+		if kept.is_empty() or area < whole * 0.9:
+			out.append(piece)
+		else:
+			out.append_array(kept)
+	return out
 
 
 ## How much land a strip should get, measured one ring at a time.
@@ -805,7 +844,72 @@ static func _append_core(
 	_emit_leftover(block_key, block, lots, p)
 	# Final pass: every item leaves as one simple ring, inside the block's land and clear of
 	# the items before it; whatever that trims away is emitted as commons exactly.
-	return _finalize_items(block_key, block, lots, p)
+	lots = _finalize_items(block_key, block, lots, p)
+	if bool(p.get("tidy", false)):
+		_tidy_commons(lots, block_holes(block), p)
+	return lots
+
+
+## Left-over land the clipper hands back in pieces goes back together as one open space, and
+## one too small to be a lot joins the lot beside it.
+static func _tidy_commons(
+	lots: Array[Dictionary], holes: Array[PackedVector2Array], p: Dictionary
+) -> void:
+	var merged := true
+	while merged:
+		merged = false
+		for i in lots.size():
+			if i >= lots.size():
+				break
+			if StringName(lots[i]["kind"]) != &"commons" or bool(lots[i].get("pinned", false)):
+				continue
+			var j := i + 1
+			while j < lots.size():
+				if StringName(lots[j]["kind"]) == &"commons" and not bool(lots[j].get("pinned", false)):
+					var ring := _joined_ring(lots[i]["polygon"], lots[j]["polygon"], holes)
+					if ring.size() >= 3 and not _overlaps_other_lots(_without(lots, j), i, ring):
+						lots[i]["polygon"] = ring
+						lots[i]["area_m2"] = absf(Geom2D.signed_area(ring))
+						lots.remove_at(j)
+						merged = true
+						continue
+				j += 1
+	var i := lots.size() - 1
+	while i >= 0:
+		var item := lots[i]
+		if StringName(item["kind"]) == &"commons" and not bool(item.get("pinned", false)) \
+				and float(item["area_m2"]) <= 0.6 * float(p.lot_width_m) * float(p.lot_depth_m) \
+				and _join_neighbour(_without(lots, i), item["polygon"], holes, p):
+			lots.remove_at(i)
+		i -= 1
+	for item in lots:
+		if StringName(item["kind"]) == &"commons" and not (item["issues"] as Array).is_empty():
+			var centroid := _centroid(item["polygon"])
+			((item["issues"] as Array)[0] as Dictionary)["suggested_cut"] = _suggested_cut(item["polygon"], centroid)
+
+
+static func _without(lots: Array[Dictionary], index: int) -> Array[Dictionary]:
+	var out := lots.duplicate()
+	out.remove_at(index)
+	return out
+
+
+## Two rings as one simple ring, or empty when they only touch at a point or not at all.
+static func _joined_ring(
+	first: PackedVector2Array, second: PackedVector2Array, holes: Array[PackedVector2Array]
+) -> PackedVector2Array:
+	var none := PackedVector2Array()
+	if not _bounds(first).grow(0.1).intersects(_bounds(second)):
+		return none
+	var parts := Geometry2D.merge_polygons(first, second)
+	if parts.size() != 1:
+		return none
+	var ring := Geom2D.to_ccw(FrontageLoop.clean_ring(parts[0]))
+	var apart := absf(Geom2D.signed_area(first)) + absf(Geom2D.signed_area(second))
+	if ring.size() < 3 or not Geom2D.is_simple(ring) or _intersection_area(ring, holes) > EMIT_OVERLAP_M2 \
+			or absf(absf(Geom2D.signed_area(ring)) - apart) > 0.05:
+		return none
+	return ring
 
 
 ## The rings an item is clipped against. A simple block ring is used as-is, so every clean

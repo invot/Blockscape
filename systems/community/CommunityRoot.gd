@@ -436,7 +436,10 @@ func _select_planner_tool(event: InputEvent) -> bool:
 	var active := ToolService.get_active_tool()
 	if active != null and active.tool_id == ROAD_TOOL_ID:
 		return false
-	arm()
+	if ServiceLocator.get_service(HUD_KEY) != null and not session.is_active():
+		EventBus.action_requested.emit(&"planner:setup", null)
+	else:
+		arm()
 	_consume()
 	return true
 

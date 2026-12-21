@@ -500,6 +500,22 @@ func test_a_prop_is_picked_above_the_lot_and_deleted_in_one_press() -> void:
 	field.free()
 
 
+func test_escape_lets_go_of_the_selection_before_the_menu() -> void:
+	var controller := _controller()
+	var asked := [0]
+	var listen := func(id: StringName, _target: Object) -> void: asked[0] += int(id == &"open_game_menu")
+	EventBus.action_requested.connect(listen)
+	var parcel := ZoneParcel.new()
+	SelectionService.set_selection(parcel)
+	controller._unhandled_input(_escape())
+	check_false(SelectionService.has_selection(), "the first Esc clears the selection")
+	check_eq(asked[0], 0, "and opens no menu")
+	controller._unhandled_input(_escape())
+	check_eq(asked[0], 1, "the next Esc opens the menu")
+	EventBus.action_requested.disconnect(listen)
+	controller.free()
+
+
 func test_escape_mid_drag_leaves_nothing_behind() -> void:
 	var tree_root := get_tree_root()
 	var field := PropField.new()

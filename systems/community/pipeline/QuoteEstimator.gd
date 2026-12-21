@@ -12,7 +12,6 @@ extends RefCounted
 ##   - Paths: bike/walk metres at the path rate.
 ##   - Junctions: `CommunityCosts.JUNCTION_CENTS` per new junction.
 ##   - Lot survey: `CommunityCosts.BASE_LOT_SURVEY_CENTS` per lot.
-##   - Trenching: `CommunityCosts.TRENCH_CENTS_PER_M` per new street metre.
 ##   - Grading: cut-and-fill volume under new streets x `EARTHWORK_CENTS_PER_M3`, sampled
 ##     from the snapshot's `terrain_grid` (a 2 m grid the main thread gathered). Flat ground
 ##     quotes 0; a worker never calls TerrainService.
@@ -31,7 +30,6 @@ const LABEL_ROADS := "Roads"
 const LABEL_PATHS := "Paths"
 const LABEL_JUNCTIONS := "Junctions"
 const LABEL_LOTS := "Lot survey"
-const LABEL_TRENCH := "Trenching"
 const LABEL_GRADING := "Grading"
 
 
@@ -81,7 +79,6 @@ static func quote(result: Dictionary, snapshot: Dictionary = {}) -> Dictionary:
 	var junction_count := _junction_count(graph)
 	var survey_cents := lot_count * CommunityCosts.BASE_LOT_SURVEY_CENTS
 	var junction_cents := junction_count * CommunityCosts.JUNCTION_CENTS
-	var trench_cents := int(round(street_m * float(CommunityCosts.TRENCH_CENTS_PER_M)))
 	var grading_cents := _grading_cents(graph, snapshot)
 
 	var items: Array[Dictionary] = []
@@ -89,7 +86,6 @@ static func quote(result: Dictionary, snapshot: Dictionary = {}) -> Dictionary:
 	_add_line(items, LABEL_PATHS, path_cents)
 	_add_line(items, LABEL_JUNCTIONS, junction_cents)
 	_add_line(items, LABEL_LOTS, survey_cents)
-	_add_line(items, LABEL_TRENCH, trench_cents)
 	_add_line(items, LABEL_GRADING, grading_cents)
 	var total := 0
 	for item in items:

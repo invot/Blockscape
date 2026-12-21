@@ -143,6 +143,24 @@ class FakeScenarioService:
 		return false
 
 
+## A scenario service with a definition in both states, as the real one has: the
+## guide only draws for a sandbox definition.
+class FakeGuideScenarios:
+	extends FakeScenarioService
+
+	func get_active_def() -> Variant:
+		var def := FakeScenarioDef.new()
+		if not active:
+			def.id = &"sandbox"
+		return def
+
+	func get_objective_count() -> int:
+		return 1
+
+	func get_objective_rows() -> Array:
+		return [{"id": &"homes", "label": "Homes", "progress": 0.5, "completed": false}]
+
+
 # --- step ticks from world state ---------------------------------------------
 
 
@@ -162,31 +180,25 @@ func test_each_step_ticks_when_its_world_state_appears_and_not_before() -> void:
 		_free_hud()
 		return
 	check_true(checklist.visible, "the checklist shows in a new sandbox")
-	check_eq(checklist.get_step_ids().size(), 5, "five steps")
-	check_eq(checklist.get_step_done(), [false, false, false, false, false], "nothing is done at start")
+	check_eq(checklist.get_step_ids().size(), 4, "four steps")
+	check_eq(checklist.get_step_done(), [false, false, false, false], "nothing is done at start")
 
 	# 1. Plan a community
 	parcels.communities = 1
 	checklist.refresh()
-	check_eq(checklist.get_step_done(), [true, false, false, false, false], "only step 1 ticks with a community")
+	check_eq(checklist.get_step_done(), [true, false, false, false], "only step 1 ticks with a community")
 
 	# 2. Draw lots: the parcel_changed signal refreshes without a manual call
 	parcels.parcel_count = 1
 	EventBus.parcel_changed.emit(&"parcel_0")
-	check_eq(checklist.get_step_done(), [true, true, false, false, false], "only step 2 ticks with a parcel")
+	check_eq(checklist.get_step_done(), [true, true, false, false], "only step 2 ticks with a parcel")
 
 	# 3. Place a building
 	buildings.instances.append(FakeBuilding.new(&"parcel_0"))
 	EventBus.building_placed.emit(&"bld_1")
-	check_eq(checklist.get_step_done(), [true, true, true, false, false], "only step 3 ticks with a building")
+	check_eq(checklist.get_step_done(), [true, true, true, false], "only step 3 ticks with a building")
 
-	# 4. Connect water and power: power alone is not enough; both are required
-	utilities.served[&"parcel_0"] = {&"power": true, &"water": false, &"sewage": false}
-	checklist.refresh()
-	check_false(checklist.is_step_done(StartChecklist.STEP_UTILITIES), "power alone does not tick the utility step")
-	utilities.served[&"parcel_0"] = {&"power": true, &"water": true, &"sewage": false}
-	checklist.refresh()
-	check_true(checklist.is_step_done(StartChecklist.STEP_UTILITIES), "power and water tick the utility step")
+	check_false(checklist.get_step_ids().has(&"connect_utilities"), "no connections needed")
 	check_false(checklist.is_step_done(StartChecklist.STEP_PRESS_PLAY), "play is not ticked yet")
 
 	# 5. Press play: people alone or a running clock alone are not enough
@@ -201,7 +213,7 @@ func test_each_step_ticks_when_its_world_state_appears_and_not_before() -> void:
 	GameState.set_population(12)
 	checklist.refresh()
 	check_true(checklist.is_step_done(StartChecklist.STEP_PRESS_PLAY), "a running clock with people ticks play")
-	check_eq(checklist.get_step_done(), [true, true, true, true, true], "every step is ticked")
+	check_eq(checklist.get_step_done(), [true, true, true, true], "every step is ticked")
 
 	# All done: the finished sentence shows, start:done is stored, fade after 6 s.
 	check_true(checklist.is_finish_shown(), "the finished sentence shows when every step is done")
@@ -234,7 +246,7 @@ func test_a_loaded_save_ticks_every_step_at_once() -> void:
 	if hud == null:
 		return
 	var checklist := hud.get_start_checklist()
-	check_eq(checklist.get_step_done(), [true, true, true, true, true], "a loaded world ticks every step at once")
+	check_eq(checklist.get_step_done(), [true, true, true, true], "a loaded world ticks every step at once")
 	check_true(checklist.is_finish_shown(), "and shows the finished sentence")
 	check_true(StartChecklist.tips_seen().has("start:done"), "and stores start:done")
 	_free_hud()
@@ -267,28 +279,28 @@ func test_show_me_sends_the_right_goto_mode_and_tool_action() -> void:
 	if community_root != null and community_root.session != null:
 		community_root.session.set_pipeline(FakePipeline.new())
 	var parcel_root := _spawn_root(PARCEL_ROOT_SCENE, tree_root)
-	var utility_root := _spawn_root(UTILITY_ROOT_SCENE, tree_root)
 	var interaction_root := _spawn_root(INTERACTION_ROOT_SCENE, world_host)
 	var building_root := BuildingRoot.new()
 	building_root.name = "BuildingRoot"
 	world_host.add_child(building_root)
 	check_true(community_root != null, "CommunityRoot mounts for the tool check")
 	check_true(parcel_root != null, "ParcelRoot mounts for the tool check")
-	check_true(utility_root != null, "UtilityRoot mounts for the tool check")
 	check_true(interaction_root != null, "InteractionRoot mounts for the tool check")
 	check_eq(checklist.get_show_me_button(StartChecklist.STEP_PLAN).text, "Show me", "step 1 has one Show me button")
 	for id in checklist.get_step_ids():
 		check_true(checklist.get_show_me_button(id) != null, "%s has a Show me button" % String(id))
 		check_eq(checklist.get_show_me_button(id).text, "Show me", "%s reads Show me" % String(id))
 
-	# 1. Plan a community: Community mode, Plan open, planner tool active.
+	# Pick the use and layout before the planner can draw.
 	seen.clear()
 	checklist.get_show_me_button(StartChecklist.STEP_PLAN).pressed.emit()
-	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "step 1 switches to Community")
-	check_true(drawer.is_open(), "step 1 keeps the catalog open")
-	check_eq(drawer.get_active_category_id(), &"plan", "step 1 opens Community > Plan")
-	check_true(seen.has(&"tool:community_planner"), "step 1 asks for the planner tool")
-	check_eq(_active_tool_id(), &"community_planner", "step 1 arms the planner tool")
+	var setup := hud.get_modal_host().find_child("DrawBoundary", true, false) as Button
+	check_true(setup != null, "the community setup opens")
+	if setup != null:
+		setup.pressed.emit()
+	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "drawing switches to Community")
+	check_true(seen.has(&"planner:new:rectangle"), "setup selects a rectangle")
+	check_eq(_active_tool_id(), &"community_planner", "only now is drawing active")
 
 	# 2. Draw lots: Community mode, Lots open, lot tool active.
 	seen.clear()
@@ -304,16 +316,8 @@ func test_show_me_sends_the_right_goto_mode_and_tool_action() -> void:
 	check_eq(GameState.mode, GameState.Mode.BUILD, "step 3 switches to Build")
 	check_eq(drawer.get_active_category_id(), &"buildings", "step 3 opens Build > Buildings")
 	check_eq(drawer.get_active_tab_id(), &"residential", "step 3 selects the building homes column through GOTO_HOMES")
-	check_true(seen.has(&"tool:place_building:stock_cottage"), "step 3 asks for the building placement tool")
-	check_eq(_active_tool_id(), &"place_building", "step 3 arms the building placement tool")
-
-	# 4. Connect water and power: Community mode, Services column, utility tool active.
-	seen.clear()
-	checklist.get_show_me_button(StartChecklist.STEP_UTILITIES).pressed.emit()
-	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "step 4 switches to Community")
-	check_eq(drawer.get_active_category_id(), &"services", "step 4 opens Community > Services")
-	check_true(seen.has(&"tool:utility"), "step 4 asks for the utility tool")
-	check_eq(_active_tool_id(), &"utility", "step 4 arms the utility tool")
+	check_false(seen.has(&"tool:place_building:stock_cottage"), "browsing never silently chooses a house")
+	check_false(_active_tool_id() == &"place_building", "the player chooses the design")
 
 	# 5. Press play: starts the clock, no catalog goto.
 	seen.clear()
@@ -324,7 +328,7 @@ func test_show_me_sends_the_right_goto_mode_and_tool_action() -> void:
 
 	ToolService.deactivate()
 	EventBus.action_requested.disconnect(listener)
-	for node in [community_root, parcel_root, utility_root, interaction_root]:
+	for node in [community_root, parcel_root, interaction_root]:
 		if node != null and is_instance_valid(node):
 			node.free()
 	building_root.free()
@@ -426,7 +430,7 @@ func test_the_x_button_keeps_an_all_done_world_hidden() -> void:
 	GameState.set_population(8)
 	GameClock.set_speed(1)
 	checklist.refresh()
-	check_eq(checklist.get_step_done(), [true, true, true, true, true], "every step is done")
+	check_eq(checklist.get_step_done(), [true, true, true, true], "every step is done")
 	check_false(checklist.visible, "the x button keeps the card hidden when all steps are done")
 	check_false(checklist.is_finish_shown(), "the x button blocks the finished state")
 	check_eq(checklist.get_finish_text(), "", "no finished sentence shows after the x button")
@@ -471,7 +475,7 @@ func test_a_scenario_with_an_all_done_world_never_shows_the_finished_card() -> v
 		_restore_service(&"scenarios")
 		return
 	var checklist := hud.get_start_checklist()
-	check_eq(checklist.get_step_done(), [true, true, true, true, true], "the scenario world is all done")
+	check_eq(checklist.get_step_done(), [true, true, true, true], "the scenario world is all done")
 	check_false(checklist.visible, "a scenario with an all-done world does not show the card")
 	check_false(checklist.is_finish_shown(), "a scenario does not enter the finished state")
 	check_eq(checklist.get_finish_text(), "", "no finished sentence in a scenario")
@@ -491,7 +495,7 @@ func test_show_tips_off_with_an_all_done_world_stays_hidden() -> void:
 	if hud == null:
 		return
 	var checklist := hud.get_start_checklist()
-	check_eq(checklist.get_step_done(), [true, true, true, true, true], "the world is all done")
+	check_eq(checklist.get_step_done(), [true, true, true, true], "the world is all done")
 	check_false(checklist.visible, "show_tips false hides the card even when all steps are done")
 	check_false(checklist.is_finish_shown(), "show_tips false keeps the finished state hidden")
 	check_eq(checklist.get_finish_text(), "", "show_tips false shows no finished sentence")
@@ -505,25 +509,26 @@ func test_show_tips_off_with_an_all_done_world_stays_hidden() -> void:
 # --- sandbox launch mode ------------------------------------------------------
 
 
-func test_free_build_introduces_services_after_first_home() -> void:
+func test_fixed_size_sandbox_starts_with_a_community() -> void:
 	_reset_core()
 	_checklist_setup()
 	GridManager.configure_district({"lot": Vector2(18, 28)})
-	var buildings := FakeBuildings.new()
-	_register_fakes(FakeParcels.new(), buildings, FakeUtilities.new())
+	var parcels := FakeParcels.new()
+	_register_fakes(parcels, FakeBuildings.new(), FakeUtilities.new())
 	var checklist := StartChecklist.new()
 	checklist.refresh()
-	check_false(checklist.visible, "leave the first street and home to the short guide")
-	buildings.instances.append(FakeBuilding.new())
+	check_true(checklist.visible, "the first step is visible")
+	check_true(checklist.get_show_me_button(StartChecklist.STEP_PLAN).get_parent().visible, "start with a community")
+	check_false(checklist.get_show_me_button(StartChecklist.STEP_BUILDING).get_parent().visible, "cannot jump ahead")
+	parcels.communities = 1
+	parcels.parcel_count = 5
 	checklist.refresh()
-	check_true(checklist.visible, "offer utility help after the first house")
-	check_false(checklist.get_show_me_button(StartChecklist.STEP_PLAN).get_parent().visible, "no required community")
-	check_true(checklist.get_show_me_button(StartChecklist.STEP_UTILITIES).get_parent().visible, "services are next")
+	check_true(checklist.get_show_me_button(StartChecklist.STEP_BUILDING).get_parent().visible, "choose a design after auto-fill")
 	checklist.free()
 	_reset_core()
 
 
-func test_sandbox_launch_lands_in_community_or_build_for_free_build() -> void:
+func test_sandbox_launch_always_lands_in_community() -> void:
 	_reset_core()
 	var scenarios := FakeScenarioService.new()
 	_remember_service(&"scenarios")
@@ -544,7 +549,7 @@ func test_sandbox_launch_lands_in_community_or_build_for_free_build() -> void:
 	GameState.set_mode(GameState.Mode.LANDSCAPE)
 	var main_free := Main.new()
 	main_free._apply_launch({"kind": LaunchOptions.Kind.SANDBOX})
-	check_eq(GameState.mode, GameState.Mode.BUILD, "a free-build sandbox launch lands in Build mode")
+	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "fixed lot sizes still start in Community")
 	main_free.free()
 
 	# The starting catalog column: Community > Plan, or Build > Lots in free-build.
@@ -556,8 +561,7 @@ func test_sandbox_launch_lands_in_community_or_build_for_free_build() -> void:
 	check_true(hud.open_catalog_tab(&"plan"), "open_catalog_tab selects Plan in Community")
 	check_eq(drawer.get_active_category_id(), &"plan", "Community opens Plan")
 	GameState.set_mode(GameState.Mode.BUILD)
-	check_true(hud.open_catalog_tab(&"lots"), "open_catalog_tab selects Lots in free-build Build")
-	check_eq(drawer.get_active_category_id(), &"lots", "free-build Build opens Lots")
+	check_false(hud.open_catalog_tab(&"lots"), "map Build contains no standalone lots")
 	_free_hud()
 	_restore_service(&"scenarios")
 	GridManager.configure_district({})
@@ -682,6 +686,54 @@ func test_planner_tips_dock_below_the_scenario_panel_and_clear_the_checklist() -
 	corner.queue_free()
 	PlannerTips.reset_session_memory()
 	_free_hud()
+
+
+## CR-086: a new sandbox shows one first move. The guide waits while the checklist
+## is on screen and takes over once it goes; the scenario goals panel ignores both.
+func test_the_sandbox_guide_waits_while_the_checklist_is_visible() -> void:
+	_reset_core()
+	_checklist_setup()
+	GridManager.configure_district({"lot": Vector2(18, 28)})
+	_register_fakes(FakeParcels.new(), FakeBuildings.new(), FakeUtilities.new())
+	var scenarios := FakeGuideScenarios.new()
+	_remember_service(&"scenarios")
+	ServiceLocator.unregister(&"scenarios")
+	ServiceLocator.register(&"scenarios", scenarios)
+	var hud := _make_hud()
+	if hud == null:
+		_reset_core()
+		return
+	var checklist := hud.get_start_checklist()
+	var scenario_hud := hud.get_scenario_hud() as ScenarioHud
+	var next := scenario_hud.find_child("NextBuild", true, false) as Button
+	check_true(next != null, "the guide has a next-move button")
+	if next == null:
+		_reset_core()
+		return
+	scenario_hud.refresh()
+	check_true(checklist.visible, "a new sandbox shows the checklist")
+	check_false(next.is_visible_in_tree(), "the guide waits while the checklist shows")
+
+	checklist.get_close_button().pressed.emit()
+	check_false(checklist.visible, "the x button hides the checklist")
+	check_true(next.is_visible_in_tree(), "the guide takes over once the checklist is hidden")
+
+	_settings.reset_tips()
+	check_true(checklist.visible, "Show tips again brings the checklist back")
+	check_false(next.is_visible_in_tree(), "and the guide steps aside again")
+
+	# A scenario keeps its goals whether or not the guide is allowed.
+	scenarios.active = true
+	GameState.set_scenario(&"riverside")
+	checklist.refresh()
+	for allowed: bool in [false, true]:
+		scenario_hud.set_guide_allowed(allowed)
+		scenario_hud.refresh()
+		check_true(scenario_hud.is_panel_visible(), "the goals panel shows (guide allowed: %s)" % allowed)
+		check_eq(scenario_hud.get_summary_text(), "0 / 1 goals complete", "the goals summary stays (guide allowed: %s)" % allowed)
+		check_eq(scenario_hud.get_objective_texts().size(), 1, "the goal row stays (guide allowed: %s)" % allowed)
+		check_false(next.is_visible_in_tree(), "a scenario never shows the guide (guide allowed: %s)" % allowed)
+	_reset_core()
 
 
 func test_checklist_docks_below_the_visible_top_left_overlay() -> void:
@@ -875,7 +927,7 @@ func _free_hud() -> void:
 	_hud = null
 
 
-func test_a_finished_step_has_no_show_me_and_unfinished_utilities_say_what_to_place() -> void:
+func test_a_finished_step_has_no_show_me_and_no_utility_tasks() -> void:
 	_checklist_setup()
 	var checklist := StartChecklist.new()
 	get_tree_root().add_child(checklist)
@@ -883,15 +935,7 @@ func test_a_finished_step_has_no_show_me_and_unfinished_utilities_say_what_to_pl
 	checklist._update_ui()
 	check_true(checklist.get_show_me_button(StartChecklist.STEP_PLAN).disabled, "a ticked step offers nothing to press")
 	check_false(checklist.get_show_me_button(StartChecklist.STEP_LOTS).disabled, "the next step still does")
-	var utilities := UtilityService.new()
-	get_tree_root().add_child(utilities)
-	_remember_service(&"utilities")
-	ServiceLocator.register(&"utilities", utilities)
-	check_true(checklist.missing_sources().size() >= 2, "an empty district is missing its sources (%s)" % [checklist.missing_sources()])
-	check_true(checklist._utilities_detail().begins_with("First place near your lots: "), "and the step says so")
-	ServiceLocator.unregister(&"utilities", utilities)
-	utilities.get_parent().remove_child(utilities)
-	utilities.free()
+	check_false(checklist.get_step_ids().has(&"connect_utilities"), "no utility task in the guide")
 	_restore_all_services()
 	checklist.get_parent().remove_child(checklist)
 	checklist.free()

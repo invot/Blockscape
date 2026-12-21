@@ -662,10 +662,8 @@ func test_wave_contract_resolutions_stay_in_place() -> void:
 		check_true(SaveService.player_actions_owned_by_hud, "CR-078: the live HUD owns the player ids")
 		_free_hud()
 	check_false(SaveService.player_actions_owned_by_hud, "CR-078: the flag clears when the HUD leaves")
-	check_eq(FlyoutContent.GOTO_SERVICES, &"catalog:goto:community/services", "CR-080: the goto constant path")
-	var utility_step: Dictionary = StartChecklist.STEPS[3]
-	check_eq(utility_step.get("goto"), FlyoutContent.GOTO_SERVICES, "CR-080: step 4 uses the goto constant")
-	check_eq(StringName(str(utility_step.get("id", ""))), &"connect_utilities", "CR-080: step 4 is the utilities step")
+	check_eq(StartChecklist.STEPS.back().id, &"press_play", "last step starts the simulation")
+	check_false(StartChecklist.STEP_IDS.has(&"connect_utilities"), "utilities are absent")
 
 
 func test_sim_population_mirrors_into_game_state() -> void:

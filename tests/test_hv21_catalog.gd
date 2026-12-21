@@ -76,7 +76,7 @@ func test_build_tree() -> void:
 	var tree := FlyoutContent.tree_for(&"build", _full_context())
 	check_eq(_ids(tree), [&"buildings", &"props"] as Array[StringName], "Build: Buildings, Props (no Access yet)")
 	var buildings := _category(tree, &"buildings")
-	check_eq(_sub_labels(buildings), ["Residential", "Commercial", "Civic", "My designs"] as Array[String], "Buildings subs")
+	check_eq(_sub_labels(buildings), ["Residential", "Commercial", "Public", "My designs"] as Array[String], "Buildings subs")
 	var designs: Array = (buildings["subs"] as Array)[3]["items"]
 	check_eq(str(designs[0]["action"]), "launch:edit_shell", "New design opens the Studio")
 	var residential: Array = (buildings["subs"] as Array)[0]["items"]
@@ -90,7 +90,7 @@ func test_build_tree() -> void:
 
 func test_community_tree() -> void:
 	var tree := FlyoutContent.tree_for(&"community", _full_context())
-	check_eq(_ids(tree), [&"plan", &"communities", &"streets", &"lots", &"zones", &"services", &"rules"] as Array[StringName], "Community categories")
+	check_eq(_ids(tree), [&"plan", &"communities", &"streets", &"lots", &"zones", &"rules"] as Array[StringName], "Community categories")
 	var plan := _category(tree, &"plan")
 	check_eq(_sub_labels(plan), ["New", "Presets", "Drafts"] as Array[String], "Plan subs")
 	var new_items: Array = (plan["subs"] as Array)[0]["items"]
@@ -101,16 +101,16 @@ func test_community_tree() -> void:
 	check_eq(_category(tree, &"communities")["items"].size(), 1, "one card per committed community")
 	check_eq(_sub_labels(_category(tree, &"streets")), ["Roads", "Alleys", "Paths"] as Array[String], "Streets subs")
 	check_eq(_labels(_category(tree, &"lots")["items"]), ["Place lot", "Erase", "Lot rules"] as Array[String], "Lots")
-	check_eq(str((_category(tree, &"services")["items"] as Array)[0]["action"]), "tool:utility", "Services is the utility tool")
+	check_false(_ids(tree).has(&"services"), "no utilities in the catalog")
 	check_eq(_labels(_category(tree, &"rules")["items"]), ["Local laws", "HOA rules", "Allowed pool"] as Array[String], "Rules")
 
 
-func test_free_build_does_not_require_a_community() -> void:
+func test_free_build_still_requires_a_community() -> void:
 	var context := {"free_build": true, "community_count": 0, "parcel_count": 0}
 	var build := FlyoutContent.tree_for(&"build", context)
 	var community := FlyoutContent.tree_for(&"community", context)
-	check_true(_category(build, &"buildings")["enabled"], "standalone buildings are available")
-	check_true(_category(community, &"lots")["enabled"], "the first lot can be placed manually")
+	check_false(_category(build, &"buildings")["enabled"], "cannot build on open ground")
+	check_false(_category(community, &"lots")["enabled"], "lot tools require a community")
 
 
 func test_terrain_tree() -> void:
@@ -338,7 +338,7 @@ func _make_hud() -> HUDRoot:
 	return _hud
 
 
-func test_sandbox_build_shortcut_and_lot_editing_round_trip() -> void:
+func test_sandbox_lot_editing_round_trip_inside_a_community() -> void:
 	var previous := GridManager.district_settings()
 	var previous_mode := GameState.mode
 	GridManager.configure_district({"lot": Vector2(18, 28)})
@@ -349,11 +349,12 @@ func test_sandbox_build_shortcut_and_lot_editing_round_trip() -> void:
 	var hud := _make_hud()
 	var drawer := hud.get_flyout()
 	var categories := drawer.get_category_column()
-	check_eq(categories.get_entry_ids(), [&"buildings", &"lots", &"props"] as Array[StringName], "Lots sits beside Buildings")
+	check_eq(categories.get_entry_ids(), [&"buildings", &"props"] as Array[StringName], "lots only in Community")
+	lane.parcels.enforce_communities = true
+	lane.parcels.add_community(PackedVector2Array([Vector2(-90,-90), Vector2(90,-90), Vector2(90,90), Vector2(-90,90)]))
 	lane.lot_tool.set_option(&"mode", "Erase")
-	categories.press(1)
-	# Finish the deferred navigation synchronously in this headless test.
-	drawer.call("_open_lots")
+	drawer.goto(FlyoutContent.GOTO_LOTS)
+	drawer.call("_on_tile_pressed", &"lots_draw")
 	check_eq(GameState.mode, GameState.Mode.COMMUNITY, "shortcut enters the lot tool's authoring mode")
 	check_eq(drawer.get_active_tab_id(), &"lots", "the real lot palette stays open")
 	check_eq(ToolService.get_active_tool(), lane.lot_tool, "the parcel tool is armed")
@@ -378,7 +379,7 @@ func test_sandbox_build_shortcut_and_lot_editing_round_trip() -> void:
 	drawer.call("_on_tile_pressed", &"lots_reset")
 	check_eq(lane.lot_tool.mode, ParcelTool.Mode.STAMP, "reset returns to Stamp")
 	check_eq(Vector2(lane.lot_tool.max_width, lane.lot_tool.depth), GridManager.lot_size, "reset restores the sandbox dimensions")
-	check_eq(drawer._next_step.text, "Build homes", "a route back to homes")
+	check_eq(drawer._next_step.text, "Lot designs", "a route back to homes")
 	drawer._next_step.pressed.emit()
 	check_eq(GameState.mode, GameState.Mode.BUILD, "return to Build")
 	check_eq(drawer.get_active_tab_id(), &"residential", "return to homes")
@@ -387,8 +388,8 @@ func test_sandbox_build_shortcut_and_lot_editing_round_trip() -> void:
 	drawer.select_tab(&"roads")
 	check_true(drawer._next_step.visible, "Roads links directly to Lots")
 	drawer._next_step.pressed.emit()
-	check_eq(ToolService.get_active_tool(), lane.lot_tool, "Roads shortcut arms the parcel tool")
-	check_eq(lane.lot_tool.mode, ParcelTool.Mode.STAMP, "Roads shortcut starts in Stamp")
+	check_eq(drawer.get_active_tab_id(), &"lots", "the shortcut opens the lot palette")
+	check_ne(ToolService.get_active_tool(), lane.lot_tool, "browsing does not arm a destructive tool")
 	hud.free()
 	_hud = null
 	lane.free()
@@ -434,7 +435,7 @@ func test_a_build_item_arms_the_placement_tool() -> void:
 		check_true(blueprint != null and blueprint.id == &"stock_terrace", "armed with the item's design")
 	check_eq(hud.get_tool_strip().get_active_tool_id(), PlaceBuildingTool.TOOL_ID,
 		"the strip shows the armed tool, as it does in every mode")
-	check_false(drawer.is_open(), "the catalog closes, as it does for a Terrain tool")
+	check_true(drawer.is_open(), "the library stays open for comparing lot designs")
 
 	# A type with no blueprint behind it still arms the tool, on the default design.
 	drawer.open_with(&"build")

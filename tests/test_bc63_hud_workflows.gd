@@ -532,7 +532,7 @@ func test_lot_controls_come_from_the_snapshot_and_default_to_the_three_entries()
 	_free_host()
 
 
-func test_studio_mode_hides_the_live_block_and_keeps_save_and_place() -> void:
+func test_studio_mode_hides_the_live_block_and_saves_a_template() -> void:
 	_reset()
 	var host := _make_host()
 	if host == null:
@@ -542,7 +542,7 @@ func test_studio_mode_hides_the_live_block_and_keeps_save_and_place() -> void:
 	check_true(host.bind_session(fake), "the studio session binds")
 	var hud := host.get_hud()
 	check_false(hud.get_live_block().is_quoting(), "Studio shows no live-lot block")
-	check_eq(hud.get_action_button(&"save_and_place").text, "Save & Place", "Studio keeps its action")
+	check_eq(hud.get_action_button(&"save_and_place").text, "Save template", "Studio only saves designs")
 	check_false(hud.get_action_button(&"save_and_place").disabled, "and it needs no live quote")
 	_free_host()
 

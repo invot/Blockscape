@@ -1,8 +1,10 @@
 # Blockscape
 
-Blockscape is a district builder: one 400 m × 400 m city block that you author from the ground up.
-You sculpt the terrain, lay roads, zone lots, design buildings, connect utilities and watch the
-district's citizens, traffic, budgets and civic metrics react.
+**A community must exist before you can create a lot. A building can only grow or be placed inside a lot in that community.** Sandbox mode follows the same rule.
+
+[Build your first neighborhood](docs/COMMUNITY-FIRST.md) by choosing a community type, street layout and lot size. Draw the boundary and review the generated streets and lots. Use a saved design on a vacant lot or let it develop over time. Select a lot to edit it in the studio. There are no utility hookups.
+
+Maps range from 400 × 400 m to 1,600 × 1,600 m. Lots face internal streets whenever the community has any.
 
 The game is written in strongly typed GDScript for **Godot 4.8-beta3** (standard build, no C#).
 It targets Windows. It is in development: development waves 0 to 6 and the usability pack (waves 0
@@ -57,7 +59,7 @@ Headless tests prove logic. They cannot render pixels, so visual checks use a wi
 |---|---|
 | `core/` | Autoloads: event bus, clock, state, money (int cents), grid, undo stack, selection, tools, overlays, save service |
 | `data/` | Resources and content: parcels, roads, buildings, scenarios, schedules, sentiment curves |
-| `systems/` | Terrain, roads, zoning, building editor, interaction, utilities, metrics, mobility, simulation, scenarios, economy |
+| `systems/` | Terrain, roads, zoning, building editor, interaction, metrics, mobility, simulation, scenarios, economy |
 | `ui/` | Pearl-glass HUD, flyout, inspector, minimap, settings, scenario and economy cards |
 | `scenes/` | `Main.tscn` and its world shell |
 | `assets/` | Fonts, Tabler icons, generated road textures, audio (licensing ledger inside) |
@@ -117,14 +119,9 @@ These are taken from the wave reports. Each one is a real gap, not a disclaimer.
   the map, but the top-right strip has six toggles and no room for a seventh at 1280×720.
 - **Scenarios enforce only the `no_industrial` constraint.** `max_road_segments` is authored data,
   not enforced. Starting a scenario clears the district by design.
-- **Utility demand is attached by the utility tool, not by a building.** A newly placed building
-  draws no power, water or sewage until its lot is connected. The inspector says "Not connected"
-  for each missing service and offers **Connect water and power**; placing a utility source and
-  line by hand is free.
 - **Insolvency is published, not applied.** The economy publishes a 60 % service level and shows
   it in the report, but no other system reduces its output yet.
-- **Agents walk straight lines.** They do not follow the sidewalk graph. There are no vehicles,
-  signals or crosswalks; those are 0.2 scope by design.
+- **Traffic is cosmetic.** Pedestrians still walk directly to their destinations.
 - **Save limits.** Undo history is not saved, and a load clears it. Saves are named slots
   (`save-1`, `save-2`, …) plus a separate autosave slot; **Save** writes the current slot or the
   first free one, **Save as new** always adds a slot, and **Load…** lists them with **Load** and

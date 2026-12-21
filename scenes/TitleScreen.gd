@@ -238,7 +238,7 @@ func _build_menu() -> void:
 
 	_add_button(column, &"sandbox", "Sandbox", "Free build on an open district", start_sandbox, true)
 	_add_button(column, &"scenario", "Scenario", "Play a district with goals", toggle_scenarios)
-	_add_button(column, &"builder", "Builder", "Design buildings: load saved or template builds", open_builder)
+	_add_button(column, &"builder", "Build", "Create and save a lot design in the studio", open_builder)
 	_add_button(column, &"continue", "Continue", "", continue_game)
 	_add_button(column, &"load", "Load…", "Choose a saved game to load", toggle_save_list)
 	_add_button(column, &"quit", "Quit", "Close Blockscape", _on_quit)

@@ -755,7 +755,9 @@ func _dismiss_guide() -> void:
 
 func _update_sandbox_guide(id: String) -> void:
 	var sandbox := id == "sandbox" and GridManager.lot_size != Vector2.ZERO
-	var show_steps := sandbox and _guide_allowed and not _dismissed and WorldRead.building_count() == 0
+	var active := ToolService.get_active_tool()
+	var planning := active != null and active.tool_id == &"community_planner"
+	var show_steps := sandbox and not planning and _guide_allowed and not _dismissed and WorldRead.building_count() == 0
 	if _guide.visible != show_steps:
 		_guide.visible = show_steps
 		_panel.reset_size.call_deferred()
@@ -764,36 +766,16 @@ func _update_sandbox_guide(id: String) -> void:
 	if not show_steps:
 		_summary.text = "%d m  ·  %s" % [GridManager.district_size, GridManager.biome.capitalize()]
 		return
-	var active := ToolService.get_active_tool()
-	var tool := active.tool_id if active != null else &""
-	if WorldRead.parcel_count() > 0:
-		_step = 2
-		_summary.text = "Click inside your lot" if tool == &"place_building" else "Choose a home in Build"
-		_next.text = "Place cottage"
-	elif RoadService.get_segments().size() > (1 if GridManager.border == "road" else 0):
-		_step = 1
-		_summary.text = "Click or drag a row by the street" if tool == &"parcel" else "Give your house a lot"
-		_next.text = "Place %d × %d m lot" % [GridManager.lot_size.x, GridManager.lot_size.y]
-	else:
-		_step = 0
-		_summary.text = "Click start, then end" if tool == &"road" else "Start with a street"
-		_next.text = "Draw residential street"
+	_step = 0 if WorldRead.community_count() == 0 else 1
+	_summary.text = "Streets and lots fill the area" if _step == 0 else "Choose a design for a vacant lot"
+	_next.text = "New community" if _step == 0 else "Lot designs"
 
 
 func _start_step() -> void:
-	match _step:
-		0:
-			GameState.set_mode(GameState.Mode.LANDSCAPE)
-			EventBus.action_requested.emit(&"road_pick:street_narrow", null)
-		1:
-			GameState.set_mode(GameState.Mode.COMMUNITY)
-			EventBus.action_requested.emit(&"tool:parcel", null)
-			var tool := ToolService.get_active_tool()
-			if tool != null and tool.tool_id == &"parcel":
-				ToolService.set_option(&"mode", "Stamp")
-		2:
-			GameState.set_mode(GameState.Mode.BUILD)
-			EventBus.action_requested.emit(&"tool:place_building:stock_cottage", null)
+	if _step == 0:
+		EventBus.action_requested.emit(&"planner:setup", null)
+	else:
+		GameState.set_mode(GameState.Mode.BUILD)
 	refresh()
 
 

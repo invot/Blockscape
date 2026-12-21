@@ -5,7 +5,7 @@ extends HBoxContainer
 ## clock moved to MoneyPanel; this module is meters only.
 ##
 ## The five meters have no core source (CR-008: GameState owns no vitals).
-## VitalsFeed reads them from the metrics, parcel and utility services once a
+## VitalsFeed reads them from the metrics and parcel services once a
 ## second, weighted by residents; set_vitals() feeds them. They start empty — an
 ## empty district has no reading, never a made-up one — and animate to new values
 ## over 220 ms, never a snap. advance() steps both without a rendered frame.
@@ -34,20 +34,20 @@ const HAPPY_OVERLAY := &"land_value"
 const SAFETY_OVERLAY := &"safety"
 const SCHOOL_OVERLAY := &"education"
 const GREEN_OVERLAY := &"pollution"
-const WATER_OVERLAY := &"grids"
+const QUIET_OVERLAY := &"noise"
 
 ## One row per meter: label, icon, explaining overlay id and the one sentence on
 ## what raises it. The sentences follow the real model inputs:
 ##   Happy  - SentimentScorer: noise, pollution, nearest shop, canopy, commute,
-##            utility reliability (power, water, sewage)
+##            clean air
 ##   Safety - MetricModels: street lighting, building lighting, parks, road access
 ##   School - MetricModels: school catchment and library coverage
 ##   Green  - MetricModels: 100 - pollution (industry and busy roads)
-##   Water  - VitalsFeed: share of residents whose lot is served with water
+##   Quiet  - VitalsFeed: quiet streets around homes
 var _vitals: Array[Dictionary] = [
 	{
 		"label": "Happy", "icon": &"ti-mood-smile", "overlay": HAPPY_OVERLAY,
-		"why": "Rises with quiet streets, clean air, nearby shops, green cover, short commutes and reliable power and water.",
+		"why": "Rises with quiet streets, clean air, nearby shops, green cover, and short commutes.",
 	},
 	{
 		"label": "Safety", "icon": &"ti-shield-check", "overlay": SAFETY_OVERLAY,
@@ -62,8 +62,8 @@ var _vitals: Array[Dictionary] = [
 		"why": "Rises when homes are far from industry and busy roads.",
 	},
 	{
-		"label": "Water", "icon": &"ti-droplet", "overlay": WATER_OVERLAY,
-		"why": "Rises when every home's lot is connected to the water network.",
+		"label": "Quiet", "icon": &"ti-leaf", "overlay": QUIET_OVERLAY,
+		"why": "Rises when homes are sheltered from traffic noise.",
 	},
 ]
 var _meters: Array[PipMeter] = []
@@ -163,7 +163,7 @@ func get_value_labels() -> Array[Label]:
 	return _value_labels.duplicate()
 
 
-## The meter columns, in meter order (Happy, Safety, School, Green, Water).
+## The meter columns, in meter order (Happy, Safety, School, Green, Quiet).
 func get_meter_rows() -> Array[Button]:
 	var out: Array[Button] = []
 	for row in _rows:
@@ -189,8 +189,8 @@ static func overlay_for_label(label: String) -> StringName:
 			return SCHOOL_OVERLAY
 		"Green":
 			return GREEN_OVERLAY
-		"Water":
-			return WATER_OVERLAY
+		"Quiet":
+			return QUIET_OVERLAY
 	return &""
 
 

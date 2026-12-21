@@ -7,7 +7,7 @@ extends ScrollContainer
 
 signal scroll_state_changed(can_back: bool, can_forward: bool)
 
-var _row: HBoxContainer = null
+var _row: BoxContainer = null
 var _last_state := Vector2i(-1, -1)
 var _snap_index := 0
 
@@ -93,14 +93,21 @@ func get_snap_offset(index: int) -> int:
 	return _offset_for(index)
 
 
-func get_row() -> HBoxContainer:
+func get_row() -> BoxContainer:
 	return _row
+
+
+## Pile the items up instead of laying them side by side.
+func set_stacked(value: bool) -> void:
+	_build_row()
+	_row.vertical = value
 
 
 func _build_row() -> void:
 	if _row != null:
 		return
-	_row = HBoxContainer.new()
+	# A plain BoxContainer: HBoxContainer cannot turn vertical.
+	_row = BoxContainer.new()
 	_row.add_theme_constant_override("separation", Tokens.CONTENT_GAP)
 	add_child(_row)
 

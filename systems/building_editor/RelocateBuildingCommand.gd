@@ -213,6 +213,10 @@ func _is_protected_on(lot_id: StringName, building_id: StringName) -> bool:
 ## a live re-check must not find a new blocking issue. No lot and no gate keeps the
 ## pre-Wave-5 behaviour exactly.
 func _lot_gate_ok() -> bool:
+	var manager := ServiceLocator.get_service(&"parcels") as ParcelManager
+	if manager != null and manager.enforce_communities and lot_id == &"":
+		EventBus.toast.emit(1, "Choose a vacant lot inside a community.")
+		return false
 	if lot_gate.is_empty() and lot_id == &"":
 		return true
 	if not lot_gate.is_empty() and not bool(lot_gate.get("can_apply", false)):
@@ -221,9 +225,12 @@ func _lot_gate_ok() -> bool:
 	if lot_id == &"" or instance == null or instance.blueprint == null:
 		return true
 	var placer := BuildingPlacer.new(registry)
+	var proposal := BuildingInstance.new()
+	proposal.blueprint = instance.blueprint
+	proposal.transform = target_transform
 	var live := placer.gate_footprint(
 		instance.blueprint,
-		instance.get_footprint_world(),
+		proposal.get_footprint_world(),
 		lot_id,
 		acknowledged,
 		{"ignore_id": instance.id}

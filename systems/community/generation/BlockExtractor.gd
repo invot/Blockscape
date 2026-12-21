@@ -12,6 +12,12 @@ const MIN_BLOCK_AREA_M2 := 200.0
 const JUNCTION_SEGMENTS := 20
 ## Right-of-way radius of the turning head at the end of a street (a `bulb` node with one arm).
 const TURNING_HEAD_RADIUS_M := 12.6
+## The property line behind a turning head (`_head_walls`): its half width, and how much land
+## there has to be, and may be, between the head and the boundary for one to be drawn.
+const STRAIGHT_M := 0.001
+const HEAD_WALL_HALF_M := 0.01
+const MIN_HEAD_WALL_M := 1.0
+const MAX_HEAD_WALL_M := 60.0
 const EPSILON := 0.0001
 const PINCH_M := 0.005
 
@@ -82,6 +88,8 @@ static func extract(
 		return []
 	if not Geom2D.is_simple(area_poly):
 		return []
+	if FrontageLoop.stands_back(params):
+		area_poly = _straightened(area_poly)
 
 	var cutters: Array[PackedVector2Array] = []
 	var zone_cutters: Array[PackedVector2Array] = []
@@ -124,7 +132,10 @@ static func extract(
 		for endpoint in [edge.get("a", &""), edge.get("b", &"")]:
 			var node_key := StringName(endpoint) if not (endpoint is Vector2) else &""
 			if node_key != &"":
-				node_radius[node_key] = maxf(float(node_radius.get(node_key, 0.0)), half_width)
+				# The circle only rounds the joint. As wide as the widest street, it would push a
+				# dome into the lots across a narrower street the wide one ends on.
+				var known := float(node_radius.get(node_key, half_width))
+				node_radius[node_key] = minf(known, half_width) if FrontageLoop.wraps_heads(params) else maxf(known, half_width)
 				arms[node_key] = int(arms.get(node_key, 0)) + 1
 
 	for raw in node_radius.keys():
@@ -136,6 +147,9 @@ static func extract(
 			var disc := circle_polygon(pos, float(node_radius[raw]))
 			if disc.size() >= 3:
 				cutters.append(disc)
+
+	if FrontageLoop.wraps_heads(params):
+		cutters.append_array(_head_walls(area_poly, street_graph, edges, node_map))
 
 	var all_zones: Array = zones
 	var param_zones: Array = params.get("zones", []) as Array
@@ -292,6 +306,62 @@ static func extract(
 
 	blocks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["key"]) < String(b["key"]))
 	return blocks
+
+
+## The ring without the points that lie on a straight side. The boundary arrives sampled about
+## every metre, and on a slanted side rounding makes those points read as touching each other
+## once a street has cut the ring: the block then counted as self-crossing and was split into
+## triangles before any lot was laid out.
+static func _straightened(ring: PackedVector2Array) -> PackedVector2Array:
+	var kept := ring.duplicate()
+	var i := 0
+	while i < kept.size() and kept.size() > 3:
+		var before := kept[(i - 1 + kept.size()) % kept.size()]
+		var after := kept[(i + 1) % kept.size()]
+		if kept[i].distance_to(Geometry2D.get_closest_point_to_segment(kept[i], before, after)) < STRAIGHT_M:
+			kept.remove_at(i)
+		else:
+			i += 1
+	return kept if Geom2D.is_simple(kept) else ring
+
+
+## The property line behind each turning head: a hairline from the head to the boundary along
+## the street's own axis. The land behind a cul-de-sac is shared between its two sides, and
+## each side stays a block of its own.
+static func _head_walls(
+	boundary: PackedVector2Array, street_graph: Dictionary, edges: Array, node_map: Dictionary
+) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for raw in FrontageLoop.turning_heads(street_graph, edges, node_map):
+		var head: Dictionary = raw
+		var centre: Vector2 = (head["points"] as PackedVector2Array)[0]
+		var along: Vector2 = head["along"]
+		if not Geom2D.point_in_polygon(centre, boundary):
+			continue
+		var reach := TURNING_HEAD_RADIUS_M + MAX_HEAD_WALL_M
+		for i in boundary.size():
+			var hit: Variant = Geometry2D.segment_intersects_segment(
+				centre, centre + along * (TURNING_HEAD_RADIUS_M + MAX_HEAD_WALL_M),
+				boundary[i], boundary[(i + 1) % boundary.size()])
+			if hit is Vector2:
+				reach = minf(reach, centre.distance_to(hit))
+		var wall := reach - TURNING_HEAD_RADIUS_M
+		if wall < MIN_HEAD_WALL_M or wall >= MAX_HEAD_WALL_M - 0.01:
+			continue
+		var from := centre + along * TURNING_HEAD_RADIUS_M
+		var to := centre + along * reach
+		var clear := true
+		for raw_edge in edges:
+			var edge: Dictionary = raw_edge
+			if StringName(str(edge.get("key", ""))) == StringName(head["key"]):
+				continue
+			var points := FrontageLoop.polygon_of(edge.get("points", PackedVector2Array()))
+			for i in points.size() - 1:
+				var near := Geometry2D.get_closest_points_between_segments(from, to, points[i], points[i + 1])
+				clear = clear and near[0].distance_to(near[1]) > float(edge.get("half_width", 0.0)) + 1.0
+		if clear:
+			out.append(band_polygon(PackedVector2Array([from - along * 0.5, to + along * 0.5]), HEAD_WALL_HALF_M))
+	return out
 
 
 static func _edge_endpoints(edge: Dictionary, node_map: Dictionary) -> PackedVector2Array:

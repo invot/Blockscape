@@ -113,7 +113,7 @@ const STEP_HINTS := {
 	&"lots": "Drag a lot line, or place a lot on a frontage.",
 	&"gaps_alleys": "Open a gap between lots or turn on a rear alley.",
 	&"zones": "Draw a zone inside the community and set its parameters.",
-	&"review": "Read the issues and the quote, then commit.",
+	&"review": "Check the layout and the price, then build it.",
 }
 
 var plan: CommunityPlan = null
@@ -431,7 +431,7 @@ func _open_commit_confirm() -> bool:
 		_commit_confirm = {}
 		_prepared_commit = {}
 		_last_commit_refusal = reason
-		EventBus.toast.emit(2, "Commit refused: %s" % reason)
+		EventBus.toast.emit(2, "Can't build yet: %s" % reason)
 		planner_state_changed.emit()
 		return false
 	_prepared_commit = prepared
@@ -445,7 +445,7 @@ func _open_commit_confirm() -> bool:
 	_commit_confirm = {
 		"items": (items as Array).duplicate(true) if items is Array else [],
 		"total_cents": total,
-		"balance_after_cents": EconomyManager.get_balance_cents() - total,
+		"balance_after_cents": EconomyManager.get_balance_cents() - (0 if EconomyManager.is_infinite_funds else total),
 		"advisories": ValidationGates.advisories(issues),
 		"advisory_groups": ValidationGates.advisory_groups(issues),
 		"blocking": ValidationGates.blocking(issues),
@@ -635,7 +635,7 @@ func _confirm_commit(payload: Dictionary) -> bool:
 	if not active:
 		return _refuse("The planner is not open.")
 	if _commit_confirm.is_empty():
-		return _refuse("Press Commit to review the quote first.")
+		return _refuse("Press Build community to review the price first.")
 	var expected := int(_commit_confirm.get("quote_revision", -1))
 	var given: Variant = payload.get("quote_revision", null)
 	if not (given is int or given is float) or int(given) != expected:
@@ -866,8 +866,15 @@ func _apply_preset(id: StringName) -> bool:
 	# drawn plan (or fewer than three edges) the canonical starting snapshot is loaded.
 	if plan != null and plan.edges.size() >= 3:
 		var before := plan.to_snapshot()
+		var chosen := plan.params.duplicate_own()
 		var merged: Variant = _call_preset(library, "apply_to_plan", [plan, id])
 		if merged is Dictionary and bool((merged as Dictionary).get("ok", false)):
+			if chosen.land_use != &"":
+				plan.params.land_use = chosen.land_use
+				plan.params.auto_grow = chosen.auto_grow
+				plan.params.layout = chosen.layout
+				plan.params.lot_width_m = chosen.lot_width_m
+				plan.params.lot_depth_m = chosen.lot_depth_m
 			_history.push(_history_state(before))
 			_pattern_chosen = true
 			dirty = true
@@ -1482,6 +1489,14 @@ static func _stamp_site_entries(snapshot: Dictionary, site: Dictionary) -> void:
 		var adopted: Array = (site.get("adoption", {}) as Dictionary).get("rows", [])
 		if not adopted.is_empty():
 			(params as Dictionary)["adopted_edges"] = adopted
+	var connections: Dictionary = {}
+	for link in site.get("links", {}).get("links", []):
+		if link is Dictionary and link.get("ok", false):
+			connections[str(link.get("entry_id", ""))] = link
+	for entry in snapshot.get("entries", []):
+		var connection: Dictionary = connections.get(str(entry.get("id", "")), {})
+		if not connection.is_empty():
+			entry["external_kind"] = str(connection.get("kind", "road"))
 	var pairs: Array = site.get("pairs", [])
 	if pairs.is_empty():
 		return
@@ -1625,6 +1640,20 @@ func load_plan(source: Dictionary) -> bool:
 
 
 # --- internals --------------------------------------------------------------
+
+func configure_community(settings: Dictionary) -> void:
+	_ensure_plan()
+	var lot_size: Vector2 = settings.get("size", Vector2(18, 28))
+	plan.params.land_use = StringName(str(settings.get("land_use", "housing")))
+	plan.params.auto_grow = bool(settings.get("auto_grow", true))
+	plan.params.pattern = StringName(str(settings.get("pattern", "grid")))
+	plan.params.lot_width_m = lot_size.x
+	plan.params.lot_depth_m = lot_size.y
+	plan.params.sanitise()
+	plan.name = String(plan.params.land_use).capitalize() + " community"
+	_pattern_chosen = true
+	planner_state_changed.emit()
+
 
 func _new_plan() -> CommunityPlan:
 	var draft := CommunityPlan.new()
@@ -1822,8 +1851,26 @@ func _replace_edges(rows: Variant, entry_rows: Variant = null) -> bool:
 		plan.entries = entries
 	plan.sanitise()
 	_snap_plan_to_neighbours()
+	if plan.params.land_use != &"" and plan.is_closed() and plan.entries.is_empty():
+		var entry := EntryNode.new()
+		entry.id = &"entry_road"
+		var nearest := INF
+		for index in plan.edges.size():
+			var edge := plan.edges[index]
+			var nearby := RoadService.nearest_segment((edge.start + edge.end) * 0.5, 400.0)
+			var distance := float(nearby.get("distance", INF))
+			if distance < nearest:
+				nearest = distance
+				entry.edge_index = index
+		plan.entries.append(entry)
+		_review_new_area.call_deferred(plan)
 	_site_revision = -1
 	return true
+
+
+func _review_new_area(draft: CommunityPlan) -> void:
+	if is_active() and plan == draft and is_boundary_closed() and not plan.entries.is_empty():
+		_set_step(STEP_REVIEW)
 
 
 ## Create or replace one custom zone from a `set_zone` record (DESIGN §6.7). The geometry

@@ -20,6 +20,8 @@ const DESIGNS := {
 	&"stock_apartments": ["Apartments", 16, 12, 4, BuildingBlueprint.RoofType.MANSARD, &"render", &"residential", 5],
 	&"stock_lofts": ["Lofts", 12, 16, 5, BuildingBlueprint.RoofType.PARAPET, &"brick", &"residential", 4],
 	&"stock_cafe": ["Cafe", 8, 8, 1, BuildingBlueprint.RoofType.PARAPET, &"brick", &"commercial", 3],
+	&"stock_workshop": ["Workshop", 10, 12, 1, BuildingBlueprint.RoofType.GABLE, &"brick", &"industrial", 3],
+	&"stock_warehouse": ["Warehouse", 18, 20, 1, BuildingBlueprint.RoofType.PARAPET, &"concrete", &"industrial", 4],
 	&"stock_market": ["Market", 18, 12, 1, BuildingBlueprint.RoofType.HIP, &"timber", &"commercial", 5],
 	&"stock_office": ["Office", 15, 14, 6, BuildingBlueprint.RoofType.FLAT, &"concrete", &"commercial", 5],
 	&"stock_library": ["Library", 18, 14, 2, BuildingBlueprint.RoofType.GABLE, &"brick", &"civic", 7],

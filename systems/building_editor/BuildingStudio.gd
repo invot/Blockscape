@@ -507,6 +507,30 @@ class StudioSession extends RefCounted:
 		return select_variant(StringName(str(duplicated.get("variant_id", ""))))
 
 
+	## Saving a live site as a template always forks a new resource. It must
+	## never overwrite the building on the map or the design it came from.
+	func save_lot_template(title: String) -> bool:
+		_reproject()
+		if not can_save():
+			EventBus.toast.emit(1, _save_refusal_text())
+			return false
+		var capture := BlueprintLibrary.capture_template(blueprint, title)
+		if not capture.get("ok", false):
+			EventBus.toast.emit(1, str(capture.get("reason", "The design could not be saved.")))
+			return false
+		var record: Dictionary = capture.template
+		if not _template_record.is_empty():
+			record = _merge_template_record(record, _template_record)
+		var result := BlueprintLibrary.save_template_copy(blueprint, record, title)
+		if not result.get("ok", false):
+			EventBus.toast.emit(1, str(result.get("reason", "The design could not be saved.")))
+			return false
+		_refresh_library_cache()
+		EventBus.toast.emit(0, "Saved %s in My designs." % (title if title != "" else blueprint.name))
+		editor_state_changed.emit()
+		return true
+
+
 	## Save the current shell to the library and persist its template record. A
 	## repeated save keeps the stored variants, colorways and selected handle; the
 	## shared plan follows the edited shell.
@@ -704,6 +728,7 @@ class StudioSession extends RefCounted:
 				"variant_id": String(variant_id),
 				"colorway_id": String(colorway_id),
 			}
+		record["name"] = saved.name.substr(0, TemplateSchema.MAX_NAME_LENGTH)
 		var saved_record := BlueprintLibrary.save_template(saved, record)
 		if not bool(saved_record.get("ok", false)):
 			EventBus.toast.emit(1, _friendly_reason(str(saved_record.get("reason", "")), "The design wasn't saved. Check that the disk has space, then try again."))
@@ -885,6 +910,7 @@ class StudioSession extends RefCounted:
 			return {}
 		var snapshot := history.get_editor_snapshot()
 		snapshot["session_mode"] = &"studio"
+		snapshot["design_title"] = draft.get_title()
 		snapshot["tool_id"] = tool.get_tool_id()
 		# DESIGN.md's `catalog` is the HUD's only catalog key. It carries the
 		# BC2.1 structure rows plus every usable Wave 3 descriptor, merged once at
@@ -927,6 +953,11 @@ class StudioSession extends RefCounted:
 			return false
 		match action:
 			&"save_template":
+				var title := str(payload.get("title", "")).strip_edges()
+				if bool(payload.get("copy", false)):
+					return save_lot_template(title)
+				if not title.is_empty():
+					draft.set_title(title)
 				return save_template()
 			&"save_and_place":
 				return save_and_place()
@@ -1926,6 +1957,9 @@ var _live_move_origin := Transform3D.IDENTITY
 var _live_boundary_start := Vector2.ZERO
 var _live_camera: Camera3D = null
 var _live_camera_transform := Transform3D.IDENTITY
+const LOT_LAYER := 1 << 19
+var _saved_cull_mask := 0
+var _saved_environment: Environment
 var _live_camera_saved := false
 # The district camera is an RTSCamera3D: it derives its transform from focus/yaw/
 # pitch/elevation every frame, so adapting it means saving and moving that state,
@@ -2206,6 +2240,7 @@ func _refresh_live_scene() -> void:
 		child.free()
 	if _lot == null or _session == null or _session.blueprint == null:
 		return
+	_add_lot_base(_lot.get_parcel_polygon())
 	if _session.blueprint.floors.is_empty():
 		return
 	var quote: Dictionary = _lot.quote
@@ -2219,8 +2254,16 @@ func _refresh_live_scene() -> void:
 	_live_root.add_child(ghost)
 	ghost.setup(_live_root, _session.blueprint, null)
 	ghost.update({"valid": valid, "transform": staged})
+	# The edit view contains only the selected lot and the current draft.
+	ghost.hide()
+	var draft := MeshInstance3D.new()
+	draft.mesh = BuildingShellBuilder.build_mesh(_session.blueprint)
+	draft.transform = staged
+	draft.layers = LOT_LAYER
+	_live_root.add_child(draft)
 	var outline := _live_outline(_lot.get_parcel_polygon())
 	if outline != null:
+		outline.layers = LOT_LAYER
 		_live_root.add_child(outline)
 	if _lot.instance != null and _lot.instance.blueprint != null:
 		var original := MeshInstance3D.new()
@@ -2234,12 +2277,31 @@ func _refresh_live_scene() -> void:
 		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		original.material_override = material
 		original.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		original.hide()
 		_live_root.add_child(original)
 
 
-## Borrow the district camera and frame the lot plus its neighbours. The first
-## call saves the camera; later calls re-aim from the saved state, so close can
-## put it back exactly.
+func _add_lot_base(polygon: PackedVector2Array) -> void:
+	var indices := Geometry2D.triangulate_polygon(polygon)
+	if indices.is_empty():
+		return
+	var material := StandardMaterial3D.new()
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_color = Color("87a771")
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, material)
+	for index in indices:
+		var point := polygon[index]
+		mesh.surface_set_normal(Vector3.UP)
+		mesh.surface_add_vertex(Vector3(point.x, -0.02, point.y))
+	mesh.surface_end()
+	var ground := MeshInstance3D.new()
+	ground.name = "LotBase"
+	ground.mesh = mesh
+	ground.layers = LOT_LAYER
+	_live_root.add_child(ground)
+
+
 ## One cyan line loop around the staged lot outline. A line primitive is enough:
 ## the point is where the line is, not how thick it is, and it never blocks input.
 func _live_outline(polygon: PackedVector2Array) -> MeshInstance3D:
@@ -2278,7 +2340,7 @@ func _frame_live_camera() -> void:
 	var bounds := _bounds_of(polygon)
 	var center := bounds.get_center()
 	var span := maxf(bounds.size.x, bounds.size.y)
-	var distance := maxf(40.0, span * 2.2 + 25.0)
+	var distance := _lot_elevation(span)
 	_place_live_camera(Vector3(center.x, 0.0, center.y), 45.0, 55.0, distance)
 
 
@@ -2293,8 +2355,13 @@ func _aim_live_camera(top: bool) -> void:
 	var bounds := _bounds_of(polygon)
 	var center := bounds.get_center()
 	var span := maxf(bounds.size.x, bounds.size.y)
-	var height := maxf(40.0, span * 2.4 + 20.0)
+	var height := _lot_elevation(span)
 	_place_live_camera(Vector3(center.x, 0.0, center.y), 45.0, 80.0 if top else 55.0, height)
+
+
+func _lot_elevation(span: float) -> float:
+	var roof := _session.blueprint.total_height() if _session != null and _session.blueprint != null else 0.0
+	return maxf(18.0, maxf(span * 1.16, roof * 1.7 + span * 0.4))
 
 
 func _place_live_camera(center: Vector3, yaw: float, pitch: float, elevation: float) -> void:
@@ -2303,7 +2370,11 @@ func _place_live_camera(center: Vector3, yaw: float, pitch: float, elevation: fl
 		return
 	var rts := camera as RTSCamera3D
 	if rts != null:
-		rts.set_view(center, yaw, pitch, elevation)
+		# Centre the lot in the space left by the tool tray and inspector.
+		var angle := deg_to_rad(yaw)
+		var right := Vector3(cos(angle), 0, -sin(angle))
+		var toward := Vector3(sin(angle), 0, cos(angle))
+		rts.set_view(center + (right * 0.31 + toward * 0.22) * elevation, yaw, pitch, elevation)
 		return
 	var eye := Vector3(center.x, elevation, center.z + elevation * 0.9)
 	camera.look_at_from_position(eye, center, Vector3.UP)
@@ -2314,6 +2385,16 @@ func _save_live_camera(camera: Camera3D) -> void:
 		return
 	_live_camera = camera
 	_live_camera_transform = camera.transform
+	_saved_cull_mask = camera.cull_mask
+	_saved_environment = camera.environment
+	camera.cull_mask = LOT_LAYER
+	var studio_sky := Environment.new()
+	studio_sky.background_mode = Environment.BG_COLOR
+	studio_sky.background_color = Color("cbdbe1")
+	studio_sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	studio_sky.ambient_light_color = Color("ebf3fa")
+	studio_sky.ambient_light_energy = 0.7
+	camera.environment = studio_sky
 	_live_camera_saved = true
 	var rts := camera as RTSCamera3D
 	if rts != null:
@@ -2333,6 +2414,9 @@ func _district_camera() -> Camera3D:
 
 func _restore_live_camera() -> void:
 	if _live_camera_saved and _live_camera != null and is_instance_valid(_live_camera):
+		_live_camera.cull_mask = _saved_cull_mask
+		_live_camera.environment = _saved_environment
+		_saved_environment = null
 		var rts := _live_camera as RTSCamera3D
 		if _live_camera_rts and rts != null:
 			rts.set_view(
@@ -3416,7 +3500,7 @@ func _build_controls() -> void:
 	panel_box.add_child(actions_block)
 	_chrome.append(actions_block)
 	actions_block.add_child(_button("Save to Library", _on_save))
-	actions_block.add_child(_button("Save & Place", save_and_place))
+	actions_block.add_child(_button("Save template", _on_save))
 	actions_block.add_child(_button("Close", request_close))
 
 

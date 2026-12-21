@@ -1,6 +1,6 @@
 class_name VitalsFeed
 extends RefCounted
-## Real readings for the five vitals meters: Happy, Safety, School, Green, Water.
+## Real readings for the five vitals meters: Happy, Safety, School, Green, Quiet.
 ##
 ## CR-008 left the meters without a core source and they showed fixed stub values
 ## forever, even in an empty district. This reads the late-bound services through
@@ -10,12 +10,11 @@ extends RefCounted
 ##   Safety - metrics.sample_safety at the parcel centroid (0..100)
 ##   School - metrics.sample_education at the centroid (0..100)
 ##   Green  - 100 - metrics.sample_pollution (AQI 0..100)
-##   Water  - the share of residents whose parcel utilities.is_served(id, &"water")
+##   Quiet  - inverse traffic noise at the centroid
 ## Nobody living in the district is no reading at all: every value is 0 and
 ## `residents` is 0, which the HUD says in each meter's tooltip.
 
 const COUNT := 5
-const WATER := &"water"
 
 
 ## {values: Array[float] (0..1, meter order), residents: int, available: bool}.
@@ -23,18 +22,17 @@ const WATER := &"water"
 static func compute() -> Dictionary:
 	var parcels: Object = ServiceLocator.get_service(&"parcels")
 	var metrics: Object = ServiceLocator.get_service(&"metrics")
-	return compute_from(parcels, metrics, ServiceLocator.get_service(&"utilities"))
+	return compute_from(parcels, metrics, null)
 
 
 ## The same reading from explicit services, so a test can pass fakes.
-static func compute_from(parcels: Object, metrics: Object, utilities: Object) -> Dictionary:
+static func compute_from(parcels: Object, metrics: Object, _legacy: Object) -> Dictionary:
 	var result := {"values": _zeros(), "residents": 0, "available": false}
 	if parcels == null or metrics == null:
 		return result
 	if not parcels.has_method("get_parcels") or not metrics.has_method("get_sentiment"):
 		return result
 	result["available"] = true
-	var can_serve := utilities != null and utilities.has_method("is_served")
 	var list: Variant = parcels.call("get_parcels")
 	if not (list is Array):
 		return result
@@ -66,8 +64,8 @@ static func compute_from(parcels: Object, metrics: Object, utilities: Object) ->
 		sums[1] += _sample(metrics, &"sample_safety", centroid) * weight
 		sums[2] += _sample(metrics, &"sample_education", centroid) * weight
 		sums[3] += (100.0 - _sample(metrics, &"sample_pollution", centroid)) * weight
-		if can_serve and bool(utilities.call("is_served", parcel_id, WATER)):
-			sums[4] += 100.0 * weight
+		if metrics.has_method("sample_noise"):
+			sums[4] += (100.0 - _sample(metrics, &"sample_noise", centroid)) * weight
 	result["residents"] = residents
 	if residents <= 0:
 		return result

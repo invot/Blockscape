@@ -1,5 +1,8 @@
 # Blockscape — Development Strategy
 
+> **Current rule for every game mode**
+> Community first, then lots, then buildings. Lots must fit within one community. Buildings only grow on lots or are placed inside lots using a lot design. Internal streets have exclusive frontage whenever present. There are no utilities in gameplay. [Current player and implementation rules](COMMUNITY-FIRST.md) take precedence over this historical plan.
+
 **What this is:** the plan to build the V0.1 slice of the attached design document, structured so that
 **up to five agents can work in parallel without colliding**, with a prompt pack (`.md`) you feed in
 wave by wave and skill files (`.md`) the agents load on demand instead of bloating `AGENTS.md`.

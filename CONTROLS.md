@@ -52,13 +52,12 @@ A greyed-out category says why and offers the step that unlocks it. In a new san
 
 ## Getting started
 
-A new sandbox shows a **Start here** checklist in the top left. It has five steps:
+A new sandbox shows a **Start here** checklist in the top left. It has four steps:
 
 1. Plan a community
 2. Draw lots
-3. Place a building
-4. Connect water and power
-5. Press play
+3. Choose a lot design
+4. Press play
 
 Each step ticks from the district itself, not from a click on the list. **Show me** switches to the
 right mode, opens the right catalog page and arms the right tool for that step. **×** hides the list
@@ -107,7 +106,7 @@ moved on.
 
 | Action | What it does |
 |---|---|
-| `Esc` with nothing armed | Opens the game menu. `Esc` or **Resume** closes it |
+| `Esc` with nothing armed or selected | Opens the game menu. `Esc` or **Resume** closes it |
 | **Save** | Writes the current named slot, or the first free slot (`save-1`, `save-2`, …) for a new district |
 | **Save as new** | Always writes the next free slot |
 | **Load…** | Lists every save, newest first. Each row has **Load** and **Delete**; Delete asks first in the row |
@@ -138,7 +137,7 @@ list grouped Camera, Modes, Editing, Planner and Studio.
 |---|---|
 | Left mouse button | Use the active tool |
 | Right mouse button | Cancel the live stroke; with no stroke, put the tool away. A right-drag pans the camera and keeps the tool |
-| `Esc` | Cancel the stroke, then put the tool away. It also closes an open dialog or the grid-increment popover; it does not close the catalog. With nothing armed and no tool active, it opens the game menu |
+| `Esc` | Cancel the stroke, then put the tool away, then clear the selection. It also closes an open dialog or the grid-increment popover; it does not close the catalog. With no tool active and nothing selected, it opens the game menu |
 | `Ctrl+Z` | Undo |
 | `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |
 | `Del` | Demolish the selection at once. The notice offers **Undo**. |

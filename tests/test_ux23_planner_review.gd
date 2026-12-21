@@ -217,7 +217,7 @@ func test_money_strings_in_the_planner_contain_no_cents() -> void:
 		check_true(lines[0].contains(HudFormat.format_money_whole(705_558)), "sentence has the whole total")
 		check_true(lines[0].contains(HudFormat.format_money_whole(9_294_442)), "sentence has the whole balance after")
 		check_false(_has_cents(lines[0]), "sentence has no cents")
-	check_eq(hud.get_modal_confirm_button().text, "Commit", "confirm button is Commit")
+	check_eq(hud.get_modal_confirm_button().text, "Build", "confirm button is Build")
 	check_eq(hud.get_modal_cancel_button().text, "Cancel", "cancel button is Cancel")
 	check_eq(hud.get_advisory_checkbox_count(), 0, "no per-group ticks in the dialog")
 	check_true(hud.get_acknowledge_all_checkbox() == null, "no acknowledge-all in the dialog")
@@ -239,7 +239,7 @@ func test_balance_after_reads_commit_confirm_like_the_real_session() -> void:
 	var bare := _snapshot(&"review")
 	bare.erase("commit_confirm")
 	card.setup(bare)
-	check_eq(card.get_balance_text(), "Nothing is charged until Commit",
+	check_eq(card.get_balance_text(), "Nothing is charged until you build",
 		"no balance anywhere says nothing is charged yet")
 	card.free()
 

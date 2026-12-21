@@ -274,10 +274,20 @@ func get_inspect_rows() -> Array[Dictionary]:
 	# CP2.4: planner rows appear only when the lot carries them, so an ordinary
 	# parcel's card is unchanged (test_zoning pins its three rows).
 	if community_id != &"":
-		rows.append({"label": "Community", "value": String(community_id), "tone": 0})
+		rows.append({"label": "Community", "value": _community_label(), "tone": 0})
 	if garage != &"":
 		rows.append({"label": "Garage", "value": String(garage).capitalize(), "tone": 0})
 	return rows
+
+
+## The name the player gave the community. Its id only shows when no manager knows it.
+func _community_label() -> String:
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels != null and parcels.has_method("get_community"):
+		var label := str((parcels.call("get_community", community_id) as Dictionary).get("name", ""))
+		if not label.is_empty():
+			return label
+	return String(community_id)
 
 
 func _average_point() -> Vector2:

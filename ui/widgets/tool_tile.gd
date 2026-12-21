@@ -17,6 +17,7 @@ var _icon_material: ShaderMaterial = null
 var _label: Label = null
 var _box: StyleBoxFlat = null
 var _hovered := false
+var _preview: TextureRect
 
 
 func _ready() -> void:
@@ -111,16 +112,31 @@ func _make_custom_tooltip(_for_text: String) -> Object:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card.add_child(title)
 
-	var frame := SubViewportContainer.new()
-	frame.custom_minimum_size = Vector2(264, 174)
-	card.add_child(frame)
+	card.add_child(_model_view(mesh, Vector2i(264, 174)))
+	var caption := Label.new()
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption.text = "%s   ·   %d %s   ·   %s base" % [
+		design.use, design.floors, "floor" if design.floors == 1 else "floors",
+		HudFormat.format_money_whole(design.price)
+	]
+	card.add_child(caption)
+	return card
+
+
+func _model_view(mesh: Mesh, pixels: Vector2i) -> TextureRect:
+	var frame := TextureRect.new()
+	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.custom_minimum_size = pixels
 	var viewport := SubViewport.new()
-	viewport.size = Vector2i(264, 174)
+	viewport.size = pixels
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
 	viewport.msaa_3d = Viewport.MSAA_4X
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.gui_disable_input = true
 	frame.add_child(viewport)
+	frame.texture = viewport.get_texture()
 	var model := MeshInstance3D.new()
 	model.mesh = mesh
 	viewport.add_child(model)
@@ -131,21 +147,31 @@ func _make_custom_tooltip(_for_text: String) -> Object:
 	camera.environment = Environment.new()
 	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	camera.environment.ambient_light_color = Color("e3ecfa")
-	camera.environment.ambient_light_energy = 0.68
+	camera.environment.ambient_light_energy = 0.78
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	var bounds := mesh.get_aabb()
-	camera.size = maxf(bounds.size.length() * 0.95, 1.0)
+	camera.size = maxf(bounds.size.length() * 0.94, 1.0)
 	var offset := Vector3(0.58, 0.45, -1.0) * camera.size
 	camera.transform = Transform3D(Basis.looking_at(-offset, Vector3.UP), bounds.get_center() + offset)
 	viewport.add_child(camera)
-	var caption := Label.new()
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption.text = "%s   ·   %d %s   ·   %s base" % [
-		design.use, design.floors, "floor" if design.floors == 1 else "floors",
-		HudFormat.format_money_whole(design.price)
-	]
-	card.add_child(caption)
-	return card
+	return frame
+
+
+func _install_preview() -> void:
+	if _icon_rect == null or _preview != null or not String(id).begins_with("building:"):
+		return
+	var registry := WorldRead.buildings()
+	if registry == null or not registry.has_method("get_catalog_preview"):
+		return
+	var design: Dictionary = registry.call("get_catalog_preview", StringName(String(id).trim_prefix("building:")))
+	var mesh := design.get("mesh") as Mesh
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
+	_icon_rect.hide()
+	_label_text = str(design.name)
+	_preview = _model_view(mesh, Vector2i(76, 46))
+	add_child(_preview)
+	_label.add_theme_font_size_override("font_size", 12)
 
 
 func _background() -> Color:
@@ -162,6 +188,7 @@ func _on_hover(value: bool) -> void:
 
 
 func _apply() -> void:
+	_install_preview()
 	if _label != null:
 		_label.text = _label_text
 		_label.add_theme_color_override("font_color", Tokens.PEARL_0 if selected else Tokens.TEXT_900)
@@ -178,5 +205,9 @@ func _layout() -> void:
 	var top := maxf(5.0, roundf((size.y - 68.0) * 0.5))
 	_icon_rect.position = Vector2(roundf((size.x - icon_size) * 0.5), top)
 	_icon_rect.size = Vector2(icon_size, icon_size)
+	if _preview != null:
+		top = 2.0
+		icon_size = 46.0
+		_preview.position = Vector2(roundf((size.x - 76.0) * 0.5), top)
 	_label.position = Vector2(3, icon_size + top)
 	_label.size = Vector2(maxf(0, size.x - 6), maxf(size.y - icon_size - top - 2, 0))

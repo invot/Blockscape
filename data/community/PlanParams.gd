@@ -66,6 +66,14 @@ const KEYS: Array[StringName] = [
 	&"greenway",
 ]
 
+const LAND_USES := [&"housing", &"commercial", &"office", &"mixed", &"industrial", &"public"]
+@export var land_use: StringName = &""
+@export var auto_grow := true
+## Which layout rules drew this plan. A built community is compared with its own regenerated
+## streets and lots when it is edited, so it keeps the rules it was built with. 2 stands the
+## turning heads back from the boundary. Only written with a `land_use`.
+const LAYOUT := 2
+@export var layout: int = LAYOUT
 @export var pattern: StringName = &"grid"
 ## Vary increments this. Any int is legal; the generator hashes it with the pattern.
 @export var seed: int = 1
@@ -91,6 +99,8 @@ const KEYS: Array[StringName] = [
 ## Clamp every field into its documented range. Unknown enum values fall back to the
 ## default (a newer save's new pattern must not crash an older build).
 func sanitise() -> void:
+	if not LAND_USES.has(land_use):
+		land_use = &""
 	if not PATTERNS.has(pattern):
 		pattern = &"grid"
 	var angle := _finite(grid_angle_deg, AUTO_GRID_ANGLE)
@@ -117,7 +127,7 @@ func is_grid_angle_auto() -> bool:
 
 ## PLAIN data only: vectors and primitives, no Resource. Enum values become Strings.
 func to_dict() -> Dictionary:
-	return {
+	var result := {
 		"pattern": String(pattern),
 		"seed": seed,
 		"grid_angle_deg": grid_angle_deg,
@@ -134,6 +144,11 @@ func to_dict() -> Dictionary:
 		"garage": String(garage),
 		"greenway": greenway,
 	}
+	if land_use != &"":
+		result["land_use"] = String(land_use)
+		result["auto_grow"] = auto_grow
+		result["layout"] = layout
+	return result
 
 
 ## Missing keys load as defaults, unknown keys are ignored, wrong types fall back.
@@ -141,6 +156,9 @@ func to_dict() -> Dictionary:
 ## missing and unknown keys once per load, so a nested call must not double-warn.
 static func from_dict(d: Dictionary) -> PlanParams:
 	var out := PlanParams.new()
+	out.land_use = _name(d.get("land_use"), &"")
+	out.auto_grow = _flag(d.get("auto_grow"), true)
+	out.layout = _integer(d.get("layout"), LAYOUT if out.land_use == &"" else 1)
 	out.pattern = _name(d.get("pattern"), out.pattern)
 	out.seed = _integer(d.get("seed"), out.seed)
 	out.grid_angle_deg = _number(d.get("grid_angle_deg"), out.grid_angle_deg)
@@ -199,6 +217,9 @@ static func param_keys() -> Array[StringName]:
 
 func duplicate_own() -> PlanParams:
 	var copy := PlanParams.new()
+	copy.land_use = land_use
+	copy.auto_grow = auto_grow
+	copy.layout = layout
 	copy.pattern = pattern
 	copy.seed = seed
 	copy.grid_angle_deg = grid_angle_deg

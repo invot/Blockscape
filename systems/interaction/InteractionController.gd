@@ -318,8 +318,8 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 	return false
 
 
-## Esc cascade: cancel the live stroke, then put the tool away. With nothing to
-## cancel and no tool armed, Esc asks the HUD for the game menu (PLAN §3.4).
+## Esc cascade: cancel the live stroke, then put the tool away, then let go of the selection.
+## With nothing left to cancel, Esc asks the HUD for the game menu (PLAN §3.4).
 func _escape() -> void:
 	_right_pressed = false
 	_right_panning = false
@@ -332,6 +332,8 @@ func _escape() -> void:
 	elif tool != null:
 		ToolService.deactivate()
 		_set_state(DragState.CANCELLED)
+	elif SelectionService.has_selection():
+		SelectionService.clear_selection()
 	else:
 		EventBus.action_requested.emit(&"open_game_menu", null)
 	_consume()

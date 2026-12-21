@@ -162,8 +162,7 @@ static func evaluate(
 	var issues: Array[Dictionary] = []
 	var target := parcel.id if parcel != null else &""
 	var rules := _rules_from(request)
-	var open_land := parcel == null and bool(request.get("open_land", false))
-	var has_road_snapshot := request.has(KEY_ROADS) and not open_land
+	var has_road_snapshot := request.has(KEY_ROADS)
 	var roads := _dictionary_array(request.get(KEY_ROADS, []))
 	var ignore_ids := _string_name_set(request.get(KEY_IGNORE_IDS, []))
 
@@ -191,7 +190,7 @@ static func evaluate(
 		physical.append(driveway)
 
 	# Target identity. A missing lot means the proposal can no longer commit anywhere.
-	if parcel == null and not open_land:
+	if parcel == null:
 		_add_issue(issues, CODE_STALE_TARGET, SEVERITY_BLOCKING, "", &"", &"parcel")
 	elif request.has(KEY_EXPECTED_REVISION) and request.has(KEY_PARCEL_REVISION):
 		if int(request.get(KEY_EXPECTED_REVISION)) != int(request.get(KEY_PARCEL_REVISION)):

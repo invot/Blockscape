@@ -1009,7 +1009,7 @@ func test_tool_raycasts_through_the_world_camera_when_no_hit_is_supplied() -> vo
 		var anchor: Vector2 = tool.placement["anchor"]
 		check_almost(anchor.x, 0.0, 3.0, "the centre ray lands at the focus X")
 		check_almost(anchor.y, 0.0, 3.0, "the centre ray lands at the focus Z")
-		check_true(bool(tool.placement["valid"]), "the centre of the map is buildable")
+		check_false(bool(tool.placement["valid"]), "raycasting on the map cannot bypass lot ownership")
 	tool.free()
 	main.free()
 

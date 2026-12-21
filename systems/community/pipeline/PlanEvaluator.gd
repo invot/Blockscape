@@ -184,6 +184,19 @@ static func evaluate(
 	mark = Time.get_ticks_usec()
 	if _stale(job, revision):
 		return _cancelled_result(revision, started, mark)
+	# Keep the cache geometry-only. Changing the community use must also retag
+	# reused lots, while explicit custom zones keep their own use.
+	var use := StringName(str(params.get("land_use", "")))
+	if use != &"":
+		for index in lots.size():
+			var lot: Dictionary = lots[index].duplicate()
+			match use:
+				&"commercial", &"office": lot["zone"] = ZoneParcel.Zone.COMMERCIAL
+				&"industrial": lot["zone"] = ZoneParcel.Zone.INDUSTRIAL
+				&"public": lot["zone"] = ZoneParcel.Zone.PARK if index % 3 == 2 else ZoneParcel.Zone.CIVIC
+				&"mixed": lot["zone"] = ZoneParcel.Zone.COMMERCIAL if index % 3 == 0 else ZoneParcel.Zone.RESIDENTIAL
+				_: lot["zone"] = ZoneParcel.Zone.RESIDENTIAL
+			lots[index] = lot
 	for raw in zone_lots:
 		lots.append(raw)
 	# A walk gap is a real walkway, not only a hover guide. This runs AFTER block

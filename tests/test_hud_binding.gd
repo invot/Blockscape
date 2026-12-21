@@ -326,7 +326,7 @@ func test_the_build_sheet_studio_tile_requests_the_builder() -> void:
 		return
 	_seen_actions.clear()
 	EventBus.action_requested.connect(_record_action)
-	check_eq(tile.tooltip_text, "Open the building studio", "the tile explains itself on hover")
+	check_eq(tile.tooltip_text, "Create a reusable lot template in Build mode", "the tile explains itself on hover")
 	tile.pressed.emit(tile.id)
 	var expected: Array[StringName] = [&"edit_shell"]
 	check_eq(_seen_actions, expected, "pressing it asks for the building studio")

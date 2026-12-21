@@ -38,6 +38,9 @@ class GrowthLibraryProvider extends RefCounted:
 		variant_id: StringName = &"",
 		colorway_id: StringName = &""
 	) -> Dictionary:
+		if StockBlueprints.DESIGNS.has(template_id) and variant_id == &"" and colorway_id == &"":
+			var stock := StockBlueprints.find(template_id)
+			return {"ok": true, "template_id": template_id, "blueprint": stock, "shell_cents": stock.calculate_base_cost()}
 		return BlueprintLibrary.resolve_template(template_id, variant_id, colorway_id)
 
 var registry: BuildingRegistry = null
@@ -74,12 +77,19 @@ func _exit_tree() -> void:
 func _on_action_requested(action_id: StringName, target: Object) -> void:
 	var action_text := String(action_id)
 	if action_text.begins_with(PLACE_BUILDING_ACTION_PREFIX):
+		var lots := ServiceLocator.get_service(&"parcels") as ParcelManager
+		if lots != null and lots.enforce_communities and (lots.get_community_count() == 0 or lots.get_count() == 0):
+			EventBus.toast.emit(1, "Create a community first. Pick a design for one of its vacant lots.")
+			return
 		# The catalog tile arms the tool for its own design, the same tool the Studio's
 		# Save & Place hands over. An id with no shell behind it keeps the default.
 		var blueprint := BlueprintLibrary.load_blueprint(
 			StringName(action_text.trim_prefix(PLACE_BUILDING_ACTION_PREFIX))
 		)
-		activate_place_tool(blueprint if blueprint != null else StockBlueprints.default_blueprint())
+		if blueprint != null:
+			activate_place_tool(blueprint)
+		else:
+			EventBus.toast.emit(1, "This lot template is unavailable.")
 		return
 	if action_id == &"demolish":
 		# The Bulldoze tool (or an inspector) names a placed building: this lane removes it.
@@ -189,6 +199,13 @@ func open_live_lot(target: Object) -> StudioLotContext:
 	var studio := _ensure_studio()
 	if studio == null:
 		return null
+	if parcels is ParcelManager and parcels.enforce_communities:
+		var lot := target as ZoneParcel
+		if target is BuildingInstance:
+			lot = parcels.get_parcel(target.parcel_id)
+		if not parcels.accepts_site(lot) or parcels.get_parcel(lot.id) != lot:
+			EventBus.toast.emit(1, "Select a lot inside a community to edit it.")
+			return null
 	var context: Variant = studio.call("open_live_lot", target, registry)
 	if context is StudioLotContext:
 		_on_studio_visibility_changed()
@@ -312,7 +329,7 @@ func place_growth(request: Dictionary) -> Dictionary:
 	var manager: ParcelManager = manager_object as ParcelManager
 	var registry: BuildingRegistry = registry_object as BuildingRegistry
 	var parcel := manager.get_parcel(parcel_id)
-	if parcel == null:
+	if not manager.accepts_site(parcel):
 		return _growth_refusal(&"stale_target", "The target lot is gone.")
 	if parcel.is_locked() or not parcel.get_protected_building_ids().is_empty():
 		return _growth_refusal(&"protected", "The lot is protected against automatic growth.")
@@ -437,7 +454,10 @@ func _growth_identity_matches(blueprint: BuildingBlueprint, request: Dictionary)
 	# A legacy design with no stamped identity is only placeable for a request that
 	# names none; otherwise the selected elevation would not be the placed one.
 	if wanted_template != &"" and actual_template != wanted_template:
-		return false
+		if not StockBlueprints.DESIGNS.has(wanted_template) or wanted_template != blueprint.id:
+			return false
+		if StockBlueprints.find(wanted_template).get_signature() != blueprint.get_signature():
+			return false
 	if wanted_variant != &"" and actual_variant != wanted_variant:
 		return false
 	if wanted_colorway != &"" and actual_colorway != wanted_colorway:

@@ -32,7 +32,7 @@ func test_exact_lot_and_open_land() -> void:
 	var placer := BuildingPlacer.new(null, null, null, registry)
 	var house := StockBlueprints.default_blueprint()
 	var gate := placer.gate_footprint(house, outline, &"", [], {"roads": []})
-	check_true(gate["can_apply"], "no community or lot needed")
+	check_false(gate["can_apply"], "a site without a lot is never buildable")
 	var edge := {"a": Vector2(610, 600), "b": Vector2(690, 600), "side": 1, "half_width": 6.0}
 	gate = placer.gate_footprint(house, outline, &"", [], {"roads": [edge]})
 	check_false(gate["can_apply"], "open land still excludes asphalt")

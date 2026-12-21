@@ -156,6 +156,12 @@ func to_dict() -> Dictionary:
 
 
 func _execute_create() -> bool:
+	for entry in _entries:
+		var target := entry.get("parcel") as ZoneParcel
+		if not manager.accepts_site(target):
+			if target != null:
+				_post_parcel_notice("Draw a community first. The entire lot must fit inside it.", 1, target)
+			return false
 	if _fitted:
 		var copies: Array[ZoneParcel] = []
 		for i in _entries.size():
@@ -196,6 +202,10 @@ func _execute_delete() -> bool:
 	for entry in _entries:
 		var snapshot := entry.get("parcel") as ZoneParcel
 		if snapshot == null or manager.get_parcel(snapshot.id) == null:
+			return false
+		var live := manager.get_parcel(snapshot.id)
+		if manager.enforce_communities and (not live.building_ids.is_empty() or live.lot_key != &""):
+			_post_parcel_notice("Remove its building first. Change planned lots by editing their community.", 1, live)
 			return false
 	for entry in _entries:
 		var parcel := entry.get("parcel") as ZoneParcel

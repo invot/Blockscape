@@ -445,6 +445,11 @@ func test_a_plan_item_keeps_the_drawer_open_for_the_planner() -> void:
 	var drawer := hud.get_flyout()
 	drawer.open_with(&"community")
 	hud.call("_on_flyout_action", &"planner:new:rectangle")
+	check_false(drawer.has_override(), "the planner waits for parameters")
+	var draw := hud.get_modal_host().find_child("DrawBoundary", true, false) as Button
+	check_true(draw != null, "new community starts in setup")
+	if draw != null:
+		draw.pressed.emit()
 	EventBus.action_requested.disconnect(opener)
 	check_true(drawer.is_open(), "the drawer stays open")
 	check_true(drawer.has_override(), "and shows the planner's columns")
@@ -464,5 +469,5 @@ func test_a_plan_item_keeps_the_drawer_open_for_the_planner() -> void:
 	# A planner action nobody answers still gets the drawer out of the way.
 	drawer.open_with(&"community")
 	hud.call("_on_flyout_action", &"planner:new:circle")
-	check_false(drawer.is_open(), "an unanswered planner action closes the drawer")
+	check_true(hud.get_modal_host().is_open(), "circles use the same setup")
 	_free_hud()
