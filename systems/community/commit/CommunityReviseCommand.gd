@@ -228,7 +228,11 @@ func execute() -> bool:
 		Ids.restore(ids_before)
 		return _refuse("The treasury cannot cover the revision.")
 
+	# Nothing can refuse past this point, so the ground can be graded for what is new.
+	var grading: Variant = SiteGrading.apply_to_terrain(_grading_site(captured, added, rebuilt))
+
 	_state = {
+		"grading": grading,
 		"road_before": captured.get("before_state", {}),
 		"road_after": road_state,
 		"removed_parcels": old_parcels,
@@ -290,6 +294,7 @@ func undo() -> bool:
 	var returned: Variant = lots.call("remove_batch", _parcel_ids(registered))
 	if returned is Array:
 		_state["registered_parcels"] = returned
+	SiteGrading.undo(_state.get("grading"))
 	CommunityTransaction.restore_zoning_community(lots, _state.get("community", {}))
 	_restore_lots(lots, _state.get("removed_parcels", []), _state.get("removed_indices", []))
 	_apply_attribute_rows(lots, _state.get("attributes_before", []))
@@ -352,6 +357,7 @@ func redo() -> bool:
 		roads.call("revert", _state.get("road_before", {}))
 		CommunityRoadEdit.publish(roads)
 		return false
+	SiteGrading.redo(_state.get("grading"))
 	_apply_plan_maps(plan_ref, _state.get("maps_after", {}) as Dictionary)
 	plan_ref.is_committed = true
 	plan_ref.is_draft = false
@@ -404,6 +410,54 @@ func _added_edges() -> Array[Dictionary]:
 		if edge is Dictionary:
 			out.append(_road_row(edge as Dictionary))
 	return out
+
+
+## Earthworks for what this revision adds: its new streets and lots. Streets it keeps,
+## and lots that already hold a building, stay at the height they are.
+func _grading_site(
+	captured: Dictionary, added: Array[ZoneParcel], rebuilt: Array[ZoneParcel]
+) -> Dictionary:
+	var keys := {}
+	var own_segments: Array = []
+	var segment_ids: Dictionary = captured.get("key_to_segment_ids", {})
+	for row in _added_edges():
+		var key := StringName(str(row.get("key", &"")))
+		keys[key] = true
+		var ids: Variant = segment_ids.get(key, segment_ids.get(String(key), []))
+		for id in (ids if ids is Array else [ids]):
+			own_segments.append(StringName(str(id)))
+	var rows: Array = ((diff.get("lots", {}) as Dictionary).get("added", []) as Array).duplicate()
+	var own_parcels: Array = _parcel_ids(added)
+	var reshaped := _rebuild_rows()
+	for index in mini(reshaped.size(), rebuilt.size()):
+		if rebuilt[index].building_ids.is_empty():
+			rows.append(reshaped[index].get("edge", {}))
+			own_parcels.append(rebuilt[index].id)
+	if keys.is_empty() and rows.is_empty():
+		return {}
+	var kept_nodes := {}
+	var edges: Array = []
+	for raw in graph.get("edges", []) as Array:
+		var edge: Dictionary = (raw as Dictionary).duplicate()
+		if not keys.has(StringName(str(edge.get("key", &"")))):
+			edge["existing_segment_id"] = &"kept"
+			kept_nodes[edge.get("a", &"")] = true
+			kept_nodes[edge.get("b", &"")] = true
+		edges.append(edge)
+	var nodes: Array = []
+	for raw in graph.get("nodes", []) as Array:
+		var node: Dictionary = (raw as Dictionary).duplicate()
+		if kept_nodes.has(node.get("key", &"")):
+			node["external_node_id"] = &"kept"
+		nodes.append(node)
+	var site := SiteGrading.community_site({
+		"street_graph": {"nodes": nodes, "edges": edges},
+		"lots": rows,
+		"boundary": WorldSnapshot.plan_polygon(plan),
+	})
+	site["own_segments"] = own_segments
+	site["own_parcels"] = own_parcels
+	return site
 
 
 ## The batch row shape CP4.1 sends: the graph's node table plus the edge payload.

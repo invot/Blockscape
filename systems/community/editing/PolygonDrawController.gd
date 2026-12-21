@@ -7,7 +7,10 @@ extends RefCounted
 ## module turns a `close` result into one `ctx.apply_edit` record.
 ##
 ## Controls (DESIGN.md §3):
-##   * left click adds a point; a click on the first point, or a double-click, closes;
+##   * left click adds a point. From the third point on the shape is already closed on
+##     screen; more clicks add corners, and a click on the first point (or a double-click)
+##     finishes;
+##   * a placed point can be dragged before the shape is finished;
 ##   * closing is refused with a reason when the polygon is not simple;
 ##   * Backspace removes the last point;
 ##   * Shift suspends snapping (BoundarySnap);
@@ -22,6 +25,9 @@ extends RefCounted
 ## over the plain edge rows `ArcEdgeMath` takes.
 
 const CLOSE_RADIUS_M := 2.0
+## Handle targets on screen, in pixels of a 900 px tall view.
+const PICK_PX := 13.0
+const CLOSE_PX := 18.0
 const MIN_POINT_SPACING_M := 0.5
 const DOUBLE_CLICK_MSEC := 350
 ## Ctrl's step: multiples of 45 degrees are 0/45/90 relative to the previous edge.
@@ -47,7 +53,13 @@ var angle_locked: bool = false
 var last_reason: String = ""
 ## `{key, kind, handle, cursor_hint, guides}` for the overlay.
 var hover: Dictionary = {}
+## How close, in metres, a press must be to grab a placed point or close on the first one.
+## The owning module sets both from the camera so the target matches the drawn handle.
+var close_radius: float = CLOSE_RADIUS_M
+var pick_radius: float = VERTEX_RADIUS_M
 
+## Index of the placed point being dragged, or -1.
+var _moving: int = -1
 var _last_click_msec: int = -1000000
 var _last_click_point: Vector2 = Vector2.ZERO
 var _closed_msec: int = -1000000
@@ -59,6 +71,7 @@ func _init() -> void:
 
 func reset() -> void:
 	points = PackedVector2Array()
+	_moving = -1
 	cursor = Vector2.ZERO
 	snap_disabled = false
 	angle_locked = false
@@ -94,13 +107,54 @@ func remove_last() -> bool:
 	if points.is_empty():
 		return false
 	points.remove_at(points.size() - 1)
+	_moving = -1
 	last_reason = ""
 	if points.is_empty():
 		_set_idle_hover()
 	return true
 
 
-## Result keys: `consumed`, `action` (&"add"|&"close"|&"backspace"|&"hover"|&"refuse"|&"none"),
+## Put a closed outline back in the draw loop, for an owner that had to refuse it. The
+## player fixes the shape instead of starting over.
+func restore(source: PackedVector2Array, reason: String) -> void:
+	points = source.duplicate()
+	last_reason = reason
+	_closed_msec = -1000000
+	_update_hover(cursor, {})
+
+
+## True when finishing now would give a usable outline.
+func can_close() -> bool:
+	return points.size() >= 3 and Geom2D.is_simple(points)
+
+
+## True when a click at the cursor would finish the shape.
+func is_over_first() -> bool:
+	return points.size() >= 3 and _moving < 0 and cursor.distance_to(points[0]) <= close_radius
+
+
+## Finish from a key or a button: same result dictionary as the closing click.
+func finish() -> Dictionary:
+	return _try_close()
+
+
+## The placed point under `at` within the pick radius, or -1.
+func point_at(at: Vector2) -> int:
+	var best := pick_radius
+	var found := -1
+	for index in points.size():
+		var distance := points[index].distance_to(at)
+		if distance <= best:
+			best = distance
+			found = index
+	return found
+
+
+func moving_index() -> int:
+	return _moving
+
+
+## Result keys: `consumed`, `action` (&"add"|&"move"|&"close"|&"backspace"|&"hover"|&"refuse"|&"none"),
 ## `reason`, `points` (the closed polygon for a close, the working list otherwise).
 func handle_pointer(event: InputEvent, ground_point: Vector2, context: Dictionary = {}) -> Dictionary:
 	snap_disabled = _has_modifier(event, true)
@@ -108,10 +162,22 @@ func handle_pointer(event: InputEvent, ground_point: Vector2, context: Dictionar
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
 	if event is InputEventMouseMotion:
+		if _moving >= 0:
+			var dragged: Vector2 = _snap_point(ground_point, context).get("point", ground_point)
+			if _inside_bounds(dragged, context):
+				points[_moving] = dragged
+			last_reason = ""
+			_update_cursor(ground_point, context)
+			return _result(&"move", "", true)
+		last_reason = ""
 		_update_cursor(ground_point, context)
-		return _result(&"hover", last_reason, false)
+		return _result(&"hover", "", false)
 	if event is InputEventMouseButton:
 		var button: InputEventMouseButton = event
+		if button.button_index == MOUSE_BUTTON_LEFT and not button.pressed and _moving >= 0:
+			_moving = -1
+			_update_cursor(ground_point, context)
+			return _result(&"move", "", true)
 		if button.button_index != MOUSE_BUTTON_LEFT or not button.pressed:
 			return _result(&"none", "", false)
 		return _press(ground_point, context)
@@ -130,21 +196,27 @@ func _press(ground_point: Vector2, context: Dictionary) -> Dictionary:
 	var point: Vector2 = snapped.get("point", ground_point)
 	var double_click := (
 		now - _last_click_msec <= DOUBLE_CLICK_MSEC
-		and ground_point.distance_to(_last_click_point) <= CLOSE_RADIUS_M
+		and ground_point.distance_to(_last_click_point) <= close_radius
 	)
 	_last_click_msec = now
 	_last_click_point = ground_point
-	if points.size() >= 3 and point.distance_to(points[0]) <= CLOSE_RADIUS_M:
+	if points.size() >= 3 and (
+		point.distance_to(points[0]) <= close_radius
+		or ground_point.distance_to(points[0]) <= close_radius
+	):
 		return _try_close()
 	if double_click and points.size() >= 3:
 		return _try_close()
 
-	var bounds: Variant = context.get("bounds_polygon", null)
-	if bounds is PackedVector2Array:
-		var polygon: PackedVector2Array = bounds
-		if polygon.size() >= 3 and not Geom2D.point_in_polygon(point, polygon):
-			last_reason = "Points must stay inside the area."
-			return _result(&"refuse", last_reason, true)
+	# Pressing a placed point picks it up; the release drops it.
+	var grabbed := point_at(ground_point)
+	if grabbed >= 0:
+		_moving = grabbed
+		last_reason = ""
+		return _result(&"move", "", true)
+	if not _inside_bounds(point, context):
+		last_reason = "Points must stay inside the area."
+		return _result(&"refuse", last_reason, true)
 	if not points.is_empty() and point.distance_to(points[points.size() - 1]) < MIN_POINT_SPACING_M:
 		last_reason = "That point is too close to the previous one."
 		return _result(&"refuse", last_reason, true)
@@ -156,15 +228,23 @@ func _press(ground_point: Vector2, context: Dictionary) -> Dictionary:
 	return _result(&"add", "", true)
 
 
+func _inside_bounds(point: Vector2, context: Dictionary) -> bool:
+	var bounds: Variant = context.get("bounds_polygon", null)
+	if not (bounds is PackedVector2Array) or (bounds as PackedVector2Array).size() < 3:
+		return true
+	return Geom2D.point_in_polygon(point, bounds)
+
+
 func _try_close() -> Dictionary:
 	if points.size() < 3:
 		last_reason = "An area needs at least three points."
 		return _result(&"refuse", last_reason, true)
 	if not Geom2D.is_simple(points):
-		last_reason = "The boundary crosses itself."
+		last_reason = "The outline crosses itself. Drag a corner to untangle it."
 		return _result(&"refuse", last_reason, true)
 	var closed: PackedVector2Array = points
 	points = PackedVector2Array()
+	_moving = -1
 	last_reason = ""
 	_closed_msec = Time.get_ticks_msec()
 	_set_idle_hover()
@@ -206,9 +286,6 @@ func _update_hover(point: Vector2, snapped: Dictionary) -> void:
 	var snap_guide: Variant = snapped.get("guide", PackedVector2Array())
 	if snap_guide is PackedVector2Array and (snap_guide as PackedVector2Array).size() >= 2:
 		guides.append(snap_guide)
-	var band := rubber_band()
-	if band.size() == 2 and band[0].distance_to(band[1]) > EPSILON:
-		guides.append(band)
 	hover = {
 		"key": &"boundary",
 		"kind": &"vertex",
@@ -224,15 +301,23 @@ func _hint(point: Vector2, snapped: Dictionary) -> String:
 	if not last_reason.is_empty():
 		return last_reason
 	if points.is_empty():
-		return "Click to place the first point"
-	if points.size() >= 3 and point.distance_to(points[0]) <= CLOSE_RADIUS_M:
-		return "Click to close the shape"
-	var parts: Array[String] = ["Click to add a point", "%d points" % points.size()]
+		return "Click to place the first corner"
+	if _moving >= 0:
+		return "Release to drop the corner"
+	if points.size() >= 3 and point.distance_to(points[0]) <= close_radius:
+		return "Click to finish the shape"
+	if point_at(point) >= 0:
+		return "Drag to move this corner"
+	var parts: Array[String] = ["%.0f m" % points[points.size() - 1].distance_to(point)]
+	if points.size() < 3:
+		parts.append("Click to add a corner")
+	else:
+		parts.append("Click to add a corner, or click the first corner to finish")
 	if snap_disabled:
 		parts.append("Shift: snapping off")
 	else:
 		var kind := StringName(str(snapped.get("kind", &"none")))
-		if kind != &"none":
+		if kind != &"none" and kind != &"grid":
 			parts.append("Snap: %s" % String(kind))
 	if angle_locked:
 		parts.append("Ctrl: 0/45/90")
@@ -389,6 +474,18 @@ static func move_vertex(edges: Array, index: int, point: Vector2) -> Array:
 	var previous: Dictionary = out[(index - 1 + count) % count]
 	previous["end"] = point
 	out[(index - 1 + count) % count] = previous
+	return out
+
+
+## Uniform scale about `pivot`. Arc heights scale with the chord, so curves keep their shape.
+static func scale_about(edges: Array, pivot: Vector2, factor: float) -> Array:
+	var out := copy_edges(edges)
+	for index in out.size():
+		var edge: Dictionary = out[index]
+		edge["start"] = pivot + ((edge["start"] as Vector2) - pivot) * factor
+		edge["end"] = pivot + ((edge["end"] as Vector2) - pivot) * factor
+		edge["bulge_h"] = float(edge.get("bulge_h", 0.0)) * factor
+		out[index] = edge
 	return out
 
 

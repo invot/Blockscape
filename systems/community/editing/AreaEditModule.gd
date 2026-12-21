@@ -15,13 +15,19 @@ extends PlanEditModule
 ##     with `ArcEdgeMath.clamp_bulge` every frame. The handle stops at the limit and the hint
 ##     carries the reason. Below 0.25 m the edge snaps straight with a detent: it holds at 0
 ##     until the cursor leaves 0.5 m.
-##   * press on an edge (or a click on its arc handle without dragging) inserts a vertex.
+##   * press on an edge puts a new vertex there; keep holding to drag it into place. The
+##     release commits. A click on an arc handle without dragging inserts one too.
 ##     `ArcEdgeMath.insert_vertex()` returns two or three edges - a bi-arc split off its apex
 ##     also adds the apex vertex - so entries and the selection are remapped by WORLD
 ##     POSITION, never by edge index.
 ##   * Del deletes the selected vertex and heals its neighbours; refused when the result is
 ##     not simple or leaves the district bounds.
 ##   * drag the centre handle to move the whole shape, keeping it valid.
+##   * drag the resize grip off the shape's corner to scale it from the opposite corner.
+##
+## Every handle is picked at the same on-screen size `ShapeHandles` draws it, through
+## `metres_per_pixel()`. The session also runs this module on Review, so the boundary stays
+## editable next to the finished layout and its price.
 ##
 ## HUD v2 (HV1.2, PROPOSAL §8.4): the step option `area_shape` picks the outline tool for
 ## an empty area: `polygon` (the click loop above), `rectangle` (drag corner to corner,
@@ -51,6 +57,7 @@ const LABEL_ARC := "Bend edge"
 const LABEL_INSERT := "Insert vertex"
 const LABEL_DELETE := "Delete vertex"
 const LABEL_MOVE := "Move area"
+const LABEL_RESIZE := "Resize area"
 const LABEL_RECTANGLE := "Draw rectangle"
 const LABEL_CIRCLE := "Draw circle"
 
@@ -63,13 +70,34 @@ const SHAPE_LABELS := ["Polygon", "Rectangle", "Circle"]
 ## A rectangle side or a circle radius under this is a stray click, ignored.
 const MIN_SHAPE_M := 3.0
 
+## On-screen targets, in pixels of a 900 px tall view.
+const CORNER_PX := PolygonDrawController.PICK_PX
+const BEND_PX := 11.0
+const MOVE_PX := 18.0
+const EDGE_PX := 9.0
+const RESIZE_PX := 15.0
+## How far the resize grip stands off the shape's bounding corner.
+const RESIZE_OFFSET_PX := 30.0
+const RESIZE_OFFSET_M := 6.0
+## An edge shorter than this on screen has no room for a bend handle.
+const MIN_BEND_EDGE_PX := 56.0
+const MIN_SCALE := 0.1
+## A refusal stays by the cursor this long, then the normal hint returns.
+const REASON_MSEC := 2500
+
 var controller := PolygonDrawController.new()
 
 var _drag: Dictionary = {}
 var _selected: Dictionary = {}
 var _hover: Dictionary = {}
 var _world: Dictionary = {}
-var _last_reason: String = ""
+var _last_reason: String = "":
+	set(value):
+		_last_reason = value
+		_reason_msec = Time.get_ticks_msec()
+var _reason_msec := 0
+## The outline under the current drag; empty between gestures.
+var _live_edges: Array = []
 var _shape: StringName = SHAPE_POLYGON
 
 
@@ -105,6 +133,24 @@ func is_gesture_open() -> bool:
 	return controller.is_drawing() or not _drag.is_empty()
 
 
+func get_draft_count() -> int:
+	return controller.point_count()
+
+
+func step_back() -> bool:
+	return controller.remove_last()
+
+
+func finish_drawing() -> bool:
+	if controller.point_count() < 3:
+		return false
+	var result := controller.finish()
+	if StringName(str(result.get("action", &""))) != &"close":
+		_last_reason = str(result.get("reason", ""))
+		return false
+	return _close_drawing(result["points"]) and not controller.is_drawing()
+
+
 func get_shape() -> StringName:
 	return _shape
 
@@ -131,14 +177,27 @@ func cancel() -> void:
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	if ctx == null:
 		return false
-	var point := plan_point(ground_hit)
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
+	# A ray into the sky has no ground point; the origin would be a phantom click.
+	if not bool(ground_hit.get("hit", true)):
+		return false
+	var point := plan_point(ground_hit)
+	controller.pick_radius = pick_radius(point, CORNER_PX, VERTEX_PICK_M)
+	controller.close_radius = pick_radius(
+		point, PolygonDrawController.CLOSE_PX, PolygonDrawController.CLOSE_RADIUS_M
+	)
+	var consumed := false
 	if not _drag.is_empty():
-		return _drag_pointer(event, point)
-	if controller.is_drawing():
-		return _draw_pointer(event, point)
-	return _edit_pointer(event, point)
+		consumed = _drag_pointer(event, point)
+	elif controller.is_drawing():
+		consumed = _draw_pointer(event, point)
+	else:
+		consumed = _edit_pointer(event, point)
+	# A finished gesture changes what is under a pointer that has not moved.
+	if event is InputEventMouseButton and not is_gesture_open():
+		_update_edit_hover(point)
+	return consumed
 
 
 ## World-space ground hit to plan space `(x, z)`.
@@ -185,7 +244,8 @@ func _edit_pointer(event: InputEvent, point: Vector2) -> bool:
 		# Nothing authored yet: the first click starts the drawing loop.
 		return _draw_pointer(event, point)
 
-	var vertex := PolygonDrawController.nearest_vertex(edges, point, VERTEX_PICK_M)
+	_last_reason = ""
+	var vertex := _vertex_at(edges, point)
 	if not vertex.is_empty():
 		_selected = {"kind": &"vertex", "index": int(vertex["index"]), "point": vertex["point"]}
 		_drag = {
@@ -197,7 +257,7 @@ func _edit_pointer(event: InputEvent, point: Vector2) -> bool:
 		}
 		return true
 
-	var handle := PolygonDrawController.nearest_handle(edges, point, HANDLE_PICK_M)
+	var handle := _bend_at(edges, point)
 	if not handle.is_empty():
 		# The handle sits on the apex; for a straight edge that is the chord midpoint, where
 		# DESIGN also wants the "+" insert ghost. A press that moves bends, a click inserts.
@@ -214,7 +274,17 @@ func _edit_pointer(event: InputEvent, point: Vector2) -> bool:
 		}
 		return true
 
-	var centre := PolygonDrawController.nearest_centre(edges, point, CENTRE_PICK_M)
+	if _is_on_resize(edges, point):
+		_drag = {
+			"kind": &"resize",
+			"start_edges": PolygonDrawController.copy_edges(edges),
+			"pivot": resize_grip(edges)["pivot"],
+			"start_point": point,
+			"label": LABEL_RESIZE,
+		}
+		return true
+
+	var centre := _centre_at(edges, point)
 	if not centre.is_empty():
 		_drag = {
 			"kind": &"move",
@@ -225,11 +295,12 @@ func _edit_pointer(event: InputEvent, point: Vector2) -> bool:
 		}
 		return true
 
-	var edge_hit := PolygonDrawController.nearest_edge(edges, point, EDGE_PICK_M)
+	var edge_hit := _edge_at(edges, point)
 	if not edge_hit.is_empty():
-		return _insert_vertex(int(edge_hit["index"]), float(edge_hit["t"]))
+		return _start_insert(edges, int(edge_hit["index"]), float(edge_hit["t"]), point)
 
-	_last_reason = "Click a vertex, a curve handle or an edge to edit the area."
+	_selected = {}
+	_last_reason = "Grab a handle to change the shape, or click its edge to add a corner."
 	return false
 
 
@@ -240,13 +311,16 @@ func _drag_pointer(event: InputEvent, point: Vector2) -> bool:
 		if StringName(str(_drag.get("kind", &""))) == &"arc_or_insert":
 			var press: Vector2 = _drag.get("press", point)
 			if not bool(_drag.get("moved", false)):
-				if press.distance_to(point) < DRAG_START_M:
+				if press.distance_to(point) < _drag_start(point):
 					return true
 				_drag["moved"] = true
 		var candidate := _drag_candidate(point)
 		if candidate.is_empty():
 			return true
+		_live_edges = candidate["edges"]
 		_last_reason = str(candidate.get("reason", ""))
+		if _last_reason.is_empty():
+			_last_reason = _invalid_reason(_live_edges)
 		ctx.preview_edit({"kind": &"set_edges", "edges": PolygonDrawController.rows(candidate["edges"])})
 		_update_drag_hover(point, candidate)
 		return true
@@ -263,6 +337,11 @@ func _drag_pointer(event: InputEvent, point: Vector2) -> bool:
 	# The candidate is computed from the live gesture state, so `_drag` is cleared after it.
 	var candidate := _drag_candidate(point)
 	_drag = {}
+	_live_edges = []
+	if kind == &"insert" and not candidate.is_empty():
+		if _commit_edges(candidate["edges"], LABEL_INSERT):
+			_select_nearest(candidate["edges"], candidate["vertex"])
+		return true
 	if candidate.is_empty():
 		_abort_drag()
 		return true
@@ -282,6 +361,25 @@ func _drag_candidate(point: Vector2) -> Dictionary:
 			return {
 				"edges": PolygonDrawController.move_vertex(edges, index, snapped),
 				"reason": "",
+			}
+		&"insert":
+			# Until the pointer really moves, the corner stays exactly on the edge.
+			var at: Vector2 = drag["at"]
+			if bool(drag.get("moved", false)) or point.distance_to(drag["press"]) >= _drag_start(point):
+				drag["moved"] = true
+				at = _snap_point(point)
+				edges = PolygonDrawController.move_vertex(edges, int(drag["index"]), at)
+			return {"edges": edges, "vertex": at, "reason": ""}
+		&"resize":
+			var pivot: Vector2 = drag["pivot"]
+			var reach := pivot.distance_to(drag["start_point"])
+			if reach <= 0.01:
+				return {}
+			var factor := maxf(pivot.distance_to(point) / reach, MIN_SCALE)
+			return {
+				"edges": PolygonDrawController.scale_about(edges, pivot, factor),
+				"reason": "",
+				"factor": factor,
 			}
 		&"arc_or_insert":
 			var result := PolygonDrawController.drag_arc(
@@ -307,6 +405,11 @@ func _handle_key(key: InputEventKey) -> bool:
 		return false
 	var is_backspace := key.keycode == KEY_BACKSPACE or key.physical_keycode == KEY_BACKSPACE
 	var is_delete := key.keycode == KEY_DELETE or key.physical_keycode == KEY_DELETE
+	if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER:
+		if not controller.is_drawing():
+			return false
+		finish_drawing()
+		return true
 	if is_backspace:
 		if controller.is_drawing():
 			return controller.remove_last()
@@ -332,6 +435,7 @@ func _shape_pointer(event: InputEvent, point: Vector2) -> bool:
 		var edges := shape_edges(_shape, _drag["anchor"], _snap_point(point), motion.ctrl_pressed)
 		if edges.is_empty():
 			return true
+		_live_edges = edges
 		_drag["moved"] = true
 		_drag["ctrl"] = motion.ctrl_pressed
 		ctx.preview_edit({"kind": &"set_edges", "edges": PolygonDrawController.rows(edges)})
@@ -348,6 +452,7 @@ func _shape_pointer(event: InputEvent, point: Vector2) -> bool:
 	var anchor: Vector2 = _drag["anchor"]
 	var label := str(_drag.get("label", LABEL_RECTANGLE))
 	_drag = {}
+	_live_edges = []
 	var edges := shape_edges(_shape, anchor, _snap_point(point), button.ctrl_pressed)
 	if edges.is_empty():
 		# Shorter than the minimum: a stray click, not an error.
@@ -416,10 +521,28 @@ func _close_drawing(polygon: PackedVector2Array) -> bool:
 		return true
 	var edges := PolygonDrawController.edges_from_points(polygon)
 	if not _commit_edges(edges, LABEL_DRAW):
+		# Refused: hand the points back so the player can fix the outline.
+		controller.restore(polygon, _last_reason)
 		return true
 	if _last_reason.is_empty():
 		controller.reset()
 		_selected = {}
+	return true
+
+
+## A press on an edge: the split is live at once, and the release commits it.
+func _start_insert(edges: Array, index: int, t: float, press: Vector2) -> bool:
+	var at := ArcEdgeMath.param_to_point(edges, index, clampf(t, 0.05, 0.95))
+	var split := ArcEdgeMath.insert_vertex(edges, index, clampf(t, 0.05, 0.95))
+	var vertex := PolygonDrawController.nearest_vertex(split, at, 0.05)
+	if split.size() == edges.size() or vertex.is_empty():
+		_last_reason = "That edge cannot be split here."
+		return true
+	_drag = {
+		"kind": &"insert", "index": int(vertex["index"]), "at": vertex["point"],
+		"press": press, "start_edges": split, "label": LABEL_INSERT, "moved": false,
+	}
+	_live_edges = split
 	return true
 
 
@@ -446,7 +569,9 @@ func _delete_selected() -> bool:
 	var edges := _edges()
 	var index := int(_selected.get("index", -1))
 	if index < 0 or index >= edges.size():
-		var found := PolygonDrawController.nearest_vertex(edges, controller.cursor, VERTEX_PICK_M)
+		var found := PolygonDrawController.nearest_vertex(
+			edges, controller.cursor, pick_radius(controller.cursor, CORNER_PX, VERTEX_PICK_M)
+		)
 		if found.is_empty():
 			_last_reason = "Select a vertex to delete."
 			return true
@@ -501,6 +626,7 @@ func _apply(record: Dictionary, label: String) -> bool:
 
 func _abort_drag() -> void:
 	_drag = {}
+	_live_edges = []
 	if ctx != null and ctx.has_method("cancel_gesture"):
 		ctx.cancel_gesture()
 
@@ -579,42 +705,51 @@ func _update_edit_hover(point: Vector2) -> void:
 	var guides: Array = []
 	var hover := _idle_hover()
 	if edges.size() >= 3:
-		var vertex := PolygonDrawController.nearest_vertex(edges, point, VERTEX_PICK_M)
-		var handle := PolygonDrawController.nearest_handle(edges, point, HANDLE_PICK_M)
-		var centre := PolygonDrawController.nearest_centre(edges, point, CENTRE_PICK_M)
-		var edge_hit := PolygonDrawController.nearest_edge(edges, point, EDGE_PICK_M)
+		hover["cursor_hint"] = ""
+		var vertex := _vertex_at(edges, point)
+		var handle := _bend_at(edges, point)
+		var centre := _centre_at(edges, point)
+		var edge_hit := _edge_at(edges, point)
 		if not vertex.is_empty():
 			hover = _hover_row(
 				"vertex_%d" % int(vertex["index"]), &"vertex", &"drag_vertex",
-				"Drag to move the vertex · Del deletes it"
+				"Drag to move this corner · Del removes it"
 			)
 		elif not handle.is_empty():
 			hover = _hover_row(
 				"edge_%d" % int(handle["index"]), &"arc_handle", &"drag_arc",
-				"Drag to bend the edge · click to insert a point"
+				"%s · Drag to curve this edge, or click to add a corner" % _edge_length(edges, int(handle["index"]))
 			)
 			var edge: Dictionary = edges[int(handle["index"])]
 			var apex: Vector2 = handle["point"]
 			var chord_mid: Vector2 = (edge["start"] as Vector2).lerp(edge["end"], 0.5)
 			guides.append(PackedVector2Array([chord_mid, apex]))
+		elif _is_on_resize(edges, point):
+			hover = _hover_row("boundary", &"boundary", &"resize_area", "Drag to resize the whole area")
 		elif not centre.is_empty():
 			hover = _hover_row("boundary", &"boundary", &"move_area", "Drag to move the whole area")
 		elif not edge_hit.is_empty():
 			hover = _hover_row(
 				"edge_%d" % int(edge_hit["index"]), &"edge", &"insert_vertex",
-				"Click to insert a point"
+				"%s · Click or drag to add a corner" % _edge_length(edges, int(edge_hit["index"]))
 			)
-			guides.append(PackedVector2Array([edge_hit["point"], edge_hit["point"]]))
+			hover["ghost"] = edge_hit["point"]
 	hover["guides"] = guides
+	# The hint already names the length, so the map needs no second label for it.
+	hover["length_shown"] = true
 	hover["pointer"] = point
-	if not _last_reason.is_empty():
+	if edges.size() < 3 and _shape != SHAPE_POLYGON:
+		hover["cursor_hint"] = "Press and drag to draw a %s" % String(_shape)
+	if not _last_reason.is_empty() and Time.get_ticks_msec() - _reason_msec < REASON_MSEC:
 		hover["cursor_hint"] = _last_reason
 	_hover = hover
 
 
 func _update_drag_hover(point: Vector2, candidate: Dictionary) -> void:
 	var hover := _hover_row("boundary", &"boundary", &"drag", str(candidate.get("reason", "")))
-	hover["cursor_hint"] = str(candidate.get("reason", ""))
+	hover["cursor_hint"] = _last_reason
+	if _last_reason.is_empty() and candidate.has("factor"):
+		hover["cursor_hint"] = "%d%%" % roundi(float(candidate["factor"]) * 100.0)
 	hover["pointer"] = point
 	_hover = hover
 
@@ -640,9 +775,152 @@ func _idle_hover() -> Dictionary:
 		"key": &"",
 		"kind": &"",
 		"handle": &"draw",
-		"cursor_hint": "Click to draw the area",
+		"cursor_hint": "Click to place the first corner",
 		"guides": [],
 	}
+
+
+# --- handles ----------------------------------------------------------------
+
+
+func _edge_length(edges: Array, index: int) -> String:
+	var edge: Dictionary = edges[index]
+	var line := ArcEdgeMath.sample_edge(
+		edge["start"], edge["end"], float(edge.get("curve_t", 0.5)), float(edge.get("bulge_h", 0.0))
+	)
+	var length := 0.0
+	for step in line.size() - 1:
+		length += line[step].distance_to(line[step + 1])
+	return "%.0f m" % length
+
+
+func _drag_start(point: Vector2) -> float:
+	return pick_radius(point, 4.0, DRAG_START_M)
+
+
+func _vertex_at(edges: Array, point: Vector2) -> Dictionary:
+	return PolygonDrawController.nearest_vertex(edges, point, pick_radius(point, CORNER_PX, VERTEX_PICK_M))
+
+
+func _bend_at(edges: Array, point: Vector2) -> Dictionary:
+	var found := PolygonDrawController.nearest_handle(edges, point, pick_radius(point, BEND_PX, HANDLE_PICK_M))
+	if not found.is_empty() and not _has_bend_handle(edges[int(found["index"])]):
+		return {}
+	return found
+
+
+func _centre_at(edges: Array, point: Vector2) -> Dictionary:
+	return PolygonDrawController.nearest_centre(edges, point, pick_radius(point, MOVE_PX, CENTRE_PICK_M))
+
+
+func _edge_at(edges: Array, point: Vector2) -> Dictionary:
+	return PolygonDrawController.nearest_edge(edges, point, pick_radius(point, EDGE_PX, EDGE_PICK_M))
+
+
+func _is_on_resize(edges: Array, point: Vector2) -> bool:
+	var grip := resize_grip(edges)
+	return not grip.is_empty() and point.distance_to(grip["point"]) <= pick_radius(point, RESIZE_PX, CENTRE_PICK_M)
+
+
+func _has_bend_handle(edge: Dictionary) -> bool:
+	var start: Vector2 = edge["start"]
+	var end: Vector2 = edge["end"]
+	return start.distance_to(end) >= MIN_BEND_EDGE_PX * metres_per_pixel(start.lerp(end, 0.5))
+
+
+## `{point, pivot}`: the grip stands off the bounding box's far corner and the shape scales
+## from the opposite one, which stays put.
+func resize_grip(edges: Array) -> Dictionary:
+	var outline := ArcEdgeMath.boundary_polygon(edges)
+	if outline.size() < 3:
+		return {}
+	var box := Rect2(outline[0], Vector2.ZERO)
+	for at in outline:
+		box = box.expand(at)
+	var offset := pick_radius(box.end, RESIZE_OFFSET_PX, RESIZE_OFFSET_M)
+	return {"point": box.end + Vector2.ONE.normalized() * offset, "pivot": box.position}
+
+
+func get_shape_view() -> Dictionary:
+	if controller.is_drawing():
+		var moving := controller.moving_index()
+		return {
+			"draft": controller.points,
+			"cursor": controller.points[moving] if moving >= 0 else controller.cursor,
+			"closing": controller.is_over_first(),
+			"valid": controller.points.size() < 3 or controller.can_close(),
+			"hint": str(controller.hover.get("cursor_hint", "")),
+			"pointer": controller.cursor,
+		}
+	var edges := _live_edges if not _live_edges.is_empty() else _edges()
+	var pointer: Vector2 = _hover.get("pointer", Vector2.INF)
+	var view := {"hint": str(_hover.get("cursor_hint", "")), "pointer": pointer}
+	if edges.size() < 3:
+		if pointer.is_finite():
+			view["ghost"] = _snap_point(pointer)
+		return view
+	view["edges"] = edges
+	view["valid"] = _drag.is_empty() or _invalid_reason(edges).is_empty()
+	view["handles"] = _handle_rows(edges)
+	view["fill"] = not _drag.is_empty() or not _has_lots()
+	if _hover.has("ghost") and _drag.is_empty():
+		view["ghost"] = _hover["ghost"]
+	return view
+
+
+## Once lots fill the area they show it better than a wash of colour over them.
+func _has_lots() -> bool:
+	if ctx == null or not ctx.has_method("get_preview_result"):
+		return false
+	var lots: Variant = (ctx.call("get_preview_result") as Dictionary).get("lots", [])
+	return lots is Array and not (lots as Array).is_empty()
+
+
+func _handle_rows(edges: Array) -> Array:
+	var rows: Array = []
+	var dragging := StringName(str(_drag.get("kind", &"")))
+	if dragging == &"shape":
+		return rows
+	var drag_index := int(_drag.get("index", -1))
+	var hovering := StringName(str(_hover.get("handle", &""))) if _drag.is_empty() else &""
+	var hover_key := str(_hover.get("key", ""))
+	for index in edges.size():
+		var edge: Dictionary = edges[index]
+		if not _has_bend_handle(edge):
+			continue
+		var start: Vector2 = edge["start"]
+		var end: Vector2 = edge["end"]
+		var hot := hovering == &"drag_arc" and hover_key == "edge_%d" % index
+		rows.append({
+			"kind": &"bend",
+			"point": ArcEdgeMath.apex(
+				start, end, float(edge.get("curve_t", 0.5)), float(edge.get("bulge_h", 0.0)),
+				ArcEdgeMath.right_of_travel(start, end)
+			),
+			"dir": (end - start).normalized(),
+			"hot": hot or (dragging == &"arc_or_insert" and drag_index == index),
+		})
+	var centre := PolygonDrawController.nearest_centre(edges, Vector2.ZERO, INF)
+	if not centre.is_empty():
+		rows.append({
+			"kind": &"move", "point": centre["point"],
+			"hot": hovering == &"move_area" or dragging == &"move",
+		})
+	var grip := resize_grip(edges)
+	if not grip.is_empty():
+		rows.append({
+			"kind": &"resize", "point": grip["point"],
+			"hot": hovering == &"resize_area" or dragging == &"resize",
+		})
+	for index in edges.size():
+		var hot := hovering == &"drag_vertex" and hover_key == "vertex_%d" % index
+		rows.append({
+			"kind": &"corner",
+			"point": (edges[index] as Dictionary)["start"],
+			"hot": hot or (dragging in [&"vertex", &"insert"] and drag_index == index),
+			"selected": _drag.is_empty() and int(_selected.get("index", -1)) == index,
+		})
+	return rows
 
 
 # --- options ----------------------------------------------------------------

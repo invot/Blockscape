@@ -102,6 +102,15 @@ static func demolition_surcharge_cents(footprint: PackedVector2Array, blockers: 
 - Validate the analytic cases in tests: flat ground -> 0 volume; a 1 m cut over a 10 × 10 m
   footprint -> 100 m³ (allow ±2 % for boundary sampling).
 
+## 4b. Construction grading (`SiteGrading`)
+
+Community commits and revisions, `RoadCommand` and `ZoneCommand` lot creation grade the ground
+through `SiteGrading.apply_to_terrain(site)` and keep the returned token for `undo()`/`redo()`.
+Build a site with `community_site()`, `road_site()` or `lot_site()`. Rules: grade before the road
+enters the network (or list its ids in `own_segments`); a road's stored heights must be re-read from
+the graded ground; water, existing roads and other lots are held; earthworks are not billed.
+Tests: `tests/test_cp_site_grading.gd`.
+
 ## 5. Water (`WaterPlane`)
 
 Single 400 × 400 quad at `y = 0.0`, subdivided 64 × 64 for vertex ripples. Depth-faded shader:

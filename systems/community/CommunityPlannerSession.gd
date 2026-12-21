@@ -21,6 +21,10 @@ extends RefCounted
 
 signal planner_state_changed
 
+## Set by `CommunityRoot`: `(plan_point: Vector2) -> float`, metres of ground one reference
+## pixel covers there. Unset in headless tests, where handles use fixed metre radii.
+var view_scale: Callable = Callable()
+
 ## ServiceLocator / save ids owned by CP2.1 (contract §14.1).
 const SERVICE_KEY := &"community_planner"
 const ROAD_BATCH_KEY := &"road_batch"
@@ -107,7 +111,7 @@ const STEP_OPTION_ALIASES := {
 }
 
 const STEP_HINTS := {
-	&"area": "Click to place points. Click the first point again, or double-click, to finish.",
+	&"area": "Click the map to place corners. Three corners make a shape.",
 	&"access": "Click the boundary to add an entrance. Choose Streets when ready.",
 	&"streets": "Pick a pattern, then drag a node or draw an extra street.",
 	&"lots": "Drag a lot line, or place a lot on a frontage.",
@@ -423,6 +427,9 @@ func _open_commit_confirm() -> bool:
 	_last_commit_refusal = ""
 	if not active:
 		return _refuse("The planner is not open.")
+	# Enter on a drawn outline finishes it; the layout then opens for review.
+	if step == STEP_AREA and _draft_count() >= 3:
+		return _active_module.finish_drawing()
 	if not is_boundary_closed():
 		return _refuse("Close the area before committing.")
 	var prepared := _prepare_revision() if is_revision() else _prepare_commit()
@@ -1063,6 +1070,10 @@ func cancel_gesture() -> bool:
 ## the rung that answered, so a test (and the HUD status line) can name it. The
 ## close rung keeps a modified plan as a draft, never drops it silently.
 func cancel() -> StringName:
+	# An outline being drawn loses its last corner, never the whole drawing.
+	if _active_module != null and _active_module.step_back():
+		planner_state_changed.emit()
+		return &"gesture"
 	if cancel_gesture():
 		return &"gesture"
 	if step == STEP_REVIEW:
@@ -1091,6 +1102,9 @@ func _history_state(snapshot: Dictionary) -> Dictionary:
 func undo() -> bool:
 	if not active or _gesture_open:
 		return false
+	if _active_module != null and _active_module.step_back():
+		planner_state_changed.emit()
+		return true
 	_ensure_plan()
 	var restored := _history.undo(_history_state(plan.to_snapshot()))
 	if restored.is_empty():
@@ -1109,7 +1123,7 @@ func undo() -> bool:
 
 
 func redo() -> bool:
-	if not active or _gesture_open:
+	if not active or _gesture_open or _draft_count() > 0:
 		return false
 	_ensure_plan()
 	var restored := _history.redo(_history_state(plan.to_snapshot()))
@@ -1127,11 +1141,11 @@ func redo() -> bool:
 
 
 func can_undo() -> bool:
-	return _history.can_undo()
+	return _draft_count() > 0 or _history.can_undo()
 
 
 func can_redo() -> bool:
-	return _history.can_redo()
+	return _draft_count() == 0 and _history.can_redo()
 
 
 func undo_depth() -> int:
@@ -1173,7 +1187,31 @@ func get_modules() -> Array[PlanEditModule]:
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	if not active or _active_module == null:
 		return false
-	return _active_module.handle_pointer(event, ground_hit)
+	return _with_draft_updates(_active_module.handle_pointer.bind(event, ground_hit))
+
+
+## Placing or removing a corner changes the step hint, the undo button and the step gate.
+func _with_draft_updates(call_module: Callable) -> bool:
+	var before := _draft_count()
+	var consumed := bool(call_module.call())
+	if _draft_count() != before:
+		planner_state_changed.emit()
+	return consumed
+
+
+func _draft_count() -> int:
+	return _active_module.get_draft_count() if _active_module != null else 0
+
+
+func metres_per_pixel(point: Vector2) -> float:
+	return float(view_scale.call(point)) if view_scale.is_valid() else 0.0
+
+
+## The handles and outline the world should draw for the current step.
+func get_shape_view() -> Dictionary:
+	if not active or _active_module == null:
+		return {}
+	return _active_module.get_shape_view()
 
 
 ## Keyboard events for the active step (Del/Backspace to delete the selected item,
@@ -1184,7 +1222,7 @@ func handle_key(event: InputEvent) -> bool:
 		return false
 	if not (event is InputEventKey):
 		return false
-	return _active_module.handle_key(event)
+	return _with_draft_updates(_active_module.handle_key.bind(event))
 
 
 func get_hover() -> Dictionary:
@@ -1195,7 +1233,7 @@ func get_hover() -> Dictionary:
 
 func get_option_specs() -> Array[ToolOption]:
 	var out: Array[ToolOption] = []
-	if _active_module != null:
+	if _active_module != null and step != STEP_REVIEW:
 		for option in _active_module.get_option_specs():
 			out.append(option)
 		return out
@@ -1220,7 +1258,7 @@ func get_option_specs() -> Array[ToolOption]:
 
 
 func set_option(id: StringName, value: Variant) -> void:
-	if _active_module != null:
+	if _active_module != null and step != STEP_REVIEW:
 		_active_module.set_option(id, value)
 		planner_state_changed.emit()
 		return
@@ -1520,9 +1558,18 @@ static func _stamp_site_entries(snapshot: Dictionary, site: Dictionary) -> void:
 ## What to do next on this step. The area hint follows the chosen outline tool, and changes
 ## once the outline is closed.
 func _step_hint(closed: bool) -> String:
+	if step == STEP_REVIEW and closed:
+		return "Check the layout and the price. Drag the handles to change the shape."
 	if step == STEP_AREA:
+		match mini(_draft_count(), 3):
+			1:
+				return "Click to place the next corner."
+			2:
+				return "One more corner makes a shape."
+			3:
+				return "Keep clicking to add corners, or click the first corner to finish."
 		if closed:
-			return "Drag a corner or an edge to change the area. Choose Access when ready."
+			return "Drag corners to reshape and edge handles to curve. Click an edge to add a corner."
 		if _active_module != null and _active_module.has_method("get_shape"):
 			match StringName(str(_active_module.call("get_shape"))):
 				&"rectangle":
@@ -1711,7 +1758,7 @@ func _step_enabled(id: StringName, has_entry: bool) -> bool:
 	if id == STEP_AREA:
 		return true
 	if not is_boundary_closed():
-		return false
+		return id == STEP_AFTER_AREA and step == STEP_AREA and _draft_count() >= 3
 	if id == STEP_AFTER_AREA:
 		return true
 	return has_entry
@@ -1724,6 +1771,9 @@ func _set_step(id: StringName, emit_change: bool = true, force: bool = false) ->
 	if not _is_step_known(id):
 		return _refuse("Unknown step '%s'." % id)
 	if not force and id != STEP_AREA:
+		# Moving on from a drawn but unfinished outline finishes it.
+		if step == STEP_AREA and _draft_count() >= 3 and not _active_module.finish_drawing():
+			return _refuse("Fix the outline first.")
 		if not is_boundary_closed():
 			return _refuse("Close the area first.")
 		if not _step_enabled(id, plan != null and not plan.entries.is_empty()):
@@ -1777,6 +1827,9 @@ func _module_matches(module: PlanEditModule, for_step: StringName) -> bool:
 
 func _activate_module_for(for_step: StringName) -> void:
 	_deactivate_module()
+	# Review has no tools of its own, so the boundary handles stay live beside the layout.
+	if for_step == STEP_REVIEW:
+		for_step = STEP_AREA
 	for module in _modules:
 		if module != null and _module_matches(module, for_step):
 			_active_module = module
@@ -1869,7 +1922,7 @@ func _replace_edges(rows: Variant, entry_rows: Variant = null) -> bool:
 
 
 func _review_new_area(draft: CommunityPlan) -> void:
-	if is_active() and plan == draft and is_boundary_closed() and not plan.entries.is_empty():
+	if is_active() and step == STEP_AREA and plan == draft and is_boundary_closed() and not plan.entries.is_empty():
 		_set_step(STEP_REVIEW)
 
 
@@ -2261,7 +2314,7 @@ func _params_view() -> Dictionary:
 	values[&"setbacks_rear_m"] = plan.params.setbacks_m.z
 	# The active step's own options, so the HUD re-values from one authoritative
 	# snapshot. The HUD's spellings ride along as aliases of the same value.
-	if _active_module != null:
+	if _active_module != null and step != STEP_REVIEW:
 		for option in _active_module.get_option_specs():
 			values[option.id] = option.value
 	for alias in STEP_OPTION_ALIASES.keys():
@@ -2276,7 +2329,7 @@ func _params_view() -> Dictionary:
 
 ## The alias-resolved id when `id` names one of the active module's options.
 func _step_option_key(id: StringName) -> StringName:
-	if _active_module == null:
+	if _active_module == null or step == STEP_REVIEW:
 		return &""
 	var alias := StringName(str(STEP_OPTION_ALIASES.get(id, id)))
 	return alias if _active_module.owns_option(alias) else &""

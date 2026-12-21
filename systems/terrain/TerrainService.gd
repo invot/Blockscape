@@ -280,5 +280,100 @@ func undo_grading(token: Variant) -> void:
 	(canvas as TerrainCanvas).set_region_bytes(rect, before)
 
 
+## Community site grading: a copy of the stored heights over `bounds` (clipped to the
+## map) with the pixel lattice that holds them. Pixel (column, row) of the patch sits at
+## `origin + Vector2(column, row) * spacing`. `{}` without a canvas or when `bounds`
+## misses the map.
+func read_height_patch(bounds: Rect2) -> Dictionary:
+	var canvas := get_canvas()
+	if canvas == null or bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
+		return {}
+	var last := canvas.get_resolution() - 1
+	var corner_a := canvas.world_to_pixel(bounds.position.x, bounds.position.y)
+	var corner_b := canvas.world_to_pixel(bounds.end.x, bounds.end.y)
+	var x0 := clampi(int(floor(corner_a.x)), 0, last)
+	var z0 := clampi(int(floor(corner_a.y)), 0, last)
+	var x1 := clampi(int(ceil(corner_b.x)), 0, last)
+	var z1 := clampi(int(ceil(corner_b.y)), 0, last)
+	if x1 <= x0 or z1 <= z0:
+		return {}
+	var rect := Rect2i(x0, z0, x1 - x0 + 1, z1 - z0 + 1)
+	var heights := canvas.get_height_region(rect)
+	if heights.is_empty():
+		return {}
+	return {
+		"rect": rect,
+		"origin": canvas.pixel_to_world(float(x0), float(z0)),
+		"spacing": canvas.get_pixel_spacing(),
+		"width": rect.size.x,
+		"height": rect.size.y,
+		"heights": heights,
+		"min_height": canvas.get_min_height(),
+		"max_height": canvas.get_max_height(),
+		"water_level": canvas.get_water_level(),
+	}
+
+
+## Write `heights` (one value per pixel of a read_height_patch() patch) back to the map.
+## Returns an undo token `{canvas, rect, before, after}` holding the stored values on both
+## sides of the write, or null when there is no canvas or nothing changed.
+func write_height_patch(patch: Dictionary, heights: PackedFloat32Array) -> Variant:
+	var canvas := get_canvas()
+	var rect: Variant = patch.get("rect")
+	if canvas == null or not (rect is Rect2i):
+		return null
+	var area: Rect2i = rect
+	if heights.size() != area.size.x * area.size.y:
+		return null
+	var before := canvas.get_height_region(area)
+	if before.is_empty():
+		return null
+	canvas.set_height_region(area, heights)
+	var after := canvas.get_height_region(area)
+	if after == before:
+		return null
+	return {"canvas": canvas, "rect": area, "before": before, "after": after}
+
+
+## Undo a write_height_patch() token. Only pixels that still hold what the token wrote go
+## back, so a terrain edit made over the same ground afterwards survives the undo. Returns
+## how many pixels were restored.
+func undo_height_patch(token: Variant) -> int:
+	return _swap_height_patch(token, "after", "before")
+
+
+## Redo a write_height_patch() token, again only where the ground still holds what the
+## undo left. Returns how many pixels were written.
+func redo_height_patch(token: Variant) -> int:
+	return _swap_height_patch(token, "before", "after")
+
+
+func _swap_height_patch(token: Variant, expect_key: String, write_key: String) -> int:
+	if not (token is Dictionary):
+		return 0
+	var data: Dictionary = token
+	var canvas: Variant = data.get("canvas")
+	if not (canvas is TerrainCanvas) or canvas != get_canvas():
+		return 0
+	var rect: Variant = data.get("rect")
+	var expect: Variant = data.get(expect_key)
+	var write: Variant = data.get(write_key)
+	if not (rect is Rect2i) or not (expect is PackedFloat32Array) or not (write is PackedFloat32Array):
+		return 0
+	var live := (canvas as TerrainCanvas).get_height_region(rect)
+	var wanted: PackedFloat32Array = expect
+	var target: PackedFloat32Array = write
+	if live.size() != wanted.size() or live.size() != target.size():
+		return 0
+	var changed := 0
+	for index in live.size():
+		if live[index] == wanted[index] and live[index] != target[index]:
+			live[index] = target[index]
+			changed += 1
+	if changed > 0:
+		(canvas as TerrainCanvas).set_height_region(rect, live)
+	return changed
+
+
 func _in_district(point: Vector3) -> bool:
 	return GridManager.is_in_bounds(Vector2(point.x, point.z))

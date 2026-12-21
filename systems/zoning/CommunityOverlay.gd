@@ -5,6 +5,9 @@ extends Node3D
 ## that work with communities (Community, Build); elsewhere only the border shows.
 
 const LIFT := 0.35
+## The fill lies this far above the terrain mesh: under the streets (which sit at least
+## 3 cm up), so a road is never tinted in patches.
+const FILL_LIFT := 0.02
 const DASH := 4.0
 const GAP := 2.5
 const BORDER := Color(0.98, 0.84, 0.36, 0.95)
@@ -87,15 +90,95 @@ func _rebuild() -> void:
 
 
 func _fill(mesh: ImmediateMesh, polygon: PackedVector2Array, color: Color) -> void:
-	var indices := Geometry2D.triangulate_polygon(polygon)
-	if indices.is_empty():
+	var triangles := _fill_triangles(polygon)
+	if triangles.is_empty():
 		return
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _material(false))
-	for index in indices:
-		var point := polygon[index]
+	for vertex in triangles:
 		mesh.surface_set_color(color)
-		mesh.surface_add_vertex(Vector3(point.x, _height(point), point.y))
+		mesh.surface_add_vertex(vertex)
 	mesh.surface_end()
+
+
+## The polygon cut along the terrain mesh's own triangles (three vertices each), so the
+## fill lies flat on the drawn ground over every bump, pad and street. Without a terrain
+## canvas it is the plain triangulated polygon.
+func _fill_triangles(polygon: PackedVector2Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var indices := Geometry2D.triangulate_polygon(polygon)
+	if indices.is_empty():
+		return out
+	var canvas: TerrainCanvas = TerrainService.get_canvas()
+	if canvas == null or canvas.config == null:
+		for index in indices:
+			var point := polygon[index]
+			out.append(Vector3(point.x, TerrainService.get_height_at(point.x, point.y) + FILL_LIFT, point.y))
+		return out
+
+	var step: float = canvas.get_quad_spacing()
+	var origin := Vector2.ONE * (-canvas.config.district_size * 0.5)
+	var bounds := Rect2(polygon[0], Vector2.ZERO)
+	for point in polygon:
+		bounds = bounds.expand(point)
+	# Quads the outline passes through need clipping; the rest are wholly in or out.
+	var edge_quads := {}
+	for i in polygon.size():
+		var a := polygon[i]
+		var b := polygon[(i + 1) % polygon.size()]
+		var samples := maxi(1, int(ceil(a.distance_to(b) / (step * 0.25))))
+		for k in samples + 1:
+			var p := a.lerp(b, float(k) / float(samples))
+			var cell := Vector2i(((p - origin) / step).floor())
+			for dz in [-1, 0, 1]:
+				for dx in [-1, 0, 1]:
+					edge_quads[cell + Vector2i(dx, dz)] = true
+
+	var first := Vector2i(((bounds.position - origin) / step).floor())
+	var last := Vector2i(((bounds.end - origin) / step).floor())
+	for j in range(first.y, last.y + 1):
+		for i in range(first.x, last.x + 1):
+			var at := origin + Vector2(i, j) * step
+			var clip := edge_quads.has(Vector2i(i, j))
+			if not clip and not Geometry2D.is_point_in_polygon(at + Vector2.ONE * step * 0.5, polygon):
+				continue
+			var a := at
+			var b := at + Vector2(0.0, step)
+			var c := at + Vector2(step, step)
+			var d := at + Vector2(step, 0.0)
+			for corners: Array in [[a, d, c], [a, c, b]]:
+				_fill_cell(out, PackedVector2Array(corners), polygon, clip)
+	return out
+
+
+func _fill_cell(
+	out: PackedVector3Array, cell: PackedVector2Array, polygon: PackedVector2Array, clip: bool
+) -> void:
+	var heights := PackedFloat32Array()
+	for corner in cell:
+		heights.append(TerrainService.get_height_at(corner.x, corner.y) + FILL_LIFT)
+	if not clip:
+		for k in 3:
+			out.append(Vector3(cell[k].x, heights[k], cell[k].y))
+		return
+	for piece: PackedVector2Array in Geometry2D.intersect_polygons(cell, polygon):
+		for index in Geometry2D.triangulate_polygon(piece):
+			var p := piece[index]
+			var weights := _barycentric(p, cell)
+			out.append(Vector3(
+				p.x, heights[0] * weights.x + heights[1] * weights.y + heights[2] * weights.z, p.y
+			))
+
+
+static func _barycentric(p: Vector2, triangle: PackedVector2Array) -> Vector3:
+	var v0 := triangle[1] - triangle[0]
+	var v1 := triangle[2] - triangle[0]
+	var v2 := p - triangle[0]
+	var area := v0.cross(v1)
+	if is_zero_approx(area):
+		return Vector3(1.0, 0.0, 0.0)
+	var v := v2.cross(v1) / area
+	var w := v0.cross(v2) / area
+	return Vector3(1.0 - v - w, v, w)
 
 
 func _dashed_outline(mesh: ImmediateMesh, polygon: PackedVector2Array, color: Color) -> void:

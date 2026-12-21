@@ -354,7 +354,7 @@ static func dimension_items(result: Dictionary, hover: Dictionary) -> Array[Dict
 			out.append(_street_label(edge))
 			return out
 		var index := _edge_index(key)
-		if index >= 0:
+		if index >= 0 and not bool(hover.get("length_shown", false)):
 			var rows := _rows(result.get("edge_rows", []))
 			if index < rows.size():
 				out.append(_boundary_label(rows[index]))

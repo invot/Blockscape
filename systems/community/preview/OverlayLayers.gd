@@ -8,7 +8,9 @@ extends RefCounted
 ##
 ## The height function is passed in as a Callable, so this file never touches a service:
 ## the overlay supplies `TerrainService.get_height_at() + 0.08` on the main thread, and a test
-## supplies a constant. Every triangle-bearing surface is corrected with
+## supplies a constant. When the Callable is `TerrainDrape.callable()`, fills and lines follow the
+## rendered terrain mesh instead of spanning flat between lifted corners, so a bump inside a lot
+## no longer swallows part of its plate. Every triangle-bearing surface is corrected with
 ## `Geom2D.upward_indices()`, so the blueprint is visible from above with back-face culling on.
 ##
 ## Visual language (DESIGN §2.7): translucent boundary and zone fills, outlines, hatched gaps,
@@ -156,7 +158,7 @@ static func build(result: Dictionary, highlights: Dictionary, height_at: Callabl
 		if points_by_key.has(key):
 			_add(layers[&"lines"], _lines(points_by_key[key] as PackedVector2Array, HIGHLIGHT_COLOR, height_at, false))
 
-	# handles: node glyphs, entry markers by mode, boundary vertices, pin glyphs
+	# handles: node glyphs, entry markers by mode, pin glyphs (`ShapeHandles` draws the boundary's)
 	for node in nodes:
 		if StringName(str(node.get("kind", &""))) == &"entry":
 			continue
@@ -174,8 +176,6 @@ static func build(result: Dictionary, highlights: Dictionary, height_at: Callabl
 				_add(layers[&"handles"], _quad(pos as Vector2, Vector2(1.0, 1.0), BIKE_ENTRY, height_at, 0.0))
 			_:
 				_add(layers[&"handles"], _quad(pos as Vector2, Vector2(1.2, 1.2), WALK_ENTRY, height_at, PI * 0.25))
-	for point in boundary:
-		_add(layers[&"handles"], _quad(point, Vector2(0.55, 0.55), HANDLE_COLOR, height_at, 0.0))
 	for lot in lots:
 		if bool(lot.get("pinned", false)):
 			_add(layers[&"handles"], _triangle(_centroid(_polyline(lot.get("polygon", PackedVector2Array()))), 1.4, PIN_COLOR, height_at, 0.0))
@@ -283,11 +283,27 @@ static func _fill(polygon: PackedVector2Array, color: Color, height_at: Callable
 	if polygon.size() < 3:
 		return out
 	var ccw := Geom2D.to_ccw(polygon)
+	var drape := _drape_of(height_at)
+	if drape != null:
+		# A resampled outline (the boundary carries a point per metre) triangulates into
+		# slivers that the drape would cut into thousands of pieces; straight runs add no
+		# shape, and the drape puts back only the detail the ground needs.
+		ccw = _without_collinear(ccw)
 	var triangles := Geom2D.triangulate(ccw)
 	if triangles.is_empty():
 		return out
 	var vertices := PackedVector3Array()
 	var colors := PackedColorArray()
+	if drape != null:
+		# Follow the ground: flat pieces stay whole, bends are subdivided (cached per polygon).
+		var draped: Array = drape.drape_fill(ccw, triangles)
+		vertices = draped[0]
+		colors.resize(vertices.size())
+		colors.fill(color)
+		out["vertices"] = vertices
+		out["colors"] = colors
+		out["indices"] = Geom2D.upward_indices(vertices, draped[1])
+		return out
 	for point in ccw:
 		vertices.append(_lift(point, height_at))
 		colors.append(color)
@@ -297,6 +313,47 @@ static func _fill(polygon: PackedVector2Array, color: Color, height_at: Callable
 	return out
 
 
+## `polygon` without the points that lie on a straight run between their neighbours.
+static func _without_collinear(polygon: PackedVector2Array) -> PackedVector2Array:
+	if polygon.size() <= 3:
+		return polygon
+	var out := PackedVector2Array()
+	var count := polygon.size()
+	for index in count:
+		var previous := out[out.size() - 1] if not out.is_empty() else polygon[count - 1]
+		var point := polygon[index]
+		var following := polygon[(index + 1) % count]
+		var a := point - previous
+		var b := following - point
+		if absf(a.cross(b)) <= 0.000001 * maxf(a.length() * b.length(), 0.000001) and a.dot(b) > 0.0:
+			continue
+		out.append(point)
+	return out if out.size() >= 3 else polygon
+
+
+## The `TerrainDrape` behind `height_at`, when the overlay passed `TerrainDrape.callable()`.
+static func _drape_of(height_at: Callable) -> TerrainDrape:
+	if not height_at.is_valid():
+		return null
+	return height_at.get_object() as TerrainDrape
+
+
+## One line segment as LINES vertex pairs, draped over the ground when a drape is given.
+static func _append_segment(a: Vector2, b: Vector2, color: Color, height_at: Callable, drape: TerrainDrape, vertices: PackedVector3Array, colors: PackedColorArray) -> void:
+	if drape == null:
+		vertices.append(_lift(a, height_at))
+		vertices.append(_lift(b, height_at))
+		colors.append(color)
+		colors.append(color)
+		return
+	var points := drape.drape_segment(a, b)
+	for index in points.size() - 1:
+		vertices.append(points[index])
+		vertices.append(points[index + 1])
+		colors.append(color)
+		colors.append(color)
+
+
 static func _lines(points: PackedVector2Array, color: Color, height_at: Callable, closed: bool) -> Dictionary:
 	var out := _arrays(Mesh.PRIMITIVE_LINES)
 	if points.size() < 2:
@@ -304,15 +361,13 @@ static func _lines(points: PackedVector2Array, color: Color, height_at: Callable
 	var vertices := PackedVector3Array()
 	var colors := PackedColorArray()
 	var count := points.size() if closed else points.size() - 1
+	var drape := _drape_of(height_at)
 	for index in count:
 		var a := points[index]
 		var b := points[(index + 1) % points.size()]
 		if a.distance_squared_to(b) <= 0.000001:
 			continue
-		vertices.append(_lift(a, height_at))
-		vertices.append(_lift(b, height_at))
-		colors.append(color)
-		colors.append(color)
+		_append_segment(a, b, color, height_at, drape, vertices, colors)
 	out["vertices"] = vertices
 	out["colors"] = colors
 	return out
@@ -388,6 +443,7 @@ static func _hatch(polygon: PackedVector2Array, spacing: float, color: Color, he
 	var bounds := _bounds(ccw)
 	var vertices := PackedVector3Array()
 	var colors := PackedColorArray()
+	var drape := _drape_of(height_at)
 	var z := bounds.position.y
 	while z <= bounds.end.y:
 		var probe := PackedVector2Array([
@@ -396,10 +452,7 @@ static func _hatch(polygon: PackedVector2Array, spacing: float, color: Color, he
 		var pieces := Geometry2D.intersect_polyline_with_polygon(probe, ccw)
 		for piece in pieces:
 			for index in maxi(piece.size() - 1, 0):
-				vertices.append(_lift(piece[index], height_at))
-				vertices.append(_lift(piece[index + 1], height_at))
-				colors.append(color)
-				colors.append(color)
+				_append_segment(piece[index], piece[index + 1], color, height_at, drape, vertices, colors)
 		z += spacing
 	out["vertices"] = vertices
 	out["colors"] = colors

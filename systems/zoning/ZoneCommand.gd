@@ -17,6 +17,8 @@ enum Kind { CREATE, DELETE }
 var kind: Kind = Kind.CREATE
 var manager: ParcelManager = null
 var _fitted := false
+## Terrain undo token for the pads levelled under newly created lots.
+var _grading: Variant = null
 var _entries: Array[Dictionary] = [] ## [{"parcel": ZoneParcel snapshot, "index": int}]
 
 
@@ -107,11 +109,13 @@ func undo() -> bool:
 	if _fitted:
 		if manager.remove_batch(_row_ids()).is_empty():
 			return false
+		SiteGrading.undo(_grading)
 		return _apply_cost(-cost_cents)
 	if kind == Kind.CREATE:
 		var parcel := _entry_parcel(0)
 		if parcel == null or not manager.remove_parcel(parcel.id):
 			return false
+		SiteGrading.undo(_grading)
 		return _apply_cost(-cost_cents)
 	return _undo_delete()
 
@@ -178,6 +182,7 @@ func _execute_create() -> bool:
 			_post_parcel_notice(_not_enough_money_text(-cost_cents, EconomyManager.get_balance_cents()), 1, _entry_parcel(0))
 			return false
 		manager.announce_batch(_row_ids())
+		_level_lots()
 		return true
 	var snapshot := _entry_parcel(0)
 	if snapshot == null:
@@ -193,7 +198,19 @@ func _execute_create() -> bool:
 		manager.remove_parcel(copy.id)
 		_post_parcel_notice(_not_enough_money_text(-cost_cents, EconomyManager.get_balance_cents()), 1, snapshot)
 		return false
+	_level_lots()
 	return true
+
+
+## Level a pad under each new lot. A redo re-applies the same ground.
+func _level_lots() -> void:
+	if _grading != null:
+		SiteGrading.redo(_grading)
+		return
+	var polygons: Array = []
+	for index in _entries.size():
+		polygons.append(_entry_parcel(index).get_polygon())
+	_grading = SiteGrading.apply_to_terrain(SiteGrading.lot_site(polygons, _row_ids()))
 
 
 func _execute_delete() -> bool:

@@ -28,7 +28,7 @@ const SESSION_KEY := "community_planner"
 const TIP_ID_PREFIX := "planner:"
 const SKIP_QUESTION := "Hide all tips? You can turn them back on in Settings > Accessibility."
 
-const BODY_POLYGON := "Click points on the map, then click the first point to close the area."
+const BODY_POLYGON := "Click three or more corners on the map, then click the first one to finish."
 const BODY_RECTANGLE := "Drag from corner to corner. Hold Ctrl for a square."
 const BODY_CIRCLE := "Drag from the centre out."
 const BODY_PRESET := "Drag the preset into place, then adjust its edges."

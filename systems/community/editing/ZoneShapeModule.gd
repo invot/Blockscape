@@ -80,6 +80,52 @@ func get_selection() -> Dictionary:
 	return {"kind": &"zone", "key": _edit_key}
 
 
+func get_draft_count() -> int:
+	return controller.point_count()
+
+
+func step_back() -> bool:
+	return controller.remove_last()
+
+
+func finish_drawing() -> bool:
+	if controller.point_count() < 3:
+		return false
+	var result := controller.finish()
+	if StringName(str(result.get("action", &""))) != &"close":
+		_last_reason = str(result.get("reason", ""))
+		return false
+	return _close_drawing(result["points"]) and not controller.is_drawing()
+
+
+func get_shape_view() -> Dictionary:
+	if controller.is_drawing():
+		return {
+			"draft": controller.points, "cursor": controller.cursor,
+			"closing": controller.is_over_first(),
+			"valid": controller.points.size() < 3 or controller.can_close(),
+			"hint": str(controller.hover.get("cursor_hint", "")), "pointer": controller.cursor,
+		}
+	var handles: Array = []
+	for zone in _zones():
+		if _edit_key != &"" and StringName(str(zone.get("key", &""))) != _edit_key:
+			continue
+		var edges := _zone_edges(zone)
+		if not _drag.is_empty() and StringName(str(zone.get("key", &""))) == _edit_key and _drag.has("live"):
+			edges = _drag["live"]
+		for index in edges.size():
+			var at: Vector2 = (edges[index] as Dictionary)["start"]
+			handles.append({"kind": &"corner", "point": at, "hot": at.distance_to(_hover.get("pointer", Vector2.INF)) <= _vertex_pick(at)})
+	return {
+		"handles": handles, "hint": str(_hover.get("cursor_hint", "")),
+		"pointer": _hover.get("pointer", Vector2.INF),
+	}
+
+
+func _vertex_pick(at: Vector2) -> float:
+	return pick_radius(at, PolygonDrawController.PICK_PX, VERTEX_PICK_M)
+
+
 func cancel() -> void:
 	_drag = {}
 	_edit_key = &""
@@ -95,6 +141,8 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	if ctx == null:
 		return false
 	var point := plan_point(ground_hit)
+	controller.pick_radius = _vertex_pick(point)
+	controller.close_radius = pick_radius(point, PolygonDrawController.CLOSE_PX, PolygonDrawController.CLOSE_RADIUS_M)
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
 	if not _drag.is_empty():
@@ -175,6 +223,7 @@ func _drag_pointer(event: InputEvent, point: Vector2) -> bool:
 		if candidate.is_empty():
 			return true
 		_last_reason = str(candidate.get("reason", ""))
+		_drag["live"] = candidate["edges"]
 		ctx.preview_edit(candidate["record"])
 		return true
 	if not (event is InputEventMouseButton):
@@ -212,6 +261,8 @@ func _drag_candidate(point: Vector2) -> Dictionary:
 func _handle_key(key: InputEventKey) -> bool:
 	if not key.pressed or key.echo:
 		return false
+	if key.keycode == KEY_BACKSPACE or key.physical_keycode == KEY_BACKSPACE:
+		return controller.remove_last()
 	if key.keycode != KEY_DELETE and key.physical_keycode != KEY_DELETE:
 		return false
 	var target := _edit_key
@@ -242,6 +293,7 @@ func _close_drawing(polygon: PackedVector2Array) -> bool:
 	var reason := _zone_problem(edges, key)
 	if not reason.is_empty():
 		_last_reason = reason
+		controller.restore(polygon, reason)
 		return true
 	var record := {
 		"kind": &"set_zone",
@@ -251,6 +303,7 @@ func _close_drawing(polygon: PackedVector2Array) -> bool:
 		"params": _params_for(_category),
 	}
 	if not _commit(record, LABEL_DRAW):
+		controller.restore(polygon, _last_reason)
 		return true
 	controller.reset()
 	_edit_key = key
@@ -543,7 +596,7 @@ func _zone_under(point: Vector2) -> Dictionary:
 
 
 func _nearest_zone_vertex(point: Vector2) -> Dictionary:
-	var best := VERTEX_PICK_M
+	var best := _vertex_pick(point)
 	var out: Dictionary = {}
 	var zones := _zones()
 	var keys: Array = []

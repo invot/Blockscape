@@ -56,6 +56,12 @@ Anything else is read-only. A path you need but do not own is a contract request
    envelope, Gate 3 verifies and blocks.
 9. **Tolerate a missing seam.** `ServiceLocator.get_service()` returns `null` in early waves and in
    tests; degrade, never crash.
+10. **The overlay drapes, it does not stretch.** `PlanOverlay` builds its layers through
+   `TerrainDrape.callable()`: fills and lines follow the rendered terrain mesh (subdivided only
+   where the ground bends, stitched without T-junctions, cached per polygon until the terrain
+   revision changes), and the layer shader pulls them `DEPTH_PULL_M` along the view ray to cover
+   the remaining tolerance. Never lift corner points alone onto uneven ground, and never turn
+   the depth test off to "fix" a hidden fill: real hills and buildings must still occlude it.
 
 - **A building faces its lot's own street.** `LotTiler` writes `front_dir` on every lot, the commit
   stores it as `ZoneParcel.frontage_dir`, and `LotAccessOrientation.front_local()` says which side the
@@ -188,3 +194,8 @@ scripts/check.sh && scripts/test.sh && scripts/test.sh architecture
 
 Windowed: in Community mode press `P`, draw an area, watch the preview, commit, then undo once and
 confirm the treasury, roads and parcels all return to their prior state.
+
+**Boundary handles.** `PlanEditModule.get_shape_view()` says what the outline and its handles look
+like and `preview/ShapeHandles.gd` draws them. Drawing and picking both size handles through
+`metres_per_pixel()` (`session.view_scale`, set by `CommunityRoot`), so a new handle needs a row in
+the view and a pick radius in pixels, never a fixed radius in metres. Review runs the Area module.

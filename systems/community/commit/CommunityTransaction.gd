@@ -29,7 +29,7 @@ const REFUND_REASON := "Community undone: %s"
 ## Result keys of `prepare()`, frozen for the commit command and the HUD (CP4.4).
 const PREPARED_KEYS: Array[StringName] = [
 	&"ok", &"reason", &"quote", &"issues", &"road_edges", &"parcels", &"entry",
-	&"revisions", &"lot_keys", &"counts",
+	&"revisions", &"lot_keys", &"counts", &"site",
 ]
 
 var _prepared: Dictionary = {}
@@ -93,6 +93,7 @@ static func prepare(
 	out["road_edges"] = road_edges
 	out["parcels"] = parcel_rows
 	out["entry"] = _road_entry(evaluation)
+	out["site"] = SiteGrading.community_site(evaluation)
 	out["counts"] = {
 		"lots": parcel_rows.size(),
 		"roads": road_edges.size(),
@@ -161,11 +162,14 @@ func apply(prepared: Dictionary, registry: CommunityRegistry = null) -> Dictiona
 	# last write, and only then does anything announce. The first listener to run already
 	# sees roads, lots, registry and treasury finished.
 	var deferred := roads.has_method("apply_deferred") and lots.has_method("register_batch_deferred")
+	# Earthworks first, so the streets and lots are laid on the graded ground.
+	var grading: Variant = SiteGrading.apply_to_terrain(_prepared.get("site", {}))
 	var road_result: Variant = roads.call("apply_deferred" if deferred else "apply", road_edges)
 	if not (road_result is Dictionary) or not bool((road_result as Dictionary).get("ok", false)):
 		var reason := "The streets could not be built."
 		if road_result is Dictionary:
 			reason = str((road_result as Dictionary).get("reason", reason))
+		SiteGrading.undo(grading)
 		_restore_ids(ids_before, plan, plan_id_before)
 		return _refuse(reason)
 	var road_state: Dictionary = road_result
@@ -187,6 +191,7 @@ func apply(prepared: Dictionary, registry: CommunityRegistry = null) -> Dictiona
 		"ids_before": ids_before,
 		"deferred": deferred,
 		"plan": plan,
+		"grading": grading,
 	}
 	# CP6.1: the zoning lane's optional `communities` section is a second provider. A
 	# community row with the plan's id makes the committed lots one zoning community and
@@ -267,6 +272,7 @@ func revert() -> bool:
 	var charged := int(_state.get("charged_cents", 0))
 	if not bool(roads.call("revert", _state.get("road_before", {}))):
 		return false
+	SiteGrading.undo(_state.get("grading"))
 	if bool(_state.get("replacing", false)):
 		var previous: Variant = _state.get("registry_previous", {})
 		if previous is Dictionary and not (previous as Dictionary).is_empty():
@@ -306,16 +312,20 @@ func reapply() -> bool:
 	# Same deferred publication as `apply()`: a redo rebuilds the whole world silently
 	# and announces once, so the first listener of a redo sees the finished community.
 	var deferred := roads.has_method("reapply_deferred") and lots.has_method("register_batch_deferred")
+	SiteGrading.redo(_state.get("grading"))
 	if not bool(roads.call("reapply_deferred" if deferred else "reapply", _state.get("road_after", {}))):
+		SiteGrading.undo(_state.get("grading"))
 		return false
 	var community := upsert_zoning_community(lots, plan)
 	if not bool(community.get("ok", false)):
 		roads.call("revert", _state.get("road_before", {}))
 		_cancel_road_publish(roads)
+		SiteGrading.undo(_state.get("grading"))
 		return false
 	if not bool(lots.call("register_batch_deferred" if deferred else "register_batch", parcels)):
 		roads.call("revert", _state.get("road_before", {}))
 		_cancel_road_publish(roads)
+		SiteGrading.undo(_state.get("grading"))
 		restore_zoning_community(lots, _state.get("community", {}))
 		return false
 	var stored := plan.duplicate_plan()
@@ -333,6 +343,7 @@ func reapply() -> bool:
 		_unstage_parcels(lots, ids, deferred)
 		roads.call("revert", _state.get("road_before", {}))
 		_cancel_road_publish(roads)
+		SiteGrading.undo(_state.get("grading"))
 		restore_zoning_community(lots, _state.get("community", {}))
 		return false
 	var charged := int(_state.get("charged_cents", 0))
@@ -341,6 +352,7 @@ func reapply() -> bool:
 		_unstage_parcels(lots, ids, deferred)
 		roads.call("revert", _state.get("road_before", {}))
 		_cancel_road_publish(roads)
+		SiteGrading.undo(_state.get("grading"))
 		restore_zoning_community(lots, _state.get("community", {}))
 		return false
 	plan.is_committed = true
@@ -416,6 +428,7 @@ func _rollback_roads(reason: String) -> Dictionary:
 	if roads != null and roads.has_method("revert"):
 		roads.call("revert", _state.get("road_before", {}))
 	_cancel_road_publish(roads)
+	SiteGrading.undo(_state.get("grading"))
 	var plan: CommunityPlan = _state.get("plan") as CommunityPlan
 	restore_zoning_community(ServiceLocator.get_service(PARCELS_KEY), _state.get("community", {}))
 	_restore_ids(
@@ -447,6 +460,7 @@ func _rollback_all(reason: String) -> Dictionary:
 	if roads != null and roads.has_method("revert"):
 		roads.call("revert", _state.get("road_before", {}))
 	_cancel_road_publish(roads)
+	SiteGrading.undo(_state.get("grading"))
 	restore_zoning_community(lots, _state.get("community", {}))
 	if plan != null:
 		_restore_plan_key_maps(plan)

@@ -207,12 +207,23 @@ Outline tools (Area step):
 
 | Tool | Gesture |
 |---|---|
-| Polygon | Click points; double-click or click the first point to close |
+| Polygon | Click corners. Three make a shape; keep clicking to add more. Click the first corner (or press `Enter`) to finish |
 | Rectangle | Drag corner to corner. Hold `Ctrl` for a square |
 | Circle | Drag from the centre out to the radius |
 
 All three snap like the polygon (grid, roads and neighbouring community edges) and are one undo
 step.
+
+Once the outline is finished, on Area and on Review, it carries handles that stay the same size at
+every zoom:
+
+| Handle | Gesture |
+|---|---|
+| Round corner | Drag to reshape. Click it, then `Del` removes it |
+| Diamond on an edge | Drag to curve the edge |
+| Anywhere else on an edge | Click to add a corner, or drag it straight into place |
+| Arrows in the middle | Drag to move the whole shape |
+| Square off the corner | Drag to resize the whole shape |
 
 Planner keys apply only while the planner tool is active. They never shadow the camera keys
 (`W A S D Q E F`, middle and right drag, wheel) or the global map above.
@@ -222,8 +233,8 @@ Planner keys apply only while the planner tool is active. They never shadow the 
 | Left click | Place a point, an entry or a lot. Select the item under the cursor |
 | Left drag on a handle | Move a vertex, node, lot line or entry. Bulge or slide an edge's arc handle |
 | Left drag on empty plan ground (Streets step) | Draw a new street from the nearest node or street |
-| Double-click, or click the first vertex | Close the boundary |
-| `Backspace` | Remove the last point while drawing |
+| Double-click, `Enter`, or click the first corner | Finish the boundary |
+| `Backspace`, `Esc`, `Ctrl+Z` or right click | Remove the last corner while drawing |
 | `Del` | Delete the selected planner item (planner-local. The global demolish does not fire) |
 | `Shift` held | Suspend snapping |
 | `Ctrl` held | Constrain to 0, 45 or 90 degrees relative to the previous edge or the street |

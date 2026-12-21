@@ -60,6 +60,7 @@ var _hud_host: Object = null
 ## A preset picked from the catalog before the boundary exists; applied once it closes.
 var _pending_preset := &""
 var _overlay: Node3D = null
+var _handles: ShapeHandles = null
 ## CP5.2 view wiring: the fingerprint of the hover last handed to the overlay, so guides and
 ## labels follow a drag at frame rate without re-sending an unchanged hover.
 var _hover_fingerprint := -1
@@ -75,6 +76,7 @@ func _ready() -> void:
 
 	session = CommunityPlannerSession.new()
 	session.setup(registry)
+	session.view_scale = _metres_per_pixel
 
 	tool = CommunityPlannerTool.new(session)
 	tool.name = "CommunityPlannerTool"
@@ -94,6 +96,31 @@ func _ready() -> void:
 ## changes; the overlay draws the guides, the labels and the refusal nudge.
 func _process(_delta: float) -> void:
 	_sync_overlay_hover()
+	_sync_handles()
+
+
+## The boundary outline and its handles follow the pointer and the camera, so they are
+## refreshed per frame; `ShapeHandles` skips the frame when neither moved.
+func _sync_handles() -> void:
+	var view: Dictionary = session.get_shape_view() if session != null else {}
+	if view.is_empty():
+		if _handles != null and _handles.visible:
+			_handles.clear()
+		return
+	if _handles == null:
+		_handles = ShapeHandles.new()
+		_handles.name = "ShapeHandles"
+		add_child(_handles)
+	_handles.draw(view, _camera())
+
+
+func _camera() -> Camera3D:
+	var viewport := get_viewport() if is_inside_tree() else null
+	return viewport.get_camera_3d() if viewport != null else null
+
+
+func _metres_per_pixel(point: Vector2) -> float:
+	return ShapeHandles.metres_per_pixel(_camera(), point)
 
 
 func _sync_overlay_hover() -> void:

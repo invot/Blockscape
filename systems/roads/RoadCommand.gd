@@ -16,6 +16,10 @@ var _before: Dictionary = {}
 var _after: Dictionary = {}
 var _built: bool = false
 var _charge_cents: int = 0
+## Terrain undo token for the earthworks under this road (null on flat or no terrain).
+var _grading: Variant = null
+## A road drawn this far above the ground is a raised one and leaves the ground alone.
+const RAISED_M := 0.5
 
 
 func _init(p_network: RoadNetwork = null, p_plan: Dictionary = {}) -> void:
@@ -44,6 +48,7 @@ func execute() -> bool:
 		return false
 
 	if _built:
+		SiteGrading.redo(_grading)
 		network.apply_state(_after)
 		_apply_cost()
 		return true
@@ -62,8 +67,13 @@ func execute() -> bool:
 		return false
 
 	_before = network.capture_state()
+	# Earthworks first: the site is read while the network still lacks this road.
+	_grading = SiteGrading.apply_to_terrain(_grading_site())
+	if _grading != null:
+		_rest_on_ground()
 	if not network.apply_plan(plan):
 		network.apply_state(_before)
+		SiteGrading.undo(_grading)
 		push_warning("RoadCommand.execute(): apply_plan refused the plan.")
 		var refused := {
 			"text": "The road changed while this road was being placed. Try again.",
@@ -83,6 +93,7 @@ func undo() -> bool:
 	if network == null or not is_instance_valid(network) or _before.is_empty():
 		return false
 	network.apply_state(_before)
+	SiteGrading.undo(_grading)
 	if _charge_cents > 0:
 		EconomyManager.credit(_charge_cents, "Road refund")
 	return true
@@ -102,6 +113,32 @@ func to_dict() -> Dictionary:
 		"length_m": float(plan.get("length_m", 0.0)),
 		"charge_cents": _charge_cents,
 	}
+
+
+func _grading_site() -> Dictionary:
+	var profile: RoadProfile = plan.get("profile")
+	var draft: Variant = plan.get("draft", PackedVector3Array())
+	if profile == null or profile.is_path() or not (draft is PackedVector3Array):
+		return {}
+	var points := PackedVector2Array()
+	for point in draft as PackedVector3Array:
+		if point.y - TerrainService.get_height_at(point.x, point.z) > RAISED_M:
+			return {}
+		points.append(Vector2(point.x, point.z))
+	return SiteGrading.road_site(points, profile.get_total_width() * 0.5)
+
+
+## The plan's heights were read before the earthworks; put the new line on the new
+## ground, or a road through a cut would stay floating where the hill used to be.
+func _rest_on_ground() -> void:
+	var draft: PackedVector3Array = (plan["draft"] as PackedVector3Array).duplicate()
+	for index in draft.size():
+		draft[index].y = TerrainService.get_height_at(draft[index].x, draft[index].z)
+	plan["draft"] = draft
+	for key in ["start_position", "end_position"]:
+		var point: Vector3 = plan.get(key, Vector3.ZERO)
+		point.y = TerrainService.get_height_at(point.x, point.z)
+		plan[key] = point
 
 
 func _apply_cost() -> void:

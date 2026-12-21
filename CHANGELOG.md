@@ -7,6 +7,14 @@ plus hardening.
 
 ## Usability follow-up — 2026-12-20
 
+- Building now levels the ground. Streets get smooth, drivable grades and are flat from side to side,
+  lots get a level pad a driveway can reach from the road, and hand-drawn roads and lots do the same.
+  Water, existing roads and neighbouring lots keep their height. Undo puts the ground back, keeping
+  any sculpting you did afterwards.
+- The community tint now lies on the ground instead of cutting across streets and lots.
+- Drawing a community: corners and edges show as you place them, and the third corner makes a shape
+  you can keep adding to. `Esc`, `Ctrl+Z` and right click take back one corner instead of the whole
+  drawing. Finished areas have handles to reshape, curve, move and resize them, on Area and Review.
 - Roads: street corners at intersections are rounded between the crosswalks.
 - Neighbourhoods: streets are laid out to fit the drawn area, so lots fill it and match in size in
   every pattern. Dead ends get a turning head, every street is part of one network, and the

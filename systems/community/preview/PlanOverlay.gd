@@ -5,7 +5,8 @@ extends Node3D
 ## Seven MeshInstance3D children, one per layer (`boundary`, `streets`, `lots`, `lines`,
 ## `handles`, `issues`, `guides`), each holding exactly one ArrayMesh. The geometry comes from
 ## `OverlayLayers.build()`, lifted to `TerrainService.get_height_at() + 0.08 m` on the main
-## thread - the worker never touches the terrain.
+## thread - the worker never touches the terrain. With a terrain canvas the height comes
+## through `TerrainDrape`, so fills and lines follow the rendered mesh over bumps.
 ##
 ## `set_result()` takes `PlanEvaluator.evaluate()`'s result; `set_highlights()` takes the
 ## session snapshot and re-draws the hover/selection outline. `clear()` blanks every layer
@@ -35,6 +36,33 @@ const LAYER_PRIORITY := {
 	&"handles": 5,
 	&"issues": 6,
 }
+## The plan layers are drawn this far closer to the camera along each view ray than their
+## geometry, so a draped fill that `TerrainDrape` let sit up to `CLEARANCE_M` under quad-scale
+## bumps still draws. Moving along the ray keeps every vertex's screen position; only depth
+## changes, so a hill or building more than this far in front still hides the fill.
+const DEPTH_PULL_M := 0.6
+const LAYER_SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_back, depth_draw_opaque;
+
+uniform float depth_pull = 0.6;
+
+void vertex() {
+	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	bool ortho = PROJECTION_MATRIX[3][3] > 0.5;
+	float dist = length(view.xyz);
+	vec3 ray = ortho ? vec3(0.0, 0.0, -1.0) : view.xyz / max(dist, 0.0001);
+	float pull = ortho ? depth_pull : min(depth_pull, dist * 0.5);
+	view.xyz -= ray * pull;
+	POSITION = PROJECTION_MATRIX * view;
+}
+
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ALPHA = COLOR.a;
+}
+"""
+static var _layer_shader: Shader = null
 ## Labels sit above the blueprint lift so a dimension reads over its own lot line.
 const LABEL_LIFT_M := 0.55
 const NUDGE_S := 0.18
@@ -42,6 +70,8 @@ const NUDGE_M := 0.35
 
 var _instances: Dictionary = {}
 var _materials: Dictionary = {}
+var _drape: TerrainDrape = null
+var _drape_key: Array = []
 ## UX3.2: the active `access/palette`; empty until resolved, then the layer meshes are
 ## recoloured in place from the existing result.
 var _palette: StringName = &""
@@ -71,7 +101,7 @@ var _labels: DimensionLabels = null
 var _motion: PlanMotion = null
 var _motion_instance: MeshInstance3D = null
 var _motion_mesh: ArrayMesh = null
-var _motion_material: StandardMaterial3D = null
+var _motion_material: ShaderMaterial = null
 
 var _drag: Dictionary = {}
 var _nudge_elapsed := -1.0
@@ -375,11 +405,7 @@ func _ensure_motion() -> bool:
 		_motion_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_motion_mesh = ArrayMesh.new()
 		_motion_instance.mesh = _motion_mesh
-		_motion_material = StandardMaterial3D.new()
-		_motion_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_motion_material.vertex_color_use_as_albedo = true
-		_motion_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_motion_material.render_priority = 3
+		_motion_material = _layer_material(3)
 		_motion_instance.material_override = _motion_material
 		add_child(_motion_instance)
 	return true
@@ -389,9 +415,10 @@ func _rebuild() -> void:
 	_ensure_layers()
 	_geometry_builds += 1
 	var palette := _palette if _palette != &"" else OverlayLayers.active_palette()
-	var layers := OverlayLayers.build(
-		_static_result(), _highlights, Callable(self, "_height_at"), palette
-	)
+	_refresh_drape()
+	if _drape != null:
+		_drape.begin_build()
+	var layers := OverlayLayers.build(_static_result(), _highlights, _surface_height(), palette)
 	for layer_name in LAYER_NAMES:
 		var instance: MeshInstance3D = _instances[layer_name]
 		var mesh: ArrayMesh = instance.mesh
@@ -481,7 +508,7 @@ func _rebuild_motion() -> void:
 	for raw in _result.get("lots", []):
 		if raw is Dictionary:
 			rows.append(raw as Dictionary)
-	var built := OverlayLayers.motion_lots(rows, scales, origins, Callable(self, "_height_at"))
+	var built := OverlayLayers.motion_lots(rows, scales, origins, _surface_height())
 	var surfaces: Array = []
 	surfaces.append_array(built.get("fills", []))
 	surfaces.append_array(built.get("outlines", []))
@@ -701,23 +728,62 @@ static func _surface_arrays(surface: Dictionary) -> Array:
 	return out
 
 
-func _material_for(layer_name: StringName) -> StandardMaterial3D:
+func _material_for(layer_name: StringName) -> ShaderMaterial:
 	if _materials.has(layer_name):
 		return _materials[layer_name]
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.vertex_color_use_as_albedo = true
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_BACK
-	material.no_depth_test = false
-	material.render_priority = int(LAYER_PRIORITY.get(layer_name, 0))
+	var material := _layer_material(int(LAYER_PRIORITY.get(layer_name, 0)))
 	_materials[layer_name] = material
+	return material
+
+
+## Unshaded, vertex-coloured, alpha-blended, back-face culled and depth-tested like the
+## old StandardMaterial3D, plus the `DEPTH_PULL_M` view-ray pull.
+static func _layer_material(priority: int) -> ShaderMaterial:
+	if _layer_shader == null:
+		_layer_shader = Shader.new()
+		_layer_shader.code = LAYER_SHADER_CODE
+	var material := ShaderMaterial.new()
+	material.shader = _layer_shader
+	material.set_shader_parameter(&"depth_pull", DEPTH_PULL_M)
+	material.render_priority = priority
 	return material
 
 
 ## Terrain height plus the blueprint lift. Called on the main thread only.
 func _height_at(x: float, z: float) -> float:
 	return TerrainService.get_height_at(x, z) + LIFT_M
+
+
+## The height Callable the plan layers are built with: the terrain mesh drape when a terrain
+## canvas exists (fills and lines follow every bump), else the plain lifted sampler.
+func _surface_height() -> Callable:
+	_refresh_drape()
+	return _drape.callable() if _drape != null else Callable(self, "_height_at")
+
+
+## Keeps one drape over the live terrain mesh lattice while the terrain is unchanged, so its
+## height and geometry caches carry across rebuilds; a terrain edit (revision bump) or a new
+## canvas replaces it.
+func _refresh_drape() -> void:
+	var canvas: TerrainCanvas = TerrainService.get_canvas()
+	if canvas == null or canvas.config == null:
+		_drape = null
+		_drape_key = []
+		return
+	var key := [canvas.get_instance_id(), TerrainService.get_revision(), canvas.get_revision()]
+	if _drape != null and key == _drape_key:
+		return
+	var half := float(canvas.config.district_size) * 0.5
+	_drape = TerrainDrape.new(
+		Callable(self, "_height_at"), canvas.get_quad_spacing(), Vector2(-half, -half),
+		canvas.config.mesh_grid + 1
+	)
+	_drape_key = key
+
+
+## The drape the last rebuild used (null without terrain).
+func get_drape() -> TerrainDrape:
+	return _drape
 
 
 static func _extract_highlights(session_snapshot: Dictionary) -> Dictionary:

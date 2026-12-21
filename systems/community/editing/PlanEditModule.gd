@@ -75,6 +75,43 @@ func snapped_drag_point(point: Vector2, shift: bool) -> Dictionary:
 	return AlignmentGuides.build({"point": point}, _snap_reference, {"suspend": shift})
 
 
+## Metres of ground one reference pixel covers at `point`, or 0 when no camera is known (a
+## headless test). Handles are drawn and picked through this one number, so what the player
+## sees is what they can grab at every zoom.
+func metres_per_pixel(point: Vector2) -> float:
+	if ctx == null or not ctx.has_method("metres_per_pixel"):
+		return 0.0
+	return float(ctx.call("metres_per_pixel", point))
+
+
+## A pick radius of `pixels` at `point`; `fallback_m` without a camera.
+func pick_radius(point: Vector2, pixels: float, fallback_m: float) -> float:
+	var scale := metres_per_pixel(point)
+	return pixels * scale if scale > 0.0 else fallback_m
+
+
+## What `ShapeHandles` draws for this step, or {} for nothing. Keys: `draft` (placed
+## points), `cursor`, `closing`, `valid`, `edges` (outline rows), `handles`
+## (`[{kind, point, dir, hot}]`), `hint` and `pointer`.
+func get_shape_view() -> Dictionary:
+	return {}
+
+
+## Corners placed in an unfinished outline; 0 when none is being drawn.
+func get_draft_count() -> int:
+	return 0
+
+
+## Take back the last placed corner. False when no outline is being drawn.
+func step_back() -> bool:
+	return false
+
+
+## Finish the unfinished outline as if the first corner was clicked.
+func finish_drawing() -> bool:
+	return false
+
+
 ## `{key, kind, handle, cursor_hint, guides}` per DESIGN.md §11.
 func get_hover() -> Dictionary:
 	return {"key": &"", "kind": &"", "handle": &"", "cursor_hint": "", "guides": []}

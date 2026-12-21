@@ -80,7 +80,7 @@ const ZONE_DEFAULT_PARAMS := {
 }
 
 const STEP_HINTS := {
-	&"area": "Click to place points. Click the first point again, or double-click, to finish.",
+	&"area": "Click the map to place corners. Three corners make a shape.",
 	&"access": "Pick a mode, then click the perimeter; or accept the suggestions.",
 	&"streets": "Pick a pattern, then drag a node or draw an extra street.",
 	&"lots": "Drag a lot line, or place a lot on a frontage.",

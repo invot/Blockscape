@@ -378,7 +378,7 @@ func test_first_tip_text_follows_the_outline_tool_and_preset() -> void:
 	var tips := hud.get_tips()
 	check_true(tips.visible, "the first tip shows")
 	check_eq(tips.get_body_text(),
-		"Click points on the map, then click the first point to close the area.",
+		"Click three or more corners on the map, then click the first one to finish.",
 		"polygon text")
 	fake.snapshot = _tips_snapshot("rectangle")
 	fake.planner_state_changed.emit()
