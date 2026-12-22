@@ -40,6 +40,9 @@ func _ready() -> void:
 		canvas.configure(initial, true)
 	_canvas_holder().add_child(canvas)
 	TerrainService.register_canvas(canvas)
+	var plants := LandscapePlants.new()
+	plants.name = "LandscapePlants"
+	canvas.add_child(plants)
 
 	if build_water:
 		water = WaterPlane.new()

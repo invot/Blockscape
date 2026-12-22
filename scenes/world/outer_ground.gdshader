@@ -2,10 +2,15 @@ shader_type spatial;
 render_mode cull_disabled;
 // The countryside past the district fence: grass with large, soft colour patches and
 // a slightly darker field pattern, so the playable map reads as part of a wider land.
+// Far from the district it fades into the sky's horizon haze (sky_clouds.gdshader).
 
 uniform vec3 grass_a : source_color = vec3(0.36, 0.50, 0.25);
 uniform vec3 grass_b : source_color = vec3(0.44, 0.55, 0.28);
 uniform vec3 field : source_color = vec3(0.52, 0.54, 0.32);
+uniform vec3 haze_color : source_color = vec3(0.56, 0.68, 0.76);
+// Distances from the district centre where the haze starts and where it is total.
+uniform float haze_start = 500.0;
+uniform float haze_end = 3300.0;
 
 varying vec3 world_pos;
 
@@ -44,4 +49,6 @@ void fragment() {
 	ALBEDO = color;
 	ROUGHNESS = 0.97;
 	SPECULAR = 0.2;
+	float haze = smoothstep(haze_start, haze_end, length(p));
+	FOG = vec4(haze_color, haze);
 }

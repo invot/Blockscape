@@ -1500,6 +1500,12 @@ func _on_flyout_action(action_id: StringName) -> void:
 	if _forward_game_action(action_id):
 		return
 	var planner_text := String(action_id)
+	# A lot-type switch stays open: the tile itself shows the new state. Redraw even
+	# when a scenario refused, because the drawer highlights whatever was clicked.
+	if planner_text.begins_with(FlyoutContent.AUTO_FILL_PREFIX):
+		EventBus.action_requested.emit(action_id, null)
+		_refresh_flyout_deferred()
+		return
 	# Lot editing stays in Community mode even when launched from Build.
 	# Leave the tools open so the player can switch from stamping to adjusting.
 	if action_id == FlyoutContent.RESET_LOT or planner_text.begins_with(FlyoutContent.LOT_MODE_PREFIX):
@@ -2019,6 +2025,8 @@ func _watch_communities() -> void:
 	var parcels: Object = ServiceLocator.get_service(&"parcels")
 	if parcels != null and parcels.has_signal("communities_changed"):
 		parcels.connect("communities_changed", _refresh_flyout_deferred)
+	if parcels != null and parcels.has_signal("auto_fill_changed"):
+		parcels.connect("auto_fill_changed", _refresh_flyout_deferred)
 
 
 func _refresh_flyout_deferred() -> void:

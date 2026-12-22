@@ -55,6 +55,7 @@ func test_every_tuned_scenario_starts_with_its_buildings_and_can_grow() -> void:
 			var lot := _parcels.get_parcel(instance.parcel_id)
 			check_true(lot != null and lot.has_building(instance.id), "%s and its lot name each other" % instance.id)
 		check_false(_parcels.get_building_pool().is_empty(), "%s can grow" % def.id)
+		check_true(_parcels.is_auto_fill_locked(), "%s fixes which lots fill themselves" % def.id)
 		for lot in _parcels.get_parcels():
 			var centre := lot.get_centroid()
 			var near := _network.nearest_segment(centre, 500.0)
@@ -62,6 +63,95 @@ func test_every_tuned_scenario_starts_with_its_buildings_and_can_grow() -> void:
 				"%s: lot %s is close enough to a road to build on" % [def.id, lot.id])
 	check_eq(tuned, 3, "all three tuned scenarios were checked")
 	_end()
+
+
+func test_self_filling_is_chosen_per_lot_type_in_the_sandbox_only() -> void:
+	_world(true)
+	var service := ScenarioService.new()
+	_add(service)
+	var shops := int(ZoneParcel.Zone.COMMERCIAL)
+	var homes := int(ZoneParcel.Zone.RESIDENTIAL)
+
+	service.start_sandbox()
+	check_false(_parcels.is_auto_fill_locked(), "the sandbox leaves it to the player")
+	check_true(CommandStack.commit(AutoFillCommand.new(_parcels, homes, false)), "homes can be turned off")
+	check_false(_parcels.is_auto_fill_enabled(homes), "and are")
+	check_true(_parcels.is_auto_fill_enabled(shops), "without touching shops")
+	var saved := _parcels.save_state()
+	CommandStack.undo()
+	check_true(_parcels.is_auto_fill_enabled(homes), "undo turns them back on")
+	_parcels.load_state(saved)
+	check_false(_parcels.is_auto_fill_enabled(homes), "the choice is saved with the district")
+
+	check_true(service.start_scenario(&"high_density_business_core"), "the core starts")
+	check_true(_parcels.is_auto_fill_enabled(homes), "a scenario does not inherit the choice")
+	check_false(_parcels.is_auto_fill_enabled(shops), "it turns its own lot type off")
+	check_false(CommandStack.commit(AutoFillCommand.new(_parcels, shops, true)), "which the player cannot undo")
+	var scenario_state := service.save_state()
+	_parcels.unlock_auto_fill()
+	_parcels.load_state(_parcels.save_state())
+	service.load_state(scenario_state)
+	check_false(_parcels.is_auto_fill_enabled(shops), "loading the scenario locks it again")
+
+	service.start_sandbox()
+	check_true(_parcels.is_auto_fill_enabled(shops), "going back to the sandbox releases it")
+	_end()
+
+
+func test_growth_leaves_the_lot_types_that_are_off() -> void:
+	_world()
+	var homes := _lot(&"lot_home", Rect2(-40, 12, 30, 30))
+	homes.zone = ZoneParcel.Zone.RESIDENTIAL
+	var shop := _lot(&"lot_shop", Rect2(10, 12, 30, 30))
+	shop.zone = ZoneParcel.Zone.COMMERCIAL
+	_parcels.seed_growth_library()
+	_parcels.set_auto_fill(int(ZoneParcel.Zone.RESIDENTIAL), false)
+	var footprint := PackedVector2Array([Vector2(-4, -4), Vector2(4, -4), Vector2(4, 4), Vector2(-4, 4)])
+	var candidates: Array = []
+	for row in [["stock_cottage", &"residential"], ["stock_cafe", &"commercial"]]:
+		candidates.append({"key": row[0], "template_id": StringName(row[0]), "variant_id": &"v",
+			"colorway_id": &"c", "use_tag": row[1], "height_m": 4.0, "footprint": footprint})
+	var context := {"candidates": candidates}
+	var plan := DistrictBuildingGrowthPolicy.plan_for_district(_parcels, context)
+	for step in plan["steps"]:
+		if step["parcel_id"] == homes.id:
+			check_eq(step["reason"], DistrictBuildingGrowthPolicy.REASON_PROTECTED, "the home lot is left alone")
+		else:
+			check_true(step["reason"] != DistrictBuildingGrowthPolicy.REASON_PROTECTED, "the shop lot is not")
+	check_eq(plan["vacant"], 1, "only the shop lot is up for growth")
+
+
+func test_no_scenario_can_be_won_by_waiting() -> void:
+	_world(true)
+	var service := ScenarioService.new()
+	_add(service)
+	for id in [&"campus_housing_renewal", &"high_density_business_core"]:
+		check_true(service.start_scenario(id), "%s starts" % id)
+		# One game-day is 240 real seconds at 1x.
+		for _day in 6:
+			GameClock.advance(240.0)
+			service.evaluate_now()
+		check_false(service.is_scenario_complete(), "%s still needs the player" % id)
+		check_eq(_registry.get_count(), service.get_active_def().buildings.size(), "%s built nothing" % id)
+	_end()
+
+
+func test_a_goal_that_comes_after_another_waits_for_it() -> void:
+	var count := ScenarioObjective.from_dict({"id": "shops", "kind": "count",
+		"use_tag": "commercial", "count": 2, "label": "Shops"})
+	var floor_goal := ScenarioObjective.from_dict({"id": "funds", "kind": "budget",
+		"threshold": 100, "required_days": 2, "after": "shops", "label": "Funds"})
+	var tracker := ScenarioObjectiveTracker.new()
+	tracker.setup([count, floor_goal] as Array[ScenarioObjective])
+	for day in 4:
+		tracker.evaluate({&"shops": 1.0, &"funds": 500.0}, day)
+	check_eq(tracker.days_held(&"funds"), 0, "no days count before the shops exist")
+	check_false(tracker.is_complete(&"funds"), "so it is not handed over")
+	for day in [4, 5, 6]:
+		tracker.evaluate({&"shops": 2.0, &"funds": 500.0}, day)
+	check_true(tracker.is_complete(&"funds"), "it completes once held after the shops")
+	var backwards := {"id": "x", "name": "X", "brief": "b", "objectives": [floor_goal.to_dict(), count.to_dict()]}
+	check_true(ScenarioDef.from_dict(backwards) == null, "waiting on a later goal is refused")
 
 
 # --- B4 ---------------------------------------------------------------------

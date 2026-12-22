@@ -102,7 +102,12 @@ func test_community_tree() -> void:
 	check_eq(_sub_labels(_category(tree, &"streets")), ["Roads", "Alleys", "Paths"] as Array[String], "Streets subs")
 	check_eq(_labels(_category(tree, &"lots")["items"]), ["Place lot", "Erase", "Lot rules"] as Array[String], "Lots")
 	check_false(_ids(tree).has(&"services"), "no utilities in the catalog")
-	check_eq(_labels(_category(tree, &"rules")["items"]), ["Local laws", "HOA rules", "Allowed pool"] as Array[String], "Rules")
+	var rules := _category(tree, &"rules")
+	check_eq(_sub_labels(rules), ["Self-fill", "District"] as Array[String], "Rules subs")
+	check_eq(_labels((rules["subs"] as Array)[0]["items"]),
+		["Homes: On", "Shops: On", "Civic: On", "Industry: On"] as Array[String], "one switch per lot type")
+	check_eq(_labels((rules["subs"] as Array)[1]["items"]),
+		["Local laws", "HOA rules", "Allowed pool"] as Array[String], "district rules")
 
 
 func test_free_build_still_requires_a_community() -> void:

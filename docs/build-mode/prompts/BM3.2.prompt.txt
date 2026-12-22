@@ -1,0 +1,72 @@
+Blockscape / Build mode / Wave 3 / BM3.2
+I · Interaction — Targeting, snapping and repeat placement
+
+Work from the Blockscape repository root. Execute only BM3.2. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 2 accepted by BM2.1 in agent-runs/build-mode/wave-2/
+Plan — docs/build-mode/README.md, Wave 3 manipulation
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md,
+skills/11-tools-and-input.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Shape architecture in place and compose several structures on an eligible lot.
+
+Coordination
+C and Z publish ownership and fit rules. B and I split builder and district input. H binds the accepted manipulation state.
+Wait for BM3.5 preflight and the prerequisite wave gate. Send interface examples to consumers early.
+Use fixtures until agreed interfaces are available, then verify the real integration with BM3.5.
+Return cross-lane failures to the named owner. Do not start other tasks or create more agents.
+
+Other assignments
+  BM3.1 B — Wall, roof and volume manipulation
+  BM3.3 H — Manipulation controls and measurements
+  BM3.4 Z — Primary and accessory lot policy
+  BM3.5 C — Property ownership and transaction integration
+
+Implementation
+Provide district-side picking and alignment cues for group selection, Ctrl-drag copies and repeated placement. Publish screen-space snap thresholds with hysteresis and Shift suppression for B. Prioritize visible handles over faces, preserve camera gestures and keep independent placements under the cursor. Avoid duplicate ownership of builder events.
+
+Write scope
+  systems/interaction/InteractionController.gd
+  systems/interaction/SelectTool.gd
+  systems/interaction/GhostPreview.gd
+  systems/interaction/MarqueeOverlay.gd
+  systems/interaction/build_mode/bm3_2_i/
+  tests/test_bm3_2_i.gd
+  agent-runs/build-mode/wave-3/BM3.2.report.md
+  agent-runs/build-mode/wave-3/BM3.2.done
+  agent-runs/build-mode/wave-3/BM3.2.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm3_2_i directory is for new helpers.
+Do not edit core/, project.godot, the shared contract log or another lane. Send any needed §11
+request to BM3.5 for serial entry in docs/CONTRACT-REQUESTS.md with caller, fallback and blocker.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Test zoomed-out and close targets, overlapping surfaces, a hidden rear handle, two adjacent alignments and a deliberate gap. Confirm no jump when releasing Shift or moving across the panel.
+Add focused coverage in tests/test_bm3_2_i.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm3_2_i
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Build a house, wing, detached garage, recessed entry and rooftop setback. Adjust each, inspect lot fit, apply, undo and reload.
+Exercise your part, capture evidence and coordinate the combined check with BM3.5. Report any
+windowed step you could not run as NOT RUN with its reason. Never infer visual quality from headless tests.
+
+Write agent-runs/build-mode/wave-3/BM3.2.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-3/BM3.2.done last with one line, PASS or FAIL. PASS requires
+your task acceptance and passing headless gates. The integrator owns final windowed acceptance.

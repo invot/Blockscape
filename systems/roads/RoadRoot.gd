@@ -53,6 +53,8 @@ var _asphalt_cache: Dictionary = {}
 var _sidewalk_material: StandardMaterial3D = null
 var _markings_material: Material = null
 var _junction_material: Material = null
+var _bridge_material: StandardMaterial3D
+var _planks: ShaderMaterial
 var _walkway_material: StandardMaterial3D = null
 var _bike_material: StandardMaterial3D = null
 var _textures: Dictionary = {}
@@ -186,6 +188,18 @@ func _on_terrain_edited(rect: Rect2) -> void:
 ## The Bulldoze tool (and any inspector) asks for demolition through the bus; a road segment is
 ## this lane's to remove.
 func _on_action_requested(action_id: StringName, target: Object) -> void:
+	if action_id in [&"road_entry", &"path_entry", &"road_bridge", &"path_bridge"]:
+		var path := String(action_id).begins_with("path")
+		var entry := String(action_id).ends_with("entry")
+		road_tool.cancel()
+		var current := road_tool.draft
+		if entry or current == null or current.is_path() != path:
+			road_tool.use_profile(library.get_profile(&"walkway" if path else &"street"))
+		road_tool.set_option(&"mode", RoadTool.ENTRY if entry else RoadTool.BRIDGE)
+		ToolService.activate_tool(road_tool)
+		EventBus.tool_options_changed.emit()
+		EventBus.notice_posted.emit({"text": "Click within 24 m of a dry edge." if entry else "Choose a crossing and style in Options, then drag between dry banks."})
+		return
 	if action_id in [&"road_replace", &"road_move"]:
 		road_tool.set_option(&"mode", RoadTool.REPLACE if action_id == &"road_replace" else RoadTool.MOVE_END)
 		if ToolService.get_active_tool() != road_tool:
@@ -316,7 +330,14 @@ func _build_segment(
 	instance.name = String(segment.id)
 	instance.mesh = mesh
 	for index in mesh.get_surface_count():
-		instance.set_surface_override_material(index, _material_for(mesh.surface_get_name(index), segment.profile))
+		var surface_name := mesh.surface_get_name(index)
+		var material := _material_for(surface_name, segment.profile)
+		if segment.is_bridge and surface_name == RoadMeshBuilder.SURFACE_SIDEWALK and BridgeStructure.is_wood(segment.bridge_style):
+			if _planks == null:
+				_planks = ShaderMaterial.new()
+				_planks.shader = preload("res://systems/roads/bridge_planks.gdshader")
+			material = _planks
+		instance.set_surface_override_material(index, material)
 	meshes.add_child(instance)
 	var bands := crosswalk_bands(segment, trim_start, trim_end, _street_arms(segment.start_node_id), _street_arms(segment.end_node_id))
 	instance.set_instance_shader_parameter(&"cross_start_from_m", bands[0])
@@ -465,9 +486,11 @@ func _build_junction(node: RoadNode, ground: Callable = Callable()) -> Dictionar
 			incident.append(segment)
 	if incident.is_empty():
 		return none
-	if incident.size() == 1 and RoadTraffic.extends_at(incident[0], node.position):
-		_build_continuation(incident[0], node.position, ground)
-		return none
+	if incident.size() == 1:
+		var direction := approach_direction(incident[0], node.position)
+		if direction != Vector3.ZERO:
+			_build_continuation(incident[0], node.position, ground)
+			return none
 	if not RoadIntersectionBuilder.needs_slab(node, incident):
 		return none
 	var result := RoadIntersectionBuilder.build(node, incident, ground)
@@ -498,11 +521,28 @@ func _apply_junction_materials(instance: MeshInstance3D) -> void:
 			instance.set_surface_override_material(index, _ensure_junction())
 
 
-## Outside the playable district, extend the existing cross-section visually.
-## No ghost nodes or selectable segments are added to the road graph.
+## Straight exits terminate perpendicular to the border. The starting avenue
+## keeps its existing slightly inset ends and its through traffic.
+static func approach_direction(segment: RoadSegment, point: Vector3) -> Vector3:
+	if RoadTraffic.extends_at(segment, point):
+		var axis := RoadTraffic.edge_axis(segment)
+		return axis * signf(point.dot(axis))
+	if segment.is_bridge or segment.is_curve:
+		return Vector3.ZERO
+	var half := GridManager.get_bounds().end.x
+	var delta := segment.get_end_position() - segment.get_start_position()
+	if is_equal_approx(absf(point.x), half) and absf(delta.z) < 0.01:
+		return Vector3.RIGHT * signf(point.x)
+	if is_equal_approx(absf(point.z), half) and absf(delta.x) < 0.01:
+		if point.z > 0.0 and GridManager.border == "water":
+			return Vector3.ZERO
+		return Vector3.BACK * signf(point.z)
+	return Vector3.ZERO
+
+
+## No selectable segments or simulation nodes outside the playable district.
 func _build_continuation(segment: RoadSegment, point: Vector3, ground: Callable) -> void:
-	var axis := RoadTraffic.edge_axis(segment)
-	var direction := axis * signf(point.dot(axis))
+	var direction := approach_direction(segment, point)
 	var outside := RoadSegment.new()
 	outside.profile = segment.profile
 	var positions := PackedVector3Array([point])
@@ -512,8 +552,14 @@ func _build_continuation(segment: RoadSegment, point: Vector3, ground: Callable)
 	var far := point + direction * (RoadTraffic.HORIZON - absf(direction.dot(point)))
 	far.y = maxf(0.03, point.y)
 	outside.control_points = PackedVector3Array([point, far])
+	if not RoadTraffic.extends_at(segment, point):
+		far.y = -2.91 if GridManager.border == "water" else 0.03
+		var approach := point + direction * maxf(50.0, absf(point.y - far.y) * 8.0)
+		approach.y = far.y
+		outside.control_points = PackedVector3Array([point, approach, far])
 	var mesh := RoadMeshBuilder.build(outside)
 	var instance := MeshInstance3D.new()
+	instance.name = "Approach_%s" % segment.id
 	instance.mesh = mesh
 	for index in mesh.get_surface_count():
 		instance.set_surface_override_material(index, _material_for(mesh.surface_get_name(index), segment.profile))
@@ -521,6 +567,13 @@ func _build_continuation(segment: RoadSegment, point: Vector3, ground: Callable)
 
 
 func _material_for(surface_name: String, profile: RoadProfile) -> Material:
+	if surface_name == RoadMeshBuilder.SURFACE_BRIDGE:
+		if _bridge_material == null:
+			_bridge_material = StandardMaterial3D.new()
+			_bridge_material.vertex_color_use_as_albedo = true
+			_bridge_material.vertex_color_is_srgb = true
+			_bridge_material.roughness = 0.6
+		return _bridge_material
 	if surface_name == RoadMeshBuilder.SURFACE_SIDEWALK:
 		if profile != null and profile.kind == RoadProfile.Kind.WALKWAY:
 			return _ensure_walkway()

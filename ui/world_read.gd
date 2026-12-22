@@ -99,6 +99,17 @@ static func road_picked_variant() -> StringName:
 	return &""
 
 
+## Which lot types fill themselves: {off: zone ids, locked: a scenario decides}.
+static func auto_fill() -> Dictionary:
+	var manager: Object = ServiceLocator.get_service(&"parcels")
+	if manager == null or not manager.has_method("get_auto_fill_off_zones"):
+		return {"off": [], "locked": false}
+	return {
+		"off": manager.call("get_auto_fill_off_zones"),
+		"locked": bool(manager.call("is_auto_fill_locked")),
+	}
+
+
 ## Zoned communities in the district (areas where lots and buildings may go).
 static func community_count() -> int:
 	var manager: Object = ServiceLocator.get_service(&"parcels")
@@ -174,7 +185,7 @@ static func road_profile_library() -> Object:
 static func _profile_library_near(source: Variant) -> Object:
 	var node: Variant = source
 	for _depth in LIBRARY_WALK_DEPTH:
-		if not (node is Object) or not is_instance_valid(node):
+		if typeof(node) != TYPE_OBJECT or not is_instance_valid(node):
 			break
 		var library := _as_profile_library(read_property(node, ["library"]))
 		if library != null:

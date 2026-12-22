@@ -1,0 +1,73 @@
+Blockscape / Build mode / Wave 1 / BM1.1
+C · Core and integration — Draft lifecycle and command boundaries
+
+Work from the Blockscape repository root. Execute only BM1.1. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 0 accepted by BM0.1 in agent-runs/build-mode/wave-0/
+Plan — docs/build-mode/README.md, Wave 1 controls
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Make navigation predictable and unfinished work recoverable.
+
+Coordination
+C confirms input and recovery decisions. I and B agree on the gesture table before binding input. H consumes the published state.
+You are the one integrator, opening and closing this wave in the same slot.
+First verify the prerequisite, clean status, baseline parse and full tests. Publish path grants,
+fixture revision, interface owners and any accepted additive decisions before dependent work.
+Use the previous wave's accepted report as input. Keep the other tasks independent until their
+named providers publish interfaces. Resume this same instance for the final gate after receiving
+all sibling reports. A pending handoff is not a completed wave.
+
+Other assignments
+  BM1.2 B — Builder history and recoverable drafts
+  BM1.3 I — District camera and pointer capture
+  BM1.4 H — Contextual toolbar and feedback
+
+Implementation
+Agree with B on the draft owner, district and lot identity, stale revision policy and the recovery lifecycle. Use existing provider registration and Resource saves. Keep domain fields with B. Ensure mode switching, closing and restart can recover unsaved work without committing it. Confirm bindings before input changes. Verify one atomic Apply and exact integer-cent refund in limited and unlimited funds.
+
+Write scope
+  core/SaveService.gd
+  core/GameState.gd
+  core/CommandStack.gd
+  core/build_mode/bm1_1_c/
+  tests/test_bm1_1_c.gd
+  agent-runs/build-mode/wave-1/BM1.1.report.md
+  agent-runs/build-mode/wave-1/BM1.1.done
+  agent-runs/build-mode/wave-1/BM1.1.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm1_1_c directory is for new helpers.
+Only you coordinate the serial contract log in docs/CONTRACT-REQUESTS.md under skills/01 §11.
+Keep any approved contract version update in the separate integration step. Do not patch sibling code.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Exercise failed save, stale lot, two districts with similarly named drafts, unknown optional fields and rejected Apply. Assert no cross-district restore, no treasury mutation on failure and no duplicate commands.
+Add focused coverage in tests/test_bm1_1_c.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm1_1_c
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Edit a lot, drag across the HUD, orbit, undo, redo, cancel a second gesture, leave Build and return. Restore the draft after restarting. Verify one Apply, one charge and one undo.
+Run this on the combined result. Review all sibling reports and markers, resolve outstanding requests
+serially, rerun gates after integration, inspect scope and record the next-wave handoff. Do not
+accept the wave with a failed or missing check.
+
+Write agent-runs/build-mode/wave-1/BM1.1.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-1/BM1.1.done last with one line, PASS or FAIL. PASS requires
+all reports, successful gates and the integrated windowed check.

@@ -1,0 +1,74 @@
+Blockscape / Build mode / Wave 5 / BM5.2
+T · Terrain — Reversible ground shaping and soft edges
+
+Work from the Blockscape repository root. Execute only BM5.2. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 4 accepted by BM4.5 in agent-runs/build-mode/wave-4/
+Plan — docs/build-mode/README.md, Wave 5 paths
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md,
+skills/02-terrain.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Give dirt, gravel and paving distinct geometry, edges and walking surfaces.
+
+Coordination
+C coordinates the surface data. R publishes sampled ribbons and footprint revisions to T. A provides materials and H binds the R tool options.
+Wait for BM5.5 preflight and the prerequisite wave gate. Send interface examples to consumers early.
+Use fixtures until agreed interfaces are available, then verify the real integration with BM5.5.
+Return cross-lane failures to the named owner. Do not start other tasks or create more agents.
+
+Other assignments
+  BM5.1 R — Editable pedestrian paths
+  BM5.3 A — Path materials and scatter
+  BM5.4 H — Path palette and brush controls
+  BM5.5 C — Path ownership and command integration
+
+Implementation
+Apply path profiles relative to unmodified grade. Depress dirt centres 3–6 cm and feather the shoulders. Use local refined geometry if terrain samples are too coarse. Resolve intersecting contributions deterministically. Support raised paving and irregular gravel masks, preserving plant fringes. Keep ground queries, visible surface and the R walking profile consistent. Protect roads and structural pads. Remove only the affected contribution when paths change.
+
+Write scope
+  systems/terrain/TerrainCanvas.gd
+  systems/terrain/TerrainMeshBuilder.gd
+  systems/terrain/TerrainService.gd
+  systems/terrain/TerrainProtection.gd
+  systems/terrain/LandscapePlants.gd
+  systems/terrain/shaders/
+  systems/terrain/build_mode/bm5_2_t/
+  tests/test_bm5_2_t.gd
+  agent-runs/build-mode/wave-5/BM5.2.report.md
+  agent-runs/build-mode/wave-5/BM5.2.done
+  agent-runs/build-mode/wave-5/BM5.2.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm5_2_t directory is for new helpers.
+Do not edit core/, project.godot, the shared contract log or another lane. Send any needed §11
+request to BM5.5 for serial entry in docs/CONTRACT-REQUESTS.md with caller, fallback and blocker.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Measure elevations at centre, edge and outside, on flat and sloped sites. Replace the same path ten times and remove one of two crossings. Assert no cumulative sinking, no exposed seams, preserved remaining paths and complete restoration after undo.
+Add focused coverage in tests/test_bm5_2_t.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm5_2_t
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Draw all seven profiles on a lawn and slope. Cross them, widen them, switch materials, erase, undo and reload. Inspect cross-sections, connections to stairs and original ground restoration.
+Exercise your part, capture evidence and coordinate the combined check with BM5.5. Report any
+windowed step you could not run as NOT RUN with its reason. Never infer visual quality from headless tests.
+
+Write agent-runs/build-mode/wave-5/BM5.2.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-5/BM5.2.done last with one line, PASS or FAIL. PASS requires
+your task acceptance and passing headless gates. The integrator owns final windowed acceptance.

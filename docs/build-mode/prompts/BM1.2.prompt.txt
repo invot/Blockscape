@@ -1,0 +1,71 @@
+Blockscape / Build mode / Wave 1 / BM1.2
+B · Building — Builder history and recoverable drafts
+
+Work from the Blockscape repository root. Execute only BM1.2. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 0 accepted by BM0.1 in agent-runs/build-mode/wave-0/
+Plan — docs/build-mode/README.md, Wave 1 controls
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md,
+skills/05-building-editor.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Make navigation predictable and unfinished work recoverable.
+
+Coordination
+C confirms input and recovery decisions. I and B agree on the gesture table before binding input. H consumes the published state.
+Wait for BM1.1 preflight and the prerequisite wave gate. Send interface examples to consumers early.
+Use fixtures until agreed interfaces are available, then verify the real integration with BM1.1.
+Return cross-lane failures to the named owner. Do not start other tasks or create more agents.
+
+Other assignments
+  BM1.1 C — Draft lifecycle and command boundaries
+  BM1.3 I — District camera and pointer capture
+  BM1.4 H — Contextual toolbar and feedback
+
+Implementation
+Persist draft edits through the approved lifecycle, retaining selection by stable ID where possible. Separate saved design, draft and applied district revision. Handle close, lost focus, template replacement and the title shortcut without dropping edits. Guard Enter when Build is unavailable. Merge a drag or slider into one local step and allow predictable held undo/redo outside text fields and live drags. Implement agreed camera bindings in the builder, including pivot, framing and cancellation.
+
+Write scope
+  systems/building_editor/blocks/BlockBuilder.gd
+  systems/building_editor/blocks/BlockSession.gd
+  systems/building_editor/BuildingRoot.gd
+  systems/building_editor/BlueprintLibrary.gd
+  systems/building_editor/build_mode/bm1_2_b/
+  tests/test_bm1_2_b.gd
+  agent-runs/build-mode/wave-1/BM1.2.report.md
+  agent-runs/build-mode/wave-1/BM1.2.done
+  agent-runs/build-mode/wave-1/BM1.2.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm1_2_b directory is for new helpers.
+Do not edit core/, project.godot, the shared contract log or another lane. Send any needed §11
+request to BM1.1 for serial entry in docs/CONTRACT-REQUESTS.md with caller, fallback and blocker.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Edit a standing building and a new design. Cancel a drag, hold undo then redo, type a name, press Enter, leave and recover. Assert saved and applied states, selected part and world totals independently.
+Add focused coverage in tests/test_bm1_2_b.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm1_2_b
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Edit a lot, drag across the HUD, orbit, undo, redo, cancel a second gesture, leave Build and return. Restore the draft after restarting. Verify one Apply, one charge and one undo.
+Exercise your part, capture evidence and coordinate the combined check with BM1.1. Report any
+windowed step you could not run as NOT RUN with its reason. Never infer visual quality from headless tests.
+
+Write agent-runs/build-mode/wave-1/BM1.2.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-1/BM1.2.done last with one line, PASS or FAIL. PASS requires
+your task acceptance and passing headless gates. The integrator owns final windowed acceptance.

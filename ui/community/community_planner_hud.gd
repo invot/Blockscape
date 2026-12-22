@@ -1954,7 +1954,7 @@ func _sync_quote() -> void:
 func _rebuild_quote_items(items: Array) -> void:
 	for child in _quote_items.get_children():
 		_quote_items.remove_child(child)
-		child.free()
+		child.queue_free()
 	if items.is_empty():
 		var hint := _label("No quote lines yet", &"NumericLabel", Tokens.FS_MICRO)
 		hint.add_theme_color_override("font_color", TEXT_MUTED)
@@ -2081,7 +2081,7 @@ func _clear_param_rows() -> void:
 			continue
 		for child in box.get_children():
 			box.remove_child(child)
-			child.free()
+			child.queue_free()
 	_param_rows.clear()
 
 
@@ -2174,7 +2174,7 @@ func _sync_presets() -> void:
 		_preset_signature = signature
 		for child in _presets_flow.get_children():
 			_presets_flow.remove_child(child)
-			child.free()
+			child.queue_free()
 		_preset_buttons.clear()
 		for entry in presets:
 			if not entry is Dictionary:
@@ -2265,7 +2265,7 @@ func _sync_patterns() -> void:
 		_pattern_signature = signature
 		for child in _patterns_flow.get_children():
 			_patterns_flow.remove_child(child)
-			child.free()
+			child.queue_free()
 		_pattern_cards.clear()
 		for entry in patterns:
 			if not entry is Dictionary:
@@ -2779,7 +2779,7 @@ func _open_modal(kind: StringName, title: String, lines: Array[String]) -> void:
 	_modal_confirm.disabled = false
 	for child in _modal_lines.get_children():
 		_modal_lines.remove_child(child)
-		child.free()
+		child.queue_free()
 	for line in lines:
 		var label := _label(line, &"NumericLabel", Tokens.FS_CAPTION)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2800,7 +2800,7 @@ func _clear_advisories() -> void:
 			continue
 		for child in box.get_children():
 			box.remove_child(child)
-			child.free()
+			child.queue_free()
 	if _modal_advisory_scroll != null:
 		_modal_advisory_scroll.visible = false
 		_modal_advisory_scroll.custom_minimum_size.y = 0.0

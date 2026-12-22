@@ -241,7 +241,9 @@ func _rebuild_type(entry_id: StringName) -> void:
 		if parent != null:
 			parent.add_child(instance)
 		_instances[entry_id] = instance
-	var mesh := PropMeshBuilder.build(entry_id)
+	var species := "maple" if entry_id == &"tree" else String(entry_id)
+	var imported := NatureMesh.MODELS.has(species)
+	var mesh := NatureMesh.mesh(species) if imported else PropMeshBuilder.build(entry_id)
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
@@ -249,6 +251,8 @@ func _rebuild_type(entry_id: StringName) -> void:
 	for index in records.size():
 		var position: Vector3 = records[index].get("position", Vector3.ZERO)
 		var basis := Basis(Vector3.UP, deg_to_rad(float(records[index].get("rotation_deg", 0.0))))
+		if imported:
+			basis = basis.scaled(Vector3.ONE * float(NatureMesh.SCALE.get(species, 1.0)))
 		multimesh.set_instance_transform(index, Transform3D(basis, position))
 	instance.multimesh = multimesh
 

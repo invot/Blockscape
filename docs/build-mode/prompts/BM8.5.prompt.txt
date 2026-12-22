@@ -1,0 +1,73 @@
+Blockscape / Build mode / Wave 8 / BM8.5
+C · Core and integration — Host references and plant persistence
+
+Work from the Blockscape repository root. Execute only BM8.5. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 7 accepted by BM7.4 in agent-runs/build-mode/wave-7/
+Plan — docs/build-mode/README.md, Wave 8 climbers
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Grow editable plants from a root along supports, with natural movement and openings kept clear.
+
+Coordination
+C and B publish host geometry and exclusions. A supplies species assets and T resolves growth. H binds controls through published actions.
+You are the one integrator, opening and closing this wave in the same slot.
+First verify the prerequisite, clean status, baseline parse and full tests. Publish path grants,
+fixture revision, interface owners and any accepted additive decisions before dependent work.
+Use the previous wave's accepted report as input. Keep the other tasks independent until their
+named providers publish interfaces. Resume this same instance for the final gate after receiving
+all sibling reports. A pending handoff is not a completed wave.
+
+Other assignments
+  BM8.1 B — Trellises and attachment surfaces
+  BM8.2 T — Climbing growth and garden brushes
+  BM8.3 A — Climbing species and lattice materials
+  BM8.4 H — Gardening, growth and pruning controls
+
+Implementation
+Coordinate B-owned structural anchors with T-owned plant state. Save stable host ID, root, local coordinates, seed, species, pruning and overrides through existing providers. Define behavior for pending host resolution on load, removed supports and host replacement. Keep transient wind, mesh data and live objects out of saves.
+
+Write scope
+  core/SaveService.gd
+  core/CommandStack.gd
+  core/build_mode/bm8_5_c/
+  tests/test_bm8_5_c.gd
+  agent-runs/build-mode/wave-8/BM8.5.report.md
+  agent-runs/build-mode/wave-8/BM8.5.done
+  agent-runs/build-mode/wave-8/BM8.5.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm8_5_c directory is for new helpers.
+Only you coordinate the serial contract log in docs/CONTRACT-REQUESTS.md under skills/01 §11.
+Keep any approved contract version update in the separate integration step. Do not patch sibling code.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Load plant and host providers in both orders, then move a host and undo its deletion. Verify bounded fallback for genuinely missing hosts, no floating duplicates, restored pruning and identical saved placement after reload.
+Add focused coverage in tests/test_bm8_5_c.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm8_5_c
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Add a flowering vine to a porch trellis and ivy to a wall. Extend the porch, move a window, prune growth, resize the lattice and undo. Inspect the result after reload.
+Run this on the combined result. Review all sibling reports and markers, resolve outstanding requests
+serially, rerun gates after integration, inspect scope and record the next-wave handoff. Do not
+accept the wave with a failed or missing check.
+
+Write agent-runs/build-mode/wave-8/BM8.5.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-8/BM8.5.done last with one line, PASS or FAIL. PASS requires
+all reports, successful gates and the integrated windowed check.

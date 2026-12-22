@@ -7,6 +7,15 @@ extends RefCounted
 
 ## One byte per heightmap pixel, or an empty array when the district has nothing built.
 static func build_mask(canvas: TerrainCanvas) -> PackedByteArray:
+	return _build(canvas, false)
+
+
+## Water can pass under a span, but the bridgeheads must stay on solid land.
+static func water_mask(canvas: TerrainCanvas) -> PackedByteArray:
+	return _build(canvas, true)
+
+
+static func _build(canvas: TerrainCanvas, under_bridges: bool) -> PackedByteArray:
 	var mask := PackedByteArray()
 	if canvas == null:
 		return mask
@@ -35,6 +44,11 @@ static func build_mask(canvas: TerrainCanvas) -> PackedByteArray:
 	for segment in segments:
 		var line := segment.get_plan_polyline()
 		var reach := segment.get_total_width() * 0.5 + margin
+		if under_bridges and segment.is_bridge and line.size() >= 2:
+			var across := line[0].direction_to(line[-1]).orthogonal() * reach
+			for end: Vector2 in [line[0], line[-1]]:
+				_fill_capsule(mask, canvas, end - across, end + across, margin + 1.0)
+			continue
 		for index in line.size() - 1:
 			_fill_capsule(mask, canvas, line[index], line[index + 1], reach)
 	return mask

@@ -363,7 +363,8 @@ func _render() -> void:
 
 func _fill_rows(box: VBoxContainer, rows: Variant, empty_text: String) -> int:
 	for child in box.get_children():
-		child.free()
+		box.remove_child(child)
+		child.queue_free()
 	var count := 0
 	if rows is Array:
 		for raw in rows:
@@ -407,7 +408,8 @@ func _rebuild_loans(insolvent: bool) -> void:
 	if _loan_box == null:
 		return
 	for child in _loan_box.get_children():
-		child.free()
+		_loan_box.remove_child(child)
+		child.queue_free()
 	_loan_box.visible = insolvent
 	if not insolvent:
 		return

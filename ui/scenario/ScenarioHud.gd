@@ -1327,6 +1327,12 @@ func _constraint_lines(constraints: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	if bool(constraints.get("no_industrial", false)):
 		lines.append("No industrial zones")
+	var no_fill: Variant = constraints.get("no_auto_fill", [])
+	if no_fill is Array and not (no_fill as Array).is_empty():
+		var names: Array[String] = []
+		for zone_name in no_fill as Array:
+			names.append(str(zone_name).capitalize())
+		lines.append("%s lots do not fill themselves" % " and ".join(names))
 	return lines
 
 

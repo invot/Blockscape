@@ -16,6 +16,9 @@ extends Resource
 ##            with that blueprint use tag, on lots of `zone` when one is given.
 ##   PRESERVE the parcel `parcel_id` keeps its starting outline and zone.
 ##
+## `after` names an earlier objective: until that one is complete this one neither
+## counts days nor completes, so a floor that is true at the start is not a free goal.
+##
 ## The tracker owns progress; this Resource owns the definition and the predicate.
 ## Money stays integer cents at the source; `threshold` is a float only because a
 ## metric can be fractional, and a budget threshold is converted with int() at the
@@ -55,6 +58,7 @@ const ZONE_NAMES := {
 @export var min_area_m2: float = 0.0
 @export var parcel_id: StringName = &""
 @export var unit: String = ""
+@export var after_id: StringName = &""
 
 
 ## Strict parse: null for an unknown kind, a missing field or a malformed value,
@@ -81,6 +85,7 @@ static func from_dict(data: Dictionary) -> ScenarioObjective:
 	objective.min_area_m2 = float(data.get("min_area_m2", 0.0))
 	objective.parcel_id = StringName(str(data.get("parcel_id", "")))
 	objective.unit = str(data.get("unit", ""))
+	objective.after_id = StringName(str(data.get("after", "")))
 	if not objective.validate():
 		push_warning("ScenarioObjective: objective '%s' is invalid." % objective.id)
 		return null
@@ -162,4 +167,5 @@ func to_dict() -> Dictionary:
 		"min_area_m2": min_area_m2,
 		"parcel_id": String(parcel_id),
 		"unit": unit,
+		"after": String(after_id),
 	}

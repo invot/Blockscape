@@ -12,7 +12,10 @@ extends ToolBase
 ## (plan_placement) and gives that same plan to RoadCommand, so the cost preview and
 ## the charge are literally one function with two consumers.
 
-const MODE_OPTIONS := ["Straight", "Curve", "Move end", "Replace"]
+const MODE_OPTIONS := ["Straight", "Curve", "Move end", "Replace", "Bridge", "Map entry"]
+const BRIDGE := 4
+const ENTRY := 5
+const ENTRY_RANGE := 24.0
 const MOVE_END := 2
 const REPLACE := 3
 var _move_graph: RoadNetwork
@@ -43,6 +46,7 @@ var preview: RoadPreview = null
 var library: RoadProfileLibrary = null
 
 var mode: int = 0
+var bridge_style := 0
 var snap_enabled: bool = true
 var angle_step: int = 0
 ## Bridge groundwork (0.4); stored and shown, deliberately inert in 0.1.
@@ -99,9 +103,32 @@ func deactivate() -> void:
 func get_option_specs() -> Array[ToolOption]:
 	var specs: Array[ToolOption] = []
 	specs.append(_option(&"mode", "Mode", ToolOption.Kind.SELECT, mode, 0.0, 0.0, 0.0, PackedStringArray(MODE_OPTIONS), ""))
+	if mode == BRIDGE:
+		var choices := _bridge_profiles()
+		var labels := PackedStringArray()
+		var picked := 0
+		for profile in choices:
+			if profile.profile_id == draft.profile_id:
+				picked = labels.size()
+			labels.append(profile.display_name)
+		specs.append(_option(&"bridge_profile", "Crossing", ToolOption.Kind.SELECT, picked, 0, 0, 0, labels, ""))
+		specs.append(_option(&"bridge_style", "Style", ToolOption.Kind.SELECT, bridge_style, 0, 0, 0, PackedStringArray(BridgeStructure.LABELS), ""))
 	specs.append(_option(&"snap", "Grid + road", ToolOption.Kind.TOGGLE, snap_enabled, 0.0, 1.0, 0.0, PackedStringArray(), ""))
 	specs.append(_option(&"angle_step", "Angle", ToolOption.Kind.SELECT, angle_step, 0.0, 0.0, 0.0, PackedStringArray(ANGLE_OPTIONS), "°"))
 	return specs
+
+
+func _bridge_profiles() -> Array[RoadProfile]:
+	var choices: Array[RoadProfile] = []
+	var ids := {}
+	for row in RoadProfileLibrary.picker_variants():
+		choices.append(RoadProfile.from_dict(row.profile))
+		ids[row.id] = true
+	if library != null:
+		for profile in library.get_profiles():
+			if not ids.has(profile.profile_id):
+				choices.append(profile)
+	return choices
 
 
 ## Use `profile` (a picker variant) as the draft. The tool keeps its own copy.
@@ -120,6 +147,14 @@ func set_option(id: StringName, value: Variant) -> void:
 	if draft == null:
 		return
 	match id:
+		&"bridge_style":
+			bridge_style = BridgeStructure.style_index(_index_of(value, BridgeStructure.LABELS, bridge_style))
+		&"bridge_profile":
+			var choices := _bridge_profiles()
+			var index := int(value)
+			if index >= 0 and index < choices.size():
+				use_profile(choices[index])
+			return
 		&"mode":
 			var next := clampi(_index_of(value, MODE_OPTIONS, mode), 0, MODE_OPTIONS.size() - 1)
 			if next != mode and (mode >= MOVE_END or next >= MOVE_END):
@@ -160,6 +195,15 @@ func set_option(id: StringName, value: Variant) -> void:
 
 
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
+	if mode == ENTRY and network != null:
+		if event is InputEventMouseMotion:
+			_preview_entry(ground_hit)
+			return true
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			_preview_entry(ground_hit)
+			_commit()
+			return true
+		return false
 	if event is InputEventMouseMotion:
 		return _on_motion(event as InputEventMouseMotion, ground_hit)
 	if event is InputEventMouseButton:
@@ -283,8 +327,8 @@ func _arm_move(hit: Dictionary) -> bool:
 		_notify("This road has driveways. Disconnect them before moving the road.", 1, point)
 		_moving = null
 		return false
-	if _moving.is_curve:
-		_notify("You can only move the end of a straight road. Redraw this curve to change its bend.", 1, point)
+	if _moving.is_curve or _moving.is_bridge:
+		_notify("Only straight ground roads can move. Redraw this span to change its ends.", 1, point)
 		_moving = null
 		return false
 	_moving_tip = tip.id
@@ -373,7 +417,7 @@ func _on_motion(motion: InputEventMouseMotion, ground_hit: Dictionary) -> bool:
 
 
 func _commit() -> bool:
-	if mode != REPLACE:
+	if mode != REPLACE and mode != ENTRY:
 		_refresh()
 	if not bool(_plan.get("ok", false)):
 		var text := _reason if not _reason.is_empty() else "Click a start point first."
@@ -407,6 +451,8 @@ func _refresh() -> void:
 	var graph := _move_graph if _moving != null else network
 	var profile := _moving.profile if _moving != null else draft
 	_plan = graph.plan_placement(_start_node_id, _start, _end, profile, mode == 1, _bulge, _end_node_id)
+	if mode == BRIDGE and _plan.get("ok", false):
+		_shape_bridge()
 	if _moving != null:
 		if _source_revision != network.get_revision():
 			cancel()
@@ -428,6 +474,97 @@ func _refresh() -> void:
 		if points.size() < 2:
 			points = PackedVector3Array([_start, _end])
 		preview.show_draft(points, profile, _reason.is_empty())
+		if mode == BRIDGE and _plan.get("ok", false):
+			preview.show_bridge(points, profile.get_total_width(), bridge_style)
+
+
+## A short in-bounds stub is the only editable part. Its perpendicular end on
+## the boundary is enough for RoadRoot to reproduce the approach after a load.
+func _preview_entry(hit: Dictionary) -> void:
+	_plan = {}
+	_reason = "Choose a dry edge within 24 m of the district border."
+	if preview != null:
+		preview.clear()
+	var value: Variant = hit.get("position") if hit.get("hit", false) else hit.get("beyond")
+	if not value is Vector3:
+		return
+	var p := Vector2(value.x, value.z)
+	var half := GridManager.get_bounds().end.x
+	var axis := Vector2.RIGHT * signf(p.x) if absf(p.x) > absf(p.y) else Vector2.DOWN * signf(p.y)
+	var gap := half - p.dot(axis)
+	if gap > ENTRY_RANGE or gap < -6.0:
+		return
+	if axis == Vector2.DOWN and GridManager.border == "water":
+		_reason = "Choose a land edge. The coast opens onto the sea."
+		return
+	if absf(p.dot(axis.orthogonal())) > half - draft.get_total_width():
+		_reason = "Move the entrance away from the corner."
+		return
+	var edge := p + axis * gap
+	var tip := edge - axis * ENTRY_RANGE
+	_start = Vector3(edge.x, TerrainService.get_height_at(edge.x, edge.y), edge.y)
+	_end = Vector3(tip.x, TerrainService.get_height_at(tip.x, tip.y), tip.y)
+	for i in 25:
+		var probe := edge - axis * i
+		if TerrainService.get_height_at(probe.x, probe.y) < -0.1:
+			_reason = "Choose a dry approach or raise the shoreline first."
+			return
+	if network.find_node_within(edge, draft.get_total_width()) != null:
+		_reason = "Leave space between entrances."
+		return
+	_plan = network.plan_placement(&"", _start, _end, draft)
+	_apply_clearance(network)
+	_reason = "" if _plan.get("ok", false) else player_reason(_plan.get("reason", ""))
+	if preview != null:
+		var outside := _start + Vector3(axis.x, 0, axis.y) * 32.0
+		preview.show_draft(PackedVector3Array([outside, _start, _end]), draft, _reason.is_empty())
+
+
+## Store the arch as actual control points so road traffic follows the deck.
+func _shape_bridge() -> void:
+	var a: Vector3 = _plan.start_position
+	var b: Vector3 = _plan.end_position
+	var span := Vector2(b.x - a.x, b.z - a.z).length()
+	if span < 6.0 or minf(a.y, b.y) < -0.1 or absf(a.y - b.y) > span * 0.25:
+		_plan.ok = false
+		_plan.reason = "Choose two dry banks at similar heights, at least 6 m apart."
+		return
+	if not _plan.crossings.is_empty():
+		_plan.ok = false
+		_plan.reason = "Keep the bridge clear of junctions. Connect roads at the ends."
+		return
+	var points := PackedVector3Array([a])
+	var steps := maxi(16, ceili(span / 1.5))
+	var right := (b - a).cross(Vector3.UP).normalized() * (draft.get_total_width() * 0.5 + 0.3)
+	for i in range(1, steps + 1):
+		var t := float(i) / steps
+		var point := a.lerp(b, t)
+		point.y += BridgeStructure.rise(bridge_style, span) * sin(PI * t)
+		if i != steps:
+			for side: float in [-1.0, -0.5, 0.0, 0.5, 1.0]:
+				var probe := point + right * side
+				point.y = maxf(point.y, TerrainService.get_height_at(probe.x, probe.z) + 0.08)
+		points.append(point)
+	# Feather a high bank back along the span instead of letting the drape
+	# turn one protruding rock into a step. Preserve both connection heights.
+	var max_step := span * 0.28 / steps
+	for i in range(1, steps):
+		points[i].y = maxf(points[i].y, points[i - 1].y - max_step)
+	for i in range(steps - 1, 0, -1):
+		points[i].y = maxf(points[i].y, points[i + 1].y - max_step)
+	if points[1].y > a.y + max_step + 0.35 or points[-2].y > b.y + max_step + 0.35:
+		_plan.ok = false
+		_plan.reason = "The approach is too steep. Start farther back on level ground."
+		return
+	var length := 0.0
+	for i in steps:
+		length += points[i].distance_to(points[i + 1])
+	_plan.draft = points
+	_plan.bridge = true
+	_plan.bridge_style = bridge_style
+	_plan.length_m = length
+	_plan.break_distances = PackedFloat32Array([0, length])
+	_plan.charge_cents = draft.get_cost_cents(length)
 
 
 ## Say a road cannot go through lots and buildings while it is still a preview.

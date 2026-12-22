@@ -7,9 +7,22 @@ extends RefCounted
 ## Output is clamped to the config's height range and the moved volume is measured
 ## per pixel so the tooltip and the command charge the same number.
 
-enum Mode { RAISE, LOWER, FLATTEN, SMOOTH, WATER }
+enum Mode {
+	RAISE, LOWER, FLATTEN, SMOOTH, WATER,
+	CLIFF, HILLS, DESERT, PLAZA, TRAIL, RIVER, LAKE, BEACH,
+	WOODLAND, EVERGREENS, ORCHARD, FLOWERS, CLEARING,
+}
 
-const MODE_LABELS: Array[String] = ["Raise", "Lower", "Flatten", "Smooth", "Water"]
+const MODE_LABELS: Array[String] = [
+	"Raise", "Lower", "Flatten", "Smooth", "Water",
+	"Cliff", "Rolling hills", "Desert", "Plaza", "Trail", "River", "Lake", "Beach",
+	"Woodland", "Evergreens", "Orchard", "Wildflowers", "Clearing",
+]
+const DEFAULT_RADII := [10, 10, 10, 10, 10, 15, 32, 30, 10, 2, 9, 27, 13, 22, 20, 16, 12, 10]
+## Stored alpha values reserve five bits for the density within a plant mix.
+enum Mix { NONE, WOODLAND, EVERGREENS, ORCHARD, FLOWERS, SCRUB }
+var _influence := PackedByteArray()
+var _noise := FastNoiseLite.new()
 ## A stalled frame must not move a whole hillside; one tick is at most 0.1 s.
 const MAX_TICK_SECONDS := 0.1
 
@@ -73,6 +86,104 @@ func clamp_settings() -> void:
 func begin(canvas: TerrainCanvas, at: Vector2) -> void:
 	center = at
 	target_height = canvas.get_height_at(at.x, at.y)
+	if is_stamp():
+		_influence.resize(canvas.get_resolution() ** 2)
+		_influence.fill(0)
+		_noise.seed = TerrainCanvas.LANDSCAPE_SEED
+		_noise.frequency = 0.042
+		_noise.fractal_octaves = 3
+
+
+func is_stamp() -> bool:
+	return mode >= Mode.CLIFF
+
+
+## Stamps take the strongest coverage of the stroke, measured against the original
+## terrain. Dwelling or doubling back never stacks a second hill or digs a deeper bank.
+func stamp(canvas: TerrainCanvas, heights: PackedFloat32Array, paint: Image) -> Dictionary:
+	var rect := get_pixel_rect(canvas)
+	var values := canvas.get_height_region(rect)
+	var spacing := canvas.get_pixel_spacing()
+	var origin := canvas.pixel_to_world(rect.position.x, rect.position.y)
+	var water := canvas.get_water_level()
+	var cut := 0.0
+	var fill := 0.0
+	var changed := 0
+	var painted := false
+	for row in rect.size.y:
+		for col in rect.size.x:
+			var local := Vector2i(col, row)
+			var pixel := rect.position + local
+			var key := pixel.y * canvas.get_resolution() + pixel.x
+			if _influence[key] == 255 or (not protected_mask.is_empty() and protected_mask[key] != 0):
+				continue
+			var p := origin + Vector2(local) * spacing
+			var d := p.distance_to(center) / radius
+			if d >= 1.0:
+				continue
+			var n := _noise.get_noise_2dv(p) if mode <= Mode.BEACH else 0.0
+			var w := 1.0 - smoothstep(0.68, 1.0, d)
+			match mode:
+				Mode.CLIFF:
+					w = 1.0 - smoothstep(0.70, 0.94, d + 0.16 * n)
+				Mode.HILLS, Mode.DESERT:
+					w = 1.0 - smoothstep(0.25, 1.0, d)
+				Mode.RIVER, Mode.LAKE:
+					var edge := d + n * (0.28 if mode == Mode.LAKE else 0.17)
+					w = 1.0 - smoothstep(0.44 if mode == Mode.RIVER else 0.52, 0.91, edge)
+			var coverage := roundi(255.0 * w)
+			if coverage <= _influence[key]:
+				continue
+			_influence[key] = coverage
+			var initial := heights[key]
+			var goal := initial
+			var tint := Color(0, 0, 0, 0)
+			var mix_id := Mix.NONE
+			match mode:
+				Mode.CLIFF:
+					goal = maxf(initial, target_height + strength * (15.0 + n))
+				Mode.HILLS:
+					goal += strength * maxf(0.0, 7.0 + 12.0 * n)
+				Mode.DESERT:
+					goal += strength * (1.1 + sin(0.32 * p.x + 0.12 * p.y + n * 2.3))
+					tint.r = 1.0
+					mix_id = Mix.SCRUB
+				Mode.PLAZA:
+					goal = target_height
+					tint.g = 1.0
+				Mode.TRAIL:
+					tint.b = 1.0
+				Mode.RIVER, Mode.LAKE:
+					goal = minf(initial, water - water_depth)
+					tint.r = 0.88
+				Mode.BEACH:
+					goal = minf(initial, water + 0.22 + 0.13 * n)
+					tint.r = 1.0
+				Mode.WOODLAND: mix_id = Mix.WOODLAND
+				Mode.EVERGREENS: mix_id = Mix.EVERGREENS
+				Mode.ORCHARD: mix_id = Mix.ORCHARD
+				Mode.FLOWERS: mix_id = Mix.FLOWERS
+			var i := row * rect.size.x + col
+			var after := clampf(lerpf(initial, goal, w), canvas.get_min_height(), canvas.get_max_height())
+			var delta := after - values[i]
+			values[i] = after
+			cut += maxf(0.0, -delta)
+			fill += maxf(0.0, delta)
+			if mode != Mode.HILLS and mode != Mode.CLIFF:
+				var old := paint.get_pixelv(pixel)
+				var color := old.lerp(tint, w)
+				color.a = old.a if w < 0.25 else 0.0
+				if mix_id != Mix.NONE and w >= 0.25:
+					color.a8 = mix_id * 32 + roundi(31.0 * w * strength)
+				canvas.cover.set_pixelv(pixel, color)
+				painted = true
+			changed += 1
+	if cut + fill > 0.0:
+		canvas.set_height_region(rect, values)
+	if painted:
+		canvas.paint_changed(rect)
+	return {"rect": canvas.get_pixel_world_rect(rect), "pixel_rect": rect,
+		"cut_m3": cut * spacing * spacing, "fill_m3": fill * spacing * spacing, "pixels_changed": changed}
 
 
 ## Pixel rectangle the disc can touch this tick. The tool captures the undo bytes

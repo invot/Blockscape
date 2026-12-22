@@ -1,0 +1,64 @@
+Blockscape / Build mode / Wave 0 / BM0.4
+I · Interaction — Gesture and camera ownership audit
+
+Work from the Blockscape repository root. Execute only BM0.4. Use the local-first routing in AGENTS.md.
+Prerequisite — Clean, accepted district baseline per skills/10
+Plan — docs/build-mode/README.md, Wave 0 architecture
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md,
+skills/11-tools-and-input.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Establish a reproducible starting point for district editing and resolve ownership before writing new features.
+
+Coordination
+C publishes the accepted baseline. B, T and I return independent findings. C resolves the required interfaces before Wave 1.
+Wait for BM0.1 to publish the baseline and file grants. Send interface examples to consumers early.
+Use fixtures until agreed interfaces are available, then verify the real integration with BM0.1.
+Return cross-lane failures to the named owner. Do not start other tasks or create more agents.
+
+Other assignments
+  BM0.1 C — Baseline, contracts and integration
+  BM0.2 B — Editable building model audit
+  BM0.3 T — Ground, cover and surface audit
+
+Audit and handoff
+Trace InteractionController and RTSCamera3D alongside the builder and Studio input flows. Compare the actual bindings with skills/11 and CONTROLS.md. Record press, drag threshold, capture, release, cancel and focus-loss behavior for map, builder, text field, HUD and planner. Include right-click versus right-drag, middle-drag, Shift, Ctrl+D, Enter, Esc and history repeats. Return a routing table and proposed compatible bindings only.
+
+Write scope
+  Evidence and report only. Do not change source, tests, content or settings.
+  agent-runs/build-mode/wave-0/BM0.4.report.md
+  agent-runs/build-mode/wave-0/BM0.4.done
+  agent-runs/build-mode/wave-0/BM0.4.evidence/
+Do not edit core/, project.godot, the shared contract log or another lane. Send any needed §11
+request to BM0.1 for serial entry in docs/CONTRACT-REQUESTS.md with caller, fallback and blocker.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Trace one drag released over the HUD and one cancelled on focus loss. Identify the owner of every event and any duplicate or missing handling. Give C and B the binding conflicts and expected resolution.
+Use existing tests and read-only probes. Record coverage gaps for the implementation waves.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh contract
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Open an existing district, edit a template and a standing house, cancel, apply, undo and reload. Record the district, treasury, frame times and any existing defects.
+Exercise your part, capture evidence and coordinate the combined check with BM0.1. Report any
+windowed step you could not run as NOT RUN with its reason. Never infer visual quality from headless tests.
+
+Write agent-runs/build-mode/wave-0/BM0.4.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-0/BM0.4.done last with one line, PASS or FAIL. PASS requires
+your task acceptance and passing headless gates. The integrator owns final windowed acceptance.

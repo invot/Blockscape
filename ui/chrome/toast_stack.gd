@@ -247,7 +247,9 @@ func _flush_retired() -> void:
 	_retired.clear()
 	for card in pending:
 		if is_instance_valid(card):
-			card.free()
+			if card.get_parent() != null:
+				card.get_parent().remove_child(card)
+			card.queue_free()
 
 
 ## Duck-typed Show me: frame the point through the active camera. The root

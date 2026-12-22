@@ -206,7 +206,7 @@ func _signature_for(step: StringName, snapshot: Dictionary) -> String:
 func _rebuild(step: StringName, snapshot: Dictionary) -> void:
 	for child in get_children():
 		remove_child(child)
-		child.free()
+		child.queue_free()
 	_cards.clear()
 	_rows.clear()
 	_suggestion_label = null
@@ -444,7 +444,7 @@ func _refresh_quote(snapshot: Dictionary) -> void:
 	_quote_signature = signature
 	for child in _quote_box.get_children():
 		_quote_box.remove_child(child)
-		child.free()
+		child.queue_free()
 	var total := 0
 	for entry in items:
 		if not entry is Dictionary:

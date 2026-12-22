@@ -11,6 +11,7 @@ extends Node3D
 ## frame, never the whole canvas.
 
 signal heights_changed(rect: Rect2)
+signal cover_changed(rect: Rect2)
 
 const SAVE_ID := &"terrain"
 const SURFACE_SHADER := preload("res://systems/terrain/shaders/terrain_surface.gdshader")
@@ -38,6 +39,10 @@ var _splat: Image
 var _splat_bytes := PackedByteArray()
 var _image: Image
 var _image_dirty := false
+## RGB are sand, paving and trail weights. Alpha packs the planting mix and density.
+var cover: Image
+var _cover_texture: ImageTexture
+var _cover_dirty := false
 ## True while every splat pixel is DEFAULT_SPLAT (P1.1 has no paint tool). The
 ## mesh builder then skips an image lookup per vertex; load_state() clears it
 ## because a saved splat may already be painted.
@@ -63,6 +68,9 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	if _cover_dirty and _cover_texture != null:
+		_cover_texture.update(cover)
+		_cover_dirty = false
 	if auto_flush and not _dirty_chunks.is_empty():
 		flush_dirty()
 	_shadow_elapsed += delta
@@ -78,6 +86,10 @@ func configure(p_config: TerrainConfig = null, build_meshes := true) -> void:
 	_resolution = config.resolution
 	_heights.resize(_resolution * _resolution)
 	_heights.fill(0.0)
+	cover = Image.create_empty(_resolution, _resolution, false, Image.FORMAT_RGBA8)
+	_cover_texture = null
+	_material = null
+	_cover_dirty = false
 	_splat = Image.create_empty(_resolution, _resolution, false, Image.FORMAT_RGBA8)
 	_splat.fill(DEFAULT_SPLAT)
 	_splat_bytes = _splat.get_data()
@@ -498,6 +510,9 @@ func get_surface_material() -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()
 		_material.shader = SURFACE_SHADER
+		_cover_texture = ImageTexture.create_from_image(cover)
+		_material.set_shader_parameter(&"cover_map", _cover_texture)
+		_material.set_shader_parameter(&"map_width", config.district_size)
 		var colors: Array = []
 		match GridManager.biome:
 			"prairie":
@@ -509,6 +524,19 @@ func get_surface_material() -> ShaderMaterial:
 			for i in keys.size():
 				_material.set_shader_parameter(keys[i], Color(colors[i]))
 	return _material
+
+
+func paint_changed(area: Rect2i) -> void:
+	_cover_dirty = true
+	cover_changed.emit(get_pixel_world_rect(area))
+
+
+func restore_cover(area: Rect2i, bytes: PackedByteArray) -> void:
+	if bytes.is_empty():
+		return
+	var patch := Image.create_from_data(area.size.x, area.size.y, false, Image.FORMAT_RGBA8, bytes)
+	cover.blit_rect(patch, Rect2i(Vector2i.ZERO, area.size), area.position)
+	paint_changed(area)
 
 
 # --- save contract §5b ------------------------------------------------------
@@ -525,6 +553,7 @@ func save_state() -> Dictionary:
 		"mesh_grid": config.mesh_grid if config != null else 0,
 		"chunk_count": config.chunk_count if config != null else 0,
 		"heightmap": _image.get_data(),
+		"landscape_cover": cover.get_data(),
 		"splat": _splat.get_data() if _splat != null else PackedByteArray(),
 		"revision": _revision,
 	}
@@ -549,6 +578,9 @@ func load_state(state: Dictionary) -> Error:
 	loaded.mesh_grid = int(state.get("mesh_grid", 256))
 	loaded.chunk_count = int(state.get("chunk_count", 8))
 	configure(loaded, false)
+	var paint: Variant = state.get("landscape_cover")
+	if paint is PackedByteArray and paint.size() == resolution * resolution * 4:
+		cover.set_data(resolution, resolution, false, Image.FORMAT_RGBA8, paint)
 
 	_image.set_data(_resolution, _resolution, false, Image.FORMAT_RF, heightmap)
 	_heights = _image.get_data().to_float32_array()
@@ -566,6 +598,7 @@ func load_state(state: Dictionary) -> Error:
 
 	_revision = maxi(1, int(state.get("revision", 0)))
 	_build_chunks()
+	cover_changed.emit(GridManager.get_bounds())
 	heights_changed.emit(GridManager.get_bounds())
 	return OK
 

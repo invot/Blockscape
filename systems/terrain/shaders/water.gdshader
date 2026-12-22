@@ -5,8 +5,9 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
 
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest;
-uniform vec4 shallow_color : source_color = vec4(0.16, 0.48, 0.52, 0.55);
-uniform vec4 deep_color : source_color = vec4(0.04, 0.13, 0.22, 0.92);
+uniform vec4 shallow_color : source_color = vec4(0.28, 0.73, 0.69, 0.64);
+uniform vec4 deep_color : source_color = vec4(0.035, 0.37, 0.46, 0.94);
+varying vec2 water_plan;
 uniform float depth_scale = 2.0;
 uniform float foam_width = 0.35;
 uniform float ripple_amplitude = 0.03;
@@ -24,6 +25,7 @@ float linear_depth(float raw_depth, mat4 inverse_projection) {
 
 void vertex() {
 	vec3 plan = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	water_plan = plan.xz;
 	float ripple = sin(plan.x * 0.55 + TIME * 1.4) * cos(plan.z * 0.47 - TIME * 1.1);
 	VERTEX.y += ripple * ripple_amplitude - surface_offset;
 }
@@ -38,6 +40,13 @@ void fragment() {
 	float t = clamp(depth_m / depth_scale, 0.0, 1.0);
 
 	ALBEDO = mix(shallow_color.rgb, deep_color.rgb, t);
+	float swell = sin(water_plan.x * 0.7 + water_plan.y * 0.32 + TIME * 0.8);
+	float drift = sin(water_plan.x * 2.6 + 0.5 * TIME + 3.2 * swell);
+	float wave = sin(water_plan.y * 5.0 + 2.0 * swell - TIME) + sin(dot(water_plan, vec2(1.7, 6.7)) + TIME + drift);
+	float detail = 1.0 - smoothstep(0.2, 0.9, length(fwidth(water_plan)));
+	ALBEDO += vec3(0.06, 0.12, 0.11) * smoothstep(1.64, 2.0, wave) * detail;
+	ALBEDO *= 1.0 + 0.07 * swell + 0.035 * drift * detail;
+	EMISSION = vec3(0.0, 0.044, 0.047) * (1.0 + 0.25 * swell);
 	float foam = 1.0 - smoothstep(0.0, foam_width, depth_m);
 	ALBEDO = mix(ALBEDO, vec3(0.95), foam * 0.6);
 	ALPHA = mix(shallow_color.a, deep_color.a, t);

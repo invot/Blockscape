@@ -218,6 +218,8 @@ func split_segment(segment_id: StringName, at_xz: Vector2) -> Dictionary:
 	var segment := get_segment(segment_id)
 	if segment == null:
 		return _failure("No such road segment.")
+	if segment.is_bridge:
+		return _failure("Join a bridge at its ends.")
 	var located := _closest_on_segment(segment, at_xz)
 	if located.is_empty():
 		return _failure("Cannot split this road.")
@@ -361,7 +363,12 @@ func plan_placement(
 			return _plan_failure(end_reason)
 
 	var crossings := _find_crossings(draft, start_node, end_node, start_split_id, end_split_id)
+	for host in [start_split_id, end_split_id]:
+		if host != &"" and get_segment(host).is_bridge:
+			return _plan_failure("Join a bridge at its ends.")
 	for crossing in crossings:
+		if get_segment(crossing["segment_id"]).is_bridge:
+			return _plan_failure("Join a bridge at its ends.")
 		var at := float(crossing["d"])
 		if at < JACKKNIFE_GUARD_M or length - at < JACKKNIFE_GUARD_M:
 			return _plan_failure("Too close to an existing junction (2 m minimum).")
@@ -499,6 +506,9 @@ func _apply_plan_steps(plan: Dictionary) -> bool:
 			continue
 		var segment := _add_segment_raw(chain[i], chain[i + 1], profile, points)
 		segment.is_curve = bool(plan.get("is_curve", false))
+		segment.is_bridge = bool(plan.get("bridge", false))
+		if segment.is_bridge:
+			segment.bridge_style = BridgeStructure.style_index(plan.get("bridge_style", 0))
 	_recompute_uv_origins()
 	_bump()
 	return true
@@ -572,6 +582,9 @@ func capture_state() -> Dictionary:
 			"markings": segment.lane_markings,
 			"speed": segment.speed_limit_kph,
 		})
+		if segment.is_bridge:
+			segments[-1]["bridge"] = true
+			segments[-1]["bridge_style"] = segment.bridge_style
 	return {"nodes": nodes, "segments": segments}
 
 
@@ -601,6 +614,8 @@ func apply_state(state: Dictionary) -> void:
 		segment.start_node_id = StringName(data.get("a", ""))
 		segment.end_node_id = StringName(data.get("b", ""))
 		segment.is_curve = bool(data.get("curve", false))
+		segment.is_bridge = bool(data.get("bridge", false))
+		segment.bridge_style = BridgeStructure.style_index(data.get("bridge_style", 0))
 		var points: Variant = data.get("points")
 		segment.control_points = points if points is PackedVector3Array else PackedVector3Array()
 		var profile_data: Variant = data.get("profile")

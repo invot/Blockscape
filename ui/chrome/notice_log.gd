@@ -252,7 +252,7 @@ func _refresh_rows() -> void:
 		return
 	for child in _rows.get_children():
 		_rows.remove_child(child)
-		child.free()
+		child.queue_free()
 	_show_buttons.clear()
 	_row_icons.clear()
 	var count := _entries.size()

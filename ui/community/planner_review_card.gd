@@ -274,7 +274,7 @@ func _rebuild(blocking: Array[Dictionary], groups: Array[Dictionary], items: Arr
 	for box in [_blocking_box, _groups_box, _lines_box]:
 		for child in box.get_children():
 			box.remove_child(child)
-			child.free()
+			child.queue_free()
 	_groups = groups
 	_show_buttons.clear()
 	_group_labels.clear()

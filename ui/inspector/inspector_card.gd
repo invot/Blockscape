@@ -392,7 +392,8 @@ func _ensure_built() -> void:
 
 func _rebuild_rows(rows: Array) -> void:
 	for child in _rows_box.get_children():
-		child.free()
+		_rows_box.remove_child(child)
+		child.queue_free()
 	_tone_colors.clear()
 	_row_icons.clear()
 	for row in rows:
@@ -457,7 +458,8 @@ func _rebuild_rows(rows: Array) -> void:
 
 func _rebuild_actions(actions: Array, kind: StringName) -> void:
 	for child in _actions_box.get_children():
-		child.free()
+		_actions_box.remove_child(child)
+		child.queue_free()
 	_action_order.clear()
 	_action_schemas.clear()
 	_action_disabled.clear()

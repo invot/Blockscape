@@ -11,6 +11,8 @@ var pixel_rect: Rect2i = Rect2i()
 var before_bytes := PackedByteArray()
 var after_bytes := PackedByteArray()
 var moved_m3: float = 0.0
+var before_cover := PackedByteArray()
+var after_cover := PackedByteArray()
 
 
 func _init(
@@ -39,7 +41,9 @@ func execute() -> bool:
 		)
 		return false
 
-	canvas.set_region_bytes(pixel_rect, after_bytes)
+	if before_bytes != after_bytes:
+		canvas.set_region_bytes(pixel_rect, after_bytes)
+	canvas.restore_cover(pixel_rect, after_cover)
 	_apply_cost()
 	return true
 
@@ -50,7 +54,9 @@ func undo() -> bool:
 	if before_bytes.size() != after_bytes.size() or before_bytes.is_empty():
 		return false
 
-	canvas.set_region_bytes(pixel_rect, before_bytes)
+	if before_bytes != after_bytes:
+		canvas.set_region_bytes(pixel_rect, before_bytes)
+	canvas.restore_cover(pixel_rect, before_cover)
 	_reverse_cost()
 	return true
 
@@ -73,6 +79,8 @@ func to_dict() -> Dictionary:
 		"rect": [pixel_rect.position.x, pixel_rect.position.y, pixel_rect.size.x, pixel_rect.size.y],
 		"before": before_bytes,
 		"after": after_bytes,
+		"before_cover": before_cover,
+		"after_cover": after_cover,
 		"moved_m3": moved_m3,
 	}
 

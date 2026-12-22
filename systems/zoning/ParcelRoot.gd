@@ -297,8 +297,27 @@ func _arm_lot_tool() -> void:
 		ToolService.activate_tool(lot_tool)
 
 
+## `auto_fill:<zone>`, sent by the Community > Rules switches.
+const AUTO_FILL_ACTION_PREFIX := "auto_fill:"
+
+
+func _toggle_auto_fill(zone_name: String) -> void:
+	var zone_value := ScenarioObjective.zone_from_name(zone_name)
+	if zone_value < 0:
+		return
+	if parcels.is_auto_fill_locked():
+		EventBus.notice_posted.emit({
+			"text": "This scenario decides which lots fill themselves.",
+			"severity": 0,
+		})
+		return
+	CommandStack.commit(AutoFillCommand.new(parcels, zone_value, not parcels.is_auto_fill_enabled(zone_value)))
+
+
 func _on_action_requested(action_id: StringName, target: Object) -> void:
-	if action_id == TOOL_ACTION:
+	if String(action_id).begins_with(AUTO_FILL_ACTION_PREFIX):
+		_toggle_auto_fill(String(action_id).trim_prefix(AUTO_FILL_ACTION_PREFIX))
+	elif action_id == TOOL_ACTION:
 		_arm_lot_tool()
 	elif action_id == &"demolish" and target is ZoneParcel:
 		# The Bulldoze tool (or an inspector) names a lot: erase it with the lot tool's own

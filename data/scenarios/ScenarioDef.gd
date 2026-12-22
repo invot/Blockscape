@@ -11,8 +11,9 @@ extends Resource
 ##   buildings: {id, use_tag, center: [x, z], size: [w, d], storeys}
 ## ScenarioService turns them into RoadNetwork/ParcelManager/BuildingRegistry rows.
 ##
-## constraints is authored data the service exposes and the HUD can show. The one
-## enforced constraint kind today is `no_industrial`, checked when a scenario starts.
+## constraints is authored data the service exposes and the HUD can show. Enforced:
+## `no_industrial` (checked when a scenario starts) and `no_auto_fill`, a list of zone
+## names whose empty lots never fill themselves. The player cannot change either.
 
 enum BudgetMode { FIXED, INFINITE }
 
@@ -151,6 +152,12 @@ func invalid_reason() -> String:
 		return "starting balance is out of range"
 	if int(target_agents.get("visible", -1)) < 0 or int(target_agents.get("statistical", -1)) < 0:
 		return "negative agent target"
+	var no_fill: Variant = constraints.get("no_auto_fill", [])
+	if not (no_fill is Array):
+		return "no_auto_fill must be an array of zone names"
+	for zone_name in no_fill as Array:
+		if ScenarioObjective.zone_from_name(str(zone_name)) < 0:
+			return "no_auto_fill names an unknown zone '%s'" % str(zone_name)
 	var seen: Dictionary = {}
 	for objective in objectives:
 		if objective == null:
@@ -159,6 +166,10 @@ func invalid_reason() -> String:
 			return "objective '%s' is invalid" % objective.id
 		if seen.has(objective.id):
 			return "duplicate objective id '%s'" % objective.id
+		# Only an earlier one: that rules out cycles, which nothing could complete.
+		if objective.after_id != &"" and not seen.has(objective.after_id):
+			return "objective '%s' waits on '%s', which is not listed before it" % [
+				objective.id, objective.after_id]
 		seen[objective.id] = true
 	for index in roads.size():
 		var road_error := _road_row_error(roads[index])

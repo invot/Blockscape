@@ -2,10 +2,8 @@ class_name TerrainTool
 extends ToolBase
 ## The terrain sculpt tool (P1.1 item 6; skills/02 §3, skills/11 §9).
 ##
-## One stroke = one TerrainCommand. Ticks run at a fixed 30 Hz regardless of frame
-## rate so a stroke replays byte-identically. The tool captures the pre-stroke bytes
-## for every pixel it is about to touch BEFORE touching it, expanding the capture
-## rect as the pointer drags; Esc restores those bytes and pushes nothing.
+## Sculpt at 30 Hz or space landscape stamps by distance. Both gestures capture
+## one undo region for the whole stroke. Esc restores it and pushes nothing.
 
 signal stroke_committed(cost_cents: int)
 
@@ -22,6 +20,10 @@ var _ticks := 0
 var _tick_accumulator := 0.0
 var _stroke_rect := Rect2i()
 var _before_floats := PackedFloat32Array()
+var _before_cover: Image
+var _last_stamp := Vector2.ZERO
+var _hover := Vector2.INF
+var _radii: Dictionary = {}
 var _cut_m3 := 0.0
 var _fill_m3 := 0.0
 var _options: Array[ToolOption] = []
@@ -39,7 +41,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _pressed or not _armed:
+	if not _pressed or not _armed or brush.is_stamp() or _hover == Vector2.INF:
 		return
 	_tick_accumulator += delta
 	var ticks := 0
@@ -71,25 +73,51 @@ func activate() -> void:
 
 func deactivate() -> void:
 	cancel()
+	_preview(Vector2.INF)
 	super.deactivate()
+
+
+func _preview(at: Vector2) -> void:
+	_hover = at
+	if is_instance_valid(_canvas) and _canvas.is_inside_tree():
+		var ring := Vector3.ZERO if at == Vector2.INF else Vector3(at.x, at.y, brush.radius)
+		_canvas.get_surface_material().set_shader_parameter(&"brush", ring)
+
+
+func _drag_to(at: Vector2) -> void:
+	if brush.is_stamp():
+		# Fill gaps even if a fast drag crosses the district in one input event.
+		var stride := maxf(brush.radius * 0.27, _canvas.get_pixel_spacing())
+		var start := _last_stamp
+		var delta := at - start
+		var direction := delta.normalized()
+		for i in range(1, floori(delta.length() / stride) + 1):
+			brush.center = start + direction * stride * i
+			tick_stroke(TICK_SECONDS)
+	brush.center = at
 
 
 # --- pointer / stroke -------------------------------------------------------
 
 
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
+	if event is InputEventMouse:
+		var pos: Vector3 = ground_hit.get("position", Vector3.ZERO)
+		var at := Vector2(pos.x, pos.z)
+		_preview(at if ground_hit.get("hit", false) and GridManager.is_in_bounds(at) else Vector2.INF)
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return false
 		if button.pressed:
-			if not bool(ground_hit.get("hit", false)):
+			if _hover == Vector2.INF:
 				EventBus.toast.emit(1, "Click the ground to sculpt terrain.")
 				return true
-			var point: Vector3 = ground_hit.get("position", Vector3.ZERO)
-			begin_stroke(Vector2(point.x, point.z))
+			begin_stroke(_hover)
 			return true
 		if _armed:
+			if _hover != Vector2.INF:
+				_drag_to(_hover)
 			commit()
 			return true
 		return false
@@ -97,9 +125,8 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	if event is InputEventMouseMotion:
 		if not _armed:
 			return false
-		if bool(ground_hit.get("hit", false)):
-			var point: Vector3 = ground_hit.get("position", Vector3.ZERO)
-			brush.center = Vector2(point.x, point.z)
+		if _hover != Vector2.INF:
+			_drag_to(_hover)
 		return true
 
 	if event is InputEventKey:
@@ -111,6 +138,8 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 
 
 func begin_stroke(at: Vector2) -> bool:
+	if _armed or not GridManager.is_in_bounds(at):
+		return false
 	_canvas = get_canvas()
 	if _canvas == null:
 		push_warning("TerrainTool.begin_stroke(): no terrain canvas is available.")
@@ -121,7 +150,10 @@ func begin_stroke(at: Vector2) -> bool:
 		})
 		return false
 	brush.clamp_settings()
-	brush.protected_mask = TerrainProtection.build_mask(_canvas)
+	if brush.mode in [TerrainBrush.Mode.WATER, TerrainBrush.Mode.RIVER, TerrainBrush.Mode.LAKE]:
+		brush.protected_mask = TerrainProtection.water_mask(_canvas)
+	else:
+		brush.protected_mask = TerrainProtection.build_mask(_canvas)
 	brush.begin(_canvas, at)
 	if TerrainProtection.covers(brush.protected_mask, _canvas, at):
 		EventBus.notice_posted.emit({
@@ -136,6 +168,9 @@ func begin_stroke(at: Vector2) -> bool:
 	_before_floats = PackedFloat32Array()
 	_cut_m3 = 0.0
 	_fill_m3 = 0.0
+	_preview(at)
+	if brush.is_stamp():
+		tick_stroke(TICK_SECONDS)
 	return true
 
 
@@ -147,7 +182,12 @@ func tick_stroke(tick_seconds: float) -> Dictionary:
 	# Capture the bytes for the disc BEFORE the brush writes to it.
 	var next_rect := brush.get_pixel_rect(_canvas)
 	_expand_capture(next_rect)
-	var result := brush.tick(_canvas, tick_seconds)
+	var result: Dictionary
+	if brush.is_stamp():
+		_last_stamp = brush.center
+		result = brush.stamp(_canvas, _before_floats, _before_cover)
+	else:
+		result = brush.tick(_canvas, tick_seconds)
 	_cut_m3 += float(result.get("cut_m3", 0.0))
 	_fill_m3 += float(result.get("fill_m3", 0.0))
 	_ticks += 1
@@ -159,7 +199,7 @@ func tick_stroke(tick_seconds: float) -> Dictionary:
 func commit() -> bool:
 	if not _armed or get_canvas() == null:
 		return false
-	if _ticks == 0:
+	if _ticks == 0 or (brush.is_stamp() and brush.center != _last_stamp):
 		tick_stroke(TICK_SECONDS)
 	_armed = false
 	_pressed = false
@@ -168,18 +208,27 @@ func commit() -> bool:
 		return false
 
 	var canvas := get_canvas()
-	var before := _before_floats.to_byte_array()
+	var before := _original_heights()
 	var after := canvas.get_region_bytes(_stroke_rect)
+	var old_cover := PackedByteArray()
+	var new_cover := PackedByteArray()
+	if _before_cover != null:
+		old_cover = _before_cover.get_region(_stroke_rect).get_data()
+		new_cover = canvas.cover.get_region(_stroke_rect).get_data()
 	# A stroke wholly on protected ground moved nothing and earns no undo step.
-	if before == after:
+	if before == after and old_cover == new_cover:
 		_clear_stroke()
 		return false
 	var cost := SitePrepCalculator.grading_fee_cents({"cut_m3": _cut_m3, "fill_m3": _fill_m3})
 	var command := TerrainCommand.new(canvas, _stroke_rect, before, after, -cost)
+	command.before_cover = old_cover
+	command.after_cover = new_cover
 	command.moved_m3 = _cut_m3 + _fill_m3
 
 	if not CommandStack.commit(command):
-		canvas.set_region_bytes(_stroke_rect, before)
+		if before != after:
+			canvas.set_region_bytes(_stroke_rect, before)
+		canvas.restore_cover(_stroke_rect, old_cover)
 		_clear_stroke()
 		return false
 
@@ -194,7 +243,9 @@ func cancel() -> void:
 		return
 	var canvas := get_canvas()
 	if canvas != null and not _before_floats.is_empty() and _stroke_rect.size.x > 0:
-		canvas.set_region_bytes(_stroke_rect, _before_floats.to_byte_array())
+		canvas.set_region_bytes(_stroke_rect, _original_heights())
+		if _before_cover != null:
+			canvas.restore_cover(_stroke_rect, _before_cover.get_region(_stroke_rect).get_data())
 	_armed = false
 	_pressed = false
 	_clear_stroke()
@@ -204,11 +255,30 @@ func is_armed() -> bool:
 	return _armed
 
 
+func _original_heights() -> PackedByteArray:
+	if _before_cover == null:
+		return _before_floats.to_byte_array()
+	var res := _canvas.get_resolution()
+	var image := Image.create_from_data(res, res, false, Image.FORMAT_RF, _before_floats.to_byte_array())
+	return image.get_region(_stroke_rect).get_data()
+
+
 ## Expand the undo snapshot to cover a new disc without losing earlier bytes.
 ## The area added by the union was never touched (every touched pixel is inside
 ## the old rect), so the current heights are still the pre-stroke heights there.
 func _expand_capture(next_rect: Rect2i) -> void:
 	if next_rect.size.x <= 0 or next_rect.size.y <= 0:
+		return
+	if brush.is_stamp():
+		# A long river can span hundreds of stamps. Take one immutable source
+		# instead of recopying a growing rectangle at every step. Only the
+		# affected region is kept in history.
+		if _before_cover == null:
+			_before_cover = _canvas.cover.duplicate()
+			_before_floats = _canvas.get_height_bytes().to_float32_array()
+			_stroke_rect = next_rect
+		else:
+			_stroke_rect = _stroke_rect.merge(next_rect)
 		return
 	if _stroke_rect.size.x <= 0 or _stroke_rect.size.y <= 0:
 		_stroke_rect = next_rect
@@ -234,6 +304,7 @@ func _expand_capture(next_rect: Rect2i) -> void:
 
 
 func _clear_stroke() -> void:
+	_before_cover = null
 	_stroke_rect = Rect2i()
 	_before_floats = PackedFloat32Array()
 	_cut_m3 = 0.0
@@ -247,15 +318,29 @@ func _clear_stroke() -> void:
 
 func get_option_specs() -> Array[ToolOption]:
 	_ensure_options()
-	return _options
+	var specs: Array[ToolOption] = [_options[0], _options[1]]
+	match brush.mode:
+		TerrainBrush.Mode.WATER, TerrainBrush.Mode.RIVER, TerrainBrush.Mode.LAKE:
+			specs.append(_options[3])
+		TerrainBrush.Mode.BEACH, TerrainBrush.Mode.TRAIL, TerrainBrush.Mode.CLEARING, TerrainBrush.Mode.PLAZA:
+			pass
+		_:
+			_options[2].label = "Density" if brush.mode >= TerrainBrush.Mode.WOODLAND else "Strength"
+			specs.append(_options[2])
+	return specs
 
 
 func set_option(id: StringName, value: Variant) -> void:
 	match id:
 		&"mode":
 			var index := TerrainBrush.MODE_LABELS.find(str(value))
-			if index >= 0:
+			if index >= 0 and index != brush.mode:
+				cancel()
+				_radii[brush.mode] = brush.radius
 				brush.mode = index
+				brush.radius = _radii.get(index, TerrainBrush.DEFAULT_RADII[index])
+				if index in [TerrainBrush.Mode.RIVER, TerrainBrush.Mode.LAKE] and is_instance_valid(_canvas):
+					brush.radius = maxf(brush.radius, 2.0 * _canvas.get_quad_spacing())
 		&"radius":
 			brush.radius = clampf(float(value), TerrainConfig.MIN_BRUSH_RADIUS, TerrainConfig.MAX_BRUSH_RADIUS)
 		&"strength":
@@ -263,6 +348,7 @@ func set_option(id: StringName, value: Variant) -> void:
 		&"depth":
 			brush.water_depth = clampf(float(value), 0.1, 12.0)
 	_refresh_option_values()
+	_preview(_hover)
 
 
 ## The same SitePrepCalculator call the command charges: one function, two consumers.
@@ -271,8 +357,7 @@ func get_cost_preview() -> Dictionary:
 	var total := -cost
 	return {
 		"items": [
-			{"label": "Earthworks", "cents": total},
-			{"label": "Demolition", "cents": 0},
+			{"label": "%s · %s m radius" % [TerrainBrush.MODE_LABELS[brush.mode], str(brush.radius)], "cents": total},
 		],
 		"total_cents": total,
 		"affordable": EconomyManager.can_afford(cost),

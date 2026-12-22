@@ -1,0 +1,67 @@
+Blockscape / Build mode / Wave 0 / BM0.1
+C · Core and integration — Baseline, contracts and integration
+
+Work from the Blockscape repository root. Execute only BM0.1. Use the local-first routing in AGENTS.md.
+Prerequisite — Clean, accepted district baseline per skills/10
+Plan — docs/build-mode/README.md, Wave 0 architecture
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Establish a reproducible starting point for district editing and resolve ownership before writing new features.
+
+Coordination
+C publishes the accepted baseline. B, T and I return independent findings. C resolves the required interfaces before Wave 1.
+You are the one integrator, opening and closing this wave in the same slot.
+First verify the prerequisite, clean status, baseline parse and full tests. Publish path grants,
+fixture revision, interface owners and any accepted additive decisions before dependent work.
+Use the accepted pre-pack revision as input. Keep the other tasks independent until their
+named providers publish interfaces. Resume this same instance for the final gate after receiving
+all sibling reports. A pending handoff is not a completed wave.
+
+Other assignments
+  BM0.2 B — Editable building model audit
+  BM0.3 T — Ground, cover and surface audit
+  BM0.4 I — Gesture and camera ownership audit
+
+Audit and handoff
+Record the accepted revision, engine resolver output, hardware, resolution and graphics preset. Benchmark the seven scenes in the plan or record which fixtures must be constructed later. Capture the time from pointer input to visible preview separately from frame time. Trace Build entry from the district and title shortcut. Keep both on one authoring stack, with district saves and reusable designs. Inventory draft lifetime, editor history, attachment IDs, terrain queries, environmental masks and service ownership. Obtain explicit path ownership before any future change under scenes/. Collect B, T and I findings and publish the additive decisions and fallbacks needed for Wave 1. This wave is a baseline audit, with no gameplay edits.
+
+Write scope
+  Evidence and report only. Do not change source, tests, content or settings.
+  agent-runs/build-mode/wave-0/BM0.1.report.md
+  agent-runs/build-mode/wave-0/BM0.1.done
+  agent-runs/build-mode/wave-0/BM0.1.evidence/
+Only you coordinate the serial contract log in docs/CONTRACT-REQUESTS.md under skills/01 §11.
+Keep any approved contract version update in the separate integration step. Do not patch sibling code.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Record the initial parse, suite, architecture and contract exits, old-save round trip, district undo/refund and screenshot locations. List each unresolved dependency with its owner and first affected task.
+Use existing tests and read-only probes. Record coverage gaps for the implementation waves.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh contract
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Open an existing district, edit a template and a standing house, cancel, apply, undo and reload. Record the district, treasury, frame times and any existing defects.
+Run this on the combined result. Review all sibling reports and markers, resolve outstanding requests
+serially, rerun gates after integration, inspect scope and record the next-wave handoff. Do not
+accept the wave with a failed or missing check.
+
+Write agent-runs/build-mode/wave-0/BM0.1.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-0/BM0.1.done last with one line, PASS or FAIL. PASS requires
+all reports, successful gates and the integrated windowed check.

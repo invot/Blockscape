@@ -188,7 +188,8 @@ static func is_citizen(target: Object) -> bool:
 
 func _rebuild_rows(rows: Array) -> void:
 	for child in _rows_box.get_children():
-		child.free()
+		_rows_box.remove_child(child)
+		child.queue_free()
 	for raw in rows:
 		if not (raw is Dictionary):
 			continue
@@ -231,7 +232,8 @@ func _rebuild_rows(rows: Array) -> void:
 
 func _rebuild_chips(service: Object, agent_id: StringName) -> void:
 	for child in _chips_box.get_children():
-		child.free()
+		_chips_box.remove_child(child)
+		child.queue_free()
 	var causes: Array = []
 	if service != null and agent_id != &"" and service.has_method("get_causes_for_agent"):
 		var raw: Variant = service.call("get_causes_for_agent", agent_id)

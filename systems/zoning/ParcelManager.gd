@@ -613,6 +613,7 @@ func clear() -> void:
 	_ids.clear()
 	_cells.clear()
 	_building_pool = DistrictBuildingPool.new()
+	_auto_fill_off.clear()
 	_index_dirty = false
 	_revision += 1
 	_parcel_revisions.clear()
@@ -778,6 +779,59 @@ func is_inside_communities_ignoring_rule(polygon: PackedVector2Array) -> bool:
 	return inside
 
 
+# --- which lot types fill themselves ------------------------------------------
+#
+# The player chooses per zone, saved with the district. A scenario may fix the
+# choice instead: the lock is the scenario's, so it is neither saved here nor
+# touched by clear(), and the player's own setting is ignored while it holds.
+
+signal auto_fill_changed()
+
+var _auto_fill_off: Array[int] = []
+var _auto_fill_locked := false
+var _auto_fill_locked_off: Array[int] = []
+
+
+func is_auto_fill_enabled(zone_value: int) -> bool:
+	return not get_auto_fill_off_zones().has(zone_value)
+
+
+func is_auto_fill_locked() -> bool:
+	return _auto_fill_locked
+
+
+## The zones whose empty lots growth must leave alone.
+func get_auto_fill_off_zones() -> Array[int]:
+	return (_auto_fill_locked_off if _auto_fill_locked else _auto_fill_off).duplicate()
+
+
+## The player's choice. False when a scenario holds it or nothing would change.
+func set_auto_fill(zone_value: int, enabled: bool) -> bool:
+	if _auto_fill_locked or zone_value < 0 or zone_value >= ZoneParcel.Zone.size():
+		return false
+	if enabled != _auto_fill_off.has(zone_value):
+		return false
+	if enabled:
+		_auto_fill_off.erase(zone_value)
+	else:
+		_auto_fill_off.append(zone_value)
+		_auto_fill_off.sort()
+	auto_fill_changed.emit()
+	return true
+
+
+func lock_auto_fill(off_zones: Array[int]) -> void:
+	_auto_fill_locked = true
+	_auto_fill_locked_off = off_zones.duplicate()
+	auto_fill_changed.emit()
+
+
+func unlock_auto_fill() -> void:
+	_auto_fill_locked = false
+	_auto_fill_locked_off.clear()
+	auto_fill_changed.emit()
+
+
 # --- district building pool (BC5.3) -----------------------------------------
 
 ## The district's pool object. Callers may stage edits on it; persist with save().
@@ -852,6 +906,9 @@ func save_state() -> Dictionary:
 	# so a Wave 4 section is byte-identical and loads with an empty pool.
 	if not _building_pool.is_empty() or _building_pool.get_seed() != 0:
 		section["district_pool"] = _building_pool.to_state()
+	# Optional and additive too: only a district that turned a lot type off writes it.
+	if not _auto_fill_off.is_empty():
+		section["auto_fill_off"] = _auto_fill_off.duplicate()
 	# Optional and additive, like the pool: a district with no community writes no key.
 	if not _communities.is_empty():
 		var communities: Array = []
@@ -877,6 +934,12 @@ func load_state(state: Dictionary) -> Error:
 	var pool_value: Variant = state.get("district_pool", {})
 	if pool_value is Dictionary and not (pool_value as Dictionary).is_empty():
 		_building_pool.load_state(pool_value as Dictionary)
+	var off_value: Variant = state.get("auto_fill_off", [])
+	if off_value is Array:
+		for raw in off_value as Array:
+			var zone_value := int(raw)
+			if zone_value >= 0 and zone_value < ZoneParcel.Zone.size() and not _auto_fill_off.has(zone_value):
+				_auto_fill_off.append(zone_value)
 	var community_rows: Variant = state.get("communities", [])
 	if community_rows is Array:
 		for raw in community_rows:

@@ -89,6 +89,7 @@ func _exit_tree() -> void:
 	ServiceLocator.unregister(SERVICE_KEY, self)
 	# Guarded form (CR-030): a stale instance must not erase a newer provider.
 	SaveService.unregister_provider(SERVICE_KEY, self)
+	_lock_auto_fill(null)
 	_forget(EventBus.hour_changed, _on_hour_changed)
 	_forget(EventBus.funds_changed, _on_funds_changed)
 	_forget(EventBus.parcel_changed, _on_parcel_changed)
@@ -149,6 +150,7 @@ func start_scenario(scenario_id: StringName) -> bool:
 	apply_terrain_preset(def)
 	_apply_starting_layouts(def)
 	_seed_growth()
+	_lock_auto_fill(def)
 	_snapshot_heritage(def)
 	_tracker = ScenarioObjectiveTracker.new()
 	_tracker.setup(def.objectives)
@@ -170,6 +172,7 @@ func start_sandbox(infinite_funds: bool = false, generated_terrain: bool = true)
 	)
 	_active = def
 	_sandbox = true
+	_lock_auto_fill(null)
 	_completed_fired = false
 	_completed_announced.clear()
 	_tracker = null
@@ -479,6 +482,21 @@ func _seed_growth() -> void:
 	var parcels: Object = ServiceLocator.get_service(&"parcels")
 	if parcels != null and parcels.has_method("seed_growth_library"):
 		parcels.call("seed_growth_library")
+
+
+## A scenario fixes which lot types fill themselves (`no_auto_fill`, zone names);
+## only the sandbox leaves that to the player. Null releases the lock.
+func _lock_auto_fill(def: ScenarioDef) -> void:
+	var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
+	if parcels == null:
+		return
+	if def == null or def.id == SANDBOX_ID:
+		parcels.unlock_auto_fill()
+		return
+	var off: Array[int] = []
+	for zone_name in def.constraints.get("no_auto_fill", []):
+		off.append(ScenarioObjective.zone_from_name(str(zone_name)))
+	parcels.lock_auto_fill(off)
 
 
 func _apply_roads(rows: Array) -> int:
@@ -953,6 +971,7 @@ func load_state(state: Dictionary) -> Error:
 		_active = null
 		_sandbox = false
 		_tracker = null
+		_lock_auto_fill(null)
 		_completed_announced.clear()
 		objectives_changed.emit()
 		return OK
@@ -972,11 +991,13 @@ func load_state(state: Dictionary) -> Error:
 		_active = null
 		_sandbox = false
 		_tracker = null
+		_lock_auto_fill(null)
 		_completed_announced.clear()
 		objectives_changed.emit()
 		return OK
 
 	_active = def
+	_lock_auto_fill(def)
 	_sandbox = bool(state.get("sandbox", false))
 	_tracker = ScenarioObjectiveTracker.new()
 	_tracker.setup(def.objectives)

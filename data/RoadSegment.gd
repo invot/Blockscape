@@ -15,6 +15,8 @@ var id: StringName = &""
 var start_node_id: StringName = &""
 var end_node_id: StringName = &""
 var is_curve: bool = false
+var is_bridge: bool = false
+var bridge_style: int = 0
 ## World-space polyline the curve is baked through; at least two points, first and
 ## last equal to the two node positions.
 var control_points := PackedVector3Array()

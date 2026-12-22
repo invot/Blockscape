@@ -26,6 +26,7 @@ const MIN_TRIMMED_LENGTH_M := 0.25
 const SURFACE_ASPHALT := "asphalt"
 const SURFACE_SIDEWALK := "sidewalk"
 const SURFACE_MARKINGS := "markings"
+const SURFACE_BRIDGE := "bridge"
 
 
 ## `trim_start` / `trim_end` cut the extrusion back from either end, in metres of arc: a
@@ -86,7 +87,7 @@ static func build_with_curb_cuts(
 	# A straight, uncut strip off the terrain (through-road scenery) only
 	# needs a few spans. UVs still run in metres over the whole extension.
 	var step := SAMPLE_STEP_M
-	if length > 400.0 and segment.control_points.size() == 2 and not ground.is_valid() and cuts.is_empty():
+	if length > 400.0 and not segment.is_curve and not segment.is_bridge and not ground.is_valid() and cuts.is_empty():
 		step = 32.0
 	var count := maxi(2, int(ceil(length / step)) + 1)
 	var positions := PackedVector3Array()
@@ -111,6 +112,9 @@ static func build_with_curb_cuts(
 			positions[i] = raised
 	if ground.is_valid():
 		drops = drape(positions, rights, total, ground)
+	if segment.is_bridge:
+		# The skirt of an ordinary road would wall off the whole river.
+		drops.clear()
 
 	var surfaces: Array[MeshSurface] = [MeshSurface.new(), MeshSurface.new(), MeshSurface.new()]
 	for raw_band in bands:
@@ -136,6 +140,8 @@ static func build_with_curb_cuts(
 	_add_surface(mesh, surfaces[RoadProfile.Surface.ASPHALT], SURFACE_ASPHALT)
 	_add_surface(mesh, surfaces[RoadProfile.Surface.SIDEWALK], SURFACE_SIDEWALK)
 	_add_surface(mesh, surfaces[RoadProfile.Surface.MARKINGS], SURFACE_MARKINGS)
+	if segment.is_bridge:
+		_add_surface(mesh, BridgeStructure.build(positions, rights, total, ground, segment.bridge_style), SURFACE_BRIDGE)
 	return mesh
 
 

@@ -76,7 +76,8 @@ func get_value_text(field_id: StringName) -> String:
 
 func _build(schema: Dictionary) -> void:
 	for child in get_children():
-		child.free()
+		remove_child(child)
+		child.queue_free()
 	_values.clear()
 	_controls.clear()
 	_kinds.clear()

@@ -1,0 +1,69 @@
+Blockscape / Build mode / Wave 2 / BM2.4
+H · HUD — Style selection and customization
+
+Work from the Blockscape repository root. Execute only BM2.4. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 1 accepted by BM1.1 in agent-runs/build-mode/wave-1/
+Plan — docs/build-mode/README.md, Wave 2 styling
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md,
+skills/07-hud-pearl-glass.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Make the first footprint attractive and keep every generated choice editable.
+
+Coordination
+C settles seed and version rules. A publishes style and material IDs. B publishes the style snapshot and actions to H.
+Wait for BM2.1 preflight and the prerequisite wave gate. Send interface examples to consumers early.
+Use fixtures until agreed interfaces are available, then verify the real integration with BM2.1.
+Return cross-lane failures to the named owner. Do not start other tasks or create more agents.
+
+Other assignments
+  BM2.1 C — Stable generation and old saves
+  BM2.2 B — Automatic styling and architectural defaults
+  BM2.3 A — Ten architectural material families
+
+Implementation
+Show illustrated style choices and live previews from the session. Offer whole building, section and surface scope with visible selection. Add Shuffle, Customize, Match Selection, Lock and Restore Automatic actions with clear explanations. Preserve existing templates and use an accessible fallback for missing art.
+
+Write scope
+  ui/block_builder/block_builder_hud.gd
+  assets/icons/build-mode/
+  ui/build_mode/bm2_4_h/
+  tests/test_bm2_4_h.gd
+  agent-runs/build-mode/wave-2/BM2.4.report.md
+  agent-runs/build-mode/wave-2/BM2.4.done
+  agent-runs/build-mode/wave-2/BM2.4.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm2_4_h directory is for new helpers.
+Do not edit core/, project.godot, the shared contract log or another lane. Send any needed §11
+request to BM2.1 for serial entry in docs/CONTRACT-REQUESTS.md with caller, fallback and blocker.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Use a fixture with mixed automatic and locked details. Switch scopes and shuffle twice, undo once and verify that only affected properties change. Ensure no duplicate request is emitted by a refresh.
+Add focused coverage in tests/test_bm2_4_h.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm2_4_h
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Draw small, medium and tall boxes in every available style. Inspect roofs, windows, entrances and foundations, then customize, resize, save, reload and compare.
+Exercise your part, capture evidence and coordinate the combined check with BM2.1. Report any
+windowed step you could not run as NOT RUN with its reason. Never infer visual quality from headless tests.
+
+Write agent-runs/build-mode/wave-2/BM2.4.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-2/BM2.4.done last with one line, PASS or FAIL. PASS requires
+your task acceptance and passing headless gates. The integrator owns final windowed acceptance.

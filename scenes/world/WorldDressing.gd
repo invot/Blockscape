@@ -1,14 +1,18 @@
 class_name WorldDressing
 extends RefCounted
-## Scenery that is not part of the playable district: the animated sky (clouds, sun)
-## and the countryside that runs past the fence to the horizon. Main and the title
+## Scenery that is not part of the playable district: the animated sky (clouds, sun,
+## mountains) and the countryside that fades into the horizon past the fence. Main and the title
 ## screen both call apply(); nothing here takes input or saves.
 
 const SKY_SHADER := preload("res://scenes/world/sky_clouds.gdshader")
 const GROUND_SHADER := preload("res://scenes/world/outer_ground.gdshader")
 ## The countryside ring runs from just inside the fence to this distance.
-const OUTER_HALF := 2400.0
+const OUTER_HALF := 3600.0
 const RING_NAME := "OuterGround"
+## The colour the far land, the mountain feet and the sky below the horizon share.
+const HAZE_COLOR := Color(0.56, 0.68, 0.76)
+## The haze is total this far out, inside the ring's own edge.
+const HAZE_END := OUTER_HALF - 300.0
 
 
 ## Give `environment` the animated sky and a light distance fog that melts the far
@@ -18,6 +22,7 @@ static func apply_sky(environment: Environment) -> void:
 		return
 	var material := ShaderMaterial.new()
 	material.shader = SKY_SHADER
+	material.set_shader_parameter("haze_color", HAZE_COLOR)
 	var sky := Sky.new()
 	sky.sky_material = material
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -25,7 +30,7 @@ static func apply_sky(environment: Environment) -> void:
 	environment.sky = sky
 	environment.background_mode = Environment.BG_SKY
 	environment.fog_enabled = true
-	environment.fog_light_color = Color(0.70, 0.80, 0.90)
+	environment.fog_light_color = HAZE_COLOR
 	environment.fog_density = 0.00007
 	environment.fog_sky_affect = 0.0
 	environment.fog_aerial_perspective = 0.04
@@ -68,6 +73,10 @@ static func build_outer_ground(parent: Node3D, inner_half: float, depth: float =
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var material := ShaderMaterial.new()
 	material.shader = GROUND_SHADER
+	material.set_shader_parameter("haze_color", HAZE_COLOR)
+	# The district itself stays clear; the fade begins a little way past its fence.
+	material.set_shader_parameter("haze_start", maxf(inner_half + 200.0, 500.0))
+	material.set_shader_parameter("haze_end", HAZE_END)
 	var instance := MeshInstance3D.new()
 	instance.name = RING_NAME
 	instance.mesh = mesh

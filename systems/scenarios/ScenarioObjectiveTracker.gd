@@ -75,7 +75,7 @@ func evaluate(values: Dictionary, day_index: int) -> Array[Dictionary]:
 		if not _is_hold(objective):
 			continue
 		var value := _observed(values, objective.id)
-		if not objective.predicate_met(value):
+		if not objective.predicate_met(value) or _is_waiting(objective):
 			_days_held[objective.id] = 0
 		elif new_day:
 			_days_held[objective.id] = int(_days_held[objective.id]) + 1
@@ -85,7 +85,7 @@ func evaluate(values: Dictionary, day_index: int) -> Array[Dictionary]:
 			continue
 		var id := objective.id
 		var value := _observed(values, id)
-		var met := objective.predicate_met(value)
+		var met := objective.predicate_met(value) and not _is_waiting(objective)
 		var progress := float(_progress.get(id, 0.0))
 		var complete := bool(_completed.get(id, false))
 		_known[id] = is_finite(value)
@@ -101,7 +101,7 @@ func evaluate(values: Dictionary, day_index: int) -> Array[Dictionary]:
 			complete = complete or met
 		else:
 			# Cumulative budget or count. A missing value holds the meter where it is.
-			if is_finite(value):
+			if is_finite(value) and not _is_waiting(objective):
 				progress = maxf(progress, clampf(objective.ratio(value), 0.0, 1.0))
 			complete = complete or met
 		_progress[id] = progress
@@ -134,6 +134,11 @@ func evaluate(values: Dictionary, day_index: int) -> Array[Dictionary]:
 		if moved or complete_now != bool(before_completed.get(id, false)):
 			changed.append({"id": id, "progress": progress_now, "completed": complete_now})
 	return changed
+
+
+## True while the objective this one comes after is still open.
+func _is_waiting(objective: ScenarioObjective) -> bool:
+	return objective.after_id != &"" and not bool(_completed.get(objective.after_id, false))
 
 
 ## A hold is a metric or budget objective that must stay good for N game-days.

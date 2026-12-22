@@ -1,13 +1,13 @@
 {
   "id": "high_density_business_core",
   "name": "High-Density Business Core",
-  "brief": "Maximise commercial floorspace and land value in the centre while keeping the treasury healthy.",
+  "brief": "Maximise commercial floorspace and land value in the centre while keeping the treasury healthy. Shop lots do not fill themselves here: build the shops.",
   "stub": false,
   "seed": 3303,
   "terrain": {"preset": "hills"},
   "budget": {"mode": "fixed", "starting_cents": 40000000},
   "target_agents": {"visible": 1200, "statistical": 6000},
-  "constraints": {},
+  "constraints": {"no_auto_fill": ["commercial"]},
   "starting_layouts": {
     "roads": [
       {"id": "seg_core_1", "profile": "avenue", "points": [[-170, 0], [170, 0]]},
@@ -32,10 +32,10 @@
     {"id": "core_shops", "kind": "count", "use_tag": "commercial", "count": 4,
      "label": "Have 4 commercial buildings in the core"},
     {"id": "core_value", "kind": "metric", "metric": "land_value",
-     "threshold": 55.0, "required_days": 2, "unit": "points",
-     "label": "Hold land value at 55 points for 2 days"},
+     "threshold": 55.0, "required_days": 2, "unit": "points", "after": "core_shops",
+     "label": "Then hold land value at 55 points for 2 days"},
     {"id": "core_budget", "kind": "budget", "threshold": 20000000,
-     "required_days": 3,
-     "label": "Keep at least 200,000 in the treasury for 3 days"}
+     "required_days": 3, "after": "core_shops",
+     "label": "Then keep at least 200,000 in the treasury for 3 days"}
   ]
 }

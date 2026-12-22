@@ -1,0 +1,75 @@
+Blockscape / Build mode / Wave 6 / BM6.1
+B · Building — Adaptive openings and structural details
+
+Work from the Blockscape repository root. Execute only BM6.1. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 5 accepted by BM5.5 in agent-runs/build-mode/wave-5/
+Plan — docs/build-mode/README.md, Wave 6 relationships
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md,
+skills/05-building-editor.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Let paths, openings, walls and fences react to each other without overwriting authored details.
+
+Coordination
+C defines source IDs and rollback. R and I publish path and boundary geometry. B resolves attachments and H presents the resulting actions.
+Wait for BM6.5 preflight and the prerequisite wave gate. Send interface examples to consumers early.
+Use fixtures until agreed interfaces are available, then verify the real integration with BM6.5.
+Return cross-lane failures to the named owner. Do not start other tasks or create more agents.
+
+Other assignments
+  BM6.2 R — Path contacts and access data
+  BM6.3 I — Fences, walls and selective erasing
+  BM6.4 H — Preview automatic changes and overrides
+  BM6.5 C — Atomic relationship edits
+
+Implementation
+Resolve paths to eligible doors, double entrances and arches. Offer steps or ramps for height changes. Combine adjacent compatible windows into double and triple assemblies. Lower them to an accessible floor to make a door or propose a dormer at a roof. Resolve overhang supports, shared walls, roof joins and slope foundations. Track stable source IDs, prior values and manual overrides. Keep locked items intact and report unresolvable conflicts before Apply.
+
+Write scope
+  systems/building_editor/blocks/
+  systems/building_editor/features/facade/
+  systems/building_editor/features/roofs/
+  systems/building_editor/features/details/
+  systems/building_editor/ExteriorAssembly.gd
+  systems/building_editor/LiveLotQuote.gd
+  systems/building_editor/ApplyLotEditCommand.gd
+  systems/building_editor/build_mode/bm6_1_b/
+  tests/test_bm6_1_b.gd
+  agent-runs/build-mode/wave-6/BM6.1.report.md
+  agent-runs/build-mode/wave-6/BM6.1.done
+  agent-runs/build-mode/wave-6/BM6.1.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm6_1_b directory is for new helpers.
+Do not edit core/, project.godot, the shared contract log or another lane. Send any needed §11
+request to BM6.5 for serial entry in docs/CONTRACT-REQUESTS.md with caller, fallback and blocker.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Test threshold widths in both directions, a moved path, source removal, repeated evaluation, mismatched windows and an upper floor without access. Lock a door, shuffle another wall and undo. Confirm no duplicate openings or unexplained loss of custom data.
+Add focused coverage in tests/test_bm6_1_b.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm6_1_b
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Run a path through a fence to a house. Widen it, lock the entrance, move the path and undo. Combine three windows and lower them to an accessible floor.
+Exercise your part, capture evidence and coordinate the combined check with BM6.5. Report any
+windowed step you could not run as NOT RUN with its reason. Never infer visual quality from headless tests.
+
+Write agent-runs/build-mode/wave-6/BM6.1.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-6/BM6.1.done last with one line, PASS or FAIL. PASS requires
+your task acceptance and passing headless gates. The integrator owns final windowed acceptance.

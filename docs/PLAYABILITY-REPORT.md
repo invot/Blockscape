@@ -8,7 +8,7 @@ The rest of this report describes the game **before** these fixes. Regression te
 | # | What happens now |
 |---|---|
 | B1 | Scenarios keep their starting buildings, each tied to its lot and centred where the data says. |
-| B2 | Scenarios grow. |
+| B2 | Scenarios grow, apart from any lot type a scenario turns off. |
 | B3 | Business Core's lots sit beside the avenues and are levelled, so all four are buildable. |
 | B4 | A release over a HUD panel finishes the drag at the last point on the map. |
 | B5 | A road through a lot or building is refused, with the count, while it is still a preview. |
@@ -18,11 +18,21 @@ The rest of this report describes the game **before** these fixes. Regression te
 Fixed along the way: bulldozing a building did not free its lot, so nothing could be built there
 again.
 
-Still open, seen while checking the fixes:
+Changed afterwards:
 
-- **Campus:** growth puts a Library on one of the home lots, so the homes goal stops at 3 of 4. To
-  win, bulldoze it and place a home.
-- **Business Core now finishes by itself:** all three goals completed in six days with no input.
+- **Self-filling is a switch per lot type** (Community > Rules > Self-fill: homes, shops, civic,
+  industry). In the sandbox it is the player's choice, saved with the city and undoable. In a
+  scenario the scenario decides and the switches cannot be changed.
+- **So that waiting no longer wins,** Business Core turns off shop lots and Campus home lots. Other
+  lot types still fill themselves.
+- **Business Core's** land value and treasury goals count only once the four shops exist.
+
+Still open, seen while checking:
+
+- **Business Core is tight on money:** the § 200,000 floor leaves about § 197,000 for three shops.
+  Cafés (§ 52,452) and corner shops (§ 61,790) fit; adding one bakery (§ 119,076) to two cafés does
+  not. Bulldozing refunds nothing, so Undo is the only way back.
+- Campus's treasury goal and Haven's noise goal still complete without any input.
 - A street that only connects a neighbourhood to the edge road, with no homes facing it, can still
   be removed, which cuts the neighbourhood off.
 - Road protection was not checked for roads laid by the community planner.

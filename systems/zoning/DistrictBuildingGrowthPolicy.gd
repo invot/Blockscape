@@ -129,6 +129,8 @@ const CONTEXT_USED := "used_designs"
 const CONTEXT_STALE_PARCELS := "stale_parcel_ids"
 const CONTEXT_LIMIT := "limit"
 const CONTEXT_ALL_PARCELS := "all_parcels"
+## Zone ids whose empty lots are left for the player.
+const CONTEXT_OFF_ZONES := "auto_fill_off_zones"
 
 
 ## The draft specification's side-facing garage turning apron. One definition, so
@@ -552,7 +554,8 @@ static func plan(
 		if revisions is Dictionary and (revisions as Dictionary).has(parcel.id):
 			step["parcel_revision"] = int((revisions as Dictionary)[parcel.id])
 		var policy: Dictionary = context.get("community_policies", {}).get(parcel.community_id, {})
-		if not policy.get("auto", true):
+		var zone_off: bool = (context.get(CONTEXT_OFF_ZONES, []) as Array).has(int(parcel.zone))
+		if zone_off or not policy.get("auto", true):
 			step["reason"] = REASON_PROTECTED
 			steps.append(step)
 			continue
@@ -630,6 +633,7 @@ static func plan_for_district(manager: ParcelManager, context: Dictionary = {}) 
 	var effective := context.duplicate()
 	if not effective.has(CONTEXT_SEED):
 		effective[CONTEXT_SEED] = manager.get_growth_seed()
+	effective[CONTEXT_OFF_ZONES] = manager.get_auto_fill_off_zones()
 	return plan(manager.get_building_pool(), manager.get_parcels(), effective)
 
 

@@ -1,13 +1,13 @@
 {
   "id": "campus_housing_renewal",
   "name": "Campus & Housing Renewal",
-  "brief": "Rejuvenate an ageing, disinvested housing district without losing its old hall to the redevelopment.",
+  "brief": "Rejuvenate an ageing, disinvested housing district without losing its old hall to the redevelopment. Home lots do not fill themselves here: place the new homes.",
   "stub": false,
   "seed": 2202,
   "terrain": {"preset": "flat"},
   "budget": {"mode": "fixed", "starting_cents": 24000000},
   "target_agents": {"visible": 400, "statistical": 1600},
-  "constraints": {"no_industrial": true},
+  "constraints": {"no_industrial": true, "no_auto_fill": ["residential"]},
   "starting_layouts": {
     "roads": [
       {"id": "seg_campus_1", "profile": "street", "points": [[-170, 0], [170, 0]]},

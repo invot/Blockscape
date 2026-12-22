@@ -122,6 +122,8 @@ func to_dict() -> Dictionary:
 
 
 func _grading_site() -> Dictionary:
+	if plan.get("bridge", false):
+		return {}
 	var profile: RoadProfile = plan.get("profile")
 	var draft: Variant = plan.get("draft", PackedVector3Array())
 	if profile == null or profile.is_path() or not (draft is PackedVector3Array):

@@ -1,0 +1,69 @@
+Blockscape / Build mode / Wave 7 / BM7.2
+A · Assets — Outdoor finishes and component kits
+
+Work from the Blockscape repository root. Execute only BM7.2. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 6 accepted by BM6.5 in agent-runs/build-mode/wave-6/
+Plan — docs/build-mode/README.md, Wave 7 platforms
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md,
+skills/09-assets-and-pipeline.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Construct finished outdoor structures directly on buildings or ground.
+
+Coordination
+A publishes material slots. B extends the existing details catalog and exposes editable properties to H. C verifies ownership and access.
+Wait for BM7.4 preflight and the prerequisite wave gate. Send interface examples to consumers early.
+Use fixtures until agreed interfaces are available, then verify the real integration with BM7.4.
+Return cross-lane failures to the named owner. Do not start other tasks or create more agents.
+
+Other assignments
+  BM7.1 B — Editable exterior platforms
+  BM7.3 H — Exterior tools and component colours
+  BM7.4 C — Attachment identity, pricing and access
+
+Implementation
+Supply cedar, oak, weathered and painted boards, composite, concrete and stone decking. Add compatible timber, metal, glass, brick, wrought iron and lattice options for posts, brackets, skirts, infill, roofs and rails. Include cable or baluster infill and shingle, tile, metal, glass and fabric covers. Define tintable regions and consistent scale per slot for B and H.
+
+Write scope
+  assets/build-mode/exteriors/
+  assets/CREDITS.md
+  assets/build_mode/bm7_2_a/
+  tests/test_bm7_2_a.gd
+  agent-runs/build-mode/wave-7/BM7.2.report.md
+  agent-runs/build-mode/wave-7/BM7.2.done
+  agent-runs/build-mode/wave-7/BM7.2.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm7_2_a directory is for new helpers.
+Do not edit core/, project.godot, the shared contract log or another lane. Send any needed §11
+request to BM7.4 for serial entry in docs/CONTRACT-REQUESTS.md with caller, fallback and blocker.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Load each finish on an appropriate component. Inspect plank direction, glass visibility, texture density, colour response and corners on short and long spans. Verify a missing finish falls back predictably.
+Add focused coverage in tests/test_bm7_2_a.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm7_2_a
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Create a wraparound porch, elevated deck, stairs and upper balcony on a slope. Change their materials separately. Resize the house, move an opening, undo and reload.
+Exercise your part, capture evidence and coordinate the combined check with BM7.4. Report any
+windowed step you could not run as NOT RUN with its reason. Never infer visual quality from headless tests.
+
+Write agent-runs/build-mode/wave-7/BM7.2.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-7/BM7.2.done last with one line, PASS or FAIL. PASS requires
+your task acceptance and passing headless gates. The integrator owns final windowed acceptance.

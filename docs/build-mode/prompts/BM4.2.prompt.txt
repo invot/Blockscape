@@ -1,0 +1,70 @@
+Blockscape / Build mode / Wave 4 / BM4.2
+A · Assets — Botanical meshes and wind response
+
+Work from the Blockscape repository root. Execute only BM4.2. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 3 accepted by BM3.5 in agent-runs/build-mode/wave-3/
+Plan — docs/build-mode/README.md, Wave 4 vegetation
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md,
+skills/09-assets-and-pipeline.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Make lawns, meadows and trees feel alive from eye level to district scale.
+
+Coordination
+C and A agree on wind parameters and mesh weights. T owns ground cover and masks. B consumes them in the builder. H exposes quality settings.
+Wait for BM4.5 preflight and the prerequisite wave gate. Send interface examples to consumers early.
+Use fixtures until agreed interfaces are available, then verify the real integration with BM4.5.
+Return cross-lane failures to the named owner. Do not start other tasks or create more agents.
+
+Other assignments
+  BM4.1 T — Ground cover and vegetation batches
+  BM4.3 B — Ground cover around buildings
+  BM4.4 H — Nature controls and reduced motion
+  BM4.5 C — Shared wind and environmental settings
+
+Implementation
+Audit existing nature assets and supply variations of short grass, irregular tufts, tall meadow grass, clover, daisies, wildflowers, ferns, weeds, ornamental grasses, shrubs, deciduous, evergreen and fruit trees. Define rooted vertex weights for stems, branches and leaves. Supply low-cost silhouettes, variation masks and shared material inputs to T and B. Record source and licensing.
+
+Write scope
+  assets/build-mode/vegetation/
+  assets/CREDITS.md
+  assets/build_mode/bm4_2_a/
+  tests/test_bm4_2_a.gd
+  agent-runs/build-mode/wave-4/BM4.2.report.md
+  agent-runs/build-mode/wave-4/BM4.2.done
+  agent-runs/build-mode/wave-4/BM4.2.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm4_2_a directory is for new helpers.
+Do not edit core/, project.godot, the shared contract log or another lane. Send any needed §11
+request to BM4.5 for serial entry in docs/CONTRACT-REQUESTS.md with caller, fallback and blocker.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Load each mesh, verify origin, bounds and wind weights. Compare silhouettes and shadows at three distances. Check stationary roots, slower tree branches and faster leaf flutter during a shared gust.
+Add focused coverage in tests/test_bm4_2_a.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm4_2_a
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Orbit a cottage at grass height, pull back to district view, pause the clock and watch a gust cross grass and trees. Place and undo an extension, checking the precise planting pattern returns.
+Exercise your part, capture evidence and coordinate the combined check with BM4.5. Report any
+windowed step you could not run as NOT RUN with its reason. Never infer visual quality from headless tests.
+
+Write agent-runs/build-mode/wave-4/BM4.2.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-4/BM4.2.done last with one line, PASS or FAIL. PASS requires
+your task acceptance and passing headless gates. The integrator owns final windowed acceptance.

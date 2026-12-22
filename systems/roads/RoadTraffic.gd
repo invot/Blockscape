@@ -1,7 +1,9 @@
 extends Node3D
 ## Visual traffic has no graph edges, trips or save payload. The road root already
 ## knows precisely when a junction, terrain or driveway changes, so rebuild then.
-const PALETTE := [Color("ebebe3"), Color("bd4737"), Color("3f7097"), Color("35414e"), Color("e7ab42"), Color("42897e")]
+const Vehicles := preload("res://systems/roads/VehicleModels.gd")
+const BEAM_BUDGET := 10
+const BEAM_RANGE := 95.0
 const StreetCircuit := preload("res://systems/roads/StreetCircuit.gd")
 const MAX_PARKED := 250
 const MAX_LOCAL := 180
@@ -42,6 +44,12 @@ class Circuit:
 		var i := clampi(times.bsearch(t), 1, times.size() - 1)
 		return interval * (float(i - 1) + inverse_lerp(times[i - 1], times[i], t))
 
+	func slowing_at(distance: float) -> bool:
+		var count := times.size() - 1
+		var i := clampi(floori(distance / interval), 0, count - 1)
+		var ahead := (i + 2) % count
+		return times[ahead + 1] - times[ahead] > (times[i + 1] - times[i]) * 1.06
+
 
 ## Each possible car owns a fixed phase. Adding a building fills some empty
 ## slots without teleporting the cars already travelling along this circuit.
@@ -53,6 +61,7 @@ class Slot:
 	var wanted := false
 	var circuit: Circuit
 	var through_index := -1
+	var braking := false
 
 var junction_raises: Dictionary = {}
 var _parked := 0
@@ -66,7 +75,9 @@ var _local_count := 0
 var _through_count := 0
 var _through_limits := PackedFloat32Array()
 
-var _models: Array[ArrayMesh] = []
+var _night := false
+var _beams: Dictionary = {}
+var _beam_poll := 0.0
 var _moving: Array[MeshInstance3D] = []
 var _route: Array[RoadSegment] = []
 var _elapsed := 0.0
@@ -99,6 +110,9 @@ func get_vehicle_counts() -> Dictionary:
 
 
 func rebuild(network: RoadNetwork, aprons: Dictionary) -> void:
+	_beams.clear()
+	_beam_poll = 0.0
+	_night = Vehicles.night_at(GameClock.get_hour())
 	_slots.clear()
 	_driving.clear()
 	_through_slots.clear()
@@ -120,7 +134,7 @@ func rebuild(network: RoadNetwork, aprons: Dictionary) -> void:
 		if axis != Vector3.ZERO and extends_at(segment, segment.get_start_position()) and _route.is_empty():
 			_axis = axis
 			_follow_avenue(segment, network)
-		if _parked < MAX_PARKED:
+		if not segment.is_bridge and _parked < MAX_PARKED:
 			_parked += _park(segment, aprons, MAX_PARKED - _parked)
 	if not _route.is_empty():
 		for piece in _route:
@@ -263,6 +277,7 @@ func _select(slot: Slot, immediate: bool) -> void:
 	if slot.car != null:
 		return
 	slot.car = _spawn(int(slot.rank * 391.0))
+	slot.braking = false
 	slot.car.transparency = 0.0 if immediate else 1.0
 	_driving.append(slot)
 
@@ -281,6 +296,7 @@ func _process(delta: float) -> void:
 		var car := slot.car
 		car.transparency = move_toward(car.transparency, 0.0 if slot.wanted else 1.0, delta / FADE_SECONDS)
 		if not slot.wanted and car.transparency >= 1.0:
+			_beams.erase(car)
 			car.free()
 			slot.car = null
 			_driving.remove_at(i)
@@ -293,11 +309,19 @@ func _process(delta: float) -> void:
 			var curve := slot.circuit.curve
 			var length := curve.get_baked_length()
 			var d := slot.circuit.distance_at(slot.start_time + _elapsed)
+			var slowing := slot.circuit.slowing_at(d)
+			if slot.braking != slowing:
+				slot.braking = slowing
+				car.set_instance_shader_parameter(&"braking", 1.0 if slowing else 0.0)
 			var front := curve.sample_baked(fposmod(d + 0.9, length))
 			var rear := curve.sample_baked(fposmod(d - 0.9, length))
 			var heading := front - rear
 			if heading.length_squared() > 0.001:
 				car.transform = Transform3D(Basis.looking_at(heading), curve.sample_baked(d))
+	_beam_poll -= delta
+	if _beam_poll <= 0.0:
+		_beam_poll = 0.18
+		_refresh_lights(Vehicles.night_at(GameClock.get_hour()))
 
 
 func _through_transform(i: int, extra: bool) -> Transform3D:
@@ -346,7 +370,7 @@ func _park(segment: RoadSegment, aprons: Dictionary, budget: int) -> int:
 				var facing := segment.sample_tangent(distance)
 				var right := facing.cross(Vector3.UP).normalized()
 				point.y = _road_height(segment, point, right)
-				var car := _spawn(int(distance) + segment.id.hash())
+				var car := _spawn(int(distance) + segment.id.hash(), true)
 				car.transform = Transform3D(Basis.looking_at(facing * signf(offset)), point + right * offset)
 				count += 1
 			distance += 10.0 if count % 3 == 1 else 23.0
@@ -362,39 +386,53 @@ func _road_height(segment: RoadSegment, point: Vector3, right: Vector3) -> float
 	return height + RoadMeshBuilder.SURFACE_LIFT_M + RoadMeshBuilder.DRAPE_CLEARANCE_M
 
 
-func _spawn(index: int) -> MeshInstance3D:
-	if _models.is_empty():
-		for i in PALETTE.size():
-			_models.append(_car_mesh(PALETTE[i], i % 3 == 0))
+func _spawn(index: int, parked := false) -> MeshInstance3D:
 	var car := MeshInstance3D.new()
-	car.mesh = _models[posmod(index, _models.size())]
+	car.mesh = Vehicles.mesh(index)
+	if not parked:
+		Vehicles.switch_lamps(car, _night)
 	add_child(car)
 	return car
 
 
-static func _car_mesh(paint: Color, wagon: bool) -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.48
-	tool.set_material(material)
-	var box := BoxMesh.new().get_mesh_arrays()
-	var length := 2.85 if wagon else 2.2
-	var cabin := Vector3(0, 1.09, 0.4 if wagon else 0.1)
-	_panel(tool, box, Vector3(0, 0.59, 0), Vector3(1.82, 0.66, 4.25), paint)
-	_panel(tool, box, cabin, Vector3(1.64, 0.52, length), Color("263748"))
-	_panel(tool, box, cabin + Vector3.UP * 0.29, Vector3(1.58, 0.11, length - 0.12), paint)
-	_panel(tool, box, cabin, Vector3(1.66, 0.53, 0.12), paint)
-	for side in [-1.0, 1.0]:
-		for end in [-1.0, 1.0]:
-			_panel(tool, box, Vector3(0.84 * side, 0.31, 1.34 * end), Vector3(0.24, 0.62, 0.65), Color("1e242b"))
-			_panel(tool, box, Vector3(0.61 * side, 0.71, 2.13 * end), Vector3(0.4, 0.17, 0.05), Color("fff3bf") if end < 0 else Color("e13a31"))
-	return tool.commit()
-
-
-static func _panel(tool: SurfaceTool, box: Array, origin: Vector3, size: Vector3, color: Color) -> void:
-	for index in box[Mesh.ARRAY_INDEX]:
-		tool.set_color(color)
-		tool.set_normal(box[Mesh.ARRAY_NORMAL][index])
-		tool.add_vertex(origin + box[Mesh.ARRAY_VERTEX][index] * size)
+func _refresh_lights(night: bool) -> void:
+	if _night != night:
+		_night = night
+		for car in _moving:
+			Vehicles.switch_lamps(car, night)
+		for slot in _driving:
+			Vehicles.switch_lamps(slot.car, night)
+	var camera := get_viewport().get_camera_3d() if night and is_inside_tree() else null
+	var nearest: Array[MeshInstance3D] = []
+	if camera != null:
+		var eye := to_local(camera.global_position)
+		for car in _moving:
+			if car.position.distance_squared_to(eye) < BEAM_RANGE * BEAM_RANGE:
+				nearest.append(car)
+		for slot in _driving:
+			if slot.car.transparency < 0.5 and slot.car.position.distance_squared_to(eye) < BEAM_RANGE * BEAM_RANGE:
+				nearest.append(slot.car)
+		if nearest.size() > BEAM_BUDGET:
+			nearest.sort_custom(func(a: MeshInstance3D, b: MeshInstance3D) -> bool:
+				return a.position.distance_squared_to(eye) < b.position.distance_squared_to(eye))
+			nearest.resize(BEAM_BUDGET)
+	var spare: Array[Node3D] = []
+	for car: MeshInstance3D in _beams.keys():
+		if not nearest.has(car):
+			spare.append(_beams[car])
+			_beams.erase(car)
+	for car in nearest:
+		if _beams.has(car):
+			continue
+		var pair: Node3D
+		if spare.is_empty():
+			pair = Vehicles.headlights()
+			car.add_child(pair)
+		else:
+			pair = spare.pop_back()
+			pair.reparent(car, false)
+		var box := car.mesh.get_aabb()
+		pair.position = Vector3(0, clampf(box.size.y * 0.47, 0.52, 0.88), box.position.z - 0.04)
+		_beams[car] = pair
+	for pair in spare:
+		pair.free()

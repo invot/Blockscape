@@ -37,6 +37,10 @@ static func tool_action_id(tool_id: StringName) -> StringName:
 const LAUNCH_ACTION_PREFIX := "launch:"
 
 
+## `auto_fill:<zone>` flips whether that lot type fills itself.
+const AUTO_FILL_PREFIX := "auto_fill:"
+
+
 static func launch_action_id(action_id: StringName) -> StringName:
 	return StringName(LAUNCH_ACTION_PREFIX + String(action_id))
 
@@ -84,6 +88,7 @@ static func _context_for(mode: StringName) -> Dictionary:
 		"road_picker": WorldRead.road_picker_variants(),
 		"road_picked": WorldRead.road_picked_variant(),
 		"community_count": WorldRead.community_count(),
+		"auto_fill": WorldRead.auto_fill(),
 		"free_build": GridManager.lot_size != Vector2.ZERO,
 		"community_overviews": CommunityOverview.rows(),
 		"road_segment_count": WorldRead.road_segments().size(),
@@ -930,10 +935,13 @@ static func community_tree(context: Dictionary) -> Array:
 		{"id": &"streets", "label": "Streets", "icon": &"ti-road", "subs": _street_subs(context)},
 		_lot_category(bool(context.get("free_build", false))),
 		{"id": &"zones", "label": "Zones", "icon": &"ti-map-pin", "items": _zone_items(context)},
-		{"id": &"rules", "label": "Rules", "icon": &"ti-gavel", "items": [
-			_config(&"local_laws", "Local laws", "Noise, setbacks and permits", &"ti-gavel", ConfigSchemas.local_laws()),
-			_config(&"hoa_rules", "HOA rules", "Shared standards for the block", &"ti-home", ConfigSchemas.hoa_rules()),
-			_tile(&"building_pool", "Allowed pool", &"ti-grid-dots", {}, "Designs automatic growth may build", launch_action_id(&"building_pool")),
+		{"id": &"rules", "label": "Rules", "icon": &"ti-gavel", "subs": [
+			{"id": &"self_fill", "label": "Self-fill", "items": _auto_fill_tiles(context)},
+			{"id": &"district", "label": "District", "items": [
+				_config(&"local_laws", "Local laws", "Noise, setbacks and permits", &"ti-gavel", ConfigSchemas.local_laws()),
+				_config(&"hoa_rules", "HOA rules", "Shared standards for the block", &"ti-home", ConfigSchemas.hoa_rules()),
+				_tile(&"building_pool", "Allowed pool", &"ti-grid-dots", {}, "Designs automatic growth may build", launch_action_id(&"building_pool")),
+			]},
 		]},
 	]
 	if int(context.get("community_count", 0)) <= 0:
@@ -941,6 +949,32 @@ static func community_tree(context: Dictionary) -> Array:
 			if StringName(category["id"]) != &"plan":
 				_gate(category, NEED_COMMUNITY, "Plan a community", GOTO_PLAN)
 	return tree
+
+
+## One switch per lot type that has designs to fill it (nothing builds a park).
+## Zone ids follow ZoneParcel.Zone; the zoning lane answers the action.
+const AUTO_FILL_ZONES := [
+	["residential", 0, "Homes", &"ti-home"],
+	["commercial", 1, "Shops", &"ti-building"],
+	["civic", 2, "Civic", &"ti-building-community"],
+	["industrial", 3, "Industry", &"ti-hammer"],
+]
+
+
+static func _auto_fill_tiles(context: Dictionary) -> Array:
+	var state: Dictionary = context.get("auto_fill", {})
+	var off: Array = state.get("off", [])
+	var locked := bool(state.get("locked", false))
+	var tiles: Array = []
+	for row in AUTO_FILL_ZONES:
+		var on := not off.has(row[1])
+		var hint := "Empty %s lots %s. " % [row[0], "build themselves" if on else "wait for you"]
+		hint += "Set by this scenario." if locked else "Click to turn %s." % ("off" if on else "on")
+		var tile := _tile(StringName("fill_" + row[0]), "%s: %s" % [row[2], "On" if on else "Off"],
+			row[3], {}, hint, StringName(AUTO_FILL_PREFIX + row[0]))
+		tile["active"] = on
+		tiles.append(tile)
+	return tiles
 
 
 static func _street_subs(context: Dictionary) -> Array:
@@ -977,17 +1011,41 @@ static func terrain_tree(context: Dictionary) -> Array:
 		_tile(&"move_end", "Move end", &"ti-arrows-horizontal", {}, "Drag the end of a road to reposition it", &"launch:road_move"),
 		_tile(&"replace", "Replace", &"ti-rotate", {}, "Choose a street type, then replace an existing segment", &"launch:road_replace"),
 	]
-	roads.append_array(road_picker_rows(context))
+	var variants := road_picker_rows(context)
+	roads.append(variants.pop_front())
+	roads.append_array([
+		_tile(&"road_entry", "Road entry", &"ti-road", {}, "Click near a dry map edge to bring a street into the district", &"launch:road_entry"),
+		_tile(&"path_entry", "Path entry", &"ti-arrows-horizontal", {}, "Click near the border to bring in a footpath", &"launch:path_entry"),
+		_tile(&"road_bridge", "Road bridge", &"ti-road", {}, "Choose any road and bridge style in Options, then drag between banks", &"launch:road_bridge"),
+		_tile(&"path_bridge", "Footbridge", &"ti-arrows-horizontal", {}, "Choose a footpath or bike path and bridge style in Options", &"launch:path_bridge"),
+	])
+	roads.append_array(variants)
 	var tree_tile: Array = prop_rows().filter(func(row: Dictionary) -> bool: return bool(row.get("plant", false)))
+	tree_tile.insert(1, _tile(&"woodland", "Woodland", &"ti-tree", {}, "Sweep out a mixed forest of oak, maple and fir", &"brush:Woodland"))
+	tree_tile.insert(2, _tile(&"evergreens", "Evergreens", &"ti-tree", {}, "Paint a grove of tall conifers", &"brush:Evergreens"))
+	tree_tile.insert(3, _tile(&"orchard", "Orchard", &"ti-tree", {}, "Plant flowering trees in rows", &"brush:Orchard"))
+	tree_tile.insert(4, _tile(&"flowers", "Wildflowers", &"ti-tree", {}, "Scatter flowering shrubs and meadow flowers", &"brush:Wildflowers"))
+	tree_tile.insert(5, _tile(&"clearing", "Clearing", &"ti-eraser", {}, "Restore grass and clear brush planting without moving the ground", &"brush:Clearing"))
 	return [
 		{"id": &"shape", "label": "Shape", "icon": &"ti-mountain", "items": [
 			_tile(&"terrain_raise", "Raise", &"ti-plus", {}, "Drag to raise terrain", &"brush:Raise"),
 			_tile(&"terrain_lower", "Lower", &"ti-minus", {}, "Drag to lower terrain", &"brush:Lower"),
 			_tile(&"terrain_flatten", "Flatten", &"ti-layout-align-middle", {}, "Level terrain at the starting height", &"brush:Flatten"),
 			_tile(&"terrain_smooth", "Smooth", &"ti-wave-sine", {}, "Soften sharp terrain changes", &"brush:Smooth"),
+			_tile(&"terrain_cliff", "Cliff", &"ti-mountain", {}, "Draw a high shelf with steep rock faces", &"brush:Cliff"),
+			_tile(&"terrain_hills", "Rolling hills", &"ti-wave-sine", {}, "Sweep out soft, uneven hills", &"brush:Rolling hills"),
+			_tile(&"terrain_desert", "Desert", &"ti-mountain", {}, "Paint golden dunes with sparse scrub and rocks", &"brush:Desert"),
+			_tile(&"terrain_plaza", "Plaza", &"ti-layout-grid", {}, "Level and pave an area at the starting height", &"brush:Plaza"),
+			_tile(&"terrain_trail", "Trail", &"ti-road", {}, "Paint a winding dirt trail through planting", &"brush:Trail"),
+			_tile(&"terrain_clear", "Grass", &"ti-eraser", {}, "Remove painted surfaces and brush planting", &"brush:Clearing"),
 		]},
 		{"id": &"roads", "label": "Roads", "icon": &"ti-road", "items": roads},
-		{"id": &"water", "label": "Water", "icon": &"ti-droplet", "items": [_tile(&"terrain_water", "Dig water", &"ti-droplet", {}, "Drag to carve a pond or channel", &"brush:Water")]},
+		{"id": &"water", "label": "Water", "icon": &"ti-droplet", "items": [
+			_tile(&"terrain_water", "Dig water", &"ti-droplet", {}, "Drag to carve a pond or channel", &"brush:Water"),
+			_tile(&"terrain_river", "River", &"ti-wave-sine", {}, "Trace a continuous channel with sandy banks", &"brush:River"),
+			_tile(&"terrain_lake", "Lake", &"ti-droplet", {}, "Click to carve a lake or drag to extend the shoreline", &"brush:Lake"),
+			_tile(&"terrain_beach", "Beach", &"ti-wave-sine", {}, "Brush along the water to form a low sandy shore", &"brush:Beach"),
+		]},
 		{"id": &"plants", "label": "Plants", "icon": &"ti-tree", "items": tree_tile},
 	]
 

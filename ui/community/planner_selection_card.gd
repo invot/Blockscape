@@ -149,7 +149,7 @@ func _clear() -> void:
 			continue
 		for child in box.get_children():
 			box.remove_child(child)
-			child.free()
+			child.queue_free()
 
 
 func _add_row(row: Dictionary) -> void:

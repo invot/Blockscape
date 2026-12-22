@@ -17,6 +17,7 @@ const MIN_DASH_STEP_M := 0.001
 var _immediate: ImmediateMesh = null
 var _instance: MeshInstance3D = null
 var _material: StandardMaterial3D = null
+var _frame: MeshInstance3D
 
 
 func _ready() -> void:
@@ -25,6 +26,8 @@ func _ready() -> void:
 
 func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -> void:
 	_ensure()
+	if _frame != null:
+		_frame.hide()
 	if _immediate == null:
 		return
 	_immediate.clear_surfaces()
@@ -61,7 +64,29 @@ func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -
 	_immediate.surface_end()
 
 
+func show_bridge(points: PackedVector3Array, width: float, style: int) -> void:
+	if _frame == null:
+		_frame = MeshInstance3D.new()
+		_frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tint := StandardMaterial3D.new()
+		tint.vertex_color_use_as_albedo = true
+		tint.vertex_color_is_srgb = true
+		_frame.material_override = tint
+		add_child(_frame)
+	var rights := PackedVector3Array()
+	for i in points.size():
+		rights.append(_right_at(points, i))
+	var mesh := ArrayMesh.new()
+	var frame := BridgeStructure.build(points, rights, width, TerrainService.get_height_at, style)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, frame.to_arrays())
+	_frame.mesh = mesh
+	_frame.show()
+
+
 func clear() -> void:
+	if _frame != null:
+		_frame.hide()
+		_frame.mesh = null
 	if _immediate == null:
 		return
 	_immediate.clear_surfaces()

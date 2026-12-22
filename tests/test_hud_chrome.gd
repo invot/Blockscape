@@ -322,6 +322,7 @@ func test_config_row_opens_the_shared_sheet() -> void:
 	hud.get_flyout().open_with(&"community")
 	hud.get_flyout().set_tree(FlyoutContent.tree_for(&"community", {"community_count": 1, "parcel_count": 1}))
 	check_true(hud.get_flyout().select_tab(&"rules"), "Community has Rules")
+	check_true(hud.get_flyout().select_tab(&"district"), "the policy rows are under District")
 	var rows := _collect_of_type(hud.get_flyout(), "ConfigRow")
 	check_eq(rows.size(), 2, "Rules has two config rows")
 	if rows.is_empty():

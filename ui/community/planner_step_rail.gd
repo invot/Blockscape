@@ -41,7 +41,7 @@ func setup(steps: Array, active: StringName = &"") -> void:
 	_specs = _normalise(steps)
 	for child in get_children():
 		remove_child(child)
-		child.free()
+		child.queue_free()
 	_buttons.clear()
 	_icons.clear()
 	_states.clear()

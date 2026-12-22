@@ -6,7 +6,7 @@ const HOUSES := [&"stock_cottage", &"stock_terrace_porch", &"stock_duplex", &"st
 const TOWERS := [&"stock_lofts", &"stock_office", &"stock_apartments", &"stock_library", &"stock_row_house", &"stock_marina_apartments", &"stock_penthouse"]
 const TREES := ["maple", "oak", "fir", "blossom", "maple", "oak", "copper"]
 const Kit := preload("res://scenes/world/GardenKit.gd")
-const PAINT := ["a93e32", "eee3c9", "307783", "e8b545", "343f59"]
+const Vehicles := preload("res://systems/roads/VehicleModels.gd")
 
 var _traffic: Array[Node3D] = []
 var _world: Node3D
@@ -47,7 +47,7 @@ func build(world: Node3D) -> void:
 		car.position = Vector3(direction * 1.65, 0.08, -156 + i * 26)
 		car.rotation.y = PI if direction > 0 else 0.0
 		_world = car
-		_car(Vector3.ZERO, 0)
+		_car(Vector3.ZERO, 0, true)
 		_traffic.append(car)
 	_world = world
 
@@ -102,11 +102,12 @@ func _tree(pos: Vector3) -> void:
 	bush.scale = Vector3.ONE * _rng.randf_range(0.7, 1.5)
 
 
-func _car(pos: Vector3, angle: float) -> void:
-	var color: String = PAINT[_rng.randi_range(0, PAINT.size() - 1)]
-	_box(pos + Vector3.UP * 0.5, Vector3(1.8, 0.8, 4.2), color).rotation.y = angle
-	_box(pos + Vector3.UP * 1.13, Vector3(1.6, 0.58, 2.6), "263744").rotation.y = angle
-	_box(pos + Vector3.UP * 1.44, Vector3(1.5, 0.1, 2.2), color).rotation.y = angle
+func _car(pos: Vector3, angle: float, moving := false) -> void:
+	var model := Vehicles.mesh(_rng.randi_range(0, Vehicles.MODELS.size() - 1))
+	var car := _place(pos, model)
+	car.rotation.y = angle
+	if moving:
+		Vehicles.switch_lamps(car, false)
 
 
 func _material(color: String) -> Material:

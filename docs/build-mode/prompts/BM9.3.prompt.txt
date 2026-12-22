@@ -1,0 +1,68 @@
+Blockscape / Build mode / Wave 9 / BM9.3
+H · HUD — Finish picker and decoration browser
+
+Work from the Blockscape repository root. Execute only BM9.3. Use the local-first routing in AGENTS.md.
+Prerequisite — Wave 8 accepted by BM8.5 in agent-runs/build-mode/wave-8/
+Plan — docs/build-mode/README.md, Wave 9 decoration
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before any edit read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md, skills/08-testing-and-verification.md,
+skills/07-hud-pearl-glass.md and the plan's shared acceptance rules.
+Review the accepted handoffs and current implementation. Preserve unrelated work.
+
+Wave outcome
+Let players keep, change or detach the small details generated for them.
+
+Coordination
+C confirms override semantics. A supplies compatible item families. B exposes placement and finish actions for H.
+Wait for BM9.4 preflight and the prerequisite wave gate. Send interface examples to consumers early.
+Use fixtures until agreed interfaces are available, then verify the real integration with BM9.4.
+Return cross-lane failures to the named owner. Do not start other tasks or create more agents.
+
+Other assignments
+  BM9.1 B — Generated, locked and detached details
+  BM9.2 A — Contextual decoration collections
+  BM9.4 C — Variation and override round trips
+
+Implementation
+Offer eyedropper, recent finishes, favourites, saved palettes, decoration density and a searchable item browser. Expose surface, section, whole building and matching scopes. Show generated state and actions to customize, lock, detach, restore or suppress. Preview the affected set before broad changes. Keep picking and copying within Build.
+
+Write scope
+  ui/block_builder/block_builder_hud.gd
+  ui/build_mode/bm9_3_h/
+  tests/test_bm9_3_h.gd
+  agent-runs/build-mode/wave-9/BM9.3.report.md
+  agent-runs/build-mode/wave-9/BM9.3.done
+  agent-runs/build-mode/wave-9/BM9.3.evidence/
+Directory grants cover only task-related files inside that lane. Include associated generated UID
+and import sidecars only for your own files. The optional bm9_3_h directory is for new helpers.
+Do not edit core/, project.godot, the shared contract log or another lane. Send any needed §11
+request to BM9.4 for serial entry in docs/CONTRACT-REQUESTS.md with caller, fallback and blocker.
+Keep shared signatures frozen. Leave Git commits and tags to the authorized integration step.
+
+Shared constraints
+Build is a mode in the existing district. Keep templates reusable and preserve old saves.
+Use typed GDScript and Godot-native assets, no C#, GDExtension or CSG. Use integer cents
+and Resource saves, never JSON saves. No direct UI/system imports or cross-lane private access.
+Use approved facades and null-safe service lookups. Keep previews reversible and free of charges.
+One completed gesture creates one local step. One applied district transaction owns its cost and undo.
+
+Acceptance
+Sample a finish, save a palette, apply to matching surfaces and undo. Select a generated chair, detach and duplicate it without repeated dice rolls. Verify a locked item and an unrelated roof keep their appearances.
+Add focused coverage in tests/test_bm9_3_h.gd. Confirm the filter actually discovers and runs it.
+
+Run in Git Bash from the root, using scripts/godot.sh as the only engine resolver.
+  bash scripts/check.sh
+  bash scripts/test.sh bm9_3_h
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Integrated windowed check
+Generate a furnished cottage, detach a planter, duplicate a chair, repaint siding and shuffle. Resize and reload. Verify the personal touches remain.
+Exercise your part, capture evidence and coordinate the combined check with BM9.4. Report any
+windowed step you could not run as NOT RUN with its reason. Never infer visual quality from headless tests.
+
+Write agent-runs/build-mode/wave-9/BM9.3.report.md using skills/10 §4. Include the revision, files, commands,
+actual exit codes, observed evidence, interface examples, contract requests and open risks.
+Write agent-runs/build-mode/wave-9/BM9.3.done last with one line, PASS or FAIL. PASS requires
+your task acceptance and passing headless gates. The integrator owns final windowed acceptance.

@@ -29,7 +29,8 @@ func setup(options: Array[Dictionary], is_multi: bool = false) -> void:
 	_labels.clear()
 	_icon_materials.clear()
 	for child in get_children():
-		child.free()
+		remove_child(child)
+		child.queue_free()
 	for option in options:
 		_add_chip(option)
 
