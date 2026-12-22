@@ -443,7 +443,7 @@ func _handle_key(key: InputEventKey) -> bool:
 
 
 func _start_shape(point: Vector2) -> bool:
-	var snapped := _snap_point(point)
+	var snapped := GridManager.clamp_to_bounds(_snap_point(point))
 	_drag = {"kind": &"shape", "anchor": snapped, "label": _shape_label(), "moved": false}
 	_last_reason = ""
 	return true
@@ -452,7 +452,7 @@ func _start_shape(point: Vector2) -> bool:
 func _shape_pointer(event: InputEvent, point: Vector2) -> bool:
 	if event is InputEventMouseMotion:
 		var motion: InputEventMouseMotion = event
-		var edges := shape_edges(_shape, _drag["anchor"], _snap_point(point), motion.ctrl_pressed)
+		var edges := fit_to_district(shape_edges(_shape, _drag["anchor"], _snap_point(point), motion.ctrl_pressed))
 		if edges.is_empty():
 			return true
 		_live_edges = edges
@@ -473,7 +473,7 @@ func _shape_pointer(event: InputEvent, point: Vector2) -> bool:
 	var label := str(_drag.get("label", LABEL_RECTANGLE))
 	_drag = {}
 	_live_edges = []
-	var edges := shape_edges(_shape, anchor, _snap_point(point), button.ctrl_pressed)
+	var edges := fit_to_district(shape_edges(_shape, anchor, _snap_point(point), button.ctrl_pressed))
 	if edges.is_empty():
 		# Shorter than the minimum: a stray click, not an error.
 		_abort_drag()
@@ -539,7 +539,7 @@ func _close_drawing(polygon: PackedVector2Array) -> bool:
 	if polygon.size() < 3:
 		_last_reason = "An area needs at least three points."
 		return true
-	var edges := PolygonDrawController.edges_from_points(polygon)
+	var edges := fit_to_district(PolygonDrawController.edges_from_points(polygon))
 	if not _commit_edges(edges, LABEL_DRAW):
 		# Refused: hand the points back so the player can fix the outline.
 		controller.restore(polygon, _last_reason)
@@ -1009,7 +1009,10 @@ func set_option(id: StringName, value: Variant) -> void:
 
 
 func _draw_context() -> Dictionary:
-	return _snap_context()
+	var context := _snap_context()
+	# A corner clicked past the map lands on its edge, so the shape can still be finished.
+	context["clamp_rect"] = GridManager.get_bounds()
+	return context
 
 
 func _arc_context() -> Dictionary:

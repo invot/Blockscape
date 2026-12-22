@@ -630,7 +630,7 @@ func test_off_grid_wall_endpoints_are_refused_at_the_blueprint_boundary() -> voi
 	check_eq(BlueprintLibrary.save_user(blueprint), ERR_INVALID_DATA, "saving the off-grid blueprint to the library is refused")
 
 	check_true(BlueprintLibrary.ensure_user_dir(), "the user library directory exists")
-	var off_grid_path := "user://blueprints/test_off_grid.tres"
+	var off_grid_path := BlueprintLibrary.user_dir.path_join("test_off_grid.tres")
 	check_eq(ResourceSaver.save(blueprint, off_grid_path), OK, "write a foreign off-grid .tres")
 	check_true(BlueprintLibrary.load_blueprint(&"test_off_grid") == null, "an off-grid .tres is refused on load")
 	check_eq(DirAccess.remove_absolute(off_grid_path), OK, "remove the temporary off-grid .tres")
@@ -872,7 +872,7 @@ func test_library_saves_and_loads_a_tres() -> void:
 	blueprint.id = &"test_library_box"
 	blueprint.name = "Library Box"
 	check_eq(BlueprintLibrary.save_user(blueprint), OK, "save to user://blueprints")
-	check_true(FileAccess.file_exists("user://blueprints/test_library_box.tres"), "the .tres exists")
+	check_true(FileAccess.file_exists(BlueprintLibrary.user_dir.path_join("test_library_box.tres")), "the .tres exists")
 
 	var loaded := BlueprintLibrary.load_blueprint(&"test_library_box")
 	check_true(loaded != null, "load by id")
@@ -891,7 +891,7 @@ func test_library_saves_and_loads_a_tres() -> void:
 	check_true(ids.has(StockBlueprints.SHOP_ID), "the shop is listed")
 
 	check_eq(BlueprintLibrary.delete_user(&"test_library_box"), OK, "delete the user copy")
-	check_false(FileAccess.file_exists("user://blueprints/test_library_box.tres"), "the file is gone")
+	check_false(FileAccess.file_exists(BlueprintLibrary.user_dir.path_join("test_library_box.tres")), "the file is gone")
 
 
 # --- 9. tool + ghost --------------------------------------------------------
@@ -1349,7 +1349,7 @@ func test_studio_save_and_place_hands_off_a_duplicate() -> void:
 		check_eq(handed[0].calculate_base_cost(), source.calculate_base_cost(), "the handoff prices the same shell")
 	check_false(studio.is_open(), "Save & Place closes the studio")
 	check_true(
-		FileAccess.file_exists("user://blueprints/test_studio_handoff.tres"),
+		FileAccess.file_exists(BlueprintLibrary.user_dir.path_join("test_studio_handoff.tres")),
 		"Save & Place also writes the library copy"
 	)
 

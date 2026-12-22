@@ -134,15 +134,13 @@ func test_a_placed_corner_can_be_dragged_while_drawing() -> void:
 	session.teardown()
 
 
-func test_a_refused_outline_is_kept_for_fixing() -> void:
+func test_an_outline_past_the_map_closes_on_its_edge() -> void:
 	var session := _session()
-	var far := GridManager.get_bounds().end.x + 40.0
-	_place(session, [Vector2(0, 0), Vector2(far, 0), Vector2(far, 60)])
+	var end := GridManager.get_bounds().end.x
+	_place(session, [Vector2(0, 0), Vector2(end + 40.0, 0), Vector2(end + 40.0, 60)])
 	_click(session, Vector2(0, 0))
-	check_false(session.is_boundary_closed(), "an outline outside the district is refused")
-	var view := session.get_shape_view()
-	check_eq(view["draft"].size(), 3, "the corners are still there")
-	check_true(str(view["hint"]).contains("bounds"), "the pointer hint says why")
+	check_true(session.is_boundary_closed(), "the shape finishes")
+	check_true(_starts(session).has(Vector2(end, 60)), "the outer corners sit on the map edge")
 	session.teardown()
 
 

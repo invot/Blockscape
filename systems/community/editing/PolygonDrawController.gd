@@ -18,7 +18,8 @@ extends RefCounted
 ##
 ## Snap context keys are BoundarySnap's (§5.3), plus `bounds_polygon`: when the caller
 ## passes a PackedVector2Array there (the Zones step's community boundary), a point
-## outside it is refused instead of added.
+## outside it is refused instead of added. With `clamp_rect` (the Area step's district
+## bounds), a point outside it lands on its edge instead.
 ##
 ## The static helpers at the bottom are the shared edge edit vocabulary the area and zone
 ## modules use (vertex drag, arc handle drag, insert, translate); they are pure functions
@@ -161,6 +162,7 @@ func handle_pointer(event: InputEvent, ground_point: Vector2, context: Dictionar
 	angle_locked = _has_modifier(event, false)
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
+	ground_point = _clamped(ground_point, context)
 	if event is InputEventMouseMotion:
 		if _moving >= 0:
 			var dragged: Vector2 = _snap_point(ground_point, context).get("point", ground_point)
@@ -278,7 +280,29 @@ func _snap_point(raw: Vector2, context: Dictionary) -> Dictionary:
 			result["kind"] = &"angle"
 		# A constrained point is no longer on the guide the snap came from.
 		result["guide"] = PackedVector2Array()
+	# Neither a snap nor an angle lock may carry the point back off the map.
+	var kept := _clamped(point, context)
+	if not kept.is_equal_approx(point) or _on_clamp_edge(kept, context):
+		result["point"] = kept
+		result["kind"] = &"map edge"
+		result["guide"] = PackedVector2Array()
 	return result
+
+
+static func _clamped(point: Vector2, context: Dictionary) -> Vector2:
+	var rect: Variant = context.get("clamp_rect", null)
+	if not (rect is Rect2):
+		return point
+	return point.clamp((rect as Rect2).position, (rect as Rect2).end)
+
+
+static func _on_clamp_edge(point: Vector2, context: Dictionary) -> bool:
+	var rect: Variant = context.get("clamp_rect", null)
+	if not (rect is Rect2):
+		return false
+	var box: Rect2 = rect
+	return (is_equal_approx(point.x, box.position.x) or is_equal_approx(point.x, box.end.x)
+		or is_equal_approx(point.y, box.position.y) or is_equal_approx(point.y, box.end.y))
 
 
 func _update_hover(point: Vector2, snapped: Dictionary) -> void:

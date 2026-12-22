@@ -31,6 +31,14 @@ const FINISHES := {
 	&"paint_siding": ["siding", 0.55, Color("d9a06b")],
 }
 
+## Wall materials a block building can wear in any paint: ids read "<finish>|<paint>".
+## texture, tiling, and the texture's average colour, which the paint is divided by.
+const PAINTED_FINISHES := {
+	&"brick": ["brick", 1.0, Color8(161, 112, 95)],
+	&"siding": ["siding", 0.55, Color8(165, 177, 186)],
+	&"stone": ["panel", 0.65, Color8(174, 177, 172)],
+}
+
 const ALBEDO := {
 	&"paint_white": Color("eeebe2"),
 	&"paint_cream": Color("efd9a4"),
@@ -103,7 +111,19 @@ static func get_material(material_id: StringName) -> StandardMaterial3D:
 	material.albedo_color = ALBEDO.get(material_id, Color(0.6, 0.6, 0.6))
 	material.roughness = 0.9
 	material.metallic = 0.0
-	if FINISHES.has(material_id):
+	var parts := String(material_id).split("|")
+	if parts.size() == 2 and PAINTED_FINISHES.has(StringName(parts[0])):
+		var painted: Array = PAINTED_FINISHES[StringName(parts[0])]
+		var stem := TEXTURES + str(painted[0])
+		material.albedo_texture = load(stem + "_albedo.png")
+		material.roughness_texture = load(stem + "_roughness.png")
+		material.uv1_triplanar = true
+		material.uv1_scale = Vector3.ONE * float(painted[1])
+		var want: Color = (ALBEDO.get(StringName(parts[1]), Color.GRAY) as Color).srgb_to_linear()
+		var base: Color = (painted[2] as Color).srgb_to_linear()
+		material.albedo_color = Color(want.r / base.r, want.g / base.g, want.b / base.b).linear_to_srgb()
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	elif FINISHES.has(material_id):
 		var finish: Array = FINISHES[material_id]
 		var path := TEXTURES + str(finish[0])
 		material.albedo_texture = load(path + "_albedo.png")

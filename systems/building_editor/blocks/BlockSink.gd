@@ -98,6 +98,8 @@ func commit(materials: Dictionary) -> ArrayMesh:
 		arrays[Mesh.ARRAY_NORMAL] = _normals[material]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var found: Variant = materials.get(material, null)
+		if found == null and not materials.is_empty() and String(material).contains("|"):
+			found = BuildingMaterials.get_material(material)
 		if found is Material:
 			mesh.surface_set_material(mesh.get_surface_count() - 1, found)
 	return mesh

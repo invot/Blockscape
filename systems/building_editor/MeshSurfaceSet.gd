@@ -114,6 +114,8 @@ func commit(materials: Dictionary = {}) -> ArrayMesh:
 		tool.commit(mesh)
 		var surface := mesh.get_surface_count() - 1
 		var surface_material: Variant = materials.get(material, null)
+		if surface_material == null and not materials.is_empty() and String(material).contains("|"):
+			surface_material = BuildingMaterials.get_material(material)
 		if surface_material != null and surface_material is Material:
 			mesh.surface_set_material(surface, surface_material)
 	return mesh

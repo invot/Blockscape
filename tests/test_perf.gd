@@ -269,7 +269,7 @@ func test_settings_apply_reaches_the_engine() -> void:
 	settings.set_antialiasing(&"off")
 	check_eq(refs.world_viewport.msaa_3d, Viewport.MSAA_DISABLED, "off reaches the world viewport")
 	settings.set_draw_distance(600)
-	check_almost(refs.camera.far, 600.0, 0.5, "draw distance reaches the camera far plane")
+	check_almost(refs.camera.far, 5000.0, 0.5, "a short draw distance never clips the horizon")
 	check_true(sun != null, "the sun exists")
 	settings.set_shadows(&"off")
 	check_false(sun.shadow_enabled, "shadows off reaches the sun")
@@ -305,7 +305,7 @@ func test_settings_apply_reaches_the_engine() -> void:
 		"the saved scale is applied on load"
 	)
 	check_false(sun.shadow_enabled, "the saved shadow choice is applied on load")
-	check_almost(refs.camera.far, 600.0, 0.5, "the saved draw distance is applied on load")
+	check_almost(refs.camera.far, 5000.0, 0.5, "loading settings never clips the horizon")
 	reloaded.set_master_volume(GameSettings.DEFAULT_MASTER_VOLUME)
 	reloaded.set_sfx_volume(GameSettings.DEFAULT_SFX_VOLUME)
 	reloaded.set_ui_scale(GameSettings.DEFAULT_UI_SCALE)

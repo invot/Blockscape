@@ -372,8 +372,8 @@ func _ensure_built() -> void:
 	# reordering any action id.
 	_live_lot_button = Button.new()
 	_live_lot_button.name = "EditOnLot"
-	_live_lot_button.text = "Edit Lot in Studio"
-	_live_lot_button.tooltip_text = "Open this parcel in a live Studio draft; nothing changes until you apply"
+	_live_lot_button.text = "Build on this lot"
+	_live_lot_button.tooltip_text = "Design a building on this lot; nothing is charged until you build"
 	_live_lot_button.theme_type_variation = &"PillButton"
 	_live_lot_button.custom_minimum_size = Vector2(0.0, 44.0)
 	_live_lot_button.focus_mode = Control.FOCUS_ALL
@@ -523,19 +523,20 @@ static func _extras_for(kind: StringName) -> Array:
 ## a second copy, so a producer can own the entry when it wants to.
 func _rebuild_live_lot_entry(kind: StringName) -> void:
 	var declared := _action_order.has(EDIT_LIVE_LOT)
-	var show := LIVE_LOT_KINDS.has(kind) and not declared
+	# A building that already offers its shell editor needs no second way in.
+	var show := LIVE_LOT_KINDS.has(kind) and not declared and not _action_order.has(&"edit_shell")
 	_live_lot_button.visible = show
 	if not show:
 		return
 	if kind == &"building":
 		_live_lot_button.text = "Edit Building on Lot"
 		_live_lot_button.tooltip_text = (
-			"Open this building on its lot in Studio; the district stays unchanged until you apply"
+			"Reshape this building where it stands; the district stays unchanged until you apply"
 		)
 	else:
-		_live_lot_button.text = "Edit Lot in Studio"
+		_live_lot_button.text = "Build on this lot"
 		_live_lot_button.tooltip_text = (
-			"Open this parcel in a live Studio draft; nothing changes until you apply"
+			"Design a building on this lot, among its neighbours; nothing is charged until you build"
 		)
 
 

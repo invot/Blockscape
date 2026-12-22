@@ -132,7 +132,7 @@ func test_a_selected_parcel_and_building_offer_the_live_lot_entry() -> void:
 		card.free()
 		return
 	check_true(entry.visible, "a selected parcel offers the entry")
-	check_eq(entry.text, "Edit Lot in Studio", "the parcel entry names the lot")
+	check_eq(entry.text, "Build on this lot", "the parcel entry names the lot")
 	check_true(card.get_action_buttons().is_empty(), "the frozen parcel action list stays empty")
 
 	_seen_actions.clear()
@@ -147,9 +147,9 @@ func test_a_selected_parcel_and_building_offer_the_live_lot_entry() -> void:
 	building.kind = &"building"
 	building.actions = [{"id": &"relocate", "label": "Relocate"}]
 	card.show_target(building)
-	check_true(entry.visible, "a selected building offers the entry too")
-	check_eq(entry.text, "Edit Building on Lot", "the building entry names the building")
+	check_false(entry.visible, "a building's own Edit Shell entry already opens the builder")
 	var ids := card.get_action_ids()
+	check_true(ids.has(&"edit_shell"), "and that entry is listed")
 	check_true(ids.has(&"relocate"), "Relocate stays discoverable and is not renamed")
 	check_false(ids.has(InspectorCard.EDIT_LIVE_LOT), "the entry is not in the frozen action list")
 

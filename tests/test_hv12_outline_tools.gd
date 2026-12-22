@@ -285,12 +285,17 @@ func test_short_drags_and_cancels_leave_nothing() -> void:
 	session.teardown()
 
 
-func test_a_shape_outside_the_district_is_refused() -> void:
+## The pointer snaps to the map edge, so a shape aimed past it still places.
+func test_a_shape_dragged_past_the_district_stops_at_its_edge() -> void:
 	var session := _session()
 	session.set_option(&"area_shape", "circle")
 	var edge := GridManager.get_bounds().end.x
 	_drag(session, Vector2(edge - 5.0, 0.0), Vector2(edge + 20.0, 0.0))
-	check_eq(_edge_rows(session).size(), 0, "a circle past the bounds is refused")
+	var rows := _edge_rows(session)
+	check_false(rows.is_empty(), "the circle still places")
+	for row in rows:
+		var start: Vector2 = (row as Dictionary)["start"]
+		check_true(GridManager.is_in_bounds(start), "no point leaves the map")
 	session.teardown()
 
 

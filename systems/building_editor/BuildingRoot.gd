@@ -5,13 +5,11 @@ extends Node3D
 ## builders' lazy handoff into PlaceBuildingTool, and the inspector's Relocate
 ## action, which re-arms that same tool for one move.
 ##
-## `edit_shell` opens the Block Builder: on the named or selected building, for the
-## selected vacant lot, or on the current free design. Nothing is charged until
-## Build it / Apply changes.
-##
-## BC6.1's live-lot entry, `edit_live_lot`, opens the detailed Studio over the real
-## district: the draft is staged on the lot, the camera frames the site and its
-## neighbours, and nothing is charged until Apply.
+## `edit_shell` and BC6.1's `edit_live_lot` both open the Block Builder: on the named
+## or selected building, for the selected vacant lot, or on the current free design.
+## A lot or standing building is shown among its neighbours, and nothing is charged
+## until Build here / Apply changes. open_live_lot() still opens the detailed Studio
+## for callers that ask for it by name.
 ##
 ## Both are created on first open, so the default scene has no second Camera3D and
 ## no extra viewport until a player asks for a builder.
@@ -114,25 +112,14 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 		if moving != null and registry != null:
 			relocate(moving)
 		return
-	if action_id == &"edit_live_lot":
-		var live_target: Object = target
-		if not _is_live_target(live_target):
-			live_target = _selected_live_target()
-		if live_target is BuildingInstance and not _has_live_lot(live_target as BuildingInstance):
-			# A shell with no district lot has no live anchor. Keep the only useful
-			# entry: the isolated Studio, where it can be authored and saved.
-			open_studio((live_target as BuildingInstance).blueprint)
-			return
-		if _is_live_target(live_target):
-			open_live_lot(live_target)
-		return
 	if action_id == BLOCK_TEMPLATES_ACTION:
 		var shelf := open_builder()
 		if shelf != null:
 			_draft.templates_open = true
 			_draft.changed.emit()
 		return
-	if action_id != &"edit_shell":
+	# "Edit on lot" and "Edit Shell" are one thing: the block builder, where it stands.
+	if action_id != &"edit_shell" and action_id != &"edit_live_lot":
 		return
 	if target != null and not _is_live_target(target):
 		return

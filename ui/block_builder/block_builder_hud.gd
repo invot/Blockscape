@@ -1,6 +1,6 @@
 class_name BlockBuilderHud
 extends CanvasLayer
-## The Block Builder's toolbar, palettes and template shelf. It knows the session
+## The Block Builder's toolbar, shape palette, part inspector and template shelf. It knows the session
 ## only by shape: get_snapshot(), request_action(action, payload), list_designs(),
 ## signals `changed` and `message_posted`. Mounted once outside the district HUD,
 ## hidden while no session is bound.
@@ -8,11 +8,25 @@ extends CanvasLayer
 const SERVICE_KEY := &"block_builder_hud"
 const HUD_LAYER := 41
 const TOOLS := [
-	[&"build", "Build", "ti-cube", "B"],
-	[&"paint", "Paint", "ti-droplet", "C"],
-	[&"details", "Details", "ti-window", "V"],
-	[&"garden", "Garden", "ti-tree", "G"],
+	[&"select", "Select", "ti-pointer", "V", "Click a part; drag its handles"],
+	[&"box", "Block", "ti-square", "B", "Drag out a house block"],
+	[&"l", "L-shape", "ti-corner-down-right", "L", "Drag out an L-shaped wing"],
+	[&"u", "U-shape", "ti-layout-bottombar", "U", "Drag out a U-shaped block"],
+	[&"tower", "Tower", "ti-circle-dot", "O", "Drag out a round tower"],
+	[&"garden", "Garden", "ti-tree", "G", "Trees, fences and benches"],
 ]
+const WINDOW_NAMES := {
+	&"auto": "Mixed", &"window": "Paned", &"arch": "Arched", &"tall": "Tall",
+	&"round": "Round", &"balcony": "Balconies", &"shop": "Shopfront", &"blank": "None",
+}
+const MATERIAL_NAMES := {
+	&"paint": "Smooth render", &"siding": "Timber siding", &"brick": "Brick", &"stone": "Stone",
+}
+const TRIMS: Array[StringName] = [
+	&"", &"paint_white", &"paint_cream", &"paint_charcoal", &"paint_brick", &"paint_blue", &"paint_sage",
+]
+const FACE_NAMES: Array[String] = ["Front", "Right", "Back", "Left"]
+const PANEL_WIDTH := 292
 const STYLE_NAMES := {
 	&"cottage": "Cottage", &"townhouse": "Townhouse", &"modern": "Modern",
 	&"shop": "Shopfront", &"industrial": "Works",
@@ -44,14 +58,27 @@ var _primary: Button = null
 var _undo: Button = null
 var _redo: Button = null
 var _tool_buttons: Dictionary = {}
-var _paint_buttons: Dictionary = {}
 var _roof_color_buttons: Dictionary = {}
-var _style_buttons: Dictionary = {}
-var _roof_buttons: Dictionary = {}
+var _paint_buttons: Dictionary = {}
+var _trim_buttons: Dictionary = {}
+var _accent_buttons: Dictionary = {}
 var _decor_buttons: Dictionary = {}
-var _paint_row: Control = null
-var _shape_row: Control = null
 var _decor_row: Control = null
+## The selected part's panel and its controls.
+var _inspector: PanelContainer = null
+var _part_title: Label = null
+var _floors: Label = null
+var _window_menu: OptionButton = null
+var _alternate: CheckButton = null
+var _style_menu: OptionButton = null
+var _material_menu: OptionButton = null
+var _roof_menu: OptionButton = null
+var _pitch_label: Label = null
+var _pitch: HSlider = null
+var _gable_box: Control = null
+var _gable_buttons: Array[Button] = []
+var _gable_auto: Button = null
+var _part: Dictionary = {}
 var _shelf: PanelContainer = null
 var _shelf_list: VBoxContainer = null
 ## [button, design id] rows still waiting for their picture.
@@ -148,6 +175,7 @@ func _build(snapshot: Dictionary) -> void:
 	_build_top()
 	_build_tools()
 	_build_bottom(snapshot)
+	_build_inspector(snapshot)
 	_build_shelf()
 
 
@@ -179,7 +207,7 @@ func _build_top() -> void:
 	panel.add_child(row)
 
 	_name_edit = LineEdit.new()
-	_name_edit.custom_minimum_size.x = 210
+	_name_edit.custom_minimum_size.x = 180
 	_name_edit.tooltip_text = "Name this building"
 	_name_edit.max_length = 48
 	_name_edit.text_submitted.connect(func(text: String) -> void:
@@ -207,8 +235,6 @@ func _build_top() -> void:
 		func() -> void: _send(&"toggle_templates"), "ti-layout-grid"))
 	row.add_child(_button("Save", "Keep in My designs (Ctrl+S)",
 		func() -> void: _send(&"save"), "ti-device-floppy"))
-	row.add_child(_button("Fine-tune", "Open this design in the detailed Studio",
-		func() -> void: _send(&"advanced"), "ti-settings"))
 	_primary = _button("Build it", "Enter", func() -> void: _send(&"build"), "ti-hammer")
 	_primary.theme_type_variation = &"PrimaryButton"
 	row.add_child(_primary)
@@ -219,20 +245,20 @@ func _build_tools() -> void:
 	var panel := _panel(Control.PRESET_CENTER_LEFT, 12)
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", 4)
 	panel.add_child(column)
 	for spec: Array in TOOLS:
 		var id: StringName = spec[0]
-		var button := _button(spec[1], "%s (%s)" % [spec[1], spec[3]],
+		var button := _button(spec[1], "%s (%s)" % [spec[4], spec[3]],
 			func() -> void: _send(&"set_tool", id), spec[2])
 		button.toggle_mode = true
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size = Vector2(104, 38)
+		button.custom_minimum_size = Vector2(108, 36)
 		column.add_child(button)
 		_tool_buttons[id] = button
 	column.add_child(HSeparator.new())
 	for spec: Array in [
-		["Shuffle", "New windows and flower boxes (X)", &"shuffle", "ti-sparkles"],
+		["Shuffle", "New window mix and flower boxes (X)", &"shuffle", "ti-sparkles"],
 		["Center", "Look at the whole building (F)", &"frame", "ti-focus-centered"],
 		["New", "Start over with a small house (undoable)", &"new_building", "ti-plus"],
 	]:
@@ -245,10 +271,10 @@ func _build_tools() -> void:
 func _build_bottom(snapshot: Dictionary) -> void:
 	var panel := _panel(Control.PRESET_BOTTOM_WIDE, 12)
 	panel.offset_left = 150
-	panel.offset_right = -150
+	panel.offset_right = -(PANEL_WIDTH + 36)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", 4)
 	panel.add_child(column)
 
 	_site = Label.new()
@@ -257,6 +283,7 @@ func _build_bottom(snapshot: Dictionary) -> void:
 	column.add_child(_site)
 	_message = Label.new()
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message.add_theme_color_override("font_color", Tokens.RED_500)
 	column.add_child(_message)
 	_hint = Label.new()
@@ -266,43 +293,6 @@ func _build_bottom(snapshot: Dictionary) -> void:
 	_hint.custom_minimum_size.x = 200
 	column.add_child(_hint)
 
-	_paint_row = _flow(column)
-	var number := 0
-	for swatch: Dictionary in snapshot.get("paints", []):
-		var id: StringName = swatch["id"]
-		var tip := String(id).trim_prefix("paint_").capitalize()
-		number += 1
-		if number <= 10:
-			tip += " (%d)" % (number % 10)
-		var button := _swatch(swatch["color"], tip, func() -> void:
-			_send(&"set_paint", id))
-		_paint_row.add_child(button)
-		_paint_buttons[id] = button
-	_paint_row.add_child(_button("Paint all", "Every wall in the chosen colour",
-		func() -> void: _send(&"paint_all")))
-
-	_shape_row = _flow(column)
-	for id: StringName in snapshot.get("styles", []):
-		var button := _button(STYLE_NAMES.get(id, String(id)), "Windows and trim", func() -> void:
-			_send(&"set_style", id))
-		button.toggle_mode = true
-		_shape_row.add_child(button)
-		_style_buttons[id] = button
-	_shape_row.add_child(VSeparator.new())
-	for id: StringName in snapshot.get("roofs", []):
-		var button := _button(ROOF_NAMES.get(id, String(id)), "Roof (R cycles)", func() -> void:
-			_send(&"set_roof", id))
-		button.toggle_mode = true
-		_shape_row.add_child(button)
-		_roof_buttons[id] = button
-	_shape_row.add_child(VSeparator.new())
-	for swatch: Dictionary in snapshot.get("roof_colors", []):
-		var id: StringName = swatch["id"]
-		var button := _swatch(swatch["color"], String(id).trim_prefix("roof_").capitalize() + " roof",
-			func() -> void: _send(&"set_roof_color", id))
-		_shape_row.add_child(button)
-		_roof_color_buttons[id] = button
-
 	_decor_row = _flow(column)
 	for id: StringName in snapshot.get("decor_items", []):
 		var button := _button(DECOR_NAMES.get(id, String(id)), "R turns it", func() -> void:
@@ -310,6 +300,211 @@ func _build_bottom(snapshot: Dictionary) -> void:
 		button.toggle_mode = true
 		_decor_row.add_child(button)
 		_decor_buttons[id] = button
+
+
+# --- the selected part --------------------------------------------------------
+
+
+## Everything about the selected part, in a panel that scrolls rather than grows.
+func _build_inspector(snapshot: Dictionary) -> void:
+	_inspector = PanelContainer.new()
+	_inspector.theme_type_variation = &"CardPanel"
+	_root.add_child(_inspector)
+	_inspector.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	_inspector.offset_left = -(PANEL_WIDTH + 12)
+	_inspector.offset_right = -12
+	_inspector.offset_top = 76
+	_inspector.offset_bottom = -12
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 6)
+	_inspector.add_child(outer)
+
+	_part_title = Label.new()
+	_part_title.theme_type_variation = &"DisplayLabel"
+	_part_title.clip_text = true
+	outer.add_child(_part_title)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 6)
+	scroll.add_child(column)
+
+	var storeys := HBoxContainer.new()
+	column.add_child(storeys)
+	_floors = Label.new()
+	_floors.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	storeys.add_child(_floors)
+	storeys.add_child(_button("", "One storey fewer", func() -> void: _step_floors(-1), "ti-minus"))
+	storeys.add_child(_button("", "One storey more", func() -> void: _step_floors(1), "ti-plus"))
+
+	_heading(column, "Windows")
+	_window_menu = _menu(column, "windows", snapshot.get("windows", []), WINDOW_NAMES)
+	_alternate = CheckButton.new()
+	_alternate.text = "Every other bay"
+	_alternate.focus_mode = Control.FOCUS_NONE
+	_alternate.toggled.connect(func(on: bool) -> void: _set_part("spacing", &"alternate" if on else &"every"))
+	column.add_child(_alternate)
+
+	_heading(column, "Style")
+	_style_menu = _menu(column, "style", snapshot.get("styles", []), STYLE_NAMES)
+
+	_heading(column, "Walls")
+	_material_menu = _menu(column, "material", snapshot.get("materials", []), MATERIAL_NAMES)
+	_paint_buttons = _swatch_row(column, "paint", snapshot.get("paints", []))
+	_heading(column, "Trim")
+	var trims: Array = []
+	for id in TRIMS:
+		trims.append({"id": id, "color": _paint_color(snapshot, id)})
+	_trim_buttons = _swatch_row(column, "trim", trims)
+	_heading(column, "Doors and shutters")
+	_accent_buttons = _swatch_row(column, "accent", snapshot.get("paints", []))
+
+	_heading(column, "Roof")
+	_roof_menu = _menu(column, "roof", snapshot.get("roofs", []), ROOF_NAMES)
+	_pitch_label = Label.new()
+	column.add_child(_pitch_label)
+	_pitch = HSlider.new()
+	_pitch.min_value = float(snapshot.get("pitch_min", 15.0))
+	_pitch.max_value = float(snapshot.get("pitch_max", 60.0))
+	_pitch.step = 1.0
+	_pitch.focus_mode = Control.FOCUS_NONE
+	_pitch.value_changed.connect(func(value: float) -> void: _set_part("pitch", value))
+	_pitch.drag_started.connect(func() -> void: _send(&"begin_stroke"))
+	_pitch.drag_ended.connect(func(_changed: bool) -> void: _send(&"end_stroke"))
+	column.add_child(_pitch)
+	_gable_box = VBoxContainer.new()
+	column.add_child(_gable_box)
+	var label := Label.new()
+	label.text = "Gable ends"
+	_gable_box.add_child(label)
+	var faces := _flow(_gable_box)
+	faces.alignment = FlowContainer.ALIGNMENT_BEGIN
+	_gable_auto = _button("Auto", "Let the shape of the roof decide", func() -> void: _set_part("gables", -1))
+	_gable_auto.toggle_mode = true
+	faces.add_child(_gable_auto)
+	for i in FACE_NAMES.size():
+		var bit := i
+		var button := _button(FACE_NAMES[i], "A gable on this face", func() -> void: _toggle_gable(bit))
+		button.toggle_mode = true
+		faces.add_child(button)
+		_gable_buttons.append(button)
+	var colours := _flow(column)
+	colours.alignment = FlowContainer.ALIGNMENT_BEGIN
+	for swatch: Dictionary in snapshot.get("roof_colors", []):
+		var id: StringName = swatch["id"]
+		var button := _swatch(swatch["color"], String(id).trim_prefix("roof_").capitalize() + " roof",
+			func() -> void: _set_part("roof_color", id))
+		colours.add_child(button)
+		_roof_color_buttons[id] = button
+
+	var actions := _flow(outer)
+	actions.add_child(_button("Copy", "Another one beside it (Ctrl+D)",
+		func() -> void: _send(&"duplicate_mass"), "ti-plus"))
+	actions.add_child(_button("Delete", "Remove this part (Del)",
+		func() -> void: _send(&"remove_mass"), "ti-trash"))
+	actions.add_child(_button("Match all", "Give every part this look",
+		func() -> void: _send(&"apply_look_to_all")))
+
+
+func _heading(parent: Control, text: String) -> void:
+	var label := Label.new()
+	label.theme_type_variation = &"TrackedLabel"
+	label.text = text.to_upper()
+	parent.add_child(label)
+
+
+func _menu(parent: Control, key: String, ids: Array, names: Dictionary) -> OptionButton:
+	var menu := OptionButton.new()
+	menu.theme_type_variation = &"PillButton"
+	menu.focus_mode = Control.FOCUS_NONE
+	for id: StringName in ids:
+		menu.add_item(names.get(id, String(id)))
+		menu.set_item_metadata(menu.item_count - 1, id)
+	menu.item_selected.connect(func(index: int) -> void: _set_part(key, menu.get_item_metadata(index)))
+	parent.add_child(menu)
+	return menu
+
+
+func _swatch_row(parent: Control, key: String, swatches: Array) -> Dictionary:
+	var row := _flow(parent)
+	row.alignment = FlowContainer.ALIGNMENT_BEGIN
+	var buttons: Dictionary = {}
+	for swatch: Dictionary in swatches:
+		var id: StringName = swatch["id"]
+		var tip := "Automatic" if id == &"" else String(id).trim_prefix("paint_").capitalize()
+		var button := _swatch(swatch["color"], tip, func() -> void: _set_part(key, id))
+		if id == &"":
+			button.text = "A"
+		row.add_child(button)
+		buttons[id] = button
+	return buttons
+
+
+func _paint_color(snapshot: Dictionary, id: StringName) -> Color:
+	for swatch: Dictionary in snapshot.get("paints", []):
+		if swatch["id"] == id:
+			return swatch["color"]
+	return Color(0.9, 0.9, 0.88)
+
+
+func _set_part(key: String, value: Variant) -> void:
+	if _session != null and not _part.is_empty():
+		_session.call("request_action", &"set_mass", {"key": key, "value": value})
+
+
+func _step_floors(step: int) -> void:
+	_set_part("floors", int(_part.get("floors", 1)) + step)
+
+
+func _toggle_gable(face: int) -> void:
+	var bits := maxi(0, int(_part.get("gables", -1)))
+	bits ^= 1 << face
+	_set_part("gables", bits if bits != 0 else -1)
+
+
+func _show_part(state: Dictionary) -> void:
+	_part = state.get("selected", {})
+	_inspector.visible = not _part.is_empty() and state.get("tool") != &"garden" \
+		and not bool(state.get("templates_open", false))
+	if _part.is_empty():
+		return
+	var tower: bool = _part.get("shape") == "tower"
+	var floors := int(_part.get("floors", 1))
+	_part_title.text = "%s  ·  %.1f × %.1f m" % [
+		"Tower" if tower else "Block", float(_part.get("w", 0.0)), float(_part.get("d", 0.0))]
+	_floors.text = "%d storey%s" % [floors, "" if floors == 1 else "s"]
+	_choose(_window_menu, _part.get("windows"))
+	_choose(_style_menu, _part.get("style"))
+	_choose(_material_menu, _part.get("material"))
+	_choose(_roof_menu, _part.get("roof"))
+	_alternate.set_pressed_no_signal(_part.get("spacing") == "alternate")
+	_alternate.visible = not tower
+	var roof := str(_part.get("roof", ""))
+	var pitched: bool = roof in ["gable", "hip", "mansard"]
+	_pitch.visible = pitched and roof != "mansard"
+	_pitch_label.visible = _pitch.visible
+	_pitch_label.text = "Roof pitch %d°" % roundi(float(_part.get("pitch", 38.0)))
+	_pitch.set_value_no_signal(float(_part.get("pitch", 38.0)))
+	_gable_box.visible = not tower and roof in ["gable", "mansard"]
+	var gables := int(_part.get("gables", -1))
+	_gable_auto.set_pressed_no_signal(gables < 0)
+	for i in _gable_buttons.size():
+		_gable_buttons[i].set_pressed_no_signal(gables >= 0 and gables & (1 << i) != 0)
+	for pair: Array in [[_paint_buttons, "paint"], [_trim_buttons, "trim"],
+			[_accent_buttons, "accent"], [_roof_color_buttons, "roof_color"]]:
+		for id: StringName in pair[0]:
+			_style_swatch(pair[0][id], String(id) == str(_part.get(pair[1], "")))
+
+
+func _choose(menu: OptionButton, id: Variant) -> void:
+	for i in menu.item_count:
+		if String(menu.get_item_metadata(i)) == str(id):
+			menu.select(i)
+			return
 
 
 func _flow(parent: Control) -> HFlowContainer:
@@ -323,7 +518,7 @@ func _flow(parent: Control) -> HFlowContainer:
 
 func _swatch(color: Color, tip: String, pressed: Callable) -> Button:
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(30, 30)
+	button.custom_minimum_size = Vector2(26, 26)
 	button.tooltip_text = tip
 	button.focus_mode = Control.FOCUS_NONE
 	button.set_meta("color", color)
@@ -335,7 +530,7 @@ func _swatch(color: Color, tip: String, pressed: Callable) -> Button:
 func _style_swatch(button: Button, chosen: bool) -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = button.get_meta("color")
-	box.set_corner_radius_all(15)
+	box.set_corner_radius_all(13)
 	box.set_border_width_all(4 if chosen else 1)
 	box.border_color = Tokens.INK_900 if chosen else Tokens.LINE_STRONG
 	for state in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
@@ -479,7 +674,7 @@ func _refresh() -> void:
 	if _session == null or _root == null:
 		return
 	var state: Dictionary = _session.call("get_snapshot")
-	var tool: StringName = state.get("tool", &"build")
+	var tool: StringName = state.get("tool", &"select")
 	if not _name_edit.has_focus():
 		_name_edit.text = str(state.get("name", ""))
 	var size: Vector2 = state.get("size", Vector2.ZERO)
@@ -504,19 +699,10 @@ func _refresh() -> void:
 	_primary.disabled = not bool(state.get("can_build", false))
 	for id: StringName in _tool_buttons:
 		(_tool_buttons[id] as Button).set_pressed_no_signal(id == tool)
-	for id: StringName in _paint_buttons:
-		_style_swatch(_paint_buttons[id], id == state.get("paint"))
-	for id: StringName in _roof_color_buttons:
-		_style_swatch(_roof_color_buttons[id], id == state.get("roof_color"))
-	for id: StringName in _style_buttons:
-		(_style_buttons[id] as Button).set_pressed_no_signal(id == state.get("style"))
-	for id: StringName in _roof_buttons:
-		(_roof_buttons[id] as Button).set_pressed_no_signal(id == state.get("roof"))
 	for id: StringName in _decor_buttons:
 		(_decor_buttons[id] as Button).set_pressed_no_signal(id == state.get("decor"))
-	_paint_row.visible = tool == &"build" or tool == &"paint"
-	_shape_row.visible = tool != &"garden"
 	_decor_row.visible = tool == &"garden"
+	_show_part(state)
 	var open := bool(state.get("templates_open", false))
 	if open and not _shelf.visible:
 		_fill_shelf()

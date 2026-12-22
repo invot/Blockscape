@@ -131,6 +131,9 @@ const DEFAULT_UI_SCALE := 100
 const DEFAULT_SHADOWS := &"high"
 const DEFAULT_AA := &"4x"
 const DEFAULT_DRAW_DISTANCE := 600
+## The countryside runs to the horizon, so the far plane never comes closer than this:
+## a shorter one cuts the map off with a flat band as the camera tilts or zooms out.
+const HORIZON_FAR_M := 5000.0
 const DEFAULT_MASTER_VOLUME := 0.8
 const DEFAULT_SFX_VOLUME := 0.8
 const DEFAULT_VSYNC := true
@@ -552,7 +555,7 @@ static func display_schema(display: Dictionary) -> Dictionary:
 			{
 				"id": &"draw_distance",
 				"kind": &"chips",
-				"label": "Draw distance",
+				"label": "Shadow distance",
 				"options": _chip_options(DRAW_DISTANCE_OPTIONS, DRAW_DISTANCE_LABELS),
 				"value": str(int(display.get("draw_distance", DEFAULT_DRAW_DISTANCE))),
 			},
@@ -734,7 +737,7 @@ func _apply_shadows() -> void:
 func _apply_draw_distance() -> void:
 	var refs := WorldRefs.current
 	if refs != null and refs.camera != null:
-		refs.camera.far = float(maxi(draw_distance, 100))
+		refs.camera.far = maxf(float(draw_distance), HORIZON_FAR_M)
 	var sun := _sun()
 	if sun != null:
 		sun.directional_shadow_max_distance = clampf(float(draw_distance), 100.0, 800.0)

@@ -58,6 +58,199 @@ var heights: Array[float] = []
 var ground_height := 3.0
 var story_height := 3.0
 var seed_value := 1
+## Draggable volumes (see BlockMass). While `massed`, they are the truth and the cells
+## are derived from them by rebuild_cells(); otherwise the cells are edited directly.
+var masses: Array[Dictionary] = []
+var massed := false
+var _owners: Dictionary = {} ## cell -> index into masses
+
+
+# --- masses -------------------------------------------------------------------
+
+
+func mass_index(id: int) -> int:
+	for i in masses.size():
+		if int(masses[i]["id"]) == id:
+			return i
+	return -1
+
+
+func next_mass_id() -> int:
+	var top := 0
+	for mass in masses:
+		top = maxi(top, int(mass["id"]))
+	return top + 1
+
+
+## The mass that dresses `cell`, or {} for a plan edited cell by cell.
+func mass_of(cell: Vector3i) -> Dictionary:
+	var index: int = _owners.get(cell, -1)
+	return masses[index] if index >= 0 else {}
+
+
+func in_tower(cell: Vector3i) -> bool:
+	var mass := mass_of(cell)
+	return not mass.is_empty() and mass["shape"] == "tower"
+
+
+## A wall face that shows: nothing beside it, or only a round tower, whose own walls
+## leave the corners of its square open.
+func shows_wall(cell: Vector3i, dir: int) -> bool:
+	if exposed(cell, dir):
+		return true
+	var step := DIRS[dir]
+	return massed and in_tower(Vector3i(cell.x + step.x, cell.y, cell.z + step.y))
+
+
+## Cell range [x0, x1, z0, z1] a mass covers on the current grid lines.
+func mass_cells(mass: Dictionary) -> Array[int]:
+	var area := BlockMass.area(mass)
+	return [
+		index_at(xs, area.position.x + 0.01), index_at(xs, area.end.x - 0.01),
+		index_at(zs, area.position.y + 0.01), index_at(zs, area.end.y - 0.01),
+	]
+
+
+## Lay the grid through every mass edge and refill the cells from the masses.
+func rebuild_cells() -> void:
+	if not massed:
+		return
+	cells.clear()
+	faces.clear()
+	_owners.clear()
+	var x_breaks: Array = []
+	var z_breaks: Array = []
+	for mass in masses:
+		var area := BlockMass.area(mass)
+		x_breaks.append_array([area.position.x, area.end.x])
+		z_breaks.append_array([area.position.y, area.end.y])
+	xs = make_lines(x_breaks)
+	zs = make_lines(z_breaks)
+	for index in masses.size():
+		var mass := masses[index]
+		var span := mass_cells(mass)
+		for level in range(int(mass["base"]), mini(int(mass["base"]) + int(mass["floors"]), MAX_LEVELS)):
+			for x in range(span[0], span[1] + 1):
+				for z in range(span[2], span[3] + 1):
+					var cell := Vector3i(x, level, z)
+					set_cell(cell, StringName(mass["paint"]), StringName(mass["roof"]), StringName(mass["roof_color"]))
+					_owners[cell] = index
+	for mass in masses:
+		var span := mass_cells(mass)
+		for key: String in mass["faces"]:
+			var parts := key.split(":")
+			if parts.size() != 3:
+				continue
+			var dir := int(parts[0])
+			var level := int(parts[1])
+			var bay := int(parts[2])
+			var cell := Vector3i(span[0] + bay, level, span[2] if dir == 0 else span[3])
+			if dir % 2 == 1:
+				cell = Vector3i(span[1] if dir == 1 else span[0], level, span[2] + bay)
+			if cells.has(cell):
+				faces[Vector4i(cell.x, cell.y, cell.z, dir)] = StringName(mass["faces"][key])
+
+
+## The key a mass stores one face's detail under: it survives resizing.
+func face_key(cell: Vector3i, dir: int) -> String:
+	var mass := mass_of(cell)
+	if mass.is_empty():
+		return ""
+	var span := mass_cells(mass)
+	return "%d:%d:%d" % [dir, cell.y, (cell.x - span[0]) if dir % 2 == 0 else (cell.z - span[2])]
+
+
+## Forget the masses and keep the cells: cell-by-cell editing takes over.
+func drop_masses() -> void:
+	massed = false
+	masses.clear()
+	_owners.clear()
+
+
+## Describe the cells as as few boxes as possible, so any design can be reshaped by
+## dragging. The outline and heights are kept exactly.
+func to_masses() -> void:
+	if massed:
+		return
+	var left := cells.duplicate()
+	var order := left.keys()
+	order.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
+		return a.y < b.y if a.y != b.y else (a.z < b.z if a.z != b.z else a.x < b.x))
+	var boxes: Array[Dictionary] = []
+	var found: Array[Dictionary] = []
+	var in_box: Dictionary = {} ## cell -> [mass index, x0, z0]
+	# A roof only shows on an open top, so covered cells need not agree about it.
+	var same := func(cell: Vector3i, like: Vector3i) -> bool:
+		if not left.has(cell) or paint_of(cell) != paint_of(like):
+			return false
+		return has(cell + Vector3i.UP) or has(like + Vector3i.UP) \
+			or (roof_of(cell) == roof_of(like) and roof_color_of(cell) == roof_color_of(like))
+	for start: Vector3i in order:
+		if not left.has(start):
+			continue
+		var end := start
+		while same.call(Vector3i(end.x + 1, start.y, start.z), start):
+			end.x += 1
+		var grows := true
+		while grows:
+			for x in range(start.x, end.x + 1):
+				grows = grows and same.call(Vector3i(x, start.y, end.z + 1), start)
+			if grows:
+				end.z += 1
+		grows = true
+		while grows:
+			for x in range(start.x, end.x + 1):
+				for z in range(start.z, end.z + 1):
+					grows = grows and same.call(Vector3i(x, end.y + 1, z), start)
+			if grows:
+				end.y += 1
+		var roofed := end
+		for x in range(start.x, end.x + 1):
+			for z in range(start.z, end.z + 1):
+				if not has(Vector3i(x, end.y + 1, z)):
+					roofed = Vector3i(x, end.y, z)
+		var from := Vector2(line(xs, start.x), line(zs, start.z))
+		var to := Vector2(line(xs, end.x + 1), line(zs, end.z + 1))
+		var mass := BlockMass.make(Rect2(from, to - from), start.y, end.y - start.y + 1, {
+			"paint": String(paint_of(start)), "roof": String(roof_of(roofed)),
+			"roof_color": String(roof_color_of(roofed)), "style": String(style), "accent": String(accent),
+		})
+		# The exact size, even under the drag minimum: converting never moves a wall.
+		mass["w"] = to.x - from.x
+		mass["d"] = to.y - from.y
+		mass["id"] = found.size() + 1
+		for x in range(start.x, end.x + 1):
+			for y in range(start.y, end.y + 1):
+				for z in range(start.z, end.z + 1):
+					left.erase(Vector3i(x, y, z))
+					in_box[Vector3i(x, y, z)] = [found.size(), start.x, start.z]
+		found.append(mass)
+	for key: Vector4i in faces:
+		var row: Array = in_box.get(Vector3i(key.x, key.y, key.z), [])
+		if row.is_empty():
+			continue
+		var bay: int = (key.x - int(row[1])) if key.w % 2 == 0 else (key.z - int(row[2]))
+		(found[row[0]]["faces"] as Dictionary)["%d:%d:%d" % [key.w, key.y, bay]] = String(faces[key])
+	masses = found
+	massed = true
+	rebuild_cells()
+
+
+# --- looks --------------------------------------------------------------------
+
+
+func style_of(cell: Vector3i) -> StringName:
+	var mass := mass_of(cell)
+	return style if mass.is_empty() else StringName(mass["style"])
+
+
+## The wall surface of a block: a paint id, or "<material>|<paint>".
+func wall_material_of(cell: Vector3i) -> StringName:
+	var mass := mass_of(cell)
+	var colour := paint_of(cell)
+	if mass.is_empty() or mass["material"] == "paint":
+		return colour
+	return StringName("%s|%s" % [mass["material"], colour])
 
 
 # --- grid ---------------------------------------------------------------------
@@ -273,15 +466,32 @@ func detail_at(cell: Vector3i, dir: int, door: Vector4i) -> StringName:
 	if faces.has(key):
 		return faces[key]
 	var roll := face_hash(cell, dir)
+	var mass := mass_of(cell)
+	var look := style
+	if not mass.is_empty():
+		if cell.y == 0 and key == door:
+			return &"door"
+		look = StringName(mass["style"])
+		var span := mass_cells(mass)
+		var bay := (cell.x - span[0]) if dir % 2 == 0 else (cell.z - span[2])
+		if mass["spacing"] == "alternate" and bay % 2 == 1:
+			return &"blank"
+		match StringName(mass["windows"]):
+			&"balcony":
+				return &"balcony" if cell.y > 0 and bay % 2 == 0 else &"window"
+			&"shop":
+				return &"shop" if cell.y == 0 and dir == 0 else &"window"
+			&"window", &"arch", &"tall", &"round", &"blank":
+				return StringName(mass["windows"])
 	if cell.y == 0:
 		if key == door:
 			return &"door"
-		if style == &"shop" and dir == 0:
+		if look == &"shop" and dir == 0:
 			return &"shop"
 		if dir == 2 and roll % 3 == 0:
 			return &"blank"
-		return &"arch" if style == &"industrial" else &"window"
-	match style:
+		return &"arch" if look == &"industrial" else &"window"
+	match look:
 		&"townhouse":
 			if dir == 0 and cell.y == 1 and roll % 4 == 0:
 				return &"balcony"
@@ -588,7 +798,7 @@ func to_dict() -> Dictionary:
 	var decor_rows: Array = []
 	for item in decor:
 		decor_rows.append([String(item["id"]), float(item["x"]), float(item["z"]), int(item.get("turn", 0))])
-	return {
+	var out := {
 		"version": VERSION, "name": name, "style": String(style), "paint": String(paint),
 		"accent": String(accent), "roof": String(roof), "roof_color": String(roof_color),
 		"facade": String(facade), "use_tag": String(use_tag),
@@ -596,6 +806,12 @@ func to_dict() -> Dictionary:
 		"ground_height": ground_height, "story_height": story_height, "seed": seed_value,
 		"cells": cell_rows, "faces": face_rows, "decor": decor_rows,
 	}
+	if massed:
+		var rows: Array = []
+		for mass in masses:
+			rows.append(mass.duplicate(true))
+		out["masses"] = rows
+	return out
 
 
 ## Null for data that is not a block plan.
@@ -634,6 +850,18 @@ static func from_dict(data: Dictionary) -> BlockPlan:
 	for row in data.get("decor", []):
 		if row is Array and row.size() >= 4 and plan.decor.size() < MAX_DECOR:
 			plan.decor.append({"id": StringName(str(row[0])), "x": float(row[1]), "z": float(row[2]), "turn": int(row[3])})
+	var mass_rows: Variant = data.get("masses", null)
+	if mass_rows is Array and (mass_rows as Array).size() <= MAX_CELLS:
+		for row in mass_rows:
+			var mass := BlockMass.from_row(row)
+			if mass.is_empty():
+				return null
+			# from_row() holds a mass to the drag minimum; a converted one may be thinner.
+			mass["w"] = float(row["w"])
+			mass["d"] = float(row["d"])
+			plan.masses.append(mass)
+		plan.massed = true
+		plan.rebuild_cells()
 	return plan
 
 

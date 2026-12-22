@@ -29,11 +29,25 @@ static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 	var door := plan.auto_door()
 	var keys := plan.cells.keys()
 	keys.sort()
+	# Each block is drawn in its own mass's look; the plan's is put back afterwards.
+	var own := [plan.style, plan.accent]
 	for cell: Vector3i in keys:
+		if plan.in_tower(cell):
+			continue
+		_wear(plan, plan.mass_of(cell), own)
 		_cell_walls(plan, sink, origin, cell, door)
 		if cell.y > 0 and not plan.has(cell + Vector3i.DOWN):
 			_underside(plan, sink, origin, cell)
-	_roofs(plan, sink, origin)
+	for mass in plan.masses:
+		if mass["shape"] == "tower":
+			_wear(plan, mass, own)
+			_tower(plan, sink, origin, mass, door)
+	_wear(plan, {}, own)
+	if plan.massed:
+		_mass_roofs(plan, sink, origin, own)
+		_wear(plan, {}, own)
+	else:
+		_roofs(plan, sink, origin)
 	_decor(plan, sink, origin)
 
 
@@ -63,21 +77,30 @@ static func _frame(plan: BlockPlan, origin: Vector2, cell: Vector3i, dir: int) -
 		Vector3(start.x - origin.x, plan.level_base(cell.y), start.y - origin.y))
 
 
+static func _wear(plan: BlockPlan, mass: Dictionary, own: Array) -> void:
+	plan.style = own[0] if mass.is_empty() else StringName(mass["style"])
+	plan.accent = own[1] if mass.is_empty() else StringName(mass["accent"])
+	plan.set_meta(&"trim", &"" if mass.is_empty() else StringName(mass["trim"]))
+
+
 static func face_width(plan: BlockPlan, cell: Vector3i, dir: int) -> float:
 	var r := plan.rect_of(cell.x, cell.z)
 	return r.size.x if dir % 2 == 0 else r.size.y
 
 
 static func _trim_of(plan: BlockPlan) -> StringName:
+	var chosen: StringName = plan.get_meta(&"trim", &"")
+	if chosen != &"":
+		return chosen
 	return &"trim" if plan.style == &"modern" or plan.style == &"industrial" else &"paint_white"
 
 
 static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell: Vector3i, door: Vector4i) -> void:
 	var height := plan.level_height(cell.y)
-	var paint := plan.paint_of(cell)
+	var paint := plan.wall_material_of(cell)
 	var trim := _trim_of(plan)
 	for dir in 4:
-		if not plan.exposed(cell, dir):
+		if not plan.shows_wall(cell, dir):
 			continue
 		var frame := _frame(plan, origin, cell, dir)
 		var width := face_width(plan, cell, dir)
@@ -100,7 +123,7 @@ static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell
 		# Corner posts where two open faces meet.
 		var next := (dir + 1) % 4
 		if plan.exposed(cell, next) and plan.style != &"modern":
-			var quoin: StringName = &"limestone" if paint == &"paint_brick" else trim
+			var quoin: StringName = &"limestone" if paint == &"paint_brick" or String(paint).begins_with("brick|") else trim
 			sink.box(frame, Vector3(width - 0.02, height * 0.5, 0.0), Vector3(0.16, height, 0.16), quoin, true)
 
 
@@ -407,7 +430,7 @@ static func _underside(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 		var width := face_width(plan, cell, dir)
 		var drop := minf(0.75, width * 0.4)
 		const STEPS := 10
-		var paint := plan.paint_of(cell)
+		var paint := plan.wall_material_of(cell)
 		for i in STEPS:
 			var t0 := float(i) / STEPS * 2.0 - 1.0
 			var t1 := float(i + 1) / STEPS * 2.0 - 1.0
@@ -443,6 +466,41 @@ static func _roofs(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 		var group: Dictionary = groups[key]
 		if group["kind"] in BlockPlan.PITCHED:
 			var rects := maximal_rects(group["set"])
+			var largest := 0
+			for rect in rects:
+				largest = maxi(largest, rect.get_area())
+			var dressed := false
+			for rect in rects:
+				var main: bool = not dressed and rect.get_area() == largest
+				dressed = dressed or main
+				_pitched(plan, sink, origin, rect, group, main)
+		else:
+			_level_roof(plan, sink, origin, group)
+
+
+## One roof per mass over whatever part of its top is open, so each keeps its own
+## shape, pitch and gable faces; overlapping roofs resolve L and T joins.
+static func _mass_roofs(plan: BlockPlan, sink: RefCounted, origin: Vector2, own: Array) -> void:
+	for mass in plan.masses:
+		if mass["shape"] == "tower":
+			continue
+		var level := mini(int(mass["base"]) + int(mass["floors"]), BlockPlan.MAX_LEVELS) - 1
+		var span := plan.mass_cells(mass)
+		var members: Dictionary = {}
+		for x in range(span[0], span[1] + 1):
+			for z in range(span[2], span[3] + 1):
+				var cell := Vector3i(x, level, z)
+				if plan.has(cell) and not plan.has(cell + Vector3i.UP):
+					members[Vector2i(x, z)] = true
+		if members.is_empty():
+			continue
+		_wear(plan, mass, own)
+		var group := {
+			"level": level, "kind": StringName(mass["roof"]), "color": StringName(mass["roof_color"]),
+			"set": members, "pitch": tan(deg_to_rad(float(mass["pitch"]))), "gables": int(mass["gables"]),
+		}
+		if group["kind"] in BlockPlan.PITCHED:
+			var rects := maximal_rects(members)
 			var largest := 0
 			for rect in rects:
 				largest = maxi(largest, rect.get_area())
@@ -565,7 +623,15 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 	var z0 := BlockPlan.line(plan.zs, rect.position.y) - origin.y
 	var z1 := BlockPlan.line(plan.zs, rect.end.y) - origin.y
 	var y := plan.level_base(level + 1)
+	var slope: float = group.get("pitch", PITCH)
+	var gables: int = group.get("gables", BlockMass.GABLES_AUTO)
 	var along_x := (x1 - x0) >= (z1 - z0)
+	if gables >= 0:
+		# The ridge runs between the faces the player gave gables to.
+		var front_back := gables & 5 != 0
+		var sides_too := gables & 10 != 0
+		if front_back != sides_too:
+			along_x = sides_too
 	var a0 := x0 if along_x else z0
 	var a1 := x1 if along_x else z1
 	var b0 := z0 if along_x else x0
@@ -582,16 +648,16 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 	var half := (b1 - b0) * 0.5
 	var mid := (b0 + b1) * 0.5
 	var trim := _trim_of(plan)
-	var end_paint := plan.paint_of(Vector3i(rect.position.x, level, rect.position.y))
+	var end_paint := plan.wall_material_of(Vector3i(rect.position.x, level, rect.position.y))
 
 	# One long side against a taller wall: a lean-to rising into it.
-	if kind != &"mansard" and sides[2]["abut"] != sides[3]["abut"]:
+	if kind != &"mansard" and gables < 0 and sides[2]["abut"] != sides[3]["abut"]:
 		var high_is_b1: bool = sides[3]["abut"]
 		var low := b0 if high_is_b1 else b1
 		var high := b1 if high_is_b1 else b0
 		var out := -1.0 if high_is_b1 else 1.0
 		var reach: float = over[2] if high_is_b1 else over[3]
-		var rise := minf((b1 - b0) * PITCH * 0.6, 2.4)
+		var rise := minf((b1 - b0) * slope * 0.6, 2.4 * maxf(1.0, slope / PITCH))
 		var drop := reach * rise / (b1 - b0)
 		var e0: Vector3 = point.call(a0 - over[0], low + out * reach, y - drop)
 		var e1: Vector3 = point.call(a1 + over[1], low + out * reach, y - drop)
@@ -637,76 +703,74 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 				_dormer(plan, sink, point, at, b0, y + 0.25, color, -1.0)
 		return
 
-	var rise := minf(half * PITCH, MAX_RISE)
-	var run := rise / PITCH  # distance from each eave to the top line
-	if kind == &"hip":
-		var lower := [
-			point.call(a0 - over[0], b0 - over[2], y - over[2] * PITCH),
-			point.call(a1 + over[1], b0 - over[2], y - over[2] * PITCH),
-			point.call(a1 + over[1], b1 + over[3], y - over[3] * PITCH),
-			point.call(a0 - over[0], b1 + over[3], y - over[3] * PITCH),
-		]
-		var inset := minf(run, (a1 - a0) * 0.5)
-		var peak := y + minf(rise, inset * PITCH)
-		var upper := [
-			point.call(a0 + inset, b0 + inset, peak), point.call(a1 - inset, b0 + inset, peak),
-			point.call(a1 - inset, b1 - inset, peak), point.call(a0 + inset, b1 - inset, peak),
-		]
-		for i in 4:
-			_slope(sink, lower[i], lower[(i + 1) % 4], upper[(i + 1) % 4], upper[i], color)
-			_board(sink, lower[i], lower[(i + 1) % 4], 0.12, trim)
-			_board(sink, lower[i] + Vector3.UP * 0.08, upper[i] + Vector3.UP * 0.1, 0.1, color)
-		if inset < half - 0.01 or (a1 - a0) - inset * 2.0 > 0.01:
-			sink.quad(upper[0], upper[1], upper[2], upper[3], Vector3.UP, color)
-			for i in 4:
-				_board(sink, upper[i] + Vector3.UP * 0.09, upper[(i + 1) % 4] + Vector3.UP * 0.09, 0.12, &"zinc" if rise >= MAX_RISE else color)
-	else:
-		var top := y + rise
-		var from := a0 - over[0]
-		var to := a1 + over[1]
-		var near := b0 + run
-		var far := b1 - run
-		var e0: Vector3 = point.call(from, b0 - over[2], y - over[2] * PITCH)
-		var e1: Vector3 = point.call(to, b0 - over[2], y - over[2] * PITCH)
-		var e2: Vector3 = point.call(to, b1 + over[3], y - over[3] * PITCH)
-		var e3: Vector3 = point.call(from, b1 + over[3], y - over[3] * PITCH)
-		var r0: Vector3 = point.call(from, near, top)
-		var r1: Vector3 = point.call(to, near, top)
-		var r2: Vector3 = point.call(to, far, top)
-		var r3: Vector3 = point.call(from, far, top)
-		_slope(sink, e0, e1, r1, r0, color)
-		_slope(sink, e2, e3, r3, r2, color)
-		_board(sink, e0, e1, 0.14, trim)
-		_board(sink, e3, e2, 0.14, trim)
-		if far - near > 0.05:
-			sink.quad(r0, r1, r2, r3, Vector3.UP, color)
-		_board(sink, r0 + Vector3.UP * 0.13, r1 + Vector3.UP * 0.13, 0.14, color)
-		if far - near > 0.05:
-			_board(sink, r3 + Vector3.UP * 0.13, r2 + Vector3.UP * 0.13, 0.14, color)
-		for i in 2:
-			if sides[i]["abut"] or sides[i]["covered"]:
-				continue
-			var a := a0 if i == 0 else a1
-			var edge := from if i == 0 else to
-			var normal: Vector3 = point.call(-1.0 if i == 0 else 1.0, 0.0, 0.0)
-			var left: Vector3 = point.call(a, b0, y)
-			var right: Vector3 = point.call(a, b1, y)
-			var upper_right: Vector3 = point.call(a, far, top)
-			var upper_left: Vector3 = point.call(a, near, top)
-			sink.tri(left, right, upper_right, normal, end_paint)
-			sink.tri(left, upper_right, upper_left, normal, end_paint)
-			# Barge boards along the rake and a loft window in a tall gable.
-			_board(sink, point.call(edge, b0 - over[2], y - over[2] * PITCH + 0.06), point.call(edge, near, top + 0.06), 0.15, trim)
-			_board(sink, point.call(edge, far, top + 0.06), point.call(edge, b1 + over[3], y - over[3] * PITCH + 0.06), 0.15, trim)
-			if rise > 1.5:
-				var frame := Transform3D(Basis(normal.cross(Vector3.UP), Vector3.UP, normal),
-					point.call(a, mid, y))
-				_round_window(plan, sink, frame, 0.0, rise * 0.38, 0.3, &"window_warm")
+	var rise := minf(half * slope, MAX_RISE * maxf(1.0, slope / PITCH))
+	var run := rise / slope  # distance from each eave to the top line
+	# Each end of the ridge is either a gable wall or hipped down to the eaves.
+	var gabled: Array[bool] = []
+	for i in 2:
+		gabled.append(kind != &"hip" and (gables < 0 or gables & (1 << dirs[i]) != 0))
+	var top := y + rise
+	var from := a0 - over[0]
+	var to := a1 + over[1]
+	var inset := minf(run, (a1 - a0) * 0.5)
+	if not gabled[0] or not gabled[1]:
+		top = y + minf(rise, inset * slope)
+		run = (top - y) / slope
+	var near := b0 + run
+	var far := b1 - run
+	var ridge0 := from if gabled[0] else a0 + inset
+	var ridge1 := to if gabled[1] else a1 - inset
+	var e0: Vector3 = point.call(from, b0 - over[2], y - over[2] * slope)
+	var e1: Vector3 = point.call(to, b0 - over[2], y - over[2] * slope)
+	var e2: Vector3 = point.call(to, b1 + over[3], y - over[3] * slope)
+	var e3: Vector3 = point.call(from, b1 + over[3], y - over[3] * slope)
+	var r0: Vector3 = point.call(ridge0, near, top)
+	var r1: Vector3 = point.call(ridge1, near, top)
+	var r2: Vector3 = point.call(ridge1, far, top)
+	var r3: Vector3 = point.call(ridge0, far, top)
+	_slope(sink, e0, e1, r1, r0, color)
+	_slope(sink, e2, e3, r3, r2, color)
+	_board(sink, e0, e1, 0.14, trim)
+	_board(sink, e3, e2, 0.14, trim)
+	if far - near > 0.05 and ridge1 - ridge0 > 0.05:
+		sink.quad(r0, r1, r2, r3, Vector3.UP, color)
+	_board(sink, r0 + Vector3.UP * 0.13, r1 + Vector3.UP * 0.13, 0.14, color)
+	if far - near > 0.05:
+		_board(sink, r3 + Vector3.UP * 0.13, r2 + Vector3.UP * 0.13, 0.14, color)
+	for i in 2:
+		if not gabled[i]:
+			var low_near := e0 if i == 0 else e2
+			var low_far := e3 if i == 0 else e1
+			var high_near := r0 if i == 0 else r2
+			var high_far := r3 if i == 0 else r1
+			_slope(sink, low_far, low_near, high_near, high_far, color)
+			_board(sink, low_far, low_near, 0.12, trim)
+			_board(sink, low_near + Vector3.UP * 0.08, high_near + Vector3.UP * 0.1, 0.1, color)
+			_board(sink, low_far + Vector3.UP * 0.08, high_far + Vector3.UP * 0.1, 0.1, color)
+			continue
+		if sides[i]["abut"] or sides[i]["covered"]:
+			continue
+		var a := a0 if i == 0 else a1
+		var edge := from if i == 0 else to
+		var normal: Vector3 = point.call(-1.0 if i == 0 else 1.0, 0.0, 0.0)
+		var left: Vector3 = point.call(a, b0, y)
+		var right: Vector3 = point.call(a, b1, y)
+		var upper_right: Vector3 = point.call(a, far, top)
+		var upper_left: Vector3 = point.call(a, near, top)
+		sink.tri(left, right, upper_right, normal, end_paint)
+		sink.tri(left, upper_right, upper_left, normal, end_paint)
+		# Barge boards along the rake and a loft window in a tall gable.
+		_board(sink, point.call(edge, b0 - over[2], y - over[2] * slope + 0.06), point.call(edge, near, top + 0.06), 0.15, trim)
+		_board(sink, point.call(edge, far, top + 0.06), point.call(edge, b1 + over[3], y - over[3] * slope + 0.06), 0.15, trim)
+		if top - y > 1.5:
+			var frame := Transform3D(Basis(normal.cross(Vector3.UP), Vector3.UP, normal),
+				point.call(a, mid, y))
+			_round_window(plan, sink, frame, 0.0, (top - y) * 0.38, 0.3, &"window_warm")
 
 	if main and (plan.style == &"cottage" or plan.style == &"townhouse") and rect.get_area() >= 4:
 		var at := lerpf(a0, a1, 0.22 if (plan.seed_value % 2) == 0 else 0.78)
 		var across := mid + half * 0.42
-		var surface := y + minf(rise, (b1 - across) * PITCH)
+		var surface := y + minf(top - y, (b1 - across) * slope)
 		var chimney := Transform3D(Basis.IDENTITY, point.call(at, across, surface - 0.3))
 		sink.box(chimney, Vector3(0, 0.75, 0), Vector3(0.55, 1.5, 0.55), &"paint_brick", true)
 		sink.box(chimney, Vector3(0, 1.55, 0), Vector3(0.72, 0.14, 0.72), &"limestone", true)
@@ -773,6 +837,9 @@ static func _level_roof(plan: BlockPlan, sink: RefCounted, origin: Vector2, grou
 			var offset := BlockPlan.DIRS[dir]
 			if members.has(column + offset):
 				continue
+			# Where two masses meet on this level there is no edge either.
+			if plan.massed and plan.has(Vector3i(column.x + offset.x, level, column.y + offset.y)):
+				continue
 			# A taller wall needs no edge.
 			if plan.has(Vector3i(column.x + offset.x, level + 1, column.y + offset.y)):
 				continue
@@ -782,7 +849,7 @@ static func _level_roof(plan: BlockPlan, sink: RefCounted, origin: Vector2, grou
 			match kind:
 				&"parapet":
 					sink.box(frame, Vector3(width * 0.5, height + PARAPET_HEIGHT * 0.5, -0.07),
-						Vector3(width, PARAPET_HEIGHT, 0.2), plan.paint_of(cell), true)
+						Vector3(width, PARAPET_HEIGHT, 0.2), plan.wall_material_of(cell), true)
 					sink.box(frame, Vector3(width * 0.5, height + PARAPET_HEIGHT + 0.05, -0.05),
 						Vector3(width + 0.08, 0.1, 0.32), &"limestone", true)
 				&"terrace":
@@ -817,6 +884,81 @@ static func _level_roof(plan: BlockPlan, sink: RefCounted, origin: Vector2, grou
 			sink.box(at, Vector3(0, 0.36, 0), Vector3(0.9, 0.7, 0.75), &"limestone", true)
 			for i in 3:
 				sink.box(at, Vector3(0, 0.2 + i * 0.18, -0.39), Vector3(0.76, 0.07, 0.04), &"trim", true)
+
+
+# --- towers -------------------------------------------------------------------
+
+
+## An eight-sided tower inside the mass's footprint, with a spire unless its roof is level.
+static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dictionary, door: Vector4i) -> void:
+	var area := BlockMass.area(mass)
+	area.position -= origin
+	var cut := area.size * 0.2929
+	var corners := PackedVector2Array([
+		Vector2(area.position.x + cut.x, area.position.y), Vector2(area.end.x - cut.x, area.position.y),
+		Vector2(area.end.x, area.position.y + cut.y), Vector2(area.end.x, area.end.y - cut.y),
+		Vector2(area.end.x - cut.x, area.end.y), Vector2(area.position.x + cut.x, area.end.y),
+		Vector2(area.position.x, area.end.y - cut.y), Vector2(area.position.x, area.position.y + cut.y),
+	])
+	var base := int(mass["base"])
+	var levels := mini(int(mass["floors"]), BlockPlan.MAX_LEVELS - base)
+	var span := plan.mass_cells(mass)
+	var has_door: bool = door.y == 0 and base == 0 \
+		and plan.mass_of(Vector3i(door.x, 0, door.z)) == mass
+	var paint := StringName(mass["paint"])
+	if mass["material"] != "paint":
+		paint = StringName("%s|%s" % [mass["material"], mass["paint"]])
+	var trim := _trim_of(plan)
+	var windows := StringName(mass["windows"])
+	for step in levels:
+		var level := base + step
+		var floor_y := plan.level_base(level)
+		var height := plan.level_height(level)
+		for facet in 8:
+			var a := corners[facet]
+			var b := corners[(facet + 1) % 8]
+			var width := a.distance_to(b)
+			var right := Vector3(b.x - a.x, 0.0, b.y - a.y) / width
+			var frame := Transform3D(Basis(right, Vector3.UP, right.cross(Vector3.DOWN)), Vector3(a.x, floor_y, a.y))
+			sink.face(frame, 0.0, width, 0.0, height, 0.0, paint)
+			var detail: StringName = &"blank"
+			if facet % 2 == 0:
+				detail = &"window" if windows in [&"auto", &"shop", &"balcony"] else windows
+			if has_door and level == 0 and facet == door.w * 2:
+				detail = &"door"
+			var cell := Vector3i(span[0] + facet, level, span[2])
+			_detail(plan, sink, frame, cell, door.w if detail == &"door" else 1, detail, width, height)
+			if level == 0 and detail != &"door":
+				sink.box(frame, Vector3(width * 0.5, 0.22, 0.03), Vector3(width, 0.44, 0.06), &"stone")
+			if step == levels - 1:
+				sink.box(frame, Vector3(width * 0.5, height - 0.08, 0.05), Vector3(width + 0.06, 0.16, 0.12), trim)
+	var eave := plan.level_base(base + levels)
+	var middle := area.get_center()
+	var kind := StringName(mass["roof"])
+	var colour := StringName(mass["roof_color"])
+	if kind in BlockPlan.PITCHED:
+		var radius := minf(area.size.x, area.size.y) * 0.5
+		var apex := Vector3(middle.x, eave + radius * tan(deg_to_rad(float(mass["pitch"]))) * 1.7, middle.y)
+		for facet in 8:
+			var a := corners[facet] + (corners[facet] - middle).normalized() * OVERHANG
+			var b := corners[(facet + 1) % 8] + (corners[(facet + 1) % 8] - middle).normalized() * OVERHANG
+			var low_a := Vector3(a.x, eave - 0.12, a.y)
+			var low_b := Vector3(b.x, eave - 0.12, b.y)
+			_slope(sink, low_a, low_b, apex, apex, colour)
+			_board(sink, low_a, low_b, 0.12, trim)
+		sink.box(Transform3D(Basis.IDENTITY, apex), Vector3(0, 0.25, 0), Vector3(0.1, 0.7, 0.1), &"trim", true)
+		return
+	for facet in 8:
+		var a := corners[facet]
+		var b := corners[(facet + 1) % 8]
+		sink.tri(Vector3(middle.x, eave + 0.02, middle.y), Vector3(a.x, eave + 0.02, a.y),
+			Vector3(b.x, eave + 0.02, b.y), Vector3.UP, &"roof")
+		var width := a.distance_to(b)
+		var right := Vector3(b.x - a.x, 0.0, b.y - a.y) / width
+		var frame := Transform3D(Basis(right, Vector3.UP, right.cross(Vector3.DOWN)), Vector3(a.x, eave, a.y))
+		var tall := PARAPET_HEIGHT if kind != &"flat" else 0.18
+		sink.box(frame, Vector3(width * 0.5, tall * 0.5, -0.07), Vector3(width, tall, 0.2),
+			paint if kind == &"parapet" else trim, true)
 
 
 # --- decor --------------------------------------------------------------------

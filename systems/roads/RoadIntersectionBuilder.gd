@@ -100,7 +100,9 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 		var segment: RoadSegment = raw
 		if segment == null or segment.profile == null:
 			continue
-		parts.append(end_rect(segment, node.id, center, curb_half(segment.profile), reach, 0.5))
+		# Never past the far end: a short arm's apron would poke out beyond the road it meets.
+		parts.append(end_rect(segment, node.id, center, curb_half(segment.profile),
+			minf(reach, segment.get_length()), 0.5))
 	parts.append(disc_polygon(center, maxf(middle_radius(node, incident), turnaround_curb(node, incident)), DISC_SEGMENTS))
 	var union := union_of(parts)
 	if union.size() < 3:
@@ -263,7 +265,8 @@ static func corner_returns(node: RoadNode, incident: Array, reach: float) -> Arr
 		var second_run := (first_half + second_half * cos(gap)) / sin(gap)
 		if first_run < 0.0 or second_run < 0.0:
 			continue
-		var room := reach - CORNER_MARGIN_M - maxf(first_run, second_run)
+		var room := minf(reach, minf(float(here["length"]), float(next["length"]))) \
+			- CORNER_MARGIN_M - maxf(first_run, second_run)
 		var radius := minf(CORNER_RADIUS_M, room * tan(gap * 0.5))
 		if radius <= 0.05:
 			continue
@@ -479,6 +482,7 @@ static func _carriageways(node: RoadNode, incident: Array) -> Array:
 			"along": along,
 			"lateral": Vector2(-along.y, along.x),
 			"half_width": curb_half(segment.profile),
+			"length": segment.get_length(),
 		})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return (a["along"] as Vector2).angle() < (b["along"] as Vector2).angle())

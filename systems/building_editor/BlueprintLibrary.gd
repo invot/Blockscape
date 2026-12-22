@@ -7,6 +7,9 @@ extends RefCounted
 ## (skills/05 §5, ADR-009).
 
 const USER_DIR := "user://blueprints"
+## Where player designs are read and written. The test runner points this at a folder
+## of its own, so a test run never fills the player's "My designs".
+static var user_dir := USER_DIR
 const STOCK_DIR := "res://assets/blueprints"
 ## BC6.1: the creator's own stock folder (BC5.5). It ships beside the original
 ## stock catalog and is scanned in the same pass, so the three creator templates
@@ -18,10 +21,10 @@ const MAX_ID_LENGTH := 64
 
 
 static func ensure_user_dir() -> bool:
-	if DirAccess.dir_exists_absolute(USER_DIR):
+	if DirAccess.dir_exists_absolute(user_dir):
 		return true
-	var error := DirAccess.make_dir_recursive_absolute(USER_DIR)
-	return error == OK and DirAccess.dir_exists_absolute(USER_DIR)
+	var error := DirAccess.make_dir_recursive_absolute(user_dir)
+	return error == OK and DirAccess.dir_exists_absolute(user_dir)
 
 
 static func list_stock() -> Array[BuildingBlueprint]:
@@ -47,7 +50,7 @@ static func list_stock() -> Array[BuildingBlueprint]:
 ## Saved user shells; list_all() lets them shadow a stock id.
 static func list_user() -> Array[BuildingBlueprint]:
 	var out: Array[BuildingBlueprint] = []
-	var directory := DirAccess.open(USER_DIR)
+	var directory := DirAccess.open(user_dir)
 	if directory == null:
 		return out
 	var files := directory.get_files()
@@ -55,7 +58,7 @@ static func list_user() -> Array[BuildingBlueprint]:
 	for file in files:
 		if not file.ends_with(EXTENSION):
 			continue
-		var blueprint := _load_validated(USER_DIR.path_join(file))
+		var blueprint := _load_validated(user_dir.path_join(file))
 		if blueprint != null:
 			out.append(blueprint)
 	return out
@@ -186,7 +189,7 @@ static func _contains_id(blueprints: Array[BuildingBlueprint], id: StringName) -
 
 
 static func _user_path(id: String) -> String:
-	return "%s/%s%s" % [USER_DIR, id, EXTENSION]
+	return "%s/%s%s" % [user_dir, id, EXTENSION]
 
 
 ## Every read-only path a stock id may live at, original catalog first. A new

@@ -437,41 +437,33 @@ func test_building_root_routes_studio_tile_parcel_and_building() -> void:
 		check_true(context.session != null, "the live context has a session")
 	_play_close()
 
-	# The Build sheet's Studio tile uses the selected lot when it has no target.
+	# The inspector's lot entry uses the selected lot when it has no target, and
+	# opens the block builder for it rather than the wall-drawing Studio.
 	SelectionService.set_selection(parcel)
 	EventBus.action_requested.emit(&"edit_live_lot", null)
-	check_true(_studio.is_live(), "the Studio tile opens the selected lot")
-	_play_close()
+	check_false(_studio.is_live(), "the lot entry no longer opens the Studio")
+	var builder := _root.get_builder()
+	check_true(builder != null and builder.is_open(), "the lot entry opens the block builder")
+	if builder == null:
+		_end()
+		return
+	check_eq(builder.session.lot_id, LOT_ID, "on the selected lot")
+	builder.close()
 	SelectionService.clear_selection()
 
-	# A placed building with a real lot edits in place; an off-lot shell stays Studio.
+	# A placed building, on a lot or off it, is reshaped as blocks where it stands.
 	var placed := _instance(_box(), &"bld_bc61_routed", Vector2.ZERO)
 	placed.parcel_id = LOT_ID
 	check_true(_registry.add(placed), "the building is registered")
 	check_true(_parcels.assign_building(LOT_ID, placed.id, true), "the lot associates it")
-	EventBus.action_requested.emit(&"edit_live_lot", placed)
-	check_true(_studio.is_live(), "a placed building opens the live lot")
-	if _studio.get_lot_context() != null:
-		check_eq(_studio.get_lot_context().kind, LiveLotQuote.KIND_REVISION, "as a revision")
-	var live_root := _root.get_display_root().get_node_or_null("LiveLotPreview")
-	check_true(live_root != null, "the live draft layer is in the district")
-	if live_root != null:
-		check_true(live_root.get_node_or_null("DraftGhost") != null, "the draft ghost is drawn")
-		check_true(live_root.get_node_or_null("OriginalGhost") != null, "the original shell is ghosted")
-		check_true(live_root.get_node_or_null("LotOutline") != null, "the lot outline is drawn")
-	_play_close()
-
 	var off_lot := _instance(_box(), &"bld_bc61_offlot", Vector2(40.0, 40.0))
 	check_true(_registry.add(off_lot), "the off-lot shell is registered")
-	EventBus.action_requested.emit(&"edit_live_lot", off_lot)
-	check_false(_studio.is_live(), "an off-lot shell keeps the isolated Studio")
-	_play_close()
-	# The Build sheet can also address a shell directly. Without a district lot the
-	# only useful destination is the isolated Studio, never a refused live open.
-	EventBus.action_requested.emit(&"edit_live_lot", off_lot)
-	check_false(_studio.is_live(), "a lotless target does not open live")
-	check_eq(_studio.get_session().blueprint.id, off_lot.blueprint.id, "the shell opens in the Studio instead")
-	_play_close()
+	for standing: BuildingInstance in [placed, off_lot]:
+		EventBus.action_requested.emit(&"edit_live_lot", standing)
+		check_true(builder.is_open(), "a placed building opens the builder")
+		check_eq(builder.session.mode, &"edit", "as a reshape")
+		check_eq(builder.session.instance_id, standing.id, "of that building")
+		builder.close()
 	_end()
 
 
@@ -1042,7 +1034,7 @@ func _check_live_template_identity(instance: BuildingInstance, label: String) ->
 
 func _user_blueprints() -> Dictionary:
 	var out := {}
-	var directory := DirAccess.open(BlueprintLibrary.USER_DIR)
+	var directory := DirAccess.open(BlueprintLibrary.user_dir)
 	if directory == null:
 		return out
 	for file in directory.get_files():
@@ -1054,14 +1046,14 @@ func _user_blueprints() -> Dictionary:
 ## Delete only the files this test created. A blueprint that existed before the
 ## scene loaded belongs to another fixture and is left alone.
 func _remove_new_user_blueprints(before: Dictionary) -> void:
-	var directory := DirAccess.open(BlueprintLibrary.USER_DIR)
+	var directory := DirAccess.open(BlueprintLibrary.user_dir)
 	if directory == null:
 		return
 	for file in directory.get_files():
 		if not file.ends_with(".tres") or before.has(file):
 			continue
 		DirAccess.remove_absolute(
-			ProjectSettings.globalize_path(BlueprintLibrary.USER_DIR.path_join(file))
+			ProjectSettings.globalize_path(BlueprintLibrary.user_dir.path_join(file))
 		)
 
 

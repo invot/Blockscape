@@ -71,8 +71,9 @@ const LAND_USES := [&"housing", &"commercial", &"office", &"mixed", &"industrial
 @export var auto_grow := true
 ## Which layout rules drew this plan. A built community is compared with its own regenerated
 ## streets and lots when it is edited, so it keeps the rules it was built with. 2 stands the
-## turning heads back from the boundary. Only written with a `land_use`.
-const LAYOUT := 2
+## turning heads back from the boundary; 3 folds leftover wedges and slivers into the lot
+## beside them. Only written with a `land_use`.
+const LAYOUT := 3
 @export var layout: int = LAYOUT
 @export var pattern: StringName = &"grid"
 ## Vary increments this. Any int is legal; the generator hashes it with the pattern.

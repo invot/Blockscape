@@ -65,6 +65,8 @@ static func resolve_params(params: Dictionary) -> Dictionary:
 	var out := {
 		"lot_width_m": width,
 		"configured": configured,
+		# Plans built before this rule keep their leftovers, so edits diff against what stands.
+		"absorb": configured and int(params.get("layout", 1)) >= 3,
 		"tidy": FrontageLoop.stands_back(params),
 		"wedges": FrontageLoop.wraps_heads(params) and str(params.get("pattern", "")) == "courts",
 		"lots_first": configured and not bool(params.get("perimeter_street", false)),
@@ -253,6 +255,8 @@ static func tile(block: Dictionary, params: Dictionary = {}, overrides: Array = 
 			stations = fewer
 			lots = retiled
 			refused.clear()
+		if bool(p.absorb):
+			lots = _absorb_scraps(lots, block_holes(block), p)
 	var garage_by_key := {}
 	for raw in overrides:
 		if not (raw is Dictionary):
@@ -1528,12 +1532,14 @@ static func _emit_leftover(
 ## Give a left-over corner to the lot it shares most of its edge with. A long thin strip that
 ## touches many lots a little is refused, so no lot grows a tail.
 static func _join_neighbour(
-	lots: Array[Dictionary], piece: PackedVector2Array, holes: Array[PackedVector2Array], p: Dictionary
+	lots: Array[Dictionary], piece: PackedVector2Array, holes: Array[PackedVector2Array], p: Dictionary,
+	cap_ratio: float = 2.0, share_ratio: float = 0.2
 ) -> bool:
 	var edge := _perimeter(piece)
 	var box := _bounds(piece).grow(0.1)
 	var best := -1
-	var best_shared := maxf(edge * 0.2, 0.5)
+	var best_shared := maxf(edge * share_ratio, 0.5)
+	var cap := cap_ratio * float(p.lot_width_m) * float(p.lot_depth_m)
 	var best_ring := PackedVector2Array()
 	for index in lots.size():
 		var lot := lots[index]
@@ -1547,19 +1553,154 @@ static func _join_neighbour(
 			continue
 		var joined := Geom2D.to_ccw(FrontageLoop.clean_ring(merged[0]))
 		var shared := (_perimeter(ring) + edge - _perimeter(joined)) * 0.5
-		if shared <= best_shared or not _is_simple(joined):
+		if shared <= best_shared or not _is_simple(joined) or absf(Geom2D.signed_area(joined)) > cap:
 			continue
 		if _intersection_area(joined, holes) > EMIT_OVERLAP_M2 or _overlaps_other_lots(lots, index, joined):
 			continue
 		best = index
 		best_shared = shared
 		best_ring = joined
-	if best < 0 or absf(Geom2D.signed_area(best_ring)) \
-			> 2.0 * float(p.lot_width_m) * float(p.lot_depth_m):
+	if best < 0:
 		return false
 	lots[best]["polygon"] = best_ring
 	lots[best]["area_m2"] = absf(Geom2D.signed_area(best_ring))
 	return true
+
+
+# --- scraps -------------------------------------------------------------------
+
+## Against one target lot: leftover land up to this size, and lots under this size, are
+## folded into the neighbour they share the longest line with.
+const SCRAP_COMMONS_RATIO := 1.6
+const SCRAP_LOT_RATIO := 0.45
+## A corner lot that takes in its wedge may run this large, and needs less shared line.
+const SCRAP_JOINED_RATIO := 2.8
+const SCRAP_SHARE_RATIO := 0.1
+
+
+## A wedge of open land or a stub lot reads as a mistake on the map. Each one joins the lot
+## beside it when the two still make one simple outline no bigger than two target lots;
+## anything larger, or cut off from every lot, stays as it is.
+static func _absorb_scraps(
+	lots: Array[Dictionary], holes: Array[PackedVector2Array], p: Dictionary
+) -> Array[Dictionary]:
+	var target := float(p.lot_width_m) * float(p.lot_depth_m)
+	var out := lots
+	var index := out.size() - 1
+	while index >= 0:
+		var item := out[index]
+		var kind := StringName(item.get("kind", &""))
+		var ratio := SCRAP_COMMONS_RATIO if kind == &"commons" else SCRAP_LOT_RATIO
+		if (kind == &"commons" or kind == &"lot") and not _is_manual(item) \
+				and not bool(item.get("pinned", false)):
+			var ring := FrontageLoop.polygon_of(item["polygon"])
+			if absf(Geom2D.signed_area(ring)) <= target * ratio:
+				var rest := _without(out, index)
+				if _join_neighbour(rest, ring, holes, p, SCRAP_JOINED_RATIO, SCRAP_SHARE_RATIO):
+					out = rest
+		index -= 1
+	return _deepen_lots(out, holes, p)
+
+
+## Open land behind a row of lots that no street reaches becomes their back gardens: each
+## lot takes what lies straight behind it, between its own side lines, up to one more lot
+## depth. Whatever no lot can take stays commons.
+static func _deepen_lots(
+	lots: Array[Dictionary], holes: Array[PackedVector2Array], p: Dictionary
+) -> Array[Dictionary]:
+	var cap := SCRAP_JOINED_RATIO * float(p.lot_width_m) * float(p.lot_depth_m)
+	var out: Array[Dictionary] = []
+	var spare: Array[Dictionary] = []
+	for item in lots:
+		if StringName(item.get("kind", &"")) == &"commons" and not bool(item.get("pinned", false)) \
+				and float(item.get("area_m2", 0.0)) > CORE_MERGE_M2:
+			spare.append(item)
+		else:
+			out.append(item)
+	for item in spare:
+		var left: Array[PackedVector2Array] = [FrontageLoop.polygon_of(item["polygon"])]
+		var box := _bounds(left[0]).grow(0.5)
+		var taken := false
+		for index in out.size():
+			var lot := out[index]
+			if StringName(lot.get("kind", &"")) != &"lot" or _is_manual(lot):
+				continue
+			var ring := FrontageLoop.polygon_of(lot["polygon"])
+			var front: Vector2 = lot.get("front_dir", Vector2.ZERO)
+			if front.is_zero_approx() or not box.intersects(_bounds(ring)):
+				continue
+			var swept := ring.duplicate()
+			for point in ring:
+				swept.append(point - front.normalized() * float(p.lot_depth_m))
+			var behind := Geometry2D.convex_hull(swept)
+			behind.remove_at(behind.size() - 1)
+			for slot in left.size():
+				var grown := _take_behind(out, index, left[slot], behind, holes, cap)
+				if grown.is_empty():
+					continue
+				left[slot] = grown["rest"]
+				for extra: PackedVector2Array in grown["more"]:
+					left.append(extra)
+				taken = true
+				break
+		if not taken:
+			out.append(item)
+			continue
+		var part := 0
+		for ring in left:
+			var area := absf(Geom2D.signed_area(ring))
+			if ring.size() < 3 or area <= RESIDUE_MIN_M2:
+				continue
+			var rest := item.duplicate(true)
+			rest["polygon"] = ring
+			rest["area_m2"] = area
+			if part > 0:
+				rest["key"] = StringName("%s_%d" % [String(item["key"]), part])
+			for issue in rest.get("issues", []):
+				issue["target_key"] = rest["key"]
+			out.append(rest)
+			part += 1
+	return out
+
+
+## Grows lot `index` into the part of `spare` inside `behind`. Returns {} when nothing
+## clean can be taken, else {"rest": the spare land's largest piece, "more": the others}.
+static func _take_behind(
+	lots: Array[Dictionary], index: int, spare: PackedVector2Array, behind: PackedVector2Array,
+	holes: Array[PackedVector2Array], cap: float
+) -> Dictionary:
+	if spare.size() < 3:
+		return {}
+	var ring := FrontageLoop.polygon_of(lots[index]["polygon"])
+	for piece: PackedVector2Array in Geometry2D.intersect_polygons(spare, behind):
+		if piece.size() < 3 or absf(Geom2D.signed_area(piece)) < CORE_MERGE_M2:
+			continue
+		var merged := Geometry2D.merge_polygons(ring, piece)
+		if merged.size() != 1:
+			continue
+		var joined := Geom2D.to_ccw(FrontageLoop.clean_ring(merged[0]))
+		if absf(Geom2D.signed_area(joined)) > cap or not _is_simple(joined):
+			continue
+		if _intersection_area(joined, holes) > EMIT_OVERLAP_M2 or _overlaps_other_lots(lots, index, joined):
+			continue
+		var rest: Array[PackedVector2Array] = []
+		var holed := false
+		for remain: PackedVector2Array in Geometry2D.clip_polygons(spare, piece):
+			if Geometry2D.is_polygon_clockwise(remain):
+				holed = true
+			elif remain.size() >= 3:
+				rest.append(Geom2D.to_ccw(remain))
+		if holed:
+			continue
+		var grown := lots[index].duplicate()
+		grown["polygon"] = joined
+		grown["area_m2"] = absf(Geom2D.signed_area(joined))
+		lots[index] = grown
+		var first := PackedVector2Array()
+		if not rest.is_empty():
+			first = rest.pop_front()
+		return {"rest": first, "more": rest}
+	return {}
 
 
 static func _perimeter(ring: PackedVector2Array) -> float:

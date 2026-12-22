@@ -60,6 +60,35 @@ func test_a_corner_dragged_past_the_map_stops_at_the_edge() -> void:
 	check_true(_corners(session).has(edge), "the corner lands on the map corner: %s" % [_corners(session)])
 
 
+func _click(session: CommunityPlannerSession, at: Vector2) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	_send(session, InputEventMouseMotion.new(), at, not GridManager.is_in_bounds(at))
+	_send(session, press, at, not GridManager.is_in_bounds(at))
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	_send(session, release, at, not GridManager.is_in_bounds(at))
+
+
+func test_a_shape_drawn_past_the_map_snaps_to_the_edge_and_finishes() -> void:
+	var session := CommunityPlannerSession.new()
+	session.setup(null)
+	session.set_pipeline(FakePipeline.new())
+	session.set_active(true)
+	var end := GridManager.get_bounds().end
+	var start := end - Vector2(80, 60)
+	for point: Vector2 in [start, Vector2(end.x + 70, start.y), end + Vector2(90, 120), Vector2(start.x, end.y + 40)]:
+		_click(session, point)
+		OS.delay_msec(PolygonDrawController.DOUBLE_CLICK_MSEC + 20)
+	_click(session, start)
+	var corners := _corners(session)
+	check_eq(corners.size(), 4, "the outline finishes: %s" % [corners])
+	for corner in corners:
+		check_true(GridManager.is_in_bounds(corner), "%s is on the map" % corner)
+	check_true(corners.has(end), "the far corner is the map corner: %s" % [corners])
+
+
 func test_resizing_past_the_map_fills_to_the_edge() -> void:
 	var session := _drawn_session()
 	var grip: Vector2 = Vector2.INF

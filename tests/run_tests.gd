@@ -50,6 +50,10 @@ func _run_suite() -> int:
 				file_names.append(file_name)
 	file_names.sort()
 
+	# Designs saved by tests belong to this run, never to the player's library.
+	(load("res://systems/building_editor/BlueprintLibrary.gd") as GDScript).set(
+		"user_dir", "user://test_sessions/%d/blueprints" % OS.get_process_id())
+
 	var failures: Array[String] = []
 	var total_assertions := 0
 	var files_run := 0

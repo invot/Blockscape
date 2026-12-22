@@ -66,6 +66,8 @@ var _curb_dirty: Dictionary = {}
 var _curb_rebuild_queued := false
 var _aprons: Dictionary = {}
 var _raises: Dictionary = {}
+## All the asphalt of the last full rebuild; sidewalks and paint are cut against it.
+var _mask: RoadAsphaltMask = null
 
 
 func _ready() -> void:
@@ -247,14 +249,31 @@ func _rebuild() -> void:
 	# a slab that was raised clear of the ground.
 	var aprons: Dictionary = {}
 	var raises: Dictionary = {}
+	_mask = RoadAsphaltMask.new()
+	var junctions: Array[MeshInstance3D] = []
 	for node in network.get_nodes():
 		var built := _build_junction(node, ground)
 		if float(built["reach"]) > 0.0:
 			aprons[node.id] = float(built["reach"])
 		if float(built["raise"]) > 0.0:
 			raises[node.id] = float(built["raise"])
+		var instance: MeshInstance3D = built.get("instance")
+		if instance != null:
+			junctions.append(instance)
+			_mask.add(built["pavement"], node.position.y + float(built["raise"]),
+				StringName(instance.name))
 	_aprons = aprons
 	_raises = raises
+	for segment in network.get_segments():
+		_mask.add_segment(segment, float(raises.get(segment.start_node_id, 0.0)),
+			float(raises.get(segment.end_node_id, 0.0)))
+	# Cut every corner band only now, when all the asphalt it may cross is known.
+	for instance in junctions:
+		var clipped := _mask.clip_mesh(instance.mesh as ArrayMesh,
+			[RoadIntersectionBuilder.SURFACE_SIDEWALK], [StringName(instance.name)])
+		if clipped != instance.mesh:
+			instance.mesh = clipped
+			_apply_junction_materials(instance)
 	for segment in network.get_segments():
 		_build_segment(segment, aprons, raises, ground)
 	_curb_signatures = _curb_signatures_now()
@@ -282,6 +301,9 @@ func _build_segment(
 	# BC5.2 render seam: the accepted service builder adds every active curb cut and
 	# apron. With no plan it is byte-identical to RoadMeshBuilder.build().
 	var mesh := _segment_mesh(segment, trim_start, trim_end, ground, raise_start, raise_end)
+	if _mask != null and segment.profile != null and not segment.profile.is_path():
+		mesh = _mask.clip_mesh(mesh,
+			[RoadMeshBuilder.SURFACE_SIDEWALK, RoadMeshBuilder.SURFACE_MARKINGS], [segment.id])
 	if mesh.get_surface_count() == 0:
 		return
 	var instance := MeshInstance3D.new()
@@ -427,7 +449,7 @@ func _street_arms(node_id: StringName) -> int:
 
 ## Builds the slab when the node needs one. Returns {"reach", "raise"}: its apron reach (0 when
 ## none was built, or the disc fallback) and how far it was lifted above the node to clear the
-## ground (0 when not lifted).
+## ground (0 when not lifted); a built slab also reports its "instance" and "pavement".
 func _build_junction(node: RoadNode, ground: Callable = Callable()) -> Dictionary:
 	var none := {"reach": 0.0, "raise": 0.0}
 	var incident: Array[RoadSegment] = []
@@ -453,16 +475,21 @@ func _build_junction(node: RoadNode, ground: Callable = Callable()) -> Dictionar
 	var instance := MeshInstance3D.new()
 	instance.name = "junction_%s" % String(node.id)
 	instance.mesh = mesh
-	for index in mesh.get_surface_count():
-		if mesh.surface_get_name(index) == RoadIntersectionBuilder.SURFACE_SIDEWALK:
+	_apply_junction_materials(instance)
+	meshes.add_child(instance)
+	var reach := 0.0
+	# A disc fallback does not reach along the arms: keep the segments whole.
+	if not bool(result.get("fallback", false)):
+		reach = RoadIntersectionBuilder.apron_reach(node, incident)
+	return {"reach": reach, "raise": raise, "instance": instance, "pavement": result["pavement"]}
+
+
+func _apply_junction_materials(instance: MeshInstance3D) -> void:
+	for index in instance.mesh.get_surface_count():
+		if instance.mesh.surface_get_name(index) == RoadIntersectionBuilder.SURFACE_SIDEWALK:
 			instance.set_surface_override_material(index, _ensure_sidewalk())
 		else:
 			instance.set_surface_override_material(index, _ensure_junction())
-	meshes.add_child(instance)
-	if bool(result.get("fallback", false)):
-		# A disc fallback does not reach along the arms: keep the segments whole.
-		return {"reach": 0.0, "raise": raise}
-	return {"reach": RoadIntersectionBuilder.apron_reach(node, incident), "raise": raise}
 
 
 ## Outside the playable district, extend the existing cross-section visually.
