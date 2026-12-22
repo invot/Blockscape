@@ -47,7 +47,9 @@ extends "res://tests/TestCase.gd"
 ## Re-recorded again when the quote lost its "Trenching" line with the utility game. Geometry
 ## did not move.
 const GRID_150_SIGNATURE := "50384-12eac1a8-873eb3e2"
-const MIXED_400_SIGNATURE := "485433-b19f3b0f-f1fb0c4f"
+## Rebaselined when the tiler stopped reading straight sampled sides as self-crossings and
+## decomposing those rings into fans: mixed_400 keeps its 386 lots, 7 m2 moved to commons.
+const MIXED_400_SIGNATURE := "486364-61a1d688-84897eb6"
 const COURTS_SIGNATURE := "29932-27f1bd88-74b46a96"
 const FIXTURES: Array[String] = ["grid_150", "mixed_400", "courts"]
 

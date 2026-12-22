@@ -49,6 +49,10 @@ const ROOF_DISPLAY_NAMES := {
 ## Shape: {version: int, title: String, stories: Array[Dictionary],
 ##         features: Dictionary, options: Dictionary}
 @export var authoring: Dictionary = {}
+## The Block Builder's plan (BlockPlan.to_dict()), primitives only. When present the
+## building is drawn from these blocks; `floors` stays the priced and placed geometry
+## compiled from them. Empty for any other shell.
+@export var blocks: Dictionary = {}
 
 
 ## The shell price plus the runs no floor can hold: standalone walls off the
@@ -248,6 +252,8 @@ func validate() -> bool:
 		var authoring_options: Variant = authoring.get("options", {})
 		if not (authoring_options is Dictionary):
 			return false
+	if not blocks.is_empty() and not (blocks.get("cells") is Array):
+		return false
 	for prop in props:
 		if not (prop is Dictionary):
 			return false
@@ -290,7 +296,7 @@ func to_dict() -> Dictionary:
 	var prop_list: Array[Dictionary] = []
 	for prop in props:
 		prop_list.append((prop as Dictionary).duplicate(true))
-	return {
+	var out := {
 		"save_version": save_version,
 		"id": String(id),
 		"name": name,
@@ -302,6 +308,10 @@ func to_dict() -> Dictionary:
 		"props": prop_list,
 		"authoring": authoring.duplicate(true),
 	}
+	# Only block buildings carry the key, so every other signature is unchanged.
+	if not blocks.is_empty():
+		out["blocks"] = blocks.duplicate(true)
+	return out
 
 
 ## Empty when the blueprint does not validate, so an off-grid shell cannot leave
@@ -364,6 +374,10 @@ static func from_dict(data: Dictionary) -> BuildingBlueprint:
 	if not (authoring_in is Dictionary):
 		return null
 	blueprint.authoring = (authoring_in as Dictionary).duplicate(true)
+	var blocks_in: Variant = data.get("blocks", {})
+	if not (blocks_in is Dictionary):
+		return null
+	blueprint.blocks = (blocks_in as Dictionary).duplicate(true)
 
 	var props_in: Variant = data.get("props", [])
 	if not (props_in is Array):

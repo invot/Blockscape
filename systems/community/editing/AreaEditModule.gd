@@ -88,6 +88,8 @@ const REASON_MSEC := 2500
 var controller := PolygonDrawController.new()
 
 var _drag: Dictionary = {}
+## Where the pointer last was on the ground, for a release with nothing under it.
+var _last_point := Vector2.ZERO
 var _selected: Dictionary = {}
 var _hover: Dictionary = {}
 var _world: Dictionary = {}
@@ -179,10 +181,18 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 		return false
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
-	# A ray into the sky has no ground point; the origin would be a phantom click.
-	if not bool(ground_hit.get("hit", true)):
-		return false
 	var point := plan_point(ground_hit)
+	if not bool(ground_hit.get("hit", true)):
+		if ground_hit.get("beyond") is Vector3:
+			# Past the map edge: the gesture goes on, and the geometry stops at the edge.
+			point = plan_point({"position": ground_hit["beyond"]})
+		elif not _drag.is_empty() and event is InputEventMouseButton:
+			# Released over the sky: end the drag where the pointer last touched ground.
+			point = _last_point
+		else:
+			# A ray into the sky has no ground point; the origin would be a phantom click.
+			return false
+	_last_point = point
 	controller.pick_radius = pick_radius(point, CORNER_PX, VERTEX_PICK_M)
 	controller.close_radius = pick_radius(
 		point, PolygonDrawController.CLOSE_PX, PolygonDrawController.CLOSE_RADIUS_M
@@ -354,7 +364,7 @@ func _drag_candidate(point: Vector2) -> Dictionary:
 	var kind := StringName(str(drag.get("kind", &"")))
 	match kind:
 		&"vertex":
-			var snapped := _snap_point(point)
+			var snapped := GridManager.clamp_to_bounds(_snap_point(point))
 			var index := int(drag.get("index", -1))
 			if index < 0 or index >= edges.size():
 				return {}
@@ -367,7 +377,7 @@ func _drag_candidate(point: Vector2) -> Dictionary:
 			var at: Vector2 = drag["at"]
 			if bool(drag.get("moved", false)) or point.distance_to(drag["press"]) >= _drag_start(point):
 				drag["moved"] = true
-				at = _snap_point(point)
+				at = GridManager.clamp_to_bounds(_snap_point(point))
 				edges = PolygonDrawController.move_vertex(edges, int(drag["index"]), at)
 			return {"edges": edges, "vertex": at, "reason": ""}
 		&"resize":
@@ -377,13 +387,13 @@ func _drag_candidate(point: Vector2) -> Dictionary:
 				return {}
 			var factor := maxf(pivot.distance_to(point) / reach, MIN_SCALE)
 			return {
-				"edges": PolygonDrawController.scale_about(edges, pivot, factor),
+				"edges": fit_to_district(PolygonDrawController.scale_about(edges, pivot, factor)),
 				"reason": "",
 				"factor": factor,
 			}
 		&"arc_or_insert":
 			var result := PolygonDrawController.drag_arc(
-				edges, int(drag.get("index", -1)), _snap_point(point), _arc_context(),
+				edges, int(drag.get("index", -1)), GridManager.clamp_to_bounds(_snap_point(point)), _arc_context(),
 				float(drag.get("detent_h", 0.0))
 			)
 			if result.is_empty():
@@ -396,7 +406,17 @@ func _drag_candidate(point: Vector2) -> Dictionary:
 		&"move":
 			var origin: Vector2 = drag.get("start_point", point)
 			var delta := _snap_delta(point - origin)
-			return {"edges": PolygonDrawController.translate(edges, delta), "reason": ""}
+			# The area stops at the map edge and slides along it.
+			var outline := ArcEdgeMath.boundary_polygon(edges)
+			var area := Rect2(outline[0], Vector2.ZERO)
+			for corner in outline:
+				area = area.expand(corner)
+			var district := GridManager.get_bounds()
+			var low := district.position - area.position
+			var high := district.end - area.end
+			delta.x = clampf(delta.x, minf(low.x, 0.0), maxf(high.x, 0.0))
+			delta.y = clampf(delta.y, minf(low.y, 0.0), maxf(high.y, 0.0))
+			return {"edges": fit_to_district(PolygonDrawController.translate(edges, delta)), "reason": ""}
 	return {}
 
 
@@ -629,6 +649,29 @@ func _abort_drag() -> void:
 	_live_edges = []
 	if ctx != null and ctx.has_method("cancel_gesture"):
 		ctx.cancel_gesture()
+
+
+## `edges` cut back to the map: corners outside it move to its edge, corners that land on the
+## same spot become one, and a curve that would still bulge past the edge is straightened.
+static func fit_to_district(edges: Array) -> Array:
+	var out := PolygonDrawController.copy_edges(edges)
+	for raw in out:
+		var edge: Dictionary = raw
+		edge["start"] = GridManager.clamp_to_bounds(edge["start"])
+		edge["end"] = GridManager.clamp_to_bounds(edge["end"])
+	for index in range(out.size() - 1, -1, -1):
+		var edge: Dictionary = out[index]
+		if out.size() > 3 and (edge["start"] as Vector2).is_equal_approx(edge["end"]):
+			out.remove_at(index)
+	for index in out.size():
+		var edge: Dictionary = out[index]
+		if is_zero_approx(float(edge.get("bulge_h", 0.0))):
+			continue
+		for step in range(1, 8):
+			if not GridManager.is_in_bounds(ArcEdgeMath.param_to_point(out, index, float(step) / 8.0)):
+				edge["bulge_h"] = 0.0
+				break
+	return out
 
 
 ## Validity for an edit: simple, non-zero area, inside the district. A surface check at a

@@ -316,9 +316,9 @@ func test_the_build_sheet_studio_tile_requests_the_builder() -> void:
 		return
 	var flyout := hud.get_flyout()
 	flyout.open_with(&"build")
-	# HUD v2 (HV2.1): Build > Buildings > My designs, once a lot exists.
+	# Build > Build your own, once a lot exists.
 	flyout.set_tree(FlyoutContent.tree_for(&"build", {"community_count": 1, "parcel_count": 1}))
-	flyout.select_tab(&"my_designs")
+	flyout.select_tab(&"design")
 	var tile := _find_of_type(flyout, "ToolTile", &"studio") as ToolTile
 	check_true(tile != null, "the Build sheet has a Studio tile")
 	if tile == null:
@@ -326,10 +326,10 @@ func test_the_build_sheet_studio_tile_requests_the_builder() -> void:
 		return
 	_seen_actions.clear()
 	EventBus.action_requested.connect(_record_action)
-	check_eq(tile.tooltip_text, "Create a reusable lot template in Build mode", "the tile explains itself on hover")
+	check_eq(tile.tooltip_text, "Place blocks and watch windows, doors and roofs appear", "the tile explains itself on hover")
 	tile.pressed.emit(tile.id)
 	var expected: Array[StringName] = [&"edit_shell"]
-	check_eq(_seen_actions, expected, "pressing it asks for the building studio")
+	check_eq(_seen_actions, expected, "pressing it asks for the builder")
 	check_false(flyout.is_open(), "and the sheet closes so the studio is visible")
 	EventBus.action_requested.disconnect(_record_action)
 	_free_hud()

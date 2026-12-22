@@ -342,11 +342,22 @@ static func segment_index_at(loop: Dictionary, s: float) -> int:
 	var s_at: PackedFloat32Array = loop.get("s_at", PackedFloat32Array())
 	if ring.size() < 3 or s_at.size() < 2 or length <= EPSILON:
 		return 0
-	var value := wrap_s(loop, s)
-	for i in ring.size():
-		if value >= s_at[i] - EPSILON and value < s_at[i + 1] - EPSILON:
-			return i
-	return ring.size() - 1
+	# `s_at` rises round the ring, and a block ring can run to a thousand points: halve.
+	var index := _first_past(s_at, ring.size() + 1, wrap_s(loop, s) + EPSILON) - 1
+	return index if index >= 0 and index < ring.size() else ring.size() - 1
+
+
+## The first of `count` rising positions that lies past `value`, or `count`.
+static func _first_past(s_at: PackedFloat32Array, count: int, value: float) -> int:
+	var low := 0
+	var high := count
+	while low < high:
+		var middle := (low + high) >> 1
+		if s_at[middle] > value:
+			high = middle
+		else:
+			low = middle + 1
+	return low
 
 
 static func point_at(loop: Dictionary, s: float) -> Vector2:
@@ -588,7 +599,11 @@ static func chain(loop: Dictionary, s0: float, s1: float, max_step: float = 2.0)
 	out.append({"p": point_at(loop, start), "s": start})
 	while cursor < span - EPSILON:
 		var next_vertex := INF
-		for i in ring.size():
+		# The next vertex ahead is beside where the cursor falls in `s_at`, or past the seam.
+		var near := _first_past(s_at, ring.size(), fposmod(start + cursor, length) + 0.01)
+		for i in [near - 1, near, near + 1, 0, 1, 2]:
+			if i < 0 or i >= ring.size():
+				continue
 			var delta := fposmod(float(s_at[i]) - (start + cursor), length)
 			if delta > 0.01 and delta < next_vertex:
 				next_vertex = delta

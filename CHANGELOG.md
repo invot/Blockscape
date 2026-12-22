@@ -5,6 +5,17 @@ before that folder existed, so they come from `docs/02-PROMPT-PACK.md` §4–5 a
 The project follows waves 0 to 6, not semantic releases. The code in the tree is version 0.4 content
 plus hardening.
 
+## Block Builder — 2026-12-21
+
+- A new build mode: place, drag and paint blocks while windows, doors, roofs, awnings, balconies
+  and trim appear on their own. One-click templates with pictures, undo and redo, a small garden set.
+- Every catalog building is now authored as blocks and can be reshaped in the builder, including
+  buildings already standing on a lot (charged for added floor area, undoable).
+- From a lot or a building, you build in place in the district, with a live price and a warning when
+  the design no longer fits the lot.
+- Stock designs have new footprints, openings and prices to match their block plans.
+- The detailed Building Studio stays available as **Fine-tune**.
+
 ## Usability follow-up — 2026-12-20
 
 - Building now levels the ground. Streets get smooth, drivable grades and are flat from side to side,

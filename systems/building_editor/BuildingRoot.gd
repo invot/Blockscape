@@ -2,20 +2,24 @@ class_name BuildingRoot
 extends Node3D
 ## Lane B's optional root, installed by Main when the scene exists. It owns the
 ## registry (ServiceLocator &"buildings" + save provider), the display root, the
-## studio's lazy handoff into PlaceBuildingTool, and the inspector's Relocate
+## builders' lazy handoff into PlaceBuildingTool, and the inspector's Relocate
 ## action, which re-arms that same tool for one move.
 ##
-## BC6.1 adds the live-lot entry. `edit_live_lot` (and an `edit_shell` whose
-## target has a district lot) opens the same scene over the real district: the
-## draft is staged on the lot, the camera frames the site and its neighbours, and
-## nothing is charged until Apply. A plain `edit_shell` without a lot stays the
-## isolated Studio.
+## `edit_shell` opens the Block Builder: on the named or selected building, for the
+## selected vacant lot, or on the current free design. Nothing is charged until
+## Build it / Apply changes.
 ##
-## The studio is created on first open, so the default scene has no second
-## Camera3D and no extra viewport until a player asks for the builder.
+## BC6.1's live-lot entry, `edit_live_lot`, opens the detailed Studio over the real
+## district: the draft is staged on the lot, the camera frames the site and its
+## neighbours, and nothing is charged until Apply.
+##
+## Both are created on first open, so the default scene has no second Camera3D and
+## no extra viewport until a player asks for a builder.
 
 const STUDIO_SCENE := "res://systems/building_editor/BuildingStudio.tscn"
 const STUDIO_LAYER := 30
+## The Build sheet's "Templates" tile: the block builder with its shelf open.
+const BLOCK_TEMPLATES_ACTION := &"block_templates"
 ## CR-061: the two late-bound growth seams. ParcelRoot mounts its runner before
 ## this root exists, so the runner looks these up at cycle time; registration here
 ## is enough. The facade is this node, and every call resolves the live registry
@@ -50,6 +54,13 @@ var _display: Node3D = null
 var _studio_layer: CanvasLayer = null
 var _studio: Control = null
 var _growth_library: Object = null
+var _builder_layer: CanvasLayer = null
+var _builder: BlockBuilder = null
+## The last free design, kept so closing the builder never loses work.
+var _draft: BlockSession = null
+## Advisory codes the player has been shown for the pending "Apply changes".
+var _apply_warning_revision := -1
+var _site_status_queued := false
 
 
 func _ready() -> void:
@@ -59,8 +70,8 @@ func _ready() -> void:
 	add_child(registry)
 	registry.setup(_display)
 	_register_growth_services()
-	# The Build sheet's Studio tile and the inspector's "Edit Shell in Builder"
-	# action share edit_shell; a null target opens a new shell.
+	# The Build sheet's "New building" tile and the inspector's "Edit Shell in
+	# Builder" action share edit_shell; a null target opens a free design.
 	EventBus.action_requested.connect(_on_action_requested)
 
 
@@ -115,30 +126,238 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 		if _is_live_target(live_target):
 			open_live_lot(live_target)
 		return
+	if action_id == BLOCK_TEMPLATES_ACTION:
+		var shelf := open_builder()
+		if shelf != null:
+			_draft.templates_open = true
+			_draft.changed.emit()
+		return
 	if action_id != &"edit_shell":
 		return
-	if target is ZoneParcel:
-		# A district parcel opens the live lot, empty or occupied.
-		open_live_lot(target)
+	if target != null and not _is_live_target(target):
 		return
-	var instance := target as BuildingInstance
-	if target != null and instance == null:
-		return
-	if instance == null:
-		# The Build sheet's Studio tile has no target. A selected parcel or placed
-		# building is the context the player meant; otherwise start a blank shell.
-		var selected := _selected_live_target()
-		if selected != null:
-			open_live_lot(selected)
+	# A named building or lot, else whatever is selected, else a free design.
+	var subject := target if target != null else _selected_live_target()
+	if subject is ZoneParcel:
+		var lot := subject as ZoneParcel
+		var ids := lot.get_building_ids()
+		if not ids.is_empty() and registry != null and registry.has(ids[0]):
+			subject = registry.get_instance(ids[0])
+		else:
+			open_builder(null, lot.id)
 			return
-		open_studio()
+	open_builder(subject as BuildingInstance)
+
+
+# --- block builder ----------------------------------------------------------
+
+
+## Open the Block Builder: on a placed building (reshaped where it stands), or on
+## the current free design, optionally destined for a lot. `standalone` is the title
+## screen's Builder, which has no district to build into. Null when it cannot open.
+func open_builder(instance: BuildingInstance = null, lot_id: StringName = &"", standalone: bool = false) -> BlockBuilder:
+	var builder := _ensure_builder()
+	if builder == null:
+		return null
+	var session: BlockSession = null
+	if instance != null and instance.blueprint != null:
+		session = _new_session()
+		if not session.load_blueprint(instance.blueprint, true):
+			return null
+		session.mode = &"edit"
+		session.instance_id = instance.id
+		session.dirty = false
+		if _stands_in_district(instance):
+			session.site = BlockLotSite.for_instance(instance)
+	else:
+		if _draft == null:
+			_draft = _new_session()
+		session = _draft
+		session.lot_id = lot_id
+		session.templates_open = false
+		session.standalone = standalone
+		_site_on_lot(session)
+	_apply_warning_revision = -1
+	if not session.site.is_empty():
+		_refresh_site_status(session)
+	builder.open(session, get_display_root() if not session.site.is_empty() else null)
+	_set_district_input_blocked(true)
+	return builder
+
+
+## The open builder, or null before the first open.
+func get_builder() -> BlockBuilder:
+	return _builder
+
+
+func _new_session() -> BlockSession:
+	var session := BlockSession.new()
+	# Weak: a session holding itself through its own signals would never be freed.
+	var held: WeakRef = weakref(session)
+	session.build_requested.connect(func() -> void: _on_builder_build(held.get_ref()))
+	session.save_requested.connect(func() -> void: _on_builder_save(held.get_ref()))
+	session.advanced_requested.connect(func() -> void: _on_builder_advanced(held.get_ref()))
+	session.plan_changed.connect(func() -> void: _queue_site_status(held.get_ref()))
+	return session
+
+
+func _ensure_builder() -> BlockBuilder:
+	if _builder != null and is_instance_valid(_builder):
+		return _builder
+	_builder_layer = CanvasLayer.new()
+	_builder_layer.name = "BlockBuilderLayer"
+	_builder_layer.layer = STUDIO_LAYER
+	_studio_host().add_child(_builder_layer)
+	_builder = BlockBuilder.new()
+	_builder.name = "BlockBuilder"
+	_builder_layer.add_child(_builder)
+	_builder.closed.connect(_on_builder_closed)
+	return _builder
+
+
+func _on_builder_closed() -> void:
+	_set_district_input_blocked(false)
+
+
+func _on_builder_save(session: BlockSession) -> bool:
+	var blueprint := session.blueprint()
+	var saved := blueprint != null and BlueprintLibrary.save_user(blueprint) == OK
+	if saved:
+		session.message_posted.emit("Saved to My designs.")
+	else:
+		session.message_posted.emit("This design couldn't be saved.")
+	return saved
+
+
+## "Build here" puts a design on its lot, "Apply changes" reshapes the standing one,
+## and "Build it" (no lot chosen) arms the placement tool.
+func _on_builder_build(session: BlockSession) -> void:
+	var blueprint := session.blueprint()
+	if blueprint == null or not blueprint.validate():
+		session.message_posted.emit("Add a block first.")
 		return
-	if _has_live_lot(instance):
-		# Inspecting a placed building edits it where it stands, with the district
-		# visible. An off-lot shell keeps the isolated Studio path.
+	if session.mode == &"edit":
+		if _commit_on_site(session, blueprint, "Apply"):
+			_builder.close()
+		return
+	var saved := _on_builder_save(session)
+	if not session.site.is_empty():
+		if _commit_on_site(session, blueprint, "Build"):
+			_builder.close()
+		return
+	var lots := ServiceLocator.get_service(&"parcels") as ParcelManager
+	if lots != null and lots.enforce_communities and (lots.get_community_count() == 0 or lots.get_count() == 0):
+		# Nowhere to put it yet: stay here rather than arm a tool that can only refuse.
+		session.message_posted.emit("%sDraw a community and a lot to place it." % ("Saved to My designs. " if saved else ""))
+		return
+	_builder.close()
+	if not activate_place_tool(blueprint):
+		EventBus.toast.emit(1, "Placing isn't available right now.")
+
+
+## A building can be shown where it stands only in the real district.
+func _stands_in_district(instance: BuildingInstance) -> bool:
+	return WorldRefs.current != null and registry != null and registry.has(instance.id)
+
+
+## A design opened from a lot is built on that lot, in sight of its neighbours.
+func _site_on_lot(session: BlockSession) -> void:
+	session.site = {}
+	session.site_status = {}
+	session.site_provider = Callable()
+	if session.lot_id == &"" or WorldRefs.current == null or session.standalone:
+		return
+	var shown := session.blueprint()
+	if shown == null:
+		return
+	session.site_provider = BlockLotSite.for_lot.bind(session.lot_id, registry)
+	session.site = session.site_provider.call(shown)
+	if session.site.is_empty():
+		session.site_provider = Callable()
+
+
+func _queue_site_status(session: BlockSession) -> void:
+	if not _site_status_queued and not session.site.is_empty():
+		_site_status_queued = true
+		_refresh_site_status.call_deferred(session)
+
+
+## The running price and whether the lot takes it, for the builder's HUD.
+func _refresh_site_status(session: BlockSession) -> void:
+	_site_status_queued = false
+	if session.site.is_empty():
+		return
+	var blueprint := session.blueprint()
+	if blueprint == null:
+		session.set_site_status({"charge_cents": 0, "status": &"blocked", "text": "Add a block first."})
+		return
+	var request := BlockLotSite.request(session, blueprint, registry)
+	if not request.is_empty():
+		session.set_site_status(BlockLotSite.status(LiveLotQuote.compute(request)))
+
+
+## One undoable transaction through the same quote the lot tools use. Warnings are
+## accepted by pressing the button a second time.
+func _commit_on_site(session: BlockSession, blueprint: BuildingBlueprint, verb: String) -> bool:
+	if session.site.is_empty():
+		# A building edited without the district view still keeps its walls in place.
+		var standing := registry.get_instance(session.instance_id) if registry != null else null
+		if standing != null and standing.blueprint != null:
+			session.site = BlockLotSite.for_instance(standing)
+	var request := BlockLotSite.request(session, blueprint, registry)
+	if request.is_empty():
+		session.message_posted.emit("That building is no longer there.")
+		return false
+	var quote := LiveLotQuote.compute(request)
+	var warnings: Array = quote.get("unacknowledged", [])
+	if bool(quote.get("ok", false)) and not warnings.is_empty():
+		var revision := int(quote.get("issue_revision", -1))
+		if revision != _apply_warning_revision:
+			_apply_warning_revision = revision
+			var lines := PackedStringArray()
+			for issue: Dictionary in warnings:
+				lines.append(str(issue.get("reason", "")))
+			session.message_posted.emit("%s %s again to accept." % [" ".join(lines), verb])
+			return false
+		var codes: Array[StringName] = []
+		for issue: Dictionary in warnings:
+			codes.append(StringName(str(issue.get("code", ""))))
+		request["acknowledged"] = codes
+		request["acknowledged_revision"] = revision
+		quote = LiveLotQuote.compute(request)
+	if not bool(quote.get("affordable", true)):
+		session.message_posted.emit("Not enough funds for this.")
+		return false
+	if not bool(quote.get("ok", false)) or not bool(quote.get("can_apply", false)):
+		var reason := str(quote.get("reason", ""))
+		session.message_posted.emit(reason if not reason.is_empty() else "This doesn't fit here.")
+		return false
+	if bool(quote.get("is_noop", false)):
+		return true
+	if not CommandStack.commit(ApplyLotEditCommand.prepare(request)):
+		session.message_posted.emit("This couldn't be built.")
+		return false
+	return true
+
+
+## The detailed Studio for rooms, fixtures and exact walls.
+func _on_builder_advanced(session: BlockSession) -> void:
+	var instance := registry.get_instance(session.instance_id) if registry != null and session.mode == &"edit" else null
+	var blueprint := session.blueprint()
+	if instance != null and session.dirty:
+		session.message_posted.emit("Apply or undo your changes before fine-tuning.")
+		return
+	if instance != null and _has_live_lot(instance):
+		_builder.close()
 		open_live_lot(instance)
-		return
-	open_studio(instance.blueprint)
+	elif blueprint != null:
+		var alone := session.standalone
+		_builder.close()
+		var studio := open_studio(blueprint)
+		if alone and studio != null:
+			studio.set("standalone", true)
+			studio.visibility_changed.connect(
+				func() -> void: _builder.visibility_changed.emit(), CONNECT_ONE_SHOT)
 
 
 ## Open (or re-show) the isolated builder viewport. Safe to call before any
@@ -619,7 +838,8 @@ func _growth_first_issue(verdict: Dictionary) -> Dictionary:
 ## the clock the Studio paused, 1-4 switching the hidden HUD's mode).
 func _on_studio_visibility_changed() -> void:
 	var shown := _studio != null and is_instance_valid(_studio) and _studio.visible
-	_set_district_input_blocked(shown)
+	var building := _builder != null and is_instance_valid(_builder) and _builder.is_open()
+	_set_district_input_blocked(shown or building)
 
 
 func _set_district_input_blocked(blocked: bool) -> void:

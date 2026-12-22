@@ -1033,3 +1033,13 @@ Rules for the integrator:
 - **Status:** resolved (2026-12-20). Implemented with existing public method signatures. The historical utility provider stays available to isolated compatibility tests. Main no longer mounts it.
 - **Rule** [Community before lot, lot before building](COMMUNITY-FIRST.md). The district cannot accept a free-standing building. The template studio creates designs only. Street frontage defaults to internal streets exclusively whenever any exist.
 - **Persistence** Configured plans carry optional `land_use` and `auto_grow` parameters. Existing unconfigured snapshots retain their original keys. Save loading checks ownership before replacing the district.
+
+### CR-089 — Block Builder: one service key, one bus action, one blueprint field, one quote key
+
+- **Requested by** the player (build mode in the manner of Townscaper and Tiny Glade, with every template editable in it).
+- **Status:** implemented (2026-12-21). All additive; no frozen signature changed.
+- **ServiceLocator key** `&"block_builder_hud"`: `ui/block_builder/block_builder_hud.gd` registers it; `BlockBuilder` binds its session to it by shape (`bind_session`, `unbind_session`).
+- **Bus action** `&"block_templates"` opens the builder with the template shelf. `&"edit_shell"` now opens the Block Builder; `&"edit_live_lot"` still opens the Studio.
+- **Data** `BuildingBlueprint.blocks: Dictionary`, empty for Studio designs and older saves; written to `to_dict()` only when non-empty.
+- **LiveLotQuote** optional request key `anchor_transform` for `KIND_REVISION`: where the new outline is centred, so unchanged walls do not move.
+- **BuildingRegistry** `set_hidden(id, hidden)`: rendering only; the builder hides a standing building while it draws the blocks in its place.

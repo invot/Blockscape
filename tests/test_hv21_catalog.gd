@@ -74,11 +74,11 @@ func _actions(rows: Array) -> Array[String]:
 
 func test_build_tree() -> void:
 	var tree := FlyoutContent.tree_for(&"build", _full_context())
-	check_eq(_ids(tree), [&"buildings", &"props"] as Array[StringName], "Build: Buildings, Props (no Access yet)")
+	check_eq(_ids(tree), [&"buildings", &"design", &"props"] as Array[StringName], "Build: Lot designs, Build your own, Props")
 	var buildings := _category(tree, &"buildings")
-	check_eq(_sub_labels(buildings), ["Residential", "Commercial", "Public", "My designs"] as Array[String], "Buildings subs")
-	var designs: Array = (buildings["subs"] as Array)[3]["items"]
-	check_eq(str(designs[0]["action"]), "launch:edit_shell", "New design opens the Studio")
+	check_eq(_sub_labels(buildings), ["Residential", "Commercial", "Public"] as Array[String], "Buildings subs; My designs waits for one")
+	var design: Array = _category(tree, &"design")["items"]
+	check_eq(_actions(design), ["launch:edit_shell", "launch:block_templates"] as Array[String], "New building and Templates open the builder")
 	var residential: Array = (buildings["subs"] as Array)[0]["items"]
 	check_eq(_labels(residential), ["House", "Apartment"] as Array[String], "residential types")
 	check_eq(str((residential[0] as Dictionary).get("action", "")), "tool:place_building:house", "a building arms its placement tool (CR-076)")
@@ -349,7 +349,7 @@ func test_sandbox_lot_editing_round_trip_inside_a_community() -> void:
 	var hud := _make_hud()
 	var drawer := hud.get_flyout()
 	var categories := drawer.get_category_column()
-	check_eq(categories.get_entry_ids(), [&"buildings", &"props"] as Array[StringName], "lots only in Community")
+	check_eq(categories.get_entry_ids(), [&"buildings", &"design", &"props"] as Array[StringName], "lots only in Community")
 	lane.parcels.enforce_communities = true
 	lane.parcels.add_community(PackedVector2Array([Vector2(-90,-90), Vector2(90,-90), Vector2(90,90), Vector2(-90,90)]))
 	lane.lot_tool.set_option(&"mode", "Erase")

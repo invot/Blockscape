@@ -8,6 +8,13 @@ const IDS: Array[StringName] = [
 	&"brick", &"concrete", &"render", &"timber", &"glass", &"trim", &"roof", &"glazing", &"awning",
 	&"terracotta", &"zinc", &"limestone", &"bronze", &"porcelain", &"sage", &"navy", &"cream",
 	&"sky_glazing", &"smoke_glazing",
+	# Block Builder paints, roof colours and decor.
+	&"paint_white", &"paint_cream", &"paint_yellow", &"paint_orange", &"paint_red",
+	&"paint_pink", &"paint_plum", &"paint_blue", &"paint_teal", &"paint_sage",
+	&"paint_charcoal", &"paint_brick", &"paint_siding",
+	&"roof_red", &"roof_slate", &"roof_teal", &"roof_brown", &"roof_green",
+	&"stone", &"leaf", &"leaf_dark", &"bark", &"flower_pink", &"flower_yellow",
+	&"lamp_glow", &"window_warm",
 ]
 
 # Original, tileable project textures. Metre-based triplanar mapping keeps
@@ -20,9 +27,37 @@ const FINISHES := {
 	&"sage": ["siding", 0.55, Color("a1ceac")],
 	&"navy": ["siding", 0.55, Color("547391")],
 	&"zinc": ["panel", 0.65, Color("4e878c")],
+	&"paint_brick": ["brick", 1.0, Color("fff2ea")],
+	&"paint_siding": ["siding", 0.55, Color("d9a06b")],
 }
 
 const ALBEDO := {
+	&"paint_white": Color("eeebe2"),
+	&"paint_cream": Color("efd9a4"),
+	&"paint_yellow": Color("e5ac3a"),
+	&"paint_orange": Color("d97a41"),
+	&"paint_red": Color("b04a3f"),
+	&"paint_pink": Color("dd9694"),
+	&"paint_plum": Color("7a5070"),
+	&"paint_blue": Color("5585b8"),
+	&"paint_teal": Color("3a8781"),
+	&"paint_sage": Color("8fa984"),
+	&"paint_charcoal": Color("474d57"),
+	&"paint_brick": Color("9c5a4a"),
+	&"paint_siding": Color("a57a50"),
+	&"roof_red": Color("a84632"),
+	&"roof_slate": Color("49525f"),
+	&"roof_teal": Color("36696a"),
+	&"roof_brown": Color("6e4a32"),
+	&"roof_green": Color("587044"),
+	&"stone": Color("a99f91"),
+	&"leaf": Color("5f9142"),
+	&"leaf_dark": Color("3e6b35"),
+	&"bark": Color("664733"),
+	&"flower_pink": Color("e0668f"),
+	&"flower_yellow": Color("f0c03c"),
+	&"lamp_glow": Color("ffd489"),
+	&"window_warm": Color("e9b668"),
 	&"terracotta": Color("ac5235"),
 	&"limestone": Color("d2bda7"),
 	&"bronze": Color("865838"),
@@ -86,7 +121,12 @@ static func get_material(material_id: StringName) -> StandardMaterial3D:
 			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			material.roughness = 0.12
 			material.metallic = 0.25
-		&"roof":
+		&"lamp_glow", &"window_warm":
+			material.roughness = 0.3
+			material.emission_enabled = true
+			material.emission = material.albedo_color
+			material.emission_energy_multiplier = 0.9 if material_id == &"lamp_glow" else 0.35
+		&"roof", &"roof_red", &"roof_slate", &"roof_teal", &"roof_brown", &"roof_green":
 			material.roughness = 0.75
 		&"trim":
 			material.roughness = 0.6

@@ -145,7 +145,7 @@ static func build_tabs(context: Dictionary) -> Array:
 	var building_types: Array = context.get("building_types", []) as Array
 	var tools_rows: Array = [
 		_tile(&"buildings", "Buildings", &"ti-building-community", ConfigSchemas.buildings(building_types)),
-		_tile(&"studio", "Studio", &"ti-building-cottage", {}, "Open the building studio", launch_action_id(&"edit_shell")),
+		_tile(&"studio", "Builder", &"ti-building-cottage", {}, "Build with blocks", launch_action_id(&"edit_shell")),
 		_tool_tile(&"bulldoze", "Bulldoze", &"ti-bulldozer", &"demolish", "Remove roads, lots and buildings; drag to clear a row"),
 		_tile(&"lots", "Lot rules", &"ti-crop", ConfigSchemas.lot_tools()),
 		_stat(
@@ -786,13 +786,19 @@ static func build_tree(context: Dictionary) -> Array:
 			"id": StringName(group[0]), "label": group[1],
 			"items": _building_items(types, StringName(group[0])),
 		})
-	buildings_subs.append({
-		"id": &"my_designs", "label": "My designs",
-		"items": [_tile(&"studio", "New design", &"ti-building-cottage", {}, "Create a reusable lot template in Build mode", launch_action_id(&"edit_shell"))] + _building_items(saved.keys(), &"saved", saved),
-	})
+	if not saved.is_empty():
+		buildings_subs.append({
+			"id": &"my_designs", "label": "My designs",
+			"items": _building_items(saved.keys(), &"saved", saved),
+		})
+	var design_items := [
+		_tile(&"studio", "New building", &"ti-building-cottage", {}, "Place blocks and watch windows, doors and roofs appear", launch_action_id(&"edit_shell")),
+		_tile(&"block_templates", "Templates", &"ti-layout-grid", {}, "Reshape and repaint any finished building", launch_action_id(&"block_templates")),
+	]
 	var props_items := prop_rows().filter(func(row: Dictionary) -> bool: return not bool(row.get("plant", false)))
 	var tree: Array = [
 		{"id": &"buildings", "label": "Lot designs", "icon": &"ti-building-community", "subs": buildings_subs},
+		{"id": &"design", "label": "Build your own", "icon": &"ti-hammer", "items": design_items},
 		{"id": &"props", "label": "Props", "icon": &"ti-armchair", "items": props_items},
 	]
 	var communities := int(context.get("community_count", 0))

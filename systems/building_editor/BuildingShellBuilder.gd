@@ -14,6 +14,10 @@ const OUTLINE_HEIGHT := 0.06
 
 
 static func build_mesh(blueprint: BuildingBlueprint, materials: Dictionary = {}) -> ArrayMesh:
+	# Block buildings have their own mesher; its sink commits far faster.
+	var plan := _block_plan(blueprint)
+	if plan != null:
+		return BlockMeshBuilder.build(plan, blueprint.footprint_centroid(), materials)
 	var surfaces := MeshSurfaceSet.new()
 	append_shell(blueprint, surfaces)
 	var set := materials if not materials.is_empty() else BuildingMaterials.all()
@@ -27,6 +31,12 @@ static func append_shell(blueprint: BuildingBlueprint, surfaces: MeshSurfaceSet)
 	if blueprint == null or blueprint.floors.is_empty():
 		return
 	var origin := blueprint.footprint_centroid()
+	var plan := _block_plan(blueprint)
+	if plan != null:
+		var sink := BlockMeshBuilder.Sink.new()
+		BlockMeshBuilder.append(plan, sink, origin)
+		sink.pour(surfaces)
+		return
 	var authored := blueprint.has_authoring()
 	var views: Array[Dictionary] = []
 	if authored:
@@ -54,6 +64,12 @@ static func append_shell(blueprint: BuildingBlueprint, surfaces: MeshSurfaceSet)
 		if StockBlueprints.DESIGNS.has(blueprint.id) or blueprint.id in [StockBlueprints.SHOP_ID, StockBlueprints.TERRACE_ID]:
 			_append_stock_details(blueprint, surfaces, origin)
 			STOCK.details(surfaces, blueprint, origin)
+
+
+static func _block_plan(blueprint: BuildingBlueprint) -> BlockPlan:
+	if blueprint == null or blueprint.floors.is_empty() or blueprint.blocks.is_empty():
+		return null
+	return BlockPlan.from_dict(blueprint.blocks)
 
 
 ## Stock walls are CCW. Build the joinery in each wall's own frame so doors,

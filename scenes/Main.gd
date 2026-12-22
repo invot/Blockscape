@@ -167,28 +167,35 @@ func _ensure_edge_avenue(scenarios: Object) -> void:
 ## modes. Closing the Studio goes back to the title screen.
 func _open_builder_session() -> void:
 	hud.visible = false
-	EventBus.action_requested.emit(&"edit_shell", null)
-	var studio := _find_studio()
-	if studio == null:
+	var lane := _find_building_root()
+	var builder: Control = lane.call("open_builder", null, &"", true) if lane != null else null
+	if builder == null:
 		EventBus.toast.emit(2, "The builder could not open.")
 		LaunchOptions.go_to_title(get_tree())
 		return
-	studio.set("standalone", true)
-	studio.visibility_changed.connect(_on_builder_visibility_changed.bind(studio))
+	builder.visibility_changed.connect(_on_builder_visibility_changed.bind(lane))
 
 
-func _find_studio() -> Control:
+func _find_building_root() -> Node:
 	for node in world.find_children("*", "BuildingRoot", true, false):
-		if node.has_method("get_studio"):
-			var studio: Variant = node.call("get_studio")
-			if studio is Control:
-				return studio as Control
+		if node.has_method("open_builder"):
+			return node
 	return null
 
 
-func _on_builder_visibility_changed(studio: Control) -> void:
-	if studio != null and is_instance_valid(studio) and not studio.visible:
-		LaunchOptions.go_to_title(get_tree())
+## Back to the title once neither the builder nor its Fine-tune Studio is showing.
+## Deferred: Fine-tune closes one and opens the other in the same frame.
+func _on_builder_visibility_changed(lane: Node) -> void:
+	_leave_if_builder_closed.call_deferred(lane)
+
+
+func _leave_if_builder_closed(lane: Node) -> void:
+	if lane == null or not is_instance_valid(lane):
+		return
+	for surface: Variant in [lane.call("get_builder"), lane.call("get_studio")]:
+		if surface is Control and (surface as Control).visible:
+			return
+	LaunchOptions.go_to_title(get_tree())
 
 
 ## A 400 m wireframe fence: two ground lines, a top ring and posts every 25 m.

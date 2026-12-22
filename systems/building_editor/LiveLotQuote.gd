@@ -123,6 +123,10 @@ static func compute(request: Dictionary) -> Dictionary:
 		if previous == null or previous.blueprint == null:
 			return _fail(result, REASON_NO_BUILDING, "That building is no longer there.")
 		if kind == KIND_REVISION:
+			# A caller that keeps unchanged walls in place (the Block Builder) names
+			# the transform the new outline is centred on.
+			var anchored: Variant = request.get("anchor_transform", null)
+			var at: Transform3D = anchored if anchored is Transform3D else previous.transform
 			var value: Variant = request.get("blueprint", null)
 			if value is BuildingBlueprint:
 				blueprint = value as BuildingBlueprint
@@ -130,7 +134,7 @@ static func compute(request: Dictionary) -> Dictionary:
 				return _fail(result, REASON_NO_BLUEPRINT, "No blueprint selected.")
 			# The proposal is the NEW shell at the instance's own transform: a resize
 			# must be gated, priced and graded on the outline it will actually occupy.
-			var proposed := world_footprint(blueprint, previous.transform)
+			var proposed := world_footprint(blueprint, at)
 			var existing := previous.get_footprint_world()
 			var same := _same_outline(proposed, existing)
 			polygon = existing if same else proposed
@@ -142,10 +146,7 @@ static func compute(request: Dictionary) -> Dictionary:
 			else:
 				# New ground joins the pad: the level target and the billed volume agree.
 				target_y = float(site.get("target_y", previous.get_base_y()))
-				xform = Transform3D(
-					previous.transform.basis,
-					Vector3(previous.transform.origin.x, target_y, previous.transform.origin.z)
-				)
+				xform = Transform3D(at.basis, Vector3(at.origin.x, target_y, at.origin.z))
 		else:
 			blueprint = previous.blueprint
 			var target: Variant = request.get("transform", null)

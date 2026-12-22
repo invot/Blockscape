@@ -150,6 +150,43 @@ list grouped Camera, Modes, Editing, Planner and Studio.
 Delete removes the selected building, road, lot or prop in one press and posts a notice with
 **Undo**. The inspector card closes for a removed building.
 
+## Block Builder
+
+**Build > Build your own > New building** (or **Templates**) opens the builder. So does **Edit
+Shell in Builder** on a selected lot or building, and the title screen's **Builder**. You only
+place blocks; windows, doors, roofs, awnings and trim follow. Every catalog building is made of
+blocks and can be reshaped.
+
+Opened from a lot or a standing building, you build right there in the district, with the street
+and neighbours around you. The price on the top bar is what building will charge, and the line
+above the tools says whether it fits the lot.
+
+| Input | Action |
+|---|---|
+| Left click | Add a block on the ground, a wall or a roof |
+| Right click or `Shift` + left click | Remove that block |
+| Left drag on the ground | Lay out a rectangle of blocks |
+| Left drag on a roof, up or down | Add or remove storeys under that roof |
+| Left drag on a wall | Push or pull the whole wall |
+| Right drag | Orbit |
+| Middle drag, `W` `A` `S` `D` or arrows | Pan |
+| Mouse wheel / `Q` `E` | Zoom / turn |
+| `B` `C` `V` `G` | Build, Paint, Details, Garden tools |
+| `1` to `9`, `0` | Pick a paint colour |
+| `Alt` + click (Paint) | Take the colour from a block |
+| Left / right click (Details) | Next / previous window, door or shopfront on that wall |
+| `R` | Next roof shape; in Garden, turn the item |
+| `X` | Shuffle the automatic details |
+| `T` | Template shelf |
+| `F` or `Home` | Frame the building |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo. One drag is one step. |
+| `Ctrl+S` | Save to My designs |
+| `Enter` | **Build here** (on a lot), **Build it** (place a new design) or **Apply changes** (reshape a standing one) |
+| `Esc` | Close. A new design is kept; unapplied changes ask twice. |
+
+**Fine-tune** opens the same design in the Building Studio for rooms, fixtures and exact walls.
+A design changed there is no longer made of blocks.
+
 ## Building Studio
 
 The district stops taking input while the Studio is open, so none of the keys above reach it

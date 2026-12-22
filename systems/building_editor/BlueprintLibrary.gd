@@ -35,7 +35,7 @@ static func list_stock() -> Array[BuildingBlueprint]:
 		for file in files:
 			if not file.ends_with(EXTENSION):
 				continue
-			var blueprint := _load_validated(directory_path.path_join(file))
+			var blueprint := _as_blocks(_load_validated(directory_path.path_join(file)))
 			if blueprint != null and not _contains_id(out, blueprint.id):
 				out.append(blueprint)
 	for blueprint in StockBlueprints.all():
@@ -85,7 +85,7 @@ static func load_blueprint(id: StringName) -> BuildingBlueprint:
 		return _load_validated(user_path)
 	for stock_path in _stock_paths(String(id)):
 		if FileAccess.file_exists(stock_path):
-			return _load_validated(stock_path)
+			return _as_blocks(_load_validated(stock_path))
 	return StockBlueprints.find(id)
 
 
@@ -163,6 +163,19 @@ static func _load_validated(path: String) -> BuildingBlueprint:
 	if not blueprint.validate():
 		return null
 	return blueprint
+
+
+## A shipped .tres is drawn with blocks like every other template. A copy carries
+## the plan, so the loaded resource itself is never changed.
+static func _as_blocks(blueprint: BuildingBlueprint) -> BuildingBlueprint:
+	if blueprint == null or not blueprint.blocks.is_empty():
+		return blueprint
+	var plan := BlockTemplates.restyle(blueprint)
+	if plan == null:
+		return blueprint
+	var copy := blueprint.duplicate_blueprint()
+	copy.blocks = plan.to_dict()
+	return copy
 
 
 static func _contains_id(blueprints: Array[BuildingBlueprint], id: StringName) -> bool:

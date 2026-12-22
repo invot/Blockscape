@@ -42,9 +42,14 @@ const CORE_MERGE_M2 := 2.0
 ## minimum y-distance between two slits (closer islands share one), and the split bound.
 const SLIT_HALF_M := 0.0005
 const SPUR_HALF_M := 0.01
+## Two sides of a ring nearer than this touch. Below the 1 mm slits, above float noise.
+const TOUCH_M := 0.0001
 
 const SLIT_SPACING_M := 0.5
+const FAN_PARTS := 2
 const SPLIT_LIMIT := 64
+## Items the sliver clean-up may re-tile per block, over all its attempts.
+const SLIVER_RETILE_BUDGET := 450
 const STATION_EPSILON := 0.05
 const STRIP_STEP_M := 3.0
 ## Two frontage stretches this close in length are a tie; a real street or alley wins it.
@@ -227,7 +232,14 @@ static func tile(block: Dictionary, params: Dictionary = {}, overrides: Array = 
 	# A block the player shaped by hand keeps its lots exactly (slivers stay advisories).
 	if not _hand_shaped(block, overrides):
 		var refused: Array[int] = []
+		# Every attempt re-tiles the whole block, about 0.25 s for 70 items on a 1000-point ring.
+		# The clean-up is cosmetic and gets a fixed amount of work: at least six attempts there.
+		var budget := SLIVER_RETILE_BUDGET
+		var cancelled: Callable = params.get("cancelled", Callable())
 		for _pass in stations.size() * 2:
+			budget -= lots.size()
+			if budget < 0 or (cancelled.is_valid() and bool(cancelled.call())):
+				break
 			var victim := _sliver_station(lots, stations, p, refused)
 			if victim < 0:
 				break
@@ -414,7 +426,7 @@ static func _remnant_items(block: Dictionary, p: Dictionary) -> Array[Dictionary
 		if Geom2D.signed_area(piece) <= CORE_EPSILON_M2:
 			continue
 		var parts: Array[PackedVector2Array] = []
-		if Geom2D.is_simple(piece):
+		if _is_simple(piece):
 			parts.append(piece)
 		else:
 			parts = _simple_parts(piece)
@@ -571,19 +583,22 @@ static func _claim(
 static func _opened_out(pieces: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
 	for piece in pieces:
-		if Geom2D.is_simple(piece):
+		if _is_simple(piece):
 			out.append(piece)
 			continue
 		var whole := absf(Geom2D.signed_area(piece))
 		var kept: Array[PackedVector2Array] = []
 		var area := 0.0
+		var holed := false
 		for core in Geometry2D.offset_polygon(piece, -SPUR_HALF_M, Geometry2D.JOIN_MITER):
 			for grown in Geometry2D.offset_polygon(core, SPUR_HALF_M, Geometry2D.JOIN_MITER):
+				# A clockwise ring is a hole. Kept as a ring of its own it would count as land.
+				holed = holed or Geom2D.signed_area(grown) < 0.0
 				var ring := Geom2D.to_ccw(FrontageLoop.clean_ring(grown))
-				if ring.size() >= 3 and Geom2D.is_simple(ring):
+				if ring.size() >= 3 and _is_simple(ring):
 					kept.append(ring)
 					area += absf(Geom2D.signed_area(ring))
-		if kept.is_empty() or area < whole * 0.9:
+		if holed or kept.is_empty() or area < whole * 0.9:
 			out.append(piece)
 		else:
 			out.append_array(kept)
@@ -906,7 +921,7 @@ static func _joined_ring(
 		return none
 	var ring := Geom2D.to_ccw(FrontageLoop.clean_ring(parts[0]))
 	var apart := absf(Geom2D.signed_area(first)) + absf(Geom2D.signed_area(second))
-	if ring.size() < 3 or not Geom2D.is_simple(ring) or _intersection_area(ring, holes) > EMIT_OVERLAP_M2 \
+	if ring.size() < 3 or not _is_simple(ring) or _intersection_area(ring, holes) > EMIT_OVERLAP_M2 \
 			or absf(absf(Geom2D.signed_area(ring)) - apart) > 0.05:
 		return none
 	return ring
@@ -921,7 +936,7 @@ static func _buildable_region(
 ) -> Array[PackedVector2Array]:
 	if outer.size() < 3:
 		return []
-	if Geom2D.is_simple(outer):
+	if _is_simple(outer):
 		return [outer]
 	return _land_pieces(outer, holes)
 
@@ -969,13 +984,13 @@ static func _largest_simple(pieces: Array[PackedVector2Array]) -> PackedVector2A
 		if piece.size() < 3:
 			continue
 		var parts: Array[PackedVector2Array] = []
-		if Geom2D.is_simple(piece):
+		if _is_simple(piece):
 			parts.append(piece)
 		else:
 			parts = _simple_parts(piece)
 		for part in parts:
 			var area := absf(Geom2D.signed_area(part))
-			if area > best_area and Geom2D.is_simple(part):
+			if area > best_area and _is_simple(part):
 				best_area = area
 				best = part
 	return best
@@ -1018,7 +1033,7 @@ static func _finalize_items(
 					continue
 				var current := ring
 				var damaged := false
-				if not Geom2D.is_simple(current):
+				if not _is_simple(current):
 					var parts := _simple_parts(current)
 					var largest := _largest_simple(parts)
 					if largest.is_empty():
@@ -1116,7 +1131,7 @@ static func _cover_residue(
 			var ring := FrontageLoop.polygon_of(lot["polygon"])
 			if ring.size() >= 3:
 				items.append(ring)
-				if not Geom2D.is_simple(ring):
+				if not _is_simple(ring):
 					rough.append(ring)
 		var pieces := _residual_parts(outer, holes, items)
 		if pieces.is_empty():
@@ -1166,7 +1181,7 @@ static func _cover_parts(
 		if Geom2D.signed_area(piece) <= RESIDUE_MIN_M2:
 			continue
 		var parts: Array[PackedVector2Array] = []
-		if Geom2D.is_simple(piece):
+		if _is_simple(piece):
 			parts.append(piece)
 		else:
 			parts = _simple_parts(piece)
@@ -1249,7 +1264,10 @@ static func _residual_parts(
 	var excluded: Array[PackedVector2Array] = []
 	excluded.append_array(holes)
 	excluded.append_array(removed)
-	var covered := _cover_parts(positives, excluded)
+	var cut: Array[PackedVector2Array] = []
+	for piece in positives:
+		cut.append_array(_halved(piece, holes))
+	var covered := _cover_parts(cut, excluded)
 	# Clearance is already proven by the loop above, but only against the MERGED rings: a
 	# merged ring that is self-touching leaves a sliver of its own boundary inside the
 	# residual (measured: fuzz case 3, the real 11.18 m² gap carried a 0.0343 m² overlap with
@@ -1258,7 +1276,7 @@ static func _residual_parts(
 	# instead of being split into parts that invent area.
 	var blockers: Array[PackedVector2Array] = []
 	for item in items:
-		if item.size() >= 3 and Geom2D.is_simple(item):
+		if item.size() >= 3 and _is_simple(item):
 			blockers.append(item)
 	var out: Array[PackedVector2Array] = []
 	for piece in covered:
@@ -1288,7 +1306,7 @@ static func _without_overlap(
 		var parts: Array[PackedVector2Array] = []
 		for raw in Geometry2D.offset_polygon(piece, -float(step)):
 			var cleaned := FrontageLoop.clean_ring(raw)
-			if cleaned.size() >= 3 and Geom2D.is_simple(cleaned) \
+			if cleaned.size() >= 3 and _is_simple(cleaned) \
 					and absf(Geom2D.signed_area(cleaned)) > RESIDUE_MIN_M2:
 				parts.append(cleaned)
 		var candidate := _largest(parts)
@@ -1308,7 +1326,7 @@ static func _cutters_of(item: PackedVector2Array) -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
 	if item.size() < 3:
 		return out
-	if Geom2D.is_simple(item):
+	if _is_simple(item):
 		out.append(Geom2D.to_ccw(item))
 	else:
 		out.append_array(_simple_parts(item))
@@ -1354,7 +1372,7 @@ static func _isolate(
 				hits.append(cutter)
 				break
 	if hits.is_empty():
-		if Geom2D.is_simple(piece):
+		if _is_simple(piece):
 			out.append(piece)
 		else:
 			out.append_array(_simple_parts(piece))
@@ -1452,7 +1470,7 @@ static func _emit_leftover(
 					# whose subtraction disagree (measured on fuzz case 3: a 35.43 m² lot ring
 					# whose split is 9.89 + 17.35 + 8.11 m²). An item is one simple ring, so the
 					# merged ring is split and only a simple result is stored.
-					if not Geom2D.is_simple(polygon):
+					if not _is_simple(polygon):
 						polygon = _largest_simple([polygon])
 					if polygon.size() < 3:
 						polygon = PackedVector2Array()
@@ -1529,7 +1547,7 @@ static func _join_neighbour(
 			continue
 		var joined := Geom2D.to_ccw(FrontageLoop.clean_ring(merged[0]))
 		var shared := (_perimeter(ring) + edge - _perimeter(joined)) * 0.5
-		if shared <= best_shared or not Geom2D.is_simple(joined):
+		if shared <= best_shared or not _is_simple(joined):
 			continue
 		if _intersection_area(joined, holes) > EMIT_OVERLAP_M2 or _overlaps_other_lots(lots, index, joined):
 			continue
@@ -1575,7 +1593,7 @@ static func _leftover_parts(
 		if Geom2D.signed_area(piece) <= CORE_EPSILON_M2:
 			continue
 		var parts: Array[PackedVector2Array] = []
-		if Geom2D.is_simple(piece):
+		if _is_simple(piece):
 			parts.append(piece)
 		else:
 			parts = _simple_parts(piece)
@@ -1583,10 +1601,34 @@ static func _leftover_parts(
 			# The buildable area is the block minus its holes: a piece that straddles a zone
 			# hole keeps the part outside it (that reserved area is still commons) instead
 			# of being dropped on a centroid test.
-			for buildable_part in _subtract_pieces([part], holes, false):
+			for buildable_part in _subtract_pieces(_halved(part, holes), holes, false):
 				if absf(Geom2D.signed_area(buildable_part)) <= CORE_EPSILON_M2:
 					continue
 				out.append_array(_disjoint_parts(buildable_part, items, 2))
+	return out
+
+
+## `piece`, cut in two through every hole that lies wholly inside it. Subtracting such a hole
+## would hand it back as a second ring, which is then typed as land, and a slit to it can
+## pinch shut. Cut through the hole, each half just has a bite out of one side.
+static func _halved(
+	piece: PackedVector2Array, holes: Array[PackedVector2Array]
+) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = [piece]
+	for hole in holes:
+		var next: Array[PackedVector2Array] = []
+		for part in out:
+			var bounds := _bounds(part)
+			if not bounds.encloses(_bounds(hole)) or not _hole_covered(part, hole):
+				next.append(part)
+				continue
+			var middle := _centroid(hole).x
+			for side: Vector2 in [Vector2(bounds.position.x - 1.0, middle), Vector2(middle, bounds.end.x + 1.0)]:
+				next.append_array(_intersect_with(PackedVector2Array([
+					Vector2(side.x, bounds.position.y - 1.0), Vector2(side.y, bounds.position.y - 1.0),
+					Vector2(side.y, bounds.end.y + 1.0), Vector2(side.x, bounds.end.y + 1.0),
+				]), [part] as Array[PackedVector2Array]))
+		out = next
 	return out
 
 
@@ -1686,18 +1728,22 @@ static func _convex_parts(ring: PackedVector2Array) -> Array[PackedVector2Array]
 	var cleaned := FrontageLoop.clean_ring(ring)
 	if cleaned.size() < 3 or absf(Geom2D.signed_area(cleaned)) <= CORE_EPSILON_M2:
 		return out
-	if Geom2D.is_simple(cleaned):
+	if _is_simple(cleaned):
 		out.append(Geom2D.to_ccw(cleaned))
 		return out
 	if Geometry2D.triangulate_polygon(cleaned).is_empty():
 		return out
 	for part in Geometry2D.decompose_polygon_in_convex(cleaned):
 		var piece := FrontageLoop.clean_ring(part)
-		if piece.size() < 3 or not Geom2D.is_simple(piece):
+		if piece.size() < 3 or not _is_simple(piece):
 			continue
 		if absf(Geom2D.signed_area(piece)) <= CORE_EPSILON_M2:
 			continue
 		out.append(Geom2D.to_ccw(piece))
+	if out.size() > FAN_PARTS:
+		var opened := _opened_out([cleaned] as Array[PackedVector2Array])
+		if opened.size() < out.size() and opened[0] != cleaned:
+			return opened
 	return out
 
 
@@ -1759,7 +1805,7 @@ static func _disjoint_parts(
 	for rest in _subtract_pieces([piece], hits, false):
 		if absf(Geom2D.signed_area(rest)) <= CORE_EPSILON_M2:
 			continue
-		if Geom2D.is_simple(rest):
+		if _is_simple(rest):
 			out.append(Geom2D.to_ccw(rest))
 		else:
 			for part in _simple_parts(rest):
@@ -1907,6 +1953,62 @@ static func _centroid(polygon: PackedVector2Array) -> Vector2:
 # --- boolean helpers --------------------------------------------------------
 
 
+## `Geom2D.is_simple()` without its false positives. The engine's
+## `segment_intersects_segment()` can report two stretches of one straight line as crossing
+## although they are apart, and a boundary sampled every metre is full of those: an 825-point
+## block ring read as self-intersecting and was cut into 310 convex wedges. Sides are swept
+## by their left ends, so a long ring is not compared pair by pair.
+static func _is_simple(poly: PackedVector2Array) -> bool:
+	var n := poly.size()
+	if n < 3 or absf(Geom2D.signed_area(poly)) <= Geom2D.EPSILON:
+		return false
+	var order: Array[Vector2] = []
+	for i in n:
+		var next := poly[(i + 1) % n]
+		if poly[i].distance_squared_to(next) <= Geom2D.EPSILON * Geom2D.EPSILON:
+			return false
+		order.append(Vector2(minf(poly[i].x, next.x), i))
+	order.sort()
+	for k in n:
+		var i := int(order[k].y)
+		var a := poly[i]
+		var b := poly[(i + 1) % n]
+		var right := maxf(a.x, b.x) + TOUCH_M
+		var low := minf(a.y, b.y) - TOUCH_M
+		var high := maxf(a.y, b.y) + TOUCH_M
+		for m in range(k + 1, n):
+			if order[m].x > right:
+				break
+			var j := int(order[m].y)
+			var gap := absi(i - j)
+			if gap == 1 or gap == n - 1:
+				continue
+			var c := poly[j]
+			var d := poly[(j + 1) % n]
+			if maxf(c.y, d.y) < low or minf(c.y, d.y) > high:
+				continue
+			if _sides_touch(a, b, c, d):
+				return false
+	return true
+
+
+static func _sides_touch(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> bool:
+	if _straddles(a, b, c, d) and _straddles(c, d, a, b):
+		return true
+	return Geometry2D.get_closest_point_to_segment(a, c, d).distance_to(a) <= TOUCH_M \
+		or Geometry2D.get_closest_point_to_segment(b, c, d).distance_to(b) <= TOUCH_M \
+		or Geometry2D.get_closest_point_to_segment(c, a, b).distance_to(c) <= TOUCH_M \
+		or Geometry2D.get_closest_point_to_segment(d, a, b).distance_to(d) <= TOUCH_M
+
+
+## True when `c` and `d` lie clearly on opposite sides of the line through `a` and `b`.
+static func _straddles(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> bool:
+	var along := (b - a).normalized()
+	var first := along.cross(c - a)
+	var second := along.cross(d - a)
+	return (first > TOUCH_M and second < -TOUCH_M) or (first < -TOUCH_M and second > TOUCH_M)
+
+
 static func _intersect_with(polygon: PackedVector2Array, subjects: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
 	var polygon_bounds := BlockExtractor.polygon_bounds(polygon)
@@ -1959,7 +2061,7 @@ static func _subtract_pieces(
 ## (measured on the mixed repro: `lot_19`, 0.99 m², overlapped `lot_6` by 0.988 m²).
 static func _simple_largest(pieces: Array[PackedVector2Array]) -> Dictionary:
 	var polygon := _largest(pieces)
-	if polygon.size() < 3 or Geom2D.is_simple(polygon):
+	if polygon.size() < 3 or _is_simple(polygon):
 		return {"polygon": polygon, "split": false}
 	var best := PackedVector2Array()
 	var best_area := 0.0

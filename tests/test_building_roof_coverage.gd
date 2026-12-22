@@ -22,6 +22,9 @@ func _deck_area(mesh: ArrayMesh, y: float) -> float:
 
 func test_tower_uses_its_actual_crown_and_all_three_terraces() -> void:
 	var tower := BlueprintLibrary.load_blueprint(&"stock_highstreet_tower")
+	# The catalog copy is drawn as blocks; this covers the shell renderer that
+	# Studio designs and older saves still use.
+	tower.blocks = {}
 	var mesh := RoofGenerator.build(tower)
 	var baked := RuntimeBake.build(tower)
 	check_true(baked.material_ids.has(&"glazing"), "supplemental curtain wall survives the district bake")

@@ -226,6 +226,7 @@ func shutdown() -> void:
 	if _tree != null and is_instance_valid(_tree) and _tree.process_frame.is_connected(_on_process_frame):
 		_tree.process_frame.disconnect(_on_process_frame)
 	if _task_id >= 0:
+		_job.supersede(_requested_revision + 1)
 		WorkerThreadPool.wait_for_task_completion(_task_id)
 		_task_id = -1
 	_task_output = {}
@@ -243,6 +244,7 @@ func _notification(what: int) -> void:
 	_predelete_count += 1
 	_shut_down = true
 	if _task_id >= 0:
+		_job.supersede(_requested_revision + 1)
 		WorkerThreadPool.wait_for_task_completion(_task_id)
 		_task_id = -1
 

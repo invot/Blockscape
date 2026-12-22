@@ -163,7 +163,14 @@ static func evaluate(
 				block_lots = cached
 				reused_blocks += 1
 		if block_lots.is_empty():
-			block_lots = LotTiler.tile(block, block_params, block_overrides)
+			var tile_params := block_params
+			if job != null:
+				# Added after the block hash: cancellation is not part of the plan.
+				tile_params = block_params.duplicate()
+				tile_params["cancelled"] = _stale.bind(job, revision)
+			block_lots = LotTiler.tile(block, tile_params, block_overrides)
+			if _stale(job, revision):
+				return _cancelled_result(revision, started, mark)
 			tile_calls += 1
 			retiled.append(block_key)
 		for raw in block_lots:

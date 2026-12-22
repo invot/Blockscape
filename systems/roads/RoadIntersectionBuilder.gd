@@ -25,6 +25,8 @@ const CLIP_SLACK_M := 0.002
 const MAX_APRON_REACH_M := 26.0
 const DISC_SEGMENTS := 32
 const STRAIGHT_ANGLE_DEG := 170.0
+## Two arms at least this far apart are one road passing through a junction, gently bent or not.
+const THROUGH_ANGLE_DEG := 150.0
 const SKIRT_DROP_M := 0.25
 const TILE_M := 8.0
 
@@ -73,14 +75,12 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 		return fail
 
 	var max_width := 0.0
-	var max_curb := 0.0
 	var sidewalk := 0.0
 	for raw in incident:
 		var segment: RoadSegment = raw
 		if segment == null or segment.profile == null:
 			continue
 		max_width = maxf(max_width, segment.profile.get_total_width())
-		max_curb = maxf(max_curb, curb_half(segment.profile))
 		sidewalk = maxf(sidewalk, segment.profile.get_sidewalk_width())
 		# No elevation veto: `build()` raises the slab clear of the ground and hands the raise back
 		# so RoadMeshBuilder lifts each arm's end onto it. A refusal here rejected joints the
@@ -101,7 +101,7 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 		if segment == null or segment.profile == null:
 			continue
 		parts.append(end_rect(segment, node.id, center, curb_half(segment.profile), reach, 0.5))
-	parts.append(disc_polygon(center, maxf(max_curb, turnaround_curb(node, incident)), DISC_SEGMENTS))
+	parts.append(disc_polygon(center, maxf(middle_radius(node, incident), turnaround_curb(node, incident)), DISC_SEGMENTS))
 	var union := union_of(parts)
 	if union.size() < 3:
 		fail["reason"] = "Junction union produced no pavement."
@@ -282,6 +282,26 @@ static func corner_returns(node: RoadNode, incident: Array, reach: float) -> Arr
 			patch.append(centre + Vector2.from_angle(from + sweep * float(step) / float(steps)) * radius)
 		out.append(patch)
 	return out
+
+
+## Radius of the disc that fills a junction's middle: the widest curb, except where a road runs
+## straight through. There the disc stays inside that road, or it would bulge out of the side
+## that has no arm.
+static func middle_radius(node: RoadNode, incident: Array) -> float:
+	var arms := _carriageways(node, incident)
+	var widest := 0.0
+	var through := INF
+	for i in arms.size():
+		var first: Dictionary = arms[i]
+		widest = maxf(widest, float(first["half_width"]))
+		if arms.size() < 3:
+			continue
+		for j in range(i + 1, arms.size()):
+			var second: Dictionary = arms[j]
+			var between := rad_to_deg(absf((first["along"] as Vector2).angle_to(second["along"])))
+			if between >= THROUGH_ANGLE_DEG:
+				through = minf(through, minf(float(first["half_width"]), float(second["half_width"])))
+	return minf(widest, through)
 
 
 ## Asphalt radius of the turning head at a dead end, or 0 when the node has none.

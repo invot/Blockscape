@@ -449,7 +449,7 @@ func test_building_root_routes_studio_tile_parcel_and_building() -> void:
 	placed.parcel_id = LOT_ID
 	check_true(_registry.add(placed), "the building is registered")
 	check_true(_parcels.assign_building(LOT_ID, placed.id, true), "the lot associates it")
-	EventBus.action_requested.emit(&"edit_shell", placed)
+	EventBus.action_requested.emit(&"edit_live_lot", placed)
 	check_true(_studio.is_live(), "a placed building opens the live lot")
 	if _studio.get_lot_context() != null:
 		check_eq(_studio.get_lot_context().kind, LiveLotQuote.KIND_REVISION, "as a revision")
@@ -463,7 +463,7 @@ func test_building_root_routes_studio_tile_parcel_and_building() -> void:
 
 	var off_lot := _instance(_box(), &"bld_bc61_offlot", Vector2(40.0, 40.0))
 	check_true(_registry.add(off_lot), "the off-lot shell is registered")
-	EventBus.action_requested.emit(&"edit_shell", off_lot)
+	EventBus.action_requested.emit(&"edit_live_lot", off_lot)
 	check_false(_studio.is_live(), "an off-lot shell keeps the isolated Studio")
 	_play_close()
 	# The Build sheet can also address a shell directly. Without a district lot the

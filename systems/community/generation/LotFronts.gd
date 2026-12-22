@@ -29,7 +29,17 @@ const MAX_WIDTH_RATIO := 1.35
 const FAN_REACH_M := 150.0
 
 
+## The runs of a ring. They are kept on the loop, so every pass over one block shares them.
 static func build(loop: Dictionary, p: Dictionary) -> Array[Dictionary]:
+	var key := [p.get("full_depth", false), p.get("lot_width_m"), p.get("lot_depth_m"),
+		p.get("min_width_m"), p.get("max_depth_m")]
+	var cache: Dictionary = loop.get_or_add("runs", {})
+	if not cache.has(key):
+		cache[key] = _build(loop, p)
+	return cache[key]
+
+
+static func _build(loop: Dictionary, p: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var length := float(loop.get("length", 0.0))
 	if length <= 1.0:

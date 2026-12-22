@@ -121,7 +121,21 @@ func raycast_ground(origin: Vector3, direction: Vector3, max_distance: float = 2
 					"normal": _ground_normal(canvas, hit),
 				}
 		distance = next
-	return {"hit": false, "position": origin, "normal": Vector3.UP}
+	return _beyond_district(canvas, origin, dir)
+
+
+## A ray that ran off the district still misses, but says where it was heading: `beyond` is
+## that point at the height of the nearest district edge, so a drag can carry on past the map.
+func _beyond_district(canvas: TerrainCanvas, origin: Vector3, direction: Vector3) -> Dictionary:
+	var miss := {"hit": false, "position": origin, "normal": Vector3.UP}
+	if direction.y >= -0.000001:
+		return miss
+	var flat := origin - direction * (origin.y / direction.y)
+	var edge := GridManager.clamp_to_bounds(Vector2(flat.x, flat.z))
+	var distance := (canvas.get_height_at(edge.x, edge.y) - origin.y) / direction.y
+	if distance > 0.0:
+		miss["beyond"] = origin + direction * distance
+	return miss
 
 
 ## Row-major samples starting at rect.position, inclusive of both far edges.

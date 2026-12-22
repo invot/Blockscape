@@ -25,6 +25,7 @@ var _display: Node3D = null
 ## collision-free selection state stays in the instance dictionaries above.
 var _bake: RuntimeBakeDistrict = null
 var _bulk_load := false
+var _hidden: Dictionary = {} ## StringName -> true, drawn by an editor instead
 var _revision := 0
 var _stock_ids: Array[StringName] = []
 
@@ -510,7 +511,29 @@ func _destroy_bake() -> void:
 func _sync_bake() -> void:
 	if _bake == null or _bulk_load or not is_instance_valid(_bake):
 		return
-	_bake.set_entries(get_all())
+	if _hidden.is_empty():
+		_bake.set_entries(get_all())
+		return
+	var shown: Array[BuildingInstance] = []
+	for instance in get_all():
+		if not _hidden.has(instance.id):
+			shown.append(instance)
+	_bake.set_entries(shown)
+
+
+## Stop (or resume) drawing one placed building while an editor draws it itself.
+## Rendering only: the instance, its lot and its save record are untouched.
+func set_hidden(id: StringName, hidden: bool) -> void:
+	if hidden == _hidden.has(id):
+		return
+	if hidden:
+		_hidden[id] = true
+	else:
+		_hidden.erase(id)
+	var node := _nodes.get(id) as Node3D
+	if node != null and is_instance_valid(node):
+		node.visible = not hidden
+	_sync_bake()
 
 
 func _create_display(instance: BuildingInstance) -> MeshInstance3D:

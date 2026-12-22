@@ -149,6 +149,9 @@ static func _is_assembly(result: Dictionary) -> bool:
 ## Resolve a blueprint through the one assembly entry point. A placed authored
 ## blueprint always resolves; a malformed one falls back rather than guesses.
 static func _resolve(blueprint: BuildingBlueprint) -> Dictionary:
+	# A block building is one finished mesh; the assembly would redraw its walls.
+	if not blueprint.blocks.is_empty():
+		return {}
 	var snapshot := ExteriorAssembly.snapshot_from_blueprint(blueprint)
 	var result := ExteriorAssembly.assemble(snapshot)
 	return result if _is_assembly(result) else {}

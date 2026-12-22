@@ -1225,7 +1225,7 @@ func test_the_building_inspector_lists_the_edit_shell_action() -> void:
 	check_true(ids.has(&"relocate"), "the inspector lists Relocate")
 
 
-func test_edit_shell_action_opens_the_studio() -> void:
+func test_edit_shell_action_opens_the_block_builder() -> void:
 	var root := get_tree_root()
 	if root == null:
 		check_true(false, "scene tree root exists")
@@ -1245,27 +1245,24 @@ func test_edit_shell_action_opens_the_studio() -> void:
 
 	var blueprint := _box_blueprint()
 	EventBus.action_requested.emit(&"edit_shell", null)
-	var layer := fake_main.get_node_or_null("BuildingStudioLayer")
-	check_true(layer != null, "edit_shell opens the studio layer on the main scene")
-	var studio: BuildingStudio = null
-	if layer != null and layer.get_child_count() > 0:
-		studio = layer.get_child(0) as BuildingStudio
-		check_true(studio != null and studio.is_open(), "a null target opens a new shell")
-		if studio != null:
-			check_true(studio.get_blueprint() != null, "the new shell has a blueprint")
-			studio.close()
+	var layer := fake_main.get_node_or_null("BlockBuilderLayer")
+	check_true(layer != null, "edit_shell opens the builder layer on the main scene")
+	var builder := lane.get_builder()
+	check_true(builder != null and builder.is_open(), "a null target opens a new design")
+	if builder != null:
+		check_eq(builder.session.mode, &"new", "as something to place")
+		builder.close()
 
 	EventBus.action_requested.emit(&"edit_shell", _instance(blueprint, &"bld_edit", Vector2.ZERO))
-	check_true(layer != null and layer.get_child_count() == 1, "the one studio layer is reused")
-	if layer != null and layer.get_child_count() > 0:
-		studio = layer.get_child(0) as BuildingStudio
-		check_true(studio != null and studio.is_open(), "the studio is open on the selected shell")
-		if studio != null:
-			check_eq(studio.get_blueprint().name, blueprint.name, "the selected shell is the one edited")
-			studio.close()
+	check_true(layer != null and layer.get_child_count() == 1, "the one builder layer is reused")
+	check_true(builder != null and builder.is_open(), "the builder is open on the selected shell")
+	if builder != null:
+		check_eq(builder.session.mode, &"edit", "reshaping it")
+		check_eq(builder.session.plan.name, blueprint.name, "the selected shell is the one edited")
+		builder.close()
 
 	EventBus.action_requested.emit(&"edit_shell", RefCounted.new())
-	check_false(studio != null and studio.is_open(), "a non-building target is ignored")
+	check_false(builder != null and builder.is_open(), "a non-building target is ignored")
 
 	# B2: relocate is lane B's now. An instance the registry does not own is refused,
 	# and either way the studio must not open a second time for it.
@@ -1306,23 +1303,19 @@ func test_the_studio_tile_opens_a_new_shell_end_to_end() -> void:
 
 	var flyout := hud.get_flyout()
 	flyout.open_with(&"build")
-	# HUD v2 (HV2.1): Build > Buildings > My designs, once a lot exists.
+	# Build > Build your own, once a lot exists.
 	flyout.set_tree(FlyoutContent.tree_for(&"build", {"community_count": 1, "parcel_count": 1}))
-	flyout.select_tab(&"my_designs")
+	flyout.select_tab(&"design")
 	var tile := _find_studio_tile(flyout)
-	check_true(tile != null, "the Build sheet has the Studio tile")
+	check_true(tile != null, "the Build sheet has the New building tile")
 	if tile != null:
 		tile.pressed.emit(tile.id)
-	check_false(flyout.is_open(), "the sheet closes for the studio")
-	var layer := fake_main.get_node_or_null("BuildingStudioLayer")
-	check_true(layer != null, "the studio layer opens on the main scene")
-	var studio: BuildingStudio = null
-	if layer != null and layer.get_child_count() > 0:
-		studio = layer.get_child(0) as BuildingStudio
-	check_true(studio != null and studio.is_open(), "the studio opens from the Build sheet")
-	if studio != null:
-		check_true(studio.get_blueprint() != null, "the launched shell has a blueprint")
-		studio.close()
+	check_false(flyout.is_open(), "the sheet closes for the builder")
+	var builder := lane.get_builder()
+	check_true(builder != null and builder.is_open(), "the builder opens from the Build sheet")
+	if builder != null:
+		check_true(builder.session.blueprint() != null, "the starter house is a building")
+		builder.close()
 
 	lane.free()
 	host.free()

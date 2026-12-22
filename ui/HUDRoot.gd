@@ -127,6 +127,9 @@ var _save_list_panel: SaveListPanel = null
 ## CanvasLayer: the Studio hides the district HUD, and the creator must stay usable.
 var _building_creator_host: BuildingCreatorHudHost = null
 var _owns_building_creator_host := false
+## The Block Builder's toolbar, mounted outside this CanvasLayer for the same reason.
+var _block_builder_hud: BlockBuilderHud = null
+var _owns_block_builder_hud := false
 ## BC6.3 fix (F2): the Allowed Pool host is mounted once here, so the Community >
 ## District row and the approved `building_pool` action work in a new district
 ## before the Studio has ever opened. It is inert while closed.
@@ -220,6 +223,7 @@ func _ready() -> void:
 	_sync_scenario_guide()
 	_build_economy_card()
 	_build_building_creator_host()
+	_build_block_builder_hud()
 	_build_building_pool_host()
 	_build_community_planner_host()
 	apply_layer_order()
@@ -605,6 +609,13 @@ func _active_creator_host() -> BuildingCreatorHudHost:
 	return BuildingCreatorHudHost.find_registered()
 
 
+func _build_block_builder_hud() -> void:
+	_block_builder_hud = BlockBuilderHud.find_registered()
+	if _block_builder_hud == null:
+		_block_builder_hud = BlockBuilderHud.ensure(_building_creator_anchor())
+		_owns_block_builder_hud = _block_builder_hud != null
+
+
 ## Mount the host once, outside this HUD's CanvasLayer. The district HUD can be
 ## hidden and the creator layer is still on screen.
 func _build_building_creator_host() -> void:
@@ -665,6 +676,11 @@ func _exit_tree() -> void:
 			ServiceLocator.unregister(CommunityPlannerHudHost.SERVICE_KEY, _community_planner_host)
 			_community_planner_host.queue_free()
 	_community_planner_host = null
+	if _owns_block_builder_hud and _block_builder_hud != null and is_instance_valid(_block_builder_hud):
+		_block_builder_hud.unbind_session()
+		ServiceLocator.unregister(BlockBuilderHud.SERVICE_KEY, _block_builder_hud)
+		_block_builder_hud.queue_free()
+	_block_builder_hud = null
 	# The pool host listens to the creator host's `session_unbound`, so it goes first.
 	if _owns_building_pool_host and _building_pool_host != null and is_instance_valid(_building_pool_host):
 		_building_pool_host.queue_free()
