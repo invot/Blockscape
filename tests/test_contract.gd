@@ -322,6 +322,30 @@ func test_geom2d_simplicity() -> void:
 	check_false(Geom2D.is_simple(PackedVector2Array([Vector2.ZERO, Vector2.ONE])), "two points rejected")
 
 
+## A side sampled every metre is many collinear, non-adjacent stretches; none of them cross.
+func test_geom2d_simplicity_with_long_sampled_sides() -> void:
+	# The engine's segment test rejects this slanted rectangle.
+	var origin := Vector2(379.11646, 0.5944214)
+	var along := Vector2(0.26489437, 0.96427745)
+	var across := Vector2(-along.y, along.x)
+	var corners := PackedVector2Array([origin, origin + along * 100.0,
+		origin + along * 100.0 + across * 20.0, origin + across * 20.0])
+	var ring := Geom2D.resample_polyline(corners, 1.0, true)
+	check_true(Geom2D.is_simple(ring), "a long straight side sampled every 1 m is simple")
+
+	var seam := ring.duplicate()
+	seam.append(seam[0] + Vector2(0.00005, 0.0))
+	check_true(Geom2D.is_simple(seam), "a closing vertex a hair from the first is not a crossing")
+
+	var folded := ring.duplicate()
+	folded[50] += across * 30.0 # through the opposite side
+	check_false(Geom2D.is_simple(folded), "a sampled ring folded across itself is rejected")
+
+	var pinched := ring.duplicate()
+	pinched[50] += across * 20.0 # onto the opposite side
+	check_false(Geom2D.is_simple(pinched), "a sampled ring touching itself is rejected")
+
+
 func test_geom2d_triangulation_faces_up() -> void:
 	var l_shape := PackedVector2Array([
 		Vector2(0, 0), Vector2(4, 0), Vector2(4, 2), Vector2(2, 2), Vector2(2, 4), Vector2(0, 4)

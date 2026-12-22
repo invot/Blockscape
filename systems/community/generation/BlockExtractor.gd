@@ -486,6 +486,86 @@ static func _unpinched(regions: Array[Dictionary]) -> Array[Dictionary]:
 	return out
 
 
+## Lots are only laid along a block's outer ring, so land wrapped round its streets - the strip
+## outside a perimeter street - has all its frontage on a hole and none it can use. Such a block
+## is opened with a hairline property line across its narrowest point, which joins the street
+## side to the outline. `extract()` reports the land as it lies; this is the step before lots.
+static func open_to_streets(
+	blocks: Array[Dictionary], boundary: PackedVector2Array, street_graph: Dictionary,
+	zones: Array, params: Dictionary
+) -> Array[Dictionary]:
+	var area_poly := Geom2D.to_ccw(FrontageLoop.clean_ring(boundary))
+	var loop_params := params.duplicate()
+	var param_zones: Array = params.get("zones", []) as Array
+	loop_params["zones"] = zones if param_zones.is_empty() else param_zones
+	var taken := {}
+	for block in blocks:
+		taken[block["key"]] = true
+	for block in blocks:
+		var holes: Array = block["holes"]
+		if holes.is_empty() or bool(block.get("remnant", false)) or _has_frontage(block["loop"]):
+			continue
+		var region := {"outer": block["polygon"], "holes": [] as Array[PackedVector2Array]}
+		var kept: Array[PackedVector2Array] = []
+		for hole: PackedVector2Array in holes:
+			var island := Geom2D.to_ccw(hole)
+			var opened := {}
+			if _has_frontage(FrontageLoop.build({"polygon": island}, street_graph, loop_params)):
+				opened = _cut_into(region, island)
+			if opened.is_empty():
+				kept.append(hole)
+			else:
+				region = opened
+		if kept.size() == holes.size():
+			continue
+		block["polygon"] = region["outer"]
+		block["holes"] = kept
+		var loop := FrontageLoop.build(block, street_graph, loop_params, area_poly)
+		block["loop"] = loop
+		block["rear_line"] = FrontageLoop.rear_line(loop)
+		taken.erase(block["key"])
+		block["key"] = _unique_block_key(_block_key(loop), taken)
+	blocks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["key"]) < String(b["key"]))
+	return blocks
+
+
+## `region` with `hole` let into its outline through a 2 cm line, or empty if that fails.
+static func _cut_into(region: Dictionary, hole: PackedVector2Array) -> Dictionary:
+	var line := _shortest_line(hole, region["outer"])
+	var along := (line[1] - line[0]).normalized() * 0.5
+	var wall := band_polygon(PackedVector2Array([line[0] - along, line[1] + along]), HEAD_WALL_HALF_M)
+	if wall.is_empty():
+		return {}
+	var joined := Geometry2D.merge_polygons(hole, wall)
+	if joined.size() != 1:
+		return {}
+	var pieces := _subtract_region(region, Geom2D.to_ccw(FrontageLoop.clean_ring(joined[0])))
+	if pieces.size() != 1 or not (pieces[0]["holes"] as Array).is_empty():
+		return {}
+	return pieces[0]
+
+
+static func _has_frontage(loop: Dictionary) -> bool:
+	for stretch in loop.get("stretches", []) as Array:
+		if StringName(stretch.get("edge_key", &"")) != &"":
+			return true
+	return false
+
+
+## The ends of the shortest straight line from ring `a` to ring `b`.
+static func _shortest_line(a: PackedVector2Array, b: PackedVector2Array) -> PackedVector2Array:
+	var best := PackedVector2Array([a[0], b[0]])
+	for pair in [[a, b, false], [b, a, true]]:
+		var from: PackedVector2Array = pair[0]
+		var to: PackedVector2Array = pair[1]
+		for point in from:
+			for i in to.size():
+				var near := Geometry2D.get_closest_point_to_segment(point, to[i], to[(i + 1) % to.size()])
+				if point.distance_squared_to(near) < best[0].distance_squared_to(best[1]):
+					best = PackedVector2Array([near, point] if pair[2] else [point, near])
+	return best
+
+
 static func _regions_after(
 	area_poly: PackedVector2Array,
 	cutters: Array[PackedVector2Array]

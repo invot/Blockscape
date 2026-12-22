@@ -13,6 +13,9 @@ extends RefCounted
 ## A CCW plan triangle (x, z) lifted to (x, 0, z) already faces up by this rule.
 
 const EPSILON := 0.000001
+## Sides of a ring nearer than this (metres) touch, in is_simple(). Below the lot tiler's 1 mm
+## slits, above float noise.
+const TOUCH_M := 0.0001
 
 
 ## Godot face-normal Y of triangle a, b, c: > 0 means its front face is seen from
@@ -48,26 +51,68 @@ static func to_ccw(poly: PackedVector2Array) -> PackedVector2Array:
 
 
 ## No self-intersection, no zero-length edges, non-zero area.
+## Not built on Geometry2D.segment_intersects_segment(): it can report two stretches of one
+## straight line as crossing although they are apart, and a boundary sampled every metre is
+## full of those. Sides are swept by their left ends, so a long ring is not compared pair by
+## pair. An edge shorter than TOUCH_M (resampling a closed ring leaves one) is welded first,
+## or the sides on either side of it would read as touching.
 static func is_simple(poly: PackedVector2Array) -> bool:
 	var n := poly.size()
-	if n < 3:
+	if n < 3 or absf(signed_area(poly)) <= EPSILON:
 		return false
+	var ring := PackedVector2Array()
 	for i in n:
 		if poly[i].distance_squared_to(poly[(i + 1) % n]) <= EPSILON * EPSILON:
 			return false
-	if absf(signed_area(poly)) <= EPSILON:
+		if ring.is_empty() or poly[i].distance_to(ring[ring.size() - 1]) > TOUCH_M:
+			ring.append(poly[i])
+	while ring.size() > 1 and ring[ring.size() - 1].distance_to(ring[0]) <= TOUCH_M:
+		ring.remove_at(ring.size() - 1)
+	n = ring.size()
+	if n < 3:
 		return false
+	var order: Array[Vector2] = []
 	for i in n:
-		var a := poly[i]
-		var b := poly[(i + 1) % n]
-		for j in range(i + 2, n):
-			if i == 0 and j == n - 1:
-				continue # adjacent through the wrap
-			var c := poly[j]
-			var d := poly[(j + 1) % n]
-			if Geometry2D.segment_intersects_segment(a, b, c, d) != null:
+		order.append(Vector2(minf(ring[i].x, ring[(i + 1) % n].x), i))
+	order.sort()
+	for k in n:
+		var i := int(order[k].y)
+		var a := ring[i]
+		var b := ring[(i + 1) % n]
+		var right := maxf(a.x, b.x) + TOUCH_M
+		var low := minf(a.y, b.y) - TOUCH_M
+		var high := maxf(a.y, b.y) + TOUCH_M
+		for m in range(k + 1, n):
+			if order[m].x > right:
+				break
+			var j := int(order[m].y)
+			var gap := absi(i - j)
+			if gap == 1 or gap == n - 1:
+				continue # adjacent sides share a vertex
+			var c := ring[j]
+			var d := ring[(j + 1) % n]
+			if maxf(c.y, d.y) < low or minf(c.y, d.y) > high:
+				continue
+			if _sides_touch(a, b, c, d):
 				return false
 	return true
+
+
+static func _sides_touch(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> bool:
+	if _straddles(a, b, c, d) and _straddles(c, d, a, b):
+		return true
+	return Geometry2D.get_closest_point_to_segment(a, c, d).distance_to(a) <= TOUCH_M \
+		or Geometry2D.get_closest_point_to_segment(b, c, d).distance_to(b) <= TOUCH_M \
+		or Geometry2D.get_closest_point_to_segment(c, a, b).distance_to(c) <= TOUCH_M \
+		or Geometry2D.get_closest_point_to_segment(d, a, b).distance_to(d) <= TOUCH_M
+
+
+## True when `c` and `d` lie clearly on opposite sides of the line through `a` and `b`.
+static func _straddles(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> bool:
+	var along := (b - a).normalized()
+	var first := along.cross(c - a)
+	var second := along.cross(d - a)
+	return (first > TOUCH_M and second < -TOUCH_M) or (first < -TOUCH_M and second > TOUCH_M)
 
 
 ## Triangulate a simple polygon. Indices always refer to `poly`, whether the input is

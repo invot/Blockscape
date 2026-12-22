@@ -544,6 +544,7 @@ static func _build_blocks(
 		if raw is Dictionary:
 			boundary_issues.append((raw as Dictionary).duplicate(true))
 	var blocks := BlockExtractor.extract(boundary, graph, zones, params)
+	blocks = BlockExtractor.open_to_streets(blocks, boundary, graph, zones, params)
 	blocks = _carve_alleys(blocks, params, graph, stage_issues, overrides)
 	var zone_stage := _carve_zones(blocks, zones, graph, stage_issues)
 	var alley_edges: Array[Dictionary] = []
