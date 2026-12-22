@@ -4,7 +4,16 @@ extends RefCounted
 ## once per model so all traffic can keep a single transform per vehicle.
 
 const ROOT := "res://assets/models/cosmo/cars/"
-const MODELS := ["coupe", "fenyr", "ghini", "italia", "jeep", "kamaro", "lamb", "mobil", "police", "rally", "van"]
+const MODELS := ["coupe", "fenyr", "ghini", "italia", "jeep", "kamaro", "lamb", "mobil", "police", "rally", "van", "armor"]
+const PAINT := preload("res://systems/roads/vehicle_paint.gdshader")
+const SWATCHES := {
+	"coupe": "424242", "fenyr": "2e2efe", "ghini": "585858", "italia": "ff0000",
+	"jeep": "fe9a2e", "kamaro": "ffbf00", "lamb": "df0101", "mobil": "2e64fe",
+	"police": "424242", "rally": "fe642e", "van": "8aa16d", "armor": "424242",
+}
+const ACCENTS := {"jeep": "ff8000", "kamaro": "dba901", "lamb": "b40404", "rally": "ff4000"}
+const COLORS := ["f2efe5", "bc3543", "2c78bb", "e3a83e", "218675", "81749e"]
+const PATROL := ["243e6b", "385d59", "485770", "743247", "206398", "22242c"]
 const LAMPS := preload("res://systems/roads/vehicle_lamps.gdshader")
 const MAX_WIDTH := 1.97
 static var _library := {}
@@ -16,6 +25,26 @@ static func mesh(index: int) -> ArrayMesh:
 	if not _library.has(id):
 		_library[id] = _assemble(id)
 	return _library[id]
+
+
+static func paint(car: MeshInstance3D, variation: int) -> void:
+	var colors := PATROL if car.mesh.resource_name == "police" else COLORS
+	var index := posmod(variation, colors.size() + 1)
+	var tint := Vector3.ONE * -1.0
+	if index != 0:
+		var color := Color(colors[index - 1]).srgb_to_linear()
+		tint = Vector3(color.r, color.g, color.b)
+	car.set_instance_shader_parameter(&"body_color", tint)
+
+
+static func _finish(id: String, material: StandardMaterial3D, roof_bar: bool) -> ShaderMaterial:
+	var finish := ShaderMaterial.new()
+	finish.shader = PAINT
+	finish.set_shader_parameter(&"palette", material.albedo_texture)
+	finish.set_shader_parameter(&"original", Color(SWATCHES[id]))
+	finish.set_shader_parameter(&"accent", Color(ACCENTS.get(id, SWATCHES[id])))
+	finish.set_shader_parameter(&"roof_bar", roof_bar)
+	return finish
 
 
 static func _collect(node: Node, parent: Transform3D, parts: Dictionary) -> void:
@@ -51,11 +80,20 @@ static func _assemble(id: String) -> ArrayMesh:
 		for i in part.mesh.get_surface_count():
 			var material := part.mesh.surface_get_material(i)
 			var key := material.resource_name
+			# The wheel rims use the same greys as some car bodies.
+			var shell := part.get_aabb().size.length() > 3.0
+			if shell and key == "metallic":
+				key = "paint"
+			elif shell and key == "texture" and id in ["police", "jeep"]:
+				key = "trim"
 			if not by_material.has(key):
 				var builder := SurfaceTool.new()
 				builder.begin(Mesh.PRIMITIVE_TRIANGLES)
 				by_material[key] = builder
-				materials[key] = material
+				if key in ["paint", "trim"]:
+					materials[key] = _finish(id, material, key == "trim" and id == "police")
+				else:
+					materials[key] = material
 			by_material[key].append_from(part.mesh, i, pose)
 	source.free()
 	if _lens == null:

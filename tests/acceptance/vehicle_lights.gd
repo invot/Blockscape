@@ -32,18 +32,17 @@ func _render() -> void:
 	sun.light_energy = 0.42
 	sun.shadow_enabled = true
 	for i in library.MODELS.size():
-		var body: MeshInstance3D = traffic._spawn(i)
+		var body: MeshInstance3D = traffic._spawn(i, true)
 		traffic._moving.append(body)
 		body.position = Vector3((2.5 - i % 6) * 4.1, 0, -5 + 11 * int(i / 6))
 		body.rotation.y = 0.0 if i < 6 else PI
-		if i == 9:
-			body.set_instance_shader_parameter(&"braking", 1.0)
 	for state in ["parked", "night", "reverse"]:
 		if state == "reverse":
 			for car in traffic._moving:
 				car.rotation.y += PI
 		if state != "parked":
 			traffic._refresh_lights(true)
+			traffic._moving[9].set_instance_shader_parameter(&"braking", 1.0)
 		for i in 6:
 			await RenderingServer.frame_post_draw
 		var shot := root.get_texture().get_image()
@@ -52,6 +51,27 @@ func _render() -> void:
 			return
 	traffic._refresh_lights(false)
 	if not traffic._beams.is_empty():
+		quit(1)
+		return
+	traffic.free()
+	sun.light_energy = 1.35
+	camera.position = Vector3(0, 42, -24)
+	camera.look_at(Vector3.ZERO)
+	camera.size = 29.0
+	var road_material := StandardMaterial3D.new()
+	road_material.albedo_color = Color("858991")
+	road.material_override = road_material
+	for model in library.MODELS.size():
+		for variant in library.COLORS.size() + 1:
+			var body := MeshInstance3D.new()
+			body.mesh = library.mesh(model)
+			library.paint(body, variant)
+			body.position = Vector3((5.5 - model) * 3.56, 0, (3 - variant) * 4.39)
+			body.rotation.y = deg_to_rad(19.0)
+			root.add_child(body)
+	for i in 6:
+		await RenderingServer.frame_post_draw
+	if root.get_texture().get_image().save_png("res://shots/cars_paints.png") != OK:
 		quit(1)
 		return
 	quit(0)

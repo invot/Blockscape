@@ -17,7 +17,7 @@ ripped assets. When a pack contains mixed licences, credit the pack and name the
 
 | Asset / pack | Path | Source | Licence | Date | Modified |
 |---|---|---|---|---|---|
-| Cosmo, Low Poly Cars | `assets/models/cosmo/cars/` | https://cosmo-art.itch.io (user-supplied lowpoly_cars_free.zip, `license.txt`) | CC0-1.0 | 2026-12-22 | Selected GLBs. Shared traffic meshes assembled at runtime with working lamps, adjusted orientation and scale. |
+| Cosmo, Low Poly Cars | `assets/models/cosmo/cars/` | https://cosmo-art.itch.io (user-supplied lowpoly_cars_free.zip, `license.txt`) | CC0-1.0 | 2026-12-22 | All 12 GLBs. Shared traffic meshes assembled at runtime with paint variants, working lamps, adjusted orientation and scale. |
 | Quaternius Stylized Nature MegaKit, Standard | `assets/models/quaternius/nature/` | https://quaternius.com/packs/stylizednaturemegakit.html (user-supplied Standard ZIP, `license_standard.txt`) | CC0-1.0 | 2026-12-22 | Selected 14 glTF meshes with shared textures. Lowercase paths and updated buffer and texture references. In-game foliage tint, scale, and distance variants. |
 | Fredoka (variable) | `assets/fonts/Fredoka-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/fredoka | OFL-1.1 | 2026-12-08 | none |
 | Inter (variable) | `assets/fonts/Inter-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/inter | OFL-1.1 | 2026-12-08 | none |

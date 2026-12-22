@@ -389,6 +389,7 @@ func _road_height(segment: RoadSegment, point: Vector3, right: Vector3) -> float
 func _spawn(index: int, parked := false) -> MeshInstance3D:
 	var car := MeshInstance3D.new()
 	car.mesh = Vehicles.mesh(index)
+	Vehicles.paint(car, floori(float(index) / Vehicles.MODELS.size()) + index * 3)
 	if not parked:
 		Vehicles.switch_lamps(car, _night)
 	add_child(car)

@@ -1,0 +1,15 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+PERF drape_200_lots_hills: plain 12.3 ms, draped 797.4 ms, 33502 fill triangles, 42847 samples
+PERF drape_200_lots_hills_lot_edit: 28.5 ms
+WARNING: PERF drape_200_lots_hills: cold 797.4 ms
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] test_a_large_plan_on_hills_rebuilds_in_budget (res://tests/test_cp_terrain_drape.gd:209)
+       [1] run_all (res://tests/TestCase.gd:43)
+       [2] _run_suite (res://tests/run_tests.gd:74)
+       [3] _initialize (res://tests/run_tests.gd:31)
+test_cp_terrain_drape.gd         24 assertions, 0 failures
+test_terrain_math.gd            190 assertions, 0 failures
+tests: 214 assertions, 0 failures
+test.sh: OK

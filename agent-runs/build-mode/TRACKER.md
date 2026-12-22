@@ -19,3 +19,4 @@ Effort per task. "S" = Sonnet, otherwise Opus.
 
 ## Log
 - 2026-12-22 Set up. "Map edges and crash fixes" session is still editing roads/terrain in this checkout; the Wave 0 baseline waits for it.
+- 2026-12-22 16:25 BM0.2 PASS, BM0.4 PASS (own reports; not yet reviewed by BM0.1). User committed 87e35f9. BM0.3 started. BM0.1 waits for vehicle edits to stop.

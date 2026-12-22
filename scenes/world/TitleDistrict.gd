@@ -105,6 +105,7 @@ func _tree(pos: Vector3) -> void:
 func _car(pos: Vector3, angle: float, moving := false) -> void:
 	var model := Vehicles.mesh(_rng.randi_range(0, Vehicles.MODELS.size() - 1))
 	var car := _place(pos, model)
+	Vehicles.paint(car, _rng.randi_range(0, Vehicles.COLORS.size()))
 	car.rotation.y = angle
 	if moving:
 		Vehicles.switch_lamps(car, false)

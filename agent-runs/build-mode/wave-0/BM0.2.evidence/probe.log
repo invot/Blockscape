@@ -1,0 +1,58 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+== cottage (starter 6x6, seed 7)
+  before { "id": "bp_1", "storeys": 1, "walls": 4, "openings": 10, "mats": ["render"], "roof": 1, "facade": "render", "style_id": "greybox", "props": 0, "authoring": false, "blocks": true, "cents": 2801500 }
+  faces  ["dir0 L0 at(1.00,0.00)=tall"] mass { "0:0:0": "tall" }
+  w6->10 ["dir0 L0 at(1.25,0.00)=tall"] openings 11
+  undo   ["dir0 L0 at(1.00,0.00)=tall"] selected=1
+  w6->2  ["dir0 L0 at(1.00,0.00)=tall"] stored { "0:0:0": "tall" }
+  roundtrip dict_blocks_equal=true tres_err=0 tres_blocks_equal=true tres_cost_equal=true
+== tower: 8x8 x6 storeys, one front window on L3 bay 2 set to next detail
+  edited cell (2, 3, 0) ok=true
+  base ["dir0 L3 at(6.25,0.00)=tall"]
+  width 7.5->12 (drag right wall): ["dir0 L3 at(6.00,0.00)=tall"] stored { "0:3:2": "tall" }
+  width grows left (x 0->-4.5, w 12): ["dir0 L3 at(1.50,0.00)=tall"] stored { "0:3:2": "tall" }
+  floors 6->3: [] stored { "0:3:2": "tall" }
+  floors back 6: ["dir0 L3 at(1.50,0.00)=tall"] stored { "0:3:2": "tall" }
+  mass base 0->1: ["dir0 L3 at(1.50,0.00)=tall"]
+  roundtrip dict_blocks_equal=true tres_err=0 tres_blocks_equal=true tres_cost_equal=true
+== neighbour part inserts a grid line under an edited face
+  before ["dir0 L0 at(8.38,0.00)=tall"] xs=[0.0, 2.5, 4.75, 7.25, 9.5, 12.0]
+  after  ["dir0 L0 at(8.00,0.00)=tall"] xs=[0.0, 1.0, 4.0, 6.75, 9.25, 12.0] parts=2
+== cell tool on a dressed plan, then Select (drop_masses -> to_masses)
+  before ["id1 box 0.0,0.0 8.0x8.0 base0 fl2 townhouse/brick/arch pitch55 gables5 alternate faces{  }", "id2 tower 8.0,0.0 5.0x5.0 base0 fl3 cottage/paint/auto pitch45 gables-1 every faces{  }"] { "id": "bp_3", "storeys": 3, "walls": 16, "openings": 32, "mats": ["render"], "roof": 2, "facade": "render", "style_id": "greybox", "props": 0, "authoring": false, "blocks": true, "cents": 11581900 }
+  paint one wall true
+  dropped massed=false parts=0 { "id": "bp_3", "storeys": 3, "walls": 16, "openings": 36, "mats": ["render"], "roof": 2, "facade": "render", "style_id": "greybox", "props": 0, "authoring": false, "blocks": true, "cents": 11688300 }
+  after Select: undo_entries_added=0 selected=0 ["id1 box 0.0,0.0 2.8x2.5 base0 fl1 cottage/paint/auto pitch38 gables-1 every faces{  }", "id2 box 2.8,0.0 10.3x5.0 base0 fl2 cottage/paint/auto pitch38 gables-1 every faces{  }", "id3 box 0.0,2.5 2.8x5.5 base0 fl2 cottage/paint/auto pitch38 gables-1 every faces{  }", "id4 box 2.8,5.0 5.3x3.0 base0 fl2 cottage/paint/auto pitch38 gables-1 every faces{  }", "id5 box 0.0,0.0 2.8x2.5 base1 fl1 cottage/paint/auto pitch38 gables-1 every faces{  }", "id6 box 8.0,0.0 5.0x5.0 base2 fl1 cottage/paint/auto pitch38 gables-1 every faces{  }"]
+  { "id": "bp_3", "storeys": 3, "walls": 16, "openings": 36, "mats": ["render"], "roof": 2, "facade": "render", "style_id": "greybox", "props": 0, "authoring": false, "blocks": true, "cents": 11688300 } door (2, 0, 0, 0) -> (2, 0, 0, 0)
+== imported designs opened in the block builder, no edit
+  legacy_shell_v1
+    source { "id": "fixture_legacy_shell_v1", "storeys": 2, "walls": 8, "openings": 7, "mats": ["brick"], "roof": 0, "facade": "brick", "style_id": "greybox", "props": 0, "authoring": false, "blocks": false, "cents": 9746700 }
+    block  { "id": "fixture_legacy_shell_v1", "storeys": 2, "walls": 8, "openings": 7, "mats": ["brick"], "roof": 0, "facade": "brick", "style_id": "greybox", "props": 0, "authoring": false, "blocks": true, "cents": 9746700 }
+    footprint_area 80.00 -> 80.00 dirty=true
+    openings identical 0/7
+  linked_tower_v2
+    source { "id": "fixture_linked_tower_v2", "storeys": 4, "walls": 16, "openings": 0, "mats": ["brick"], "roof": 0, "facade": "brick", "style_id": "greybox", "props": 0, "authoring": true, "blocks": false, "cents": 19577600 }
+    block  { "id": "fixture_linked_tower_v2", "storeys": 4, "walls": 16, "openings": 0, "mats": ["brick"], "roof": 0, "facade": "brick", "style_id": "greybox", "props": 0, "authoring": false, "blocks": true, "cents": 19577600 }
+    footprint_area 96.00 -> 96.00 dirty=true
+    source authoring features ["site"]
+      story story_1 features ["details", "finishes", "openings", "roofs"] components 0
+      story story_2 features ["details", "finishes", "openings", "roofs"] components 0
+      story story_3 features ["details", "finishes", "openings", "roofs"] components 0
+      story story_4 features ["details", "finishes", "openings", "roofs"] components 0
+    openings identical 0/0
+== hand-built L with arc, thick wall, prop, authoring
+  hand_L
+    source { "id": "bp_bm02_import", "storeys": 1, "walls": 6, "openings": 2, "mats": ["timber"], "roof": 0, "facade": "brick", "style_id": "custom_style", "props": 1, "authoring": false, "blocks": false, "cents": 5091100 }
+    block  { "id": "bp_bm02_import", "storeys": 1, "walls": 6, "openings": 2, "mats": ["brick"], "roof": 0, "facade": "brick", "style_id": "greybox", "props": 0, "authoring": false, "blocks": true, "cents": 5047400 }
+    footprint_area 56.00 -> 56.00 dirty=true
+    openings identical 0/2
+    src ["L0 (1.08,0.00) window 0.60x0.60 sill1.90", "L0 (6.50,4.00) door 2.40x2.60 sill0.00"]
+    out ["L0 (1.00,0.00) window 1.20x1.30 sill0.90", "L0 (5.25,4.00) door 1.10x2.30 sill0.00"]
+== every stock design: open in block builder (to_masses), compare with its plan
+  changed 0/27
+== detailed Studio on a block design
+  open       { "id": "bp_bm02_studio", "storeys": 1, "walls": 4, "openings": 10, "mats": ["render"], "roof": 1, "facade": "render", "style_id": "greybox", "props": 0, "authoring": false, "blocks": true, "cents": 2801500 } legacy_exact=true
+  roof->flat { "id": "bp_bm02_studio", "storeys": 1, "walls": 4, "openings": 10, "mats": ["render"], "roof": 0, "facade": "render", "style_id": "greybox", "props": 0, "authoring": false, "blocks": true, "cents": 2556500 } plan_roof_still=gable massroof=gable
+  add block  block_2
+  geom edit  { "id": "bp_bm02_studio", "storeys": 1, "walls": 6, "openings": 4, "mats": ["render"], "roof": 0, "facade": "render", "style_id": "greybox", "props": 0, "authoring": true, "blocks": false, "cents": 2949300 }

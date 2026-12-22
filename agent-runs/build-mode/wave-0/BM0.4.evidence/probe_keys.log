@@ -1,0 +1,39 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+World children (input runs last-to-first): [&"WorldEnvironment", &"Sun", &"Ground", &"Boundary", &"TerrainCanvas", &"LayerRoots", &"RTSCamera3D", &"OuterGround", &"TerrainRoot", &"RoadRoot", &"ParcelRoot", &"BuildingRoot", &"InteractionRoot", &"InteractionController", &"AgentRoot", &"MetricsRoot", &"MobilityRoot", &"ScenarioRoot", &"EconomyRoot", &"CommunityRoot"]
+
+== K1 keys typed into a focused root LineEdit
+  Q: text='q' yawed=false zoomed=false mode=false pause=false grid=false
+  E: text='e' yawed=false zoomed=false mode=false pause=false grid=false
+  F: text='f' yawed=false zoomed=false mode=false pause=false grid=false
+  G: text='g' yawed=false zoomed=false mode=false pause=false grid=false
+  B: text='b' yawed=false zoomed=false mode=false pause=false grid=false
+  2: text='2' yawed=false zoomed=false mode=false pause=false grid=false
+  Space: text=' ' yawed=false zoomed=false mode=false pause=false grid=false
+  Delete: text='' yawed=false zoomed=false mode=false pause=false grid=false
+
+== E modal opens during a middle drag and a right drag
+    before modal: camOrbit=true right=false hovered=ViewportHost
+  middle after release under modal: camOrbit=true right=false/false
+    before modal: camOrbit=false right=true hovered=ViewportHost
+  right after release under modal: camOrbit=false right=true/true
+
+== F stale no-tool pan, then a tool is armed
+  [click 1] tool=terrain_brush armed=true mode=4
+    state=ARMED pan=false/false
+  [click 2] tool=terrain_brush armed=false mode=4
+    state=COMMITTED pan=false/false
+
+== K3 which side sees a key first (root tap vs world consumer)
+  Esc with a tool active (play_state=0):
+  [after Esc] tool=- armed=false mode=4
+  Enter with no tool:
+    root _unhandled_input still got Enter
+
+== K2 planner armed: Esc and Del
+  [after P] tool=community_planner armed=true mode=0
+  [after Esc] tool=- armed=false mode=0
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

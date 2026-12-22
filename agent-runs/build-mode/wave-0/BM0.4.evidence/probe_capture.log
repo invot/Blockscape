@@ -1,0 +1,85 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+controller=true play_state=0 hud_point=(120.0, 860.0)
+
+== A1 terrain stroke, released over the HUD
+  [hover map] state=IDLE tool=terrain_brush armed=false leftHeld=false pan=false/false right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=false
+    tap: WorldViewport got button 1 pressed=true
+  [LMB press on map] state=ARMED tool=terrain_brush armed=true leftHeld=true pan=false/false right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=false
+  [drag] state=DRAGGING tool=terrain_brush armed=true leftHeld=true pan=false/false right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=false
+  [pointer over HUD] state=DRAGGING tool=terrain_brush armed=true leftHeld=true pan=false/false right=false/false camOrbit=false camDrag=false hovered=@Button@151 undo=false
+    tap: WorldViewport got button 1 pressed=false
+  [LMB release over HUD] state=COMMITTED tool=terrain_brush armed=false leftHeld=false pan=false/false right=false/false camOrbit=false camDrag=false hovered=@Button@151 undo=true
+
+== A2 no tool: left-drag pan released over the HUD
+    tap: WorldViewport got button 1 pressed=true
+  [pointer over HUD] state=COMMITTED tool=- armed=false leftHeld=true pan=true/true right=false/false camOrbit=false camDrag=false hovered=@Button@151 undo=true
+    tap: WorldViewport got button 1 pressed=false
+  [release over HUD] state=COMMITTED tool=- armed=false leftHeld=false pan=false/false right=false/false camOrbit=false camDrag=false hovered=@Button@151 undo=true
+
+== A3 middle drag released over the HUD
+    tap: WorldViewport got button 3 pressed=true
+  [over HUD] state=COMMITTED tool=- armed=false leftHeld=false pan=false/false right=false/false camOrbit=true camDrag=false hovered=@Button@151 undo=true
+    tap: WorldViewport got button 3 pressed=false
+  [release over HUD] state=COMMITTED tool=- armed=false leftHeld=false pan=false/false right=false/false camOrbit=false camDrag=false hovered=@Button@151 undo=true
+
+== A3 right drag released over the HUD
+    tap: WorldViewport got button 2 pressed=true
+  [over HUD] state=COMMITTED tool=- armed=false leftHeld=false pan=false/false right=true/true camOrbit=false camDrag=false hovered=@Button@151 undo=true
+    tap: WorldViewport got button 2 pressed=false
+  [release over HUD] state=COMMITTED tool=- armed=false leftHeld=false pan=false/false right=false/false camOrbit=false camDrag=false hovered=@Button@151 undo=true
+
+== B terrain LMB cancelled by focus loss
+    tap: WorldViewport got button 1 pressed=true
+  [before focus loss] state=DRAGGING tool=terrain_brush armed=true leftHeld=true pan=false/false right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+  [after focus-out] state=DRAGGING tool=terrain_brush armed=true leftHeld=true pan=false/false right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+  [bare motion, no button held] state=DRAGGING tool=terrain_brush armed=true leftHeld=true pan=false/false right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+    camera moved by bare motion: false yawed: false
+  [late release] state=DRAGGING tool=terrain_brush armed=true leftHeld=true pan=false/false right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+
+== B no-tool LMB pan cancelled by focus loss
+    tap: WorldViewport got button 1 pressed=true
+  [before focus loss] state=COMMITTED tool=- armed=false leftHeld=true pan=true/true right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+  [after focus-out] state=COMMITTED tool=- armed=false leftHeld=true pan=true/true right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+  [bare motion, no button held] state=COMMITTED tool=- armed=false leftHeld=true pan=true/true right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+    camera moved by bare motion: true yawed: false
+  [late release] state=COMMITTED tool=- armed=false leftHeld=true pan=true/true right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+
+== B middle orbit cancelled by focus loss
+    tap: WorldViewport got button 3 pressed=true
+  [before focus loss] state=IDLE tool=- armed=false leftHeld=false pan=false/false right=false/false camOrbit=true camDrag=false hovered=ViewportHost undo=true
+  [after focus-out] state=IDLE tool=- armed=false leftHeld=false pan=false/false right=false/false camOrbit=true camDrag=false hovered=ViewportHost undo=true
+  [bare motion, no button held] state=IDLE tool=- armed=false leftHeld=false pan=false/false right=false/false camOrbit=true camDrag=false hovered=ViewportHost undo=true
+    camera moved by bare motion: false yawed: true
+  [late release] state=IDLE tool=- armed=false leftHeld=false pan=false/false right=false/false camOrbit=true camDrag=false hovered=ViewportHost undo=true
+
+== B right pan cancelled by focus loss
+    tap: WorldViewport got button 2 pressed=true
+  [before focus loss] state=IDLE tool=- armed=false leftHeld=false pan=false/false right=true/true camOrbit=false camDrag=false hovered=ViewportHost undo=true
+  [after focus-out] state=IDLE tool=- armed=false leftHeld=false pan=false/false right=true/true camOrbit=false camDrag=false hovered=ViewportHost undo=true
+  [bare motion, no button held] state=IDLE tool=- armed=false leftHeld=false pan=false/false right=true/true camOrbit=false camDrag=false hovered=ViewportHost undo=true
+    camera moved by bare motion: true yawed: false
+  [late release] state=IDLE tool=- armed=false leftHeld=false pan=false/false right=true/true camOrbit=false camDrag=false hovered=ViewportHost undo=true
+
+== C press on HUD, release on map
+  [dragged from HUD to map] state=IDLE tool=terrain_brush armed=false leftHeld=false pan=false/false right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+  [release on map] state=IDLE tool=terrain_brush armed=false leftHeld=false pan=false/false right=false/false camOrbit=false camDrag=false hovered=ViewportHost undo=true
+
+== D builder build drag, focus loss
+    drag=build cells=9
+    after focus-out drag=build cells=9 (changed=false)
+    after late release drag=build cells=9 moved=true
+    after a fresh click drag=- cells=10
+
+== D builder box drag, focus loss
+    drag=draw cells=10
+    after focus-out drag=draw cells=10 (changed=false)
+    after late release drag=draw cells=10 moved=true
+    after a fresh click drag=- cells=25
+
+== D builder build drag, released over a toolbar (top edge)
+    drag=- cells 25 -> 125 can_undo=true
+WARNING: 2 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)

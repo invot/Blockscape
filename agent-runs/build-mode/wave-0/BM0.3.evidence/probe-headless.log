@@ -1,0 +1,86 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+
+== resolution ==
+heightmap 513 px, pixel 0.7813 m, quad 1.5625 m, chunk 50.0 m
+|drawn triangle - get_height_at| m, generated landscape: mean 0.0030 p50 0.0023 p95 0.0084 max 0.0218
+
+== cross sections ==
+centre (142.51, -125.26) h=2.438 gradient 10% toward (-0.48, 0.88)
+
+A: path runs downhill (section along the contour)
+offset_m | h_data | h_drawn | today_walkway_3.2m | walker_y | dirt-4.5 | gravel+1 | paving+4
+-2.0 | 2.401 | 2.397 | - | 2.401 | - | - | -
+-1.6 | 2.416 | 2.406 | 2.727 | 2.416 | 2.371 | 2.426 | 2.456
+-1.2 | 2.429 | 2.416 | 2.727 | 2.429 | 2.384 | 2.439 | 2.469
+-0.8 | 2.434 | 2.427 | 2.727 | 2.434 | 2.389 | 2.444 | 2.474
+-0.4 | 2.439 | 2.438 | 2.727 | 2.439 | 2.394 | 2.449 | 2.479
++0.0 | 2.438 | 2.436 | 2.727 | 2.438 | 2.393 | 2.448 | 2.478
++0.4 | 2.436 | 2.433 | 2.727 | 2.436 | 2.391 | 2.446 | 2.476
++0.8 | 2.433 | 2.432 | 2.727 | 2.433 | 2.388 | 2.443 | 2.473
++1.2 | 2.431 | 2.433 | 2.727 | 2.431 | 2.386 | 2.441 | 2.471
++1.6 | 2.428 | 2.432 | 2.727 | 2.428 | 2.383 | 2.438 | 2.468
++2.0 | 2.424 | 2.430 | - | 2.424 | - | - | -
+
+B: path runs along the contour (section falls with the slope)
+offset_m | h_data | h_drawn | today_walkway_3.2m | walker_y | dirt-4.5 | gravel+1 | paving+4
+-2.0 | 2.634 | 2.625 | - | 2.634 | - | - | -
+-1.6 | 2.596 | 2.591 | 2.867 | 2.596 | 2.551 | 2.606 | 2.636
+-1.2 | 2.557 | 2.554 | 2.867 | 2.557 | 2.512 | 2.567 | 2.597
+-0.8 | 2.517 | 2.513 | 2.867 | 2.517 | 2.472 | 2.527 | 2.557
+-0.4 | 2.477 | 2.474 | 2.867 | 2.477 | 2.432 | 2.487 | 2.517
++0.0 | 2.438 | 2.436 | 2.867 | 2.438 | 2.393 | 2.448 | 2.478
++0.4 | 2.400 | 2.400 | 2.867 | 2.400 | 2.355 | 2.410 | 2.440
++0.8 | 2.365 | 2.368 | 2.867 | 2.365 | 2.320 | 2.375 | 2.405
++1.2 | 2.328 | 2.331 | 2.867 | 2.328 | 2.283 | 2.338 | 2.368
++1.6 | 2.296 | 2.295 | 2.867 | 2.296 | 2.251 | 2.306 | 2.336
++2.0 | 2.264 | 2.262 | - | 2.264 | - | - | -
+
+== 4.5 cm dip carved into the heightmap (flat ground, 40 phases x 2 headings) ==
+width_m | heading | drawn centre depth / target: mean, min | data centre depth: mean, min | widest drawn spill past edge m
+0.6 | 0 | 0.34, -0.00 | 0.61, -0.00 | 1.35
+0.6 | 30 | 0.44, -0.00 | 0.64, 0.00 | 1.15
+1.0 | 0 | 0.53, -0.00 | 0.86, 0.65 | 1.35
+1.0 | 30 | 0.67, 0.00 | 0.88, 0.50 | 1.15
+1.6 | 0 | 0.76, 0.53 | 1.00, 1.00 | 1.35
+1.6 | 30 | 0.91, 0.60 | 0.99, 0.94 | 1.15
+2.4 | 0 | 0.94, 0.78 | 1.00, 1.00 | 1.35
+2.4 | 30 | 1.00, 0.90 | 1.00, 1.00 | 1.15
+3.2 | 0 | 1.00, 1.00 | 1.00, 1.00 | 1.35
+3.2 | 30 | 1.00, 1.00 | 1.00, 1.00 | 1.15
+
+== removal scenario ==
+1 painted wildflowers 96x96 m: 4475 instances { "daisy": 1357, "grass": 2378, "lupine": 602, "rose": 138 }
+2 path segments: 1, width 1.00 m
+3 after path: 4383 instances (92 hidden), nearest plant 1.18 m from the centreline, mask margin 0.78 m
+4 undo path: segments 0, planting identical to step 1: true
+5 cover cleared: 0 instances
+6 cover restored: identical to step 1: true
+
+== vegetation cost (CPU, headless) ==
+fixture | tiles | instances | multimesh nodes | full replant: frames, total ms, worst frame ms | mask ms
+outskirts only | 0 | 0 | 233 | 0, 0.0, 0.0 (first build 4.6) | 0.0
+meadow 80x80 | 4 | 3099 | 265 | 1, 15.4, 15.4 (first build 19.8) | 0.0
+woodland 80x80 | 4 | 1598 | 329 | 1, 8.2, 8.2 (first build 14.6) | 0.0
+woodland 384x384 | 64 | 36837 | 1769 | 11, 183.2, 17.4 (first build 191.3) | 0.0
+
+triangles per instance (near mesh)
+  oak 6265
+  maple 5648
+  copper 3505
+  blossom 3182
+  fir 3648
+  pine 3370
+  hedge 900
+  rose 1368
+  daisy 755
+  lupine 1690
+  fern 288
+  grass 155
+  boulder 244
+  granite 342
+
+== outskirts, mask with roads, live stroke ==
+outskirts instances 1083 (drawn once as detail and once as far mesh for trees)
+build_mask with 20 straight 300 m segments: 406.0 ms
+woodland r22 drag, plant rebuild per frame ms: mean 1.1855 p50 1.4620 p95 3.0670 max 3.3640

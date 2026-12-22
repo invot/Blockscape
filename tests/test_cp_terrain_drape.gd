@@ -296,3 +296,17 @@ func test_a_draped_plate_has_no_cracks_between_its_pieces() -> void:
 	check_true(indices.size() / 3 > 20, "the hills split the plate (%d triangles)" % (indices.size() / 3))
 	check_true(outline > 0, "the outline edges are open")
 	check_eq(cracks, 0, "no interior edge is used once (a crack) or more than twice")
+
+
+## Regression: two coincident (or one-float-apart) corners made `_edge_points()` recurse into
+## itself on both sides, emitting 2^24 points for one edge: the planner froze and ran out of
+## memory on ordinary lot outlines.
+func test_coincident_corners_do_not_explode_the_mesh() -> void:
+	var drape := TerrainDrape.new(Callable(self, "_flat"), STEP, ORIGIN)
+	var corner := Vector2(12.0, 4.0)
+	var next_float := Vector2(12.000001, 4.0)
+	for twin in [corner, next_float]:
+		var polygon := PackedVector2Array([corner, twin, Vector2(2.0, 14.0)])
+		var draped: Array = drape.drape_fill(polygon, PackedInt32Array([0, 1, 2]))
+		var indices: PackedInt32Array = draped[1]
+		check_true(indices.size() <= 24, "a sliver stays a handful of triangles (%d indices)" % indices.size())

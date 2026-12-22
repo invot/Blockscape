@@ -1,0 +1,14 @@
+ M agent-runs/build-mode/TRACKER.md
+ M assets/CREDITS.md
+ M scenes/world/TitleDistrict.gd
+ M systems/community/preview/TerrainDrape.gd
+ M systems/roads/RoadTraffic.gd
+ M systems/roads/VehicleModels.gd
+ M systems/roads/vehicle_lamps.gdshader
+ M tests/acceptance/vehicle_lights.gd
+ M tests/test_cp_terrain_drape.gd
+?? agent-runs/build-mode/wave-0/
+?? systems/roads/vehicle_paint.gdshader
+?? systems/roads/vehicle_paint.gdshader.uid
+?? tests/test_vehicle_models.gd
+?? tests/test_vehicle_models.gd.uid

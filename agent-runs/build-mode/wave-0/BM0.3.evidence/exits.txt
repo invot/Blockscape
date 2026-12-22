@@ -1,0 +1,6 @@
+check exit=0 16:26:46
+test-contract exit=0 16:26:50
+test-landscape exit=0 16:26:54
+test-terrain exit=0 16:26:58
+test-all exit=0 16:34:02
+test-architecture exit=0 16:34:03

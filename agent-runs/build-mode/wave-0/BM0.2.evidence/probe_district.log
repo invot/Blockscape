@@ -1,0 +1,21 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+== live district: open legacy_shell_v1 in Block Builder, press Apply without editing
+  add true
+  before rev=0 authoring=false blocks=false style=greybox props=0 openings=7 cents=9746700 pos=(12.0, 0.0, 8.0)
+  apply ok=true charged=0 messages=[]
+  after  rev=1 authoring=false blocks=true style=greybox props=0 openings=7 cents=9746700 pos=(12.0, 0.0, 8.0)
+  save->load rev=1 authoring=false blocks=true style=greybox props=0 openings=7 cents=9746700 pos=(12.0, 0.0, 8.0)
+  undo true rev=2 authoring=false blocks=false style=greybox props=0 openings=7 cents=9746700 pos=(12.0, 0.0, 8.0)
+== live district: open linked_tower_v2 in Block Builder, press Apply without editing
+  add true
+  before rev=0 authoring=true blocks=false style=greybox props=0 openings=0 cents=19577600 pos=(60.0, 0.0, 8.0)
+  apply ok=true charged=0 messages=[]
+  after  rev=1 authoring=false blocks=true style=greybox props=0 openings=0 cents=19577600 pos=(60.0, 0.0, 8.0)
+  save->load rev=1 authoring=false blocks=true style=greybox props=0 openings=0 cents=19577600 pos=(60.0, 0.0, 8.0)
+  undo true rev=2 authoring=true blocks=false style=greybox props=0 openings=0 cents=19577600 pos=(60.0, 0.0, 8.0)
+== second building on one lot, communities enforced
+  accepts_site=true primary=true
+  detached second building accepted=false
+== diagonal and arc walls imported as blocks
+  walls 5 -> 20 area 72.65 -> 73.25 parts=6 cents 4652700 -> 5140100

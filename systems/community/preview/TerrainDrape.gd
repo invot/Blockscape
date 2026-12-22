@@ -160,7 +160,10 @@ func _edge_points(p: Vector2, q: Vector2, heights: Dictionary, ring: PackedVecto
 	if depth > MAX_DEPTH:
 		return
 	var m := (p + q) * 0.5
-	if not heights.has(m):
+	# Coincident or one-float-apart corners: the midpoint rounds back onto an end, which is
+	# always known, so without this every level would recurse into itself twice and one
+	# edge would emit 2^24 points (hundreds of MB, a freeze or an out-of-memory crash).
+	if m == p or m == q or not heights.has(m):
 		return
 	_edge_points(p, m, heights, ring, depth + 1)
 	ring.append(m)

@@ -1,0 +1,4 @@
+check.sh exit=0 secs=14
+test.sh contract exit=0 secs=3
+test.sh exit=0 secs=409
+test.sh architecture exit=0 secs=3
