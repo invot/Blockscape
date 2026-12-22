@@ -168,7 +168,8 @@ func _commit_script() -> void:
 	)
 
 	_commit(
-		RoadCommand.new(network, _road_plan(Vector3(-60.0, 0.0, -20.0), Vector3(-10.0, 0.0, -20.0))),
+		# Clear of the lot above: a road is refused across one.
+		RoadCommand.new(network, _road_plan(Vector3(-60.0, 0.0, -52.0), Vector3(-10.0, 0.0, -52.0))),
 		"road place"
 	)
 

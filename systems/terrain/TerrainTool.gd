@@ -121,7 +121,13 @@ func begin_stroke(at: Vector2) -> bool:
 		})
 		return false
 	brush.clamp_settings()
+	brush.protected_mask = TerrainProtection.build_mask(_canvas)
 	brush.begin(_canvas, at)
+	if TerrainProtection.covers(brush.protected_mask, _canvas, at):
+		EventBus.notice_posted.emit({
+			"text": "Roads and lots with buildings keep their level. Remove them first to reshape this ground.",
+			"severity": 0,
+		})
 	_armed = true
 	_pressed = true
 	_ticks = 0
@@ -164,6 +170,10 @@ func commit() -> bool:
 	var canvas := get_canvas()
 	var before := _before_floats.to_byte_array()
 	var after := canvas.get_region_bytes(_stroke_rect)
+	# A stroke wholly on protected ground moved nothing and earns no undo step.
+	if before == after:
+		_clear_stroke()
+		return false
 	var cost := SitePrepCalculator.grading_fee_cents({"cut_m3": _cut_m3, "fill_m3": _fill_m3})
 	var command := TerrainCommand.new(canvas, _stroke_rect, before, after, -cost)
 	command.moved_m3 = _cut_m3 + _fill_m3

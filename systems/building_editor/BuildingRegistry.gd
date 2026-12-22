@@ -64,7 +64,8 @@ func accepts_instance(instance: BuildingInstance, destination: StringName = &"")
 	if not lots.accepts_site(lot):
 		return false
 	for id in lot.building_ids:
-		if id != instance.id:
+		# A save made before bulldozing freed its lot can name a building that is gone.
+		if id != instance.id and _instances.has(id):
 			return false
 	return ParcelManager.contains_outline(lot.get_polygon(), instance.get_footprint_world())
 

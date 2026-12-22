@@ -60,6 +60,7 @@ var _last_clipped := 0
 ## commit count says how many. A direct demolish() with no group tracks its own commit.
 var _gesture_candidates: Array[Dictionary] = []
 var _expect_group_notice := false
+var _refused: Object = null
 var _direct_pending := false
 var _direct_info: Dictionary = {}
 
@@ -182,9 +183,10 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			_dragging = true
 			_marquee = PackedVector2Array()
 			_gesture = null
+			_refused = null
 			_set_hovered(target)
 			if mode == Mode.DRAG and target != null:
-				demolish(target)
+				_demolish_under_drag(target)
 				_set_hovered(_repick(ground_hit))
 			return true
 		if mode == Mode.MARQUEE and _marquee.size() >= 3:
@@ -196,8 +198,8 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 		_set_hovered(_repick(ground_hit))
 		return true
 	if event is InputEventMouseMotion:
-		if _dragging and mode == Mode.DRAG and target != null:
-			demolish(target)
+		if _dragging and mode == Mode.DRAG and target != null and target != _refused:
+			_demolish_under_drag(target)
 			target = _repick(ground_hit)
 		_set_hovered(target)
 		return _dragging
@@ -238,6 +240,14 @@ func pick(xz: Vector2) -> Object:
 		if parcel != null:
 			return parcel
 	return null
+
+
+## Remember a target its owner kept, so the drag does not ask again on every motion
+## event and stack up the same refusal.
+func _demolish_under_drag(target: Object) -> void:
+	demolish(target)
+	var owner := _owner_service_for(target)
+	_refused = target if owner != null and _target_is_live(owner, target) else null
 
 
 ## Ask for `target` to be removed. Returns false for null. A prop is lane I's own, so

@@ -22,6 +22,9 @@ var strength: float = 0.5
 var water_depth: float = TerrainConfig.DEFAULT_WATER_DEPTH
 var center: Vector2 = Vector2.ZERO
 var target_height: float = 0.0
+## One byte per heightmap pixel, non-zero where the brush must not move the ground.
+## Empty means nothing is protected.
+var protected_mask := PackedByteArray()
 
 
 ## 64-entry falloff table, built once: w = 1 - smoothstep(0, 1, d).
@@ -126,6 +129,8 @@ func tick(canvas: TerrainCanvas, tick_seconds: float) -> Dictionary:
 	var last_lut := float(falloff.size() - 1)
 	var center_x := center.x
 	var center_z := center.y
+	var resolution := canvas.get_resolution()
+	var masked := protected_mask.size() == resolution * resolution
 
 	for row in rows:
 		var offset_z := world_origin.y + float(row) * spacing - center_z
@@ -134,6 +139,8 @@ func tick(canvas: TerrainCanvas, tick_seconds: float) -> Dictionary:
 			var offset_x := world_origin.x + float(column) * spacing - center_x
 			var ratio_sq := (offset_x * offset_x + offset_z * offset_z) * inv_radius_sq
 			if ratio_sq >= 1.0:
+				continue
+			if masked and protected_mask[(pixel_rect.position.y + row) * resolution + pixel_rect.position.x + column] != 0:
 				continue
 			var index := row_base + column
 			var weight := falloff[int(ratio_sq * last_lut)]

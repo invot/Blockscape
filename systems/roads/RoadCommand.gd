@@ -47,6 +47,12 @@ func execute() -> bool:
 		EventBus.notice_posted.emit(refused)
 		return false
 
+	# Checked on redo too: growth fills lots without clearing the redo history.
+	var blocked := RoadClearance.plan_problem(plan, network)
+	if not blocked.is_empty():
+		EventBus.notice_posted.emit({"text": blocked, "severity": 1, "focus": _plan_focus()})
+		return false
+
 	if _built:
 		SiteGrading.redo(_grading)
 		network.apply_state(_after)

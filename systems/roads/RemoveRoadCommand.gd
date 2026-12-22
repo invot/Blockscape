@@ -29,12 +29,16 @@ func _init(p_network: RoadNetwork = null, p_segment_id: StringName = &"") -> voi
 func execute() -> bool:
 	if network == null or not is_instance_valid(network):
 		return false
-	if _done:
-		network.apply_state(_after)
-		return true
 	if network.get_segment(segment_id) == null:
 		EventBus.toast.emit(1, "That road is already gone.")
 		return false
+	var blocked := RoadClearance.removal_problem(network, network.get_segment(segment_id))
+	if not blocked.is_empty():
+		EventBus.notice_posted.emit({"text": blocked, "severity": 1})
+		return false
+	if _done:
+		network.apply_state(_after)
+		return true
 	_before = network.capture_state()
 	if not network.remove_segment(segment_id, true):
 		network.apply_state(_before)

@@ -329,8 +329,9 @@ func _preview_replacement(hit: Dictionary) -> void:
 		"source_revision": network.get_revision(), "profile": draft.copy(), "length_m": length,
 		"charge_cents": maxi(0, draft.get_cost_cents(length) - segment.profile.get_cost_cents(length)),
 	}
+	_apply_clearance(network)
 	if preview != null:
-		preview.show_draft(segment.control_points, draft, true)
+		preview.show_draft(segment.control_points, draft, _reason.is_empty())
 
 
 func _arm(ground_hit: Dictionary) -> bool:
@@ -415,6 +416,7 @@ func _refresh() -> void:
 		_plan["edited_id"] = _moving.id
 		_plan["moved_node"] = _moving_tip
 		_plan["charge_cents"] = maxi(0, int(_plan.get("charge_cents", 0)) - profile.get_cost_cents(_moving.get_length()))
+	_apply_clearance(network)
 	if bool(_plan.get("ok", false)):
 		_reason = ""
 	else:
@@ -426,6 +428,18 @@ func _refresh() -> void:
 		if points.size() < 2:
 			points = PackedVector3Array([_start, _end])
 		preview.show_draft(points, profile, _reason.is_empty())
+
+
+## Say a road cannot go through lots and buildings while it is still a preview.
+func _apply_clearance(graph: RoadNetwork) -> void:
+	if not bool(_plan.get("ok", false)):
+		return
+	var blocked := RoadClearance.plan_problem(_plan, graph)
+	if blocked.is_empty():
+		return
+	_plan["ok"] = false
+	_plan["reason"] = blocked
+	_reason = blocked
 
 
 func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool) -> Dictionary:

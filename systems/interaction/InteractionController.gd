@@ -50,6 +50,8 @@ var _road_wrappers: Dictionary = {} ## StringName (segment id) -> RoadInspectTar
 ## pointer travels past the drag threshold. A press that never moves stays a click.
 var _pan_armed := false
 var _panning := false
+## True from a left press on the map to its release, wherever the release lands.
+var _left_held := false
 ## Right button (F3): a press is a candidate. Moving past RIGHT_DRAG_THRESHOLD_PX pans
 ## and keeps the stroke and tool; a release without moving is a click that cancels
 ## the live stroke, or puts the tool away when no stroke is live.
@@ -93,6 +95,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	# A modal owns the pointer and the keyboard; do not consume the event, so Esc
 	# still reaches ModalHost.
 	if GameState.play_state == GameState.PlayState.MODAL:
+		# A sheet can open under a held button. The gesture still has to end, but the
+		# event is left for the modal.
+		if _is_left_release(event) and _left_held:
+			_release_at_last_map_point(event as InputEventMouseButton)
 		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
@@ -105,6 +111,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var pointer := event as InputEventMouse
 	if _gui_owns_pointer() and not _right_pressed:
+		# A HUD panel takes new presses, never the end of a gesture that began on the
+		# map: dropping that release left the brush raising ground with no button down.
+		if _left_held and _is_left_release(event):
+			_release_at_last_map_point(pointer as InputEventMouseButton)
+			_consume()
+			return
+		if _panning and event is InputEventMouseMotion:
+			_handle_motion(pointer, event)
+			return
 		_clear_hover()
 		return
 
@@ -160,8 +175,22 @@ func _right_click() -> void:
 		ToolService.deactivate()
 
 
+func _is_left_release(event: InputEvent) -> bool:
+	var button := event as InputEventMouseButton
+	return button != null and button.button_index == MOUSE_BUTTON_LEFT and not button.pressed
+
+
+## The release landed on a panel, so finish where the pointer last was on the map:
+## that is the preview the player saw, and nothing gets placed underneath the panel.
+func _release_at_last_map_point(button: InputEventMouseButton) -> void:
+	var release := button.duplicate() as InputEventMouseButton
+	release.position = _pointer_screen
+	_handle_left_button(release)
+
+
 func _handle_left_button(button: InputEventMouseButton) -> void:
 	_pointer_screen = button.position
+	_left_held = button.pressed
 	var tool := get_active_tool()
 	if button.pressed:
 		_press_screen = button.position
@@ -409,12 +438,19 @@ func request_demolish_selection() -> bool:
 	var commits: Array[int] = [0]
 	var on_committed := func(_cmd: EditorCommand) -> void:
 		commits[0] += 1
+	var explained: Array[int] = [0]
+	var on_notice := func(_notice: Dictionary) -> void:
+		explained[0] += 1
 	EventBus.command_committed.connect(on_committed)
+	EventBus.notice_posted.connect(on_notice)
 	EventBus.action_requested.emit(&"demolish", payload)
 	if EventBus.command_committed.is_connected(on_committed):
 		EventBus.command_committed.disconnect(on_committed)
+	EventBus.notice_posted.disconnect(on_notice)
 	if commits[0] == 0:
-		_post_refusal("That is already gone. Select another target to remove.")
+		# The owner gives its own reason when it refuses; do not talk over it.
+		if explained[0] == 0:
+			_post_refusal("That is already gone. Select another target to remove.")
 		return false
 	EventBus.notice_posted.emit({"text": "Removed %s." % title, "undo": true, "focus": focus})
 	return true

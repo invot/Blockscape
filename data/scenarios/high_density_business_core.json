@@ -15,17 +15,17 @@
     ],
     "parcels": [
       {"id": "core_lot_1", "zone": "commercial", "density": 2,
-       "polygon": [[-160, -120], [-90, -120], [-90, -60], [-160, -60]]},
+       "polygon": [[-160, -52], [-90, -52], [-90, -12], [-160, -12]]},
       {"id": "core_lot_2", "zone": "commercial", "density": 2,
-       "polygon": [[20, -120], [90, -120], [90, -60], [20, -60]]},
+       "polygon": [[20, -52], [90, -52], [90, -12], [20, -12]]},
       {"id": "core_lot_3", "zone": "commercial", "density": 2,
-       "polygon": [[-160, 20], [-90, 20], [-90, 80], [-160, 80]]},
+       "polygon": [[-160, 12], [-90, 12], [-90, 52], [-160, 52]]},
       {"id": "core_lot_4", "zone": "commercial", "density": 2,
-       "polygon": [[20, 20], [90, 20], [90, 80], [20, 80]]}
+       "polygon": [[20, 12], [90, 12], [90, 52], [20, 52]]}
     ],
     "buildings": [
       {"id": "bld_core_1", "use_tag": "commercial", "name": "Core Offices",
-       "center": [-125, -90], "size": [20, 16], "storeys": 4}
+       "center": [-125, -30], "size": [20, 16], "storeys": 4}
     ]
   },
   "objectives": [

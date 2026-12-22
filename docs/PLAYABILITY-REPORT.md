@@ -1,5 +1,33 @@
 # Blockscape playability report (2026-12-22)
 
+## Update: B1 to B7 fixed
+
+The rest of this report describes the game **before** these fixes. Regression tests are in
+`tests/test_playability_fixes.gd`.
+
+| # | What happens now |
+|---|---|
+| B1 | Scenarios keep their starting buildings, each tied to its lot and centred where the data says. |
+| B2 | Scenarios grow. |
+| B3 | Business Core's lots sit beside the avenues and are levelled, so all four are buildable. |
+| B4 | A release over a HUD panel finishes the drag at the last point on the map. |
+| B5 | A road through a lot or building is refused, with the count, while it is still a preview. |
+| B6 | The terrain brush leaves roads, buildings and occupied lots at their height. |
+| B7 | Removing a street that would leave an occupied lot without one is refused. |
+
+Fixed along the way: bulldozing a building did not free its lot, so nothing could be built there
+again.
+
+Still open, seen while checking the fixes:
+
+- **Campus:** growth puts a Library on one of the home lots, so the homes goal stops at 3 of 4. To
+  win, bulldoze it and place a home.
+- **Business Core now finishes by itself:** all three goals completed in six days with no input.
+- A street that only connects a neighbourhood to the edge road, with no homes facing it, can still
+  be removed, which cuts the neighbourhood off.
+- Road protection was not checked for roads laid by the community planner.
+- A scenario saved before this fix still has no starting buildings; start it again.
+
 ## Short version
 
 Drawing a community and building in the Block Builder work well. The game around them does not yet:

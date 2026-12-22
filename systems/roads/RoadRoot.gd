@@ -201,6 +201,12 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 	var segment := target as RoadSegment
 	if network.get_segment(segment.id) != segment:
 		return
+	# Refused here rather than inside a commit: one refused member would roll back a
+	# whole bulldoze gesture.
+	var blocked := RoadClearance.removal_problem(network, segment)
+	if not blocked.is_empty():
+		EventBus.notice_posted.emit({"text": blocked, "severity": 1})
+		return
 	CommandStack.commit(RemoveRoadCommand.new(network, segment.id))
 
 

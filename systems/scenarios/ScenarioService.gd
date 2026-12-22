@@ -148,6 +148,7 @@ func start_scenario(scenario_id: StringName) -> bool:
 	_apply_budget(def)
 	apply_terrain_preset(def)
 	_apply_starting_layouts(def)
+	_seed_growth()
 	_snapshot_heritage(def)
 	_tracker = ScenarioObjectiveTracker.new()
 	_tracker.setup(def.objectives)
@@ -455,7 +456,29 @@ func _clear_district() -> void:
 func _apply_starting_layouts(def: ScenarioDef) -> void:
 	_apply_roads(def.roads)
 	_apply_parcels(def.parcels)
+	# Level the starting lots the way player-laid lots are levelled, or a hilly preset
+	# leaves them too steep to build on. It comes before the buildings, which sit on it.
+	_grade_starting_lots()
 	_apply_buildings(def.buildings)
+
+
+func _grade_starting_lots() -> void:
+	var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
+	if parcels == null:
+		return
+	var polygons: Array = []
+	var ids: Array = []
+	for parcel in parcels.get_parcels():
+		polygons.append(parcel.get_polygon())
+		ids.append(parcel.id)
+	SiteGrading.apply_to_terrain(SiteGrading.lot_site(polygons, ids))
+
+
+## Vacant lots only fill from the district's pool, and clearing the district emptied it.
+func _seed_growth() -> void:
+	var parcels: Object = ServiceLocator.get_service(&"parcels")
+	if parcels != null and parcels.has_method("seed_growth_library"):
+		parcels.call("seed_growth_library")
 
 
 func _apply_roads(rows: Array) -> int:
@@ -596,9 +619,19 @@ func _apply_buildings(rows: Array) -> int:
 		var instance := _make_instance(raw as Dictionary)
 		if instance == null:
 			continue
+		# A building belongs to the lot it stands on (the community rule), and the lot
+		# has to name it back or a save of this district would not load.
+		var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
+		if parcels != null:
+			var centre := instance.get_aabb().get_center()
+			var lot := parcels.parcel_at(centre)
+			if lot != null:
+				instance.parcel_id = lot.id
 		if not bool(registry.call("add", instance)):
 			push_warning("ScenarioService: starting building '%s' was refused." % instance.id)
 			continue
+		if parcels != null and instance.parcel_id != &"":
+			parcels.assign_building(instance.parcel_id, instance.id, true)
 		Ids.observe(instance.id)
 		applied += 1
 	return applied
@@ -631,7 +664,8 @@ func _make_instance(row: Dictionary) -> BuildingInstance:
 		var floor := FloorData.new()
 		floor.floor_index = storey
 		floor.ceiling_height = 3.2
-		floor.rect_walls(Rect2(0.0, 0.0, width, depth), &"brick", 0.2)
+		# Centred on the instance origin, so the row's "center" is the middle of the shell.
+		floor.rect_walls(Rect2(-width * 0.5, -depth * 0.5, width, depth), &"brick", 0.2)
 		floor.rebuild_slab()
 		blueprint.floors.append(floor)
 	blueprint.rebuild_slabs()
