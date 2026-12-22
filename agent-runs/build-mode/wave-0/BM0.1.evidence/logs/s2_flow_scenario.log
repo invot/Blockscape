@@ -1,0 +1,5 @@
+INFO scenario retail_boulevard_mall | buildings 0 lots 0 funds 26000000 cents infinite false undo 0 redo 0 shells 44136fa355b3678a
+CHECK pass  scenario saved
+INFO load problem: ''
+CHECK pass  scenario save loads again
+RESULT finished

@@ -131,3 +131,26 @@ func test_a_side_branch_does_not_bulge_the_far_side_of_a_through_road() -> void:
 		reach = minf(reach, point.x)
 	check_almost(reach, -RoadIntersectionBuilder.curb_half(narrow), 0.05, "the far curb stays straight")
 	network.free()
+
+
+## Regression (BM0.5): the land past the fence was wound face down, so it was lit from below
+## and drew a dark hard edge around the map.
+func test_the_land_past_the_fence_faces_up_and_shares_the_district_grass() -> void:
+	var parent := Node3D.new()
+	var ring := WorldDressing.build_outer_ground(parent, 200.0)
+	var arrays := ring.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var down := 0
+	for index in range(0, indices.size() - 2, 3):
+		if not Geom2D.faces_up(vertices[indices[index]], vertices[indices[index + 1]], vertices[indices[index + 2]]):
+			down += 1
+	check_eq(indices.size(), 24, "four sides, two triangles each")
+	check_eq(down, 0, "every triangle faces up")
+	var terrain := ShaderMaterial.new()
+	terrain.shader = load("res://systems/terrain/shaders/terrain_surface.gdshader")
+	terrain.set_shader_parameter("grass_color", Color("426d5b"))
+	WorldDressing.match_grass(ring, terrain)
+	var material := ring.material_override as ShaderMaterial
+	check_eq(material.get_shader_parameter("grass_a"), Color("426d5b"), "the ring takes the biome grass")
+	parent.free()

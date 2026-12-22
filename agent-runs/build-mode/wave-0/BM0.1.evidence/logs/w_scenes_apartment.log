@@ -1,0 +1,11 @@
+INFO engine 4.8-beta3 (official) | AMD Radeon RX 9060 XT | AMD Ryzen 7 9700X 8-Core Processor | window (1600, 900) world (1600, 900) | msaa 2 taa false scale 1.00 | debug build true | settings nodes 1
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+INFO setup 3277 ms, buildings 1, lots 14, subject at (-74.5, 0.0, 161.2), terrain revision 2
+RESULT frame | apartment close (pitch 25, elevation 12) | p50 2.94 p95 6.36 max 8.25 ms | gpu p50 2.90 p95 3.57 | draws 1026 prims 3384427
+INFO shot scene_apartment
+RESULT frame | apartment district (pitch 50, elevation 220) | p50 2.83 p95 3.09 max 8.52 ms | gpu p50 2.81 p95 2.84 | draws 818 prims 3024247
+RESULT preview | apartment | input-to-visible p50 43.16 p95 46.25 max 50.06 ms | handler p50 40.36 p95 42.55 | drag frame p50 4.83 p95 45.26 | samples 120 refused 0 | undo steps added 0
+RESULT frame | apartment builder orbit (pitch 0.12 rad, 16 m) | p50 2.66 p95 3.58 max 5.12 ms | gpu p50 2.58 p95 3.50 | draws 631 prims 4013112
+RESULT memory | apartment | peak working set 1009 MB | engine static peak 229 MB | video 511 MB
+RESULT finished

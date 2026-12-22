@@ -1,5 +1,4 @@
 shader_type spatial;
-render_mode cull_disabled;
 // The countryside past the district fence: grass with large, soft colour patches and
 // a slightly darker field pattern, so the playable map reads as part of a wider land.
 // Far from the district it fades into the sky's horizon haze (sky_clouds.gdshader).

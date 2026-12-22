@@ -290,6 +290,70 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
+### CR-090 — The Block Builder must not replace a shell it did not author
+- **Requested by:** lane B (BM0.2 findings R1–R3), entered by BM0.1.
+- **Status:** accepted (build-mode Wave 1; behaviour only, no signature change).
+- **Why:** Opening `linked_tower_v2` and pressing Apply without an edit removes its `authoring` record, free and without a message (`agent-runs/build-mode/wave-0/BM0.2.evidence/probe_district.log`, repeated by BM0.1).
+- **Decision:** An Apply with no edit since opening is a no-op. A shell with `authoring` is never overwritten from the Block Builder, in the district or in the library: Save writes a copy under a new id and Fine-tune opens the Studio. A plain shell without `blocks` needs a second press after a warning that openings will be rebuilt.
+- **Fallback:** Apply disabled for any shell that has `authoring` or has no `blocks`.
+- **First affected task:** BM1.2.
+- **Blast radius:** lane B; lane H shows the message.
+
+### CR-091 — Build drafts that survive closing, a restart and a lost subject
+- **Requested by:** BM0.1 for BM1.1 and BM1.2.
+- **Status:** accepted (build-mode Wave 1; additive).
+- **Why:** The new-building draft is memory only (`BuildingRoot._draft`) and is lost on restart. `GameState.district_name` is "Blockscape" for most districts, so it cannot say which district a draft belongs to.
+- **Proposed signature:** `GameState.district_uid: String` (optional key in its save section), and ServiceLocator key `&"build_drafts"` with `put(kind: StringName, subject: String, payload: Dictionary, base_digest: String) -> bool`, `fetch(kind: StringName, subject: String) -> Dictionary`, `list() -> Array[Dictionary]`, `discard(kind: StringName, subject: String) -> bool`.
+- **Decision:** Drafts are Resources under `user://drafts/<district_uid>/`, outside the district save. A legacy save without the key gets an id hashed from its authored sections. Core owns storage and lifetime, lane B owns the payload.
+- **Fallback:** The memory-only draft when the service is absent.
+- **First affected task:** BM1.1, then BM1.2.
+- **Blast radius:** none; every old save and call keeps working.
+
+### CR-092 — One way to cancel a held pointer gesture
+- **Requested by:** lane I (BM0.4 findings 1–3), entered by BM0.1.
+- **Status:** accepted (build-mode Wave 1; additive).
+- **Why:** After focus loss, or a modal opening mid-drag, the controller, camera and builder keep their held flags, because the release never arrives.
+- **Proposed signature:** `InteractionController.cancel_gesture(reason: StringName) -> void`, `RTSCamera3D.release_capture() -> void`, `BlockBuilder.cancel_gesture(reason: StringName) -> void`.
+- **Fallback:** Each surface clears its own flags on `NOTIFICATION_APPLICATION_FOCUS_OUT`.
+- **First affected task:** BM1.3 (controller, camera) and BM1.2 (builder).
+- **Blast radius:** none.
+
+### CR-093 — Optional `blocks` keys for stable part ids and window overrides
+- **Requested by:** lane B (BM0.2 findings R5, R8, R9), entered by BM0.1.
+- **Status:** accepted (build-mode Wave 2; additive).
+- **Why:** Face overrides are keyed by bay index and absolute storey, so an edited window moves when the grid moves. Section ids are reused after a deletion. `BlockPlan.from_dict` refuses any version but 1 and drops unknown keys.
+- **Proposed signature:** optional keys `next_id: int` and `overrides: Array` in `BuildingBlueprint.blocks`. `VERSION` stays 1. Unknown keys are kept and written back.
+- **Fallback:** the current `"dir:level:bay"` faces, which stay readable for good.
+- **First affected task:** BM2.1 (exact row shape), then BM2.2.
+- **Blast radius:** lane B. An older build that saves the design again drops the new keys.
+
+### CR-094 — Detached buildings that belong to a lot's primary building
+- **Requested by:** lane B (BM0.2 finding R10), entered by BM0.1.
+- **Status:** accepted (build-mode Wave 3; additive).
+- **Why:** `BuildingRegistry` and load validation refuse a second building on a lot, so a detached garage cannot exist.
+- **Proposed signature:** `BuildingInstance.primary_id: StringName`, empty for a primary building and saved only when set. The lot rule becomes one primary building per lot; an outbuilding needs a primary on the same lot. Demolish and relocate treat the group as one transaction.
+- **Fallback:** one building per lot, garages attached.
+- **First affected task:** BM3.1, then BM3.4 and BM3.5.
+- **Blast radius:** lanes B and Z. An older build refuses a save that contains an outbuilding.
+
+### CR-095 — Heights of the drawn ground and of the walked surface
+- **Requested by:** lane T (BM0.3), entered by BM0.1.
+- **Status:** accepted (build-mode Wave 5; additive).
+- **Why:** The drawn triangles differ from `get_height_at` by up to 22 mm, more than a gravel path's whole offset. Walkers use terrain height while a path surface sits up to 60 cm above it. Cover edits change no revision.
+- **Proposed signature:** `TerrainService.get_drawn_height_at(x: float, z: float) -> float`, `TerrainService.get_surface_height_at(x: float, z: float) -> float`, `TerrainService.get_cover_revision() -> int`.
+- **Fallback:** `get_height_at`, and the existing `cover_changed` signal.
+- **First affected task:** BM5.2 (provider); BM5.1 and the crowd renderer consume it. BM4.1 may add the cover revision earlier.
+- **Blast radius:** none.
+
+### CR-096 — Path ribbons published as a service
+- **Requested by:** lane T (BM0.3), entered by BM0.1.
+- **Status:** accepted (build-mode Wave 5; additive).
+- **Why:** Ground offset, planting clearance and walker height all need the same path outline, and lane T cannot read road internals.
+- **Proposed signature:** ServiceLocator key `&"path_surfaces"` with `get_ribbons(area: Rect2) -> Array[Dictionary]` and signal `surfaces_changed(area: Rect2)`. BM5.1 settles the row keys in its interface file.
+- **Fallback:** fixture ribbons, and the road capsules `TerrainProtection` uses today.
+- **First affected task:** BM5.1 (provider), BM5.2 (consumer).
+- **Blast radius:** none.
+
 ## Resolved
 
 ### CR-082 — `docs/hud-v2/PROPOSAL.md` still names Landscape and tick-to-acknowledge Review

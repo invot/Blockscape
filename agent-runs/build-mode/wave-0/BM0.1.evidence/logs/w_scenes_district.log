@@ -1,0 +1,16 @@
+INFO engine 4.8-beta3 (official) | AMD Radeon RX 9060 XT | AMD Ryzen 7 9700X 8-Core Processor | window (1600, 900) world (1600, 900) | msaa 2 taa false scale 1.00 | debug build true | settings nodes 1
+INFO load_plan true
+INFO community lots=370 streets=36 refusal=''
+INFO customised buildings 300 refused 0, site/quote/commit [1360, 1038, 17836] ms
+RESULT district | one full rebake 3398 ms (what each later building change costs)
+INFO 60 settling frames 5234 ms
+INFO setup 45270 ms, buildings 300, lots 370, subject at (-173.9, 0.0, 174.8), terrain revision 301
+RESULT frame | district close (pitch 25, elevation 12) | p50 6.76 p95 69.79 max 110.33 ms | gpu p50 5.15 p95 6.98 | draws 1745 prims 3339086
+INFO shot scene_district
+RESULT frame | district district (pitch 50, elevation 220) | p50 58.59 p95 115.53 max 121.76 ms | gpu p50 9.03 p95 9.32 | draws 11711 prims 19932167
+INFO shot scene_district_high
+RESULT open | district | Build opens on the standing building in 3468 ms
+RESULT preview | district | input-to-visible p50 9.01 p95 54.02 max 54.91 ms | handler p50 5.42 p95 5.69 | drag frame p50 7.49 p95 53.14 | samples 120 refused 0 | undo steps added 1
+RESULT frame | district builder orbit (pitch 0.12 rad, 16 m) | p50 3.54 p95 47.31 max 55.84 ms | gpu p50 3.36 p95 7.01 | draws 9420 prims 19903090
+RESULT memory | district | peak working set 1416 MB | engine static peak 545 MB | video 630 MB
+RESULT finished

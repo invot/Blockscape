@@ -1,0 +1,9 @@
+INFO shot title_1
+CHECK pass  the title has a Build button
+CHECK pass  title > Build opens the Block Builder
+INFO standalone true primary '' district stage false
+INFO draft parts 1 dirty true; Enter while Build is unavailable:
+INFO after Enter: open true, designs on disk 1
+INFO shot title_2_builder
+CHECK pass  Esc returns to the title
+RESULT finished

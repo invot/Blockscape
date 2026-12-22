@@ -1,0 +1,12 @@
+INFO engine 4.8-beta3 (official) | AMD Radeon RX 9060 XT | AMD Ryzen 7 9700X 8-Core Processor | window (1600, 900) world (1600, 900) | msaa 2 taa false scale 1.00 | debug build true | settings nodes 1
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+INFO setup 5266 ms, buildings 1, lots 44, subject at (-108.7, 0.0, 158.8), terrain revision 2
+RESULT frame | suburban close (pitch 25, elevation 12) | p50 2.82 p95 9.49 max 11.58 ms | gpu p50 2.80 p95 2.98 | draws 1032 prims 2567291
+INFO shot scene_suburban
+RESULT frame | suburban district (pitch 50, elevation 220) | p50 3.01 p95 3.43 max 11.76 ms | gpu p50 2.99 p95 3.02 | draws 881 prims 3759866
+RESULT preview | suburban | input-to-visible p50 16.30 p95 21.96 max 23.43 ms | handler p50 13.88 p95 14.64 | drag frame p50 4.30 p95 19.91 | samples 120 refused 0 | undo steps added 1
+INFO shot scene_suburban_builder
+RESULT frame | suburban builder orbit (pitch 0.12 rad, 16 m) | p50 2.85 p95 3.90 max 7.62 ms | gpu p50 2.80 p95 3.79 | draws 793 prims 7352495
+RESULT memory | suburban | peak working set 1042 MB | engine static peak 240 MB | video 518 MB
+RESULT finished

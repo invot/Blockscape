@@ -1,0 +1,22 @@
+CHECK pass  after a restart balance_cents matches (36189166)
+CHECK pass  after a restart buildings matches (bc85eb4e27a7786a)
+CHECK pass  after a restart parcels matches (37e5df8d0e8a55f3)
+CHECK pass  after a restart shells matches (0540999011d16b30)
+CHECK pass  after a restart terrain matches (12c85ecbb2764dd9)
+INFO differs /instances/0/transform/9: -108.689705 -> -108.689705
+INFO differs /instances/0/transform/11: 157.41672 -> 157.41672
+INFO differs /instances/1/transform/2: -1.509958e-07 -> -1.509958e-07
+INFO differs /instances/1/transform/6: 1.509958e-07 -> 1.509958e-07
+INFO differs /instances/2/transform/9: -69.48892 -> -69.48892
+INFO differs /instances/2/transform/11: 160.3 -> 160.3
+INFO differs /instances/3/transform/2: -1.509958e-07 -> -1.509958e-07
+INFO differs /instances/3/transform/6: 1.509958e-07 -> 1.509958e-07
+INFO differs /instances/4/transform/9: -34.023827 -> -34.023827
+INFO differs /instances/4/transform/11: 160.05 -> 160.05
+INFO differs /instances/5/transform/2: -1.509958e-07 -> -1.509958e-07
+INFO differs /instances/5/transform/6: 1.509958e-07 -> 1.509958e-07
+INFO reloaded | buildings 6 lots 44 funds 36189166 cents infinite false undo 0 redo 0 shells 0540999011d16b30
+CHECK pass  district history starts empty after a load
+INFO free draft after a restart: 'New building' parts 1 (a fresh starter cottage means the draft was lost)
+INFO shot flow_6_reloaded
+RESULT finished

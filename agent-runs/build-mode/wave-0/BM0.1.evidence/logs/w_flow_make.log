@@ -1,0 +1,6 @@
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+INFO made | buildings 6 lots 44 funds 42250166 cents infinite false undo 7 redo 0 shells d270447b659c8e11
+CHECK pass  district saved
+INFO shot flow_1_district
+RESULT finished

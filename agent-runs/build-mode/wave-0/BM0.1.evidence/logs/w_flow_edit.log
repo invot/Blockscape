@@ -1,0 +1,30 @@
+INFO loaded | buildings 6 lots 44 funds 42250166 cents infinite false undo 0 redo 0 shells 2e9d6da685710c2a
+CHECK pass  the template shelf opens Build
+INFO shot flow_2_templates
+INFO template opened: 'Cottage' parts 1
+INFO shot flow_3_template_drag
+CHECK pass  Esc cancels the drag: plan and history unchanged
+CHECK pass  one drag = one local step
+CHECK pass  Ctrl+Z undoes it in the builder
+CHECK pass  Ctrl+Shift+Z redoes it
+INFO user designs on disk: 4
+CHECK pass  Save writes the design to My designs
+CHECK pass  template editing left funds, buildings and district history alone
+CHECK pass  the free draft survives closing Build in the same run
+INFO selected: ():<Resource#-9223371360162534189>
+CHECK pass  a click selects the standing house
+CHECK pass  Build opens on the selected house, on its lot
+CHECK pass  Esc cancels a drag on the standing house
+CHECK pass  leaving without Apply changes nothing
+INFO after raise: floors 4 status { "charge_cents": 6061000, "status": &"ok", "text": "Fits this lot." }
+INFO shot flow_4_house_edit
+INFO applied after 1 presses, quoted 6061000 | buildings 6 lots 44 funds 36189166 cents infinite false undo 1 redo 0 shells 0540999011d16b30
+CHECK pass  Apply is one district transaction
+CHECK pass  charged exactly the quoted 6061000 cents
+INFO shot flow_5_applied
+INFO undone | buildings 6 lots 44 funds 42250166 cents infinite false undo 0 redo 1 shells 2e9d6da685710c2a
+CHECK pass  undo restores the house and refunds every cent
+CHECK pass  redo reapplies and charges the same once
+CHECK pass  saved after the edit
+INFO digest { "buildings": "bc85eb4e27a7786a", "parcels": "37e5df8d0e8a55f3", "terrain": "12c85ecbb2764dd9", "balance_cents": 36189166, "shells": "0540999011d16b30" }
+RESULT finished

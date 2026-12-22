@@ -1,0 +1,62 @@
+Blockscape / Build mode / Wave 0 / BM0.5 (carry-over, added by the manager at the user's request)
+Map edges, second-entrance crash and crash hunt
+
+The user's request, verbatim:
+"The edges of the map should fade out or there should be some sort of skybox with clouds, and maybe
+some mountains or something. The edge of the map should transition to the sky one way or another.
+Also, when trying to add a second entryway into a new community, the game crashes. The game crashes
+a lot. Can you try to find instances in which the game crashes and find fixes? There are many cases
+in which it crashes so you just need to play around until it happens. So just do random things in
+the game and see when it crashes or if any bugs come up and fix them."
+
+An earlier session worked on this until the user stopped it because it seemed stuck. Verify its state; do not redo it.
+  DONE, UNCOMMITTED  systems/community/preview/TerrainDrape.gd `_edge_points` runaway (201M indices, 21 s
+                     freeze on Build community in Highlands), test in tests/test_cp_terrain_drape.gd. It
+                     reported 21,500 ms -> 150 ms. Full suite not known to have run after it.
+  DONE, COMMITTED    87e35f9: sky_clouds.gdshader, outer_ground.gdshader, WorldDressing.gd (map edge), and
+                     edits in ui/community/*. Nobody recorded a final visual check that I could find.
+  OPEN  a. The second-entrance crash was never reproduced on the user's rectangle. It was about to test an
+           area flush against two existing roads, which it said matches the user's screenshot.
+        b. One fuzz run froze and died while dragging in the Access step. Replay did not repeat it.
+        c. Godot logged "object freed while emitting a signal". It suspected a delete pattern used in many
+           panels. Check whether the committed ui/community edits fixed it and whether other panels have it.
+        d. An error raised from OverlayService.set_overlay via vitals_module._on_meter_pressed appears in
+           several fuzz logs (m2, m3, m4, m12, m15). Not triaged.
+Its tools and logs (read, copy to your own scratchpad, do not edit in place; may be cleared):
+  C:/Users/invot/AppData/Local/Temp/claude/s/797011987152/scratchpad/
+  boot.gd, entries.gd (second entry), monkey.gd + monkey.sh (input fuzzer), gen.gd, gen2.gd (generator
+  fuzz), repro.gd, hang1.tres.txt (saved hang input), m*.log, m*.actions (recorded inputs), g7.*
+Its transcript: ~/.claude/projects/D--projects-Blockscape/993cc5b2-36ec-4de8-91eb-cba75b3a1826.jsonl
+(large: search it, never read it whole).
+
+Work order
+  1. Second entrance: a, then b. Highest priority.
+  2. c and d.
+  3. Fuzz planner, roads, terrain, zoning, building, save/load and overlays with new seeds. Fix real
+     crashes, freezes and script errors at the root cause, each with a regression test.
+  4. View the map edge in a windowed run from low, default, high and rotated cameras, by day and night.
+     Save screenshots. Fix a visible hard edge if there is one.
+
+Limits, so this does not stall
+  - Every Godot run has a hard timeout (90 s for a fuzz run, 5 min for a probe). A hang is a finding: save the input.
+  - Two failed approaches to one lead: write down what you know and move on.
+  - Stop fuzzing after 10 consecutive clean runs with fresh seeds, or about 90 minutes in total.
+  - Leave performance tuning and unrelated bugs as notes in the report.
+
+Scope
+  This is the one Wave 0 task that may edit source. You may fix the root cause in whichever lane it is, with
+  the smallest change. Do not change frozen signatures (skills/01) or project.godot. BM0.3 is auditing terrain
+  read-only right now, so list every file you change under systems/terrain/.
+  Do not edit these uncommitted files, whose author is unknown: systems/roads/Vehicle*, vehicle_*.gdshader,
+  RoadTraffic.gd, scenes/world/TitleDistrict.gd, assets/CREDITS.md, tests/test_vehicle_models.gd,
+  tests/acceptance/vehicle_lights.gd.
+  Run probes with APPDATA pointed at your scratchpad so the user's saves and settings are untouched.
+
+Gates, all exit 0
+  bash scripts/check.sh
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+
+Write agent-runs/build-mode/wave-0/BM0.5.report.md (skills/10 §4): each crash with trigger, cause, fix and test;
+what was not reproduced; seeds run; screenshots in BM0.5.evidence/. Then BM0.5.done, one line, PASS or FAIL.
+PASS needs green gates, a and b either fixed or documented with what was tried, and the map edge viewed.

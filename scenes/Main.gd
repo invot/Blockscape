@@ -86,11 +86,21 @@ func _refresh_district() -> void:
 		world.remove_child(old)
 		old.queue_free()
 	WorldDressing.build_outer_ground(world, GridManager.get_bounds().end.x, -3.0 if GridManager.border == "water" else -0.06)
+	# Deferred: the terrain mounts, or takes the new biome, after this runs.
+	_match_outer_grass.call_deferred()
 	if GridManager.lot_size != Vector2.ZERO:
 		# Frame the first few lots. Keep the connection above the open dock.
 		camera.set_view(Vector3(0, 0, GridManager.get_bounds().end.y - 54), 0, 60, 185)
 	else:
 		camera.set_view(Vector3.ZERO, 0, 60, 350)
+
+
+func _match_outer_grass() -> void:
+	var canvas: TerrainCanvas = TerrainService.get_canvas()
+	if canvas != null:
+		WorldDressing.match_grass(
+			world.get_node_or_null(WorldDressing.RING_NAME) as MeshInstance3D, canvas.get_surface_material()
+		)
 
 
 ## Carry out what the title screen asked for. A NONE request (tests, probes, CLI

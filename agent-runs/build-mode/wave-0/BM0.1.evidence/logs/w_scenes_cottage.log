@@ -1,0 +1,12 @@
+INFO engine 4.8-beta3 (official) | AMD Radeon RX 9060 XT | AMD Ryzen 7 9700X 8-Core Processor | window (1600, 900) world (1600, 900) | msaa 2 taa false scale 1.00 | debug build true | settings nodes 1
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+INFO setup 5075 ms, buildings 1, lots 44, subject at (-108.7, 0.0, 157.4), terrain revision 2
+RESULT frame | cottage close (pitch 25, elevation 12) | p50 2.81 p95 7.89 max 11.45 ms | gpu p50 2.79 p95 3.03 | draws 1038 prims 2553065
+INFO shot scene_cottage
+RESULT frame | cottage district (pitch 50, elevation 220) | p50 2.98 p95 3.16 max 10.20 ms | gpu p50 2.96 p95 3.00 | draws 881 prims 3743862
+RESULT preview | cottage | input-to-visible p50 12.04 p95 17.24 max 19.00 ms | handler p50 10.08 p95 10.54 | drag frame p50 4.04 p95 13.15 | samples 120 refused 0 | undo steps added 1
+RESULT frame | cottage builder orbit (pitch 0.12 rad, 16 m) | p50 2.98 p95 3.54 max 7.21 ms | gpu p50 2.94 p95 3.47 | draws 785 prims 7381297
+INFO shot scene_cottage_low
+RESULT memory | cottage | peak working set 1034 MB | engine static peak 238 MB | video 517 MB
+RESULT finished

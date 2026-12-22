@@ -1,0 +1,11 @@
+RESULT frame | drawn, not presented #0 | p50 2.25 p95 2.41 max 3.44 ms | gpu p50 2.23 p95 2.33 | draws 557 prims 603064
+RESULT frame | drawn, not presented #1 | p50 2.24 p95 2.31 max 3.62 ms | gpu p50 2.23 p95 2.25 | draws 557 prims 603064
+RESULT frame | drawn, not presented #2 | p50 2.23 p95 2.29 max 3.59 ms | gpu p50 2.21 p95 2.25 | draws 557 prims 603064
+INFO max_fps 0 screen Hz 60.0
+RESULT frame | disabled #0 | p50 2.50 p95 2.59 max 3.28 ms | gpu p50 2.20 p95 2.28 | draws 557 prims 603064
+RESULT frame | disabled #1 | p50 2.50 p95 16.72 max 16.79 ms | gpu p50 2.19 p95 3.24 | draws 557 prims 603064
+RESULT frame | mailbox #0 | p50 16.65 p95 16.72 max 17.17 ms | gpu p50 3.29 p95 3.34 | draws 557 prims 603064
+RESULT frame | mailbox #1 | p50 16.65 p95 16.76 max 17.08 ms | gpu p50 3.30 p95 3.35 | draws 557 prims 603064
+RESULT frame | disabled fullscreen #0 | p50 16.65 p95 16.73 max 16.98 ms | gpu p50 3.26 p95 3.30 | draws 557 prims 603064
+RESULT frame | disabled fullscreen #1 | p50 16.66 p95 16.80 max 17.15 ms | gpu p50 3.30 p95 4.74 | draws 557 prims 603064
+RESULT finished

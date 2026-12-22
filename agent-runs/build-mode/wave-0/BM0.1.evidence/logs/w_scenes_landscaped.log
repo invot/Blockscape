@@ -1,0 +1,13 @@
+INFO engine 4.8-beta3 (official) | AMD Radeon RX 9060 XT | AMD Ryzen 7 9700X 8-Core Processor | window (1600, 900) world (1600, 900) | msaa 2 taa false scale 1.00 | debug build true | settings nodes 1
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+INFO customised buildings 20
+INFO setup 6768 ms, buildings 20, lots 44, subject at (-108.1, 0.0, 156.0), terrain revision 21
+RESULT frame | landscaped close (pitch 25, elevation 12) | p50 8.41 p95 11.31 max 13.79 ms | gpu p50 8.31 p95 10.33 | draws 1349 prims 11352760
+INFO shot scene_landscaped
+RESULT frame | landscaped district (pitch 50, elevation 220) | p50 4.08 p95 11.21 max 13.38 ms | gpu p50 4.05 p95 4.13 | draws 1872 prims 7552168
+INFO shot scene_landscaped_high
+RESULT preview | landscaped | input-to-visible p50 7.69 p95 13.12 max 13.85 ms | handler p50 5.51 p95 5.95 | drag frame p50 6.00 p95 8.83 | samples 120 refused 0 | undo steps added 1
+RESULT frame | landscaped builder orbit (pitch 0.12 rad, 16 m) | p50 6.09 p95 9.51 max 9.75 ms | gpu p50 5.48 p95 9.49 | draws 1695 prims 33397572
+RESULT memory | landscaped | peak working set 1035 MB | engine static peak 249 MB | video 523 MB
+RESULT finished

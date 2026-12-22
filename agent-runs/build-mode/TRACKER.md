@@ -20,3 +20,13 @@ Effort per task. "S" = Sonnet, otherwise Opus.
 ## Log
 - 2026-12-22 Set up. "Map edges and crash fixes" session is still editing roads/terrain in this checkout; the Wave 0 baseline waits for it.
 - 2026-12-22 16:25 BM0.2 PASS, BM0.4 PASS (own reports; not yet reviewed by BM0.1). User committed 87e35f9. BM0.3 started. BM0.1 waits for vehicle edits to stop.
+- 2026-12-22 16:35 User stopped "Map edges and crash fixes" and asked to roll it into the waves. Added as BM0.5 (high, Opus), prompt in wave-0/BM0.5.prompt.txt. BM0.1 now waits for BM0.3 and BM0.5. Wave 0 is therefore audits plus this one source-editing task.
+- Vehicle edits in the tree (Vehicle*, RoadTraffic, TitleDistrict, CREDITS): author not identified. Leave alone, include in the baseline snapshot.
+- 2026-12-22 BM0.3 PASS. Follow-ups for BM0.1: no prompt owns CrowdRenderer.gd or LotGardens.gd/GardenKit.gd, BM4.2 scope misses the existing foliage shader, walkers stand at terrain height under raised paths.
+- 2026-12-22 User is away. Decisions: commit each passed wave to main (local, tags, no push; first may include the vehicle edits) · manager effort raised to high · CC0 downloads from 4 named sources, 200 MB cap · after two failed repair rounds continue only if automated tests pass and later waves do not rely on the broken part, log it as failed, otherwise stop.
+
+## If the managing session is resumed (limit pause, compaction)
+Read this file and RUN-RULES.md, list linked sessions, and compare with wave-N/*.done. Resume an unfinished session by message; do not start a duplicate. C's flow: start C first, siblings after WAVE-HANDOFF.md exists, resume C for the final gate, then the manager reviews, repairs, commits and tags.
+- 2026-12-22 17:01 BM0.5 PASS; diff reviewed by the manager. Second-entrance freeze proven and fixed (TerrainDrape), dark map edge fixed (outer ground was wound face down). Not viewed: water border. Tag build-mode-wave-0-start = 020cae3. BM0.1 started.
+- 2026-12-22 17:50 BM0.1 PASS. Manager reran check, full suite, architecture: all exit 0. Wave 0 accepted and committed. For the user: the game refuses their autosave.res (10 lots, 14 buildings, no community), origin unknown, untouched. Backup of saves, blueprints and settings: D:/projects/Blockscape-user-data-backup-2026-12-22.
+- Wave 1 started: BM1.1 high, BM1.2 high, BM1.3 medium, BM1.4 medium S. BM1.1 ends its first turn without .done and is resumed for the gate.

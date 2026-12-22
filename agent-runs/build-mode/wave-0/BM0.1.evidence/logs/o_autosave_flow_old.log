@@ -1,0 +1,19 @@
+INFO old save autosave (2225928 bytes): load 30, migrations []
+INFO old | buildings 0 lots 0 funds 25000000 cents infinite false undo 0 redo 0 shells 44136fa355b3678a
+INFO saved from scenario 'sandbox', save version 2
+INFO refused because: Lot parcel_1 needs a single enclosing community.
+INFO   section terrain rows []
+INFO   section roads rows ["nodes=4", "segments=3"]
+INFO   section parcels rows ["parcels=10"]
+INFO   section buildings rows ["instances=14"]
+INFO   section state rows []
+INFO   section economy rows []
+INFO   section clock rows []
+INFO   section utilities rows ["nodes=0", "edges=0"]
+INFO   section sim rows ["households=10"]
+INFO   section props rows ["props=0"]
+INFO   section budget rows ["revenue=2", "expense=1", "milestones=1", "loans=0", "history=0"]
+INFO   section scenarios rows ["heritage=0"]
+INFO   section communities rows ["plans=0", "drafts=0"]
+INFO   section sentiment rows []
+RESULT finished

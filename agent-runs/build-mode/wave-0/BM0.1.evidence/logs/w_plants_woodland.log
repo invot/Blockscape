@@ -1,0 +1,10 @@
+INFO engine 4.8-beta3 (official) | AMD Radeon RX 9060 XT | AMD Ryzen 7 9700X 8-Core Processor | window (1600, 900) world (1600, 900) | msaa 2 taa false scale 1.00 | debug build true | settings nodes 1
+RESULT replant | woodland | total 413.9 ms over 11 frames, worst 236.3
+RESULT replant | woodland | total 416.1 ms over 11 frames, worst 238.3
+RESULT replant | woodland | total 414.3 ms over 11 frames, worst 236.9
+RESULT frame | woodland grass | p50 14.54 p95 14.71 max 14.89 ms | gpu p50 14.54 p95 14.70 | draws 1050 prims 49866979
+INFO shot plants_woodland_grass
+RESULT frame | woodland district | p50 4.87 p95 4.94 max 5.03 ms | gpu p50 4.86 p95 4.91 | draws 1032 prims 8426248
+INFO shot plants_woodland_district
+RESULT memory | woodland | peak working set 978 MB | engine static peak 239 MB | video 456 MB
+RESULT finished

@@ -1,0 +1,10 @@
+INFO engine 4.8-beta3 (official) | AMD Radeon RX 9060 XT | AMD Ryzen 7 9700X 8-Core Processor | window (1600, 900) world (1600, 900) | msaa 2 taa false scale 1.00 | debug build true | settings nodes 1
+RESULT replant | meadow | total 233.5 ms over 1 frames, worst 233.5
+RESULT replant | meadow | total 232.5 ms over 1 frames, worst 232.5
+RESULT replant | meadow | total 236.7 ms over 1 frames, worst 236.7
+RESULT frame | meadow grass | p50 2.49 p95 3.23 max 3.43 ms | gpu p50 2.47 p95 3.25 | draws 358 prims 4769805
+INFO shot plants_meadow_grass
+RESULT frame | meadow district | p50 2.14 p95 2.17 max 2.23 ms | gpu p50 2.13 p95 2.15 | draws 655 prims 1118140
+INFO shot plants_meadow_district
+RESULT memory | meadow | peak working set 928 MB | engine static peak 208 MB | video 455 MB
+RESULT finished

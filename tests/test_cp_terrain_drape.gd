@@ -310,3 +310,33 @@ func test_coincident_corners_do_not_explode_the_mesh() -> void:
 		var draped: Array = drape.drape_fill(polygon, PackedInt32Array([0, 1, 2]))
 		var indices: PackedInt32Array = draped[1]
 		check_true(indices.size() <= 24, "a sliver stays a handful of triangles (%d indices)" % indices.size())
+
+
+## Regression (BM0.5): the second-entrance crash. Two entrances on this ordinary area cut a lot
+## whose draped outline has two corners one float apart; before the `_edge_points()` guard this
+## one preview froze the game for a minute and took over a gigabyte.
+func test_a_second_entrance_does_not_explode_the_overlay() -> void:
+	var corners: Array[Vector2] = [Vector2(0, 0), Vector2(140, -5), Vector2(135, 130), Vector2(0, 130)]
+	var plan := CommunityPlan.new()
+	for index in corners.size():
+		var edge := CommunityEdge.new()
+		edge.start = corners[index]
+		edge.end = corners[(index + 1) % corners.size()]
+		plan.edges.append(edge)
+	var snapshot := plan.to_snapshot()
+	snapshot["params"]["pattern"] = "curving"
+	snapshot["entries"] = [
+		{"id": "entry_1", "edge_index": 1, "t_along_edge": 0.3, "mode": 0},
+		{"id": "entry_2", "edge_index": 0, "t_along_edge": 0.8, "mode": 0},
+	]
+	var result := PlanEvaluator.evaluate(snapshot)
+	check_true((result["lots"] as Array).size() > 10, "the two entrances give a layout")
+	var drape := TerrainDrape.new(
+		func(x: float, z: float) -> float: return 3.0 * sin(x * 0.05) * cos(z * 0.06), STEP, ORIGIN
+	)
+	var layers := OverlayLayers.build(result, {}, drape.callable(), &"")
+	var indices := 0
+	for id: StringName in layers:
+		for surface: Dictionary in layers[id]:
+			indices += (surface.get("indices", PackedInt32Array()) as PackedInt32Array).size()
+	check_true(indices > 0 and indices < 1_000_000, "the overlay stays small (%d indices)" % indices)

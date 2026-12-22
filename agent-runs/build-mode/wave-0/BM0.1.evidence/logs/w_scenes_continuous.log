@@ -1,0 +1,15 @@
+INFO engine 4.8-beta3 (official) | AMD Radeon RX 9060 XT | AMD Ryzen 7 9700X 8-Core Processor | window (1600, 900) world (1600, 900) | msaa 2 taa false scale 1.00 | debug build true | settings nodes 1
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+INFO setup 3209 ms, buildings 1, lots 14, subject at (-74.2, 0.0, 161.8), terrain revision 2
+RESULT frame | continuous close (pitch 25, elevation 12) | p50 2.85 p95 5.65 max 6.47 ms | gpu p50 2.81 p95 3.50 | draws 1035 prims 3322175
+INFO shot scene_continuous
+RESULT frame | continuous district (pitch 50, elevation 220) | p50 2.82 p95 2.92 max 6.72 ms | gpu p50 2.80 p95 2.83 | draws 824 prims 2971779
+RESULT preview | continuous | input-to-visible p50 23.12 p95 26.12 max 26.93 ms | handler p50 21.27 p95 21.95 | drag frame p50 5.84 p95 25.03 | samples 240 refused 0 | undo steps added 0
+INFO shot scene_continuous_builder
+RESULT history | undo | key-to-visible p50 49.38 p95 55.49 max 56.04 ms | samples 60
+RESULT history | redo | key-to-visible p50 49.23 p95 55.82 max 58.41 ms | samples 60
+CHECK pass  60 undo then 60 redo returns the same plan
+RESULT frame | continuous builder orbit (pitch 0.12 rad, 16 m) | p50 2.54 p95 3.62 max 4.91 ms | gpu p50 2.50 p95 3.57 | draws 665 prims 3987136
+RESULT memory | continuous | peak working set 1021 MB | engine static peak 233 MB | video 510 MB
+RESULT finished

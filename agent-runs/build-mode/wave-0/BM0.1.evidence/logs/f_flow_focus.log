@@ -1,0 +1,9 @@
+INFO main window focused before: true
+INFO middle orbit held: camera moves true | orbiting true right false panning false pan_armed false left_held false
+RESULT focus | middle orbit | really lost true | orbiting true right false panning false pan_armed false left_held false | bare mouse moves the camera: while away false, once back false
+INFO right pan held: camera moves true | orbiting true right true panning true pan_armed false left_held false
+RESULT focus | right pan | really lost true | orbiting true right true panning true pan_armed false left_held false | bare mouse moves the camera: while away false, once back false
+INFO left pan held: camera moves true | orbiting true right true panning true pan_armed true left_held true
+RESULT focus | left pan | really lost true | orbiting true right true panning true pan_armed true left_held true | bare mouse moves the camera: while away false, once back false
+RESULT focus | builder resize | really lost true | drag after loss 'resize' | once back the bare mouse resizes false | steps committed by the loss 0
+RESULT finished

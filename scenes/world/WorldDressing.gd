@@ -63,8 +63,10 @@ static func build_outer_ground(parent: Node3D, inner_half: float, depth: float =
 			var point: Vector2 = corner
 			vertices.append(Vector3(point.x, depth, point.y))
 			normals.append(Vector3.UP)
-		# outer a, outer b, inner a, inner b: two triangles facing up.
-		indices.append_array(PackedInt32Array([base, base + 2, base + 1, base + 1, base + 2, base + 3]))
+		# outer a, outer b, inner a, inner b: two triangles facing up (clockwise from above).
+		# Wound the other way the land draws as back faces, lit from below: a dark hard edge
+		# at the fence.
+		indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 1, base + 3, base + 2]))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -84,3 +86,19 @@ static func build_outer_ground(parent: Node3D, inner_half: float, depth: float =
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
+
+
+## Give the countryside the district's own grass, so the land carries on past the fence.
+## A colour the terrain leaves at its shader default (the meadow) is read from the shader.
+static func match_grass(ring: MeshInstance3D, terrain: ShaderMaterial) -> void:
+	if ring == null or terrain == null or terrain.shader == null:
+		return
+	var material := ring.material_override as ShaderMaterial
+	if material == null:
+		return
+	for pair: Array in [["grass_a", &"grass_color"], ["grass_b", &"dry_grass_color"]]:
+		var color: Variant = terrain.get_shader_parameter(pair[1])
+		if color == null:
+			color = RenderingServer.shader_get_parameter_default(terrain.shader.get_rid(), pair[1])
+		if color != null:
+			material.set_shader_parameter(pair[0], color)

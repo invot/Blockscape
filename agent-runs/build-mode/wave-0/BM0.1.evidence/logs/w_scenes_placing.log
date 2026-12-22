@@ -1,0 +1,13 @@
+INFO engine 4.8-beta3 (official) | AMD Radeon RX 9060 XT | AMD Ryzen 7 9700X 8-Core Processor | window (1600, 900) world (1600, 900) | msaa 2 taa false scale 1.00 | debug build true | settings nodes 1
+INFO load_plan true
+INFO community lots=370 streets=36 refusal=''
+RESULT placing | 370 lots | buildings 8 | site, quote, commit so far [37, 32, 604] ms | next frame 958 ms, ten more 1040 ms
+RESULT placing | 370 lots | buildings 16 | site, quote, commit so far [79, 65, 1201] ms | next frame 907 ms, ten more 1054 ms
+RESULT placing | 370 lots | buildings 24 | site, quote, commit so far [120, 101, 1808] ms | next frame 913 ms, ten more 1068 ms
+RESULT placing | building number 32: commit 71 ms
+RESULT placing | building number 40: commit 448 ms
+RESULT placing | building number 64: commit 682 ms
+RESULT placing | building_placed listeners at 64 buildings, slowest first (ms): [[24.625, "HUDRoot._on_world_changed_id"], [0.508, "StartChecklist._on_building_placed"], [0.105, "MetricsService._on_building_changed"], [0.002, "LandscapePlants._building_changed"]]
+RESULT placing | parcel_changed listeners at 64 buildings, slowest first (ms): [[25.259, "HUDRoot._on_world_changed_id"], [0.491, "StartChecklist._on_parcel_changed"], [0.015, "MetricsService._on_parcel_changed"], [0.003, "ZoneOverlayMesh._on_parcel_changed"]]
+RESULT placing | TerrainProtection.build_mask with 36 streets: 2056 ms
+RESULT finished
