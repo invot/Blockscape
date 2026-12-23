@@ -28,9 +28,10 @@ extends Node3D
 ## 250 m) with hysteresis, so a walker standing exactly on a boundary cannot
 ## flicker between buckets. `visibility_range` is set per LOD as an envelope only:
 ## the engine measures a MultiMeshInstance3D as one object, so an inner edge of
-## 60 m would hide a whole LOD whenever its centre drifted inside 60 m. The LOD
-## nodes ride the camera and their transforms are camera-local, which keeps the
-## envelope from ever hiding an instance the per-instance band selected.
+## 60 m would hide a whole LOD whenever its centre drifted inside 60 m. That centre
+## is the middle of the instances' bounds, wherever the node itself stands. The LOD
+## nodes therefore stay at the world origin and the transforms are world positions:
+## only what moved is rewritten, so nothing may depend on where the camera is.
 ##
 ## Interpolation: `sample_now()` runs at 20 Hz (Tier B's rate) and `render_now()`
 ## runs in `_physics_process` with the fraction of the tick that has elapsed.
@@ -58,7 +59,13 @@ const RELEASE_RADIUS := 260.0
 ## 1.35 m/s moves 6.75 cm per tick, so the heightmap cannot change faster than
 ## that, and 1 200 terrain calls per tick cost ~0.6 ms of the 2 ms budget.
 const GROUND_INTERVAL_TICKS := 10
+## Close up a kerb or the side of a path must not be waded through: every 20 cm.
+const NEAR_GROUND_INTERVAL_TICKS := 3
+const NEAR_GROUND_M := 15.0
 const MAX_CROWD_SPEED := 2.0
+## While the game is paused no tick comes: the crowd is bound and bucketed again each time
+## the camera has gone this far, or it would vanish at the end of the old ranges.
+const PAUSED_VIEW_STEP_M := 4.0
 const YAW_STEPS := 64
 
 const PARKED_LOCAL := Transform3D(Basis.IDENTITY, Vector3(0.0, PARK_Y, 0.0))
@@ -73,6 +80,8 @@ var _meshes: Array[MultiMesh] = []
 var _bucket_slots: Array[PackedInt32Array] = []
 var _rendered_slots: Array[PackedInt32Array] = []
 var _moving: Array[PackedInt32Array] = []
+var _ground_stamp := Vector2i(-1, -1)
+var _ground_ticks := 0
 var _shadow: Array[PackedVector3Array] = []
 ## Uniform scale of every transform this renderer wrote, so a test can prove the
 ## parked basis is a real basis and not a zero-scale instance (P4.2.check.md O7).
@@ -93,10 +102,8 @@ var _was_moving: PackedByteArray = PackedByteArray()
 
 var _service: Object = null
 var _camera: Camera3D = null
-## Where the LOD nodes and the instance transforms are measured from. Updated on
-## the 20 Hz sample, never mid-frame, so a camera move cannot shift the crowd.
-var _view_anchor := Vector3.ZERO
 var _seconds_since_tick := TICK_INTERVAL
+var _sampled_from := Vector3.ZERO
 var _last_dt := TICK_INTERVAL
 var _sample_tick := 0
 var _sample_usec := 0
@@ -163,30 +170,37 @@ func _physics_process(delta: float) -> void:
 	if not auto_update or not _ready_for_use:
 		return
 	if _seconds_since_tick >= TICK_INTERVAL:
+		if GameClock.get_speed_index() == 0 \
+				and _view_position().distance_to(_sampled_from) > PAUSED_VIEW_STEP_M:
+			sample_now(0.0)
+			render_now(1.0)
 		return
 	_seconds_since_tick = minf(_seconds_since_tick + delta, TICK_INTERVAL)
 	render_now(clampf(_seconds_since_tick / TICK_INTERVAL, 0.0, 1.0))
 
 
 ## Bind, move and bucket every visible agent. Returns the active count. The caller
-## owns the 20 Hz cadence; the game gets it from EventBus.sim_tick.
+## owns the 20 Hz cadence; the game gets it from EventBus.sim_tick. With a delta of 0
+## nobody takes a step: only who is drawn and in which detail follows the camera.
 func sample_now(delta: float = TICK_INTERVAL) -> int:
 	if not _ready_for_use:
 		return 0
 	var started := Time.get_ticks_usec()
-	_view_anchor = _view_position()
+	var view := _view_position()
+	_sampled_from = view
 	# XZ only: the 60 / 140 / 250 m bands are ground distances (class comment).
-	var view_xz := Vector2(_view_anchor.x, _view_anchor.z)
+	var view_xz := Vector2(view.x, view.z)
 	var table := _current_table()
 	if table == null:
 		_release_all()
 		_sample_usec = Time.get_ticks_usec() - started
 		crowd_resampled.emit(0)
 		return 0
-	_last_dt = maxf(delta, 0.0001)
 	_bind_pass(table, view_xz, _visible_budget())
-	_slots.advance(delta)
-	_sample_tick += 1
+	if delta > 0.0:
+		_last_dt = maxf(delta, 0.0001)
+		_slots.advance(delta)
+		_sample_tick += 1
 	_lod_pass(view_xz)
 	_pack_pass()
 	_sample_usec = Time.get_ticks_usec() - started
@@ -205,8 +219,6 @@ func render_now(alpha: float = 1.0) -> void:
 	var clamped := clampf(alpha, 0.0, 1.0)
 	for bucket in BUCKET_COUNT:
 		var mesh := _meshes[bucket]
-		var node := _nodes[bucket]
-		node.global_position = _view_anchor
 		var count := _used[bucket]
 		var current := _bucket_slots[bucket]
 		if current != _rendered_slots[bucket]:
@@ -278,7 +290,7 @@ func _bind_pass(table: AgentTable, view_xz: Vector2, budget: int) -> void:
 		var tint := CrowdMeshBuilder.shirt_color(variant, int(table.rng_state[agent]))
 		var fresh := _slots.bind(agent, plan, variant, speed_mps, tint)
 		if fresh != CrowdProjection.NO_SLOT:
-			_slots.ground_y[fresh] = TerrainService.get_height_at(plan.x, plan.y)
+			_slots.ground_y[fresh] = TerrainService.get_surface_height_at(plan.x, plan.y)
 			if fresh < _bound_id.size():
 				_bound_id[fresh] = table.id[agent]
 			if fresh < _fresh.size():
@@ -316,15 +328,36 @@ func _release_dead_slots(table: AgentTable) -> void:
 			_slots.release_slot(slot)
 
 
+## Whether the ground or a path changed lately. Those who stand still have to follow too, a
+## tenth of them per tick.
+func _ground_moved() -> bool:
+	var canvas := TerrainService.get_canvas()
+	var stamp := Vector2i(TerrainService.get_revision(), canvas.relief.revision if canvas != null else 0)
+	if stamp != _ground_stamp:
+		_ground_stamp = stamp
+		_ground_ticks = GROUND_INTERVAL_TICKS
+	_ground_ticks -= 1
+	return _ground_ticks >= 0
+
+
 func _lod_pass(view_xz: Vector2) -> void:
+	var ground_moved := _ground_moved()
+	var canvas := TerrainService.get_canvas()
+	# Read here, never written: this loop runs 1 200 times a tick and pays for every step.
+	var agents := _slots.agent_index
+	var positions := _slots.position
+	var moved := _slots.moved
 	for slot in _slots.high_water:
-		if not _slots.is_slot_live(slot):
+		if agents[slot] == CrowdProjection.NO_AGENT:
 			continue
-		var point := _slots.position[slot]
+		var point := positions[slot]
 		# Ground distance, not the 3D eye-to-walker distance (class comment).
 		var distance := point.distance_to(view_xz)
 		var lod := int(_slots.lod[slot])
+		var before := lod
 		for _stage in LOD_COUNT:
+			if lod == 0 and distance <= LOD_DISTANCES[0] + LOD_HYSTERESIS:
+				break
 			if lod == 0 and distance > LOD_DISTANCES[0] + LOD_HYSTERESIS:
 				lod = 1
 			elif lod == 1 and distance < LOD_DISTANCES[0] - LOD_HYSTERESIS:
@@ -335,9 +368,23 @@ func _lod_pass(view_xz: Vector2) -> void:
 				lod = 1
 			else:
 				break
-		_slots.lod[slot] = lod
-		if _slots.moved[slot] > 0.0 and (_sample_tick + slot) % GROUND_INTERVAL_TICKS == 0:
-			_slots.ground_y[slot] = TerrainService.get_height_at(point.x, point.y)
+		if lod != before:
+			_slots.lod[slot] = lod
+		var moving := moved[slot] > 0.0
+		# Whoever just stopped is measured once more: he may stand past a kerb.
+		var stopped := not moving and _was_moving[slot] == 1
+		if canvas == null or not (moving or stopped or ground_moved):
+			continue
+		var turn := _sample_tick + slot
+		var near := distance < NEAR_GROUND_M
+		if stopped or turn % GROUND_INTERVAL_TICKS == 0 or (moving and near
+				and turn % NEAR_GROUND_INTERVAL_TICKS == 0 and canvas.relief.is_stepped(point)):
+			var height := canvas.relief.crowd_height_at(point, near) if moving \
+					else canvas.get_surface_height_at(point.x, point.y)
+			if height != _slots.ground_y[slot]:
+				_slots.ground_y[slot] = height
+				if not moving and slot < _fresh.size():
+					_fresh[slot] = 1 # write it once although it stands
 
 
 func _pack_pass() -> void:
@@ -345,8 +392,9 @@ func _pack_pass() -> void:
 		_bucket_slots[bucket].clear()
 		_moving[bucket].clear()
 		_used[bucket] = 0
+	var agents := _slots.agent_index
 	for slot in _slots.high_water:
-		if not _slots.is_slot_live(slot):
+		if agents[slot] == CrowdProjection.NO_AGENT:
 			continue
 		var bucket := int(_slots.variant[slot]) * LOD_COUNT + int(_slots.lod[slot])
 		bucket = clampi(bucket, 0, BUCKET_COUNT - 1)
@@ -370,17 +418,13 @@ func _write_instance(bucket: int, slot: int, index: int, alpha: float) -> void:
 	# The lerp is inline on purpose: a per-instance accessor is a script call, and
 	# 1 200 of them measured 0.3 ms of the 2 ms budget (P4.2.report.md).
 	var world := _slots.previous[slot].lerp(_slots.position[slot], alpha)
-	var local := Vector3(
-		world.x - _view_anchor.x,
-		_slots.ground_y[slot] - _view_anchor.y,
-		world.y - _view_anchor.z
-	)
+	var feet := Vector3(world.x, _slots.ground_y[slot], world.y)
 	var basis := Basis.IDENTITY
 	if int(_slots.lod[slot]) < LOD_COUNT - 1:
 		var step := posmod(int(roundf(_slots.yaw[slot] / TAU * float(YAW_STEPS))), YAW_STEPS)
 		basis = _yaw_bases[step]
-	_meshes[bucket].set_instance_transform(index, Transform3D(basis, local))
-	_shadow[bucket][index] = local
+	_meshes[bucket].set_instance_transform(index, Transform3D(basis, feet))
+	_shadow[bucket][index] = feet
 	_shadow_scale[bucket][index] = basis.get_scale().x
 	_last_writes += 1
 
@@ -486,6 +530,7 @@ func _build_bucket_nodes() -> void:
 		var node := MultiMeshInstance3D.new()
 		node.name = "Crowd_v%d_l%d" % [variant, lod]
 		node.multimesh = mesh
+		node.top_level = true # at the world origin, whatever the parent does
 		node.cast_shadow = (
 			GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod == 0
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -550,7 +595,7 @@ func get_bucket_multimesh(bucket: int) -> MultiMesh:
 
 
 ## The transform this renderer last wrote for one bucket instance, in the node's
-## camera-local space. The dummy renderer used by `--headless` discards MultiMesh
+## space, which is the world. The dummy renderer used by `--headless` discards MultiMesh
 ## buffers, so this shadow is the only honest read in a gate test; windowed runs
 ## receive exactly these values.
 func get_bucket_instance_origin(bucket: int, index: int) -> Vector3:
@@ -597,8 +642,8 @@ func get_instance_index_of(agent: int) -> int:
 	return _slots.instance_index[slot]
 
 
-## World-space origin of the instance that currently draws `agent`, summed back
-## from the camera-local transform. Vector3.ZERO when the agent is not visible.
+## World-space origin of the instance that currently draws `agent`.
+## Vector3.ZERO when the agent is not visible.
 func get_world_position_of(agent: int) -> Vector3:
 	var bucket := get_bucket_of(agent)
 	if bucket < 0:

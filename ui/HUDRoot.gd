@@ -189,6 +189,8 @@ func _ready() -> void:
 	get_mode_switcher().mode_requested.connect(_on_mode_requested)
 	_flyout.config_requested.connect(_on_config_requested)
 	_flyout.action_requested.connect(_on_flyout_action)
+	# The drawer builds its tiles from data; path tiles get their surface picture here.
+	get_tree().node_added.connect(_on_catalog_node_added)
 	_flyout.setting_changed.connect(_on_flyout_setting)
 	_start_checklist.show_me_requested.connect(_on_checklist_show_me)
 	_start_checklist.visibility_changed.connect(_sync_scenario_guide)
@@ -706,7 +708,24 @@ func _building_creator_anchor() -> Node:
 	return self
 
 
+func _on_catalog_node_added(node: Node) -> void:
+	var tile := node as ToolTile
+	if tile != null and _flyout != null and _flyout.is_ancestor_of(tile) \
+			and String(tile.id).begins_with("path:"):
+		_dress_path_tile.call_deferred(tile)
+
+
+func _dress_path_tile(tile: ToolTile) -> void:
+	if not is_instance_valid(tile):
+		return
+	var blocked: bool = BuilderPathChoices.surface_of(tile.id) == &"" \
+		and BuilderPathChoices.path_count() == 0
+	BuilderPathChoices.dress(tile, blocked)
+
+
 func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_on_catalog_node_added):
+		get_tree().node_added.disconnect(_on_catalog_node_added)
 	if _menu_clock_paused:
 		GameClock.set_speed(_menu_previous_speed)
 		_menu_clock_paused = false
@@ -1418,6 +1437,8 @@ func _sync_tool_category(tool_id: StringName) -> void:
 		tab = &"roads"
 	elif GameState.mode == GameState.Mode.COMMUNITY and tool_id == &"parcel":
 		tab = &"lots"
+	elif GameState.mode in [GameState.Mode.BUILD, GameState.Mode.LANDSCAPE] and tool_id == &"path":
+		tab = &"paths"
 	if tab != &"" and _flyout.get_active_tab_id() != tab:
 		_flyout.open_with(GameState.get_mode_name())
 		_flyout.select_tab(tab)
@@ -1556,6 +1577,12 @@ func _on_flyout_action(action_id: StringName) -> void:
 		_sync_tips_switch()
 		return
 	if _handle_music_action(action_id):
+		return
+	# A path choice (Build or Terrain) arms the path tool; the sheet stays open so
+	# surfaces can be compared, like the road thumbnails.
+	if BuilderPathChoices.is_path_action(action_id):
+		# No rebuild: the drawer marks the tile itself and keeps its scroll place.
+		BuilderPathChoices.send(action_id)
 		return
 	if _forward_game_action(action_id):
 		return

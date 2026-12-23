@@ -23,6 +23,14 @@ var control_points := PackedVector3Array()
 var profile: RoadProfile = null
 var lane_markings: int = 1
 var speed_limit_kph: float = 50.0
+## Paths only (CR-099). path_id is the one identity of a drawn path: the pieces a crossing
+## cuts it into share it. lot_id is set for a private path. widths holds the full width at
+## every control point (empty: the profile's). handles are the indices of the control points
+## a player can grab; the others are samples of the curve between them (empty: work them out).
+var path_id: StringName = &""
+var lot_id: StringName = &""
+var widths := PackedFloat32Array()
+var handles := PackedInt32Array()
 ## Arc length where this segment's v coordinate starts. The network sets it from a
 ## graph traversal so tiling does not restart at every joint (skills/03 §3).
 var uv_origin_m: float = 0.0
@@ -54,6 +62,11 @@ func get_end_position() -> Vector3:
 	if control_points.is_empty():
 		return Vector3.ZERO
 	return control_points[control_points.size() - 1]
+
+
+## Belongs to one lot: walked on, but no street and no frontage.
+func is_private() -> bool:
+	return not lot_id.is_empty()
 
 
 func get_total_width() -> float:

@@ -17,6 +17,8 @@ const MIN_FRONTAGE_M := 3.0
 
 ## A RoadNetwork plan: a new road, a moved end or a changed road type.
 static func plan_problem(plan: Dictionary, network: RoadNetwork) -> String:
+	if plan.has("path"):
+		return PathRules.problem(plan, network) if network != null else ""
 	var profile: RoadProfile = plan.get("profile")
 	if profile == null or network == null:
 		return ""
@@ -70,7 +72,7 @@ static func removal_problem(
 ) -> String:
 	var registry := ServiceLocator.get_service(&"buildings") as BuildingRegistry
 	var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
-	if network == null or segment == null or registry == null or parcels == null:
+	if network == null or segment == null or registry == null or parcels == null or segment.is_private():
 		return ""
 	var gone := segment.get_plan_polyline()
 	var half := segment.get_total_width() * 0.5
@@ -81,7 +83,7 @@ static func removal_problem(
 	var wider := near.grow(BuildingLotPolicy.DEFAULT_ACCESS_DISTANCE_M * 2.0)
 	var others: Array[Dictionary] = []
 	for other in network.get_segments():
-		if other != segment and wider.intersects(_bounds(other.get_plan_polyline()).grow(1.0)):
+		if other != segment and not other.is_private() and wider.intersects(_bounds(other.get_plan_polyline()).grow(1.0)):
 			others.append({"line": other.get_plan_polyline(), "half": other.get_total_width() * 0.5})
 	if replacement.size() >= 2:
 		others.append({"line": replacement, "half": segment.get_total_width() * 0.5})

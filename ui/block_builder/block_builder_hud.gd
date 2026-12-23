@@ -45,11 +45,12 @@ const MESSAGE_SECONDS := 3.5
 const Feedback := preload("res://ui/build_mode/bm1_4_h/build_feedback.gd")
 const Pivots := preload("res://ui/build_mode/bm1_4_h/pivot_preferences.gd")
 const StylePanel := preload("res://ui/build_mode/bm2_4_h/style_panel.gd")
-## The plan's toolbar categories that exist today. Paths arrives with its tools.
+## The tools under the Structure heading.
 const STRUCTURE_TOOLS: Array[StringName] = [&"box", &"l", &"u", &"tower"]
 const ShapePanel := preload("res://ui/build_mode/bm3_3_h/shape_panel.gd")
 const Readout := preload("res://ui/build_mode/bm3_3_h/gesture_readout.gd")
 const PlacementBar := preload("res://ui/build_mode/bm3_3_h/placement_bar.gd")
+const PathPalette := preload("res://ui/build_mode/bm5_4_h/path_palette.gd")
 const PANEL_TABS := [[&"shape", "Shape"], [&"style", "Style"], [&"roof", "Roof"], [&"exterior", "Exterior"], [&"finish", "Finish"]]
 const DRAFT_STATES := {
 	&"pending": [Feedback.INFO, "Saving draft"], &"kept": [Feedback.SUCCESS, "Draft saved"],
@@ -139,6 +140,8 @@ var _part: Dictionary = {}
 var _shape: ShapePanel = null
 var _readout: Readout = null
 var _placing: PlacementBar = null
+var _paths: PathPalette = null
+var _paths_button: Button = null
 var _storeys: HBoxContainer = null
 var _copy: Button = null
 var _delete: Button = null
@@ -218,6 +221,9 @@ func unbind_session() -> void:
 		if _session.has_signal("gesture_changed") and _session.is_connected("gesture_changed", _on_gesture):
 			_session.disconnect("gesture_changed", _on_gesture)
 	_session = null
+	if _paths != null:
+		_paths.visible = false
+		_paths_button.set_pressed_no_signal(false)
 	_clear_preview()
 	visible = false
 	set_process(false)
@@ -311,8 +317,11 @@ func _on_gesture(gesture: Dictionary) -> void:
 	var free := _root.size
 	if _inspector.visible:
 		free.x = _inspector.get_global_rect().position.x
-	_readout.show_gesture(gesture, free, _blocked.get_rect() if _blocked.visible else Rect2())
 	_settle_lines()
+	# The status panel grows upwards with its lines; the readout stays above it.
+	if _status_panel.visible:
+		free.y = _status_panel.get_global_rect().end.y - _status_panel.get_combined_minimum_size().y
+	_readout.show_gesture(gesture, free, _blocked.get_rect() if _blocked.visible else Rect2())
 	var held := bool(gesture.get("held", false))
 	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel]:
 		var covering := held and panel.visible and panel.get_global_rect().has_point(at)
@@ -360,6 +369,30 @@ func _send(action: StringName, value: Variant = null) -> void:
 		_session.call("request_action", action, {} if value == null else {"value": value})
 
 
+# --- paths ----------------------------------------------------------------------
+
+func _toggle_paths() -> void:
+	if _paths.visible:
+		_paths.visible = false
+	else:
+		_paths.open(Vector2(_tool_panel.get_rect().end.x + 8.0, PANEL_TOP), _root.size)
+	_paths_button.set_pressed_no_signal(_paths.visible)
+
+
+## A path is no part of a design (BM5.5): close the design, which keeps it as a
+## draft, and arm the same tool Terrain does. A refused close arms nothing.
+func _choose_path(action: StringName) -> void:
+	var refusal := BuilderPathChoices.refusal(action)
+	if not refusal.is_empty():
+		_on_message(refusal)
+		return
+	_send(&"close")
+	if _session != null:
+		return
+	if BuilderPathChoices.send(action):
+		EventBus.toast.emit(0, BuilderPathChoices.DRAFT_KEPT)
+
+
 # --- construction -------------------------------------------------------------
 
 
@@ -374,6 +407,9 @@ func _build(snapshot: Dictionary) -> void:
 	_build_bottom(snapshot)
 	_build_inspector(snapshot)
 	_build_shelf()
+	_paths = PathPalette.new()
+	_paths.chosen.connect(_choose_path)
+	_root.add_child(_paths)
 	_blocked = PanelContainer.new()
 	_blocked.theme_type_variation = &"CardPanel"
 	_blocked.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -526,6 +562,11 @@ func _build_tools() -> void:
 		button.custom_minimum_size = Vector2(116, 34)
 		column.add_child(button)
 		_tool_buttons[id] = button
+	_paths_button = _button("Paths", "Lay a path; the design is kept as a draft",
+		func() -> void: _toggle_paths(), "ti-vector-bezier-2")
+	_paths_button.toggle_mode = true
+	_paths_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	column.add_child(_paths_button)
 	column.add_child(HSeparator.new())
 	for spec: Array in [
 		["Shuffle", "New window mix and flower boxes (X)", &"shuffle", "ti-sparkles"],

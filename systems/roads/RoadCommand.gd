@@ -18,6 +18,9 @@ var _built: bool = false
 var _charge_cents: int = 0
 ## Terrain undo token for the earthworks under this road (null on flat or no terrain).
 var _grading: Variant = null
+## Driveways on a street this path cut in two, before and after (BM5.1).
+var _curbs_before: Dictionary = {}
+var _curbs_after: Dictionary = {}
 ## A road drawn this far above the ground is a raised one and leaves the ground alone.
 const RAISED_M := 0.5
 
@@ -53,12 +56,6 @@ func execute() -> bool:
 		EventBus.notice_posted.emit({"text": blocked, "severity": 1, "focus": _plan_focus()})
 		return false
 
-	if _built:
-		SiteGrading.redo(_grading)
-		network.apply_state(_after)
-		_apply_cost()
-		return true
-
 	if not EconomyManager.can_afford(_charge_cents):
 		var refused := {
 			"text": "Not enough money: this costs %s and you have %s." % [
@@ -72,14 +69,25 @@ func execute() -> bool:
 		EventBus.notice_posted.emit(refused)
 		return false
 
+	if _built:
+		SiteGrading.redo(_grading)
+		network.apply_state(_after)
+		PathCurbs.restore(network, _curbs_after)
+		_apply_cost()
+		return true
+
 	_before = network.capture_state()
+	var ids := Ids.snapshot()
+	_curbs_before = PathCurbs.capture(network, plan)
 	# Earthworks first: the site is read while the network still lacks this road.
 	_grading = SiteGrading.apply_to_terrain(_grading_site())
 	if _grading != null:
 		_rest_on_ground()
 	if not network.apply_plan(plan):
 		network.apply_state(_before)
+		PathCurbs.restore(network, _curbs_before)
 		SiteGrading.undo(_grading)
+		Ids.restore(ids)
 		push_warning("RoadCommand.execute(): apply_plan refused the plan.")
 		var refused := {
 			"text": "The road changed while this road was being placed. Try again.",
@@ -90,6 +98,7 @@ func execute() -> bool:
 		EventBus.notice_posted.emit(refused)
 		return false
 	_after = network.capture_state()
+	_curbs_after = PathCurbs.carry(network, _curbs_before, _before)
 	_built = true
 	_apply_cost()
 	return true
@@ -99,6 +108,7 @@ func undo() -> bool:
 	if network == null or not is_instance_valid(network) or _before.is_empty():
 		return false
 	network.apply_state(_before)
+	PathCurbs.restore(network, _curbs_before)
 	SiteGrading.undo(_grading)
 	if _charge_cents > 0:
 		EconomyManager.credit(_charge_cents, "Road refund")

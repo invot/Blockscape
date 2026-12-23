@@ -35,6 +35,8 @@ const LANDSCAPE_MIN_ABOVE_WATER := 0.6
 var config: TerrainConfig
 ## What is built on this ground, as masks. Brought up to date when somebody asks.
 var protection := ProtectionMap.new(self)
+## What paths do to this ground. Never stored: the heightmap keeps the original grade.
+var relief := PathRelief.new(self)
 var _resolution: int = 0
 var _heights := PackedFloat32Array()
 var _splat: Image
@@ -51,10 +53,17 @@ var _cover_dirty := false
 var _splat_uniform := true
 var _chunks: Array[MeshInstance3D] = []
 var _dirty_chunks: Dictionary = {}
+## Chunks with paths, built on worker threads: Vector2i -> {task, box}
+var _jobs: Dictionary = {}
 var _revision := 0
+var _cover_revision := 0
 var _material: ShaderMaterial
 var _shadow_elapsed := 0.0
 var _configured := false
+
+
+func _init() -> void:
+	relief.changed.connect(_paths_changed)
 
 
 func _ready() -> void:
@@ -65,6 +74,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_drop_jobs()
 	if SaveService.get_provider(SAVE_ID) == self:
 		SaveService.unregister_provider(SAVE_ID)
 
@@ -73,8 +83,10 @@ func _process(delta: float) -> void:
 	if _cover_dirty and _cover_texture != null:
 		_cover_texture.update(cover)
 		_cover_dirty = false
+	relief.follow()
+	_collect_jobs()
 	if auto_flush and not _dirty_chunks.is_empty():
-		flush_dirty()
+		flush_dirty(true)
 	_shadow_elapsed += delta
 	if _shadow_elapsed >= SHADOW_INTERVAL:
 		_shadow_elapsed = 0.0
@@ -84,6 +96,7 @@ func _process(delta: float) -> void:
 ## Allocate a fresh flat world. Safe outside the tree so tests can build a canvas
 ## without rendering it; meshes are built here when requested.
 func configure(p_config: TerrainConfig = null, build_meshes := true) -> void:
+	_drop_jobs()
 	config = (p_config if p_config != null else TerrainConfig.new()).validated()
 	_resolution = config.resolution
 	_heights.resize(_resolution * _resolution)
@@ -180,6 +193,52 @@ func get_height_at(x: float, z: float) -> float:
 	var top := lerpf(_heights[row0 + x0], _heights[row0 + x1], fx)
 	var bottom := lerpf(_heights[row1 + x0], _heights[row1 + x1], fx)
 	return lerpf(top, bottom, fz)
+
+
+## The ground as the coarse triangles of the mesh show it, without any path. Path offsets
+## count from here. Differs from get_height_at() by up to about 2 cm.
+func get_grade_at(x: float, z: float) -> float:
+	if _resolution <= 1:
+		return 0.0
+	var step := get_quad_spacing()
+	var half := config.district_size * 0.5
+	var last := config.mesh_grid - 1
+	var u := clampf((x + half) / step, 0.0, last + 1.0)
+	var v := clampf((z + half) / step, 0.0, last + 1.0)
+	var column := mini(int(u), last)
+	var row := mini(int(v), last)
+	var x0 := column * step - half
+	var z0 := row * step - half
+	u -= column
+	v -= row
+	if (_resolution - 1) % config.mesh_grid == 0:
+		# The corners are samples of the heightmap: read them, nothing to blend.
+		var pixels := (_resolution - 1) / config.mesh_grid
+		var at := row * pixels * _resolution + column * pixels
+		var low := _heights[at]
+		var high := _heights[at + pixels * _resolution + pixels]
+		if u >= v:
+			var right := _heights[at + pixels]
+			return low + u * (right - low) + v * (high - right)
+		var below := _heights[at + pixels * _resolution]
+		return low + v * (below - low) + u * (high - below)
+	var a := get_height_at(x0, z0)
+	var c := get_height_at(x0 + step, z0 + step)
+	if u >= v:
+		var d := get_height_at(x0 + step, z0)
+		return a + u * (d - a) + v * (c - d)
+	var b := get_height_at(x0, z0 + step)
+	return a + v * (b - a) + u * (c - b)
+
+
+## The triangle on screen, dips below paths included.
+func get_drawn_height_at(x: float, z: float) -> float:
+	return get_grade_at(x, z) + relief.drawn_offset_at(Vector2(x, z))
+
+
+## Where feet stand: on a path, a sidewalk or a street, else on the ground.
+func get_surface_height_at(x: float, z: float) -> float:
+	return relief.walk_height_at(Vector2(x, z), get_grade_at(x, z))
 
 
 ## Central differences over one pixel: normal = (-dh/dx, 1, -dh/dz).
@@ -385,8 +444,9 @@ func mark_rect_dirty(rect: Rect2) -> void:
 			_dirty_chunks[Vector2i(x, z)] = true
 
 
-## Rebuild at most FLUSH_CHUNKS_PER_FRAME dirty chunks. Returns how many it built.
-func flush_dirty() -> int:
+## Rebuild at most FLUSH_CHUNKS_PER_FRAME dirty chunks. Returns how many it built. With
+## `background`, chunks with paths are built on worker threads and appear when they are ready.
+func flush_dirty(background := false) -> int:
 	if config == null or _dirty_chunks.is_empty():
 		return 0
 	var keys := _dirty_chunks.keys()
@@ -396,19 +456,54 @@ func flush_dirty() -> int:
 		if flushed >= TerrainConfig.FLUSH_CHUNKS_PER_FRAME:
 			break
 		var key: Vector2i = raw_key
+		if _jobs.has(key):
+			if background:
+				continue # it stays dirty and is built again after this one
+			_finish_job(key, false)
 		_dirty_chunks.erase(key)
 		var chunk := get_chunk_node(key.x, key.y)
 		if chunk == null:
 			continue
-		chunk.mesh = TerrainMeshBuilder.build_chunk(self, key.x, key.y)
+		var job := TerrainMeshBuilder.collect(self, key.x, key.y)
+		if background and not (job["paths"] as Dictionary).is_empty():
+			var box := []
+			_jobs[key] = {"box": box, "task": WorkerThreadPool.add_task(_compose.bind(job, box), false, "Ground under paths")}
+		else:
+			chunk.mesh = TerrainMeshBuilder.to_mesh(TerrainMeshBuilder.compose(job))
 		flushed += 1
 	return flushed
+
+
+## On a worker. Nobody else touches `box` until the task is done.
+static func _compose(job: Dictionary, box: Array) -> void:
+	box.append(TerrainMeshBuilder.compose(job))
+
+
+func _collect_jobs() -> void:
+	for key: Vector2i in _jobs.keys():
+		if WorkerThreadPool.is_task_completed(_jobs[key]["task"]):
+			_finish_job(key, true)
+
+
+func _finish_job(key: Vector2i, show_it: bool) -> void:
+	var work: Dictionary = _jobs[key]
+	WorkerThreadPool.wait_for_task_completion(work["task"])
+	_jobs.erase(key)
+	var chunk := get_chunk_node(key.x, key.y)
+	if show_it and chunk != null:
+		chunk.mesh = TerrainMeshBuilder.to_mesh(work["box"][0])
+
+
+func _drop_jobs() -> void:
+	for key: Vector2i in _jobs.keys():
+		_finish_job(key, false)
 
 
 ## Rebuild every chunk now (load, first build, tests).
 func flush_all() -> void:
 	if config == null:
 		return
+	_drop_jobs()
 	for z in config.chunk_count:
 		for x in config.chunk_count:
 			var chunk := get_chunk_node(x, z)
@@ -418,7 +513,7 @@ func flush_all() -> void:
 
 
 func has_dirty_chunks() -> bool:
-	return not _dirty_chunks.is_empty()
+	return not _dirty_chunks.is_empty() or not _jobs.is_empty()
 
 
 func get_dirty_count() -> int:
@@ -476,6 +571,11 @@ func get_revision() -> int:
 	return _revision
 
 
+## Rises with every change of the painted cover, which get_revision() does not count.
+func get_cover_revision() -> int:
+	return _cover_revision
+
+
 func get_resolution() -> int:
 	return _resolution
 
@@ -515,6 +615,7 @@ func get_surface_material() -> ShaderMaterial:
 		_cover_texture = ImageTexture.create_from_image(cover)
 		_material.set_shader_parameter(&"cover_map", _cover_texture)
 		_material.set_shader_parameter(&"map_width", config.district_size)
+		_dress_paths(_material)
 		var colors := biome_colors(GridManager.biome)
 		for parameter: StringName in colors:
 			_material.set_shader_parameter(parameter, colors[parameter])
@@ -522,6 +623,20 @@ func get_surface_material() -> ShaderMaterial:
 		if environment != null:
 			environment.bind(_material)
 	return _material
+
+
+## Lane A's textures and edges for the ground of earth and gravel paths.
+static func _dress_paths(material: ShaderMaterial) -> void:
+	var looks := PathRelief.Finishes
+	var earth := looks.finish(PathSurfaces.DIRT)
+	var gravel := looks.finish(PathSurfaces.GRAVEL)
+	material.set_shader_parameter(&"path_edge", load(looks.EDGE_MASK))
+	for kind: Array in [[&"earth", earth], [&"gravel", gravel]]:
+		var row: Dictionary = kind[1]
+		material.set_shader_parameter(StringName("%s_albedo" % kind[0]), looks.texture("%s_albedo" % row["material"]))
+		material.set_shader_parameter(StringName("%s_normal" % kind[0]), looks.texture("%s_normal" % row["material"]))
+		material.set_shader_parameter(StringName("%s_edge" % kind[0]), Vector3(row["ragged"], row["inner"], row["out"]))
+	material.set_shader_parameter(&"path_scale", Vector3(1.0 / looks.EDGE_MASK_TILE_M, 1.0 / float(earth["tile_m"]), 1.0 / float(gravel["tile_m"])))
 
 
 ## The grass colours of a biome, by shader parameter (shaders/ground_tint.gdshaderinc). The
@@ -540,6 +655,7 @@ static func biome_colors(biome: String) -> Dictionary:
 
 func paint_changed(area: Rect2i) -> void:
 	_cover_dirty = true
+	_cover_revision += 1
 	cover_changed.emit(get_pixel_world_rect(area))
 
 
@@ -609,6 +725,8 @@ func load_state(state: Dictionary) -> Error:
 				_splat_uniform = false
 
 	_revision = maxi(1, int(state.get("revision", 0)))
+	_cover_revision += 1
+	relief.refresh()
 	_build_chunks()
 	cover_changed.emit(GridManager.get_bounds())
 	heights_changed.emit(GridManager.get_bounds())
@@ -619,6 +737,7 @@ func load_state(state: Dictionary) -> Error:
 
 
 func _build_chunks() -> void:
+	_drop_jobs()
 	for chunk in _chunks:
 		if is_instance_valid(chunk):
 			remove_child(chunk)
@@ -653,6 +772,13 @@ func _mark_edited(area: Rect2i) -> void:
 	var world_rect := get_pixel_world_rect(area)
 	mark_rect_dirty(world_rect)
 	heights_changed.emit(world_rect)
+
+
+## Paths change the picture of the ground, never its heights: no revision, no signal.
+func _paths_changed(areas: Array[Rect2]) -> void:
+	for area in areas:
+		# One quad more: it takes over the points on the shared edge.
+		mark_rect_dirty(area.grow(get_quad_spacing() + PathRelief.FINE_CELL))
 
 
 func _sync_image() -> void:

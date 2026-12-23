@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/stone_albedo.png" id="1_5imvl"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/stone_normal.png" id="2_gddin"]
+
+[resource]
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+albedo_color = Color(1.4613663, 1.5537934, 1.7247001, 1)
+albedo_texture = ExtResource("1_5imvl")
+roughness = 0.93
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_gddin")
+uv1_scale = Vector3(0.6666667, 0.6666667, 1)
+texture_filter = 5

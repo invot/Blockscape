@@ -34,11 +34,19 @@ const SURFACE_ASPHALT := "asphalt"
 const SURFACE_SIDEWALK := "sidewalk"
 
 
+## A surfaced path (BM5.1) ends at the sidewalk. The street beside it needs no junction and
+## keeps its curb.
+static func _streets(incident: Array) -> Array:
+	return incident.filter(func(raw: RoadSegment) -> bool:
+		return raw == null or raw.profile == null or not raw.profile.is_surfaced())
+
+
 ## True when the segment ends would not butt cleanly: a real junction, a corner, a
 ## dead end, a profile change, or a bend worth filling.
 static func needs_slab(node: RoadNode, incident: Array) -> bool:
 	if node == null:
 		return false
+	incident = _streets(incident)
 	var all_paths := not incident.is_empty()
 	for raw in incident:
 		var segment: RoadSegment = raw
@@ -73,6 +81,7 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 	if node == null:
 		fail["reason"] = "No junction node."
 		return fail
+	incident = _streets(incident)
 
 	var max_width := 0.0
 	var sidewalk := 0.0
@@ -140,6 +149,7 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 ## its pavement and curb ring (see surface_height), and the ring's skirt reaches down to the
 ## lowest; `surface_y` reports the height used, so the arms can be lifted to meet it.
 static func build(node: RoadNode, incident: Array, ground: Callable = Callable()) -> Dictionary:
+	incident = _streets(incident)
 	var planned := plan(node, incident)
 	if not bool(planned["ok"]):
 		return {"ok": false, "reason": planned["reason"], "mesh": null, "fallback": false, "surface_y": node.position.y if node != null else 0.0}
@@ -217,6 +227,7 @@ static func _segment_ray(segment: RoadSegment, node: RoadNode) -> Vector2:
 ## How far the apron of a junction runs past its node along every arm: the corner between two
 ## arms is at curb/sin(gap/2), so an apron must reach at least that far to pave the joint.
 static func apron_reach(node: RoadNode, incident: Array) -> float:
+	incident = _streets(incident)
 	var rays := _carriageways(node, incident)
 	var reach := FILLET_RADIUS_M
 	for i in rays.size():
@@ -309,6 +320,7 @@ static func middle_radius(node: RoadNode, incident: Array) -> float:
 
 ## Asphalt radius of the turning head at a dead end, or 0 when the node has none.
 static func turnaround_curb(node: RoadNode, incident: Array) -> float:
+	incident = _streets(incident)
 	if node == null or node.turnaround_m <= 0.0 or incident.size() != 1:
 		return 0.0
 	var segment: RoadSegment = incident[0]

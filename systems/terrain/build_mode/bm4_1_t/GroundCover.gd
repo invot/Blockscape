@@ -121,6 +121,8 @@ func _ready() -> void:
 		canvas.cover_changed.connect(_ground_changed)
 	if not _preview and canvas != null:
 		canvas.protection.planting_changed.connect(_construction_changed)
+		canvas.relief.changed.connect(_paths_changed)
+		_paths_changed([])
 		GridManager.district_changed.connect(reset)
 		ServiceLocator.register(SERVICE_KEY, self)
 		_construction_changed([])
@@ -343,7 +345,7 @@ func _construction_changed(_areas: Array[Rect2]) -> int:
 	var sources := canvas.protection.get_sources() if canvas != null else {}
 	for id: StringName in sources:
 		var source: Dictionary = sources[id]
-		if source["kind"] == &"lot" or up.has(id):
+		if source["kind"] in [&"lot", &"path"] or up.has(id):
 			continue
 		if (source["line"] as PackedVector2Array).is_empty():
 			continue
@@ -359,6 +361,16 @@ func _construction_changed(_areas: Array[Rect2]) -> int:
 		if String(key).begins_with("site/") and not found.has(key):
 			touched += _set_shapes(key, [])
 	return touched
+
+
+## District paths, from lane R's ribbons. Owners are "path:<path id>".
+func _paths_changed(_areas: Array[Rect2]) -> void:
+	var found := canvas.relief.planting()
+	for id: StringName in found:
+		set_paths(StringName("path:%s" % id), found[id])
+	for key: StringName in _shapes.keys():
+		if String(key).begins_with("path/path:") and not found.has(StringName(String(key).trim_prefix("path/path:"))):
+			_set_shapes(key, [])
 
 
 func _follow_lots() -> void:

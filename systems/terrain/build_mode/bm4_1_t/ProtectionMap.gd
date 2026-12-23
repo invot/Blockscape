@@ -103,7 +103,7 @@ func get_sources() -> Dictionary:
 func paving_near(area: Rect2) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for row: Dictionary in _sources.values():
-		if row["kind"] in [&"road", &"junction"] and area.intersects(row["rect"], true) and not (row["line"] as PackedVector2Array).is_empty():
+		if row["kind"] in [&"road", &"path", &"junction"] and area.intersects(row["rect"], true) and not (row["line"] as PackedVector2Array).is_empty():
 			out.append(row)
 	return out
 
@@ -120,7 +120,7 @@ static func on_paving(rows: Array[Dictionary], point: Vector2, reach := 0.0) -> 
 			continue
 		var line: PackedVector2Array = row["line"]
 		var junction: bool = row["kind"] == &"junction"
-		var away := _edge_distance(line, point, junction)
+		var away := edge_distance(line, point, junction)
 		if junction and away > TOUCH and Geometry2D.is_point_in_polygon(point, line):
 			return true
 		if away < (0.0 if junction else float(row["half"])) + reach - TOUCH:
@@ -128,7 +128,7 @@ static func on_paving(rows: Array[Dictionary], point: Vector2, reach := 0.0) -> 
 	return false
 
 
-static func _edge_distance(line: PackedVector2Array, point: Vector2, closed: bool) -> float:
+static func edge_distance(line: PackedVector2Array, point: Vector2, closed: bool) -> float:
 	var nearest := INF
 	for i in range(0 if closed else 1, line.size()):
 		nearest = minf(nearest, point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point, line[i - 1], line[i])))
@@ -164,9 +164,12 @@ func _collect() -> Dictionary:
 		if segment.profile != null:
 			streets[segment.id] = hash([line, reach, segment.is_bridge, segment.is_curve, segment.start_node_id,
 				segment.end_node_id, segment.profile.is_path(), segment.profile.get_asphalt_span(), segment.profile.get_sidewalk_width()])
+		# A path with one of the seven surfaces follows the ground and leaves its planting to
+		# PathRelief, which knows its real edge.
+		var soft := segment.profile != null and not segment.is_bridge and segment.profile.is_surfaced()
 		if line.size() >= 2:
-			found[StringName("road:%s" % segment.id)] = {"print": hash([line, reach, segment.is_bridge]),
-				"kind": &"road", "line": line, "half": reach, "bridge": segment.is_bridge}
+			found[StringName("road:%s" % segment.id)] = {"print": hash([line, reach, segment.is_bridge, soft]),
+				"kind": &"path" if soft else &"road", "line": line, "half": reach, "bridge": segment.is_bridge}
 	for node in RoadService.get_nodes():
 		var incident: Array[RoadSegment] = []
 		var facts := [node.position, node.turnaround_m]
@@ -209,7 +212,7 @@ func _prepare(row: Dictionary) -> void:
 	var grow := margin
 	if row["kind"] == &"junction":
 		_pave(row)
-	if row["kind"] == &"road":
+	if row["kind"] in [&"road", &"path"]:
 		row["line"] = simplify(row["line"])
 		row["reach"] = float(row["half"]) + margin
 		grow = row["reach"] + margin
@@ -240,7 +243,7 @@ func _draw(area: Rect2i) -> void:
 		for outline: PackedVector2Array in row.get("crown", []):
 			_polygon(planting, outline, area, NO_TREES)
 	for row in near:
-		if row["kind"] == &"road":
+		if row["kind"] in [&"road", &"path"]:
 			_road(row, area)
 			continue
 		for outline: PackedVector2Array in row["polygons"]:
@@ -257,7 +260,8 @@ func _road(row: Dictionary, area: Rect2i) -> void:
 	var span: bool = row["bridge"]
 	for i in line.size() - 1:
 		_capsule(brush, line[i], line[i + 1], reach, area)
-		_capsule(planting, line[i], line[i + 1], reach, area)
+		if row["kind"] == &"road":
+			_capsule(planting, line[i], line[i + 1], reach, area)
 		if not span:
 			_capsule(water, line[i], line[i + 1], reach, area)
 	if span:

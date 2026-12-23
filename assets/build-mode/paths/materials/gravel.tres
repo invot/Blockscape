@@ -1,0 +1,27 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/paths/path_surface.gdshader" id="1_5jlg1"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/gravel_albedo.png" id="2_08ns1"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/edge_mask.png" id="3_gaud6"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/gravel_normal.png" id="4_nt5g8"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_5jlg1")
+shader_parameter/grass_color = null
+shader_parameter/dry_grass_color = null
+shader_parameter/lush_grass_color = null
+shader_parameter/albedo_map = ExtResource("2_08ns1")
+shader_parameter/normal_map = ExtResource("4_nt5g8")
+shader_parameter/edge_mask = ExtResource("3_gaud6")
+shader_parameter/tile_m = 1.5
+shader_parameter/tint = Color(1, 1, 1, 1)
+shader_parameter/ragged_m = 0.36
+shader_parameter/inner_m = 0.2
+shader_parameter/out_m = 0.14
+shader_parameter/centre_light = 1.03
+shader_parameter/edge_dark = 0.9
+shader_parameter/grass_blend = 0.2
+shader_parameter/joint_period_m = 0.0
+shader_parameter/roughness_value = null
+shader_parameter/normal_depth = null

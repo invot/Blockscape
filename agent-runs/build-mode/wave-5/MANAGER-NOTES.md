@@ -1,0 +1,15 @@
+# Wave 5: manager's notes
+
+Read "For Wave 5" in `wave-4/WAVE-HANDOFF.md` first, and CR-095 and CR-096 in `docs/CONTRACT-REQUESTS.md` (yours to finish this wave).
+
+- **The user's uncommitted road work.** `data/RoadProfile.gd`, `systems/roads/RoadMeshBuilder.gd`, `RoadRoot.gd`, `RoadTraffic.gd`, `VehicleModels.gd`, `road_surface.gdshader`, `vehicle_contact.gdshader`, `tests/test_road_scale.gd`, `tests/acceptance/street_scale.gd` hold the user's edits (road and car scale, bays, lane paint). They are backed up and will NOT be committed with the wave.
+  - Only **BM5.1** may edit `RoadProfile.gd`, `RoadMeshBuilder.gd` and `RoadRoot.gd`, and only with small added hooks; put new code in `systems/roads/build_mode/bm5_1_r/`. Never change, move or reformat a line the user wrote (see `git diff`), and do not put a hook inside or right next to such a line, so the manager can separate the two. All others stay untouched.
+  - The user may be editing at the same time: check a file's time stamp before writing it. `test_road_scale` must stay green, and the wave must also work without the user's edits.
+- **BM5.5 (C)** publishes `BM5.5.interface.md` first: one path ID, stored grade against walking height against rendering offset, private against public ownership, handoff from a lot draft, one charge and one undo for graph, ground, plants and cost.
+- **BM5.1 (R)** publishes sampled ribbons and revisions early (`BM5.1.interface.md`). Also granted: `systems/mobility/SidewalkGraph.gd` (heights only), `systems/zoning/LotGardens.gd` (entrance paths only). Also fix: a new building next to a street stalls two frames of about 1 s in the 300-building district, probably `RoadRoot._on_terrain_edited` rebuilding every road; rebuild only roads whose ground changed.
+- **BM5.2 (T)** publishes its ground interface early. Also granted: `systems/sim/tier_b/CrowdRenderer.gd` (walkers ignore path height), `systems/terrain/build_mode/bm4_1_t/`. New paving must reach the planting through `ProtectionMap` and `GroundCover.set_paths`.
+- **BM5.3 (A)** also granted: `assets/generated/roads/*.png.import`, to switch mipmaps on for six road maps; measure the shimmer before and after. Downloads only within rule 13, logged in `DOWNLOADS.md` and credited.
+- **BM5.4 (H)** also granted: `ui/minimap/mini_map_view.gd`, `mini_map_snapshot.gd` (one `refresh_world()` takes 45 ms, up to 12 times a second while the camera moves: keep every frame under about 4 ms for the map, with the same picture), `ui/community/planner_tips.gd` (follow the Reduce motion switch), `ui/build_mode/bm3_3_h/` (at 150 % the drag readout can lie over the status panel). Do not repeat a label across menu levels.
+- **Everyone:** judge paths in a window at eye level, builder and district distance, on flat, sloping and bumpy ground: no z-fighting, floating, gaps at joins, plants through paving or dark rectangles around gravel. Old saves and existing roads load unchanged.
+- Default plant detail is medium. Scenes that hold 60 FPS keep it.
+- A usage pause can stop you mid-edit. Leave files parsing between steps and keep `wave-5/<id>.progress.md` current.

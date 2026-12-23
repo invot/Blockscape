@@ -32,6 +32,8 @@ ripped assets. When a pack contains mixed licences, credit the pack and name the
 | Build mode style generator and renderer scripts | `assets/build_mode/bm2_3_a/` | Authored in this project (BM2.3) | CC0-1.0 (project-generated) | 2026-12-22 | none |
 | Build mode plants (23 species, 92 meshes, 11 materials, three shaders, variation mask) | `assets/build-mode/vegetation/` | Trees, shrubs, ferns, broad grass and the two tall flowers derive from the Quaternius Stylized Nature MegaKit already listed above (https://quaternius.com/packs/stylizednaturemegakit.html); lawn, meadow and ornamental plants are original, made by `assets/build_mode/bm4_2_a/generate_vegetation.gd`. Nothing downloaded | CC0-1.0 | 2026-12-23 | fewer triangles, three levels of detail, baked tints and wind weights |
 | Build mode plant generator and viewer scripts | `assets/build_mode/bm4_2_a/` | Authored in this project (BM4.2) | CC0-1.0 (project-generated) | 2026-12-23 | none |
+| Build mode path finishes (seven surfaces: 11 tileable albedo/normal/edge maps, 9 materials, one shader, manifest and metre-scale geometry builder) | `assets/build-mode/paths/` | Original, made in this project by `assets/build_mode/bm5_3_a/generate_paths.gd`; brick paving reuses the road brick maps listed above. Nothing downloaded | CC0-1.0 (project-generated) | 2026-12-23 | procedural 512 px maps |
+| Build mode path generator, viewer and shimmer probe | `assets/build_mode/bm5_3_a/` | Authored in this project (BM5.3) | CC0-1.0 (project-generated) | 2026-12-23 | none |
 
 Columns:
 

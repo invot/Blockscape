@@ -1,0 +1,4 @@
+RESULT minimap | camera moving | per frame p50 0.00 p95 64.52 max 76.23 ms | over 4 ms: 60 of 300 | update max 49.26 draw max 27.69 | redraws 62
+RESULT minimap | at rest | per frame p50 0.00 p95 45.93 max 46.52 ms | over 4 ms: 60 of 300 | update max 46.52 draw max 0.01 | redraws 0
+RESULT minimap | world changing | per frame p50 0.00 p95 62.86 max 65.48 ms | over 4 ms: 60 of 300 | update max 47.70 draw max 18.41 | redraws 61
+RESULT finished

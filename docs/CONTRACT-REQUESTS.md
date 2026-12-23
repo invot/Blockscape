@@ -290,25 +290,30 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
-### CR-095 — Heights of the drawn ground and of the walked surface
-- **Requested by:** lane T (BM0.3), entered by BM0.1.
-- **Status:** accepted (build-mode Wave 5; additive).
-- **Why:** The drawn triangles differ from `get_height_at` by up to 22 mm, more than a gravel path's whole offset. Walkers use terrain height while a path surface sits up to 60 cm above it. Cover edits change no revision.
-- **Proposed signature:** `TerrainService.get_drawn_height_at(x: float, z: float) -> float`, `TerrainService.get_surface_height_at(x: float, z: float) -> float`, `TerrainService.get_cover_revision() -> int`.
-- **Fallback:** `get_height_at`, and the existing `cover_changed` signal.
-- **First affected task:** BM5.2 (provider); BM5.1 and the crowd renderer consume it. BM4.1 may add the cover revision earlier.
+## Resolved
+
+### CR-099 — Path identity, surfaces and private paths
+- **Requested by:** BM5.5 for BM5.1, BM5.2, BM5.3 and BM5.4.
+- **Status:** implemented 2026-12-23 (build-mode Wave 5; additive; contract v12).
+- **Why:** Ground, planting, meshes, walkers and the menu need one identity for a drawn path, one table of heights and prices, and a rule for paths on a lot.
+- **Signatures:** core class `PathSurfaces` (constants and `has`, `row`, `label`, `rank`, `is_drawn_by_terrain`, `edge_or_default`, `cost_cents`, `cross_weight`, `covers`). `RoadProfile.surface`, `RoadProfile.edge`, `RoadProfile.is_surfaced()`. `RoadSegment.path_id`, `lot_id`, `widths: PackedFloat32Array` (full width per control point), `handles: PackedInt32Array` (control points a player can grab), `is_private()`. Each field is saved only when it differs from its default. `RoadService.query_edges_in_rect()` leaves out private paths; public paths are still in it. `RoadNetwork.nearest_street(xz, max_distance)` is `nearest_segment` without surfaced and private paths. Details: `agent-runs/build-mode/wave-5/BM5.5.interface.md` and `BM5.1.interface.md`.
+- **Fallback:** a path without these keys looks, stands and costs as before. An unknown surface is kept and shown as an old path.
 - **Blast radius:** none.
 
 ### CR-096 — Path ribbons published as a service
 - **Requested by:** lane T (BM0.3), entered by BM0.1.
-- **Status:** accepted (build-mode Wave 5; additive).
+- **Status:** implemented 2026-12-23 (build-mode Wave 5; additive; contract v12).
 - **Why:** Ground offset, planting clearance and walker height all need the same path outline, and lane T cannot read road internals.
-- **Proposed signature:** ServiceLocator key `&"path_surfaces"` with `get_ribbons(area: Rect2) -> Array[Dictionary]` and signal `surfaces_changed(area: Rect2)`. BM5.1 settles the row keys in its interface file.
-- **Fallback:** fixture ribbons, and the road capsules `TerrainProtection` uses today.
-- **First affected task:** BM5.1 (provider), BM5.2 (consumer).
+- **Signatures:** ServiceLocator key `&"path_surfaces"` (`PathRibbons`, lane R, registered by `RoadRoot`): `get_ribbons(area: Rect2) -> Array[Dictionary]`, `get_revision() -> int`, `surface_height_at(point: Vector2) -> float` (top of a street, sidewalk, junction or road bridge; NAN where none lies), signal `surfaces_changed(area: Rect2)`. Row keys: `path_id`, `piece_id`, `lot_id`, `surface`, `edge`, `points`, `half_widths`, `offsets` (from the grade), `level_y` (decks and bridges only), `area`, `closed_start`, `closed_end`, `meets`, `bridge`, `print`, `revision`. A row is replaced, never altered. Nothing is saved.
+- **Fallback:** without the service there are no paths to shape, plant or walk on.
 - **Blast radius:** none.
 
-## Resolved
+### CR-095 — Heights of the drawn ground and of the walked surface
+- **Requested by:** lane T (BM0.3), entered by BM0.1.
+- **Status:** implemented 2026-12-23 (build-mode Wave 5; additive; contract v12).
+- **Why:** The drawn triangles differ from `get_height_at` by up to 22 mm, more than a gravel path's whole offset. Walkers use terrain height while a path surface sits up to 60 cm above it. Cover edits change no revision.
+- **Signatures:** `TerrainService.get_drawn_height_at(x: float, z: float) -> float`, `TerrainService.get_surface_height_at(x: float, z: float) -> float`, `TerrainService.get_cover_revision() -> int`; on the canvas also `TerrainCanvas.get_grade_at(x: float, z: float) -> float`, the ground without any path. `get_height_at` is unchanged.
+- **Blast radius:** none.
 
 ### CR-098 — Shared wind, vegetation quality and reduced motion
 - **Requested by:** BM4.5 for BM4.1, BM4.2, BM4.3 and BM4.4.

@@ -20,17 +20,43 @@ uniform sampler2D cover_map : filter_linear, repeat_disable;
 uniform float map_width = 400.0;
 uniform vec3 brush = vec3(0.0);
 
+// Paths of earth and gravel are part of the ground (BM5.2). Textures and edge numbers come
+// from lane A's path_finishes.gd; TerrainCanvas hands them over.
+uniform sampler2D path_edge : filter_linear_mipmap, repeat_enable, hint_default_white;
+uniform sampler2D earth_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D earth_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravel_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D gravel_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+// Repeats per metre: edge noise, earth, gravel.
+uniform vec3 path_scale = vec3(0.5, 0.5, 0.67);
+// How far the edge wanders, how far it fades inwards and outwards, metres.
+uniform vec3 earth_edge = vec3(0.30, 0.16, 0.20);
+uniform vec3 gravel_edge = vec3(0.36, 0.20, 0.14);
+// PathRelief.EDGE_REACH.
+const float EDGE_REACH = 0.5;
+
 varying vec3 world_position;
 // 1 on the district rim walls and seam skirts (horizontal vertex normals), 0 on
 // the ground. Surface normals cannot get there: their y is 2 x quad spacing.
 varying float wall;
 // Height of the ground directly above a wall fragment (TerrainMeshBuilder UV.y).
 varying float wall_top;
+// Metres inside the edge of an earth (x) and a gravel (y) path plus EDGE_REACH; z is 1 where
+// the edge is cut clean. All zero away from paths, and on chunks without any.
+varying vec3 path;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wall = abs(NORMAL.y) < 0.01 ? 1.0 : 0.0;
 	wall_top = UV.y;
+	path = CUSTOM0.xyz;
+}
+
+// 0..1: how much of this spot a path covers. `lumps` 0..1 moves the edge.
+float path_cover(float reach, vec3 edge, float lumps, float clean) {
+	float inside = reach - EDGE_REACH;
+	float ragged = smoothstep(-edge.z, edge.y, inside + (lumps - 0.5) * edge.x);
+	return mix(ragged, smoothstep(-0.03, 0.03, inside + (lumps - 0.5) * 0.04), clean);
 }
 
 // Cut face of the slab: a grass lip, a dark topsoil band that follows the ground
@@ -108,6 +134,34 @@ void fragment() {
 	base = mix(base, sand, min(paint.r * (1.0 + wet_bank), 1.0) * (1.0 - rock_mix * 0.55));
 	base = mix(base, stone, paint.g);
 	base = mix(base, trail, paint.b);
+	float earth_cover = 0.0;
+	float gravel_cover = 0.0;
+	vec3 path_bump = vec3(0.5, 0.5, 1.0);
+	if (path.x + path.y > 0.0) {
+		vec2 at = world_position.xz;
+		vec2 dx = dFdx(at);
+		vec2 dy = dFdy(at);
+		vec2 lumps = textureGrad(path_edge, at * path_scale.x, dx * path_scale.x, dy * path_scale.x).rg;
+		vec3 earth = textureGrad(earth_albedo, at * path_scale.y, dx * path_scale.y, dy * path_scale.y).rgb;
+		vec3 stones = textureGrad(gravel_albedo, at * path_scale.z, dx * path_scale.z, dy * path_scale.z).rgb;
+		// The line itself wanders a little too. Everything stays within EDGE_REACH.
+		float wander = (ground_noise(vec3(at * 0.7, 9.0)) - 0.5) * 0.16;
+		float soft = 1.0 - path.z;
+		earth_cover = path_cover(max(path.x + wander * soft, 0.0), earth_edge, lumps.x, path.z);
+		gravel_cover = path_cover(max(path.y + wander, 0.0), gravel_edge, lumps.x, 0.0);
+		// Trodden, thinner grass beside worn earth.
+		float trodden = smoothstep(0.08, 0.5, path.x) * soft;
+		base = mix(base, mix(base * vec3(1.12, 0.94, 0.72), earth, 0.25), 0.75 * trodden);
+		// Toward the edge the finer grains let go first, so no line shows where a path ends.
+		earth_cover = smoothstep(0.0, 0.75, earth_cover - (1.0 - earth_cover) * lumps.y * 0.7);
+		gravel_cover = smoothstep(0.0, 0.6, gravel_cover - (1.0 - gravel_cover) * lumps.y * 0.9);
+		// Feet pack the middle: smoother and a little lighter than the crumbly side.
+		earth *= mix(0.86, 1.08, smoothstep(0.0, 0.45, path.x - EDGE_REACH)) * (0.92 + 0.16 * broad);
+		base = mix(base, earth, earth_cover);
+		base = mix(base, stones * (0.92 + 0.16 * broad), gravel_cover);
+		path_bump = mix(path_bump, textureGrad(earth_normal, at * path_scale.y, dx * path_scale.y, dy * path_scale.y).rgb, earth_cover);
+		path_bump = mix(path_bump, textureGrad(gravel_normal, at * path_scale.z, dx * path_scale.z, dy * path_scale.z).rgb, gravel_cover);
+	}
 	// Broken, tilted beds of stone and small fissures across the exposed faces.
 	float bed = world_position.y + dot(world_position.xz, vec2(0.06, -0.085)) + broad * 2.1 + fine * 0.7;
 	float seam_distance = abs(fract(bed * 0.7 + grain * 0.08) - 0.5);
@@ -131,6 +185,9 @@ void fragment() {
 		float width = max(0.07, fwidth(dist));
 		float rim = 1.0 - smoothstep(width * 0.5, width * 1.8, abs(dist - brush.z));
 		EMISSION = vec3(0.36, 0.84, 1.0) * (rim + 0.08 * (1.0 - step(brush.z, dist)));
+	}
+	if (earth_cover + gravel_cover > 0.0 && wall < 0.5) {
+		NORMAL_MAP = path_bump;
 	}
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.12;

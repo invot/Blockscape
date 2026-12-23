@@ -1,0 +1,96 @@
+CHECK pass  150 % terrain: brick arms the tool
+CHECK pass  150 % terrain: quote before release -22851 ''
+CHECK pass  150 % terrain: the options bar shows it: -§ 228.51
+CHECK pass  150 % terrain: one path: 1
+CHECK pass  150 % terrain: charged what was shown: -22851 / -22851 at (564.4327, 305.7663), bar [P: (210.0, 478.0), S: (598.6666, 14.0)]
+CHECK pass  150 % terrain: concrete picked
+CHECK pass  150 % terrain: crossing cuts both: 4 pieces
+CHECK pass  150 % terrain: edit points armed
+CHECK pass  150 % terrain: a click shows the points: 3 (nearest 0.4)
+CHECK pass  150 % terrain: the point moved (charge -1135)
+CHECK pass  150 % terrain: width + is on screen
+CHECK pass  150 % terrain: wider: 1.6 to 2.4 m
+CHECK pass  150 % terrain: flagstone picked
+CHECK pass  150 % terrain: replace armed
+CHECK pass  150 % terrain: replace quote on hover 0 ''
+CHECK pass  150 % terrain: replaced
+CHECK pass  150 % terrain: replace charged what was shown
+CHECK pass  150 % terrain: erase armed
+CHECK pass  150 % terrain: one piece erased
+CHECK pass  150 % terrain: streets and money untouched
+CHECK pass  150 % terrain: erase never takes a street
+CHECK pass  150 % terrain: Ctrl+Z 7 times: all gone, money back 0
+CHECK pass  150 % terrain: Ctrl+Y redoes: 2/2
+CHECK pass  150 % terrain: gravel picked
+CHECK pass  150 % terrain: Esc drops the stroke, keeps the tool
+CHECK pass  150 % terrain: before release: 'Not enough money: this costs § 22.68.'
+CHECK pass  150 % terrain: bar says it in red: 'Not enough money: this costs § 22.68.'
+CHECK pass  150 % terrain: nothing built, nothing charged; notices ["Not enough money: this costs § 22 and you have § 0."]
+CHECK pass  150 % terrain: brick picked again
+CHECK pass  150 % terrain: refused before release: 'This path would cross 2 lots. Keep it on one lot, or go around them.'
+CHECK pass  150 % terrain: bar shows the reason
+CHECK pass  150 % terrain: nothing built or charged
+CHECK pass  150 % build: brick arms the tool
+CHECK pass  150 % build: quote before release -20621 ''
+CHECK pass  150 % build: the options bar shows it: -§ 206.21
+CHECK pass  150 % build: one path: 1
+CHECK pass  150 % build: charged what was shown: -20621 / -20621 at (564.4327, 305.7663), bar [P: (210.0, 386.0), S: (598.6666, 106.0)]
+CHECK pass  150 % build: concrete picked
+CHECK pass  150 % build: crossing cuts both: 4 pieces
+CHECK pass  150 % build: edit points armed
+CHECK pass  150 % build: a click shows the points: 2 (nearest 0.9)
+CHECK pass  150 % build: the point moved (charge -1608)
+CHECK pass  150 % build: width + is on screen
+CHECK pass  150 % build: wider: 1.6 to 2.4 m
+CHECK pass  150 % build: flagstone picked
+CHECK pass  150 % build: replace armed
+CHECK pass  150 % build: replace quote on hover 0 ''
+CHECK pass  150 % build: replaced
+CHECK pass  150 % build: replace charged what was shown
+CHECK pass  150 % build: erase armed
+CHECK pass  150 % build: one piece erased
+CHECK pass  150 % build: streets and money untouched
+CHECK pass  150 % build: erase never takes a street
+CHECK pass  150 % build: Ctrl+Z 7 times: all gone, money back 0
+CHECK pass  150 % build: Ctrl+Y redoes: 2/2
+CHECK pass  150 % build: gravel picked
+CHECK pass  150 % build: Esc drops the stroke, keeps the tool
+CHECK pass  150 % build: before release: 'Not enough money: this costs § 22.68.'
+CHECK pass  150 % build: bar says it in red: 'Not enough money: this costs § 22.68.'
+CHECK pass  150 % build: nothing built, nothing charged; notices ["Not enough money: this costs § 22 and you have § 0."]
+CHECK pass  150 % build: brick picked again
+CHECK pass  150 % build: refused before release: 'This path would cross 2 lots. Keep it on one lot, or go around them.'
+CHECK pass  150 % build: bar shows the reason
+CHECK pass  150 % build: nothing built or charged
+CHECK pass  150 % builder: brick arms the tool
+CHECK pass  150 % builder: quote before release -20621 ''
+CHECK pass  150 % builder: the options bar shows it: -§ 206.21
+CHECK pass  150 % builder: one path: 1
+CHECK pass  150 % builder: charged what was shown: -20621 / -20621 at (564.4327, 305.7663), bar [P: (210.0, 386.0), S: (598.6666, 106.0)]
+CHECK pass  150 % builder: concrete picked
+CHECK pass  150 % builder: crossing cuts both: 4 pieces
+CHECK pass  150 % builder: edit points armed
+CHECK pass  150 % builder: a click shows the points: 2 (nearest 0.9)
+CHECK pass  150 % builder: the point moved (charge -1608)
+CHECK pass  150 % builder: width + is on screen
+CHECK pass  150 % builder: wider: 1.6 to 2.4 m
+CHECK pass  150 % builder: flagstone picked
+CHECK pass  150 % builder: replace armed
+CHECK pass  150 % builder: replace quote on hover 0 ''
+CHECK pass  150 % builder: replaced
+CHECK pass  150 % builder: replace charged what was shown
+CHECK pass  150 % builder: erase armed
+CHECK pass  150 % builder: one piece erased
+CHECK pass  150 % builder: streets and money untouched
+CHECK pass  150 % builder: erase never takes a street
+CHECK pass  150 % builder: Ctrl+Z 7 times: all gone, money back 0
+CHECK pass  150 % builder: Ctrl+Y redoes: 2/2
+CHECK pass  150 % builder: gravel picked
+CHECK pass  150 % builder: Esc drops the stroke, keeps the tool
+CHECK pass  150 % builder: before release: 'Not enough money: this costs § 22.68.'
+CHECK pass  150 % builder: bar says it in red: 'Not enough money: this costs § 22.68.'
+CHECK pass  150 % builder: nothing built, nothing charged; notices ["Not enough money: this costs § 22 and you have § 0."]
+CHECK pass  150 % builder: brick picked again
+CHECK pass  150 % builder: refused before release: 'This path would cross 2 lots. Keep it on one lot, or go around them.'
+CHECK pass  150 % builder: bar shows the reason
+CHECK pass  150 % builder: nothing built or charged

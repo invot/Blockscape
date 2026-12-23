@@ -1,0 +1,1 @@
+PASS 2026-12-23, second round: the five faults of round one are repaired and rechecked; check.sh 0, bm5_5_c, bm5_1_r, architecture, road_scale, contract 0. Full suite after the repair NOT RUN here (manager runs it). Contract v12

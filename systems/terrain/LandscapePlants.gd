@@ -15,6 +15,9 @@ const TREES := ["oak", "maple", "copper", "blossom", "fir", "pine"]
 const NEAR_RANGE := 30.0
 ## The full crown and its far shape look alike from here on.
 const FAR_RANGE := 130.0
+## Room between the side of a path and the root of a painted plant, metres.
+const PATH_GAP := 0.15
+const PATH_GAP_TREE := 0.5
 const RING_CELL := 128
 var canvas: TerrainCanvas
 var _tiles: Dictionary = {}
@@ -36,6 +39,7 @@ func _ready() -> void:
 	GridManager.district_changed.connect(_reset)
 	EventBus.road_network_changed.connect(_roads_changed)
 	canvas.protection.planting_changed.connect(_construction_changed)
+	canvas.relief.changed.connect(_construction_changed)
 	_drawn_range = _detail_range()
 	var environment := ServiceLocator.get_service(&"environment") as EnvironmentService
 	if environment != null:
@@ -193,9 +197,17 @@ func _scatter(key: Vector2i) -> Dictionary:
 						species = "boulder" if rng.randf() < 0.7 else "sage"
 			if covered == ProtectionMap.NO_TREES and species in TREES:
 				continue # the crown would grow through the wall
+			if not species.is_empty() and canvas.relief.clears(p, PATH_GAP_TREE if species in TREES else PATH_GAP, _path_chance(p)):
+				continue
 			if not species.is_empty():
 				_place(batches, species, Vector3(p.x, h - 0.05, p.y), size, rng)
 	return batches
+
+
+## Which plants stay on a half worn path. From the place alone: the random numbers of the
+## planting must not depend on paths.
+static func _path_chance(at: Vector2) -> float:
+	return fposmod(at.x * 7.31 + at.y * 3.17, 1.0)
 
 
 ## Pack the smaller plants around a few centres with clear ground between.
@@ -220,7 +232,8 @@ func _understory(batches: Dictionary, p: Vector2, mix_id: int, size: float, rng:
 			species = "fern"
 		var scale := rng.randf_range(0.9, 1.75) if species == "grass" else rng.randf_range(0.51, 1.05)
 		# A hidden plant still draws its random numbers: the rest of its cluster stays put.
-		var hidden := TerrainProtection.value_at(_mask, canvas, q) == ProtectionMap.KEEP_CLEAR
+		var hidden := TerrainProtection.value_at(_mask, canvas, q) == ProtectionMap.KEEP_CLEAR \
+			or canvas.relief.clears(q, 0.0, _path_chance(q))
 		_place({} if hidden else batches, species, Vector3(q.x, y - 0.045, q.y), size * scale, rng)
 
 

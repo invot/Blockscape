@@ -1,0 +1,27 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/paths/path_surface.gdshader" id="1_22q01"]
+[ext_resource type="Texture2D" path="res://assets/generated/roads/path_brick_albedo.png" id="2_cn0en"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/edge_mask.png" id="3_egaxx"]
+[ext_resource type="Texture2D" path="res://assets/generated/roads/path_brick_normal.png" id="4_i3vt5"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_22q01")
+shader_parameter/grass_color = null
+shader_parameter/dry_grass_color = null
+shader_parameter/lush_grass_color = null
+shader_parameter/albedo_map = ExtResource("2_cn0en")
+shader_parameter/normal_map = ExtResource("4_i3vt5")
+shader_parameter/edge_mask = ExtResource("3_egaxx")
+shader_parameter/tile_m = 1.6
+shader_parameter/tint = Color(0.8, 0.76, 0.75, 1)
+shader_parameter/ragged_m = 0.0
+shader_parameter/inner_m = 0.0
+shader_parameter/out_m = 0.0
+shader_parameter/centre_light = 1.0
+shader_parameter/edge_dark = 1.0
+shader_parameter/grass_blend = 0.0
+shader_parameter/joint_period_m = 0.0
+shader_parameter/roughness_value = null
+shader_parameter/normal_depth = null

@@ -1,0 +1,2 @@
+RESULT minimap | terrain changing | per frame p50 1.81 p95 1.98 max 2.94 ms | over 4 ms: 0 of 300 | update max 2.94 draw max 0.39 | redraws 92
+RESULT finished

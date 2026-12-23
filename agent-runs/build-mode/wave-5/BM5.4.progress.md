@@ -1,0 +1,13 @@
+# BM5.4 progress
+- [x] minimap "before" figures (300 buildings): refresh 46-51 ms, draw 18-28 ms; before.png
+- [x] minimap rewritten (sliced read, one triangle list, overlay); not yet measured
+- [x] ui/build_mode/bm5_4_h/path_choices.gd written, not yet wired
+- [ ] minimap after + picture compare
+- [ ] tips reduced motion, readout at 150 %
+- [ ] wire drawer (flyout_content, HUDRoot), block builder
+- [ ] test, windowed 100/150 %, report
+- [x] minimap after: <=2.7 ms per frame (hills 4.1 once before SLICE_USEC 1800), picture identical
+- [x] tips reduced motion, readout above status panel
+- [x] drawer (Build + Terrain), HUDRoot, block builder palette wired (path tool not working yet: coordinator 2026-12-23)
+- [x] test_bm5_4_h, windowed 100/150 %, full suite (2 failures in BM5.1's test), report
+- [x] bound to the live path tool; windowed checks at 100 % and 150 %; report and .done written

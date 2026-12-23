@@ -1,10 +1,15 @@
 class_name MiniMapView
 extends Control
 ## The plan view in the bottom panel (P1.5 item 3, skill 07 §7; P2.3; UX2.4).
-## Drawn, not rendered: a Control._draw walks MiniMapRenderModel, built from a
-## MiniMapSnapshot refreshed at 12 Hz. A redraw is requested only when the world,
-## the camera, the palette, the selection or a layer toggle actually changed — a
-## frame where nothing changed requests no redraw.
+## Drawn, not rendered, from a MiniMapSnapshot refreshed at 12 Hz. A redraw is
+## requested only when the world, the camera, the palette, the selection or a layer
+## toggle actually changed — a frame where nothing changed requests no redraw.
+##
+## A full district takes tens of milliseconds to read and draw, so the live map
+## does neither at once. The world is read, and its triangles are built, a slice
+## per frame (SLICE_USEC) and swapped in when complete. The world is one triangle
+## list on this control; the camera footprint and the outlines that follow the
+## pointer are a child above it, so moving the view redraws only those.
 ##
 ## UX2.4 draws the district bounds, roads by width class, community outlines,
 ## lots in the active palette's zone colours, buildings (footprints or dots) and
@@ -24,6 +29,8 @@ const MAX_STEPS_PER_FRAME := 4
 ## skills/11 §3: hover picking is throttled to 30 Hz — a repaint per raw motion event
 ## is measurable cost for no benefit. `hover_at()` bypasses the throttle for tests.
 const HOVER_INTERVAL_MSEC := 33
+## Time one frame may spend reading the district or building its triangles.
+const SLICE_USEC := 1800
 ## Stroke colours per road width class (narrow path, street, wide road).
 const ROAD_COLORS: Array[Color] = [Tokens.PEARL_300, Tokens.TEXT_400, Tokens.TEXT_500]
 
@@ -46,6 +53,16 @@ var _dragging := false
 var _drag_start: Array = []
 var _last_hover_msec := 0
 var _hover_owned_id := &""
+var _overlay: Control
+## Unchanged lots, buildings and roads are read once (MiniMapSnapshot.add_*).
+var _cache: Dictionary = {}
+var _contour_job: MiniMapSnapshot.ContourJob
+var _gather: MiniMapSnapshot.Gather
+var _painter: Painter
+## The world triangles on screen, and what they were built for.
+var _painted: Painter
+var _world_signature := 0
+var _painted_stale := true
 var _layers := {
 	MiniMapRenderModel.LAYER_GRID: true,
 	MiniMapRenderModel.LAYER_PARCELS: true,
@@ -74,6 +91,12 @@ func _ready() -> void:
 	_ring.border_color = Color(1, 1, 1, 0.6)
 	_ring.set_border_width_all(Tokens.MINIMAP_RING)
 	_ring.set_corner_radius_all(Tokens.MINIMAP_RADIUS - 4)
+	_overlay = Control.new()
+	_overlay.name = "Overlay"
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.draw.connect(_draw_overlay)
+	add_child(_overlay)
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_palette = MiniMapSnapshot.active_palette()
 	if not EventBus.setting_changed.is_connected(_on_setting_changed):
 		EventBus.setting_changed.connect(_on_setting_changed)
@@ -146,32 +169,98 @@ func cancel_drag() -> void:
 
 # --- public surface ---------------------------------------------------------
 
-## Step the 12 Hz refresh without waiting on wall-clock frames (tests).
+## Step the 12 Hz refresh without waiting on wall-clock frames (tests). A tick
+## follows the camera at once and starts a read of the district if none is running;
+## every call spends at most one slice on it.
 func advance(delta: float) -> void:
 	_refresh_accumulator += maxf(delta, 0.0)
 	var period := 1.0 / REFRESH_HZ
 	var steps := 0
 	while _refresh_accumulator >= period and steps < MAX_STEPS_PER_FRAME:
 		_refresh_accumulator -= period
-		refresh_world()
 		_refresh_count += 1
 		steps += 1
 	if steps >= MAX_STEPS_PER_FRAME:
 		_refresh_accumulator = 0.0
+	var deadline := Time.get_ticks_usec() + SLICE_USEC
+	if steps > 0:
+		_frustum = _camera_frustum()
+		_sync_selection_ids()
+		_commit_state()
+		if _contour_job == null and _gather == null and _painter == null:
+			_start_read()
+	_work(deadline)
 
 
+## Read the whole district now. For the first frame, a palette change and tests;
+## the running map goes through advance().
 func refresh_world() -> void:
+	_gather = null
+	_painter = null
+	_start_read()
+	if _contour_job != null:
+		_contour_job.step(9223372036854775807)
+		_start_gather()
+	_gather.step(9223372036854775807)
+	if _adopt(_gather.snapshot):
+		_painted_stale = true
+	_gather = null
+	_frustum = _camera_frustum()
+	_commit_state()
+
+
+func _start_read() -> void:
 	_bounds = GridManager.get_bounds()
 	var revision := -1
 	if is_instance_valid(TerrainService):
 		revision = TerrainService.get_revision()
+	_contour_job = null
 	if revision != _terrain_revision:
 		_terrain_revision = revision
-		_contours = MiniMapSnapshot.contours_from_terrain(_bounds)
-	_snapshot = MiniMapSnapshot.gather(_bounds, _contours, _palette)
+		_contour_job = MiniMapSnapshot.contour_job(_bounds)
+	else:
+		_start_gather()
+
+
+func _start_gather() -> void:
+	if _contour_job != null:
+		_contours = _contour_job.segments
+		_contour_job = null
+	_gather = MiniMapSnapshot.Gather.new(_bounds, _contours, _palette, _cache)
+
+
+func _work(deadline: int) -> void:
+	if _contour_job != null:
+		if _contour_job.step(deadline):
+			_start_gather()
+		return
+	if _gather != null:
+		if not _gather.step(deadline):
+			return
+		var changed := _adopt(_gather.snapshot)
+		_gather = null
+		if changed:
+			_painter = Painter.new(_snapshot, _bounds, size, _layers)
+		# The comparison above has a cost of its own; painting starts next frame.
+		return
+	if _painter != null and _painter.step(deadline):
+		_painted = _painter
+		_painter = null
+		_painted_stale = false
+		_request_redraw()
+		queue_redraw()
+
+
+## Take a finished read. True when the district differs from the one shown.
+func _adopt(next: MiniMapSnapshot) -> bool:
+	var signature := hash([next.bounds, next.palette, next.parcels, next.communities,
+		next.buildings, next.roads, next.contours])
+	if signature == _world_signature:
+		return false
+	_world_signature = signature
+	_snapshot = next
 	_sync_selection_ids()
-	_frustum = _camera_frustum()
-	_commit_state()
+	return true
 
 
 func get_snapshot() -> MiniMapSnapshot:
@@ -232,6 +321,9 @@ func set_layer_visible(layer: StringName, visible_now: bool) -> void:
 	if bool(_layers[layer]) == visible_now:
 		return
 	_layers[layer] = visible_now
+	_painted_stale = true
+	_painter = null
+	queue_redraw()
 	_request_redraw()
 
 
@@ -254,7 +346,9 @@ func _on_setting_changed(key: StringName, value: Variant) -> void:
 	if next == &"":
 		return
 	_palette = next
+	_cache.clear()
 	refresh_world()
+	queue_redraw()
 
 
 # --- hover / selection ------------------------------------------------------
@@ -330,14 +424,9 @@ func _state_signature() -> int:
 		_bounds,
 		_palette,
 		_camera_target,
-		_snapshot.parcels,
-		_snapshot.communities,
-		_snapshot.buildings,
-		_snapshot.roads,
-		_snapshot.contours,
+		_world_signature,
 		_snapshot.hovered_id,
 		_snapshot.selected_id,
-		_contours,
 		_frustum,
 		cam_state,
 	])
@@ -354,65 +443,61 @@ func _commit_state() -> void:
 
 func _request_redraw() -> void:
 	_redraw_requests += 1
-	queue_redraw()
+	if _overlay != null:
+		_overlay.queue_redraw()
+	if _painted_stale:
+		queue_redraw()
 
 
 # --- drawing ----------------------------------------------------------------
 
 func _draw() -> void:
+	# Layer toggles, a resize and refresh_world() cannot wait for the next slices.
+	if _painted_stale or _painted == null or _painted.size != size:
+		_painted = Painter.new(_snapshot, _bounds, size, _layers)
+		_painted.step(9223372036854775807)
+		_painted_stale = false
+	draw_style_box(_background, Rect2(Vector2.ZERO, size))
+	if not _painted.indices.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(
+			get_canvas_item(), _painted.indices, _painted.points, _painted.colors)
+
+
+## Camera footprint, district edge, hovered and selected lot and the ring.
+func _draw_overlay() -> void:
 	_sync_selection_ids()
-	var model := build_render_model(size)
-	draw_style_box(_background, model.background)
-
-	for i in range(0, model.grid.size() - 1, 2):
-		draw_line(model.grid[i], model.grid[i + 1], Tokens.LINE, 1.0)
-
-	var contour_color := Tokens.PEARL_300
-	contour_color.a = 0.25
-	for i in range(0, model.contours.size() - 1, 2):
-		draw_line(model.contours[i], model.contours[i + 1], contour_color, 1.0)
-
-	for parcel in model.parcels:
-		var polygon: PackedVector2Array = parcel.get("polygon", PackedVector2Array())
-		if polygon.size() >= 3:
-			draw_colored_polygon(polygon, parcel.get("color", Tokens.PEARL_300))
-
-	for community in model.communities:
-		_draw_outline(community, Tokens.BLUE_600, 1.5)
-
-	for i in range(0, model.roads.size() - 1, 2):
-		var line_index := i / 2
-		var width_class := 1
-		if line_index < model.road_classes.size():
-			width_class = model.road_classes[line_index]
-		var color := ROAD_COLORS[clampi(width_class, 0, ROAD_COLORS.size() - 1)]
-		draw_line(
-			model.roads[i],
-			model.roads[i + 1],
-			color,
-			MiniMapRenderModel.road_width_px(width_class)
-		)
-
-	for i in range(0, model.buildings.size()):
-		var footprint := PackedVector2Array()
-		if i < model.building_footprints.size():
-			footprint = model.building_footprints[i]
-		if footprint.size() >= 3:
-			draw_colored_polygon(footprint, Color(Tokens.INK_800, 0.9))
-		else:
-			draw_circle(model.buildings[i], 1.6, Tokens.INK_800)
-
-	for polygon in model.frustum:
-		draw_colored_polygon(polygon, Color(Tokens.GOLD_500, 0.08))
-		_draw_outline(polygon, Tokens.GOLD_500, 1.5)
+	if size.x <= 0.0 or size.y <= 0.0:
+		return
+	var inner := Rect2(Vector2.ZERO, size).grow(-INSET)
+	var corners := PackedVector2Array([inner.position, Vector2(inner.end.x, inner.position.y),
+		inner.end, Vector2(inner.position.x, inner.end.y)])
+	if bool(_layers[MiniMapRenderModel.LAYER_FRUSTUM]) and _frustum.size() == 4:
+		var quad := PackedVector2Array()
+		for point in _frustum:
+			quad.append(MiniMapRenderModel.map_point(_bounds, inner, point))
+		for polygon in Geometry2D.intersect_polygons(quad, corners):
+			if polygon.size() >= 3:
+				_overlay.draw_colored_polygon(polygon, Color(Tokens.GOLD_500, 0.08))
+				_draw_outline(polygon, Tokens.GOLD_500, 1.5)
 
 	# District bounds: the inner map edge, drawn over lots and roads so it stays readable.
-	_draw_outline(model.district_bounds, Tokens.INK_700, 1.5)
+	_draw_outline(corners, Tokens.INK_700, 1.5)
 
-	_draw_outline(model.hover_outline, Tokens.PEARL_0, 1.5)
-	_draw_outline(model.selected_outline, Tokens.GOLD_500, 2.0)
+	if bool(_layers[MiniMapRenderModel.LAYER_PARCELS]):
+		_draw_lot_outline(_snapshot.hovered_id, inner, Tokens.PEARL_0, 1.5)
+		_draw_lot_outline(_snapshot.selected_id, inner, Tokens.GOLD_500, 2.0)
 
-	draw_style_box(_ring, model.ring)
+	_overlay.draw_style_box(_ring, Rect2(Vector2.ZERO, size).grow(-1.5))
+
+
+func _draw_lot_outline(parcel_id: StringName, inner: Rect2, color: Color, width: float) -> void:
+	var entry := _snapshot.parcel_entry(parcel_id)
+	if entry.is_empty():
+		return
+	var outline := PackedVector2Array()
+	for point: Vector2 in entry.get("polygon", PackedVector2Array()):
+		outline.append(MiniMapRenderModel.map_point(_bounds, inner, point))
+	_draw_outline(outline, color, width)
 
 
 func _draw_outline(outline: PackedVector2Array, color: Color, width: float) -> void:
@@ -421,7 +506,118 @@ func _draw_outline(outline: PackedVector2Array, color: Color, width: float) -> v
 	var closed := outline.duplicate()
 	closed.append(outline[0])
 	for i in range(0, closed.size() - 1):
-		draw_line(closed[i], closed[i + 1], color, width)
+		_overlay.draw_line(closed[i], closed[i + 1], color, width)
+
+
+## The world layers as one triangle list, in the order they used to be drawn:
+## grid, contours, lots, communities, roads, buildings. Built to a deadline.
+class Painter extends RefCounted:
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var size := Vector2.ZERO
+	var _snapshot: MiniMapSnapshot
+	var _bounds: Rect2
+	var _inner: Rect2
+	var _rows: Array[Array] = []
+	var _kind := 0
+	var _index := 0
+
+	func _init(snapshot: MiniMapSnapshot, bounds_rect: Rect2, control_size: Vector2,
+			layers: Dictionary) -> void:
+		_snapshot = snapshot
+		_bounds = bounds_rect
+		size = control_size
+		_inner = Rect2(Vector2.ZERO, control_size).grow(-MiniMapRenderModel.INSET)
+		if control_size.x <= 0.0 or control_size.y <= 0.0:
+			return
+		var contour_pairs: Array = range(0, snapshot.contours.size() - 1, 2)
+		_rows = [
+			[null],
+			contour_pairs if layers[MiniMapRenderModel.LAYER_CONTOURS] else [],
+			snapshot.parcels if layers[MiniMapRenderModel.LAYER_PARCELS] else [],
+			snapshot.communities if layers[MiniMapRenderModel.LAYER_COMMUNITIES] else [],
+			snapshot.roads if layers[MiniMapRenderModel.LAYER_ROADS] else [],
+			snapshot.buildings if layers[MiniMapRenderModel.LAYER_BUILDINGS] else [],
+		]
+
+	func step(deadline_usec: int) -> bool:
+		while _kind < _rows.size():
+			var list := _rows[_kind]
+			while _index < list.size():
+				if Time.get_ticks_usec() >= deadline_usec:
+					return false
+				_add(list[_index])
+				_index += 1
+			_kind += 1
+			_index = 0
+		return true
+
+	func _add(row: Variant) -> void:
+		match _kind:
+			0:
+				var grid := MiniMapRenderModel.grid_lines(_inner)
+				for i in range(0, grid.size() - 1, 2):
+					_line(grid[i], grid[i + 1], Tokens.LINE, 1.0)
+			1:
+				var color := Tokens.PEARL_300
+				color.a = 0.25
+				_line(_map(_snapshot.contours[row]), _map(_snapshot.contours[row + 1]), color, 1.0)
+			2:
+				_polygon(_mapped(row["polygon"]), row.get("color", Tokens.PEARL_300))
+			3:
+				var outline := _mapped(row["polygon"])
+				for i in outline.size():
+					_line(outline[i], outline[(i + 1) % outline.size()], Tokens.BLUE_600, 1.5)
+			4:
+				var width_class := clampi(int(row.get("width_class", 1)), 0,
+					MiniMapView.ROAD_COLORS.size() - 1)
+				_line(_map(row["a"]), _map(row["b"]), MiniMapView.ROAD_COLORS[width_class],
+					MiniMapRenderModel.road_width_px(width_class))
+			5:
+				var footprint := _mapped(row.get("polygon", PackedVector2Array()))
+				if footprint.size() >= 3:
+					_polygon(footprint, Color(Tokens.INK_800, 0.9))
+				else:
+					_circle(_map(row.get("center", Vector2.ZERO)), 1.6, Tokens.INK_800)
+
+	func _map(point: Vector2) -> Vector2:
+		return MiniMapRenderModel.map_point(_bounds, _inner, point)
+
+	func _mapped(polygon: PackedVector2Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for point in polygon:
+			out.append(_map(point))
+		return out
+
+	func _polygon(outline: PackedVector2Array, color: Color) -> void:
+		if outline.size() < 3:
+			return
+		var triangles := Geometry2D.triangulate_polygon(outline)
+		var base := points.size()
+		for point in outline:
+			points.append(point)
+			colors.append(color)
+		for index in triangles:
+			indices.append(base + index)
+
+	## The quad draw_line() lays down for a line of this width.
+	func _line(from: Vector2, to: Vector2, color: Color, width: float) -> void:
+		if from.is_equal_approx(to):
+			return
+		var side := (to - from).orthogonal().normalized() * width * 0.5
+		var base := points.size()
+		for point: Vector2 in [from + side, from - side, to - side, to + side]:
+			points.append(point)
+			colors.append(color)
+		for index: int in [0, 1, 2, 0, 2, 3]:
+			indices.append(base + index)
+
+	func _circle(center: Vector2, radius: float, color: Color) -> void:
+		var outline := PackedVector2Array()
+		for i in 16:
+			outline.append(center + Vector2.from_angle(TAU * i / 16.0) * radius)
+		_polygon(outline, color)
 
 
 # --- pointer ----------------------------------------------------------------

@@ -25,28 +25,20 @@ const SIDE_WEST := 8
 
 
 static func build_chunk(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> ArrayMesh:
-	var mesh := ArrayMesh.new()
+	return to_mesh(compose(collect(canvas, chunk_x, chunk_z)))
+
+
+## Everything compose() needs, as copies: it may run on a worker thread while the ground
+## changes. {} when there is nothing to build.
+static func collect(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> Dictionary:
 	if canvas == null or canvas.config == null:
-		return mesh
+		return {}
 	var quads := canvas.get_chunk_quads()
 	if quads <= 0:
-		return mesh
-
+		return {}
 	var step := canvas.get_quad_spacing()
 	var origin := canvas.get_chunk_origin(chunk_x, chunk_z)
 	var grid := quads + 1
-	var vertex_count := grid * grid
-
-	var positions := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var uv2s := PackedVector2Array()
-	var colors := PackedColorArray()
-	positions.resize(vertex_count)
-	normals.resize(vertex_count)
-	uvs.resize(vertex_count)
-	uv2s.resize(vertex_count)
-	colors.resize(vertex_count)
 
 	# One bilinear sample per lattice vertex, plus a one-ring pad outside the chunk.
 	# Normals are central differences over the two neighbouring lattice heights, so a
@@ -64,12 +56,60 @@ static func build_chunk(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> Ar
 			lattice[vertex] = canvas.get_height_at(world.x, world.y)
 			vertex += 1
 
-	var uniform_splat := canvas.is_splat_uniform()
-	vertex = 0
+	var splats := PackedColorArray() # empty: DEFAULT_SPLAT everywhere
+	if not canvas.is_splat_uniform():
+		for row in grid:
+			for column in grid:
+				var world := origin + Vector2(float(column) * step, float(row) * step)
+				splats.append(canvas.get_splat_at(world.x, world.y))
+
+	var last_chunk := canvas.config.chunk_count - 1
+	var boundary := 0
+	if chunk_z == 0:
+		boundary |= SIDE_NORTH
+	if chunk_x == last_chunk:
+		boundary |= SIDE_EAST
+	if chunk_z == last_chunk:
+		boundary |= SIDE_SOUTH
+	if chunk_x == 0:
+		boundary |= SIDE_WEST
+	return {"chunk": Vector2i(chunk_x, chunk_z), "quads": quads, "step": step, "origin": origin, "lattice": lattice,
+		"splats": splats, "boundary": boundary, "base_y": canvas.get_min_height() - BASE_BELOW_MIN,
+		"paths": ReliefMesh.prepare(canvas.relief, Vector2i(chunk_x, chunk_z) * quads, quads, step)}
+
+
+## The surface arrays of a chunk. Reads nothing but `job`.
+static func compose(job: Dictionary) -> Array:
+	if job.is_empty():
+		return []
+	var quads: int = job["quads"]
+	var step: float = job["step"]
+	var origin: Vector2 = job["origin"]
+	var lattice: PackedFloat32Array = job["lattice"]
+	var splats: PackedColorArray = job["splats"]
+	var paths: Dictionary = job["paths"]
+	var open: Dictionary = paths.get("open", {})
+	var grid := quads + 1
+	var padded := grid + 2
+	var vertex_count := grid * grid
+
+	var sheet := ReliefMesh.Sheet.new()
+	sheet.origin = origin
+	sheet.positions.resize(vertex_count)
+	sheet.normals.resize(vertex_count)
+	sheet.uvs.resize(vertex_count)
+	sheet.uv2s.resize(vertex_count)
+	sheet.colors.resize(vertex_count)
+	var positions := sheet.positions
+	var normals := sheet.normals
+	var uvs := sheet.uvs
+	var uv2s := sheet.uv2s
+	var colors := sheet.colors
+	var vertex := 0
 	for row in grid:
 		for column in grid:
 			var world := origin + Vector2(float(column) * step, float(row) * step)
-			var splat := TerrainCanvas.DEFAULT_SPLAT if uniform_splat else canvas.get_splat_at(world.x, world.y)
+			var splat := TerrainCanvas.DEFAULT_SPLAT if splats.is_empty() else splats[vertex]
 			var centre := (row + 1) * padded + (column + 1)
 			var left := lattice[centre - 1]
 			var right := lattice[centre + 1]
@@ -84,10 +124,12 @@ static func build_chunk(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> Ar
 			vertex += 1
 
 	var indices := PackedInt32Array()
-	indices.resize(quads * quads * 6)
+	indices.resize((quads * quads - open.size()) * 6)
 	var index := 0
 	for row in quads:
 		for column in quads:
+			if open.has(Vector2i(column, row)):
+				continue # finely divided, see ReliefMesh
 			var a := row * grid + column
 			var b := a + grid
 			var c := b + 1
@@ -103,19 +145,12 @@ static func build_chunk(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> Ar
 			indices[index + 5] = a
 			index += 6
 
-	indices = Geom2D.upward_indices(positions, indices)
-	var last_chunk := canvas.config.chunk_count - 1
-	var boundary := 0
-	if chunk_z == 0:
-		boundary |= SIDE_NORTH
-	if chunk_x == last_chunk:
-		boundary |= SIDE_EAST
-	if chunk_z == last_chunk:
-		boundary |= SIDE_SOUTH
-	if chunk_x == 0:
-		boundary |= SIDE_WEST
-	var base_y := canvas.get_min_height() - BASE_BELOW_MIN
-	append_skirt(positions, normals, uvs, uv2s, colors, indices, grid, step, boundary, base_y)
+	sheet.indices = Geom2D.upward_indices(positions, indices)
+	append_skirt(positions, normals, uvs, uv2s, colors, sheet.indices, grid, step, job["boundary"], job["base_y"],
+		ReliefMesh.skipped_skirts(paths, quads))
+	if not open.is_empty():
+		sheet.ground.resize(positions.size() * 4)
+		ReliefMesh.append(paths, sheet, grid, step, job["boundary"], job["base_y"])
 
 	# One add_surface_from_arrays() call instead of ~9 000 SurfaceTool calls: the
 	# rebuild budget is 2 ms (skills/02 §7) and every attribute is already built.
@@ -135,13 +170,27 @@ static func build_chunk(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> Ar
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	arrays[Mesh.ARRAY_INDEX] = sheet.indices
+	if not sheet.ground.is_empty():
+		arrays[Mesh.ARRAY_CUSTOM0] = sheet.ground
+	return arrays
+
+
+static func to_mesh(arrays: Array) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	if arrays.is_empty():
+		return mesh
+	var format := 0
+	if arrays[Mesh.ARRAY_CUSTOM0] != null:
+		format = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 
 	# The skill's guard, run on the arrays we just built instead of re-reading the
 	# finished mesh (surface_get_arrays() copies every attribute).
+	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	if not Geom2D.faces_up(positions[indices[0]], positions[indices[1]], positions[indices[2]]):
-		push_error("TerrainMeshBuilder: chunk %d,%d faces down after correction." % [chunk_x, chunk_z])
+		push_error("TerrainMeshBuilder: a chunk faces down after correction.")
 	return mesh
 
 
@@ -176,7 +225,8 @@ static func append_skirt(
 	grid: int,
 	step: float,
 	boundary_sides: int = 0,
-	base_y: float = -INF
+	base_y: float = -INF,
+	skip: Dictionary = {}
 ) -> void:
 	var last := grid - 1
 	# side: [first vertex, stride along the side, outward normal, side bit]
@@ -211,16 +261,18 @@ static func append_skirt(
 			uv2s.append(uv2s[source])
 			colors.append(wall_color)
 		for i in grid - 1:
+			if skip.has(Vector2i(int(side[3]), i)):
+				continue # ReliefMesh lays a finer one
 			var top_a := start + i * 2
 			var bottom_a := top_a + 1
 			var top_b := top_a + 2
 			var bottom_b := top_a + 3
-			_add_facing(indices, positions, top_a, bottom_a, top_b, outward)
-			_add_facing(indices, positions, top_b, bottom_a, bottom_b, outward)
+			add_facing(indices, positions, top_a, bottom_a, top_b, outward)
+			add_facing(indices, positions, top_b, bottom_a, bottom_b, outward)
 
 
 ## Godot's front face is the one whose geometric normal is (c - a) × (b - a).
-static func _add_facing(
+static func add_facing(
 	indices: PackedInt32Array,
 	positions: PackedVector3Array,
 	a: int,

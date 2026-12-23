@@ -14,6 +14,9 @@ const BORDER := Color(0.98, 0.84, 0.36, 0.95)
 const FILL := Color(0.98, 0.86, 0.45, 0.16)
 const DRAFT_OK := Color(0.45, 0.85, 0.55, 0.30)
 const DRAFT_BAD := Color(0.95, 0.35, 0.30, 0.30)
+## The fill is drawn in square tiles of this many terrain quads, so that an edit of the
+## ground sends only the tiles below it to the graphics card.
+const TILE := 24
 
 var manager: ParcelManager = null
 
@@ -21,6 +24,11 @@ var _mesh: MeshInstance3D = null
 var _draft: PackedVector2Array = PackedVector2Array()
 var _draft_valid := false
 var _dirty := true
+var _edited: Array[Rect2] = []
+## One per filled polygon: {polygon, area: Rect2, color, step, origin, canvas, tiles}.
+## tiles: Vector2i -> {mesh: ArrayMesh, vertices: PackedVector3Array, quads: Vector2i -> [first, clip]}.
+var _fills: Array[Dictionary] = []
+var _fill_root: Node3D = null
 
 
 func _ready() -> void:
@@ -28,6 +36,9 @@ func _ready() -> void:
 	_mesh.name = "CommunityMesh"
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
+	_fill_root = Node3D.new()
+	_fill_root.name = "Fills"
+	add_child(_fill_root)
 	if manager != null and not manager.communities_changed.is_connected(request_rebuild):
 		manager.communities_changed.connect(request_rebuild)
 	EventBus.ui_mode_changed.connect(_on_mode_changed)
@@ -54,30 +65,118 @@ func request_rebuild() -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _dirty:
+	if _dirty:
+		_dirty = false
+		_edited.clear()
+		_rebuild()
+	elif not _edited.is_empty():
+		var areas := _edited
+		_edited = []
+		_follow_ground(areas)
+	else:
 		set_process(false)
-		return
-	_dirty = false
-	_rebuild()
 
 
 func _on_mode_changed(_mode: StringName) -> void:
 	request_rebuild()
 
 
-func _on_terrain_edited(_rect: Rect2) -> void:
-	request_rebuild()
+## An edit away from every community and the draft changes nothing here.
+func _on_terrain_edited(rect: Rect2) -> void:
+	if _dirty:
+		return
+	var reach := rect.abs().grow(_step())
+	for polygon in _polygons():
+		if _bounds(polygon).intersects(reach, true):
+			_edited.append(reach)
+			set_process(true)
+			return
+
+
+func _step() -> float:
+	var canvas: TerrainCanvas = TerrainService.get_canvas()
+	return canvas.get_quad_spacing() if canvas != null else 1.0
+
+
+func _polygons() -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if manager != null:
+		for community in manager.get_communities():
+			out.append(community["polygon"])
+	if _draft.size() >= 3:
+		out.append(_draft)
+	return out
+
+
+static func _bounds(polygon: PackedVector2Array) -> Rect2:
+	if polygon.is_empty():
+		return Rect2()
+	var out := Rect2(polygon[0], Vector2.ZERO)
+	for point in polygon:
+		out = out.expand(point)
+	return out
+
+
+## The ground moved inside `areas`. An edit changes heights only, never how a polygon is
+## cut, so the quads there are written again in place.
+func _follow_ground(areas: Array[Rect2]) -> void:
+	var canvas: TerrainCanvas = TerrainService.get_canvas()
+	for fill in _fills:
+		if canvas == null or canvas.config == null or fill["canvas"] != canvas.get_instance_id() \
+				or fill["step"] != canvas.get_quad_spacing() or fill["origin"] != _origin(canvas):
+			_rebuild() # another terrain, cut another way
+			return
+	for fill in _fills:
+		var step: float = fill["step"]
+		var origin: Vector2 = fill["origin"]
+		var changed := {}
+		var done := {}
+		for area in areas:
+			var part := area.intersection((fill["area"] as Rect2).grow(step))
+			if not part.has_area():
+				continue
+			var first := Vector2i(((part.position - origin) / step).floor())
+			var last := Vector2i(((part.end - origin) / step).floor())
+			for j in range(first.y, last.y + 1):
+				for i in range(first.x, last.x + 1):
+					var quad := Vector2i(i, j)
+					var key := _tile_of(quad)
+					if done.has(quad) or not fill["tiles"].has(key):
+						continue
+					done[quad] = true
+					var tile: Dictionary = fill["tiles"][key]
+					if not tile["quads"].has(quad):
+						continue
+					var place: Array = tile["quads"][quad]
+					var fresh := PackedVector3Array()
+					_fill_quad(fresh, origin + Vector2(quad) * step, step, fill["polygon"], place[1])
+					var vertices: PackedVector3Array = tile["vertices"]
+					for k in fresh.size():
+						vertices[int(place[0]) + k] = fresh[k]
+					tile["vertices"] = vertices
+					changed[key] = true
+		for key: Vector2i in changed:
+			_send(fill["tiles"][key], fill["color"])
+	_draw_lines()
 
 
 func _rebuild() -> void:
-	var mesh := ImmediateMesh.new()
+	for child in _fill_root.get_children():
+		child.free()
+	_fills.clear()
 	var communities: Array[Dictionary] = manager.get_communities() if manager != null else []
 	var strong := GameState.mode == GameState.Mode.COMMUNITY or GameState.mode == GameState.Mode.BUILD
 	if strong:
 		for community in communities:
-			_fill(mesh, community["polygon"], FILL)
+			_fill(community["polygon"], FILL)
 	if _draft.size() >= 3:
-		_fill(mesh, _draft, DRAFT_OK if _draft_valid else DRAFT_BAD)
+		_fill(_draft, DRAFT_OK if _draft_valid else DRAFT_BAD)
+	_draw_lines()
+
+
+func _draw_lines() -> void:
+	var mesh := ImmediateMesh.new()
+	var communities: Array[Dictionary] = manager.get_communities() if manager != null else []
 	var has_lines := not communities.is_empty() or _draft.size() >= 3
 	if has_lines:
 		mesh.surface_begin(Mesh.PRIMITIVE_LINES, _material(true))
@@ -89,37 +188,70 @@ func _rebuild() -> void:
 	_mesh.mesh = mesh
 
 
-func _fill(mesh: ImmediateMesh, polygon: PackedVector2Array, color: Color) -> void:
-	var triangles := _fill_triangles(polygon)
-	if triangles.is_empty():
-		return
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _material(false))
-	for vertex in triangles:
-		mesh.surface_set_color(color)
-		mesh.surface_add_vertex(vertex)
-	mesh.surface_end()
+func _fill(polygon: PackedVector2Array, color: Color) -> void:
+	var canvas: TerrainCanvas = TerrainService.get_canvas()
+	var known := canvas != null and canvas.config != null
+	var fill := {"polygon": polygon, "area": _bounds(polygon), "color": color,
+		"step": _step(), "origin": _origin(canvas), "canvas": canvas.get_instance_id() if known else 0,
+		"tiles": _fill_tiles(polygon)}
+	var paint := _material(false)
+	for tile: Dictionary in fill["tiles"].values():
+		var node := MeshInstance3D.new()
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.material_override = paint
+		node.mesh = tile["mesh"]
+		_fill_root.add_child(node)
+		_send(tile, color)
+	_fills.append(fill)
+
+
+static func _send(tile: Dictionary, color: Color) -> void:
+	var mesh: ArrayMesh = tile["mesh"]
+	mesh.clear_surfaces()
+	var colors := PackedColorArray()
+	colors.resize((tile["vertices"] as PackedVector3Array).size())
+	colors.fill(color)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = tile["vertices"]
+	arrays[Mesh.ARRAY_COLOR] = colors
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+
+static func _tile_of(quad: Vector2i) -> Vector2i:
+	return Vector2i(floori(quad.x / float(TILE)), floori(quad.y / float(TILE)))
+
+
+static func _origin(canvas: TerrainCanvas) -> Vector2:
+	return Vector2.ONE * (-canvas.config.district_size * 0.5) if canvas != null and canvas.config != null else Vector2.ZERO
+
+
+static func _tile_at(tiles: Dictionary, key: Vector2i) -> Dictionary:
+	if not tiles.has(key):
+		tiles[key] = {"mesh": ArrayMesh.new(), "vertices": PackedVector3Array(), "quads": {}}
+	return tiles[key]
 
 
 ## The polygon cut along the terrain mesh's own triangles (three vertices each), so the
 ## fill lies flat on the drawn ground over every bump, pad and street. Without a terrain
 ## canvas it is the plain triangulated polygon.
-func _fill_triangles(polygon: PackedVector2Array) -> PackedVector3Array:
-	var out := PackedVector3Array()
+func _fill_tiles(polygon: PackedVector2Array) -> Dictionary:
+	var out := {}
 	var indices := Geometry2D.triangulate_polygon(polygon)
 	if indices.is_empty():
 		return out
 	var canvas: TerrainCanvas = TerrainService.get_canvas()
 	if canvas == null or canvas.config == null:
+		var flat := PackedVector3Array()
 		for index in indices:
 			var point := polygon[index]
-			out.append(Vector3(point.x, TerrainService.get_height_at(point.x, point.y) + FILL_LIFT, point.y))
+			flat.append(Vector3(point.x, TerrainService.get_height_at(point.x, point.y) + FILL_LIFT, point.y))
+		_tile_at(out, Vector2i.ZERO)["vertices"] = flat
 		return out
 
 	var step: float = canvas.get_quad_spacing()
-	var origin := Vector2.ONE * (-canvas.config.district_size * 0.5)
-	var bounds := Rect2(polygon[0], Vector2.ZERO)
-	for point in polygon:
-		bounds = bounds.expand(point)
+	var origin := _origin(canvas)
+	var bounds := _bounds(polygon)
 	# Quads the outline passes through need clipping; the rest are wholly in or out.
 	var edge_quads := {}
 	for i in polygon.size():
@@ -141,13 +273,25 @@ func _fill_triangles(polygon: PackedVector2Array) -> PackedVector3Array:
 			var clip := edge_quads.has(Vector2i(i, j))
 			if not clip and not Geometry2D.is_point_in_polygon(at + Vector2.ONE * step * 0.5, polygon):
 				continue
-			var a := at
-			var b := at + Vector2(0.0, step)
-			var c := at + Vector2(step, step)
-			var d := at + Vector2(step, 0.0)
-			for corners: Array in [[a, d, c], [a, c, b]]:
-				_fill_cell(out, PackedVector2Array(corners), polygon, clip)
+			var fresh := PackedVector3Array()
+			_fill_quad(fresh, at, step, polygon, clip)
+			if fresh.is_empty():
+				continue
+			var tile := _tile_at(out, _tile_of(Vector2i(i, j)))
+			var vertices: PackedVector3Array = tile["vertices"]
+			tile["quads"][Vector2i(i, j)] = [vertices.size(), clip]
+			vertices.append_array(fresh)
+			tile["vertices"] = vertices
 	return out
+
+
+func _fill_quad(out: PackedVector3Array, at: Vector2, step: float, polygon: PackedVector2Array, clip: bool) -> void:
+	var a := at
+	var b := at + Vector2(0.0, step)
+	var c := at + Vector2(step, step)
+	var d := at + Vector2(step, 0.0)
+	for corners: Array in [[a, d, c], [a, c, b]]:
+		_fill_cell(out, PackedVector2Array(corners), polygon, clip)
 
 
 func _fill_cell(

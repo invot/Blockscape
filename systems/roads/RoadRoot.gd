@@ -47,6 +47,8 @@ const FALLBACK_MAX_DISTANCE := 2000.0
 var library: RoadProfileLibrary = null
 ## CP2.3: lane P's planner reaches the batch builder through ServiceLocator `&"road_batch"`.
 var road_batch: RoadBatchPlanner = null
+## BM5.1: the paths as sampled ribbons, ServiceLocator `&"path_surfaces"`.
+var ribbons := PathRibbons.new()
 
 var _shader: Shader = null
 var _asphalt_cache: Dictionary = {}
@@ -69,7 +71,12 @@ var _curb_rebuild_queued := false
 var _aprons: Dictionary = {}
 var _raises: Dictionary = {}
 ## All the asphalt of the last full rebuild; sidewalks and paint are cut against it.
-var _mask: RoadAsphaltMask = null
+var _mask: RoadMaskStore = null
+## BM5.1: rebuilds only what an edit changed, and the meshes of the surfaced paths.
+var _refresh := RoadRefresh.new(self)
+var _paths: PathMeshes = null
+var _edited: Array[Rect2] = []
+var path_tool: PathTool = null
 
 
 func _ready() -> void:
@@ -91,6 +98,19 @@ func _ready() -> void:
 	if not EventBus.action_requested.is_connected(_on_action_requested):
 		EventBus.action_requested.connect(_on_action_requested)
 	_rebuild()
+	ribbons.setup(network)
+	ServiceLocator.register(PathRibbons.SERVICE_KEY, ribbons)
+	_paths = PathMeshes.new()
+	_paths.name = "Paths"
+	add_child(_paths)
+	_paths.setup(ribbons)
+	var path_preview := PathPreview.new()
+	path_preview.name = "PathPreview"
+	add_child(path_preview)
+	path_tool = PathTool.new()
+	path_tool.name = "PathTool"
+	add_child(path_tool)
+	path_tool.setup(network, path_preview)
 	_maybe_build_demo()
 	# Nothing opens a tool bar until P2.1's interaction lane lands. A demo run makes the road tool
 	# live so the windowed acceptance can be performed; a normal run leaves TerrainRoot's brush as
@@ -110,8 +130,10 @@ func _exit_tree() -> void:
 		EventBus.terrain_edited.disconnect(_on_terrain_edited)
 	if EventBus.action_requested.is_connected(_on_action_requested):
 		EventBus.action_requested.disconnect(_on_action_requested)
-	if ToolService.get_active_tool() == road_tool:
+	if ToolService.get_active_tool() in [road_tool, path_tool]:
 		ToolService.deactivate()
+	ServiceLocator.unregister(PathRibbons.SERVICE_KEY, ribbons)
+	ribbons.close()
 	ServiceLocator.unregister(RoadBatchPlanner.SERVICE_KEY, road_batch)
 	road_batch = null
 	if RoadService.get_network() == network:
@@ -167,20 +189,25 @@ func _viewport_consume() -> void:
 func _on_network_changed() -> void:
 	if _rebuilding:
 		return
-	_rebuild()
+	_rebuilding = true
+	_refresh.run()
+	_rebuilding = false
+	ribbons.refresh()
 
 
 ## A sculpt stroke emits once per frame; rebuild at most once per frame, and only when the
 ## edited rectangle (grown by the widest road plus its apron) touches a road.
 func _on_terrain_edited(rect: Rect2) -> void:
-	if network == null or network.is_empty() or _rebuild_queued:
+	ribbons.ground_changed(rect)
+	_paths.look_again(rect)
+	if network == null or network.is_empty():
 		return
 	var grown := rect.grow(TERRAIN_EDIT_MARGIN_M)
 	if network.query_edges_in_rect(grown).is_empty():
 		return
-	# A full rebuild re-extrudes every segment, so a queued curb-only pass is
-	# redundant. Drop it before the deferred callbacks run.
-	_curb_dirty.clear()
+	_edited.append(rect)
+	if _rebuild_queued:
+		return
 	_rebuild_queued = true
 	_rebuild_deferred.call_deferred()
 
@@ -188,6 +215,8 @@ func _on_terrain_edited(rect: Rect2) -> void:
 ## The Bulldoze tool (and any inspector) asks for demolition through the bus; a road segment is
 ## this lane's to remove.
 func _on_action_requested(action_id: StringName, target: Object) -> void:
+	if path_tool.handle_action(action_id):
+		return
 	if action_id in [&"road_entry", &"path_entry", &"road_bridge", &"path_bridge"]:
 		var path := String(action_id).begins_with("path")
 		var entry := String(action_id).ends_with("entry")
@@ -244,8 +273,13 @@ func get_picked_variant_id() -> StringName:
 
 func _rebuild_deferred() -> void:
 	_rebuild_queued = false
+	var areas := _edited.duplicate()
+	_edited.clear()
 	if not _rebuilding:
-		_rebuild()
+		_rebuilding = true
+		_refresh.run(areas)
+		_rebuilding = false
+	_queue_curb_rebuild()
 
 
 ## The terrain sampler roads drape over; invalid while no terrain canvas is registered, so the
@@ -264,41 +298,11 @@ func _rebuild() -> void:
 	_curb_signatures.clear()
 	for child in meshes.get_children():
 		child.free()
-	var ground := ground_sampler()
-	# Junctions first: a segment is cut back to where each built apron ends, and lifted to meet
-	# a slab that was raised clear of the ground.
-	var aprons: Dictionary = {}
-	var raises: Dictionary = {}
-	_mask = RoadAsphaltMask.new()
-	var junctions: Array[MeshInstance3D] = []
-	for node in network.get_nodes():
-		var built := _build_junction(node, ground)
-		if float(built["reach"]) > 0.0:
-			aprons[node.id] = float(built["reach"])
-		if float(built["raise"]) > 0.0:
-			raises[node.id] = float(built["raise"])
-		var instance: MeshInstance3D = built.get("instance")
-		if instance != null:
-			junctions.append(instance)
-			_mask.add(built["pavement"], node.position.y + float(built["raise"]),
-				StringName(instance.name))
-	_aprons = aprons
-	_raises = raises
-	for segment in network.get_segments():
-		_mask.add_segment(segment, float(raises.get(segment.start_node_id, 0.0)),
-			float(raises.get(segment.end_node_id, 0.0)))
-	# Cut every corner band only now, when all the asphalt it may cross is known.
-	for instance in junctions:
-		var clipped := _mask.clip_mesh(instance.mesh as ArrayMesh,
-			[RoadIntersectionBuilder.SURFACE_SIDEWALK], [StringName(instance.name)])
-		if clipped != instance.mesh:
-			instance.mesh = clipped
-			_apply_junction_materials(instance)
-	for segment in network.get_segments():
-		_build_segment(segment, aprons, raises, ground)
-	_curb_signatures = _curb_signatures_now()
-	_traffic.junction_raises = _raises
-	_traffic.rebuild(network, _aprons)
+	_aprons = {}
+	_raises = {}
+	_mask = RoadMaskStore.new()
+	_refresh.clear()
+	_refresh.run()
 	_rebuilding = false
 
 
@@ -399,9 +403,7 @@ func _flush_curb_rebuild() -> void:
 		_curb_dirty.clear()
 		return
 	if _rebuild_queued:
-		# The full rebuild below covers every cut; skip the per-segment work.
-		_curb_dirty.clear()
-		return
+		return # the ground first; it asks for this pass again
 	var pending: Array = _curb_dirty.keys()
 	_curb_dirty.clear()
 	var ground := ground_sampler()
@@ -479,11 +481,7 @@ func _street_arms(node_id: StringName) -> int:
 ## ground (0 when not lifted); a built slab also reports its "instance" and "pavement".
 func _build_junction(node: RoadNode, ground: Callable = Callable()) -> Dictionary:
 	var none := {"reach": 0.0, "raise": 0.0}
-	var incident: Array[RoadSegment] = []
-	for raw_id in node.segment_ids:
-		var segment := network.get_segment(raw_id)
-		if segment != null:
-			incident.append(segment)
+	var incident := StreetZones.arms(network, node)
 	if incident.is_empty():
 		return none
 	if incident.size() == 1:

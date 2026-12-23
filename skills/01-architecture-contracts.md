@@ -1,4 +1,11 @@
-# 01 — Architecture & Cross-Lane Contracts (v11, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v12, FROZEN)
+
+> v12 is an additive bump for build-mode Wave 5 (CR-095, CR-096, CR-099): the drawn and the walked
+> height and the cover revision on `TerrainService`, the key `&"path_surfaces"` (`PathRibbons`), the
+> table `PathSurfaces`, the optional `RoadProfile.surface` / `edge` and the optional
+> `RoadSegment.path_id` / `lot_id` / `widths` / `handles`. Private paths are not in
+> `query_edges_in_rect()`. No frozen name, parameter or return type is renamed or removed; old saves
+> load unchanged.
 
 > v11 is an additive bump for build-mode Wave 4 (CR-098): the key `&"environment"`
 > (`EnvironmentService`: shared wind, plant detail, reduced motion) with the shader include
@@ -266,6 +273,10 @@ func raycast_ground(origin: Vector3, direction: Vector3, max_distance: float = 2
 	# -> {"hit": bool, "position": Vector3, "normal": Vector3}
 func sample_height_grid(rect: Rect2, step: float) -> PackedFloat32Array
 func get_revision() -> int          # bumps on every edit; caches key off this
+# CR-095, additive
+func get_drawn_height_at(x: float, z: float) -> float    # the visible triangle, dips of paths included
+func get_surface_height_at(x: float, z: float) -> float  # what feet stand on: path, deck, street or ground
+func get_cover_revision() -> int                         # bumps when painted cover changes
 ```
 
 Wave 0 stub: `height = 0.0`, raycast intersects the `Y = 0` plane analytically. **Never**
@@ -508,6 +519,7 @@ Never build an id inline; `HistoryCanvas`-style collisions break save/load.
 | `&"build_drafts"` | `BuildDraftStore` (core, registered by `SaveService`, CR-091) | Build mode W1 |
 | `&"environment"` | `EnvironmentService` (core, created by `ServiceLocator`, CR-098) | Build mode W4 |
 | `&"ground_cover"` | `GroundCover` (lane T, the district's field, CR-098) | Build mode W4 |
+| `&"path_surfaces"` | `PathRibbons` (lane R, registered by `RoadRoot`, CR-096) | Build mode W5 |
 
 Registration happens in `Main._ready()` (or the service's own `_ready` with `ServiceLocator.register`)
 and **unregistration in `_exit_tree()`**. Tests register fakes under the same keys.

@@ -95,11 +95,22 @@ func find_node_within(xz: Vector2, radius: float = SNAP_RADIUS_M) -> RoadNode:
 
 ## {"segment_id", "distance", "point", "tangent"} or {} inside max_distance.
 func nearest_segment(xz: Vector2, max_distance: float = 60.0) -> Dictionary:
+	return _nearest(xz, max_distance, false)
+
+
+## The same for what a lot can face: paths with a surface and garden paths do not count (BM5.1).
+func nearest_street(xz: Vector2, max_distance: float = 60.0) -> Dictionary:
+	return _nearest(xz, max_distance, true)
+
+
+func _nearest(xz: Vector2, max_distance: float, streets_only: bool) -> Dictionary:
 	var best: Dictionary = {}
 	var best_distance := max_distance
 	for raw_id in _segments_near(xz, max_distance):
 		var segment := get_segment(raw_id)
 		if segment == null:
+			continue
+		if streets_only and (not segment.lot_id.is_empty() or segment.profile != null and segment.profile.is_surfaced()):
 			continue
 		var points := segment.get_plan_polyline(PLAN_STEP_M)
 		if points.size() < 2:
@@ -132,7 +143,8 @@ func query_edges_in_rect(rect: Rect2) -> Array[Dictionary]:
 		return out
 	for raw_id in _segments_in_rect(rect):
 		var segment := get_segment(raw_id)
-		if segment == null or segment.profile == null:
+		# A garden path is nobody's street.
+		if segment == null or segment.profile == null or segment.is_private():
 			continue
 		var half := segment.profile.get_total_width() * 0.5
 		var sidewalk := segment.profile.get_sidewalk_width()
@@ -230,7 +242,25 @@ func split_segment(segment_id: StringName, at_xz: Vector2) -> Dictionary:
 	var point: Vector2 = located["point"]
 	if find_node_within(point, JACKKNIFE_GUARD_M) != null:
 		return _failure("Too close to a junction to split (2 m minimum).")
+	var out := _split_raw(segment, distance)
+	_recompute_uv_origins()
+	_bump()
+	return out
 
+
+## A new road may meet two paths closer together than two streets could be (BM5.1).
+func _split_for_road(segment_id: StringName, at_xz: Vector2) -> Dictionary:
+	var host := get_segment(segment_id)
+	if host != null and host.profile != null and host.profile.is_surfaced() and not host.is_bridge:
+		var located := _closest_on_segment(host, at_xz)
+		if not located.is_empty() and minf(located["d"], host.get_length() - float(located["d"])) > 0.1:
+			return _split_raw(host, located["d"])
+	return split_segment(segment_id, at_xz)
+
+
+## Cut a segment `distance` metres from its start, wherever that is (BM5.1).
+func _split_raw(segment: RoadSegment, distance: float) -> Dictionary:
+	var length := segment.get_length()
 	var start_node_id := segment.start_node_id
 	var end_node_id := segment.end_node_id
 	var profile := segment.profile
@@ -242,7 +272,7 @@ func split_segment(segment_id: StringName, at_xz: Vector2) -> Dictionary:
 
 	var sample := segment.sample_point(distance)
 	var node := _add_node_raw(Vector3(sample.x, sample.y, sample.z))
-	_remove_segment_raw(segment_id, false)
+	_remove_segment_raw(segment.id, false)
 	var first := _add_segment_raw(start_node_id, node.id, profile, first_points)
 	var second := _add_segment_raw(node.id, end_node_id, profile, second_points)
 	first.is_curve = is_curve
@@ -251,8 +281,7 @@ func split_segment(segment_id: StringName, at_xz: Vector2) -> Dictionary:
 	second.speed_limit_kph = was_speed
 	first.lane_markings = was_markings
 	second.lane_markings = was_markings
-	_recompute_uv_origins()
-	_bump()
+	PathShape.share(segment, distance, first, second)
 	return {
 		"ok": true,
 		"reason": NO_REASON,
@@ -415,6 +444,8 @@ func apply_plan(plan: Dictionary) -> bool:
 func _apply_plan_steps(plan: Dictionary) -> bool:
 	if plan.is_empty() or not bool(plan.get("ok", false)):
 		return false
+	if plan.has("path"):
+		return PathPlan.apply(self, plan)
 	var edited_id := StringName(plan.get("edited_id", ""))
 	if edited_id != &"":
 		var edited := get_segment(edited_id)
@@ -457,7 +488,7 @@ func _apply_plan_steps(plan: Dictionary) -> bool:
 		if not start_split.is_empty():
 			var start_id: StringName = start_split["segment_id"]
 			var start_point: Vector2 = start_split["point"]
-			var start_result := split_segment(start_id, start_point)
+			var start_result := _split_for_road(start_id, start_point)
 			if not bool(start_result.get("ok", false)):
 				return false
 			start_node = get_road_node(start_result["node_id"])
@@ -473,7 +504,7 @@ func _apply_plan_steps(plan: Dictionary) -> bool:
 		if not end_split.is_empty():
 			var end_id: StringName = end_split["segment_id"]
 			var end_point: Vector2 = end_split["point"]
-			var end_result := split_segment(end_id, end_point)
+			var end_result := _split_for_road(end_id, end_point)
 			if not bool(end_result.get("ok", false)):
 				return false
 			end_node = get_road_node(end_result["node_id"])
@@ -488,7 +519,7 @@ func _apply_plan_steps(plan: Dictionary) -> bool:
 		var crossing: Dictionary = raw
 		var crossing_id: StringName = crossing["segment_id"]
 		var crossing_point: Vector2 = crossing["point"]
-		var split := split_segment(crossing_id, crossing_point)
+		var split := _split_for_road(crossing_id, crossing_point)
 		if not bool(split.get("ok", false)):
 			return false
 		chain.append(split["node_id"])
@@ -585,6 +616,7 @@ func capture_state() -> Dictionary:
 		if segment.is_bridge:
 			segments[-1]["bridge"] = true
 			segments[-1]["bridge_style"] = segment.bridge_style
+		PathShape.write(segment, segments[-1])
 	return {"nodes": nodes, "segments": segments}
 
 
@@ -623,6 +655,7 @@ func apply_state(state: Dictionary) -> void:
 			segment.profile = RoadProfile.from_dict(profile_data)
 		segment.lane_markings = int(data.get("markings", 1))
 		segment.speed_limit_kph = float(data.get("speed", 50.0))
+		PathShape.read(segment, data)
 		_segments[id] = segment
 		var start_node := get_road_node(segment.start_node_id)
 		if start_node != null:
@@ -636,6 +669,7 @@ func apply_state(state: Dictionary) -> void:
 		Ids.observe(raw_id)
 	for raw_id in _segments.keys():
 		Ids.observe(raw_id)
+		Ids.observe(_segments[raw_id].path_id)
 	_recompute_uv_origins()
 	_bump()
 
@@ -690,6 +724,8 @@ func _add_segment_raw(
 	geometry[geometry.size() - 1] = end_node.position
 	segment.control_points = geometry
 	segment.invalidate()
+	if profile != null and profile.is_path():
+		segment.path_id = segment.id
 	_segments[segment.id] = segment
 	start_node.add_segment(segment.id)
 	end_node.add_segment(segment.id)
@@ -722,7 +758,16 @@ func _recompute_uv_origins() -> void:
 		return
 	var distance: Dictionary = {}
 	var frontier: Array[StringName] = []
+	# Surfaced paths (BM5.1) carry no road texture. Counting along them would shift the
+	# streets they join.
+	var on_street := func(id: StringName) -> bool:
+		var road := get_segment(id)
+		return road != null and (road.profile == null or not road.profile.is_surfaced())
 	var seed: StringName = _nodes.keys()[0]
+	for id: StringName in _nodes:
+		if _nodes[id].segment_ids.is_empty() or _nodes[id].segment_ids.any(on_street):
+			seed = id
+			break
 	distance[seed] = 0.0
 	frontier.append(seed)
 	while not frontier.is_empty():
@@ -740,7 +785,7 @@ func _recompute_uv_origins() -> void:
 			continue
 		for raw_id in node.segment_ids:
 			var segment := get_segment(raw_id)
-			if segment == null:
+			if segment == null or not on_street.call(raw_id):
 				continue
 			var other := segment.get_other_node_id(current)
 			if other.is_empty():

@@ -17,6 +17,8 @@ const PALETTE_ZONE_KEYS: Array[StringName] = [&"residential", &"commercial", &"c
 ## Road width classes, narrow to wide: 0 = path/alley, 1 = lane/street, 2 = avenue/boulevard.
 const ROAD_WIDTH_CLASSES := 3
 const ROAD_CLASS_THRESHOLDS: Array[float] = [6.0, 12.0]
+## Half a tenth of a map pixel on the 400 m district.
+const SIMPLIFY_M := 0.25
 
 var bounds := Rect2()
 ## {"id": StringName, "polygon": PackedVector2Array, "color": Color, "zone": StringName}
@@ -44,8 +46,8 @@ static func gather(
 ) -> MiniMapSnapshot:
 	var extra := {
 		"palette": palette_id if palette_id != &"" else active_palette(),
-		"communities": _live_communities(),
-		"buildings": _live_buildings(),
+		"communities": live_communities(),
+		"buildings": live_buildings(),
 	}
 	return build(bounds_rect, WorldRead.parcels(), WorldRead.road_segments(), cached_contours, extra)
 
@@ -65,41 +67,149 @@ static func build(
 	var palette_id := _palette_from(extra.get("palette", &""))
 	snapshot.palette = palette_id
 	for parcel in parcel_list:
-		var polygon := WorldRead.parcel_polygon(parcel)
-		if polygon.size() < 3:
-			continue
-		var zone := WorldRead.parcel_zone(parcel)
-		var color := palette_color_for(zone, palette_id)
-		color.a = 0.7
-		snapshot.parcels.append({
-			"id": WorldRead.parcel_id(parcel),
-			"polygon": polygon,
-			"color": color,
-			"zone": zone,
-		})
+		snapshot.add_parcel(parcel)
 	for segment in segments:
-		var line := WorldRead.segment_polyline(segment)
-		var width_class := road_width_class(segment)
-		for i in range(0, line.size() - 1):
-			snapshot.roads.append({
-				"a": line[i],
-				"b": line[i + 1],
-				"width_class": width_class,
-			})
+		snapshot.add_segment(segment)
 	var community_rows: Variant = extra.get("communities", [])
 	if community_rows is Array:
 		for raw in community_rows as Array:
-			var entry := _community_entry(raw)
-			if not entry.is_empty():
-				snapshot.communities.append(entry)
+			snapshot.add_community(raw)
 	var building_rows: Variant = extra.get("buildings", [])
 	if building_rows is Array:
 		for raw in building_rows as Array:
-			var entry := _building_entry(raw)
-			if not entry.is_empty():
-				snapshot.buildings.append(entry)
+			snapshot.add_building(raw)
 	snapshot.contours = contour_segments
 	return snapshot
+
+
+# --- one row at a time ----------------------------------------------------------
+## `cache` maps an object's instance id to [stamp, row]. A live district is read many
+## times a second and almost never changes; an unchanged lot, building or road costs
+## one stamp comparison instead of a new footprint.
+
+func add_parcel(parcel: Variant, cache: Dictionary = {}) -> void:
+	var key := 0
+	var stamp: Array = []
+	if parcel is ZoneParcel and is_instance_valid(parcel as Object):
+		var lot := parcel as ZoneParcel
+		key = lot.get_instance_id()
+		stamp = [lot.polygon, int(lot.zone), lot.id]
+		var hit: Array = cache.get(key, [])
+		if not hit.is_empty() and hit[0] == stamp:
+			parcels.append(hit[1])
+			return
+	var polygon := WorldRead.parcel_polygon(parcel)
+	if polygon.size() < 3:
+		return
+	var zone := WorldRead.parcel_zone(parcel)
+	var color := palette_color_for(zone, palette)
+	color.a = 0.7
+	var entry := {"id": WorldRead.parcel_id(parcel), "polygon": polygon, "color": color, "zone": zone}
+	parcels.append(entry)
+	if key != 0:
+		cache[key] = [stamp, entry]
+
+
+func add_segment(segment: Variant, cache: Dictionary = {}) -> void:
+	var key := 0
+	var stamp: Array = []
+	if segment is RoadSegment and is_instance_valid(segment as Object):
+		var road := segment as RoadSegment
+		key = road.get_instance_id()
+		stamp = [road.control_points, road.get_total_width()]
+		var hit: Array = cache.get(key, [])
+		if not hit.is_empty() and hit[0] == stamp:
+			roads.append_array(hit[1])
+			return
+	var line := simplify(WorldRead.segment_polyline(segment))
+	var width_class := road_width_class(segment)
+	var rows: Array[Dictionary] = []
+	for i in range(0, line.size() - 1):
+		rows.append({"a": line[i], "b": line[i + 1], "width_class": width_class})
+	roads.append_array(rows)
+	if key != 0:
+		cache[key] = [stamp, rows]
+
+
+func add_community(raw: Variant) -> void:
+	var entry := _community_entry(raw)
+	if not entry.is_empty():
+		communities.append(entry)
+
+
+func add_building(raw: Variant, cache: Dictionary = {}) -> void:
+	var key := 0
+	var stamp: Array = []
+	if raw is BuildingInstance and is_instance_valid(raw as Object):
+		var building := raw as BuildingInstance
+		key = building.get_instance_id()
+		stamp = [building.transform, building.revision, building.blueprint, building.id]
+		var hit: Array = cache.get(key, [])
+		if not hit.is_empty() and hit[0] == stamp:
+			buildings.append(hit[1])
+			return
+	var entry := _building_entry(raw)
+	if entry.is_empty():
+		return
+	buildings.append(entry)
+	if key != 0:
+		cache[key] = [stamp, entry]
+
+
+## A road is sampled every half metre, a fifth of a map pixel. Points that stay
+## within SIMPLIFY_M of a straight run are dropped, so the picture does not change.
+static func simplify(line: PackedVector2Array) -> PackedVector2Array:
+	if line.size() < 3:
+		return line
+	var out := PackedVector2Array([line[0]])
+	var from := 0
+	var direction := (line[1] - line[0]).normalized()
+	for i in range(2, line.size()):
+		if absf(direction.cross(line[i] - line[from])) > SIMPLIFY_M:
+			from = i - 1
+			out.append(line[from])
+			direction = (line[i] - line[from]).normalized()
+	out.append(line[line.size() - 1])
+	return out
+
+
+## A gather that stops at a deadline and carries on in the next frame.
+class Gather extends RefCounted:
+	var snapshot := MiniMapSnapshot.new()
+	var _lists: Array[Array] = []
+	var _cache: Dictionary = {}
+	var _kind := 0
+	var _index := 0
+
+	func _init(bounds_rect: Rect2, contour_segments: PackedVector2Array,
+			palette_id: StringName, cache: Dictionary) -> void:
+		snapshot.bounds = bounds_rect
+		snapshot.palette = palette_id
+		snapshot.contours = contour_segments
+		_cache = cache
+		_lists = [WorldRead.parcels(), WorldRead.road_segments(),
+			MiniMapSnapshot.live_communities(), MiniMapSnapshot.live_buildings()]
+
+	## True when every row is in `snapshot`.
+	func step(deadline_usec: int) -> bool:
+		while _kind < _lists.size():
+			var list := _lists[_kind]
+			while _index < list.size():
+				if Time.get_ticks_usec() >= deadline_usec:
+					return false
+				match _kind:
+					0:
+						snapshot.add_parcel(list[_index], _cache)
+					1:
+						snapshot.add_segment(list[_index], _cache)
+					2:
+						snapshot.add_community(list[_index])
+					3:
+						snapshot.add_building(list[_index], _cache)
+				_index += 1
+			_kind += 1
+			_index = 0
+		return true
 
 
 func is_empty() -> bool:
@@ -252,7 +362,7 @@ static func _profile_width(profile: Variant) -> float:
 
 # --- live service readers -----------------------------------------------------
 
-static func _live_communities() -> Array:
+static func live_communities() -> Array:
 	var manager: Object = ServiceLocator.get_service(&"parcels")
 	if manager == null or not manager.has_method("get_communities"):
 		return []
@@ -262,7 +372,7 @@ static func _live_communities() -> Array:
 	return []
 
 
-static func _live_buildings() -> Array:
+static func live_buildings() -> Array:
 	var registry: Object = WorldRead.buildings()
 	if registry == null:
 		return []
@@ -360,16 +470,22 @@ static func _centroid(polygon: PackedVector2Array) -> Vector2:
 static func contours_from_terrain(
 	bounds_rect: Rect2, step: float = CONTOUR_STEP, interval: float = CONTOUR_INTERVAL
 ) -> PackedVector2Array:
-	if step <= 0.0 or interval <= 0.0:
-		return PackedVector2Array()
-	if not is_instance_valid(TerrainService) or not TerrainService.has_method("sample_height_grid"):
-		return PackedVector2Array()
-	var samples := TerrainService.sample_height_grid(bounds_rect, step)
-	var columns := int(floor(maxf(bounds_rect.size.x, 0.0) / step)) + 1
-	var rows := int(floor(maxf(bounds_rect.size.y, 0.0) / step)) + 1
-	if samples.size() < columns * rows:
-		return PackedVector2Array()
-	return contours_from_grid(samples, columns, rows, bounds_rect, step, interval)
+	var job := contour_job(bounds_rect, step, interval)
+	job.step(9223372036854775807)
+	return job.segments
+
+
+## The live terrain's height grid, read now and traced by the caller to a deadline.
+static func contour_job(
+	bounds_rect: Rect2, step: float = CONTOUR_STEP, interval: float = CONTOUR_INTERVAL
+) -> ContourJob:
+	var samples := PackedFloat32Array()
+	if step > 0.0 and interval > 0.0 and is_instance_valid(TerrainService) \
+			and TerrainService.has_method("sample_height_grid"):
+		samples = TerrainService.sample_height_grid(bounds_rect, step)
+	var cell := maxf(step, 0.001)
+	return ContourJob.new(samples, int(floor(maxf(bounds_rect.size.x, 0.0) / cell)) + 1,
+		int(floor(maxf(bounds_rect.size.y, 0.0) / cell)) + 1, bounds_rect, cell, interval)
 
 
 ## Marching squares over a row-major grid, emitting segment pairs in world space.
@@ -383,59 +499,91 @@ static func contours_from_grid(
 	step: float,
 	interval: float
 ) -> PackedVector2Array:
+	var job := ContourJob.new(samples, columns, rows, bounds_rect, step, interval)
+	job.step(9223372036854775807)
+	return job.segments
+
+
+## Contours traced one row of cells at a time, so hills can be drawn over several frames.
+class ContourJob extends RefCounted:
+	var segments := PackedVector2Array()
+	var _samples: PackedFloat32Array
+	var _columns := 0
+	var _rows := 0
+	var _bounds: Rect2
+	var _step := 0.0
+	var _levels: Array[float] = []
+	var _level := 0
+	var _row := 0
+
+	func _init(samples: PackedFloat32Array, columns: int, rows: int, bounds_rect: Rect2,
+			cell: float, interval: float) -> void:
+		if columns < 2 or rows < 2 or samples.size() < columns * rows:
+			return
+		_samples = samples
+		_columns = columns
+		_rows = rows
+		_bounds = bounds_rect
+		_step = cell
+		var minimum := INF
+		var maximum := -INF
+		for i in columns * rows:
+			minimum = minf(minimum, samples[i])
+			maximum = maxf(maximum, samples[i])
+		if maximum - minimum < 0.001:
+			return
+		var level := ceilf(minimum / interval) * interval
+		while level < maximum - 0.0001:
+			if level > minimum + 0.0001:
+				_levels.append(level)
+			level += interval
+
+	## True when every level has crossed every row.
+	func step(deadline_usec: int) -> bool:
+		while _level < _levels.size():
+			while _row < _rows - 1:
+				if Time.get_ticks_usec() >= deadline_usec:
+					return false
+				segments.append_array(MiniMapSnapshot.contour_row(
+					_samples, _columns, _row, _bounds, _step, _levels[_level]))
+				_row += 1
+			_level += 1
+			_row = 0
+		return true
+
+
+## The crossings of one level through one row of cells, as segment pairs.
+static func contour_row(samples: PackedFloat32Array, columns: int, row: int,
+		bounds_rect: Rect2, step: float, height: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	if columns < 2 or rows < 2 or samples.size() < columns * rows:
-		return out
-	var minimum := INF
-	var maximum := -INF
-	for i in columns * rows:
-		minimum = minf(minimum, samples[i])
-		maximum = maxf(maximum, samples[i])
-	if maximum - minimum < 0.001:
-		return out
+	for column in columns - 1:
+		var index := row * columns + column
+		var h00 := samples[index]
+		var h10 := samples[index + 1]
+		var h01 := samples[index + columns]
+		var h11 := samples[index + columns + 1]
+		var p00 := bounds_rect.position + Vector2(column * step, row * step)
+		var p10 := p00 + Vector2(step, 0.0)
+		var p01 := p00 + Vector2(0.0, step)
+		var p11 := p00 + Vector2(step, step)
 
-	var levels: Array[float] = []
-	var level := ceilf(minimum / interval) * interval
-	while level < maximum - 0.0001:
-		if level > minimum + 0.0001:
-			levels.append(level)
-		level += interval
+		var hits: Array[Vector2] = []
+		var hit := _edge_crossing(h00, h10, p00, p10, height)
+		if hit != Vector2.INF:
+			hits.append(hit)
+		hit = _edge_crossing(h10, h11, p10, p11, height)
+		if hit != Vector2.INF:
+			hits.append(hit)
+		hit = _edge_crossing(h11, h01, p11, p01, height)
+		if hit != Vector2.INF:
+			hits.append(hit)
+		hit = _edge_crossing(h01, h00, p01, p00, height)
+		if hit != Vector2.INF:
+			hits.append(hit)
 
-	for height in levels:
-		for row in rows - 1:
-			for column in columns - 1:
-				var index := row * columns + column
-				var h00 := samples[index]
-				var h10 := samples[index + 1]
-				var h01 := samples[index + columns]
-				var h11 := samples[index + columns + 1]
-				var p00 := bounds_rect.position + Vector2(column * step, row * step)
-				var p10 := p00 + Vector2(step, 0.0)
-				var p01 := p00 + Vector2(0.0, step)
-				var p11 := p00 + Vector2(step, step)
-
-				var hits: Array[Vector2] = []
-				var hit := _edge_crossing(h00, h10, p00, p10, height)
-				if hit != Vector2.INF:
-					hits.append(hit)
-				hit = _edge_crossing(h10, h11, p10, p11, height)
-				if hit != Vector2.INF:
-					hits.append(hit)
-				hit = _edge_crossing(h11, h01, p11, p01, height)
-				if hit != Vector2.INF:
-					hits.append(hit)
-				hit = _edge_crossing(h01, h00, p01, p00, height)
-				if hit != Vector2.INF:
-					hits.append(hit)
-
-				if hits.size() == 2:
-					out.append(hits[0])
-					out.append(hits[1])
-				elif hits.size() == 4:
-					out.append(hits[0])
-					out.append(hits[1])
-					out.append(hits[2])
-					out.append(hits[3])
+		if hits.size() == 2 or hits.size() == 4:
+			for point in hits:
+				out.append(point)
 	return out
 
 

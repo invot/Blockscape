@@ -1,0 +1,28 @@
+CHECK pass  100 % terrain: Erase with no path arms nothing
+CHECK pass  100 % terrain: and says why: 'Draw a path first: there is none to change yet.' ["Draw a path first: there is none to change yet."]
+CHECK pass  100 % terrain: dirt offers its own width 1.2
+CHECK pass  100 % terrain: dirt: quote -1632 charged -1632 ''
+CHECK pass  100 % terrain: gravel offers its own width 1.4
+CHECK pass  100 % terrain: gravel: quote -4284 charged -4284 ''
+CHECK pass  100 % terrain: stepping offers its own width 0.8
+CHECK pass  100 % terrain: stepping: quote -4352 charged -4352 ''
+CHECK pass  100 % terrain: flagstone offers its own width 1.6
+CHECK pass  100 % terrain: flagstone: quote -22848 charged -22848 ''
+CHECK pass  100 % terrain: brick offers its own width 1.6
+CHECK pass  100 % terrain: brick: quote -25024 charged -25024 ''
+CHECK pass  100 % terrain: concrete offers its own width 1.8
+CHECK pass  100 % terrain: concrete: quote -23256 charged -23256 ''
+CHECK pass  100 % terrain: boardwalk offers its own width 1.8
+CHECK pass  100 % terrain: boardwalk: quote -31824 charged -31824 ''
+CHECK pass  100 % terrain: seven drawn: 7 pieces
+CHECK pass  100 % terrain: one stroke crosses all seven: 15 new pieces
+CHECK pass  100 % terrain: points of the first path
+CHECK pass  100 % terrain: widened to 3 m
+CHECK pass  100 % terrain: switched material
+CHECK pass  100 % terrain: one piece erased
+CHECK pass  100 % terrain: Ctrl+Z brings the erased piece back
+CHECK pass  100 % terrain: Ctrl+Y erases it again
+CHECK pass  100 % terrain: saved
+CHECK pass  100 % terrain: cleared before loading: 0 left
+CHECK pass  100 % terrain: loaded
+CHECK pass  100 % terrain: same surfaces, widths and places after reload: 21 / 21

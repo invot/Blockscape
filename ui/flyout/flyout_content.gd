@@ -103,7 +103,7 @@ static func _context_for(mode: StringName) -> Dictionary:
 		"display": GameSettings.state(),
 		"prefs": settings_values(),
 		"planner_presets": planner_presets() if mode == &"community" else [],
-	}
+	}.merged(BuilderPathChoices.context() if mode in [&"build", &"landscape"] else {})
 
 
 ## The planner's presets as primitives (HV2.1 Community > Plan > Presets), reached
@@ -805,6 +805,7 @@ static func build_tree(context: Dictionary) -> Array:
 		{"id": &"buildings", "label": "Lot designs", "icon": &"ti-building-community", "subs": buildings_subs},
 		{"id": &"design", "label": "Build your own", "icon": &"ti-hammer", "items": design_items},
 		{"id": &"props", "label": "Props", "icon": &"ti-armchair", "items": props_items},
+		path_category(context),
 	]
 	var communities := int(context.get("community_count", 0))
 	var lots := int(context.get("parcel_count", 0))
@@ -1004,6 +1005,16 @@ static func _zone_items(context: Dictionary) -> Array:
 	return items
 
 
+## The same path choices in Build and Terrain (BM5.4).
+static func path_category(context: Dictionary) -> Dictionary:
+	var category := {"id": &"paths", "label": "Paths", "icon": &"ti-vector-bezier-2",
+		"items": BuilderPathChoices.drawer_items(context)}
+	if not bool(context.get("path_tool", true)):
+		category["enabled"] = false
+		category["disabled_reason"] = BuilderPathChoices.NO_TOOL
+	return category
+
+
 # Terrain (map scale): never gated. Fences wait for their system (§2).
 const BRUSH_PREFIX := "brush:"
 static func terrain_tree(context: Dictionary) -> Array:
@@ -1040,6 +1051,7 @@ static func terrain_tree(context: Dictionary) -> Array:
 			_tile(&"terrain_clear", "Grass", &"ti-eraser", {}, "Remove painted surfaces and brush planting", &"brush:Clearing"),
 		]},
 		{"id": &"roads", "label": "Roads", "icon": &"ti-road", "items": roads},
+		path_category(context),
 		{"id": &"water", "label": "Water", "icon": &"ti-droplet", "items": [
 			_tile(&"terrain_water", "Dig water", &"ti-droplet", {}, "Drag to carve a pond or channel", &"brush:Water"),
 			_tile(&"terrain_river", "River", &"ti-wave-sine", {}, "Trace a continuous channel with sandy banks", &"brush:River"),

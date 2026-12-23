@@ -93,7 +93,7 @@ func _layout(parcel: ZoneParcel) -> void:
 	var bounds := ZoneGeom.bounds(polygon)
 	var canvas := TerrainService.get_canvas()
 	_paving = canvas.protection.paving_near(bounds.grow(10.0)) if canvas != null else ([] as Array[Dictionary])
-	var nearest := RoadService.nearest_segment(center, 55)
+	var nearest := _street(center, 55)
 	_front = center.direction_to(nearest.point) if not nearest.is_empty() else Vector2.UP
 	# A planned lot can back onto a busier road outside its community. Its own street wins.
 	var planned := parcel.is_community_lot() and not parcel.frontage_dir.is_zero_approx()
@@ -168,8 +168,14 @@ func _layout(parcel: ZoneParcel) -> void:
 			var tree: String = species[_rng.randi_range(0, species.size() - 1)]
 			var yaw := _rng.randf_range(0, TAU)
 			var size := _rng.randf_range(0.78, 1.15)
-			# A lot without a building keeps the garden it always had.
-			if homes.is_empty() or _crown_fits(point, crown_radius(tree) * size):
+			if homes.is_empty():
+				# A lot without a building keeps the garden it always had. Only a crown that would
+				# reach a neighbour's wall gives way to a shrub; it still counts as a tree, so
+				# that all the others stay where they were.
+				_trees.append(point)
+				var fits := _crown_off_walls(point, crown_radius(tree) * size)
+				_put(tree if fits else ["hedge", "rose", "daisy"][_trees.size() % 3], point, yaw, Vector3.ONE * size * (1.0 if fits else 0.9))
+			elif _crown_fits(point, crown_radius(tree) * size):
 				_trees.append(point)
 				_put(tree, point, yaw, Vector3.ONE * size)
 			elif shrubs.size() < budget + 2 and shrubs.all(func(other: Vector2) -> bool: return point.distance_to(other) > 2.5):
@@ -183,12 +189,17 @@ static func crown_radius(kind: String) -> float:
 	return maxf(maxf(-box.position.x, box.end.x), maxf(-box.position.z, box.end.z))
 
 
+## No leaf over a roof, on this lot or next door.
+func _crown_off_walls(pos: Vector2, radius: float) -> bool:
+	return _blocked.all(func(rect: Rect2) -> bool:
+		return pos.distance_to(pos.clamp(rect.position, rect.end)) >= radius + CROWN_GAP)
+
+
 ## No leaf over a roof or above the way to the door, and no tree between a front and its
 ## street: that strip belongs to shrubs and flowers.
 func _crown_fits(pos: Vector2, radius: float) -> bool:
-	for rect in _blocked:
-		if pos.distance_to(pos.clamp(rect.position, rect.end)) < radius + CROWN_GAP:
-			return false
+	if not _crown_off_walls(pos, radius):
+		return false
 	var side := _front.orthogonal()
 	for rect in _fronts:
 		var away := pos - rect.get_center()
@@ -291,11 +302,13 @@ func _entrances(home: BuildingInstance, outline: PackedVector2Array, planned := 
 			if length < 0.5 or length > 35:
 				continue
 			_front = normal
+			if PathDoors.is_reached(start):
+				continue # the player laid a path to this door
 			var end := start + normal * length
 			# Continue through a short grass verge to the sidewalk. Never pave
 			# over the neighbouring parcel or send a path across open land.
 			var gate := end
-			var edge := RoadService.nearest_segment(end, 18.0)
+			var edge := _street(end, 18.0)
 			if not edge.is_empty() and end.direction_to(edge.point).dot(normal) > 0.98:
 				var road := RoadService.get_segment(edge.segment_id)
 				var gap := float(edge.distance) - road.get_total_width() * 0.5
@@ -355,6 +368,12 @@ func _free_run(start: Vector2, normal: Vector2, length: float) -> float:
 	return length
 
 
+## The nearest thing a lot can face; a garden path is none.
+func _street(pos: Vector2, reach: float) -> Dictionary:
+	var network := RoadService.get_network()
+	return network.nearest_street(pos, reach) if network != null else {}
+
+
 ## `radius`: how far the piece reaches around `pos`; all of it stays off the paving.
 func _on_land(pos: Vector2, radius := 0.0) -> bool:
 	if _height(pos) < -0.1 or ProtectionMap.on_paving(_paving, pos, radius):
@@ -363,6 +382,13 @@ func _on_land(pos: Vector2, radius := 0.0) -> bool:
 	if road.is_empty():
 		return true
 	var segment := RoadService.get_segment(road.segment_id)
+	if segment == null:
+		return true
+	if segment.profile != null and segment.profile.is_surfaced():
+		if float(road.distance) <= segment.get_total_width() * 0.5 + radius:
+			return false
+		road = _street(pos, 10.0) # a street may lie just behind the path
+		segment = RoadService.get_segment(road.segment_id) if not road.is_empty() else null
 	return segment == null or float(road.distance) > segment.get_total_width() * 0.5
 
 

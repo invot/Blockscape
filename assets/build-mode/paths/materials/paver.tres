@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/concrete_albedo.png" id="1_p2x3a"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/concrete_normal.png" id="2_8rgr3"]
+
+[resource]
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+albedo_color = Color(1.4711968, 1.5186148, 1.6427006, 1)
+albedo_texture = ExtResource("1_p2x3a")
+roughness = 0.93
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_8rgr3")
+uv1_scale = Vector3(0.8333333, 0.8333333, 1)
+texture_filter = 5

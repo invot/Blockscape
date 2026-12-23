@@ -101,6 +101,10 @@ func _ready() -> void:
 	set_corner_radius(Tokens.R_MD)
 	_reduced_motion = _prefers_reduced_motion()
 	_ensure_built()
+	# The Reduce motion switch in Settings, which can change while a tip is up.
+	var environment := BuilderNatureSettings.service()
+	if environment != null and not environment.settings_changed.is_connected(_follow_motion_switch):
+		environment.settings_changed.connect(_follow_motion_switch)
 	if not EventBus.setting_changed.is_connected(_on_setting_changed):
 		EventBus.setting_changed.connect(_on_setting_changed)
 
@@ -113,6 +117,9 @@ func _exit_tree() -> void:
 ## that is torn down while its parent is busy lives on until idle; this detaches the
 ## panel from EventBus at once so it can never react to a later settings load.
 func shutdown() -> void:
+	var environment := BuilderNatureSettings.service()
+	if environment != null and environment.settings_changed.is_connected(_follow_motion_switch):
+		environment.settings_changed.disconnect(_follow_motion_switch)
 	if EventBus.setting_changed.is_connected(_on_setting_changed):
 		EventBus.setting_changed.disconnect(_on_setting_changed)
 	visible = false
@@ -511,6 +518,9 @@ func _show_confirm_text() -> void:
 
 # --- reduced motion ---------------------------------------------------------
 
+func _follow_motion_switch() -> void:
+	set_reduced_motion(_prefers_reduced_motion())
+
 ## Reduced motion suppresses the fade; the tip appears immediately and no tween runs.
 func set_reduced_motion(value: bool) -> void:
 	_reduced_motion = value
@@ -527,9 +537,10 @@ func is_fade_running() -> bool:
 	return _fade != null and _fade.is_valid() and _fade.is_running()
 
 
-## Read-only project setting (never written here). Absent means "full motion".
+## The player's switch, or the read-only project setting. Neither means "full motion".
 static func _prefers_reduced_motion() -> bool:
-	return bool(ProjectSettings.get_setting("blockscape/accessibility/reduced_motion", false))
+	return BuilderNatureSettings.reduced_motion() \
+		or bool(ProjectSettings.get_setting("blockscape/accessibility/reduced_motion", false))
 
 
 # --- accessors --------------------------------------------------------------

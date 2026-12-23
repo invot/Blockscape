@@ -125,6 +125,8 @@ func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
 		# MIN_SEGMENT_LENGTH_M, so the bake is sampled directly: the same value, one
 		# engine call less per point (FU4).
 		var curve := segment.get_curve()
+		# A path with a surface has no curb: people walk on what is drawn there (BM5.1).
+		var on_ground := segment.profile.is_surfaced() and not segment.is_bridge
 		for i in count:
 			var distance := length * float(i) / float(count - 1)
 			var sample := curve.sample_baked_with_rotation(distance)
@@ -138,7 +140,10 @@ func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
 			else:
 				right = right.normalized()
 			var first := sample.origin + right * lateral_a
-			first.y += CURB_RISE_M
+			if on_ground:
+				first.y = TerrainService.get_surface_height_at(first.x, first.z)
+			else:
+				first.y += CURB_RISE_M
 			first_points.append(first)
 			if sides.size() > 1:
 				var second := sample.origin + right * lateral_b

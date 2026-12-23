@@ -54,6 +54,10 @@ const MEDIAN_CENTS_PER_M2 := 300
 ## Integer cents per metre of centreline. recompute_cost() keeps it in step with the
 ## cross-section; `length_m * cost_per_meter_cents` is the money the command charges.
 @export var cost_per_meter_cents: int = 0
+## Paths only (CR-099): an id from PathSurfaces and its edge. Empty = a path from before
+## Wave 5, which keeps its look, height and price.
+@export var surface: StringName = &""
+@export var edge: StringName = &""
 
 
 static func parking_span(parking: Parking) -> float:
@@ -74,6 +78,11 @@ static func median_floor(median: Median) -> float:
 		Median.PLANTED:
 			return 2.5
 	return 0.0
+
+
+## A path drawn with one of the seven surfaces, not a legacy walk.
+func is_surfaced() -> bool:
+	return is_path() and PathSurfaces.has(surface)
 
 
 func is_path() -> bool:
@@ -226,6 +235,9 @@ func sanitise() -> void:
 ## Re-derive the price from the finished areas. Combined width x one metre, priced by
 ## surface. Rounds once, at the end, to integer cents.
 func recompute_cost() -> void:
+	if is_surfaced():
+		cost_per_meter_cents = maxi(1, PathSurfaces.cost_cents(surface, get_total_width()))
+		return
 	var asphalt := 0.0
 	var sidewalk := 0.0
 	var median := 0.0
@@ -254,6 +266,7 @@ func get_cost_cents(length_m: float) -> int:
 ## Stable key for material caching: two profiles with the same cross-section share a
 ## shader material, so the divider uniform array is only uploaded once.
 func signature() -> String:
+	var finish := "" if surface.is_empty() else "|%s|%s" % [surface, edge]
 	return "%s|%.3f|%.3f|%.3f|%.3f|%.3f|%d|%d|%d|%d|%d" % [
 		String(profile_id),
 		get_total_width(),
@@ -266,7 +279,7 @@ func signature() -> String:
 		int(parking_r),
 		int(median_type),
 		lane_back + lane_fwd,
-	]
+	] + finish
 
 
 ## Deep copy for authoring: the tool must never mutate a library profile.
@@ -285,11 +298,13 @@ func copy() -> RoadProfile:
 	out.median_type = median_type
 	out.median_width = median_width
 	out.cost_per_meter_cents = cost_per_meter_cents
+	out.surface = surface
+	out.edge = edge
 	return out
 
 
 func to_dict() -> Dictionary:
-	return {
+	var out := {
 		"id": String(profile_id),
 		"name": display_name,
 		"kind": int(kind),
@@ -304,6 +319,11 @@ func to_dict() -> Dictionary:
 		"median_width": median_width,
 		"cost": cost_per_meter_cents,
 	}
+	if not surface.is_empty():
+		out["surface"] = String(surface)
+	if not edge.is_empty():
+		out["edge"] = String(edge)
+	return out
 
 
 static func from_dict(data: Dictionary) -> RoadProfile:
@@ -321,6 +341,8 @@ static func from_dict(data: Dictionary) -> RoadProfile:
 	out.median_type = clampi(int(data.get("median_type", 0)), 0, Median.size() - 1)
 	out.median_width = float(data.get("median_width", 0.0))
 	out.cost_per_meter_cents = int(data.get("cost", 0))
+	out.surface = StringName(str(data.get("surface", "")))
+	out.edge = StringName(str(data.get("edge", "")))
 	out.sanitise()
 	if out.cost_per_meter_cents <= 0:
 		out.recompute_cost()

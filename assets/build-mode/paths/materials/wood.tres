@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/wood_albedo.png" id="1_llldr"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/paths/textures/wood_normal.png" id="2_3sydq"]
+
+[resource]
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+albedo_color = Color(1.7456381, 2.3166618, 3.338333, 1)
+albedo_texture = ExtResource("1_llldr")
+roughness = 0.93
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_3sydq")
+uv1_scale = Vector3(0.5, 2, 1)
+texture_filter = 5

@@ -69,6 +69,25 @@ func get_height_at(x: float, z: float) -> float:
 	return canvas.get_height_at(x, z)
 
 
+## The triangle on screen, dips below paths included (CR-095). Up to 22 mm from get_height_at.
+func get_drawn_height_at(x: float, z: float) -> float:
+	var canvas := get_canvas()
+	return canvas.get_drawn_height_at(x, z) if canvas != null else STUB_HEIGHT
+
+
+## Where feet stand (CR-095): the top of a path, a sidewalk or a street, the bottom of a worn
+## path, else the drawn ground.
+func get_surface_height_at(x: float, z: float) -> float:
+	var canvas := get_canvas()
+	return canvas.get_surface_height_at(x, z) if canvas != null else STUB_HEIGHT
+
+
+## Rises with every change of the painted ground cover, load and undo included (CR-095).
+func get_cover_revision() -> int:
+	var canvas := get_canvas()
+	return canvas.get_cover_revision() if canvas != null else 0
+
+
 func get_normal_at(x: float, z: float) -> Vector3:
 	var canvas := get_canvas()
 	if canvas == null:

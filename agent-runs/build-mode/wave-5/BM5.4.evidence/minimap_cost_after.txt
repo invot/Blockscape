@@ -1,0 +1,7 @@
+RESULT minimap | camera moving | per frame p50 0.01 p95 2.43 max 2.50 ms | over 4 ms: 0 of 300 | update max 2.33 draw max 0.31 | redraws 64
+RESULT minimap | at rest | per frame p50 0.01 p95 2.27 max 2.43 ms | over 4 ms: 0 of 300 | update max 2.42 draw max 0.01 | redraws 0
+RESULT minimap | world changing | per frame p50 0.01 p95 2.44 max 2.67 ms | over 4 ms: 0 of 300 | update max 2.66 draw max 0.39 | redraws 72
+RESULT finished
+INFO contour segments 378
+RESULT minimap | terrain changing | per frame p50 1.95 p95 3.57 max 4.12 ms | over 4 ms: 1 of 300 | update max 4.02 draw max 0.37 | redraws 94
+RESULT finished
