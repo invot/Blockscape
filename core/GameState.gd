@@ -17,6 +17,17 @@ var mode: int = Mode.COMMUNITY
 var play_state: int = PlayState.PLAYING
 var scenario_id: StringName = &"sandbox"
 var district_name: String = "Blockscape"
+## Which district this is, for files kept beside the save such as build drafts
+## (CR-091). 32 hex characters and never empty when read. The name is not an identity:
+## most districts share one. Not from Ids, whose counters restart with the game.
+var district_uid: String:
+	get:
+		if _district_uid.is_empty():
+			_district_uid = Crypto.new().generate_random_bytes(16).hex_encode()
+		return _district_uid
+	set(value):
+		_district_uid = value if _is_district_uid(value) else ""
+var _district_uid: String = ""
 var founded_year: int = 2026
 var population: int = 0
 
@@ -70,8 +81,19 @@ func set_district_name(value: String) -> void:
 	district_name = value
 
 
+## A new run of a scenario or sandbox. It is a new district, so it gets a new id.
 func set_scenario(id: StringName) -> void:
 	scenario_id = id
+	district_uid = ""
+
+
+## False after loading a state that carried no id; SaveService then supplies one.
+func has_district_uid() -> bool:
+	return not _district_uid.is_empty()
+
+
+func _is_district_uid(value: String) -> bool:
+	return value.length() == 32 and value.is_valid_hex_number() and value == value.to_lower()
 
 
 # --- save contract §5b ------------------------------------------------------
@@ -86,6 +108,7 @@ func save_state() -> Dictionary:
 		"play_state": play_state,
 		"scenario_id": String(scenario_id),
 		"district_name": district_name,
+		"district_uid": district_uid,
 		"founded_year": founded_year,
 		"population": population,
 	}
@@ -101,6 +124,7 @@ func load_state(state: Dictionary) -> Error:
 	play_state = clampi(int(state.get("play_state", PlayState.PLAYING)), PlayState.PLAYING, PlayState.MODAL)
 	scenario_id = StringName(str(state.get("scenario_id", "sandbox")))
 	district_name = str(state.get("district_name", "Blockscape"))
+	district_uid = str(state.get("district_uid", ""))
 	founded_year = int(state.get("founded_year", 2026))
 	population = maxi(0, int(state.get("population", 0)))
 	# Emit only on a real change, like set_mode(). A Load pressed from Settings

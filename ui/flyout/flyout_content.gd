@@ -1505,6 +1505,8 @@ static func _zoom_label() -> String:
 	return "Mouse wheel"
 
 
+## The district and the block builder share these (build mode, Wave 1), so each
+## binding is listed once.
 static func _camera_key_rows() -> Array:
 	var yaw_left := input_action_label(&"camera_yaw_left", "Q")
 	var yaw_right := input_action_label(&"camera_yaw_right", "E")
@@ -1515,8 +1517,9 @@ static func _camera_key_rows() -> Array:
 		_key_row(_mouse_drag_label(&"camera_orbit", "Middle mouse drag"), "Orbit"),
 		_key_row("Left mouse drag", "Drag the map"),
 		_key_row(_mouse_drag_label(&"camera_pan_drag", "Right mouse drag"), "Pan"),
-		_key_row(_zoom_label(), "Zoom"),
+		_key_row(_zoom_label(), "Zoom at the cursor"),
 		_key_row(input_action_label(&"camera_frame", "F"), "Frame selection"),
+		_key_row("Home", "Frame working area / building"),
 	]
 
 

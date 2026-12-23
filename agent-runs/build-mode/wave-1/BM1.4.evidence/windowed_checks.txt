@@ -1,0 +1,52 @@
+== 720.log
+INFO window (1280, 720) canvas (1280.0, 720.0)
+CHECK pass  drag live
+CHECK pass  release over the panel restores it
+CHECK pass  one undo returns the drag
+CHECK pass  one redo restores it
+CHECK pass  Esc cancels the second gesture
+CHECK pass  one Apply is one district step
+CHECK pass  charged 3030500 once (quoted 3030500)
+CHECK pass  one district undo refunds it
+RESULT finished
+== 1080.log
+CHECK pass  drag live
+CHECK pass  release over the panel restores it
+CHECK pass  one undo returns the drag
+CHECK pass  one redo restores it
+CHECK pass  Esc cancels the second gesture
+CHECK pass  one Apply is one district step
+CHECK pass  charged 3030500 once (quoted 3030500)
+CHECK pass  one district undo refunds it
+RESULT finished
+== make.log
+CHECK pass  district saved
+RESULT finished
+== load.log
+CHECK pass  the draft is back after a restart
+CHECK pass  and the toolbar says so: Your unfinished changes are back. Undo shows the building as it stands.
+RESULT finished
+== esc.log
+CHECK pass  Esc closes the open grid popover
+CHECK pass  and does not also open the game menu
+CHECK pass  the next Esc reaches the game menu
+RESULT finished
+== scale.log
+CHECK pass  clear of each other: 0 1 [P: (12.0, 12.0), S: (1042.667, 45.0)] [P: (12.0, 80.0), S: (137.0, 417.0)]
+CHECK pass  clear of each other: 0 2 [P: (12.0, 12.0), S: (1042.667, 45.0)] [P: (762.6666, 80.0), S: (292.0, 508.0)]
+CHECK pass  clear of each other: 0 3 [P: (12.0, 12.0), S: (1042.667, 45.0)] [P: (160.0, 521.0), S: (578.6666, 67.0)]
+CHECK pass  clear of each other: 1 2 [P: (12.0, 80.0), S: (137.0, 417.0)] [P: (762.6666, 80.0), S: (292.0, 508.0)]
+CHECK pass  clear of each other: 1 3 [P: (12.0, 80.0), S: (137.0, 417.0)] [P: (160.0, 521.0), S: (578.6666, 67.0)]
+CHECK pass  clear of each other: 2 3 [P: (762.6666, 80.0), S: (292.0, 508.0)] [P: (160.0, 521.0), S: (578.6666, 67.0)]
+RESULT finished
+== 1440.log
+INFO window (2560, 1415) canvas (1600.0, 900.0)
+CHECK pass  drag live
+CHECK pass  release over the panel restores it
+CHECK pass  one undo returns the drag
+CHECK pass  one redo restores it
+CHECK pass  Esc cancels the second gesture
+CHECK pass  one Apply is one district step
+CHECK pass  charged 3030500 once (quoted 3030500)
+CHECK pass  one district undo refunds it
+RESULT finished

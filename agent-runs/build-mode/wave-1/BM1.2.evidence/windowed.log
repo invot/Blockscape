@@ -1,0 +1,41 @@
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+CHECK pass  district saved
+RESULT finished
+CHECK pass  the standing house opens in the district, unchanged
+CHECK pass  Enter with nothing changed does nothing
+INFO shot 1_held_drag
+CHECK pass  focus loss takes the held drag back
+CHECK pass  the late release changes nothing
+CHECK pass  one drag, one step
+CHECK pass  middle drag orbits 0.25 degrees a pixel
+CHECK pass  right drag pans
+CHECK pass  holding Ctrl+Z returns to the standing house and stops
+CHECK pass  holding Ctrl+Shift+Z goes forward again
+CHECK pass  Esc cancels a second gesture only
+CHECK pass  a drag released over the toolbar ends
+INFO draft state after a second: kept
+INFO shot 2_edited
+INFO shot 3_left_build
+CHECK pass  Build closed at the first press
+CHECK pass  house, funds and city history unchanged
+RESULT finished
+INFO recovery: { "state": &"restored", "text": "Your unfinished changes are back. Undo shows the building as it stands." }
+CHECK pass  the draft is back after a real restart
+CHECK pass  and nothing is applied or charged
+INFO shot 4_recovered
+CHECK pass  Apply reshapes the house
+INFO charged 7201500 cents
+CHECK pass  one city transaction
+INFO shot 5_applied
+CHECK pass  one undo restores house and funds
+CHECK pass  no draft is left
+RESULT finished
+INFO title recovery: { "state": &"none", "text": "" }
+INFO shot 6_title_enter
+CHECK pass  Enter saves no design
+CHECK pass  and stays open
+RESULT finished
+INFO title recovery: { "state": &"restored", "text": "Your unfinished design is back." }
+CHECK pass  the title builder finds its draft
+RESULT finished

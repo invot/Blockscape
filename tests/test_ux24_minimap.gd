@@ -234,6 +234,7 @@ func test_click_moves_the_camera_and_outside_events_are_ignored() -> void:
 
 	var drag_pixel := MiniMapRenderModel.map_point(view.get_bounds(), inner, Vector2(-80.0, 60.0))
 	var drag := InputEventMouseMotion.new()
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
 	drag.position = drag_pixel
 	view._gui_input(drag)
 	check_eq(camera.points.size(), 2, "dragging keeps moving the camera")

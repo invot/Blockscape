@@ -1,4 +1,10 @@
-# 01 — Architecture & Cross-Lane Contracts (v7, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v8, FROZEN)
+
+> v8 is an additive bump for build-mode Wave 1 (CR-090–CR-092): the key `&"build_drafts"`
+> (`BuildDraftStore`), the optional `GameState.district_uid` in the `state` section, and
+> `cancel_gesture(reason)` / `has_held_gesture()` / `gesture_cancelled` on `InteractionController`
+> and `BlockBuilder`, with `RTSCamera3D.release_capture()`. No frozen name, parameter or return type
+> is renamed or removed; old saves load unchanged.
 
 > v7 is an additive, documentation-only bump for CP6.1 (CR-074): `EntryNode.pair_id` is now saved
 > with the entry row (old saves load it empty), and a commit/revision/delete keeps the zoning
@@ -480,6 +486,7 @@ Never build an id inline; `HistoryCanvas`-style collisions break save/load.
 | `&"community_planner"` | the planner session (lane P, CR-064) | Planner W2 |
 | `&"community_planner_hud"` | the planner HUD host (lane H, CR-064) | Planner W1 |
 | `&"road_batch"` | lane R's batch planner, registered by `RoadRoot` (CR-064) | Planner W2 |
+| `&"build_drafts"` | `BuildDraftStore` (core, registered by `SaveService`, CR-091) | Build mode W1 |
 
 Registration happens in `Main._ready()` (or the service's own `_ready` with `ServiceLocator.register`)
 and **unregistration in `_exit_tree()`**. Tests register fakes under the same keys.

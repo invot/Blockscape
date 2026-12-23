@@ -6,10 +6,18 @@ extends Control
 ## talks to the session.
 
 signal closed()
+signal gesture_cancelled(reason: StringName)
 
 const HUD_KEY := &"block_builder_hud"
 const GRASS_SHADER := "res://systems/building_editor/studio_grass.gdshader"
 const DRAG_PX := 7.0
+## A right press that travels no further than this is a click, as in the district.
+const PAN_PX := 6.0
+const ORBIT_DEGREES_PER_PIXEL := 0.25
+const ZOOM_IN := 0.88
+const ZOOM_OUT := 1.14
+## Gestures that change the building, as opposed to the view.
+const EDIT_MODES: Array[StringName] = [&"draw", &"move", &"resize", &"raise", &"paint", &"build"]
 const DIR_UP := 4
 const DIR_DOWN := 5
 const PITCH_MIN := 0.08
@@ -39,6 +47,14 @@ var yaw := 0.6
 var pitch := 0.48
 var distance := 24.0
 var target := Vector3.ZERO
+## Shared with the district camera (controls/zoom_to_cursor, controls/orbit_cursor,
+## controls/invert_orbit and the two speed scales): read when the screen opens, then
+## followed, because the builder's own toolbar changes the pivots.
+var zoom_to_cursor := true
+var orbit_cursor := false
+var invert_orbit := false
+var pan_scale := 1.0
+var zoom_scale := 1.0
 
 var _viewport: SubViewport = null
 var _stage: SubViewportContainer = null
@@ -61,13 +77,17 @@ var _hud: Object = null
 var _open := false
 var _speed_before := 1
 var _hover: Dictionary = {"kind": &"none"}
+## The held gesture: "mode", the "button" that ends it and what its mode needs.
 var _drag: Dictionary = {}
+## Shift is down: a drag snaps to the quarter metre instead of the half.
+var _free := false
 var _mouse := Vector2.ZERO
 var _rebuild_queued := false
 var _discard_armed := false
 ## A plan shown in place of the real one while a drop or a drag is being aimed.
 var _preview: BlockPlan = null
 var _preview_key := ""
+var _preview_why: Array = []
 ## The footprint being aimed at: {rect, base, floors, ok, why}.
 var _aim_box: Dictionary = {}
 ## Grab points of the selected part: {kind: &"side"/&"top", dir, at}.
@@ -114,6 +134,11 @@ func open(p_session: BlockSession, district: Node3D = null) -> void:
 	session.changed.connect(_refresh_ghosts)
 	session.close_requested.connect(request_close)
 	session.frame_requested.connect(frame_building)
+	session.frame_selection_requested.connect(frame_selection)
+	EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
+	EventBus.setting_changed.connect(_on_setting_changed)
+	_read_camera_settings()
+	_free = false
 	_speed_before = GameClock.get_speed_index()
 	GameClock.set_speed(0)
 	_set_district_hud_visible(false)
@@ -132,19 +157,36 @@ func open(p_session: BlockSession, district: Node3D = null) -> void:
 	_bind_hud()
 
 
-## Esc or the HUD's close button. Reshaping a standing building asks twice before
-## throwing changes away; a new design is simply kept for next time.
+## Esc or the HUD's close button. Unfinished work stays behind as a draft, so this only
+## asks twice when that draft could not be written.
 func request_close() -> void:
-	if session != null and session.mode == &"edit" and session.dirty and not _discard_armed:
-		_discard_armed = true
-		session.message_posted.emit("Changes are not applied yet. Close again to discard them.")
-		return
+	finish_typing()
+	cancel_gesture(&"escape")
+	if session != null and not _discard_armed:
+		var warning := ""
+		if session.draft_book == null:
+			if session.mode == &"edit" and session.dirty:
+				warning = "Changes are not applied yet. Close again to discard them."
+		elif not session.draft_book.keep(session):
+			warning = "Your changes couldn't be written to disk. Close again to leave; they are kept until you quit the game."
+		if not warning.is_empty():
+			_discard_armed = true
+			session.say(warning, &"warning")
+			return
 	close()
 
 
 func close() -> void:
 	if not _open:
 		return
+	# A name still being typed is committed while the HUD can hear about it.
+	finish_typing()
+	cancel_gesture(&"escape")
+	if session != null:
+		session.end_stroke()
+		if session.draft_book != null:
+			session.draft_book.keep(session)
+		session.set_gesture({})
 	_open = false
 	visible = false
 	set_process(false)
@@ -152,11 +194,13 @@ func close() -> void:
 		_hud.call("unbind_session")
 	_hud = null
 	if session != null:
-		session.end_stroke()
 		session.plan_changed.disconnect(_queue_rebuild)
 		session.changed.disconnect(_refresh_ghosts)
 		session.close_requested.disconnect(request_close)
 		session.frame_requested.disconnect(frame_building)
+		session.frame_selection_requested.disconnect(frame_selection)
+	EventBus.ui_mode_changed.disconnect(_on_ui_mode_changed)
+	EventBus.setting_changed.disconnect(_on_setting_changed)
 	_drag = {}
 	_leave_district()
 	GameClock.set_speed(_speed_before)
@@ -420,15 +464,32 @@ func frame_building() -> void:
 	var plan := session.plan
 	var bounds := plan.bounds() if not plan.is_empty() else Rect2(0, 0, 4, 4)
 	var height := plan.level_base(maxi(1, plan.level_count())) + 2.0
-	_place_content()
 	# Aim a little low so the building sits clear of the bottom palette.
-	target = Vector3(bounds.get_center().x, height * 0.2, bounds.get_center().y)
+	_frame(bounds, height * 0.2, height, 48.0)
+
+
+## Centre the selected part, or the whole building when nothing is selected.
+func frame_selection() -> void:
+	var mass := session.selected_mass() if session != null else {}
+	if mass.is_empty():
+		frame_building()
+		return
+	var low := session.plan.level_base(int(mass["base"]))
+	var high := session.plan.level_base(int(mass["base"]) + int(mass["floors"]))
+	_frame(BlockMass.area(mass), (low + high) * 0.5, high - low + 2.0, 0.0)
+
+
+## `nearest` is how close the view may come in the district, where the neighbours and
+## the street should stay in sight.
+func _frame(bounds: Rect2, aim_y: float, height: float, nearest: float) -> void:
+	_place_content()
+	target = Vector3(bounds.get_center().x, aim_y, bounds.get_center().y)
 	var span := maxf(maxf(bounds.size.x, bounds.size.y), height * 1.25)
 	distance = clampf(span * 2.1 + 10.0, DISTANCE_MIN, DISTANCE_MAX)
 	if _district != null:
 		target = _world(target)
-		# Stand back far enough that the neighbours and the street are in view.
-		distance = clampf(maxf(distance * 1.6, 48.0), DISTANCE_MIN, DISTANCE_MAX)
+		if nearest > 0.0:
+			distance = clampf(maxf(distance * 1.6, nearest), DISTANCE_MIN, DISTANCE_MAX)
 	_aim()
 
 
@@ -441,24 +502,98 @@ func _aim() -> void:
 	camera.look_at_from_position(eye, target, Vector3.UP)
 
 
+func _read_camera_settings() -> void:
+	var refs := WorldRefs.current
+	var viewport := refs.world_viewport if refs != null else null
+	var rts := viewport.get_camera_3d() as RTSCamera3D if viewport != null else null
+	if rts == null:
+		return
+	zoom_to_cursor = rts.zoom_to_cursor
+	orbit_cursor = rts.orbit_cursor
+	invert_orbit = rts.invert_orbit
+	pan_scale = rts.pan_speed_scale
+	zoom_scale = rts.zoom_speed_scale
+
+
+func _on_setting_changed(key: StringName, value: Variant) -> void:
+	match key:
+		&"controls/zoom_to_cursor":
+			zoom_to_cursor = bool(value)
+		&"controls/orbit_cursor":
+			orbit_cursor = bool(value)
+		&"controls/invert_orbit", &"controls/pan_speed", &"controls/zoom_speed":
+			_read_camera_settings()
+
+
 func _pan(delta: Vector2) -> void:
 	var right := camera.global_basis.x
 	var forward := Vector3(-camera.global_basis.z.x, 0.0, -camera.global_basis.z.z).normalized()
-	var scale_value := distance * 0.0013
-	target += (-right * delta.x + forward * delta.y) * scale_value
+	_move_target((-right * delta.x + forward * delta.y) * distance * 0.0013)
+
+
+func _move_target(by: Vector3) -> void:
+	target += by
+	_limit_target()
+	_aim()
+
+
+func _limit_target() -> void:
 	var limit := GridManager.get_bounds().end.x if _district != null else 100.0
 	target.x = clampf(target.x, -limit, limit)
 	target.z = clampf(target.z, -limit, limit)
+
+
+## Right-drag: the point that was grabbed follows the pointer.
+func _pan_grabbed(event: InputEventMouseMotion) -> void:
+	var grabbed: Variant = _drag.get("grab")
+	var ray := _world_ray(event.position)
+	if grabbed == null or ray[1].y > -0.05:
+		_pan(event.relative * pan_scale)
+		return
+	var under: Vector3 = ray[0] + ray[1] * ((grabbed.y - ray[0].y) / ray[1].y)
+	var shift: Vector3 = (grabbed - under) * pan_scale
+	_move_target(Vector3(shift.x, 0.0, shift.z).limit_length(distance))
+
+
+## Middle-drag: turn about the centre of the view, or about `pivot` so that it stays
+## where it is on the screen.
+func _orbit(relative: Vector2, pivot: Variant = null) -> void:
+	var way := -1.0 if invert_orbit else 1.0
+	var turn := deg_to_rad(relative.x * ORBIT_DEGREES_PER_PIXEL) * way
+	var tilt := pitch
+	pitch = clampf(pitch + deg_to_rad(relative.y * ORBIT_DEGREES_PER_PIXEL) * way, PITCH_MIN, PITCH_MAX)
+	tilt = pitch - tilt
+	yaw += turn
+	if pivot != null:
+		var arm: Vector3 = target - (pivot as Vector3)
+		var right := Vector3(-cos(yaw), 0.0, -sin(yaw))
+		target = (pivot as Vector3) + arm.rotated(Vector3.UP, -turn).rotated(right, -tilt)
+		_limit_target()
 	_aim()
 
 
-func _zoom(factor: float) -> void:
+func _zoom(factor: float, pivot: Variant = null) -> void:
+	var before := distance
 	distance = clampf(distance * factor, DISTANCE_MIN, DISTANCE_MAX)
+	if pivot != null:
+		target = (pivot as Vector3).lerp(target, distance / before)
+		_limit_target()
 	_aim()
+
+
+## The point of the building or ground under the pointer, or null over the sky.
+func _pivot_at(screen: Vector2) -> Variant:
+	var hit := _pick_at(screen)
+	return null if hit["kind"] == &"none" else _world(hit["point"])
 
 
 func _process(delta: float) -> void:
-	if not _open or _typing():
+	if not _open:
+		return
+	if GameState.play_state == GameState.PlayState.MODAL:
+		cancel_gesture(&"modal")
+		return
+	if _typing() or is_editing():
 		return
 	var move := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
@@ -539,14 +674,16 @@ func _pick_at(screen: Vector2) -> Dictionary:
 
 ## The pointer ray in plan coordinates: [origin, direction].
 func _ray(screen: Vector2) -> Array[Vector3]:
-	var at := screen * _stretch()
-	var origin := camera.project_ray_origin(at)
-	var direction := camera.project_ray_normal(at)
+	var ray := _world_ray(screen)
 	if _district != null:
 		var back := _content.global_transform.affine_inverse()
-		origin = back * origin
-		direction = back.basis * direction
-	return [origin, direction]
+		return [back * ray[0], back.basis * ray[1]]
+	return ray
+
+
+func _world_ray(screen: Vector2) -> Array[Vector3]:
+	var at := screen * _stretch()
+	return [camera.project_ray_origin(at), camera.project_ray_normal(at)]
 
 
 ## Pointer pixels to the pixels of the viewport that draws.
@@ -584,11 +721,27 @@ func _update_hover() -> void:
 
 
 func _notification(what: int) -> void:
-	# No ghost block while the pointer is over a toolbar.
-	if what == NOTIFICATION_MOUSE_EXIT and _open and _drag.is_empty():
-		_mouse = Vector2(-1, -1)
-		_hover = {"kind": &"none"}
-		_refresh_ghosts()
+	if not _open:
+		return
+	match what:
+		NOTIFICATION_MOUSE_EXIT:
+			# No ghost block while the pointer is over a toolbar.
+			if _drag.is_empty():
+				_mouse = Vector2(-1, -1)
+				_hover = {"kind": &"none"}
+				_refresh_ghosts()
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST:
+			# The release of a held button never arrives once the window lost it.
+			cancel_gesture(&"focus_lost")
+			_free = false
+			if session != null and session.draft_book != null:
+				session.draft_book.keep(session)
+
+
+func _on_ui_mode_changed(_mode: StringName) -> void:
+	cancel_gesture(&"mode")
+	if session != null and session.draft_book != null:
+		session.draft_book.keep(session)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -600,10 +753,38 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion:
 		_on_motion(event as InputEventMouseMotion)
 		accept_event()
+	elif is_editing():
+		return
 	elif event is InputEventMagnifyGesture:
-		_zoom(1.0 / maxf(0.2, (event as InputEventMagnifyGesture).factor))
+		_wheel(1.0 / maxf(0.2, (event as InputEventMagnifyGesture).factor))
 	elif event is InputEventPanGesture:
 		_pan(-(event as InputEventPanGesture).delta * 12.0)
+
+
+## A pointer button is down on the canvas, or a slider of this building is held.
+func has_held_gesture() -> bool:
+	return not _drag.is_empty() or (session != null and session.is_stroke_open())
+
+
+## A held gesture that would change the building; the view and the keys wait for it.
+func is_editing() -> bool:
+	return _drag.get("mode", &"") in EDIT_MODES
+
+
+## Take back the held gesture (CR-092): the building and the selection return to where
+## they were when the button went down, and the late release does nothing. The view
+## stays where it was turned to. Reasons are the InteractionController's.
+func cancel_gesture(reason: StringName) -> void:
+	if session == null or not has_held_gesture():
+		return
+	var drag := _drag
+	_drag = {}
+	session.cancel_stroke()
+	if drag.get("mode", &"") == &"move":
+		session.select_mass(drag["before"])
+	_clear_preview()
+	_update_hover()
+	gesture_cancelled.emit(reason)
 
 
 func _on_button(event: InputEventMouseButton) -> void:
@@ -611,25 +792,59 @@ func _on_button(event: InputEventMouseButton) -> void:
 	match event.button_index:
 		MOUSE_BUTTON_WHEEL_UP:
 			if event.pressed:
-				_zoom(0.9)
+				_wheel(pow(ZOOM_IN, zoom_scale))
 		MOUSE_BUTTON_WHEEL_DOWN:
 			if event.pressed:
-				_zoom(1.11)
+				_wheel(pow(ZOOM_OUT, zoom_scale))
+		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_RIGHT:
+			if event.pressed:
+				_button_down(event)
+			elif _drag.get("button", MOUSE_BUTTON_NONE) == event.button_index:
+				_button_up(event)
+
+
+func _wheel(factor: float) -> void:
+	# An edit measures from where it was pressed, so the view holds still for it.
+	if not is_editing():
+		_zoom(factor, _pivot_at(_mouse) if zoom_to_cursor else null)
+		_update_hover()
+
+
+## One gesture at a time. A right press takes back a held edit; any other extra button
+## is ignored until the first one is up.
+func _button_down(event: InputEventMouseButton) -> void:
+	if not _drag.is_empty() and _drag["button"] == event.button_index:
+		cancel_gesture(&"focus_lost") # its release was lost
+	if not _drag.is_empty():
+		if event.button_index == MOUSE_BUTTON_RIGHT and is_editing():
+			cancel_gesture(&"escape")
+		return
+	finish_typing()
+	_free = event.shift_pressed
+	var before := session.selected
+	match event.button_index:
 		MOUSE_BUTTON_MIDDLE:
-			_drag = {"mode": &"pan"} if event.pressed else {}
+			_drag = {"mode": &"orbit", "pivot": _pivot_at(event.position) if orbit_cursor else null}
 		MOUSE_BUTTON_RIGHT:
-			if event.pressed:
-				_drag = {"mode": &"right", "press": event.position}
-			else:
-				if _drag.get("mode") == &"right":
-					_secondary(_pick_at(event.position))
-				_drag = {}
-				_update_hover()
-		MOUSE_BUTTON_LEFT:
-			if event.pressed:
-				_press(event)
-			else:
-				_release()
+			_drag = {"mode": &"right", "press": event.position, "grab": _pivot_at(event.position)}
+		_:
+			_press(event)
+	if not _drag.is_empty():
+		var mask := 1 << (event.button_index - 1)
+		# Only an event source that reports held buttons can report one as lost.
+		_drag.merge({"button": event.button_index, "mask": mask, "before": before,
+			"tracked": (event.button_mask & mask) != 0})
+
+
+func _button_up(event: InputEventMouseButton) -> void:
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		_release()
+		return
+	var click: bool = _drag["mode"] == &"right"
+	_drag = {}
+	if click:
+		_secondary(_pick_at(event.position))
+	_update_hover()
 
 
 func _press(event: InputEventMouseButton) -> void:
@@ -722,25 +937,33 @@ func _release() -> void:
 
 func _on_motion(event: InputEventMouseMotion) -> void:
 	_mouse = event.position
+	_free = event.shift_pressed
+	if not _drag.is_empty():
+		var held: bool = (event.button_mask & int(_drag["mask"])) != 0
+		if held:
+			_drag["tracked"] = true
+		elif _drag["tracked"]:
+			cancel_gesture(&"focus_lost")
+			return
 	match _drag.get("mode", &""):
 		&"pan":
-			_pan(event.relative)
+			_pan_grabbed(event)
 			return
 		&"right":
-			if event.position.distance_to(_drag["press"]) > DRAG_PX:
-				_drag = {"mode": &"orbit"}
+			if event.position.distance_to(_drag["press"]) > PAN_PX:
+				_drag["mode"] = &"pan"
+				_refresh_ghosts()
+				_pan_grabbed(event)
 			return
 		&"orbit":
-			yaw += event.relative.x * 0.008
-			pitch = clampf(pitch + event.relative.y * 0.006, PITCH_MIN, PITCH_MAX)
-			_aim()
+			_orbit(event.relative, _drag.get("pivot"))
 			return
 		&"paint":
 			_hover = _pick_at(_mouse)
 			_paint(_hover)
 		&"empty":
 			if event.position.distance_to(_drag["press"]) > DRAG_PX:
-				_drag = {"mode": &"orbit"}
+				_drag["mode"] = &"orbit"
 			return
 		&"draw", &"move", &"resize", &"raise":
 			if not _drag["moved"] and event.position.distance_to(_drag["press"]) <= DRAG_PX:
@@ -816,6 +1039,7 @@ func _refresh_ghosts() -> void:
 		child.queue_free()
 	var mode: StringName = _drag.get("mode", &"")
 	_update_preview()
+	_publish_gesture()
 	_draw_overlays()
 	if mode == &"orbit" or mode == &"pan":
 		return
@@ -850,6 +1074,27 @@ func _refresh_ghosts() -> void:
 			if _hover["kind"] == &"ground":
 				var point: Vector3 = _hover["point"]
 				_ghost_box(Vector3(point.x, 0.4, point.z), Vector3(0.7, 0.8, 0.7), ADD_COLOR)
+
+
+## Tell the HUD what the pointer is doing, for measurements and refusals.
+func _publish_gesture() -> void:
+	var mode: StringName = _drag.get("mode", &"")
+	session.snap_m = _step()
+	if mode in [&"right", &"empty"] or (mode == &"" and _aim_box.is_empty()):
+		session.set_gesture({})
+		return
+	var area: Rect2 = _aim_box.get("rect", Rect2())
+	var why: Array = _aim_box.get("why", [])
+	session.set_gesture({
+		"kind": &"aim" if mode == &"" else mode, "held": mode != &"",
+		"ok": bool(_aim_box.get("ok", true)), "reason": "" if why.is_empty() else str(why[0]),
+		"size": area.size, "floors": int(_aim_box.get("floors", 0)), "snap_m": _step(), "at": _mouse,
+	})
+
+
+## The grid of the held drag.
+func _step() -> float:
+	return BlockSession.FINE_STEP if _free and is_editing() else BlockMass.STEP
 
 
 func _ghost_cells(cells: Array, color: Color) -> void:
@@ -982,7 +1227,7 @@ func _drawn_rect() -> Rect2:
 	var at: Variant = _pick_ground(_mouse, session.plan.level_base(_drag["base"]))
 	var from: Vector2 = _drag["from"]
 	var to := from if at == null else Vector2(at.x, at.z)
-	return BlockMass.snap_area(Rect2(from, to - from).abs())
+	return BlockSession.snap_area(Rect2(from, to - from).abs(), _step())
 
 
 func _release_shape(drag: Dictionary) -> void:
@@ -990,8 +1235,9 @@ func _release_shape(drag: Dictionary) -> void:
 	if drag["moved"]:
 		_drag = drag
 		var rect := _drawn_rect()
+		var step := _step()
 		_drag = {}
-		done = session.add_mass(session.tool, rect, drag["base"])
+		done = session.add_mass(session.tool, rect, drag["base"], step)
 	else:
 		var target := _shape_target(drag["hit"])
 		if target.has("raise"):
@@ -1058,7 +1304,7 @@ func _dragged_values() -> Dictionary:
 		&"resize":
 			var dir: int = _drag["handle"]["dir"]
 			var out := Vector2(BlockPlan.DIRS[dir])
-			var metres := snappedf(_metres_along(_drag["handle"]["at"], Vector3(out.x, 0, out.y), _drag["press"]), BlockMass.STEP)
+			var metres := snappedf(_metres_along(_drag["handle"]["at"], Vector3(out.x, 0, out.y), _drag["press"]), _step())
 			var least := Vector2(minf(BlockMass.MIN_SIZE, rect.size.x), minf(BlockMass.MIN_SIZE, rect.size.y))
 			if dir % 2 == 1:
 				var width := clampf(rect.size.x + metres, least.x, BlockMass.MAX_SIZE)
@@ -1076,7 +1322,7 @@ func _dragged_values() -> Dictionary:
 			var b: Variant = _pick_ground(_mouse, y)
 			if a == null or b == null:
 				return {}
-			rect.position += Vector2(b.x - a.x, b.z - a.z).snapped(Vector2.ONE * BlockMass.STEP)
+			rect.position += Vector2(b.x - a.x, b.z - a.z).snapped(Vector2.ONE * _step())
 			if int(start["base"]) == 0:
 				var others: Array[Rect2] = []
 				for mass in plan.masses:
@@ -1114,14 +1360,15 @@ func _update_preview() -> void:
 			var mass := session.plan.masses[session.plan.mass_index(target["raise"])]
 			trial = session.trial_mass(target["raise"], {"floors": int(mass["floors"]) + 1}, why)
 		else:
-			trial = session.trial_add(session.tool, target["rect"], target["base"], why)
+			trial = session.trial_add(session.tool, target["rect"], target["base"], why, _step())
 		_preview_key = key
+		_preview_why = why
 		_preview = trial
 		_show_plan(trial if trial != null else session.plan)
 	if target.has("raise"):
 		var mass := session.plan.masses[session.plan.mass_index(target["raise"])]
 		_aim_box = {"rect": BlockMass.area(mass), "base": int(mass["base"]) + int(mass["floors"]),
-			"floors": 1, "ok": trial != null}
+			"floors": 1, "ok": trial != null, "why": _preview_why}
 	elif trial != null and trial.masses.size() > session.plan.masses.size():
 		# Show where it really lands, once it has slid up to the building.
 		var added := trial.masses.slice(session.plan.masses.size())
@@ -1130,7 +1377,7 @@ func _update_preview() -> void:
 			area = area.merge(BlockMass.area(mass))
 		_aim_box = {"rect": area, "base": int(added[0]["base"]), "floors": int(added[0]["floors"]), "ok": true}
 	else:
-		_aim_box = {"rect": target["rect"], "base": target["base"], "floors": 1, "ok": false}
+		_aim_box = {"rect": target["rect"], "base": target["base"], "floors": 1, "ok": false, "why": _preview_why}
 
 
 func _preview_edit() -> void:
@@ -1150,7 +1397,7 @@ func _preview_edit() -> void:
 		_preview = trial
 		_show_plan(trial if trial != null else session.plan)
 	_aim_box = {"rect": BlockMass.area(shown), "base": int(shown["base"]),
-		"floors": int(shown["floors"]), "ok": _drag["trial"] != null}
+		"floors": int(shown["floors"]), "ok": _drag["trial"] != null, "why": _drag["why"]}
 
 
 func _clear_preview() -> void:
@@ -1237,14 +1484,13 @@ func _handle_at(screen: Vector2) -> Dictionary:
 	return best
 
 
-## Esc backs out one step: the drag, the shape tool, the selection, then the screen.
+## Esc backs out one step: the shelf, the drag, the shape tool, the selection, then the
+## screen.
 func _escape() -> void:
 	if session.templates_open:
 		session.request_action(&"toggle_templates")
-	elif not _drag.is_empty():
-		_drag = {}
-		_clear_preview()
-		_update_hover()
+	elif has_held_gesture():
+		cancel_gesture(&"escape")
 	elif session.tool != &"select":
 		session.request_action(&"set_tool", {"value": &"select"})
 	elif session.selected != 0:
@@ -1261,20 +1507,34 @@ func _typing() -> bool:
 	return focus is LineEdit or focus is TextEdit
 
 
+## Leave the name field, so what was typed is committed before anything else happens.
+func finish_typing() -> void:
+	if _typing():
+		get_viewport().gui_release_focus()
+
+
 ## Every key press belongs to the builder while it is open, so district shortcuts
-## cannot act on the city hidden behind it.
+## cannot act on the city hidden behind it. A text field and a dialog keep their keys.
 func _input(event: InputEvent) -> void:
-	if not _open or not (event is InputEventKey) or _typing():
+	if not _open or not (event is InputEventKey) or _typing() \
+			or GameState.play_state == GameState.PlayState.MODAL:
 		return
 	var key := event as InputEventKey
-	if key.pressed:
+	if key.keycode == KEY_SHIFT and is_editing():
+		_free = key.pressed
+		_update_hover()
+	elif key.pressed:
 		handle_key(key)
 	get_viewport().set_input_as_handled()
 
 
 func handle_key(event: InputEventKey) -> void:
 	var code := event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+	# A held gesture is finished or taken back first; nothing else changes under it.
+	if has_held_gesture() and code != KEY_ESCAPE:
+		return
 	if event.ctrl_pressed or event.meta_pressed:
+		# Only history repeats while the keys are held.
 		match code:
 			KEY_Z:
 				if session.request_action(&"redo" if event.shift_pressed else &"undo"):
@@ -1283,9 +1543,10 @@ func handle_key(event: InputEventKey) -> void:
 				if session.request_action(&"redo"):
 					play(&"tick")
 			KEY_S:
-				session.request_action(&"save")
+				if not event.echo:
+					session.request_action(&"save")
 			KEY_D:
-				if session.request_action(&"duplicate_mass"):
+				if not event.echo and session.request_action(&"duplicate_mass"):
 					play(&"add")
 		return
 	if event.echo:
@@ -1328,7 +1589,9 @@ func handle_key(event: InputEventKey) -> void:
 			session.request_action(&"toggle_templates")
 		KEY_X:
 			session.request_action(&"shuffle")
-		KEY_F, KEY_HOME:
+		KEY_F:
+			frame_selection()
+		KEY_HOME:
 			frame_building()
 		KEY_ENTER, KEY_KP_ENTER:
 			session.request_action(&"build")

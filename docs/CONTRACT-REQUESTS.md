@@ -290,34 +290,6 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
-### CR-090 — The Block Builder must not replace a shell it did not author
-- **Requested by:** lane B (BM0.2 findings R1–R3), entered by BM0.1.
-- **Status:** accepted (build-mode Wave 1; behaviour only, no signature change).
-- **Why:** Opening `linked_tower_v2` and pressing Apply without an edit removes its `authoring` record, free and without a message (`agent-runs/build-mode/wave-0/BM0.2.evidence/probe_district.log`, repeated by BM0.1).
-- **Decision:** An Apply with no edit since opening is a no-op. A shell with `authoring` is never overwritten from the Block Builder, in the district or in the library: Save writes a copy under a new id and Fine-tune opens the Studio. A plain shell without `blocks` needs a second press after a warning that openings will be rebuilt.
-- **Fallback:** Apply disabled for any shell that has `authoring` or has no `blocks`.
-- **First affected task:** BM1.2.
-- **Blast radius:** lane B; lane H shows the message.
-
-### CR-091 — Build drafts that survive closing, a restart and a lost subject
-- **Requested by:** BM0.1 for BM1.1 and BM1.2.
-- **Status:** accepted (build-mode Wave 1; additive).
-- **Why:** The new-building draft is memory only (`BuildingRoot._draft`) and is lost on restart. `GameState.district_name` is "Blockscape" for most districts, so it cannot say which district a draft belongs to.
-- **Proposed signature:** `GameState.district_uid: String` (optional key in its save section), and ServiceLocator key `&"build_drafts"` with `put(kind: StringName, subject: String, payload: Dictionary, base_digest: String) -> bool`, `fetch(kind: StringName, subject: String) -> Dictionary`, `list() -> Array[Dictionary]`, `discard(kind: StringName, subject: String) -> bool`.
-- **Decision:** Drafts are Resources under `user://drafts/<district_uid>/`, outside the district save. A legacy save without the key gets an id hashed from its authored sections. Core owns storage and lifetime, lane B owns the payload.
-- **Fallback:** The memory-only draft when the service is absent.
-- **First affected task:** BM1.1, then BM1.2.
-- **Blast radius:** none; every old save and call keeps working.
-
-### CR-092 — One way to cancel a held pointer gesture
-- **Requested by:** lane I (BM0.4 findings 1–3), entered by BM0.1.
-- **Status:** accepted (build-mode Wave 1; additive).
-- **Why:** After focus loss, or a modal opening mid-drag, the controller, camera and builder keep their held flags, because the release never arrives.
-- **Proposed signature:** `InteractionController.cancel_gesture(reason: StringName) -> void`, `RTSCamera3D.release_capture() -> void`, `BlockBuilder.cancel_gesture(reason: StringName) -> void`.
-- **Fallback:** Each surface clears its own flags on `NOTIFICATION_APPLICATION_FOCUS_OUT`.
-- **First affected task:** BM1.3 (controller, camera) and BM1.2 (builder).
-- **Blast radius:** none.
-
 ### CR-093 — Optional `blocks` keys for stable part ids and window overrides
 - **Requested by:** lane B (BM0.2 findings R5, R8, R9), entered by BM0.1.
 - **Status:** accepted (build-mode Wave 2; additive).
@@ -355,6 +327,38 @@ Rules for the integrator:
 - **Blast radius:** none.
 
 ## Resolved
+
+### CR-090 — The Block Builder must not replace a shell it did not author
+- **Requested by:** lane B (BM0.2 findings R1–R3), entered by BM0.1.
+- **Status:** implemented 2026-12-22 (build-mode Wave 1; behaviour only, no signature change).
+- **Why:** Opening `linked_tower_v2` and pressing Apply without an edit removes its `authoring` record, free and without a message (`agent-runs/build-mode/wave-0/BM0.2.evidence/probe_district.log`, repeated by BM0.1).
+- **Decision:** An Apply with no edit since opening is a no-op. A shell with `authoring` is never overwritten from the Block Builder, in the district or in the library: Save writes a copy under a new id and Fine-tune opens the Studio. A plain shell without `blocks` needs a second press after a warning that openings will be rebuilt.
+- **Fallback:** Apply disabled for any shell that has `authoring` or has no `blocks`.
+- **First affected task:** BM1.2.
+- **Blast radius:** lane B; lane H shows the message.
+- **Resolved (BM1.2):** as decided. Also, Build and Apply never overwrite a design in My designs; only Save does.
+
+### CR-091 — Build drafts that survive closing, a restart and a lost subject
+- **Requested by:** BM0.1 for BM1.1 and BM1.2.
+- **Status:** implemented 2026-12-22 (build-mode Wave 1; additive).
+- **Why:** The new-building draft is memory only (`BuildingRoot._draft`) and is lost on restart. `GameState.district_name` is "Blockscape" for most districts, so it cannot say which district a draft belongs to.
+- **Proposed signature:** `GameState.district_uid: String` (optional key in its save section), and ServiceLocator key `&"build_drafts"` with `put(kind: StringName, subject: String, payload: Dictionary, base_digest: String) -> bool`, `fetch(kind: StringName, subject: String) -> Dictionary`, `list() -> Array[Dictionary]`, `discard(kind: StringName, subject: String) -> bool`.
+- **Decision:** Drafts are Resources under `user://drafts/<district_uid>/`, outside the district save. A legacy save without the key gets an id hashed from its authored sections. Core owns storage and lifetime, lane B owns the payload.
+- **Provided (BM1.1, 2026-12-22):** `core/build_mode/bm1_1_c/BuildDraftStore.gd`. Every method also takes an optional trailing `scope: String`, empty for the open district and `"library"` for the title screen's builder. `digest(value: Variant) -> String` is static. A new run (`GameState.set_scenario`) gets a new id.
+- **Fallback:** The memory-only draft when the service is absent.
+- **First affected task:** BM1.1, then BM1.2.
+- **Blast radius:** none; every old save and call keeps working.
+- **Resolved (BM1.1, BM1.2):** the store also has `note_saved(save_path, district_uid)` (called by `SaveService`) and `rescue_abandoned() -> int` (called by the title screen), which moves the drafts of districts no save file holds to the `"library"` scope as `design:kept-…`.
+
+### CR-092 — One way to cancel a held pointer gesture
+- **Requested by:** lane I (BM0.4 findings 1–3), entered by BM0.1.
+- **Status:** implemented 2026-12-22 (build-mode Wave 1; additive).
+- **Why:** After focus loss, or a modal opening mid-drag, the controller, camera and builder keep their held flags, because the release never arrives.
+- **Proposed signature:** `InteractionController.cancel_gesture(reason: StringName) -> void`, `RTSCamera3D.release_capture() -> void`, `BlockBuilder.cancel_gesture(reason: StringName) -> void`.
+- **Fallback:** Each surface clears its own flags on `NOTIFICATION_APPLICATION_FOCUS_OUT`.
+- **First affected task:** BM1.3 (controller, camera) and BM1.2 (builder).
+- **Blast radius:** none.
+- **Resolved (BM1.3, BM1.2):** as proposed, plus `has_held_gesture() -> bool` and `signal gesture_cancelled(reason: StringName)` on the controller and the builder, and `RTSCamera3D.is_capturing() -> bool`.
 
 ### CR-082 — `docs/hud-v2/PROPOSAL.md` still names Landscape and tick-to-acknowledge Review
 - **Requested by:** integrator (UX4.1 release walkthrough; docs outside the UX4.1 write grant)

@@ -29,6 +29,11 @@ var pan_speed_scale: float = 1.0
 var zoom_speed_scale: float = 1.0
 ## controls/invert_orbit: negates both orbit axes when true.
 var invert_orbit: bool = false
+## Pivots (BM1.3). Cursor: the ground point under the pointer stays under it. Centre: the
+## focus point stays in the middle of the view. Settings controls/zoom_to_cursor and
+## controls/orbit_cursor change them live.
+var zoom_to_cursor: bool = true
+var orbit_cursor: bool = false
 
 var _focus := Vector3.ZERO
 var _target_focus := Vector3.ZERO
@@ -40,6 +45,16 @@ var _elevation := 350.0
 var _target_elevation := 350.0
 var _orbiting := false
 var _dragging := false
+## A held cursor pivot: world point `_anchor` stays on camera-local ray `_anchor_ray`
+## while the view settles.
+var _anchored := false
+var _anchor := Vector3.ZERO
+var _anchor_ray := Vector3.FORWARD
+## Height of the ground grabbed by a pan drag; NAN while no drag is live.
+var _grab_height := NAN
+## Buttons that real events have shown held. Synthetic events carry no mask.
+var _seen_mask := 0
+var _working_area := Rect2()
 
 
 func _ready() -> void:
@@ -51,6 +66,24 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if EventBus.setting_changed.is_connected(_on_setting_changed):
 		EventBus.setting_changed.disconnect(_on_setting_changed)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		release_capture()
+
+
+## Ends orbit and drag pan and leaves the view where it is (CR-092). The release event
+## never arrives after focus loss or behind a modal.
+func release_capture() -> void:
+	_orbiting = false
+	_dragging = false
+	_grab_height = NAN
+	_seen_mask = 0
+
+
+func is_capturing() -> bool:
+	return _orbiting or _dragging or not is_nan(_grab_height)
 
 
 ## PLAN §3.5: the four controls/* keys adjust this camera live.
@@ -68,31 +101,47 @@ func _on_setting_changed(key: StringName, value: Variant) -> void:
 		&"controls/invert_orbit":
 			if value is bool:
 				invert_orbit = bool(value)
+		&"controls/zoom_to_cursor":
+			if value is bool:
+				zoom_to_cursor = bool(value)
+		&"controls/orbit_cursor":
+			if value is bool:
+				orbit_cursor = bool(value)
 
 
 func _process(delta: float) -> void:
 	# A modal owns the pointer and the keyboard; the world camera must not drift behind it.
 	if GameState.play_state == GameState.PlayState.MODAL:
+		release_capture()
 		return
+	if is_capturing() and _district_input_blocked():
+		release_capture()
 	# A full-screen editor (the Building Studio) disables the world viewport's
 	# input; WASD must not pan the district behind it. Damping still settles.
 	# Typing in a HUD search field must not pan the world either.
 	if not _district_input_blocked() and not _text_input_has_focus():
 		_poll_pan(delta)
 	var blend := 1.0 - exp(-DAMPING * delta)
-	_focus = _focus.lerp(_target_focus, blend)
 	_yaw = lerp_angle(_yaw, _target_yaw, blend)
 	_pitch = lerpf(_pitch, _target_pitch, blend)
 	_elevation = lerpf(_elevation, _target_elevation, blend)
+	_focus = _settled_focus(blend)
 	_apply_transform()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	# A modal owns the pointer and the keyboard; camera keys, orbit and drag stand down.
 	if GameState.play_state == GameState.PlayState.MODAL:
+		release_capture()
 		return
+	if event is InputEventMouse and (_orbiting or _dragging):
+		_check_buttons(event as InputEventMouse)
 	if event.is_action_pressed("camera_orbit"):
 		_orbiting = true
+		_seen_mask = (event as InputEventMouse).button_mask if event is InputEventMouse else 0
+		_release_anchor()
+		if orbit_cursor and event is InputEventMouse:
+			_hold_anchor((event as InputEventMouse).position)
 		_consume()
 		return
 	if event.is_action_released("camera_orbit"):
@@ -100,18 +149,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("camera_pan_drag"):
 		_dragging = true
+		_seen_mask = (event as InputEventMouse).button_mask if event is InputEventMouse else 0
 		_consume()
 		return
 	if event.is_action_released("camera_pan_drag"):
 		_dragging = false
+		end_drag()
 		return
 	if event.is_action_pressed("camera_zoom_in"):
-		zoom_by(0.88)
+		_wheel_zoom(0.88, event)
 		_consume()
 		return
 	if event.is_action_pressed("camera_zoom_out"):
-		zoom_by(1.14)
+		_wheel_zoom(1.14, event)
 		_consume()
+		return
+	if event is InputEventKey and _text_input_has_focus():
 		return
 	if event.is_action_pressed("camera_yaw_left"):
 		step_yaw(1)
@@ -125,26 +178,126 @@ func _unhandled_input(event: InputEvent) -> void:
 		frame(SelectionService.get_selected())
 		_consume()
 		return
+	if event is InputEventKey and _is_home(event as InputEventKey):
+		frame_working_area()
+		_consume()
+		return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		if _orbiting:
-			var direction := -1.0 if invert_orbit else 1.0
-			_target_yaw -= deg_to_rad(motion.relative.x * ORBIT_DEGREES_PER_PIXEL) * direction
-			_target_pitch = clampf(
-				_target_pitch + motion.relative.y * ORBIT_DEGREES_PER_PIXEL * direction,
-				MIN_PITCH,
-				MAX_PITCH
-			)
+			_orbit(motion.relative)
 			_consume()
 		elif _dragging:
-			_drag_pan(motion.relative)
+			drag_pan_at(motion.position - motion.relative, motion.position)
+			_consume()
+
+
+func _is_home(key: InputEventKey) -> bool:
+	return key.pressed and not key.echo and (key.keycode == KEY_HOME or key.physical_keycode == KEY_HOME)
+
+
+## Backstop for a release that never came: once real events have shown the button held,
+## an event without it ends the capture.
+func _check_buttons(event: InputEventMouse) -> void:
+	var held := 0
+	if _orbiting:
+		held |= MOUSE_BUTTON_MASK_MIDDLE
+	if _dragging:
+		held |= MOUSE_BUTTON_MASK_RIGHT
+	if (_seen_mask & held & ~event.button_mask) != 0:
+		release_capture()
+	else:
+		_seen_mask |= event.button_mask
+
+
+func _orbit(relative: Vector2) -> void:
+	var direction := -1.0 if invert_orbit else 1.0
+	_target_yaw -= deg_to_rad(relative.x * ORBIT_DEGREES_PER_PIXEL) * direction
+	var pitch := clampf(
+		_target_pitch + relative.y * ORBIT_DEGREES_PER_PIXEL * direction, MIN_PITCH, MAX_PITCH
+	)
+	if not orbit_cursor:
+		_release_anchor()
+	if _anchored:
+		var focus := CameraPivot.focus_for(_anchor, _anchor_ray, _target_yaw, pitch, _target_elevation)
+		if not focus.is_finite():
+			# Tilting further would lift the pivot's ray over the horizon: turn only.
+			pitch = _target_pitch
+			focus = CameraPivot.focus_for(_anchor, _anchor_ray, _target_yaw, pitch, _target_elevation)
+		if focus.is_finite():
+			_target_focus = clamp_focus(focus)
+		else:
+			_release_anchor()
+	_target_pitch = pitch
+
+
+# --- pivots -----------------------------------------------------------------
+
+## Pins the ground point under `screen`. False over the sky.
+func _hold_anchor(screen: Vector2) -> bool:
+	_release_anchor()
+	if not is_inside_tree():
+		return false
+	var ray := project_local_ray_normal(screen)
+	var hit := TerrainService.raycast_ground(
+		_focus + CameraPivot.eye_offset(_yaw, _pitch, _elevation),
+		CameraPivot.basis_of(_yaw, _pitch) * ray,
+		4000.0
+	)
+	var point: Variant = hit.get("position") if bool(hit.get("hit", false)) else hit.get("beyond")
+	if not (point is Vector3):
+		return false
+	if not CameraPivot.focus_for(point as Vector3, ray, _yaw, _pitch, _elevation).is_finite():
+		return false
+	_anchor = point
+	_anchor_ray = ray
+	_anchored = true
+	return true
+
+
+func _release_anchor() -> void:
+	_anchored = false
+
+
+## The pinned point must hold in every frame, not only at the end, so the focus is
+## solved from the damped angles instead of being damped itself.
+func _settled_focus(blend: float) -> Vector3:
+	if _anchored:
+		var focus := CameraPivot.focus_for(_anchor, _anchor_ray, _yaw, _pitch, _elevation)
+		if focus.is_finite():
+			return clamp_focus(focus)
+		_release_anchor()
+	return _focus.lerp(_target_focus, blend)
+
+
+func _wheel_zoom(factor: float, event: InputEvent) -> void:
+	if event is InputEventMouse:
+		zoom_by_at(factor, (event as InputEventMouse).position)
+	else:
+		zoom_by(factor)
+
+
+## Wheel zoom at a world-viewport pixel. Honours `zoom_to_cursor`; over the sky it zooms
+## at the centre.
+func zoom_by_at(factor: float, screen: Vector2) -> void:
+	var before := _target_elevation
+	zoom_by(factor)
+	if not zoom_to_cursor or is_equal_approx(before, _target_elevation) or not _hold_anchor(screen):
+		return
+	var focus := CameraPivot.focus_for(
+		_anchor, _anchor_ray, _target_yaw, _target_pitch, _target_elevation
+	)
+	if focus.is_finite():
+		_target_focus = clamp_focus(focus)
+	else:
+		_release_anchor()
 
 
 func _poll_pan(delta: float) -> void:
 	var input := Input.get_vector(
 		"camera_pan_left", "camera_pan_right", "camera_pan_forward", "camera_pan_back"
 	)
-	if edge_pan_enabled and _mouse_in_world():
+	if edge_pan_enabled and not is_capturing() and _mouse_in_world():
 		var sub := get_viewport() as SubViewport
 		var mouse := sub.get_mouse_position()
 		var size := Vector2(sub.size)
@@ -160,6 +313,7 @@ func _poll_pan(delta: float) -> void:
 	if input.is_zero_approx():
 		return
 	var speed := pan_speed * pan_speed_scale * clampf(_elevation / 100.0, 0.35, 2.5)
+	_release_anchor()
 	_target_focus += (_right() * input.x - _forward() * input.y) * speed * delta
 	_target_focus = clamp_focus(_target_focus)
 
@@ -219,27 +373,58 @@ func _text_input_has_focus() -> bool:
 
 ## Grab-and-drag the map by `relative` screen pixels: the ground follows the pointer.
 ## The left-drag pan of the pointer pipeline calls this when no tool is armed.
+## Without a pointer position this can only approximate; prefer drag_pan_at().
 func drag_pan(relative: Vector2) -> void:
-	var speed := _elevation * DRAG_METRES_PER_PIXEL * pan_speed_scale
-	_target_focus -= (_right() * relative.x - _forward() * relative.y) * speed
-	_target_focus = clamp_focus(_target_focus)
+	_release_anchor()
+	_drag_pan(relative)
 
 
 func _drag_pan(relative: Vector2) -> void:
 	var speed := _elevation * DRAG_METRES_PER_PIXEL * pan_speed_scale
 	_target_focus -= (_right() * relative.x - _forward() * relative.y) * speed
 	_target_focus = clamp_focus(_target_focus)
-	_consume()
+
+
+## Drag the map from one world-viewport pixel to another. The ground grabbed first stays
+## under the pointer at any zoom, window size or UI scale; pan_speed_scale multiplies it.
+func drag_pan_at(from: Vector2, to: Vector2) -> void:
+	if not is_inside_tree():
+		_drag_pan(to - from)
+		return
+	if is_nan(_grab_height):
+		_grab_height = _anchor.y if _hold_anchor(from) else 0.0
+	_release_anchor()
+	var start := _target_plane_point(from)
+	var finish := _target_plane_point(to)
+	if not start.is_finite() or not finish.is_finite():
+		_drag_pan(to - from)
+		return
+	var shift := (start - finish) * pan_speed_scale
+	_target_focus = clamp_focus(_target_focus + Vector3(shift.x, 0.0, shift.z))
+
+
+## Ends a drag begun by drag_pan_at().
+func end_drag() -> void:
+	_grab_height = NAN
+
+
+func _target_plane_point(screen: Vector2) -> Vector3:
+	return CameraPivot.plane_point(
+		_target_focus, project_local_ray_normal(screen),
+		_target_yaw, _target_pitch, _target_elevation, _grab_height
+	)
 
 
 ## One 45-degree yaw step; direction +1 is Q, -1 is E.
 func step_yaw(direction: int) -> void:
+	_release_anchor()
 	_target_yaw += deg_to_rad(YAW_STEP_DEGREES) * signf(float(direction))
 
 
 ## Multiplicative wheel zoom, clamped to the 10..350 m elevation band.
 ## zoom_speed_scale scales the exponent so 1.0 keeps the exact old step.
 func zoom_by(factor: float) -> void:
+	_release_anchor()
 	var step := factor if zoom_speed_scale == 1.0 else pow(factor, zoom_speed_scale)
 	_target_elevation = clamp_elevation(_target_elevation * step)
 
@@ -270,22 +455,59 @@ func _apply_transform() -> void:
 
 # --- test / lane control surface -------------------------------------------
 
-## Frame an inspectable (a Node3D for now) or the whole district when null.
+## Frame a selection: a Node3D, a building, lot, road or prop. Null, or a target with no
+## place of its own, frames the whole district.
 func frame(target: Object) -> void:
 	if target is Node3D:
 		frame_position((target as Node3D).global_position, 18.0)
-	else:
+		return
+	var found := FrameTarget.of(target)
+	if found.is_empty():
 		frame_position(Vector3.ZERO, 190.0)
+	else:
+		_frame_area(found["area"], float(found["height"]))
+
+
+## `Home`: the area set by set_working_area(), else the open plan, else all lots, else
+## the whole district.
+func frame_working_area() -> void:
+	var area := _working_area if _working_area.has_area() else FrameTarget.working_area()
+	if area.has_area():
+		_frame_area(area, 0.0)
+	else:
+		frame(null)
+
+
+## Lets a build surface name what `Home` frames, in x/z metres. Rect2() clears it.
+func set_working_area(area: Rect2) -> void:
+	_working_area = area.abs()
+
+
+## Centres the area on screen at its real ground height.
+func _frame_area(area: Rect2, height: float) -> void:
+	var middle := area.get_center()
+	var ground := TerrainService.get_height_at(middle.x, middle.y)
+	var radius := maxf(maxf(area.size.x, area.size.y) * 0.5, height)
+	frame_position(Vector3(middle.x, 0.0, middle.y), radius)
+	_target_elevation = clamp_elevation(_target_elevation + ground)
+	var focus := CameraPivot.focus_for(
+		Vector3(middle.x, ground + height * 0.5, middle.y),
+		Vector3.FORWARD, _target_yaw, _target_pitch, _target_elevation
+	)
+	if focus.is_finite():
+		_target_focus = clamp_focus(focus)
 
 
 ## Move the view to a ground point and choose an elevation from the target radius.
 func frame_position(point: Vector3, radius: float = 20.0) -> void:
+	_release_anchor()
 	_target_focus = clamp_focus(Vector3(point.x, 0.0, point.z))
 	_target_elevation = clamp_elevation(maxf(radius * 4.0, MIN_ELEVATION))
 
 
 ## Set the whole view at once (startup, tests, save restore) and apply it immediately.
 func set_view(focus: Vector3, yaw_degrees: float, pitch_degrees: float, elevation: float) -> void:
+	_release_anchor()
 	_focus = clamp_focus(Vector3(focus.x, 0.0, focus.z))
 	_target_focus = _focus
 	_yaw = deg_to_rad(yaw_degrees)
@@ -299,6 +521,7 @@ func set_view(focus: Vector3, yaw_degrees: float, pitch_degrees: float, elevatio
 
 ## Jump to the current targets without damping (tests and first frame).
 func snap_to_target() -> void:
+	_release_anchor()
 	_focus = clamp_focus(_target_focus)
 	_yaw = _target_yaw
 	_pitch = clampf(_target_pitch, MIN_PITCH, MAX_PITCH)

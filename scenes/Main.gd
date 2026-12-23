@@ -53,6 +53,7 @@ func _ready() -> void:
 	_install_lane_roots()
 	_install_blur_chain()
 	_install_hud()
+	EventBus.save_completed.connect(_close_build_of_another_district)
 	if LaunchOptions.kind != LaunchOptions.Kind.SANDBOX:
 		camera.set_view(Vector3.ZERO, 0.0, 60.0, 350.0)
 	_apply_launch.call_deferred(LaunchOptions.take())
@@ -184,6 +185,16 @@ func _open_builder_session() -> void:
 		LaunchOptions.go_to_title(get_tree())
 		return
 	builder.visibility_changed.connect(_on_builder_visibility_changed.bind(lane))
+
+
+## A load replaced the district under an open Build screen. Its building ids now mean
+## other buildings, so it closes; the draft goes to the district it was made in.
+func _close_build_of_another_district(_ok: bool) -> void:
+	var lane := _find_building_root() as BuildingRoot
+	var builder := lane.get_builder() if lane != null else null
+	if builder != null and builder.is_open() and not builder.session.standalone \
+			and builder.session.draft_scope != GameState.district_uid:
+		builder.close()
 
 
 func _find_building_root() -> Node:

@@ -1,0 +1,5 @@
+PROBE save: 0 uid 53fe259b4b514c020d305c4461cc6a84
+PROBE put from _exit_tree: true
+PROBE before load: {  }
+PROBE load: 0 uid 53fe259b4b514c020d305c4461cc6a84
+PROBE after load: { "kind": &"blocks", "subject": "lot:parcel_1", "scope": "53fe259b4b514c020d305c4461cc6a84", "payload": { "step": 7 }, "base_digest": "base", "saved_unix": 1797983791 }

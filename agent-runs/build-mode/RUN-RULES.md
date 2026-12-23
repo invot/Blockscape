@@ -31,3 +31,14 @@ Your task prompt in `docs/build-mode/prompts/` is authoritative. These rules cov
 16. Never let a test, gate or probe touch the player's saves. In each shell, first `mkdir -p <scratchpad>/appdata-<name>` and `export APPDATA="$(cygpath -w <scratchpad>/appdata-<name>)"`. Use a different folder for each run that overlaps another. `scripts/*.sh` honour it.
 17. Keep commands short. Run `check.sh` first (it refreshes the class cache), then the focused filter, `architecture` and the full suite at the same time as separate runs with separate APPDATA folders. At most two full suites per session. Aim probes at about a minute. Never skip a gate to save time.
 18. The Wave 0 handoff (`wave-0/WAVE-HANDOFF.md`) holds decisions, extra path grants and finding owners for later waves. Search it for your task id before you start; its grants extend your prompt's Write scope.
+19. From Wave 1 tasks run as background agents of the managing session, not as separate app sessions. "Session" in these rules means your agent. You share one scratchpad with your siblings, so work in a subfolder named after your task id (e.g. `<scratchpad>/bm1-2/`) and name APPDATA folders after it too. To wait for a file, use one Bash call with an `until [ -f ... ]; do sleep 10; done` loop and a timeout of up to 10 minutes, repeated if needed; do useful work first.
+
+## Standard brief (from Wave 2; the manager's launch message only adds the task id)
+
+20. You are one task of the pack in `docs/build-mode/README.md`; siblings of the same wave run beside you in the same `main` checkout. The user is away: nothing may wait for a click or an answer.
+    - Read this file, the previous wave's `WAVE-HANDOFF.md` ("For Wave N" part), `wave-N/MANAGER-NOTES.md`, then your prompt. Search the Wave 0 handoff for your task id.
+    - Start at once. The previous handoff and the notes cover your decisions and grants. Publish `<id>.interface.md` first if anyone consumes your work. Integrate siblings' interfaces when they appear, and test against the real provider before you finish.
+    - The manager already ran the opening gates at tag `build-mode-wave-N-start`; do not repeat them.
+    - Done = implementation, focused test file, green gates, `<id>.report.md`, then `<id>.done`. An integrator (C) stops before `.done` and is resumed for the final gate.
+    - UI: no redundant layers. Never repeat a label across menu levels; collapse a level with a single child. Look at your own screenshots.
+    - Final message: at most 10 lines.

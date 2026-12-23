@@ -20,6 +20,8 @@ enum DragState { IDLE, ARMED, DRAGGING, COMMITTED, CANCELLED }
 
 signal drag_state_changed(state: int)
 signal marquee_changed(polygon: PackedVector2Array)
+## A held gesture was rolled back (CR-092); nothing was committed.
+signal gesture_cancelled(reason: StringName)
 
 const HOVER_HZ := 30.0
 const DRAG_THRESHOLD_PX := 4.0
@@ -58,6 +60,13 @@ var _left_held := false
 var _right_pressed := false
 var _right_panning := false
 var _right_press_screen := Vector2.ZERO
+## The tool that took the left press, and whether it already had a draft open then.
+var _press_tool: ToolBase = null
+var _armed_before_press := false
+## After a cancelled press the late release belongs to nobody until the next press.
+var _swallow_left_release := false
+## Buttons that real events have shown held. Synthetic events carry no mask.
+var _seen_mask := 0
 
 
 func _ready() -> void:
@@ -71,11 +80,76 @@ func _exit_tree() -> void:
 	_road_wrappers.clear()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		cancel_gesture(&"focus_lost")
+
+
+# --- held gestures (CR-092) -------------------------------------------------
+
+## True while a pointer button that went down on the map is still held.
+func has_held_gesture() -> bool:
+	return _left_held or _pan_armed or _right_pressed or _camera_is_capturing()
+
+
+## Rolls a held gesture back to its press and commits nothing. Without a held button it
+## does nothing, so a click-move-click road or lot outline keeps its points.
+func cancel_gesture(reason: StringName) -> void:
+	if not has_held_gesture():
+		return
+	var left := _left_held
+	var tool := _press_tool
+	_left_held = false
+	_pan_armed = false
+	_panning = false
+	_right_pressed = false
+	_right_panning = false
+	_press_tool = null
+	_seen_mask = 0
+	var camera := _camera()
+	if camera != null and camera.has_method(&"release_capture"):
+		camera.call(&"release_capture")
+	if left:
+		_swallow_left_release = true
+		if tool != null and is_instance_valid(tool):
+			GestureRollback.roll_back(tool, _armed_before_press)
+		_cancel_stroke()
+	gesture_cancelled.emit(reason)
+
+
+func _camera_is_capturing() -> bool:
+	var camera := _camera() if is_inside_tree() else null
+	return camera != null and camera.has_method(&"is_capturing") and bool(camera.call(&"is_capturing"))
+
+
+## Backstop for a release that never came: once real events have shown the button held,
+## an event without it ends the gesture.
+func _check_buttons(event: InputEventMouse) -> void:
+	var held := 0
+	if _left_held:
+		held |= MOUSE_BUTTON_MASK_LEFT
+	if _right_pressed:
+		held |= MOUSE_BUTTON_MASK_RIGHT
+	if (_seen_mask & held & ~event.button_mask) != 0:
+		cancel_gesture(&"focus_lost")
+	else:
+		_seen_mask |= event.button_mask
+
+
+## A full-screen editor turns the world viewport's input off, so a release cannot arrive.
+func _world_input_blocked() -> bool:
+	var viewport := get_viewport()
+	return viewport is SubViewport and (viewport as SubViewport).gui_disable_input
+
+
 # --- the 5-step pipeline ----------------------------------------------------
 
 func _process(delta: float) -> void:
 	if GameState.play_state == GameState.PlayState.MODAL:
+		cancel_gesture(&"modal")
 		return
+	if _world_input_blocked():
+		cancel_gesture(&"blocked")
 	if _gui_owns_pointer():
 		_clear_hover()
 		return
@@ -95,10 +169,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# A modal owns the pointer and the keyboard; do not consume the event, so Esc
 	# still reaches ModalHost.
 	if GameState.play_state == GameState.PlayState.MODAL:
-		# A sheet can open under a held button. The gesture still has to end, but the
-		# event is left for the modal.
-		if _is_left_release(event) and _left_held:
-			_release_at_last_map_point(event as InputEventMouseButton)
+		# A sheet can open under a held button: that gesture ends without a commit, and
+		# the event is left for the modal.
+		cancel_gesture(&"modal")
 		return
 	if event is InputEventKey:
 		var key := event as InputEventKey
@@ -110,6 +183,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton or event is InputEventMouseMotion):
 		return
 	var pointer := event as InputEventMouse
+	# Motion only: the release of a held button also arrives without its own bit.
+	if event is InputEventMouseMotion:
+		_check_buttons(pointer)
+	if _is_left_release(event) and _swallow_left_release:
+		_swallow_left_release = false
+		_consume()
+		return
 	if _gui_owns_pointer() and not _right_pressed:
 		# A HUD panel takes new presses, never the end of a gesture that began on the
 		# map: dropping that release left the brush raising ground with no button down.
@@ -148,6 +228,7 @@ func _handle_right_button(button: InputEventMouseButton) -> void:
 		_right_pressed = true
 		_right_panning = false
 		_right_press_screen = button.position
+		_seen_mask |= button.button_mask
 		# Consume the press so the camera's own right-drag cannot also start: this
 		# controller drives RTSCamera3D.drag_pan() once the pointer passes the threshold.
 		_consume()
@@ -157,6 +238,7 @@ func _handle_right_button(button: InputEventMouseButton) -> void:
 	var was_panning := _right_panning
 	_right_pressed = false
 	_right_panning = false
+	_end_camera_drag()
 	if not was_panning:
 		_right_click()
 	_consume()
@@ -194,6 +276,12 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 	var tool := get_active_tool()
 	if button.pressed:
 		_press_screen = button.position
+		_swallow_left_release = false
+		_pan_armed = false
+		_panning = false
+		_seen_mask |= button.button_mask
+		_press_tool = tool
+		_armed_before_press = tool != null and tool.is_armed()
 		_marquee = PackedVector2Array()
 		_set_state(DragState.ARMED)
 		var hit := _ground_hit(button.position)
@@ -205,6 +293,9 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 		# drag from the same press grabs the map (see _handle_motion).
 		SelectionService.set_selection(pick(hit))
 		_set_state(DragState.COMMITTED)
+		if not _left_held:
+			_consume()
+			return # a selection listener changed the mode and ended this press
 		_pan_armed = true
 		_panning = false
 		_consume()
@@ -214,6 +305,7 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 		var was_panning := _panning
 		_pan_armed = false
 		_panning = false
+		_end_camera_drag()
 		if was_panning or tool == null:
 			_consume()
 			return
@@ -244,19 +336,19 @@ func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 		if not _right_panning \
 				and motion.position.distance_to(_right_press_screen) > RIGHT_DRAG_THRESHOLD_PX:
 			_right_panning = true
-		if _right_panning:
-			var right_motion := _event as InputEventMouseMotion
-			if right_motion != null:
-				_pan_camera(right_motion.relative)
+			_pan_camera(_right_press_screen, motion.position)
+		elif _right_panning:
+			_pan_camera_by(_event as InputEventMouseMotion)
 		_consume()
 		return
 	if _pan_armed and get_active_tool() == null:
 		if not _panning and motion.position.distance_to(_press_screen) >= DRAG_THRESHOLD_PX:
 			_panning = true
+			_pan_camera(_press_screen, motion.position)
+			_consume()
+			return
 		if _panning:
-			var mouse_motion := _event as InputEventMouseMotion
-			if mouse_motion != null:
-				_pan_camera(mouse_motion.relative)
+			_pan_camera_by(_event as InputEventMouseMotion)
 			_consume()
 			return
 	if _state == DragState.ARMED:
@@ -315,6 +407,9 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 		_consume()
 		return true
 	if key.is_action_pressed("demolish"):
+		if has_held_gesture():
+			_consume()
+			return true
 		request_demolish_selection()
 		_consume()
 		return true
@@ -347,11 +442,14 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 	return false
 
 
-## Esc cascade: cancel the live stroke, then put the tool away, then let go of the selection.
+## Esc cascade: end the held gesture alone, then cancel an open draft, then put the tool
+## away, then let go of the selection.
 ## With nothing left to cancel, Esc asks the HUD for the game menu (PLAN §3.4).
 func _escape() -> void:
-	_right_pressed = false
-	_right_panning = false
+	if has_held_gesture():
+		cancel_gesture(&"escape")
+		_consume()
+		return
 	var tool := get_active_tool()
 	if _state == DragState.ARMED or _state == DragState.DRAGGING \
 			or (tool != null and tool.is_armed()):
@@ -372,9 +470,8 @@ func _on_ui_mode_changed(_mode: StringName) -> void:
 	# Authoring tools belong to Build, Community and Terrain (internal landscape;
 	# PROPOSAL.md §8.1). Leaving them must drop the tool, or its draft and ghost
 	# would stay on screen with nothing to clear them (the same rule ParcelRoot applies
-	# to its own tool).
-	_right_pressed = false
-	_right_panning = false
+	# to its own tool). A held gesture never carries over into another mode.
+	cancel_gesture(&"mode")
 	if not GameState.is_authoring_mode(GameState.mode):
 		if ToolService.get_active_tool() != null:
 			ToolService.deactivate()
@@ -698,10 +795,26 @@ func is_panning() -> bool:
 	return _panning
 
 
-func _pan_camera(relative: Vector2) -> void:
+## Drags the map so the ground at pixel `from` moves to pixel `to`.
+func _pan_camera(from: Vector2, to: Vector2) -> void:
 	var camera := _camera()
-	if camera != null and camera.has_method(&"drag_pan"):
-		camera.call(&"drag_pan", relative)
+	if camera == null:
+		return
+	if camera.has_method(&"drag_pan_at"):
+		camera.call(&"drag_pan_at", from, to)
+	elif camera.has_method(&"drag_pan"):
+		camera.call(&"drag_pan", to - from)
+
+
+func _pan_camera_by(motion: InputEventMouseMotion) -> void:
+	if motion != null:
+		_pan_camera(motion.position - motion.relative, motion.position)
+
+
+func _end_camera_drag() -> void:
+	var camera := _camera()
+	if camera != null and camera.has_method(&"end_drag"):
+		camera.call(&"end_drag")
 
 
 func _camera() -> Camera3D:

@@ -42,6 +42,8 @@ var _has_signature := false
 var _palette: StringName = &"standard"
 var _camera_target := Vector3.INF
 var _dragging := false
+## Camera view at the press, restored when the drag is interrupted.
+var _drag_start: Array = []
 var _last_hover_msec := 0
 var _hover_owned_id := &""
 var _layers := {
@@ -80,11 +82,17 @@ func _ready() -> void:
 	if not EventBus.selection_changed.is_connected(_on_selection_changed):
 		EventBus.selection_changed.connect(_on_selection_changed)
 	mouse_exited.connect(_on_mouse_exited)
+	var window := get_window()
+	if window != null and not window.focus_exited.is_connected(cancel_drag):
+		window.focus_exited.connect(cancel_drag)
 	set_process(true)
 	refresh_world()
 
 
 func _exit_tree() -> void:
+	var window := get_window()
+	if window != null and window.focus_exited.is_connected(cancel_drag):
+		window.focus_exited.disconnect(cancel_drag)
 	if EventBus.setting_changed.is_connected(_on_setting_changed):
 		EventBus.setting_changed.disconnect(_on_setting_changed)
 	if EventBus.hover_changed.is_connected(_on_hover_changed):
@@ -94,6 +102,8 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	if _dragging and GameState.play_state == GameState.PlayState.MODAL:
+		cancel_drag()
 	advance(delta)
 
 
@@ -109,8 +119,29 @@ func _input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED:
-		_request_redraw()
+	match what:
+		NOTIFICATION_RESIZED:
+			_request_redraw()
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			cancel_drag()
+		NOTIFICATION_VISIBILITY_CHANGED:
+			if not is_visible_in_tree():
+				cancel_drag()
+
+
+## Focus loss, a modal or a lost release ends a held drag: the view goes back to
+## where the press found it and no later motion can move the camera.
+func cancel_drag() -> void:
+	if not _dragging:
+		return
+	_dragging = false
+	var camera := _camera()
+	if camera == null or _drag_start.is_empty() or not camera.has_method("set_view"):
+		return
+	camera.callv("set_view", _drag_start)
+	_camera_target = _drag_start[0]
+	_frustum = _camera_frustum()
+	_commit_state()
 
 
 # --- public surface ---------------------------------------------------------
@@ -408,12 +439,16 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_dragging = mouse.pressed
 		if mouse.pressed:
+			_drag_start = _camera_view()
 			_move_camera(mouse.position)
 		accept_event()
 	elif event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		if not _has_local_point(motion.position):
 			return
+		# Backstop for a release that never arrived.
+		if _dragging and motion.button_mask & MOUSE_BUTTON_MASK_LEFT == 0:
+			cancel_drag()
 		if _dragging:
 			_move_camera(motion.position)
 			accept_event()
@@ -427,6 +462,17 @@ func _hover_from_pointer(local: Vector2) -> void:
 		return
 	_last_hover_msec = now
 	hover_at(local)
+
+
+func _camera_view() -> Array:
+	var camera := _camera()
+	if camera == null or not camera.has_method("get_focus") \
+			or not camera.has_method("get_yaw_degrees") \
+			or not camera.has_method("get_pitch_degrees") \
+			or not camera.has_method("get_elevation"):
+		return []
+	return [camera.call("get_focus"), camera.call("get_yaw_degrees"),
+		camera.call("get_pitch_degrees"), camera.call("get_elevation")]
 
 
 func _move_camera(local: Vector2) -> void:

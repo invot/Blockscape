@@ -412,7 +412,7 @@ func handle_input(event: InputEvent) -> bool:
 			GameState.mode == GameState.Mode.COMMUNITY
 			and ToolService.get_active_tool() == tool
 			and session != null
-			and session.handle_key(event)
+			and (session.handle_key(event) or _is_delete_key(event as InputEventKey))
 		):
 			_consume()
 			return true
@@ -434,6 +434,13 @@ func handle_input(event: InputEvent) -> bool:
 		_consume()
 		return true
 	return false
+
+
+## Del is planner-local while the planner is open, even when the step has nothing to
+## delete: falling through would demolish the district selection behind it.
+func _is_delete_key(key: InputEventKey) -> bool:
+	return key.keycode in [KEY_DELETE, KEY_BACKSPACE] \
+			or key.physical_keycode in [KEY_DELETE, KEY_BACKSPACE]
 
 
 ## True when a text field owns the keyboard: the planner must not steal Del or a

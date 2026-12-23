@@ -7,6 +7,7 @@ extends CanvasLayer
 
 const SERVICE_KEY := &"block_builder_hud"
 const HUD_LAYER := 41
+## Toolbar rows. A category with one child is drawn as that child, with no heading.
 const TOOLS := [
 	[&"select", "Select", "ti-pointer", "V", "Click a part; drag its handles"],
 	[&"box", "Block", "ti-square", "B", "Drag out a house block"],
@@ -40,6 +41,22 @@ const DECOR_NAMES := {
 	&"lamp": "Lamp", &"bench": "Bench", &"fence": "Fence",
 }
 const MESSAGE_SECONDS := 3.5
+const Feedback := preload("res://ui/build_mode/bm1_4_h/build_feedback.gd")
+const Pivots := preload("res://ui/build_mode/bm1_4_h/pivot_preferences.gd")
+## The plan's toolbar categories that exist today. Paths arrives with its tools.
+const STRUCTURE_TOOLS: Array[StringName] = [&"box", &"l", &"u", &"tower"]
+const PANEL_TABS := [[&"roof", "Roof"], [&"exterior", "Exterior"], [&"finish", "Finish"]]
+const DRAFT_STATES := {
+	&"pending": [Feedback.INFO, "Saving draft"], &"kept": [Feedback.SUCCESS, "Draft saved"],
+	&"memory": [Feedback.WARNING, "Draft kept until you quit"],
+	&"failed": [Feedback.FAILURE, "Draft not saved"],
+}
+const GESTURE_NAMES := {
+	&"draw": "Drawing", &"move": "Moving", &"resize": "Resizing", &"raise": "Raising",
+	&"paint": "Painting", &"build": "Building", &"aim": "Aiming",
+}
+## Alpha of a panel while a held gesture passes under it, so the handle shows.
+const FADED := 0.18
 const PICTURE := Vector2i(192, 144)
 
 ## Design id -> Texture2D, kept for the whole run.
@@ -48,12 +65,30 @@ static var _pictures: Dictionary = {}
 var _session: Object = null
 var _root: Control = null
 var _name_edit: LineEdit = null
-var _stats: Label = null
+var _info: Label = null ## dimensions and snapping
 var _cost: Label = null
+var _cost_caption: Label = null
+var _scope: Label = null
+var _draft: HBoxContainer = null
+var _discard: Button = null
+var _fine_tune: Button = null
 var _hint: Label = null
-var _message: Label = null
-var _site: Label = null ## price-and-fit line while building on a lot
+var _message: HBoxContainer = null
+var _site: HBoxContainer = null ## price-and-fit line while building on a lot
+var _reason: HBoxContainer = null ## why the primary button is off
+var _recovery: HBoxContainer = null
+var _blocked: PanelContainer = null ## the refusal beside the pointer
+var _blocked_line: HBoxContainer = null
 var _message_time := 0.0
+var _top_panel: PanelContainer = null
+var _tool_panel: PanelContainer = null
+var _status_panel: PanelContainer = null
+var _zoom_pivot: Button = null
+var _orbit_pivot: Button = null
+var _tabs: Dictionary = {} ## tab id -> [button, page]
+var _tab: StringName = &"roof"
+var _state: Dictionary = {}
+var _gesture: Dictionary = {}
 var _primary: Button = null
 var _undo: Button = null
 var _redo: Button = null
@@ -127,7 +162,12 @@ func bind_session(session: Object) -> bool:
 		_build(session.call("get_snapshot"))
 	session.connect("changed", _refresh)
 	session.connect("message_posted", _on_message)
+	if session.has_signal("gesture_changed"):
+		session.connect("gesture_changed", _on_gesture)
 	_message.visible = false
+	_on_gesture({})
+	Pivots.publish()
+	_show_pivots()
 	visible = true
 	set_process(true)
 	_refresh()
@@ -140,6 +180,8 @@ func unbind_session() -> void:
 			_session.disconnect("changed", _refresh)
 		if _session.is_connected("message_posted", _on_message):
 			_session.disconnect("message_posted", _on_message)
+		if _session.has_signal("gesture_changed") and _session.is_connected("gesture_changed", _on_gesture):
+			_session.disconnect("gesture_changed", _on_gesture)
 	_session = null
 	visible = false
 	set_process(false)
@@ -153,9 +195,64 @@ func _process(delta: float) -> void:
 
 
 func _on_message(text: String) -> void:
-	_message.text = text
-	_message.visible = true
+	var level: Variant = _session.get(&"message_level") if _session != null else null
+	var kind: StringName = Feedback.classify(text)
+	if level != null:
+		kind = Feedback.FAILURE if StringName(level) == &"error" else StringName(level)
+	Feedback.show_line(_message, kind, text)
 	_message_time = MESSAGE_SECONDS
+
+
+## A live gesture: size and snapping in the status line, a refusal beside the
+## pointer, and no panel left covering what is being dragged.
+func _on_gesture(gesture: Dictionary) -> void:
+	_gesture = gesture
+	if _root == null:
+		return
+	_show_info()
+	var reason := str(gesture.get("reason", "")) if not bool(gesture.get("ok", true)) else ""
+	_blocked.visible = not reason.is_empty()
+	var at: Vector2 = gesture.get("at", Vector2.ZERO)
+	if _blocked.visible:
+		Feedback.show_line(_blocked_line, Feedback.FAILURE, reason)
+		_blocked.reset_size()
+		var room := _root.size - _blocked.size - Vector2(8, 8)
+		_blocked.position = (at + Vector2(20, 20)).clamp(Vector2(8, 8), room.max(Vector2(8, 8)))
+	var held := bool(gesture.get("held", false))
+	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel]:
+		var covering := held and panel.visible and panel.get_global_rect().has_point(at)
+		panel.modulate.a = FADED if covering else 1.0
+
+
+func _show_info() -> void:
+	var size: Vector2 = _state.get("size", Vector2.ZERO)
+	var floors := int(_state.get("floors", 0))
+	var lead := ""
+	if not _gesture.is_empty() and GESTURE_NAMES.has(_gesture.get("kind", &"")):
+		lead = GESTURE_NAMES[_gesture["kind"]] + " "
+		size = _gesture.get("size", size)
+		floors = int(_gesture.get("floors", floors))
+	var parts: Array[String] = []
+	if size.x > 0.0 and size.y > 0.0:
+		parts.append("%s%.1f × %.1f m" % [lead, size.x, size.y])
+	if floors > 0:
+		parts.append("%d floor%s" % [floors, "" if floors == 1 else "s"])
+	var snap := float(_gesture.get("snap_m", _state.get("snap_m", 0.0)))
+	if snap > 0.0:
+		parts.append("Snap %s m%s" % [String.num(snap, 2), " (Shift)" if snap < 0.5 else ", Shift for finer"])
+	_info.text = "  ·  ".join(parts)
+
+
+func _toggle_pivot(key: StringName) -> void:
+	Pivots.write(key, not Pivots.read(key))
+	_show_pivots()
+
+
+func _show_pivots() -> void:
+	if _zoom_pivot == null:
+		return
+	_zoom_pivot.text = "Zoom: %s" % ("pointer" if Pivots.read(Pivots.ZOOM_TO_CURSOR) else "centre")
+	_orbit_pivot.text = "Orbit: %s" % ("pointer" if Pivots.read(Pivots.ORBIT_CURSOR) else "centre")
 
 
 func _send(action: StringName, value: Variant = null) -> void:
@@ -177,6 +274,12 @@ func _build(snapshot: Dictionary) -> void:
 	_build_bottom(snapshot)
 	_build_inspector(snapshot)
 	_build_shelf()
+	_blocked = PanelContainer.new()
+	_blocked.theme_type_variation = &"CardPanel"
+	_blocked.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_blocked.visible = false
+	_root.add_child(_blocked)
+	_blocked_line = Feedback.line(_blocked)
 
 
 func _panel(preset: Control.LayoutPreset, margin: int) -> PanelContainer:
@@ -201,30 +304,46 @@ func _button(text: String, tip: String, pressed: Callable, icon: String = "") ->
 
 
 func _build_top() -> void:
-	var panel := _panel(Control.PRESET_TOP_WIDE, 12)
+	_top_panel = _panel(Control.PRESET_TOP_WIDE, 12)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	panel.add_child(row)
+	_top_panel.add_child(row)
 
 	_name_edit = LineEdit.new()
-	_name_edit.custom_minimum_size.x = 180
+	_name_edit.custom_minimum_size.x = 160
 	_name_edit.tooltip_text = "Name this building"
 	_name_edit.max_length = 48
 	_name_edit.text_submitted.connect(func(text: String) -> void:
 		_send(&"rename", text)
 		_name_edit.release_focus())
 	_name_edit.focus_exited.connect(func() -> void: _send(&"rename", _name_edit.text))
+	_name_edit.gui_input.connect(_on_name_input)
 	row.add_child(_name_edit)
 
-	_stats = Label.new()
-	_stats.theme_type_variation = &"NumericLabel"
-	row.add_child(_stats)
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(space)
+	# What is being edited, and whether the unfinished work is safe.
+	var status := VBoxContainer.new()
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.add_theme_constant_override("separation", 0)
+	row.add_child(status)
+	_scope = Label.new()
+	_scope.clip_text = true
+	status.add_child(_scope)
+	_draft = Feedback.line(status)
+	_discard = _button("Discard draft", "Throw the unfinished work away (undoable)",
+		func() -> void: _send(&"discard_draft"), "ti-eraser")
+	row.add_child(_discard)
+
+	var money := VBoxContainer.new()
+	money.add_theme_constant_override("separation", 0)
+	row.add_child(money)
+	_cost_caption = Label.new()
+	_cost_caption.theme_type_variation = &"TrackedLabel"
+	_cost_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	money.add_child(_cost_caption)
 	_cost = Label.new()
 	_cost.theme_type_variation = &"NumericStrong"
-	row.add_child(_cost)
+	_cost.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	money.add_child(_cost)
 
 	_undo = _button("", "Undo (Ctrl+Z)", func() -> void: _send(&"undo"), "ti-arrow-back-up")
 	row.add_child(_undo)
@@ -235,63 +354,89 @@ func _build_top() -> void:
 		func() -> void: _send(&"toggle_templates"), "ti-layout-grid"))
 	row.add_child(_button("Save", "Keep in My designs (Ctrl+S)",
 		func() -> void: _send(&"save"), "ti-device-floppy"))
+	_fine_tune = _button("Fine-tune", "Open in the detailed editor",
+		func() -> void: _send(&"advanced"), "ti-pencil")
+	row.add_child(_fine_tune)
 	_primary = _button("Build it", "Enter", func() -> void: _send(&"build"), "ti-hammer")
 	_primary.theme_type_variation = &"PrimaryButton"
 	row.add_child(_primary)
 	row.add_child(_button("", "Close (Esc)", func() -> void: _send(&"close"), "ti-x"))
 
 
+## Esc in the name field drops the typing and leaves the district alone.
+func _on_name_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"ui_cancel"):
+		_name_edit.text = str(_state.get("name", ""))
+		_name_edit.release_focus()
+		_name_edit.accept_event()
+
+
 func _build_tools() -> void:
-	var panel := _panel(Control.PRESET_CENTER_LEFT, 12)
-	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_tool_panel = _panel(Control.PRESET_TOP_LEFT, 12)
+	_tool_panel.offset_top = 80
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
-	panel.add_child(column)
+	_tool_panel.add_child(column)
 	for spec: Array in TOOLS:
 		var id: StringName = spec[0]
+		if id == STRUCTURE_TOOLS[0]:
+			_heading(column, "Structure")
+		elif id == &"garden":
+			column.add_child(HSeparator.new())
 		var button := _button(spec[1], "%s (%s)" % [spec[4], spec[3]],
 			func() -> void: _send(&"set_tool", id), spec[2])
 		button.toggle_mode = true
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size = Vector2(108, 36)
+		button.custom_minimum_size = Vector2(116, 34)
 		column.add_child(button)
 		_tool_buttons[id] = button
 	column.add_child(HSeparator.new())
 	for spec: Array in [
 		["Shuffle", "New window mix and flower boxes (X)", &"shuffle", "ti-sparkles"],
-		["Center", "Look at the whole building (F)", &"frame", "ti-focus-centered"],
+		["Center", "Look at the whole building (Home). F frames the selected part", &"frame", "ti-focus-centered"],
 		["New", "Start over with a small house (undoable)", &"new_building", "ti-plus"],
 	]:
 		var action: StringName = spec[2]
 		var button := _button(spec[0], spec[1], func() -> void: _send(action), spec[3])
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		column.add_child(button)
+	column.add_child(HSeparator.new())
+	_zoom_pivot = _button("", "What the wheel zooms about",
+		func() -> void: _toggle_pivot(Pivots.ZOOM_TO_CURSOR), "ti-zoom-in")
+	_orbit_pivot = _button("", "What a middle drag turns about",
+		func() -> void: _toggle_pivot(Pivots.ORBIT_CURSOR), "ti-rotate")
+	for button: Button in [_zoom_pivot, _orbit_pivot]:
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		column.add_child(button)
 
 
 func _build_bottom(snapshot: Dictionary) -> void:
-	var panel := _panel(Control.PRESET_BOTTOM_WIDE, 12)
-	panel.offset_left = 150
-	panel.offset_right = -(PANEL_WIDTH + 36)
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_status_panel = _panel(Control.PRESET_BOTTOM_WIDE, 12)
+	_status_panel.offset_left = 160
+	_status_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 4)
-	panel.add_child(column)
+	column.add_theme_constant_override("separation", 2)
+	_status_panel.add_child(column)
 
-	_site = Label.new()
-	_site.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_site.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(_site)
-	_message = Label.new()
-	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_message.add_theme_color_override("font_color", Tokens.RED_500)
-	column.add_child(_message)
+	_recovery = Feedback.line(column)
+	var dismiss := _button("", "Hide this notice", func() -> void: _send(&"dismiss_recovery"), "ti-x")
+	_recovery.add_child(dismiss)
+	_site = Feedback.line(column)
+	_reason = Feedback.line(column)
+	_message = Feedback.line(column)
+	_info = Label.new()
+	_info.theme_type_variation = &"NumericStrong"
+	column.add_child(_info)
 	_hint = Label.new()
 	_hint.theme_type_variation = &"NumericLabel"
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.custom_minimum_size.x = 200
 	column.add_child(_hint)
+	for row: HBoxContainer in [_recovery, _site, _reason, _message]:
+		var text := row.get_node("Text") as Label
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.visible = false
 
 	_decor_row = _flow(column)
 	for id: StringName in snapshot.get("decor_items", []):
@@ -313,7 +458,7 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	_inspector.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	_inspector.offset_left = -(PANEL_WIDTH + 12)
 	_inspector.offset_right = -12
-	_inspector.offset_top = 76
+	_inspector.offset_top = 80
 	_inspector.offset_bottom = -12
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 6)
@@ -324,22 +469,36 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	_part_title.clip_text = true
 	outer.add_child(_part_title)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	outer.add_child(scroll)
-	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 6)
-	scroll.add_child(column)
-
 	var storeys := HBoxContainer.new()
-	column.add_child(storeys)
+	outer.add_child(storeys)
 	_floors = Label.new()
 	_floors.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	storeys.add_child(_floors)
 	storeys.add_child(_button("", "One storey fewer", func() -> void: _step_floors(-1), "ti-minus"))
 	storeys.add_child(_button("", "One storey more", func() -> void: _step_floors(1), "ti-plus"))
+
+	var tab_row := HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 4)
+	outer.add_child(tab_row)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
+	var pages := VBoxContainer.new()
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(pages)
+	for spec: Array in PANEL_TABS:
+		var id: StringName = spec[0]
+		var tab := _button(spec[1], "%s of the selected part" % spec[1], func() -> void: show_tab(id))
+		tab.toggle_mode = true
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab_row.add_child(tab)
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation", 6)
+		pages.add_child(page)
+		_tabs[id] = [tab, page]
+	var column: VBoxContainer = _tabs[&"exterior"][1]
 
 	_heading(column, "Windows")
 	_window_menu = _menu(column, "windows", snapshot.get("windows", []), WINDOW_NAMES)
@@ -354,6 +513,8 @@ func _build_inspector(snapshot: Dictionary) -> void:
 
 	_heading(column, "Walls")
 	_material_menu = _menu(column, "material", snapshot.get("materials", []), MATERIAL_NAMES)
+	column = _tabs[&"finish"][1]
+	_heading(column, "Wall paint")
 	_paint_buttons = _swatch_row(column, "paint", snapshot.get("paints", []))
 	_heading(column, "Trim")
 	var trims: Array = []
@@ -363,7 +524,7 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	_heading(column, "Doors and shutters")
 	_accent_buttons = _swatch_row(column, "accent", snapshot.get("paints", []))
 
-	_heading(column, "Roof")
+	column = _tabs[&"roof"][1]
 	_roof_menu = _menu(column, "roof", snapshot.get("roofs", []), ROOF_NAMES)
 	_pitch_label = Label.new()
 	column.add_child(_pitch_label)
@@ -408,6 +569,16 @@ func _build_inspector(snapshot: Dictionary) -> void:
 		func() -> void: _send(&"remove_mass"), "ti-trash"))
 	actions.add_child(_button("Match all", "Give every part this look",
 		func() -> void: _send(&"apply_look_to_all")))
+	show_tab(_tab)
+
+
+func show_tab(id: StringName) -> void:
+	if not _tabs.has(id):
+		return
+	_tab = id
+	for key: StringName in _tabs:
+		(_tabs[key][0] as Button).set_pressed_no_signal(key == id)
+		(_tabs[key][1] as Control).visible = key == id
 
 
 func _heading(parent: Control, text: String) -> void:
@@ -674,36 +845,82 @@ func _refresh() -> void:
 	if _session == null or _root == null:
 		return
 	var state: Dictionary = _session.call("get_snapshot")
+	_state = state
 	var tool: StringName = state.get("tool", &"select")
 	if not _name_edit.has_focus():
 		_name_edit.text = str(state.get("name", ""))
-	var size: Vector2 = state.get("size", Vector2.ZERO)
-	_stats.text = "%d floor%s  ·  %.0f × %.0f m" % [
-		state.get("floors", 0), "" if state.get("floors", 0) == 1 else "s", size.x, size.y]
-	_cost.text = HudFormat.format_money_whole(int(state.get("cost_cents", 0)))
 	var site: Dictionary = state.get("site_status", {})
-	_site.visible = not site.is_empty()
-	if _site.visible:
+	_show_scope(state, site)
+	_show_draft(state)
+	var charge := int(state.get("cost_cents", 0))
+	if not site.is_empty():
 		# What building here will actually charge, grading and all.
-		_cost.text = HudFormat.format_money_whole(int(site.get("charge_cents", 0)))
-		_site.text = str(site.get("text", ""))
-		var fit: StringName = site.get("status", &"ok")
-		_site.add_theme_color_override("font_color",
-			Tokens.RED_500 if fit == &"blocked" else (Color("9a5b00") if fit == &"warning" else Color("1f7a3d")))
+		charge = int(site.get("charge_cents", 0))
+		var kind: StringName = Feedback.site_kind(site.get("status", &"ok"))
+		Feedback.show_line(_site, kind, str(site.get("text", "")), false)
+	else:
+		_site.visible = false
+	var applied: StringName = state.get("applied_state", &"new")
+	var pending: bool = applied == &"changed" or (applied == &"new" and not site.is_empty())
+	_cost_caption.text = "PENDING COST" if pending else ("COST" if not site.is_empty() else "VALUE")
+	_cost.text = HudFormat.format_money_whole(charge)
+	# A standing building with nothing changed has no price to show.
+	(_cost.get_parent() as Control).visible = site.is_empty() or applied != &"same"
+	var recovery: Dictionary = state.get("recovery", {})
+	if recovery.get("state", &"none") != &"none":
+		Feedback.show_line(_recovery,
+			Feedback.WARNING if recovery["state"] == &"stale" else Feedback.SUCCESS,
+			str(recovery.get("text", "")), false)
+	else:
+		_recovery.visible = false
 	_hint.text = str(state.get("hint", ""))
+	_show_info()
 	_undo.disabled = not bool(state.get("can_undo", false))
 	_redo.disabled = not bool(state.get("can_redo", false))
 	var label := str(state.get("primary_label", "Build it"))
 	_primary.visible = not label.is_empty()
 	_primary.text = label
 	_primary.disabled = not bool(state.get("can_build", false))
+	var reason := str(state.get("build_reason", "")) if _primary.visible and _primary.disabled else ""
+	_primary.tooltip_text = "Enter" if reason.is_empty() else reason
+	# The lot preflight already says why when it is the site that blocks.
+	Feedback.show_line(_reason, Feedback.INFO, "" if reason == str(site.get("text", "")) else reason)
+	_fine_tune.visible = bool(state.get("can_fine_tune", false)) and state.get("source_kind") == &"authored"
 	for id: StringName in _tool_buttons:
 		(_tool_buttons[id] as Button).set_pressed_no_signal(id == tool)
 	for id: StringName in _decor_buttons:
 		(_decor_buttons[id] as Button).set_pressed_no_signal(id == state.get("decor"))
 	_decor_row.visible = tool == &"garden"
 	_show_part(state)
+	# The status line takes the inspector's room when nothing is selected.
+	_status_panel.offset_right = -(PANEL_WIDTH + 36) if _inspector.visible else -12.0
 	var open := bool(state.get("templates_open", false))
 	if open and not _shelf.visible:
 		_fill_shelf()
 	_shelf.visible = open
+
+
+func _show_scope(state: Dictionary, site: Dictionary) -> void:
+	var text := "New building"
+	if state.get("mode") == &"edit":
+		text = "Editing a standing building"
+		if state.get("applied_state") == &"changed":
+			text += ", not applied"
+	elif not site.is_empty():
+		text = "New building on a lot"
+	elif str(state.get("primary_label", "Build it")).is_empty():
+		text = "Design for My designs"
+	match state.get("saved_state", &""):
+		&"saved":
+			text += " · in My designs"
+		&"changed":
+			text += " · My designs is older"
+	_scope.text = text
+
+
+func _show_draft(state: Dictionary) -> void:
+	var spec: Array = DRAFT_STATES.get(state.get("draft_state", &"none"), [Feedback.INFO, ""])
+	Feedback.show_line(_draft, spec[0], spec[1])
+	# Words and icon are enough here; the top bar has no room for a prefix.
+	(_draft.get_node("Text") as Label).text = spec[1]
+	_discard.visible = bool(state.get("can_discard", false))

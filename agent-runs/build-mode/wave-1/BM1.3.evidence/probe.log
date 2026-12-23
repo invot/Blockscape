@@ -1,0 +1,42 @@
+== UI scale 1.0 logical (1600.0, 900.0) window (1600, 900) world (1600, 900)
+  ok   wheel 4 at 30 m: off by 0.000 px
+  ok   wheel 5 at 30 m: off by 0.000 px
+  ok   right pan at 30 m: off by 0.007 px
+  ok   wheel 4 at 100 m: off by 0.000 px
+  ok   wheel 5 at 100 m: off by 0.000 px
+  ok   right pan at 100 m: off by 0.004 px
+  ok   wheel 4 at 220 m: off by 0.000 px
+  ok   wheel 5 at 220 m: off by 0.000 px
+  ok   right pan at 220 m: off by 0.002 px
+  ok   toolbar under the pointer: @Button@152:<Button#408709761880>
+  ok   release on the HUD commits one step
+  ok   and it was exactly one
+  ok   the brush changed the ground
+  ok   focus loss restored it, no step
+  ok   button 3 held, then released by focus loss
+  ok   button 2 held, then released by focus loss
+  ok   button 1 held, then released by focus loss
+== UI scale 1.5 logical (1066.667, 600.0) window (1600, 900) world (1066, 600)
+  ok   wheel 4 at 30 m: off by 0.000 px
+  ok   wheel 5 at 30 m: off by 0.000 px
+  ok   right pan at 30 m: off by 0.004 px
+  ok   wheel 4 at 100 m: off by 0.000 px
+  ok   wheel 5 at 100 m: off by 0.000 px
+  ok   right pan at 100 m: off by 0.004 px
+  ok   wheel 4 at 220 m: off by 0.000 px
+  ok   wheel 5 at 220 m: off by 0.000 px
+  ok   right pan at 220 m: off by 0.002 px
+  ok   toolbar under the pointer: MiniMapView:<Control#407736683324>
+  ok   release on the HUD commits one step
+  ok   and it was exactly one
+  ok   the brush changed the ground
+  ok   focus loss restored it, no step
+  ok   button 3 held, then released by focus loss
+  ok   button 2 held, then released by focus loss
+  ok   button 1 held, then released by focus loss
+  ok   planner open
+  ok   focus loss leaves the plan empty (moved=false)
+  ok   focus loss leaves the plan empty (moved=true)
+  ok   the next drag draws the area
+  ok   Del stays in the planner
+PROBE failures: 0

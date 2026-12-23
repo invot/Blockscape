@@ -10,16 +10,20 @@ The in-game copy is **Settings > Controls**.
 | `W` `A` `S` `D` or the arrow keys | Pan across the ground. Pan speed scales with zoom. |
 | Mouse at the screen edge | Pan. Turn this off in **Settings > Camera**. |
 | `Q` / `E` | Turn left / right in 45° steps, smoothed |
-| Middle mouse drag | Orbit. Pitch stays between 25° and 80°. |
+| Middle mouse drag | Orbit around the centre of the view. Pitch stays between 25° and 80°. |
 | Left mouse drag (no tool armed) | Grab the map and drag it the way the mouse moves. A click without a drag still selects. |
-| Right mouse drag | Pan, as an alternative to `WASD`. The armed tool stays armed. |
-| Mouse wheel | Zoom. The camera height stays between 10 m and 350 m. |
+| Right mouse drag | Pan. The ground you grab stays under the pointer. The armed tool stays armed. |
+| Mouse wheel | Zoom at the pointer. The camera height stays between 10 m and 350 m. |
 | `F` | Frame the current selection |
+| `Home` | Frame the working area: the open community plan, else all lots, else the whole district |
 
 The camera stays inside the district plus 40 m and never goes below the terrain.
 
 **Settings > Camera** sets edge pan on or off, pan speed (50 % to 200 %), zoom speed (50 % to 200 %)
-and whether orbit is inverted.
+and whether orbit is inverted. **Zoom** and **Orbit** in the Block Builder's left toolbar choose
+between the pointer and the centre, for the builder and the district alike.
+
+The Block Builder uses the same mouse buttons, wheel, `F` and `Home`.
 
 ## Modes
 
@@ -137,9 +141,9 @@ list grouped Camera, Modes, Editing, Planner and Studio.
 |---|---|
 | Left mouse button | Use the active tool |
 | Right mouse button | Cancel the live stroke; with no stroke, put the tool away. A right-drag pans the camera and keeps the tool |
-| `Esc` | Cancel the stroke, then put the tool away, then clear the selection. It also closes an open dialog or the grid-increment popover; it does not close the catalog. With no tool active and nothing selected, it opens the game menu |
-| `Ctrl+Z` | Undo |
-| `Ctrl+Shift+Z` or `Ctrl+Y` | Redo |
+| `Esc` | One step per press: end the drag in progress, cancel the open draft, put the tool away, close the grid-increment popover, clear the selection, open the game menu. It closes an open dialog first; it does not close the catalog |
+| `Ctrl+Z` | Undo. Hold to repeat. It waits while a drag is in progress. |
+| `Ctrl+Shift+Z` or `Ctrl+Y` | Redo. Hold to repeat. |
 | `Del` | Demolish the selection at once. The notice offers **Undo**. |
 | `G` | Toggle grid snap |
 | `R` | Rotate the building ghost +45°. Building placement only. |
@@ -147,15 +151,18 @@ list grouped Camera, Modes, Editing, Planner and Studio.
 | `Space` | Pause or resume the game clock |
 | `F12` | Save a screenshot to `user://shots/` (developer builds only) |
 
+If the window loses focus or a dialog opens during a drag, the drag is undone and nothing is built
+or charged. Roads and outlines drawn click by click keep their points.
+
 Delete removes the selected building, road, lot or prop in one press and posts a notice with
 **Undo**. The inspector card closes for a removed building.
 
 ## Block Builder
 
 **Build > Build your own > New building** (or **Templates**) opens the builder. So does **Edit
-Shell in Builder** on a selected lot or building, and the title screen's **Builder**. You only
-place blocks; windows, doors, roofs, awnings and trim follow. Every catalog building is made of
-blocks and can be reshaped.
+Shell in Builder** on a selected lot or building, and the title screen's **Build**. You shape
+parts; windows, doors, roofs and trim follow. A building made in the detailed Studio is not
+changed here: **Fine-tune** opens it, and **Save** keeps a block copy.
 
 Opened from a lot or a standing building, you build right there in the district, with the street
 and neighbours around you. The price on the top bar is what building will charge, and the line
@@ -163,26 +170,34 @@ above the tools says whether it fits the lot.
 
 | Input | Action |
 |---|---|
-| Left click | Add a block on the ground, a wall or a roof |
-| Right click or `Shift` + left click | Remove that block |
-| Left drag on the ground | Lay out a rectangle of blocks |
-| Left drag on a roof, up or down | Add or remove storeys under that roof |
-| Left drag on a wall | Push or pull the whole wall |
-| Right drag | Orbit |
-| Middle drag, `W` `A` `S` `D` or arrows | Pan |
-| Mouse wheel / `Q` `E` | Zoom / turn |
-| `B` `C` `V` `G` | Build, Paint, Details, Garden tools |
-| `1` to `9`, `0` | Pick a paint colour |
-| `Alt` + click (Paint) | Take the colour from a block |
-| Left / right click (Details) | Next / previous window, door or shopfront on that wall |
+| Left click on a part | Select it. Click the selected part's wall or roof again to change that window or roof. |
+| Left drag on a dot | Resize the part, or raise it by storeys. Hold `Shift` to snap to 0.25 m instead of 0.5 m. |
+| Left drag on a part | Move it |
+| Left click or drag with a shape tool | Drop a part on the ground or on a roof |
+| Garden: left click / right click | Plant / remove |
+| Right click on the selected part's window | Step that window back |
+| Middle drag | Orbit |
+| Right drag, `W` `A` `S` `D` or arrows | Pan |
+| Mouse wheel / `Q` `E` | Zoom at the pointer / turn |
+| `F` / `Home` | Frame the selected part / the whole building |
+| `V` `B` `L` `U` `O` `G` | Select, Block, L-shape, U-shape, Tower, Garden |
+| `1` to `9`, `0` | Paint the selected part |
 | `R` | Next roof shape; in Garden, turn the item |
 | `X` | Shuffle the automatic details |
 | `T` | Template shelf |
-| `F` or `Home` | Frame the building |
-| `Ctrl+Z` / `Ctrl+Y` | Undo / redo. One drag is one step. |
+| `Del` or `Backspace` | Remove the selected part |
+| `Ctrl+D` | Copy the selected part |
+| `Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y` | Undo / redo. One drag is one step. Hold to repeat. |
 | `Ctrl+S` | Save to My designs |
 | `Enter` | **Build here** (on a lot), **Build it** (place a new design) or **Apply changes** (reshape a standing one) |
-| `Esc` | Close. A new design is kept; unapplied changes ask twice. |
+| `Esc` | One step per press: close the shelf, end the drag, put the shape tool away, clear the selection, close the builder |
+
+**Unfinished work is kept.** Closing the builder, quitting or restarting never applies or loses it.
+Open the same building or lot again to go on; **Discard draft** throws it away. Nothing is charged
+until **Apply** or **Build**. If the building or lot changed or is gone, the work waits under
+**Templates > Unfinished** as a design of its own. Work from a district you never saved, or whose
+save was replaced or deleted, moves to the title screen's **Build**, which shows how many designs
+are waiting.
 
 **Fine-tune** opens the same design in the Building Studio for rooms, fixtures and exact walls.
 A design changed there is no longer made of blocks.

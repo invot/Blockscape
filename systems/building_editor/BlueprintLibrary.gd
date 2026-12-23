@@ -136,6 +136,38 @@ static func shadows_stock(id: StringName) -> bool:
 	return StockBlueprints.find(id) != null
 
 
+## How a design was made, which decides what the Block Builder may do to it (CR-090):
+## &"authored" in the detailed editor, &"blocks" in the Block Builder, or &"plain", an
+## older shell with neither. A detailed record wins: blocks cannot express it.
+static func shell_kind(blueprint: BuildingBlueprint) -> StringName:
+	if blueprint == null:
+		return &""
+	if not blueprint.authoring.is_empty():
+		return &"authored"
+	return &"plain" if blueprint.blocks.is_empty() else &"blocks"
+
+
+## What saving blocks under `id` would replace: &"" nothing, &"stock" a shipped design
+## it would hide for good, &"unreadable" a file this build refuses, else shell_kind().
+static func would_replace(id: StringName) -> StringName:
+	if is_stock_only(id):
+		return &"stock"
+	if not FileAccess.file_exists(_user_path(String(id))):
+		return &""
+	var stored := _load_validated(_user_path(String(id)))
+	return &"unreadable" if stored == null else shell_kind(stored)
+
+
+## An id no saved or shipped design uses. The counter restarts with the game, so a
+## plain Ids.next() could name an earlier save.
+static func fresh_id() -> StringName:
+	while true:
+		var id := Ids.next(&"bp")
+		if would_replace(id) == &"":
+			return id
+	return &""
+
+
 static func delete_user(id: StringName) -> Error:
 	var path := _user_path(String(id))
 	if not FileAccess.file_exists(path):

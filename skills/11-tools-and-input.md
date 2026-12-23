@@ -28,9 +28,13 @@ button does not also place a road.
 | Mouse at screen edge | edge scroll (toggleable in settings) |
 | `Q` / `E` | rotate yaw 45° steps, smoothed |
 | Middle-drag | orbit (yaw + pitch, pitch clamped 25°…80°) |
-| Wheel | zoom, **clamped 10 m … 350 m elevation** |
+| Wheel | zoom at the pointer, **clamped 10 m … 350 m elevation** (`controls/zoom_to_cursor`, default on; `controls/orbit_cursor`, default off) |
 | `F` | frame the selection |
-| Right-drag | pan (alternative to WASD) |
+| `Home` | frame the working area: the area a build surface set, else the open plan, else all lots, else the district |
+| Right-drag | pan (alternative to WASD); the grabbed ground stays under the pointer |
+
+The Block Builder uses the same table and reads the same settings. Its middle button orbits and
+its right button pans; a right press of 6 px or less is a click in both.
 
 - Motion is critically damped (`lerp` with `1 - exp(-k * dt)`), never raw increments — the mock's
   smooth feel comes from damping, and raw `position +=` reads as jittery at 60 fps.
@@ -53,7 +57,11 @@ button does not also place a road.
 - **Throttle hover picking to 30 Hz.** Hover changes emit `hover_changed`, which repaints an
   inspector; doing that at 144 Hz is a measurable cost for zero benefit.
 - Click semantics: `LMB` = tool primary, `RMB` = `ToolService.cancel()` then deactivate, `Esc` =
-  cancel the pending stroke, `MMB` = camera orbit.
+  the cascade in §8, `MMB` = camera orbit.
+- **A held gesture is cancelled, never committed, by focus loss, a modal, a mode change or a lost
+  release (CR-092).** Use `cancel_gesture(reason)` and `has_held_gesture()` on `InteractionController`
+  and `BlockBuilder`. The late release is swallowed. Click-move-click drafts keep their points.
+  Synthetic drags in tests must set `button_mask`.
 
 ## 4. `InteractionController` responsibilities
 
@@ -142,17 +150,20 @@ will charge — computed by the same function, not a parallel one.
 | `Tab` | cycle modes: Build, Community, Terrain, Settings |
 | `B` | Build mode |
 | `P` | **Community mode only**: open the Community Planner (`&"community_planner"`). Handled inside `CommunityRoot`, like `ParcelRoot`'s `L`, so `project.godot` binds no `P`. The road tool keeps `P` while it is active (below) |
-| `Esc` | cancel stroke -> deactivate tool -> close flyout |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | undo / redo |
+| `Esc` | one rung per press: held gesture -> open tool draft -> tool -> popover -> selection -> game menu. Block Builder: shelf -> held gesture -> shape tool -> selection -> close |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | undo / redo; repeat while held. Other shortcuts ignore key repeat |
 | `Del` | demolish selection (with confirm) |
 | `G` | toggle world grid snap |
 | `R` / `,` / `.` | rotate +45° / -15° / +15° |
 | `Space` | pause / resume |
 | `F` | frame selection |
+| `Home` | frame working area; in the Block Builder, the building |
 | `F12` | screenshot to `user://shots/` (dev builds only) |
 
-`Ctrl+Z` is disabled while a stroke is live (`ToolService.get_active_tool()` has an armed drag) —
-undoing mid-stroke corrupts the command's before/after snapshot.
+`Ctrl+Z` is disabled while a stroke is live (`ToolService.get_active_tool()` has an armed drag, or
+`has_held_gesture()`) — undoing mid-stroke corrupts the command's before/after snapshot.
+
+Closing the Block Builder keeps its work as a draft (`&"build_drafts"`, CR-091). It never commits.
 
 `P` has two meanings that never meet. `RoadTool.KEY_PROFILE` cycles the road profile, but only
 through `RoadRoot._unhandled_input()`, which requires the road tool to be active **and**

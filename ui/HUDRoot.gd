@@ -23,6 +23,7 @@ extends Control
 ## top-centre, MoneyPanel top-right, toasts on the right edge, and the bottom panel:
 ## BottomBar (minimap + mode column) bottom-left, the catalog area (the drawer) in
 ## the middle, StatusPanel (vitals) bottom-right.
+const Pivots := preload("res://ui/build_mode/bm1_4_h/pivot_preferences.gd")
 const BAR_HEIGHT := Tokens.BOTTOM_PANEL_H
 const TOAST_WIDTH := Tokens.TOAST_WIDTH
 const EDGE := Tokens.REGION_GAP
@@ -227,6 +228,8 @@ func _ready() -> void:
 	_build_building_pool_host()
 	_build_community_planner_host()
 	apply_layer_order()
+	# The camera hears the pivot preferences once everything is in the tree.
+	Pivots.publish.call_deferred()
 	get_mode_switcher().set_active(GameState.mode)
 	_flyout.open_with(GameState.get_mode_name())
 	_sync_overlay_picker()
@@ -243,13 +246,22 @@ func _notification(what: int) -> void:
 		_on_window_close_requested()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and _increment_popover.is_open():
-		_close_popover()
-		var viewport := get_viewport()
-		if viewport != null:
-			viewport.set_input_as_handled()
+## Esc order (build mode): held gesture, then tool, then popover, then mode. The
+## world controller takes the first two in _unhandled_input; with neither, the
+## popover has to be claimed here, before the controller spends the key on the
+## selection or the game menu.
+func _input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel") or not is_visible_in_tree() \
+			or not _increment_popover.is_open() or ToolService.get_active_tool() != null \
+			or _has_held_gesture():
 		return
+	_close_popover()
+	var viewport := get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
 	# Ctrl+Z / Ctrl+Shift+Z. The buttons share this path; a focused text field
 	# keeps the events for its own undo so typing never rewinds the district.
 	if _modal != null and _modal.is_open():
@@ -263,21 +275,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _planner_bound():
 			var planner := _active_community_planner_host().get_session()
 			if planner != null and planner.has_method(&"request_planner_action"):
-				if event.is_action_pressed(&"undo", false, true):
+				if event.is_action_pressed(&"undo", true, true):
 					planner.call(&"request_planner_action", &"undo", {})
 					get_viewport().set_input_as_handled()
-				elif event.is_action_pressed(&"redo", false, true):
+				elif event.is_action_pressed(&"redo", true, true):
 					planner.call(&"request_planner_action", &"redo", {})
 					get_viewport().set_input_as_handled()
 		return
 	# exact_match=true: Godot's loose action match lets Ctrl+Shift+Z satisfy "undo"
 	# as well, which would make redo undo instead. The stroke guard is skill 11 §8:
 	# undoing mid-stroke corrupts the command's before/after snapshot.
-	if event.is_action_pressed(&"undo", false, true):
+	if event.is_action_pressed(&"undo", true, true):
 		if not _text_field_has_focus() and not is_stroke_armed() and CommandStack.can_undo():
 			CommandStack.undo()
 			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed(&"redo", false, true):
+	elif event.is_action_pressed(&"redo", true, true):
 		if not _text_field_has_focus() and not is_stroke_armed() and CommandStack.can_redo():
 			CommandStack.redo()
 			get_viewport().set_input_as_handled()
@@ -714,7 +726,14 @@ func get_popover_blocker() -> Control:
 ## True while the active tool holds a live drag stroke (skills/11 §8).
 func is_stroke_armed() -> bool:
 	var tool := ToolService.get_active_tool()
-	return tool != null and tool.is_armed()
+	return (tool != null and tool.is_armed()) or _has_held_gesture()
+
+
+## A pointer button held on the map (BM1.3 §1). False with no controller.
+func _has_held_gesture() -> bool:
+	var controller: Object = ServiceLocator.get_service(&"interaction")
+	return controller != null and controller.has_method("has_held_gesture") \
+		and bool(controller.call("has_held_gesture"))
 
 
 # --- layout -----------------------------------------------------------------

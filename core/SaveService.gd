@@ -66,10 +66,13 @@ const GAME_ACTION_QUIT_DESKTOP := &"quit_desktop"
 ## Never saved; it exists so a test (and a future migration report) can tell a
 ## section that was migrated from one that already matched.
 var _provider_migrations: Array[Dictionary] = []
+## Unfinished Build work, kept beside the saves and never inside one (CR-091).
+var _build_drafts := BuildDraftStore.new()
 
 
 func _ready() -> void:
 	_register_core_providers()
+	ServiceLocator.register(BuildDraftStore.SERVICE_KEY, _build_drafts)
 	if not EventBus.command_committed.is_connected(_on_command_committed):
 		EventBus.command_committed.connect(_on_command_committed)
 	if not EventBus.action_requested.is_connected(_on_action_requested):
@@ -224,6 +227,7 @@ func _write_save(path: String, clear_dirty: bool) -> Error:
 
 	if clear_dirty:
 		_dirty = false
+	_build_drafts.note_saved(path, GameState.district_uid)
 	EventBus.save_completed.emit(true)
 	return OK
 
@@ -262,6 +266,8 @@ func load_from(path: String = DEFAULT_PATH) -> Error:
 		return upgrade
 
 	var error := apply_save(game)
+	if error == OK:
+		_build_drafts.note_saved(path, GameState.district_uid)
 	if error == OK and path == DEFAULT_PATH:
 		_current_slot = AUTOSAVE_SLOT
 	EventBus.save_completed.emit(error == OK)
@@ -333,6 +339,10 @@ func apply_save(game: SaveGame) -> Error:
 		push_error("SaveService: provider '%s' failed to load its section (%d)." % [id, result])
 		failures += 1
 
+	if not GameState.has_district_uid():
+		# A save from before district ids: name it after its own content, so opening
+		# the same file again finds the same drafts.
+		GameState.district_uid = BuildDraftStore.digest([game.created_at, game.sections]).left(32)
 	_observe_entity_ids(game.sections)
 	CommandStack.clear()
 	# A partial restore is not a clean session: the next save must not pretend the

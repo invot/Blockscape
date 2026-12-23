@@ -1056,6 +1056,7 @@ func test_minimap_drag_pans_the_camera() -> void:
 	check_eq(_camera_moves.size(), 1, "the view reports the move")
 
 	var drag := InputEventMouseMotion.new()
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
 	drag.position = Vector2(6, 6)
 	view._gui_input(drag)
 	check_almost(camera.focus.x, -200.0, 0.5, "dragging top-left pans the other way")

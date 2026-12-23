@@ -41,6 +41,7 @@ func _ready() -> void:
 	_build_save_panel()
 	_build_setup()
 	_refresh_save_options()
+	_offer_unfinished()
 	resized.connect(_layout)
 	_layout.call_deferred()
 
@@ -242,6 +243,23 @@ func _build_menu() -> void:
 	_add_button(column, &"continue", "Continue", "", continue_game)
 	_add_button(column, &"load", "Load…", "Choose a saved game to load", toggle_save_list)
 	_add_button(column, &"quit", "Quit", "Close Blockscape", _on_quit)
+
+
+## No district is open here, so work from one that can no longer be opened moves to
+## this screen's builder, and the button says that something is waiting.
+func _offer_unfinished() -> void:
+	var drafts := ServiceLocator.get_service(BuildDraftStore.SERVICE_KEY) as BuildDraftStore
+	if drafts == null:
+		return
+	drafts.rescue_abandoned()
+	var count := 0
+	for row in drafts.list(BuildDraftStore.SCOPE_LIBRARY):
+		if str(row["subject"]).begins_with(BuildDraftStore.KEPT_PREFIX):
+			count += 1
+	if count > 0:
+		var button := get_button(&"builder")
+		button.text = "Build · %d unfinished" % count
+		button.tooltip_text = "Unfinished designs are under Templates in the builder"
 
 
 func _add_button(parent: Control, id: StringName, text: String, tip: String, action: Callable, primary := false) -> Button:

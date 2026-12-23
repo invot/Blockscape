@@ -27,6 +27,8 @@ const GROWTH_PLACEMENT_KEY := &"building_placement"
 ## CR-076: a Build > Buildings catalog item names its design on the bus, so ui/ still
 ## imports no system; the item action is FlyoutContent.place_building_action_id().
 const PLACE_BUILDING_ACTION_PREFIX := "tool:place_building:"
+## A finished step reaches the disk within this many seconds.
+const DRAFT_DELAY := 1.0
 
 ## The production `building_library` endpoint. It is a thin instance wrapper over
 ## the existing static template library, so growth reads the same saved and stock
@@ -54,8 +56,12 @@ var _studio: Control = null
 var _growth_library: Object = null
 var _builder_layer: CanvasLayer = null
 var _builder: BlockBuilder = null
-## The last free design, kept so closing the builder never loses work.
+## The last new design, with its undo history. BlockDraftBook keeps it on disk too.
 var _draft: BlockSession = null
+var _drafts := BlockDraftBook.new()
+var _draft_timer: Timer = null
+## The free design "Build it" handed to the placement tool: {blueprint_id}.
+var _placing: Dictionary = {}
 ## Advisory codes the player has been shown for the pending "Apply changes".
 var _apply_warning_revision := -1
 var _site_status_queued := false
@@ -67,13 +73,23 @@ func _ready() -> void:
 	registry.name = "BuildingRegistry"
 	add_child(registry)
 	registry.setup(_display)
+	_drafts.registry = registry
+	_draft_timer = Timer.new()
+	_draft_timer.one_shot = true
+	_draft_timer.wait_time = DRAFT_DELAY
+	_draft_timer.timeout.connect(_keep_open_draft)
+	add_child(_draft_timer)
 	_register_growth_services()
 	# The Build sheet's "New building" tile and the inspector's "Edit Shell in
 	# Builder" action share edit_shell; a null target opens a free design.
 	EventBus.action_requested.connect(_on_action_requested)
+	EventBus.building_placed.connect(_on_building_placed)
 
 
 func _exit_tree() -> void:
+	_keep_open_draft()
+	if EventBus.building_placed.is_connected(_on_building_placed):
+		EventBus.building_placed.disconnect(_on_building_placed)
 	if EventBus.action_requested.is_connected(_on_action_requested):
 		EventBus.action_requested.disconnect(_on_action_requested)
 	if _growth_library != null:
@@ -146,30 +162,70 @@ func open_builder(instance: BuildingInstance = null, lot_id: StringName = &"", s
 	var builder := _ensure_builder()
 	if builder == null:
 		return null
+	# What is open now goes to disk before another session looks for its own draft.
+	builder.close()
+	_placing = {}
 	var session: BlockSession = null
 	if instance != null and instance.blueprint != null:
-		session = _new_session()
-		if not session.load_blueprint(instance.blueprint, true):
+		session = _open_standing(instance)
+		if session == null:
 			return null
-		session.mode = &"edit"
-		session.instance_id = instance.id
-		session.dirty = false
-		if _stands_in_district(instance):
-			session.site = BlockLotSite.for_instance(instance)
 	else:
-		if _draft == null:
-			_draft = _new_session()
-		session = _draft
-		session.lot_id = lot_id
-		session.templates_open = false
-		session.standalone = standalone
-		_site_on_lot(session)
+		session = _open_new(lot_id, standalone)
 	_apply_warning_revision = -1
 	if not session.site.is_empty():
 		_refresh_site_status(session)
 	builder.open(session, get_display_root() if not session.site.is_empty() else null)
 	_set_district_input_blocked(true)
 	return builder
+
+
+## A standing building, with the unfinished changes made to it since it was last built.
+func _open_standing(instance: BuildingInstance) -> BlockSession:
+	var session := _new_session()
+	if not session.load_blueprint(instance.blueprint, true):
+		return null
+	session.mode = &"edit"
+	session.instance_id = instance.id
+	if _stands_in_district(instance):
+		session.site = BlockLotSite.for_instance(instance)
+	session.mark_opened(instance.blueprint)
+	_drafts.attach(session, BlockDraftBook.scope_for(false), "instance:%s" % instance.id,
+		BlockDraftBook.instance_digest(instance))
+	_drafts.recover(session)
+	return session
+
+
+## A new design: this lot's own draft, else the one in hand, else a starter house.
+func _open_new(lot_id: StringName, standalone: bool) -> BlockSession:
+	var scope := BlockDraftBook.scope_for(standalone)
+	var subject := BlockDraftBook.FREE if lot_id == &"" else "lot:%s" % lot_id
+	var digest := "" if lot_id == &"" else BlockDraftBook.lot_digest(lot_id)
+	if _draft != null and _draft.draft_scope != scope:
+		_draft = null
+	var same := _draft != null and _draft.draft_subject == subject and _draft.draft_digest == digest
+	if not same:
+		if _draft != null and _draft.draft_subject == subject:
+			_draft = null # The lot itself changed; what was drawn for it is set aside below.
+		if _draft == null or _drafts.has_draft(scope, subject):
+			var fresh := _new_session()
+			_drafts.attach(fresh, scope, subject, digest)
+			if _drafts.recover(fresh) == &"stale" and _draft != null:
+				var note := fresh.recovery
+				_draft.mark_clean()
+				_drafts.attach(_draft, scope, subject, digest)
+				_draft.recovery = note
+			else:
+				_draft = fresh
+		else:
+			# The design in hand moves on to this lot; what was kept elsewhere stays there.
+			_draft.mark_clean()
+			_drafts.attach(_draft, scope, subject, digest)
+	_draft.lot_id = lot_id
+	_draft.templates_open = false
+	_draft.standalone = standalone
+	_site_on_lot(_draft)
+	return _draft
 
 
 ## The open builder, or null before the first open.
@@ -185,6 +241,9 @@ func _new_session() -> BlockSession:
 	session.save_requested.connect(func() -> void: _on_builder_save(held.get_ref()))
 	session.advanced_requested.connect(func() -> void: _on_builder_advanced(held.get_ref()))
 	session.plan_changed.connect(func() -> void: _queue_site_status(held.get_ref()))
+	session.step_made.connect(func() -> void: _queue_draft(held.get_ref()))
+	session.replacing.connect(func() -> void: _drafts.set_aside(held.get_ref()))
+	session.discard_requested.connect(func(id: StringName) -> void: _on_discard(held.get_ref(), id))
 	return session
 
 
@@ -204,41 +263,126 @@ func _ensure_builder() -> BlockBuilder:
 
 func _on_builder_closed() -> void:
 	_set_district_input_blocked(false)
+	var session := _builder.session
+	if session != null and session.mode == &"edit" and session.dirty:
+		EventBus.toast.emit(0, "Your changes are kept but not applied. Edit this building again to go on.")
 
 
+# --- drafts -----------------------------------------------------------------
+
+
+func _queue_draft(session: BlockSession) -> void:
+	if session == null or session.draft_subject.is_empty():
+		return
+	session.draft_state = &"pending"
+	if _draft_timer != null and _draft_timer.is_inside_tree() and _draft_timer.is_stopped():
+		_draft_timer.start()
+
+
+func _keep_open_draft() -> void:
+	if _builder != null and is_instance_valid(_builder) and _builder.is_open():
+		_drafts.keep(_builder.session)
+
+
+func _on_discard(session: BlockSession, id: StringName) -> void:
+	if id != &"":
+		_drafts.forget_row(session, id)
+		session.changed.emit()
+		return
+	_drafts.forget(session)
+
+
+## The work is in the district now: no draft, and nothing left to keep.
+func _finish_draft(session: BlockSession) -> void:
+	_drafts.forget(session)
+	session.mark_clean()
+
+
+func _on_building_placed(id: StringName) -> void:
+	var placed := registry.get_instance(id) if registry != null and not _placing.is_empty() else null
+	if placed == null or placed.blueprint_id != _placing["blueprint_id"]:
+		return
+	_placing = {}
+	if _draft != null:
+		_finish_draft(_draft)
+
+
+## Keep the design in My designs. Only a design made of blocks is ever replaced, and
+## only by the session that saved or opened it; anything else gets a copy (CR-090).
 func _on_builder_save(session: BlockSession) -> bool:
+	_finish_typing()
 	var blueprint := session.blueprint()
-	var saved := blueprint != null and BlueprintLibrary.save_user(blueprint) == OK
-	if saved:
-		session.message_posted.emit("Saved to My designs.")
-	else:
-		session.message_posted.emit("This design couldn't be saved.")
-	return saved
+	if blueprint == null:
+		session.say("Add a block first.", &"warning")
+		return false
+	var id := session.library_id()
+	var copied := false
+	match BlueprintLibrary.would_replace(id) if id != &"" else &"":
+		&"plain":
+			if not session.save_rebuild_accepted:
+				session.save_rebuild_accepted = true
+				session.say("This design was not made of blocks. Saving rebuilds its windows and doors. Save again to accept.", &"warning")
+				return false
+		&"stock", &"authored", &"unreadable":
+			id = &""
+			copied = true
+	if id == &"":
+		# A standing building keeps its own id; its design in the library is another thing.
+		id = blueprint.id if session.mode != &"edit" and BlueprintLibrary.would_replace(blueprint.id) == &"" \
+			else BlueprintLibrary.fresh_id()
+		copied = copied or session.mode == &"edit"
+	blueprint.id = id
+	if BlueprintLibrary.save_user(blueprint) != OK:
+		session.say("This design couldn't be saved.", &"error")
+		return false
+	session.note_saved(id)
+	session.say("Saved to My designs as a new design." if copied else "Saved to My designs.", &"success")
+	return true
+
+
+## A design built for the first time also joins My designs. One already there is only
+## changed by Save, so building a variation leaves the original reusable.
+func _keep_first_copy(session: BlockSession, blueprint: BuildingBlueprint) -> void:
+	if session.library_id() == &"" and BlueprintLibrary.would_replace(blueprint.id) == &"" \
+			and BlueprintLibrary.save_user(blueprint) == OK:
+		session.note_saved(blueprint.id)
+
+
+func _finish_typing() -> void:
+	if _builder != null and is_instance_valid(_builder):
+		_builder.finish_typing()
 
 
 ## "Build here" puts a design on its lot, "Apply changes" reshapes the standing one,
 ## and "Build it" (no lot chosen) arms the placement tool.
 func _on_builder_build(session: BlockSession) -> void:
+	_finish_typing()
 	var blueprint := session.blueprint()
-	if blueprint == null or not blueprint.validate():
-		session.message_posted.emit("Add a block first.")
+	var status := session.build_status(blueprint)
+	if not status["ok"]:
+		session.say(status["reason"], &"warning")
 		return
 	if session.mode == &"edit":
 		if _commit_on_site(session, blueprint, "Apply"):
+			_finish_draft(session)
 			_builder.close()
 		return
-	var saved := _on_builder_save(session)
 	if not session.site.is_empty():
 		if _commit_on_site(session, blueprint, "Build"):
+			_keep_first_copy(session, blueprint)
+			_finish_draft(session)
 			_builder.close()
 		return
 	var lots := ServiceLocator.get_service(&"parcels") as ParcelManager
 	if lots != null and lots.enforce_communities and (lots.get_community_count() == 0 or lots.get_count() == 0):
 		# Nowhere to put it yet: stay here rather than arm a tool that can only refuse.
-		session.message_posted.emit("%sDraw a community and a lot to place it." % ("Saved to My designs. " if saved else ""))
+		session.say("Draw a community and a lot to place it. This design is kept.", &"warning")
 		return
+	_keep_first_copy(session, blueprint)
 	_builder.close()
-	if not activate_place_tool(blueprint):
+	if activate_place_tool(blueprint):
+		_placing = {"blueprint_id": blueprint.id}
+	else:
 		EventBus.toast.emit(1, "Placing isn't available right now.")
 
 
@@ -275,8 +419,10 @@ func _refresh_site_status(session: BlockSession) -> void:
 	if session.site.is_empty():
 		return
 	var blueprint := session.blueprint()
-	if blueprint == null:
-		session.set_site_status({"charge_cents": 0, "status": &"blocked", "text": "Add a block first."})
+	var status := session.build_status(blueprint)
+	if not status["ok"]:
+		session.set_site_status({"charge_cents": 0, "text": status["reason"],
+			"status": &"ok" if session.applied_state() == &"same" else &"blocked"})
 		return
 	var request := BlockLotSite.request(session, blueprint, registry)
 	if not request.is_empty():
@@ -286,6 +432,17 @@ func _refresh_site_status(session: BlockSession) -> void:
 ## One undoable transaction through the same quote the lot tools use. Warnings are
 ## accepted by pressing the button a second time.
 func _commit_on_site(session: BlockSession, blueprint: BuildingBlueprint, verb: String) -> bool:
+	if session.mode == &"edit":
+		if not session.dirty:
+			return true
+		var kind := _standing_kind(session)
+		if kind == &"authored":
+			session.say(session.build_status(blueprint)["reason"], &"warning")
+			return false
+		if kind == &"plain" and not session.apply_rebuild_accepted:
+			session.apply_rebuild_accepted = true
+			session.say("This building was not made of blocks. Applying rebuilds its windows and doors. %s again to accept." % verb, &"warning")
+			return false
 	if session.site.is_empty():
 		# A building edited without the district view still keeps its walls in place.
 		var standing := registry.get_instance(session.instance_id) if registry != null else null
@@ -293,7 +450,7 @@ func _commit_on_site(session: BlockSession, blueprint: BuildingBlueprint, verb: 
 			session.site = BlockLotSite.for_instance(standing)
 	var request := BlockLotSite.request(session, blueprint, registry)
 	if request.is_empty():
-		session.message_posted.emit("That building is no longer there.")
+		session.say("That building is no longer there.", &"error")
 		return false
 	var quote := LiveLotQuote.compute(request)
 	var warnings: Array = quote.get("unacknowledged", [])
@@ -304,7 +461,7 @@ func _commit_on_site(session: BlockSession, blueprint: BuildingBlueprint, verb: 
 			var lines := PackedStringArray()
 			for issue: Dictionary in warnings:
 				lines.append(str(issue.get("reason", "")))
-			session.message_posted.emit("%s %s again to accept." % [" ".join(lines), verb])
+			session.say("%s %s again to accept." % [" ".join(lines), verb], &"warning")
 			return false
 		var codes: Array[StringName] = []
 		for issue: Dictionary in warnings:
@@ -313,26 +470,40 @@ func _commit_on_site(session: BlockSession, blueprint: BuildingBlueprint, verb: 
 		request["acknowledged_revision"] = revision
 		quote = LiveLotQuote.compute(request)
 	if not bool(quote.get("affordable", true)):
-		session.message_posted.emit("Not enough funds for this.")
+		session.say("Not enough funds for this.", &"error")
 		return false
 	if not bool(quote.get("ok", false)) or not bool(quote.get("can_apply", false)):
 		var reason := str(quote.get("reason", ""))
-		session.message_posted.emit(reason if not reason.is_empty() else "This doesn't fit here.")
+		session.say(reason if not reason.is_empty() else "This doesn't fit here.", &"error")
 		return false
 	if bool(quote.get("is_noop", false)):
 		return true
 	if not CommandStack.commit(ApplyLotEditCommand.prepare(request)):
-		session.message_posted.emit("This couldn't be built.")
+		session.say("This couldn't be built.", &"error")
 		return false
 	return true
+
+
+## The standing shell as it is now, not as it was when the session opened.
+func _standing_kind(session: BlockSession) -> StringName:
+	var standing := registry.get_instance(session.instance_id) if registry != null else null
+	if standing == null or standing.blueprint == null:
+		return session.source_kind
+	session.source_kind = BlueprintLibrary.shell_kind(standing.blueprint)
+	return session.source_kind
 
 
 ## The detailed Studio for rooms, fixtures and exact walls.
 func _on_builder_advanced(session: BlockSession) -> void:
 	var instance := registry.get_instance(session.instance_id) if registry != null and session.mode == &"edit" else null
-	var blueprint := session.blueprint()
-	if instance != null and session.dirty:
-		session.message_posted.emit("Apply or undo your changes before fine-tuning.")
+	var blueprint := session.untouched_original()
+	if blueprint == null:
+		blueprint = session.blueprint()
+	if instance != null and session.source_kind == &"authored":
+		# The original opens; changes made here in blocks stay behind as a draft.
+		blueprint = instance.blueprint.duplicate_blueprint()
+	elif instance != null and session.dirty:
+		session.say("Apply or undo your changes before fine-tuning.", &"warning")
 		return
 	if instance != null and _has_live_lot(instance):
 		_builder.close()

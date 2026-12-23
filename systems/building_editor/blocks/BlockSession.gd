@@ -12,19 +12,30 @@ signal save_requested()
 signal build_requested()
 signal advanced_requested()   ## open this design in the detailed Studio
 signal frame_requested()      ## look at the whole building again
+signal frame_selection_requested()   ## look at the selected part
+signal step_made()            ## one more step, undo or redo is final: the draft is behind
+signal replacing()            ## unsaved work is about to be replaced by another design
+signal discard_requested(id: StringName)   ## forget a stored draft; empty = this one
+signal gesture_changed(gesture: Dictionary)   ## the live drag, cheap enough for every motion
 
 ## The toolbar's tools; `build`, `paint` and `details` edit block by block.
 const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details"]
 ## Drag sizes a plain click drops, in metres.
 const DROP_SIZE := {&"box": Vector2(8, 6), &"l": Vector2(10, 9), &"u": Vector2(12, 9), &"tower": Vector2(5, 5)}
 const MAX_HISTORY := 120
+## What the finest drag snaps to while Shift lifts the half-metre grid: walls live on
+## the quarter metre (WallSegment.STRUCTURAL_GRID).
+const FINE_STEP := 0.25
+## Shelf ids of unfinished work start with this; the rest is the draft's subject.
+const DRAFT_PREFIX := "draft:"
+const PAYLOAD_FORMAT := 1
 const HINTS := {
-	&"select": "Click a part, then drag its dots to resize or raise it, or drag the part to move it. Click a selected wall or roof to change it. Right-drag turns the view.",
+	&"select": "Click a part, then drag its dots to resize or raise it, or drag the part to move it. Click a selected wall or roof to change it. Middle-drag turns the view, right-drag moves it.",
 	&"box": "Drag on the ground to size a house block, or just click. Drop one on a roof to add a storey there. Esc cancels.",
 	&"l": "Drag or click to drop an L-shaped wing. Each arm stays adjustable. Esc cancels.",
 	&"u": "Drag or click to drop a U-shaped block. Each arm stays adjustable. Esc cancels.",
 	&"tower": "Drag or click to drop a round tower. Esc cancels.",
-	&"build": "Click to add, right-click to remove. Drag the ground for a footprint, a roof up for storeys, a wall to push or pull. Right-drag turns the view.",
+	&"build": "Click to add, right-click to remove. Drag the ground for a footprint, a roof up for storeys, a wall to push or pull. Middle-drag turns the view, right-drag moves it.",
 	&"paint": "Click or drag over walls to paint them. Click a roof to give that section the chosen roof and colour.",
 	&"details": "Click a wall to change it: window, tall window, arch, porthole, balcony, door, shopfront, plain. Right-click steps back.",
 	&"garden": "Click the ground to plant. Right-click removes. R turns the next one.",
@@ -38,7 +49,13 @@ var decor_id: StringName = &"tree"
 var decor_turn := 0
 ## "new" places a fresh building; "edit" reshapes one already standing.
 var mode: StringName = &"new"
-var design_id: StringName = &""
+## The id this design compiles under. Undo returns to an earlier design's own id.
+var design_id: StringName:
+	get:
+		return _design_ids.get(_design, &"")
+	set(value):
+		_design_ids[_design] = value
+## Differs from what it was opened with, or from what was last built.
 var dirty := false
 ## The placed building this session reshapes ("edit" mode), and the lot a new one
 ## was asked for. Both empty for a free-standing design.
@@ -57,17 +74,57 @@ var site_provider := Callable()
 ## What building this here would mean right now, filled by the owner of the city:
 ## {"charge_cents": int, "status": &"ok" | &"warning" | &"blocked", "text": String}.
 var site_status: Dictionary = {}
+## Where the standing building came from (BlueprintLibrary.shell_kind()); empty for a
+## new one. An authored shell is never replaced by blocks (CR-090).
+var source_kind: StringName = &""
+## The player accepted that applying, or saving, rebuilds a shell not made of blocks.
+var apply_rebuild_accepted := false
+var save_rebuild_accepted := false
+## {"state": &"none" | &"restored" | &"stale", "text": String}
+var recovery: Dictionary = NO_RECOVERY
+## The live gesture the view publishes; see gesture_changed.
+var gesture: Dictionary = {}
+var snap_m := BlockMass.STEP
+## How serious the last message is: &"info", &"success", &"warning" or &"error".
+var message_level: StringName = &"info"
+
+## Kept by BlockDraftBook: where this session's unfinished work is stored.
+var draft_book: BlockDraftBook = null
+var draft_scope := ""
+var draft_subject := ""
+var draft_digest := ""
+var draft_state: StringName = &"none"
+var draft_stored := false
+## The payload as last read or written; keys this build does not know are written back.
+var draft_payload: Dictionary = {}
+
+const NO_RECOVERY := {"state": &"none", "text": ""}
 
 var _undo: Array[Dictionary] = []
 var _redo: Array[Dictionary] = []
+var _redo_kept: Array[Dictionary] = []
+var _unsettled := false
 var _stroke_open := false
 var _stroke_saved := false
+## A slider's stroke was taken back while it is still held: it changes nothing more.
+var _stroke_muted := false
+## Which design the plan belongs to. Its compile id and library file are looked up by
+## this key, so undo across a template change finds the right ones again.
+var _design := 0
+var _designs := 0
+var _design_ids: Dictionary = {}
+var _library_ids: Dictionary = {}   ## design key -> the file in My designs it saves to
+var _saved_plans: Dictionary = {}   ## design key -> the plan that file holds
+var _authored: Dictionary = {}      ## design key -> {"id", "plan"} of a detailed design
+## The history entry the session opened with, and the plan `dirty` compares against.
+var _opened: Dictionary = {}
+var _baseline: Dictionary = {}
 
 
 func _init() -> void:
 	new_building()
-	dirty = false
-	_undo.clear()
+	mark_clean()
+	_clear_history()
 
 
 # --- documents ----------------------------------------------------------------
@@ -75,6 +132,12 @@ func _init() -> void:
 
 ## A small starter cottage, so the canvas is never empty.
 func new_building() -> void:
+	_announce_replacing()
+	_start_over()
+	frame_requested.emit()
+
+
+func _start_over() -> void:
 	_remember()
 	var fresh := BlockPlan.new()
 	var house := BlockMass.make(Rect2(0, 0, 6, 6))
@@ -85,52 +148,267 @@ func new_building() -> void:
 	fresh.seed_value = randi() % 997 + 1
 	plan = fresh
 	selected = 1
-	design_id = &""
+	_next_design(&"")
 	_place_on_site()
 	_emit_plan()
-	frame_requested.emit()
 
 
 func load_blueprint(blueprint: BuildingBlueprint, keep_id: bool = false) -> bool:
 	var loaded := BlockPlan.from_blueprint(blueprint)
 	if loaded == null:
-		message_posted.emit("That design can't be opened as blocks.")
+		say("That design can't be opened as blocks.", &"error")
 		return false
+	loaded.name = blueprint.name
+	_replace_plan(loaded, blueprint.id if keep_id else &"")
+	return true
+
+
+## Another design takes the canvas, as one undo step.
+func _replace_plan(loaded: BlockPlan, id: StringName, part: int = 0) -> void:
+	_announce_replacing()
 	_remember()
 	# Every design opens as draggable parts, whatever it was built with.
 	loaded.to_masses()
 	plan = loaded
-	selected = 0
-	var biggest := 0.0
-	for mass in loaded.masses:
-		var volume := BlockMass.area(mass).get_area() * int(mass["floors"])
-		if volume > biggest:
-			biggest = volume
-			selected = int(mass["id"])
-	plan.name = blueprint.name
-	design_id = blueprint.id if keep_id else &""
+	selected = part if plan.mass_index(part) >= 0 else _biggest_part()
+	_next_design(id)
 	_place_on_site()
 	_emit_plan()
 	frame_requested.emit()
-	return true
+
+
+func _biggest_part() -> int:
+	var found := 0
+	var biggest := 0.0
+	for mass in plan.masses:
+		var volume := BlockMass.area(mass).get_area() * int(mass["floors"])
+		if volume > biggest:
+			biggest = volume
+			found = int(mass["id"])
+	return found
+
+
+func _next_design(id: StringName) -> void:
+	_designs += 1
+	_design = _designs
+	design_id = id
+
+
+func _announce_replacing() -> void:
+	if dirty and saved_state() != &"saved":
+		replacing.emit()
 
 
 func load_design(id: StringName) -> bool:
+	if String(id).begins_with(DRAFT_PREFIX):
+		return _load_draft(id)
 	var blueprint := BlueprintLibrary.load_blueprint(id)
 	if blueprint == null:
 		return false
-	# A stock design is copied; the player's own design is updated in place.
-	return load_blueprint(blueprint, not BlueprintLibrary.is_stock_only(id) and FileAccess.file_exists(BlueprintLibrary.user_path(id)))
+	var kind := BlueprintLibrary.shell_kind(blueprint)
+	# A stock or detailed design is copied; the player's own blocks are updated in place.
+	var mine := FileAccess.file_exists(BlueprintLibrary.user_path(id)) and kind != &"authored"
+	if not load_blueprint(blueprint, mine):
+		return false
+	if mine:
+		_library_ids[_design] = id
+		if kind == &"blocks":
+			_saved_plans[_design] = plan.to_dict()
+	if kind == &"authored":
+		_authored[_design] = {"id": id, "plan": plan.to_dict()}
+		say("This is a block copy. The detailed design stays as it is.")
+	return true
+
+
+## Work found on the shelf: a design replaced before it was saved, or a draft whose
+## building or lot is gone. It always opens as a design of its own.
+func _load_draft(id: StringName) -> bool:
+	var payload := draft_book.shelf_payload(self, id) if draft_book != null else {}
+	var loaded := plan_in(payload)
+	if loaded == null:
+		say("That draft can't be opened.", &"error")
+		return false
+	_replace_plan(loaded, &"", int(payload.get("selected", 0)))
+	_adopt_library(payload)
+	draft_book.adopted(self, id)
+	return true
+
+
+## The design in the library this block copy was made from while nothing in it has
+## changed, so Fine-tune opens the original and not the copy. Null otherwise.
+func untouched_original() -> BuildingBlueprint:
+	var from: Dictionary = _authored.get(_design, {})
+	if from.is_empty() or from["plan"] != plan.to_dict():
+		return null
+	return BlueprintLibrary.load_blueprint(from["id"])
 
 
 ## The building as every other system reads it. Null while there are no blocks.
 func blueprint() -> BuildingBlueprint:
-	while design_id == &"":
-		# The counter restarts with the game; never write over an earlier save.
-		var id := Ids.next(&"bp")
-		if not FileAccess.file_exists(BlueprintLibrary.user_path(id)):
-			design_id = id
+	if design_id == &"":
+		design_id = BlueprintLibrary.fresh_id()
 	return plan.compile(design_id)
+
+
+# --- saved, draft and applied -------------------------------------------------
+
+
+func say(text: String, level: StringName = &"info") -> void:
+	message_level = level
+	message_posted.emit(text)
+
+
+## The standing building has just been loaded: this is what "no changes" means, and
+## undo stops here.
+func mark_opened(source: BuildingBlueprint) -> void:
+	source_kind = BlueprintLibrary.shell_kind(source)
+	mark_clean()
+	_clear_history()
+	_opened = _entry()
+
+
+## The plan as it is now has been built, or is the untouched start of a new design.
+func mark_clean() -> void:
+	_baseline = plan.to_dict()
+	dirty = false
+
+
+func has_changes() -> bool:
+	return dirty
+
+
+func _sync_dirty() -> void:
+	dirty = _baseline.is_empty() or _baseline != plan.to_dict()
+
+
+func _clear_history() -> void:
+	_undo.clear()
+	_redo.clear()
+	_redo_kept.clear()
+	_unsettled = false
+
+
+## The My designs file this design saves to, or empty when it has none yet.
+func library_id() -> StringName:
+	return _library_ids.get(_design, &"")
+
+
+func note_saved(id: StringName) -> void:
+	_library_ids[_design] = id
+	_saved_plans[_design] = plan.to_dict()
+	changed.emit()
+
+
+func saved_state() -> StringName:
+	if library_id() == &"":
+		return &"unsaved"
+	return &"saved" if _saved_plans.get(_design, {}) == plan.to_dict() else &"changed"
+
+
+func applied_state() -> StringName:
+	if mode != &"edit":
+		return &"new"
+	return &"changed" if dirty else &"same"
+
+
+## Whether Build or Apply is on offer: {"ok": bool, "reason": String}. Enter and the
+## button share this one rule.
+func build_status(compiled: BuildingBlueprint) -> Dictionary:
+	var reason := ""
+	if standalone:
+		reason = "There is no district here to build in. Save keeps this design."
+	elif compiled == null or not compiled.validate():
+		reason = "Add a block first."
+	elif mode == &"edit" and not dirty:
+		reason = "Nothing has changed yet."
+	elif mode == &"edit" and source_kind == &"authored":
+		reason = "This building was made in the detailed editor, so blocks can't replace it. Save keeps a copy."
+	return {"ok": reason.is_empty(), "reason": reason}
+
+
+## Everything needed to pick this up again, in plain data (CR-091). A drag that is
+## still held counts from where it began.
+func to_payload() -> Dictionary:
+	var from := _entry()
+	if _stroke_open and _stroke_saved:
+		from = _undo.back()
+	var out := draft_payload.duplicate(true)
+	out.merge({
+		"format": PAYLOAD_FORMAT, "plan": from["plan"], "selected": from["selected"],
+		"mode": String(mode), "instance_id": String(instance_id), "lot_id": String(lot_id),
+		"library_id": String(_library_ids.get(from["design"], &"")),
+	}, true)
+	return out
+
+
+## The plan inside a stored payload, or null when this build cannot read it.
+static func plan_in(payload: Dictionary) -> BlockPlan:
+	var data: Variant = payload.get("plan")
+	if int(payload.get("format", 0)) != PAYLOAD_FORMAT or not data is Dictionary:
+		return null
+	var found := BlockPlan.from_dict(data)
+	return null if found == null or found.is_empty() else found
+
+
+## Take up stored work. On a standing building it is one undo step away from what
+## stands there; a new design just continues.
+func resume(payload: Dictionary) -> bool:
+	var found := plan_in(payload)
+	if found == null:
+		return false
+	draft_payload = payload.duplicate(true)
+	draft_stored = true
+	if found.to_dict() == plan.to_dict():
+		return true
+	found.to_masses()
+	_remember()
+	plan = found
+	selected = int(payload.get("selected", 0))
+	if mode != &"edit":
+		_next_design(&"")
+		_baseline = {}
+	_adopt_library(payload)
+	_emit_plan()
+	if mode != &"edit":
+		_clear_history()
+	recovery = {"state": &"restored", "text": "Your unfinished changes are back. Undo shows the building as it stands."
+		if mode == &"edit" else "Your unfinished design is back."}
+	changed.emit()
+	return true
+
+
+func _adopt_library(payload: Dictionary) -> void:
+	var id := StringName(str(payload.get("library_id", "")))
+	if id == &"" or not FileAccess.file_exists(BlueprintLibrary.user_path(id)):
+		return
+	_library_ids[_design] = id
+	if mode != &"edit":
+		design_id = id
+	var stored := BlueprintLibrary.load_blueprint(id)
+	if stored != null:
+		_saved_plans[_design] = stored.blocks
+
+
+## Back to the standing building, or to a fresh starter house, as one step.
+func discard_changes() -> void:
+	if not _opened.is_empty():
+		_remember()
+		_take(_opened)
+		_emit_plan()
+	else:
+		_start_over()
+		mark_clean()
+	recovery = NO_RECOVERY
+	discard_requested.emit(&"")
+	changed.emit()
+	frame_requested.emit()
+
+
+func set_gesture(next: Dictionary) -> void:
+	if next == gesture:
+		return
+	gesture = next
+	gesture_changed.emit(gesture)
 
 
 # --- site ---------------------------------------------------------------------
@@ -167,58 +445,110 @@ func set_site_status(status: Dictionary) -> void:
 
 ## Everything between these two calls is one undo step (a drag is one gesture).
 func begin_stroke() -> void:
+	end_stroke()
 	_stroke_open = true
 	_stroke_saved = false
 
 
 func end_stroke() -> void:
+	_stroke_muted = false
+	if not _stroke_open:
+		return
 	_stroke_open = false
+	if _unsettled:
+		_settle()
+		changed.emit()
 
 
+func is_stroke_open() -> bool:
+	return _stroke_open
+
+
+## Put everything back to where the stroke began, as if it never happened.
+func cancel_stroke() -> void:
+	if not _stroke_open:
+		return
+	_stroke_open = false
+	_stroke_muted = true
+	if not _unsettled:
+		return
+	_unsettled = false
+	_take(_undo.pop_back())
+	_redo = _redo_kept
+	_redo_kept = []
+	_emit_plan()
+
+
+## Every change calls this first. _emit_plan() (or _settle()) then closes the step.
 func _remember() -> void:
 	if _stroke_open and _stroke_saved:
 		return
 	_stroke_saved = true
+	_redo_kept = _redo
+	_redo = []
 	_undo.append(_entry())
-	if _undo.size() > MAX_HISTORY:
-		_undo.pop_front()
-	_redo.clear()
-	dirty = true
+	_unsettled = true
+	recovery = NO_RECOVERY
 
 
+## A step that changed nothing leaves no trace; any other one is now final.
+func _settle() -> void:
+	if not _unsettled or _stroke_open:
+		return
+	_unsettled = false
+	var before: Dictionary = _undo.back()
+	if before["design"] == _design and before["plan"] == plan.to_dict():
+		_undo.pop_back()
+		_redo = _redo_kept
+	else:
+		if _undo.size() > MAX_HISTORY:
+			_undo.pop_front()
+		step_made.emit()
+	_redo_kept = []
+
+
+## Neither runs inside a drag: the drag is not a step yet.
 func undo() -> bool:
-	if _undo.is_empty():
+	if _undo.is_empty() or _stroke_open:
 		return false
 	_redo.append(_entry())
-	_restore(_undo.pop_back())
+	_step_to(_undo.pop_back())
 	return true
 
 
 func redo() -> bool:
-	if _redo.is_empty():
+	if _redo.is_empty() or _stroke_open:
 		return false
 	_undo.append(_entry())
-	_restore(_redo.pop_back())
+	_step_to(_redo.pop_back())
 	return true
 
 
 func _entry() -> Dictionary:
-	return {"plan": plan.to_dict(), "id": design_id, "site": site}
+	return {"plan": plan.to_dict(), "design": _design, "site": site, "selected": selected}
 
 
-func _restore(entry: Dictionary) -> void:
+func _step_to(entry: Dictionary) -> void:
+	_take(entry)
+	recovery = NO_RECOVERY
+	step_made.emit()
+	_emit_plan()
+
+
+func _take(entry: Dictionary) -> void:
 	plan = BlockPlan.from_dict(entry["plan"])
-	design_id = entry["id"]
+	_design = entry["design"]
+	selected = entry["selected"]
 	# A step taken on an earlier site keeps to the one the session is on now.
 	if not site.is_empty() and not (entry["site"] as Dictionary).is_empty():
 		site = entry["site"]
-	dirty = true
-	_emit_plan()
 
 
 func _emit_plan() -> void:
 	if plan.mass_index(selected) < 0:
 		selected = 0
+	_sync_dirty()
+	_settle()
 	plan_changed.emit()
 	changed.emit()
 
@@ -247,14 +577,22 @@ func _trial() -> BlockPlan:
 	return copy
 
 
+## `rect` on the grid of a drag: half metres, or finer while Shift is held.
+static func snap_area(rect: Rect2, step: float, least: float = BlockMass.MIN_SIZE) -> Rect2:
+	if is_equal_approx(step, BlockMass.STEP):
+		return BlockMass.snap_area(rect, least)
+	return Rect2(rect.position.snapped(Vector2.ONE * step),
+		rect.size.snapped(Vector2.ONE * step).clamp(Vector2.ONE * least, Vector2.ONE * BlockMass.MAX_SIZE))
+
+
 ## The plan with `kind` dropped over `area` from storey `base` up, or null (with
 ## `why` filled) when it cannot go there. A part dropped away from the building
 ## slides up to it.
-func trial_add(kind: StringName, area: Rect2, base: int = 0, why: Array = []) -> BlockPlan:
+func trial_add(kind: StringName, area: Rect2, base: int = 0, why: Array = [], step: float = BlockMass.STEP) -> BlockPlan:
 	if not kind in BlockMass.KINDS:
 		return null
 	var trial := _trial()
-	var rect := BlockMass.snap_area(area, BlockMass.MIN_SIZE if kind in [&"box", &"tower"] else 6.0)
+	var rect := snap_area(area, step, BlockMass.MIN_SIZE if kind in [&"box", &"tower"] else 6.0)
 	var others: Array[Rect2] = []
 	for mass in trial.masses:
 		others.append(BlockMass.area(mass))
@@ -331,7 +669,7 @@ func _checked(trial: BlockPlan, why: Array) -> BlockPlan:
 func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = []) -> bool:
 	if trial == null:
 		if not reason.is_empty():
-			message_posted.emit(str(reason[0]))
+			say(str(reason[0]), &"warning")
 		return false
 	if trial.to_dict() == plan.to_dict():
 		return false
@@ -343,9 +681,9 @@ func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = []) -> boo
 	return true
 
 
-func add_mass(kind: StringName, area: Rect2, base: int = 0) -> bool:
+func add_mass(kind: StringName, area: Rect2, base: int = 0, step: float = BlockMass.STEP) -> bool:
 	var why: Array = []
-	var trial := trial_add(kind, area, base, why)
+	var trial := trial_add(kind, area, base, why, step)
 	return commit_trial(trial, trial.masses[-1]["id"] if trial != null else -1, why)
 
 
@@ -444,8 +782,8 @@ func add_cells(wanted: Array) -> int:
 	var cells := addable(wanted)
 	if cells.is_empty():
 		if not wanted.is_empty() and not plan.has(wanted[0]):
-			message_posted.emit("Start next to the building." if BlockPlan.in_range(wanted[0])
-				else "That is as far as one building can go.")
+			say("Start next to the building." if BlockPlan.in_range(wanted[0])
+				else "That is as far as one building can go.", &"warning")
 		return 0
 	_remember()
 	plan.drop_masses()
@@ -472,7 +810,7 @@ func remove_cells(wanted: Array) -> int:
 	if cells.is_empty():
 		return 0
 	if not can_remove(cells):
-		message_posted.emit("That block holds the building together.")
+		say("That block holds the building together.", &"warning")
 		return 0
 	_remember()
 	plan.drop_masses()
@@ -543,7 +881,10 @@ func apply_change(change: Dictionary) -> int:
 ## Take the colour already on a block (Alt-click).
 func pick_paint(cell: Vector3i) -> void:
 	if plan.has(cell):
+		_remember()
 		plan.paint = plan.paint_of(cell)
+		_sync_dirty()
+		_settle()
 		changed.emit()
 
 
@@ -686,7 +1027,7 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 		&"set_mass":
 			# {"key": mass field, "value": new value} on the selected part.
 			var key := str(payload.get("key", ""))
-			if selected_mass().is_empty() or not (key in BlockMass.LOOK_KEYS or key == "floors"):
+			if _stroke_muted or selected_mass().is_empty() or not (key in BlockMass.LOOK_KEYS or key == "floors"):
 				return false
 			var raw: Variant = payload.get("value")
 			match key:
@@ -715,6 +1056,18 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 		&"frame":
 			frame_requested.emit()
 			return true
+		&"frame_selection":
+			frame_selection_requested.emit()
+			return true
+		&"discard_draft":
+			var id := StringName(str(payload.get("value", "")))
+			if id != &"":
+				discard_requested.emit(id)
+			else:
+				discard_changes()
+			return true
+		&"dismiss_recovery":
+			recovery = NO_RECOVERY
 		&"advanced":
 			advanced_requested.emit()
 			return true
@@ -722,8 +1075,8 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 			if not value in BlockPlan.PAINTS:
 				return false
 			# Picking a colour with nothing to paint means "new blocks in this colour".
+			_remember()
 			plan.paint = value
-			dirty = true
 		&"paint_all":
 			_remember()
 			plan.drop_masses()
@@ -809,6 +1162,10 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 			save_requested.emit()
 			return true
 		&"build":
+			var status := build_status(plan.compile(&"draft"))
+			if not status["ok"]:
+				say(status["reason"], &"warning")
+				return false
 			build_requested.emit()
 			return true
 		&"close":
@@ -816,6 +1173,8 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 			return true
 		_:
 			return false
+	_sync_dirty()
+	_settle()
 	changed.emit()
 	return true
 
@@ -834,6 +1193,7 @@ func get_snapshot() -> Dictionary:
 		primary = "Apply changes"
 	elif standalone:
 		primary = ""
+	var status := build_status(compiled)
 	return {
 		"primary_label": primary, "templates_open": templates_open,
 		"site_status": site_status,
@@ -844,11 +1204,16 @@ func get_snapshot() -> Dictionary:
 		"name": plan.name, "mode": mode, "hint": HINTS[tool],
 		"cost_cents": compiled.calculate_base_cost() if compiled != null else 0,
 		"blocks": plan.cells.size(), "floors": plan.level_count(), "size": size,
-		"can_undo": not _undo.is_empty(), "can_redo": not _redo.is_empty(),
+		"can_undo": not _undo.is_empty() and not _stroke_open,
+		"can_redo": not _redo.is_empty() and not _stroke_open,
 		"selected": selected_mass().duplicate(true), "parts": plan.masses.size(),
 		"windows": BlockMass.WINDOWS, "spacings": BlockMass.SPACINGS, "materials": BlockMass.MATERIALS,
 		"pitch_min": BlockMass.PITCH_MIN, "pitch_max": BlockMass.PITCH_MAX,
-		"can_build": compiled != null and compiled.validate(), "dirty": dirty,
+		"can_build": status["ok"], "build_reason": status["reason"], "dirty": dirty,
+		"applied_state": applied_state(), "saved_state": saved_state(), "draft_state": draft_state,
+		"recovery": recovery, "can_discard": dirty or draft_stored, "source_kind": source_kind,
+		"can_fine_tune": compiled != null and (mode != &"edit" or not dirty or source_kind == &"authored"),
+		"snap_m": snap_m, "selected_id": selected,
 	}
 
 
@@ -861,8 +1226,11 @@ static func _swatches(ids: Array[StringName]) -> Array[Dictionary]:
 
 ## A design as a mesh centred on the origin, for the shelf's little pictures.
 func preview_mesh(id: StringName) -> ArrayMesh:
-	var source := BlueprintLibrary.load_blueprint(id)
-	var shown := BlockPlan.from_blueprint(source)
+	var shown: BlockPlan = null
+	if String(id).begins_with(DRAFT_PREFIX):
+		shown = plan_in(draft_book.shelf_payload(self, id)) if draft_book != null else null
+	else:
+		shown = BlockPlan.from_blueprint(BlueprintLibrary.load_blueprint(id))
 	if shown == null or shown.is_empty():
 		return null
 	return BlockMeshBuilder.build(shown, shown.bounds().get_center())
@@ -878,8 +1246,10 @@ func list_designs() -> Array[Dictionary]:
 			"group": "My designs" if mine else String(design.use_tag).capitalize(),
 			"floors": design.storeys(),
 		})
-	# Homes first: they are what a district needs most.
-	var order := ["Residential", "Commercial", "Mixed Use", "Civic", "Industrial", "My designs"]
+	if draft_book != null:
+		out.append_array(draft_book.shelf_rows(self))
+	# Unfinished work, then homes: they are what a district needs most.
+	var order := ["Unfinished", "Residential", "Commercial", "Mixed Use", "Civic", "Industrial", "My designs"]
 	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
 		var left := order.find(x["group"])
 		var right := order.find(y["group"])

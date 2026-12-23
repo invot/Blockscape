@@ -1,0 +1,106 @@
+== make
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+CHECK pass  first district saved, two houses
+CHECK pass  a twin district saved
+RESULT finished
+exit=0
+== edit
+INFO shot 1_drag_over_toolbar
+CHECK pass  a drag across the toolbar and back is one step
+CHECK pass  and presses no tool on the way
+CHECK pass  a second drag is a second step
+CHECK pass  orbit turns the view and edits nothing
+INFO shot 2_after_orbit
+CHECK pass  two undos
+CHECK pass  two redos
+CHECK pass  Ctrl+Z waits while a drag is held
+CHECK pass  Esc cancels the second gesture; redo is still there
+CHECK pass  and works
+INFO shot 3_left_build
+CHECK pass  leaving Build changes nothing in the city
+CHECK pass  returning finds the work
+INFO draft state at quit: pending
+INFO digest bea6256f842de828da940a2ff2978d2b6d7497c5498ea398058d8699e32e7946
+RESULT finished
+exit=0
+== apply
+INFO digest bea6256f842de828da940a2ff2978d2b6d7497c5498ea398058d8699e32e7946 recovery restored
+CHECK pass  restored after a restart, nothing applied or charged
+INFO shot 4_restored
+INFO posted [-6677300]
+CHECK pass  Apply reshapes the house
+CHECK pass  one charge
+CHECK pass  one city undo entry
+INFO shot 5_applied
+CHECK pass  undo restores the house and every cent
+CHECK pass  held undo refunds once
+CHECK pass  no draft is left after Apply
+RESULT finished
+exit=0
+== apply free
+INFO digest bea6256f842de828da940a2ff2978d2b6d7497c5498ea398058d8699e32e7946 recovery restored
+CHECK pass  restored after a restart, nothing applied or charged
+INFO posted [-6677300]
+CHECK pass  Apply reshapes the house
+CHECK pass  one charge
+CHECK pass  one city undo entry
+INFO shot 5_applied_free
+CHECK pass  undo restores the house and every cent
+CHECK pass  held undo refunds once
+RESULT finished
+exit=0
+== break
+INFO button 1 focus before true after false held true
+CHECK pass  button 1: focus loss ends it
+INFO button 3 focus before true after false held true
+CHECK pass  button 3: focus loss ends it
+INFO button 2 focus before true after false held true
+CHECK pass  button 2: focus loss ends it
+CHECK pass  late releases do nothing
+INFO builder Esc levels [true, true, true, true, true, true, true]
+CHECK pass  builder Esc: shelf, gesture, tool, selection, close
+INFO district tool place_building
+CHECK pass  district Esc ends the held orbit and keeps the tool
+CHECK pass  then the tool
+CHECK pass  then the selection
+CHECK pass  then the game menu opens
+INFO shot 6_menu
+CHECK pass  and closes
+INFO drafts after rapid use 2
+CHECK pass  rapid open and close leaves the city alone and one draft per house
+CHECK pass  and the district takes input again
+INFO unfinished [{ "id": &"draft:instance:bld_2", "name": "Suburban house with garage", "group": "Unfinished", "floors": 5 }]
+CHECK pass  the demolished house's draft is on the shelf
+INFO shot 7_unfinished_shelf
+CHECK pass  undoing the demolition brings house and draft back together
+RESULT finished
+exit=0
+== switch
+CHECK pass  the twin district loads with Build open
+CHECK pass  nothing was written into the twin
+CHECK pass  the work is with its own district
+CHECK pass  Build closed with the district it belonged to
+INFO Enter after the switch changed the twin: false undo 0
+CHECK pass  Apply from the old district cannot change the new one
+CHECK pass  the twin's house opens clean
+CHECK pass  the first district still has the work
+RESULT finished
+exit=0
+== lost
+CHECK pass  a free design in an unsaved sandbox
+RESULT finished
+exit=0
+== title
+INFO title button: Build · 1 unfinished
+CHECK pass  the title says a design is waiting
+INFO shot 8_title
+CHECK pass  it is on the title builder's shelf
+INFO shot 9_title_shelf
+CHECK pass  and opens
+RESULT finished
+exit=0
+INFO title button: Build · 1 unfinished
+CHECK pass  quitting to the menu offers the work at once
+RESULT finished
+exit=0
