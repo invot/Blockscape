@@ -56,7 +56,8 @@ func set_network(network: RoadNetwork) -> void:
 
 
 func get_network() -> RoadNetwork:
-	if _network != null and not is_instance_valid(_network):
+	# Not `_network != null`: a freed object compares equal to null, yet is not null.
+	if not is_instance_valid(_network):
 		_network = null
 	return _network
 

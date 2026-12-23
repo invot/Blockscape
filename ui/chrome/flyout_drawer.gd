@@ -33,6 +33,7 @@ signal setting_changed(id: StringName, value: Variant)
 ## Header row (title, tabs, search) plus one content band. Small rows (tiles,
 ## stats, config rows) stack two to a column and list columns reflow sideways, so
 ## the band is two compact rows tall (user decision 2026-12-10: less white space).
+const FitCard := preload("res://ui/flyout/fit_card.gd")
 const HEADER_HEIGHT := Tokens.SEARCH_HEIGHT
 const HEIGHT := (
 	Tokens.FLYOUT_HEAD_PAD_TOP + HEADER_HEIGHT + Tokens.FLYOUT_HEAD_PAD_BOTTOM
@@ -809,6 +810,9 @@ func _fit_cards(room: float) -> void:
 			only_cards = false
 	var width := -float(Tokens.CONTENT_GAP)
 	for card in cards:
+		# Measure the full card: a second fit must not read the last one's result.
+		if card is FitCard:
+			(card as FitCard).set_narrow(false)
 		card.set_compact(false)
 		width += card.get_combined_minimum_size().x + Tokens.CONTENT_GAP
 	var stack := only_cards and room > 0.0 and width > room and cards.size() in [1, 2]
@@ -819,7 +823,46 @@ func _fit_cards(room: float) -> void:
 	if not stack:
 		for card in cards:
 			card.set_compact(false)
+		_narrow_cards(cards, room)
 	_tiles.set_stacked(stack)
+	_trim_rows(room)
+
+
+## A sheet row is wider than a narrow band (150 %). It narrows to fit, and its
+## summary already ends in an ellipsis.
+func _trim_rows(room: float) -> void:
+	# With more beside it the row shares the band with a page arrow.
+	if _tiles.get_row().get_child_count() > 1:
+		room -= Tokens.HIT_SIZE + Tokens.CONTENT_GAP
+	# Sheet rows sit in stacked columns, so they are found through the row list.
+	for entry: Dictionary in _rows:
+		var item := entry["control"] as Control
+		if item is ConfigRow and room > 0.0:
+			item.custom_minimum_size.x = minf(ConfigRow.WIDTH, room)
+			# As in _narrow_cards: a lone row needs no arrow left from the last tab.
+			if _tiles.get_row().get_child_count() == 1:
+				_pager.visible = false
+
+
+## A card wider than the band could never be seen whole, however far the row is
+## paged, so it puts its control under its title instead (150 % UI scale).
+func _narrow_cards(cards: Array[SettingCard], room: float) -> void:
+	if room <= 0.0:
+		return
+	# Several cards page with arrows, which take their share of the band.
+	if cards.size() > 1:
+		room -= Tokens.HIT_SIZE + Tokens.CONTENT_GAP
+	for card in cards:
+		var fit := card as FitCard
+		if fit == null:
+			continue
+		fit.set_narrow(false)
+		if fit.get_combined_minimum_size().x > room:
+			fit.set_narrow(true, room)
+	# A page arrow left over from the tab before narrows the band by its own width,
+	# and the card that then overflows would keep the arrow there.
+	if cards.size() == 1 and cards[0].get_combined_minimum_size().x <= room:
+		_pager.visible = false
 
 
 func _on_tiles_scroll_state(can_back: bool, can_forward: bool) -> void:
@@ -1058,7 +1101,7 @@ func _build_row(row: Dictionary) -> Control:
 			thumb.pressed.connect(_on_thumb_pressed.bind(StringName(str(row.get("id", "")))))
 			return thumb
 		&"card":
-			var card := SettingCard.new()
+			var card := FitCard.new()
 			var control := _build_card_control(row)
 			card.setup(
 				String(row.get("title", "")), String(row.get("description", "")), control

@@ -1,8 +1,21 @@
 extends Node3D
 ## Cosmetic, reproducible gardens. Layouts follow the actual house and parcel
 ## geometry, so a move, deletion or undo needs no extra command or save rows.
+##
+## The grass around them belongs to the terrain's GroundCover: it gets the garden paths from
+## here, and says where a building being drawn needs the garden out of the way (BM4.1).
 const Kit := preload("res://scenes/world/GardenKit.gd")
-const BATCH_METRES := 120.0
+const Plants := preload("res://assets/build-mode/vegetation/plant_library.gd")
+const BATCH_METRES := 60.0
+## Garden plant -> library plant, moved by the shared wind.
+const LIBRARY := {"oak": &"oak", "maple": &"maple", "copper": &"copper", "blossom": &"blossom",
+	"fir": &"fir", "hedge": &"hedge", "rose": &"rose", "daisy": &"wildflower"}
+## A plant this close to a temporary clearance, metres, steps aside for it.
+const REACH := {"oak": 1.6, "maple": 1.6, "copper": 1.6, "blossom": 1.6, "fir": 1.6,
+	"hedge": 0.5, "rose": 0.5, "daisy": 0.5, "mailbox": 0.2, "path": 0.0}
+const PATH_HALF_WIDTH := 0.66
+## Air between a crown and a wall or the way to the door, metres.
+const CROWN_GAP := 0.3
 const FRAME_BUDGET_US := 3200
 var manager: ParcelManager
 var _revision := []
@@ -13,10 +26,19 @@ var _registry: Object
 var _rng := RandomNumberGenerator.new()
 var _lot: ZoneParcel
 var _blocked: Array[Rect2] = []
+var _fronts: Array[Rect2] = [] ## the lot's own buildings
+var _paving: Array[Dictionary] = [] ## streets, junctions and turning circles around the lot
 var _paths: Array[PackedVector2Array] = []
 var _trees: Array[Vector2] = []
 var _front := Vector2.UP
 var _tile := Vector2i.ZERO
+var _placed := {} ## the batches on show, with what steps aside: key -> {kind, transforms, nodes}
+var _coming := {} ## the next ones, hidden until all are ready
+var _waiting: Array = [] ## keys of _coming without nodes
+var _moved: Array[Rect2] = [] ## clearances that changed meanwhile
+var _ribbons := {} ## lot id -> garden paths found in this round
+var _sent := {} ## path owner -> lines the ground cover has
+var _cover: Object
 
 
 func _process(_delta: float) -> void:
@@ -32,18 +54,28 @@ func _process(_delta: float) -> void:
 			_todo = manager.get_parcels()
 		_batches.clear()
 		_posts.clear()
+		_ribbons.clear()
+		var canvas := TerrainService.get_canvas()
+		if canvas != null:
+			canvas.protection.update()
+		_drop(_coming)
+		_waiting.clear()
 		if _todo.is_empty():
+			_prepare()
 			_publish()
 			return
-	if _todo.is_empty():
-		return
 	var start := Time.get_ticks_usec()
+	if _todo.is_empty():
+		if not _waiting.is_empty():
+			_build(start)
+		return
 	while not _todo.is_empty():
 		_layout(_todo.pop_back())
 		if Time.get_ticks_usec() - start >= FRAME_BUDGET_US:
 			break
 	if _todo.is_empty():
-		_publish()
+		_prepare()
+		_build(start)
 
 
 func _layout(parcel: ZoneParcel) -> void:
@@ -52,12 +84,15 @@ func _layout(parcel: ZoneParcel) -> void:
 	_lot = parcel
 	_rng.seed = String(parcel.id).hash()
 	_blocked.clear()
+	_fronts.clear()
 	_paths.clear()
 	_trees.clear()
 	var polygon := parcel.get_polygon()
 	var center := parcel.get_centroid()
 	_tile = Vector2i((center / BATCH_METRES).floor())
 	var bounds := ZoneGeom.bounds(polygon)
+	var canvas := TerrainService.get_canvas()
+	_paving = canvas.protection.paving_near(bounds.grow(10.0)) if canvas != null else ([] as Array[Dictionary])
 	var nearest := RoadService.nearest_segment(center, 55)
 	_front = center.direction_to(nearest.point) if not nearest.is_empty() else Vector2.UP
 	# A planned lot can back onto a busier road outside its community. Its own street wins.
@@ -66,12 +101,17 @@ func _layout(parcel: ZoneParcel) -> void:
 		_front = parcel.frontage_dir.normalized()
 	var homes: Array = []
 	if _registry != null and _registry.has_method("query_aabb"):
-		for home: BuildingInstance in _registry.call("query_aabb", bounds.grow(2.0)):
+		for home: BuildingInstance in _registry.call("query_aabb", bounds.grow(6.0)): # the widest crown
 			_blocked.append(home.get_aabb().grow(0.2))
 			if Geometry2D.is_point_in_polygon(Vector2(home.transform.origin.x, home.transform.origin.z), polygon):
 				homes.append(home)
+				_fronts.append(home.get_aabb())
 	for home: BuildingInstance in homes:
-		_entrances(home, polygon, planned)
+		# The way in belongs to the house, not to its garage or shed.
+		if home.primary_id == &"":
+			_entrances(home, polygon, planned)
+	if not _paths.is_empty():
+		_ribbons[parcel.id] = _paths.duplicate()
 	var residential := parcel.zone == ZoneParcel.Zone.RESIDENTIAL
 	var neighbours: Array[ZoneParcel] = []
 	if residential and manager != null:
@@ -109,6 +149,7 @@ func _layout(parcel: ZoneParcel) -> void:
 		species = ["fir", "fir", "maple", "oak"]
 	elif GridManager.biome == "prairie":
 		species = ["oak", "copper", "maple"]
+	var shrubs: Array[Vector2] = []
 	for i in 30:
 		if _trees.size() >= budget:
 			break
@@ -124,9 +165,37 @@ func _layout(parcel: ZoneParcel) -> void:
 				spaced = false
 				break
 		if spaced:
-			_trees.append(point)
 			var tree: String = species[_rng.randi_range(0, species.size() - 1)]
-			_put(tree, point, _rng.randf_range(0, TAU), Vector3.ONE * _rng.randf_range(0.78, 1.15))
+			var yaw := _rng.randf_range(0, TAU)
+			var size := _rng.randf_range(0.78, 1.15)
+			# A lot without a building keeps the garden it always had.
+			if homes.is_empty() or _crown_fits(point, crown_radius(tree) * size):
+				_trees.append(point)
+				_put(tree, point, yaw, Vector3.ONE * size)
+			elif shrubs.size() < budget + 2 and shrubs.all(func(other: Vector2) -> bool: return point.distance_to(other) > 2.5):
+				shrubs.append(point)
+				_put(["hedge", "rose", "daisy"][shrubs.size() % 3], point, yaw, Vector3.ONE * size * 0.9)
+
+
+## Metres from the trunk to the outermost leaf at size 1.
+static func crown_radius(kind: String) -> float:
+	var box := Plants.mesh(LIBRARY[kind], 0, 0).get_aabb()
+	return maxf(maxf(-box.position.x, box.end.x), maxf(-box.position.z, box.end.z))
+
+
+## No leaf over a roof or above the way to the door, and no tree between a front and its
+## street: that strip belongs to shrubs and flowers.
+func _crown_fits(pos: Vector2, radius: float) -> bool:
+	for rect in _blocked:
+		if pos.distance_to(pos.clamp(rect.position, rect.end)) < radius + CROWN_GAP:
+			return false
+	var side := _front.orthogonal()
+	for rect in _fronts:
+		var away := pos - rect.get_center()
+		var half := rect.size * 0.5
+		if away.dot(_front) > 0.0 and absf(away.dot(side)) < absf(half.x * side.x) + absf(half.y * side.y) + radius:
+			return false
+	return _away_from_path(pos, radius)
 
 
 ## Partition a property line wherever a neighbour begins or ends. Each
@@ -172,7 +241,7 @@ func _fence_line(a: Vector2, b: Vector2, frontage: bool, kind: String, neighbour
 			var left := a + axis * (start + n * step)
 			var right := a + axis * (start + (n + 1) * step)
 			var mid := (left + right) * 0.5
-			if not _on_land(mid) or not _away_from_path(mid, step * 0.5):
+			if not _on_land(mid) or not _on_land(left) or not _on_land(right) or not _away_from_path(mid, step * 0.5):
 				continue
 			var clear := true
 			for rect in _blocked:
@@ -239,6 +308,15 @@ func _entrances(home: BuildingInstance, outline: PackedVector2Array, planned := 
 					if open:
 						length += gap
 						end = start + normal * length
+			# A turning circle can cut into the lot: the path ends where the paving starts.
+			var free := _free_run(start, normal, length)
+			if free < 0.5:
+				continue
+			if free < length:
+				length = free
+				end = start + normal * length
+				if start.distance_to(gate) > length:
+					gate = end
 			_paths.append(PackedVector2Array([start, end]))
 			var count := ceili(length / 1.15)
 			for i in count:
@@ -260,8 +338,26 @@ func _height(pos: Vector2) -> float:
 	return TerrainService.get_height_at(pos.x, pos.y)
 
 
-func _on_land(pos: Vector2) -> bool:
-	if _height(pos) < -0.1:
+## Metres from `start` along `normal` to the first paving, at most `length`.
+func _free_run(start: Vector2, normal: Vector2, length: float) -> float:
+	var free := 0.0
+	while free < length:
+		var next := minf(free + 0.25, length)
+		if ProtectionMap.on_paving(_paving, start + normal * next):
+			for i in 5:
+				var middle := (free + next) * 0.5
+				if ProtectionMap.on_paving(_paving, start + normal * middle):
+					next = middle
+				else:
+					free = middle
+			return free
+		free = next
+	return length
+
+
+## `radius`: how far the piece reaches around `pos`; all of it stays off the paving.
+func _on_land(pos: Vector2, radius := 0.0) -> bool:
+	if _height(pos) < -0.1 or ProtectionMap.on_paving(_paving, pos, radius):
 		return false
 	var road := RoadService.nearest_segment(pos, 10.0)
 	if road.is_empty():
@@ -281,7 +377,7 @@ func _clear(pos: Vector2, radius: float) -> bool:
 	for rect in _blocked:
 		if rect.grow(radius).has_point(pos):
 			return false
-	return Geometry2D.is_point_in_polygon(pos, _lot.get_polygon()) and _lot.distance_to_boundary(pos) >= radius and _away_from_path(pos, radius) and _on_land(pos)
+	return Geometry2D.is_point_in_polygon(pos, _lot.get_polygon()) and _lot.distance_to_boundary(pos) >= radius and _away_from_path(pos, radius) and _on_land(pos, radius)
 
 
 func _put(kind: String, pos: Vector2, yaw := 0.0, dimensions := Vector3.ONE, lift := 0.0) -> void:
@@ -295,19 +391,151 @@ func _instance(kind: String, pose: Transform3D) -> void:
 		_batches[key] = {"kind": kind, "transforms": []}
 	_batches[key].transforms.append(pose)
 
+
+func _prepare() -> void:
+	_coming = _batches
+	_batches = {}
+	_waiting = _coming.keys()
+	_moved.clear()
+	_bind_cover()
+
+
+## Make the new batches, hidden, over as many frames as the budget asks for.
+func _build(start: int) -> void:
+	while not _waiting.is_empty():
+		var batch: Dictionary = _coming[_waiting.pop_back()]
+		_show(batch)
+		for node: Node3D in batch.nodes:
+			node.visible = false
+		if Time.get_ticks_usec() - start >= FRAME_BUDGET_US:
+			break
+	if _waiting.is_empty():
+		_publish()
+
+
+## All gardens change in the same frame.
 func _publish() -> void:
-	for child in get_children():
-		child.queue_free()
-	for batch: Dictionary in _batches.values():
-		var instances := MultiMesh.new()
-		instances.transform_format = MultiMesh.TRANSFORM_3D
-		instances.mesh = Kit.mesh(batch.kind)
-		instances.instance_count = batch.transforms.size()
-		for i in instances.instance_count:
-			instances.set_instance_transform(i, batch.transforms[i])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = instances
-		node.visibility_range_end = 520.0 if batch.kind in ["fir", "oak", "maple", "blossom", "copper"] else 305.0
+	_drop(_placed)
+	_placed = _coming
+	_coming = {}
+	for batch: Dictionary in _placed.values():
+		for node: Node3D in batch.nodes:
+			node.visible = true
+	if not _moved.is_empty():
+		_clearance_changed(_moved.duplicate())
+		_moved.clear()
+	_send_paths()
+
+
+func _drop(batches: Dictionary) -> void:
+	for batch: Dictionary in batches.values():
+		for node: Node in batch.get("nodes", []):
+			node.queue_free()
+	batches.clear()
+
+
+## Only the lots whose way in is new, moved or gone.
+func _send_paths() -> void:
+	if _cover == null or not is_instance_valid(_cover):
+		return
+	var now := {}
+	for id: StringName in _ribbons:
+		var owner_key := StringName("garden:%s" % id)
+		now[owner_key] = _ribbons[id]
+		if _sent.get(owner_key) == _ribbons[id]:
+			continue
+		var ribbons: Array[Dictionary] = []
+		for line: PackedVector2Array in _ribbons[id]:
+			ribbons.append({"points": line, "half_width": PATH_HALF_WIDTH, "feather": 0.18})
+		_cover.call("set_paths", owner_key, ribbons)
+	for owner_key: StringName in _sent:
+		if not now.has(owner_key):
+			_cover.call("clear_paths", owner_key)
+	_sent = now
+
+
+func _bind_cover() -> void:
+	var found: Object = ServiceLocator.get_service(&"ground_cover")
+	if found == _cover and is_instance_valid(_cover):
+		return
+	_cover = found
+	_sent = {}
+	if _cover != null:
+		_cover.connect(&"clearance_changed", _clearance_changed)
+
+
+## Only the batches with something in the changed places are drawn again.
+func _clearance_changed(areas: Array[Rect2]) -> void:
+	if not _coming.is_empty():
+		_moved.append_array(areas)
+	for key: String in _placed:
+		var batch: Dictionary = _placed[key]
+		var reach: float = REACH.get(batch.kind, 0.1)
+		var touched := false
+		for area in areas:
+			area = area.grow(reach)
+			for pose: Transform3D in batch.transforms:
+				if area.has_point(Vector2(pose.origin.x, pose.origin.z)):
+					touched = true
+					break
+			if touched:
+				break
+		# The same number may still be other plants while a drag goes on.
+		if touched:
+			var poses := _standing(batch)
+			if poses != batch.standing:
+				for node: Node in batch.nodes:
+					node.queue_free()
+				_show(batch, poses)
+
+
+## The part of a batch that no temporary clearance covers.
+func _standing(batch: Dictionary) -> Array:
+	if _cover == null or not is_instance_valid(_cover):
+		return batch.transforms
+	var reach: float = REACH.get(batch.kind, 0.1)
+	return batch.transforms.filter(func(pose: Transform3D) -> bool:
+		return not _cover.call("is_cleared", Vector2(pose.origin.x, pose.origin.z), reach))
+
+
+func _show(batch: Dictionary, poses: Array = _standing(batch)) -> void:
+	batch.standing = poses
+	batch.shown = poses.size()
+	batch.nodes = []
+	if poses.is_empty():
+		return
+	var kind: String = batch.kind
+	if not LIBRARY.has(kind):
+		var node := _add(batch, Kit.mesh(kind), poses)
+		node.visibility_range_end = 305.0
 		node.visibility_range_end_margin = 20.0
-		add_child(node)
-	_batches.clear()
+		return
+	var id: StringName = LIBRARY[kind]
+	var info := Plants.info(id)
+	var spread := BATCH_METRES * 0.7
+	var from := 0.0
+	for level in Plants.lods(id):
+		var node := _add(batch, Plants.mesh(id, 0, level), poses)
+		node.visibility_range_begin = from
+		from = float(info.ends[level]) + spread
+		if level < Plants.lods(id) - 1:
+			node.visibility_range_end = from
+		else:
+			node.visibility_range_end = 520.0 if info.group == &"tree" else 305.0
+			node.visibility_range_end_margin = 20.0
+		if level > int(info.shadow):
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _add(batch: Dictionary, mesh: Mesh, poses: Array) -> MultiMeshInstance3D:
+	var instances := MultiMesh.new()
+	instances.transform_format = MultiMesh.TRANSFORM_3D
+	instances.mesh = mesh
+	instances.instance_count = poses.size()
+	for i in poses.size():
+		instances.set_instance_transform(i, poses[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = instances
+	add_child(node)
+	batch.nodes.append(node)
+	return node

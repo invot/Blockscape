@@ -1,0 +1,16 @@
+exit=0
+CHECK pass  game at 100%: 2 cards, band (360.0, 92.0), too big: []
+INFO shot drawer_game_100
+CHECK pass  graphics at 100%: 2 cards, band (360.0, 92.0), too big: []
+CHECK pass  graphics row 260.0 wide in 360.0 (custom 260.0)
+INFO shot drawer_graphics_100
+CHECK pass  sound at 100%: 0 cards, band (408.0, 92.0), too big: []
+CHECK pass  sound row 260.0 wide in 408.0 (custom 260.0)
+INFO shot drawer_sound_100
+CHECK pass  difficulty at 100%: 1 cards, band (408.0, 92.0), too big: []
+INFO shot drawer_difficulty_100
+CHECK pass  camera at 100%: 6 cards, band (360.0, 92.0), too big: []
+INFO shot drawer_camera_100
+CHECK pass  accessibility at 100%: 2 cards, band (408.0, 92.0), too big: []
+INFO shot drawer_accessibility_100
+RESULT finished

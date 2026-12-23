@@ -1,0 +1,1 @@
+PASS: repair round 1 done (nothing grows or stands on paving), focused gates green, full suite not rerun since. NOT MET: frame time close to open grass is higher than before (+0.7 to +2.1 ms on high), see BM4.1.report.md

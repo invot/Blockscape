@@ -66,6 +66,9 @@ const PREVIEW_INVALID := Color("d1495b")
 const OVERLAY_ID := &"zoning"
 const OVERLAY_GROUP := &"info"
 const OVERLAY_LABEL := "Zoning"
+## The shader's switch for clearing resting lots close to the ground, and how long it eases.
+const NEAR_FADE := "shader_parameter/near_fade"
+const NEAR_FADE_SECONDS := 0.2
 
 var manager: ParcelManager = null
 var hovered_id: StringName = &""
@@ -83,6 +86,7 @@ var _dirty: bool = false
 var _countdown: float = 0.0
 var _fill_material: ShaderMaterial
 var _line_material: StandardMaterial3D
+var _fade_tween: Tween = null
 var _preview_instance: MeshInstance3D = null
 var _palette: StringName = &""
 var _palette_colors: Dictionary = {}
@@ -101,6 +105,7 @@ func _ready() -> void:
 		push_error("ZoneOverlayMesh: %s missing or not a shader." % SHADER_PATH)
 	_fill_material.shader = fill_shader
 	_fill_material.render_priority = 1
+	_fill_material.set(NEAR_FADE, _near_fade_target())
 	_line_material = StandardMaterial3D.new()
 	_line_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_line_material.vertex_color_use_as_albedo = true
@@ -115,6 +120,8 @@ func _ready() -> void:
 	EventBus.parcel_removed.connect(_on_parcel_removed)
 	EventBus.terrain_edited.connect(_on_terrain_edited)
 	EventBus.setting_changed.connect(_on_setting_changed)
+	EventBus.tool_activated.connect(_on_tool_changed)
+	EventBus.tool_deactivated.connect(_on_tool_changed)
 	rebuild_now()
 
 
@@ -127,6 +134,35 @@ func _exit_tree() -> void:
 		EventBus.terrain_edited.disconnect(_on_terrain_edited)
 	if EventBus.setting_changed.is_connected(_on_setting_changed):
 		EventBus.setting_changed.disconnect(_on_setting_changed)
+	if EventBus.tool_activated.is_connected(_on_tool_changed):
+		EventBus.tool_activated.disconnect(_on_tool_changed)
+	if EventBus.tool_deactivated.is_connected(_on_tool_changed):
+		EventBus.tool_deactivated.disconnect(_on_tool_changed)
+
+
+# --- near fade ----------------------------------------------------------------
+
+
+## 0 while a tool works on lots, zones or communities, else 1. Asks for the tool itself
+## and not for the id in the signal, so a switch or a load cannot leave it behind.
+static func _near_fade_target() -> float:
+	var tool := ToolService.get_active_tool()
+	return 0.0 if tool is ParcelTool or tool is CommunityTool or tool is CommunityPlannerTool else 1.0
+
+
+## A direct switch announces the old tool, then the new one, in the same frame: the
+## second call replaces the first tween before it has moved.
+func _on_tool_changed(_tool_id: StringName) -> void:
+	if _fade_tween != null:
+		_fade_tween.kill()
+		_fade_tween = null
+	var target := _near_fade_target()
+	var environment := ServiceLocator.get_service(&"environment") as EnvironmentService
+	if not is_inside_tree() or (environment != null and environment.is_reduced_motion()):
+		_fill_material.set(NEAR_FADE, target)
+	elif not is_equal_approx(float(_fill_material.get(NEAR_FADE)), target):
+		_fade_tween = create_tween()
+		_fade_tween.tween_property(_fill_material, NEAR_FADE, target, NEAR_FADE_SECONDS)
 
 
 # --- OverlayService provider (contract §5c) ----------------------------------

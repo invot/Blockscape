@@ -9,6 +9,7 @@ extends RefCounted
 ## Deterministic: the same plan always produces the same mesh.
 
 const Sink := preload("res://systems/building_editor/blocks/BlockSink.gd")
+const GroundSink := preload("res://systems/building_editor/build_mode/bm4_3_b/GroundSink.gd")
 ## Parts in one of the ten families are drawn by these; everything below is the look of
 ## buildings from before them and does not change.
 const Styled := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledMesher.gd")
@@ -25,6 +26,44 @@ static func build(plan: BlockPlan, origin: Vector2, materials: Dictionary = {}) 
 	var sink := Sink.new()
 	append(plan, sink, origin)
 	return sink.commit(materials if not materials.is_empty() else BuildingMaterials.all())
+
+
+## The same mesh; `ground` receives what lies on the lawn beside the walls, see GroundSink.
+static func build_on_ground(plan: BlockPlan, ground: Array[PackedVector2Array]) -> ArrayMesh:
+	var sink := GroundSink.new()
+	append(plan, sink, Vector2.ZERO)
+	ground.assign(sink.ground)
+	return sink.commit(BuildingMaterials.all())
+
+
+## Only the pieces that build_on_ground() notes, without the rest of the building.
+static func ground_pieces(plan: BlockPlan) -> Array[PackedVector2Array]:
+	var sink := GroundSink.new()
+	var door := plan.auto_door()
+	var own := [plan.style, plan.accent]
+	var towers: Dictionary = {}
+	for cell: Vector3i in plan.cells:
+		if cell.y > 0:
+			continue
+		var mass := plan.mass_of(cell)
+		if plan.in_tower(cell):
+			towers[int(mass["id"])] = mass
+			continue
+		for dir in 4:
+			if plan.shows_wall(cell, dir) and plan.detail_at(cell, dir, door) == &"door":
+				_wear(plan, mass, own)
+				if plan.is_styled(mass):
+					Styled.cell_walls(plan, sink, Vector2.ZERO, cell, door)
+				else:
+					_cell_walls(plan, sink, Vector2.ZERO, cell, door)
+				break
+	if door.y == 0 and towers.has(int(plan.mass_of(Vector3i(door.x, 0, door.z)).get("id", 0))):
+		var mass := plan.mass_of(Vector3i(door.x, 0, door.z))
+		_wear(plan, mass, own)
+		_tower(plan, sink, Vector2.ZERO, _worn(plan, mass), door)
+	_wear(plan, {}, own)
+	_decor(plan, sink, Vector2.ZERO)
+	return sink.ground
 
 
 static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
@@ -945,17 +984,22 @@ static func _level_roof(plan: BlockPlan, sink: RefCounted, origin: Vector2, grou
 # --- towers -------------------------------------------------------------------
 
 
-## An eight-sided tower inside the mass's footprint, with a spire unless its roof is level.
-static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dictionary, door: Vector4i) -> void:
-	var area := BlockMass.area(mass)
-	area.position -= origin
+## The eight corners of a tower standing in `area`.
+static func tower_corners(area: Rect2) -> PackedVector2Array:
 	var cut := area.size * 0.2929
-	var corners := PackedVector2Array([
+	return PackedVector2Array([
 		Vector2(area.position.x + cut.x, area.position.y), Vector2(area.end.x - cut.x, area.position.y),
 		Vector2(area.end.x, area.position.y + cut.y), Vector2(area.end.x, area.end.y - cut.y),
 		Vector2(area.end.x - cut.x, area.end.y), Vector2(area.position.x + cut.x, area.end.y),
 		Vector2(area.position.x, area.end.y - cut.y), Vector2(area.position.x, area.position.y + cut.y),
 	])
+
+
+## An eight-sided tower inside the mass's footprint, with a spire unless its roof is level.
+static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dictionary, door: Vector4i) -> void:
+	var area := BlockMass.area(mass)
+	area.position -= origin
+	var corners := tower_corners(area)
 	var base := int(mass["base"])
 	var levels := mini(int(mass["floors"]), BlockPlan.MAX_LEVELS - base)
 	var span := plan.mass_cells(mass)

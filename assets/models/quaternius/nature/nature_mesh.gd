@@ -1,10 +1,10 @@
 class_name NatureMesh
 extends RefCounted
-## Each selected glTF has one mesh with a ground-level origin. Extract it once
-## per species and share its materials across all district planting batches.
+## Plants by the names the district has always used. Plants come from the shared
+## library (real metres, wind weights, lighter trunks); the rocks from the pack.
 
 const ROOT := "res://assets/models/quaternius/nature/"
-const FOLIAGE := preload("res://assets/models/quaternius/nature/foliage.gdshader")
+const Library := preload("res://assets/build-mode/vegetation/plant_library.gd")
 const MODELS := {
 	"oak": "commontree_1", "maple": "commontree_2", "copper": "commontree_3",
 	"blossom": "commontree_5", "fir": "pine_2", "pine": "pine_4",
@@ -12,6 +12,7 @@ const MODELS := {
 	"daisy": "flower_3_group", "lupine": "flower_4_group", "fern": "fern_1",
 	"grass": "grass_common_short", "boulder": "rock_medium_2", "granite": "rock_medium_1",
 }
+## Shade and tip of each canopy. The library has them baked in.
 const TINTS := {
 	"oak": ["254627", "679540"], "maple": ["34542b", "99b950"],
 	"copper": ["71371d", "d98233"], "blossom": ["8d4551", "f5bbc1"],
@@ -19,35 +20,23 @@ const TINTS := {
 	"hedge": ["244522", "759338"], "rose": ["355b26", "88a545"],
 	"grass": ["344a21", "b9c759"], "fern": ["1e422c", "6ba23e"],
 }
-const SCALE := {"fern": 0.23, "grass": 0.48, "daisy": 0.49, "lupine": 0.42,
-	"hedge": 0.8, "rose": 0.73, "blossom": 0.74, "copper": 0.87, "boulder": 0.7}
-static var _meshes: Dictionary = {}
+## Library plants already have their size; only the rocks still need one.
+const SCALE := {"boulder": 0.7}
+static var _rocks: Dictionary = {}
 
 
 static func mesh(species: String) -> ArrayMesh:
-	if _meshes.has(species):
-		return _meshes[species]
-	var scene := load(ROOT + MODELS[species] + ".gltf") as PackedScene
-	var model := scene.instantiate()
+	if Library.has(StringName(species)):
+		return Library.mesh(StringName(species))
+	if _rocks.has(species):
+		return _rocks[species]
+	var model := (load(ROOT + MODELS[species] + ".gltf") as PackedScene).instantiate()
 	var body := model as MeshInstance3D
 	if body == null:
 		body = model.find_child("*", true, false) as MeshInstance3D
 	var result := body.mesh as ArrayMesh
 	model.free()
-	var height := result.get_aabb().end.y
-	for i in result.get_surface_count():
-		var material := result.surface_get_material(i) as StandardMaterial3D
-		if material == null:
-			continue
-		if TINTS.has(species) and (material.resource_name.begins_with("Leaves") or species == "grass"):
-			var tinted := ShaderMaterial.new()
-			tinted.shader = FOLIAGE
-			tinted.set_shader_parameter(&"leaves", material.albedo_texture)
-			tinted.set_shader_parameter(&"height", height)
-			tinted.set_shader_parameter(&"shade", Color(TINTS[species][0]))
-			tinted.set_shader_parameter(&"tip", Color(TINTS[species][1]))
-			result.surface_set_material(i, tinted)
-		elif species == "boulder":
-			material.albedo_color = Color("dba270")
-	_meshes[species] = result
+	if species == "boulder":
+		(result.surface_get_material(0) as StandardMaterial3D).albedo_color = Color("dba270")
+	_rocks[species] = result
 	return result

@@ -11,6 +11,9 @@ const COPY_HEADING := "Copying · the original stays"
 ## Gestures that carry any of these are measured here rather than in the status line.
 const MEASURES: Array[String] = ["delta", "floors_delta", "offset", "pitch", "overhang", "cost_cents", "copy"]
 
+const GAP := 32.0
+const EDGE := 8.0
+
 var heading: Label = null
 var body: Label = null
 
@@ -35,8 +38,9 @@ static func measures(gesture: Dictionary) -> bool:
 	return bool(gesture.get("held", false)) and HEADINGS.has(gesture.get("kind", &"")) and MEASURES.any(func(key: String) -> bool: return gesture.has(key))
 
 
-## `room` is what the side panel leaves free; `below` is taken by the refusal.
-func show_gesture(gesture: Dictionary, room: Vector2, below: float = 0.0) -> void:
+## `room` is what the side panel leaves free; `taken` is the refusal beside the
+## pointer, or empty.
+func show_gesture(gesture: Dictionary, room: Vector2, taken: Rect2 = Rect2()) -> void:
 	visible = measures(gesture)
 	if not visible:
 		return
@@ -44,12 +48,23 @@ func show_gesture(gesture: Dictionary, room: Vector2, below: float = 0.0) -> voi
 	heading.text = COPY_HEADING if copying else str(HEADINGS.get(gesture.get("kind", &""), "Changing"))
 	body.text = "\n".join(lines(gesture))
 	reset_size()
-	# Under the pointer, clear of the walls and roof being shaped; over it at the bottom.
-	var at: Vector2 = gesture.get("at", Vector2.ZERO)
-	var spot := at + Vector2(24, 24 + below)
-	if spot.y + size.y > room.y - 8.0:
-		spot.y = at.y - size.y - 16
-	position = spot.clamp(Vector2(8, 8), (room - size - Vector2(8, 8)).max(Vector2(8, 8)))
+	position = spot(gesture.get("at", Vector2.ZERO), size, room, taken)
+
+
+## Beside the pointer on the side away from the middle of the view, where the lot
+## being shaped is; on the other side only when that one has no space.
+static func spot(at: Vector2, box: Vector2, room: Vector2, taken: Rect2 = Rect2()) -> Vector2:
+	var out := Vector2(
+		at.x - box.x - GAP if at.x < room.x * 0.5 else at.x + GAP,
+		at.y - box.y - GAP if at.y < room.y * 0.5 else at.y + GAP)
+	if out.x < EDGE or out.x + box.x > room.x - EDGE:
+		out.x = at.x + GAP if out.x < at.x else at.x - box.x - GAP
+	if out.y < EDGE or out.y + box.y > room.y - EDGE:
+		out.y = at.y + GAP if out.y < at.y else at.y - box.y - GAP
+	out = out.clamp(Vector2(EDGE, EDGE), (room - box - Vector2(EDGE, EDGE)).max(Vector2(EDGE, EDGE)))
+	if taken.has_area() and taken.intersects(Rect2(out, box)):
+		out.y = taken.end.y + 4.0 if taken.end.y + 4.0 + box.y <= room.y - EDGE else taken.position.y - box.y - 4.0
+	return out
 
 
 static func lines(gesture: Dictionary) -> Array[String]:

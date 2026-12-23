@@ -68,6 +68,7 @@ var _built := false
 var _fade := 1.0
 var _fade_target := 1.0
 var _hide_when_faded := false
+var _suppressed := false
 
 
 func _ready() -> void:
@@ -109,7 +110,7 @@ func show_target(target: Object) -> bool:
 
 	if not visible:
 		_fade = 0.0
-		visible = true
+	visible = not _suppressed
 	_hide_when_faded = false
 	_fade_target = 1.0
 	_apply_fade()
@@ -130,6 +131,20 @@ func hide_card() -> void:
 	_fade_target = 0.0
 	_hide_when_faded = true
 	set_process(true)
+
+
+## Steps out of the way while the player picks more things near the card (Shift
+## held, or a group selected). The target is kept, so the card comes back.
+func set_suppressed(value: bool) -> void:
+	if value == _suppressed:
+		return
+	_suppressed = value
+	if _target != null:
+		visible = not value
+
+
+func is_suppressed() -> bool:
+	return _suppressed
 
 
 func get_target() -> Object:

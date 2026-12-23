@@ -1,0 +1,9 @@
+- Interface settled. Written and parsing (check.sh 0): ProtectionMap (incremental masks), GroundCover, CoverPlanter, CoverMeshes, shaders, LandscapePlants wiring.
+- Now: first windowed run of GroundCover draws no plants; debugging. Then: tree levels, LotGardens (clearance, paths), tests, timings.
+- 04:30 GroundCover draws in the window; colours match the ground. Fixing far flower speckles, then woodland tree levels, LotGardens, tests, timings.
+- Done: tree levels (woodland 48 M to 9-10 M triangles), light far grass, flower/wood tint at district height, LotGardens on library plants with paths and clearances (being checked).
+- Left: tests/test_bm4_1_t.gd, test_landscape.gd update, mask timing, dusk/motion checks, gates, report, .done.
+- Done: tests (302 assertions), coordinator's findings (freed network, strength/density, trees off walls, fronts and walks), garden publish spread over frames, dusk/low/motion/undo probes.
+- Left: final timings, check, architecture, full suite, --dev, report, .done.
+- All done: report and .done written.
+- Repair round 1: paving mask from road plans, LotGardens off all paving, is_paved() for Wave 5; tests, window count and gates done.

@@ -1,0 +1,3 @@
+- Resumed after the usage pause. Interface published; weight layout adopted by BM4.5.
+- Done and seen in a window: generator and pack converter (`assets/build_mode/bm4_2_a/`), 23 species with near, middle and far meshes, library, three shaders on BM4.5's `wind.gdshaderinc`, variation mask, viewer.
+- All done; report and .done written. Full suite still to be seen green at the gate.

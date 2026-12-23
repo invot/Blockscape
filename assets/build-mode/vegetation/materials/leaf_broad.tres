@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/vegetation/leaf.gdshader" id="1_i0lg7"]
+[ext_resource type="Texture2D" path="res://assets/models/quaternius/nature/leaves_normaltree_c.png" id="2_5gvk2"]
+
+[resource]
+resource_name = "leaf_broad"
+render_priority = 0
+shader = ExtResource("1_i0lg7")
+shader_parameter/wind_phase = null
+shader_parameter/wind_flow = null
+shader_parameter/wind_detail = null
+shader_parameter/wind_beat = 1
+shader_parameter/leaves = ExtResource("2_5gvk2")
+shader_parameter/painted = null

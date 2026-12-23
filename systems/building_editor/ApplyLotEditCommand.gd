@@ -600,7 +600,7 @@ func _apply_building() -> bool:
 				return false
 			_building_applied = true
 		LiveLotQuote.KIND_REVISION:
-			if _blueprint == null or not registry.replace_blueprint(building_id, _blueprint, instance.transform):
+			if _blueprint == null or not registry.replace_blueprint(building_id, _blueprint, _target_transform):
 				return false
 			_building_applied = true
 		LiveLotQuote.KIND_RELOCATE:

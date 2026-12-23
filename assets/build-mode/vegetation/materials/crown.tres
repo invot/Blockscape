@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/vegetation/plant.gdshader" id="1_fywje"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/vegetation/textures/variation_mask.png" id="2_4t063"]
+
+[resource]
+resource_name = "crown"
+render_priority = 0
+shader = ExtResource("1_fywje")
+shader_parameter/wind_phase = null
+shader_parameter/wind_flow = null
+shader_parameter/wind_detail = null
+shader_parameter/wind_beat = 1
+shader_parameter/variation_mask = ExtResource("2_4t063")
+shader_parameter/tint_amount = 0.45
+shader_parameter/wrap = 0.9
+shader_parameter/glow = 0.09

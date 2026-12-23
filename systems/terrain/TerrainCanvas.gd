@@ -33,6 +33,8 @@ const LANDSCAPE_MIN_ABOVE_WATER := 0.6
 @export var auto_flush := true
 
 var config: TerrainConfig
+## What is built on this ground, as masks. Brought up to date when somebody asks.
+var protection := ProtectionMap.new(self)
 var _resolution: int = 0
 var _heights := PackedFloat32Array()
 var _splat: Image
@@ -513,17 +515,27 @@ func get_surface_material() -> ShaderMaterial:
 		_cover_texture = ImageTexture.create_from_image(cover)
 		_material.set_shader_parameter(&"cover_map", _cover_texture)
 		_material.set_shader_parameter(&"map_width", config.district_size)
-		var colors: Array = []
-		match GridManager.biome:
-			"prairie":
-				colors = ["b09c60", "c7ae73", "858a48"]
-			"highlands":
-				colors = ["426d5b", "758664", "295645"]
-		if not colors.is_empty():
-			var keys := ["grass_color", "dry_grass_color", "lush_grass_color"]
-			for i in keys.size():
-				_material.set_shader_parameter(keys[i], Color(colors[i]))
+		var colors := biome_colors(GridManager.biome)
+		for parameter: StringName in colors:
+			_material.set_shader_parameter(parameter, colors[parameter])
+		var environment := ServiceLocator.get_service(&"environment") as EnvironmentService
+		if environment != null:
+			environment.bind(_material)
 	return _material
+
+
+## The grass colours of a biome, by shader parameter (shaders/ground_tint.gdshaderinc). The
+## plants and the builder's lawn use the same three. Empty means the shader's own defaults.
+static func biome_colors(biome: String) -> Dictionary:
+	var hex: Array[String] = []
+	match biome:
+		"prairie":
+			hex = ["b09c60", "c7ae73", "858a48"]
+		"highlands":
+			hex = ["426d5b", "758664", "295645"]
+		_:
+			return {}
+	return {&"grass_color": Color(hex[0]), &"dry_grass_color": Color(hex[1]), &"lush_grass_color": Color(hex[2])}
 
 
 func paint_changed(area: Rect2i) -> void:

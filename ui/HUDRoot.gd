@@ -94,6 +94,7 @@ const SCENARIO_HUD_SCENE := "res://ui/scenario/ScenarioHud.tscn"
 var _popover_blocker: Control = null
 var _overlay_relayout_running := false
 var _inspector: InspectorCard = null
+var _shift_held := false
 var _card_anchor := Vector2.INF
 ## The mounted citizen card, kept as a plain Control: the scene's script lives in
 ## systems/ and ui/ may not import a systems script, so it is driven through the
@@ -251,6 +252,7 @@ func _notification(what: int) -> void:
 ## popover has to be claimed here, before the controller spends the key on the
 ## selection or the game menu.
 func _input(event: InputEvent) -> void:
+	_track_shift(event)
 	if not event.is_action_pressed("ui_cancel") or not is_visible_in_tree() \
 			or not _increment_popover.is_open() or ToolService.get_active_tool() != null \
 			or _has_held_gesture():
@@ -259,6 +261,45 @@ func _input(event: InputEvent) -> void:
 	var viewport := get_viewport()
 	if viewport != null:
 		viewport.set_input_as_handled()
+
+
+## Every key and mouse event carries the modifier, so a release that happened
+## while the window was away is noticed at the next motion.
+func _track_shift(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key != null and key.keycode == KEY_SHIFT:
+		_shift_held = key.pressed
+	elif event is InputEventWithModifiers:
+		_shift_held = (event as InputEventWithModifiers).shift_pressed
+	else:
+		return
+	sync_card_room()
+
+
+## The info card gives way while Shift is held or several things are selected: it
+## sits right of and below the last pick, where the next one usually is.
+func sync_card_room() -> void:
+	if _inspector == null:
+		return
+	var crowded := _shift_held or _group_size() > 1
+	if crowded == _inspector.is_suppressed():
+		return
+	_inspector.set_suppressed(crowded)
+	if _inspector.visible:
+		_inspector.layout_near(size, _card_anchor)
+
+
+func _group_size() -> int:
+	var interaction: Object = ServiceLocator.get_service(&"interaction")
+	if interaction == null or not interaction.has_method("get_group"):
+		return 0
+	return (interaction.call("get_group") as Array).size()
+
+
+func _process(_delta: float) -> void:
+	# A group also forms and empties without a key or pointer event (undo, delete).
+	if _inspector != null and _inspector.get_target() != null:
+		sync_card_room()
 
 
 func _unhandled_input(event: InputEvent) -> void:

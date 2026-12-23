@@ -310,6 +310,16 @@ Rules for the integrator:
 
 ## Resolved
 
+### CR-098 — Shared wind, vegetation quality and reduced motion
+- **Requested by:** BM4.5 for BM4.1, BM4.2, BM4.3 and BM4.4.
+- **Status:** implemented 2026-12-23 (build-mode Wave 4; additive; contract v11).
+- **Why:** Grass, trees, lawns and previews have to move in one gust that crosses tile borders and goes on while the district is paused, and one switch has to calm them all.
+- **Signatures:** ServiceLocator key `&"environment"` (`EnvironmentService`, created by `ServiceLocator`): `bind(material: ShaderMaterial)`, `gust_at(plan: Vector2) -> float`, `get_level() -> Dictionary`, `get_quality() / set_quality(value: StringName)`, `is_reduced_motion() / set_reduced_motion(value: bool)`, signal `settings_changed`. Shader include `core/build_mode/bm4_5_c/wind.gdshaderinc`; mesh weights in `CUSTOM0`.
+- **Also:** key `&"ground_cover"` (`GroundCover`, lane T, created by `LandscapePlants`): `set_clearance`, `set_paths`, `set_lawns`, `set_lifted` and their `clear_` counterparts, each per owner. Details: `agent-runs/build-mode/wave-4/BM4.1.interface.md`. `RoadService.get_network()` keeps its signature and now returns null for a freed network.
+- **Fallback:** without the service a plant material stands still and the default level applies.
+- **Saves:** none. Both choices are kept in `settings.cfg`, section `[nature]`.
+- **Blast radius:** none.
+
 ### CR-097 — One Apply for a property of several buildings
 - **Requested by:** BM3.5 for BM3.1, BM3.2 and BM3.4.
 - **Status:** implemented 2026-12-23 (build-mode Wave 3; additive).

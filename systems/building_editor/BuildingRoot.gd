@@ -56,6 +56,7 @@ var _studio: Control = null
 var _growth_library: Object = null
 var _builder_layer: CanvasLayer = null
 var _builder: BlockBuilder = null
+var _standing: BlockBuilder.StandingGround = null
 ## The last new design, with its undo history. BlockDraftBook keeps it on disk too.
 var _draft: BlockSession = null
 var _drafts := BlockDraftBook.new()
@@ -74,6 +75,10 @@ func _ready() -> void:
 	add_child(registry)
 	registry.setup(_display)
 	_drafts.registry = registry
+	_standing = BlockBuilder.StandingGround.new()
+	_standing.name = "StandingGround"
+	_standing.registry = registry
+	add_child(_standing)
 	_draft_timer = Timer.new()
 	_draft_timer.one_shot = true
 	_draft_timer.wait_time = DRAFT_DELAY
@@ -271,6 +276,7 @@ func _ensure_builder() -> BlockBuilder:
 	_studio_host().add_child(_builder_layer)
 	_builder = BlockBuilder.new()
 	_builder.name = "BlockBuilder"
+	_builder.standing = _standing
 	_builder_layer.add_child(_builder)
 	_builder.closed.connect(_on_builder_closed)
 	return _builder

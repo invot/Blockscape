@@ -232,7 +232,9 @@ func test_mutated_blueprint_dictionaries_are_refused() -> void:
 
 
 func test_truncated_scenario_json_is_refused_at_every_prefix() -> void:
-	var text := FileAccess.get_file_as_string(SCENARIO_PATH)
+	# Without the last line break, which is \r\n on some checkouts: a cut inside it
+	# would leave the whole scenario.
+	var text := FileAccess.get_file_as_string(SCENARIO_PATH).strip_edges(false, true)
 	check_true(not text.is_empty(), "the scenario fixture file reads")
 	var full := ScenarioLibrary.parse_def(text)
 	check_true(full != null, "the whole scenario parses")

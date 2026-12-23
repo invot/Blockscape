@@ -24,6 +24,9 @@ const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockS
 const Handles := preload("res://systems/building_editor/build_mode/bm3_1_b/PartHandles.gd")
 const Edits := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeEdits.gd")
 const Detached := BlockSession.Detached
+const BuilderGround := preload("res://systems/building_editor/build_mode/bm4_3_b/BuilderGround.gd")
+const GroundPlan := BuilderGround.GroundPlan
+const StandingGround := BuilderGround.Standing
 const DIR_UP := 4
 const DIR_DOWN := 5
 const PITCH_MIN := 0.08
@@ -64,6 +67,15 @@ var invert_orbit := false
 var pan_scale := 1.0
 var zoom_scale := 1.0
 
+## What the standing buildings lay on the lawn; the one being reshaped steps aside.
+var standing: StandingGround = null
+
+var _living := BuilderGround.new()
+## The outline of the lot being built on, in plan metres.
+var _lot := PackedVector2Array()
+## The garden path of the building as it stands, in plan metres.
+var _old_walk := PackedVector2Array()
+var _stage_ground: MeshInstance3D = null
 var _viewport: SubViewport = null
 var _stage: SubViewportContainer = null
 var _stage_camera: Camera3D = null
@@ -178,6 +190,8 @@ func open(p_session: BlockSession, district: Node3D = null) -> void:
 	pitch = 0.48
 	if district != null and not session.site.is_empty():
 		_enter_district(district)
+	if _district == null:
+		_living.open_stage(_viewport, _stage_ground)
 	_rebuild()
 	frame_building()
 	_bind_hud()
@@ -229,6 +243,8 @@ func close() -> void:
 	EventBus.ui_mode_changed.disconnect(_on_ui_mode_changed)
 	EventBus.setting_changed.disconnect(_on_setting_changed)
 	_drag = {}
+	_living.close()
+	_old_walk = PackedVector2Array()
 	_leave_district()
 	_drop_beside()
 	GameClock.set_speed(_speed_before)
@@ -289,23 +305,24 @@ func _build_stage() -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.66, 0.72, 0.84)
-	environment.ambient_light_energy = 0.5
-	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	# The district's daylight (scenes/Main.tscn), so a design looks the same once it is built.
+	environment.ambient_light_color = Color(0.72, 0.78, 0.84)
+	environment.ambient_light_energy = 0.7
 	environment.ssao_enabled = true
-	environment.ssao_radius = 0.7
-	environment.ssao_intensity = 1.6
+	environment.ssao_radius = 1.5
+	environment.ssao_intensity = 1.2
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	_viewport.add_child(world)
 
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.94, 0.83)
-	sun.light_energy = 1.05
+	sun.light_color = Color(1.0, 0.97, 0.92)
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.4
 	sun.directional_shadow_max_distance = 160.0
-	sun.rotation_degrees = Vector3(-46.0, 148.0, 0.0)
+	# Same height as the district's sun, but always on the front of the building.
+	sun.rotation_degrees = Vector3(-55.0, 148.0, 0.0)
 	_viewport.add_child(sun)
 
 	var ground := MeshInstance3D.new()
@@ -318,6 +335,7 @@ func _build_stage() -> void:
 		grass.shader = load(GRASS_SHADER)
 		ground.material_override = grass
 	_viewport.add_child(ground)
+	_stage_ground = ground
 
 	_content = Node3D.new()
 	_content.name = "BlockContent"
@@ -363,6 +381,7 @@ func _enter_district(district: Node3D) -> void:
 		rts.set_process(false)
 	_content.reparent(district, false)
 	_stage.visible = false
+	_living.open_district()
 	var registry := ServiceLocator.get_service(&"buildings") as BuildingRegistry
 	if session.mode == &"edit" and registry != null:
 		_hidden.append(session.instance_id)
@@ -370,6 +389,8 @@ func _enter_district(district: Node3D) -> void:
 			_hidden.append(id)
 		for id in _hidden:
 			registry.set_hidden(id, true)
+		if standing != null:
+			standing.lift(_hidden)
 	# Look at the front of the building, a little to one side.
 	var turn: Basis = (session.site["transform"] as Transform3D).basis
 	var front := turn * Vector3(0, 0, -1)
@@ -389,6 +410,8 @@ func _leave_district() -> void:
 		for id in _hidden:
 			registry.set_hidden(id, false)
 	_hidden.clear()
+	if standing != null:
+		standing.settle()
 	var was: Camera3D = _saved_view.get("camera")
 	if was != null and is_instance_valid(was):
 		var rts := was as RTSCamera3D
@@ -416,6 +439,7 @@ func _show_beside() -> void:
 		if not key in wanted or key == session.lot_parts.active:
 			(_beside[key]["node"] as Node3D).queue_free()
 			_beside.erase(key)
+			_living.lift(str(key))
 	for row in session.lot_parts.others:
 		var held: Dictionary = _beside.get(row["key"], {})
 		if held.is_empty() or not is_same(held["plan"], row["plan"]):
@@ -425,13 +449,16 @@ func _show_beside() -> void:
 				node.top_level = true
 				_content.add_child(node)
 			var other := BlockPlan.from_dict(row["plan"])
-			node.mesh = BlockMeshBuilder.build(other, Vector2.ZERO)
-			held = {"node": node, "plan": row["plan"], "shape": node.mesh.generate_triangle_mesh(), "shown": other}
+			var pieces: Array[PackedVector2Array] = []
+			node.mesh = BlockMeshBuilder.build_on_ground(other, pieces)
+			held = {"node": node, "plan": row["plan"], "shape": node.mesh.generate_triangle_mesh(), "shown": other,
+				"ground": GroundPlan.outlines(other, pieces)}
 			_beside[row["key"]] = held
 		var at := Transform3D.IDENTITY
 		if _district != null:
 			at = Detached.placement(session.lot_parts.site_of(row["key"], held["shown"], session.site))
 		(held["node"] as Node3D).global_transform = at
+		_living.lay(str(row["key"]), held["ground"], at)
 
 
 func _drop_beside() -> void:
@@ -479,10 +506,16 @@ func _rebuild() -> void:
 	if session == null:
 		return
 	_place_content()
+	if _district != null and session.lot_parts.active == Detached.MAIN:
+		_lot = session._lot_outline()
+		if _old_walk.is_empty() and session.mode == &"edit":
+			var standing_plan: Dictionary = session.lot_parts.baselines.get(Detached.MAIN, {})
+			if not standing_plan.is_empty():
+				_old_walk = GroundPlan.walk(BlockPlan.from_dict(standing_plan), _lot)
 	_preview = null
 	_preview_key = ""
 	_show_plan(session.plan)
-	_aside.mesh = null
+	_show_aside(null)
 	_show_beside()
 	_rebuild_grid()
 	_update_hover()
@@ -496,7 +529,21 @@ func _on_style_preview(plan: BlockPlan) -> void:
 
 
 func _show_plan(plan: BlockPlan) -> void:
-	_model.mesh = null if plan.is_empty() else BlockMeshBuilder.build(plan, Vector2.ZERO)
+	var pieces: Array[PackedVector2Array] = []
+	_model.mesh = null if plan.is_empty() else BlockMeshBuilder.build_on_ground(plan, pieces)
+	var at := _content.global_transform if _district != null else Transform3D.IDENTITY
+	_living.lay(&"open", GroundPlan.outlines(plan, pieces), at)
+	if _district != null and session.lot_parts.active == Detached.MAIN:
+		# The garden already keeps the path of a standing building's own door.
+		var walk := GroundPlan.walk(plan, _lot) if GridManager.auto_gardens else PackedVector2Array()
+		_living.lay_walk(PackedVector2Array() if walk == _old_walk else walk, at)
+
+
+## The detached building being aimed at, or null.
+func _show_aside(plan: BlockPlan) -> void:
+	var pieces: Array[PackedVector2Array] = []
+	_aside.mesh = null if plan == null else BlockMeshBuilder.build_on_ground(plan, pieces)
+	_living.lay(&"aside", GroundPlan.outlines(plan, pieces), _content.global_transform if _district != null else Transform3D.IDENTITY)
 
 
 ## Faint cell lines around the building, so the next block is easy to aim.
@@ -1793,7 +1840,7 @@ func _preview_accessory(target: Dictionary) -> void:
 				why = "A detached building stands apart. Move it away, or place it as an extension."
 		if not why.is_empty():
 			_preview_why.append(why)
-		_aside.mesh = BlockMeshBuilder.build(made, Vector2.ZERO) if made != null else null
+		_show_aside(made)
 	_aim_box = {"rect": target["rect"], "base": 0, "floors": 1, "ok": _preview_why.is_empty(), "why": _preview_why}
 
 
@@ -1868,7 +1915,7 @@ func _clear_preview() -> void:
 		return
 	_preview_key = ""
 	_guides = []
-	_aside.mesh = null
+	_show_aside(null)
 	_show_trial(null)
 
 

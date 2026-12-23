@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/vegetation/leaf.gdshader" id="1_iwphu"]
+[ext_resource type="Texture2D" path="res://assets/models/quaternius/nature/leaf_pine_c.png" id="2_yuo2j"]
+
+[resource]
+resource_name = "leaf_pine"
+render_priority = 0
+shader = ExtResource("1_iwphu")
+shader_parameter/wind_phase = null
+shader_parameter/wind_flow = null
+shader_parameter/wind_detail = null
+shader_parameter/wind_beat = 1
+shader_parameter/leaves = ExtResource("2_yuo2j")
+shader_parameter/painted = null

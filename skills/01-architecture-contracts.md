@@ -1,4 +1,10 @@
-# 01 — Architecture & Cross-Lane Contracts (v10, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v11, FROZEN)
+
+> v11 is an additive bump for build-mode Wave 4 (CR-098): the key `&"environment"`
+> (`EnvironmentService`: shared wind, plant detail, reduced motion) with the shader include
+> `core/build_mode/bm4_5_c/wind.gdshaderinc` and mesh weights in `CUSTOM0`, and the key
+> `&"ground_cover"` (`GroundCover`). No frozen name, parameter or return type is renamed or removed;
+> saves are unchanged.
 
 > v10 is an additive bump for build-mode Wave 3 (CR-094, CR-097): the optional
 > `BuildingInstance.primary_id`, a lot with one primary building and any number of accessories,
@@ -500,6 +506,8 @@ Never build an id inline; `HistoryCanvas`-style collisions break save/load.
 | `&"community_planner_hud"` | the planner HUD host (lane H, CR-064) | Planner W1 |
 | `&"road_batch"` | lane R's batch planner, registered by `RoadRoot` (CR-064) | Planner W2 |
 | `&"build_drafts"` | `BuildDraftStore` (core, registered by `SaveService`, CR-091) | Build mode W1 |
+| `&"environment"` | `EnvironmentService` (core, created by `ServiceLocator`, CR-098) | Build mode W4 |
+| `&"ground_cover"` | `GroundCover` (lane T, the district's field, CR-098) | Build mode W4 |
 
 Registration happens in `Main._ready()` (or the service's own `_ready` with `ServiceLocator.register`)
 and **unregistration in `_exit_tree()`**. Tests register fakes under the same keys.

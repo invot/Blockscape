@@ -1958,6 +1958,8 @@ var _live_pressed := false
 var _live_drag_kind: StringName = &""
 var _live_drag_start := Vector2.ZERO
 var _live_move_origin := Transform3D.IDENTITY
+const BuilderGround := preload("res://systems/building_editor/build_mode/bm4_3_b/BuilderGround.gd")
+var _living := BuilderGround.new()
 var _live_boundary_start := Vector2.ZERO
 var _live_camera: Camera3D = null
 var _live_camera_transform := Transform3D.IDENTITY
@@ -2039,6 +2041,8 @@ func open(blueprint: BuildingBlueprint = null) -> void:
 	visible = true
 	title_label.text = "BUILDING STUDIO · %s" % _session.blueprint.name
 	_build_grid(ExteriorAssembly.lot_preset(_session.lot_id)["bounds"])
+	var world := get_node("%Grid").get_parent()
+	_living.open_stage(world, world.get_node_or_null("StudioGround") as MeshInstance3D)
 	_sync_controls()
 	_refresh_model_all()
 	_update_cost()
@@ -2129,6 +2133,7 @@ func close() -> void:
 		return
 	_open = false
 	visible = false
+	_living.close()
 	if _view_input != null:
 		_view_input.set_modal_open(false)
 		_view_input.set_active(false)
@@ -2854,6 +2859,7 @@ func _refresh_model_all() -> void:
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		model_root.add_child(instance)
 		elevation += float(story.get("height", ExteriorDraft.DEFAULT_STORY_HEIGHT))
+	_living.lay(&"studio", BuilderGround.GroundPlan.of_shell(_session.blueprint), Transform3D.IDENTITY)
 	_add_roof_preview()
 	_refresh_isolation()
 

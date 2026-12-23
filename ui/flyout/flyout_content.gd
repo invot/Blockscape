@@ -1069,9 +1069,24 @@ static func settings_tree(context: Dictionary) -> Array:
 		set_rows.pop_back()
 		music_items.append_array(set_rows)
 	music_items.append(_note(MusicLibrary.ATTRIBUTION))
+	var plant_detail := _setting_card(
+		BuilderNatureSettings.QUALITY_ID,
+		"Plant detail",
+		"What is drawn; planting stays as it is",
+		"options",
+		BuilderNatureSettings.quality_index(),
+		BuilderNatureSettings.QUALITY_LABELS.duplicate()
+	)
+	var still_plants := _setting_card(
+		BuilderNatureSettings.MOTION_ID,
+		"Reduce motion",
+		"Trees and grass barely move; time still runs",
+		"check",
+		BuilderNatureSettings.reduced_motion()
+	)
 	return [
 		{"id": &"game", "label": "Game", "icon": &"ti-device-floppy", "items": [rows[4], _autosave_row(context)]},
-		{"id": &"graphics", "label": "Graphics", "icon": &"ti-device-desktop", "items": [rows[0]]},
+		{"id": &"graphics", "label": "Graphics", "icon": &"ti-device-desktop", "items": [rows[0], plant_detail, still_plants]},
 		{"id": &"sound", "label": "Sound", "icon": &"ti-volume", "items": [rows[1]]},
 		{"id": &"music", "label": "Music", "icon": &"ti-wave-sine", "items": music_items},
 		{"id": &"difficulty", "label": "Difficulty", "icon": &"ti-target-arrow", "items": [rows[3]]},
@@ -1209,6 +1224,8 @@ static func apply_setting_control(control_id: StringName, raw: Variant, settings
 	# The pivot switches are stored beside GameSettings' keys, not among them.
 	if BuilderPivotSettings.KEYS.has(control_id):
 		return BuilderPivotSettings.apply(control_id, raw)
+	if BuilderNatureSettings.handles(control_id):
+		return BuilderNatureSettings.apply(control_id, raw)
 	var key := setting_key_for(control_id)
 	if key == &"":
 		return false

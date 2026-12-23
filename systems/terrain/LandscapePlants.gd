@@ -8,17 +8,25 @@ const CELL := 4
 const CLUSTER_REACH := 2.15
 const MIX := TerrainBrush.Mix
 const Nature := preload("res://assets/models/quaternius/nature/nature_mesh.gd")
+const Plants := preload("res://assets/build-mode/vegetation/plant_library.gd")
 const TREES := ["oak", "maple", "copper", "blossom", "fir", "pine"]
-const DETAIL_RANGE := 210.0
+## A batch swaps its meshes as one, measured from its middle: the nearest plant of it may
+## stand half a tile closer. Metres from that plant.
+const NEAR_RANGE := 30.0
+## The full crown and its far shape look alike from here on.
+const FAR_RANGE := 130.0
+const RING_CELL := 128
 var canvas: TerrainCanvas
 var _tiles: Dictionary = {}
 var _dirty: Dictionary = {}
 var _mask := PackedByteArray()
-var _construction_changed := true
+var _revision := []
+var cover: GroundCover
 var _ring: Node3D
 var _entries: Array[Vector2] = []
 var _check_entries := true
 var _meshes: Dictionary = {}
+var _drawn_range := 0.0
 
 
 func _ready() -> void:
@@ -27,9 +35,14 @@ func _ready() -> void:
 	canvas.heights_changed.connect(_replant)
 	GridManager.district_changed.connect(_reset)
 	EventBus.road_network_changed.connect(_roads_changed)
-	EventBus.building_placed.connect(_building_changed)
-	EventBus.building_removed.connect(_building_changed)
-	_roads_changed()
+	canvas.protection.planting_changed.connect(_construction_changed)
+	_drawn_range = _detail_range()
+	var environment := ServiceLocator.get_service(&"environment") as EnvironmentService
+	if environment != null:
+		environment.settings_changed.connect(_quality_changed)
+	cover = GroundCover.new()
+	cover.canvas = canvas
+	add_child(cover)
 
 
 func _reset() -> void:
@@ -41,18 +54,32 @@ func _reset() -> void:
 	if _ring != null:
 		_ring.queue_free()
 		_ring = null
-	_roads_changed()
-
-
-func _roads_changed() -> void:
-	_building_changed(&"")
+	_revision = []
 	_check_entries = true
 
 
-func _building_changed(_id: StringName) -> void:
-	_construction_changed = true
-	for key: Vector2i in _tiles:
-		_dirty[key] = true
+func _roads_changed() -> void:
+	_check_entries = true
+
+
+## Only the tiles under what really changed. The same trees stand there afterwards, less
+## those that are now covered.
+func _construction_changed(areas: Array[Rect2]) -> void:
+	_mask = canvas.protection.planting
+	for area in areas:
+		_replant(area)
+
+
+## Undo and redo swap buildings without a signal, so ask the services. Raising a counter
+## alone costs one comparison of outlines and replants nothing.
+func _follow_construction() -> void:
+	var buildings := ServiceLocator.get_service(&"buildings") as BuildingRegistry
+	var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
+	var latest := [buildings.get_revision() if buildings != null else -1,
+		parcels.get_revision() if parcels != null else -1, RoadService.get_revision(), canvas.get_resolution()]
+	if latest != _revision:
+		_revision = latest
+		canvas.protection.update()
 
 
 func _replant(area: Rect2) -> void:
@@ -87,11 +114,9 @@ func _process(_delta: float) -> void:
 	if _ring == null:
 		_ring = _publish_ring()
 		_ring.name = "Countryside"
+	_follow_construction()
 	if _dirty.is_empty():
 		return
-	if _construction_changed:
-		_mask = TerrainProtection.build_mask(canvas)
-		_construction_changed = false
 	var remaining := 6
 	for key: Vector2i in _dirty.keys():
 		_dirty.erase(key)
@@ -133,7 +158,8 @@ func _scatter(key: Vector2i) -> Dictionary:
 				code = canvas.cover.get_pixelv(Vector2i(canvas.world_to_pixel(p.x, p.y).round())).a8
 				if code >> 5 != MIX.ORCHARD:
 					continue
-			if TerrainProtection.covers(_mask, canvas, p):
+			var covered := TerrainProtection.value_at(_mask, canvas, p)
+			if covered == ProtectionMap.KEEP_CLEAR:
 				continue
 			var h := canvas.get_height_at(p.x, p.y)
 			if h < canvas.get_water_level() - 0.05 or canvas.get_normal_at(p.x, p.y).y < 0.78:
@@ -165,6 +191,8 @@ func _scatter(key: Vector2i) -> Dictionary:
 				MIX.SCRUB:
 					if roll < density * 0.45:
 						species = "boulder" if rng.randf() < 0.7 else "sage"
+			if covered == ProtectionMap.NO_TREES and species in TREES:
+				continue # the crown would grow through the wall
 			if not species.is_empty():
 				_place(batches, species, Vector3(p.x, h - 0.05, p.y), size, rng)
 	return batches
@@ -177,7 +205,7 @@ func _understory(batches: Dictionary, p: Vector2, mix_id: int, size: float, rng:
 	var count := rng.randi_range(4, 10) if flowers else rng.randi_range(2, 4)
 	for i in count:
 		var q := p + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.35, CLUSTER_REACH)
-		if not GridManager.is_in_bounds(q) or TerrainProtection.covers(_mask, canvas, q):
+		if not GridManager.is_in_bounds(q):
 			continue
 		var pixel := Vector2i(canvas.world_to_pixel(q.x, q.y).round())
 		if canvas.cover.get_pixelv(pixel).a8 >> 5 != mix_id:
@@ -191,7 +219,9 @@ func _understory(batches: Dictionary, p: Vector2, mix_id: int, size: float, rng:
 		elif not flowers and i % 2 == 0:
 			species = "fern"
 		var scale := rng.randf_range(0.9, 1.75) if species == "grass" else rng.randf_range(0.51, 1.05)
-		_place(batches, species, Vector3(q.x, y - 0.045, q.y), size * scale, rng)
+		# A hidden plant still draws its random numbers: the rest of its cluster stays put.
+		var hidden := TerrainProtection.value_at(_mask, canvas, q) == ProtectionMap.KEEP_CLEAR
+		_place({} if hidden else batches, species, Vector3(q.x, y - 0.045, q.y), size * scale, rng)
 
 
 ## Break the horizon into stands with broad gaps. Leave the seaward side and
@@ -261,38 +291,74 @@ func _publish_ring() -> Node3D:
 	var ring := _outskirts()
 	for species: String in ring:
 		for pose: Transform3D in ring[species]:
-			var cell := Vector2i(floori(pose.origin.x / 128), floori(pose.origin.z / 128))
+			var cell := Vector2i(floori(pose.origin.x / RING_CELL), floori(pose.origin.z / RING_CELL))
 			if not cells.has(cell):
 				cells[cell] = {}
 			if not cells[cell].has(species):
 				cells[cell][species] = []
 			cells[cell][species].append(pose)
 	for batch: Dictionary in cells.values():
-		_publish(batch, group)
+		_publish(batch, group, RING_CELL)
 	return group
 
 
-func _publish(batches: Dictionary, parent: Node3D) -> Node3D:
+func _publish(batches: Dictionary, parent: Node3D, cell := float(TILE)) -> Node3D:
 	var group := Node3D.new()
 	parent.add_child(group)
+	var spread := cell * 0.7
 	for species: String in batches:
 		var poses: Array = batches[species]
-		if Nature.MODELS.has(species):
-			var detail := _instances(Nature.mesh(species), poses)
-			detail.name = species
-			detail.visibility_range_end = DETAIL_RANGE
-			group.add_child(detail)
-			if species not in TREES:
-				continue
-		if not _meshes.has(species):
-			_meshes[species] = _mesh(species)
-		var far := _instances(_meshes[species], poses)
-		far.name = species + "_far"
-		if species in TREES:
-			far.visibility_range_begin = DETAIL_RANGE
-		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		group.add_child(far)
+		if not Plants.has(StringName(species)):
+			var mesh: Mesh = Nature.mesh(species) if Nature.MODELS.has(species) else _shape(species)
+			var single := _add(group, mesh, poses, species)
+			if species not in ["ridge", "knoll"]:
+				single.visibility_range_end = _detail_range() + spread
+			else:
+				single.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
+		var levels := Plants.lods(StringName(species))
+		var shadowed := int(Plants.info(StringName(species))["shadow"])
+		var from := 0.0
+		for level in levels:
+			var visual := _add(group, Plants.mesh(StringName(species), 0, level), poses, species + ["", "_middle", "_far"][level])
+			visual.visibility_range_begin = from
+			from = spread + (NEAR_RANGE if level == 0 else minf(_detail_range(), FAR_RANGE))
+			# Trees stand to the horizon; smaller plants give way to the ground's own colour.
+			if level < levels - 1:
+				visual.visibility_range_end = from
+			elif species not in TREES:
+				visual.visibility_range_end = _detail_range() + spread
+			if level > shadowed:
+				visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return group
+
+
+func _add(group: Node3D, mesh: Mesh, poses: Array, title: String) -> MultiMeshInstance3D:
+	var visual := _instances(mesh, poses)
+	visual.name = title
+	group.add_child(visual)
+	return visual
+
+
+func _detail_range() -> float:
+	return float(_level()["detail_range_m"])
+
+
+func _level() -> Dictionary:
+	var environment := ServiceLocator.get_service(&"environment") as EnvironmentService
+	return environment.get_level() if environment != null else EnvironmentService.LEVELS[EnvironmentService.DEFAULT_QUALITY]
+
+
+## Another quality draws the same plants with other ranges.
+func _quality_changed() -> void:
+	if _drawn_range == _detail_range():
+		return
+	_drawn_range = _detail_range()
+	for key: Vector2i in _tiles:
+		_dirty[key] = true
+	if _ring != null:
+		_ring.queue_free()
+		_ring = null
 
 
 func _instances(mesh: Mesh, poses: Array) -> MultiMeshInstance3D:
@@ -307,8 +373,10 @@ func _instances(mesh: Mesh, poses: Array) -> MultiMeshInstance3D:
 	return visual
 
 
-## Broad faceted crowns keep a whole forest light enough to view at district scale.
-func _mesh(species: String) -> Mesh:
+## The hills and the sagebrush. Everything else comes from the plant library.
+func _shape(species: String) -> Mesh:
+	if _meshes.has(species):
+		return _meshes[species]
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var material := StandardMaterial3D.new()
@@ -319,38 +387,17 @@ func _mesh(species: String) -> Mesh:
 	var crown := SphereMesh.new()
 	crown.radial_segments = 7
 	crown.rings = 3
-	if species in ["ridge", "knoll"]:
+	if species == "sage":
+		_part(mesh, crown, Vector3.UP * 0.21, Vector3(2.4, 1.15, 1.75), Color("929453"))
+	else:
 		crown.radial_segments = 14
 		crown.rings = 8
 		var tint := Color("4c704f") if species == "ridge" else Color("64814b")
 		_part(mesh, crown, Vector3.ZERO, Vector3(164, 94 if species == "ridge" else 65, 178), tint)
-	elif species == "sage":
-		_part(mesh, crown, Vector3.UP * 0.21, Vector3(2.4, 1.15, 1.75), Color("929453"))
-	else:
-		var trunk := CylinderMesh.new()
-		trunk.radial_segments = 6
-		trunk.height = 1.0
-		trunk.top_radius = 0.24
-		_part(mesh, trunk, Vector3.UP * 1.55, Vector3(0.54, 3.9, 0.54), Color("75503c"))
-		if species in ["fir", "pine"]:
-			var cone := CylinderMesh.new()
-			cone.radial_segments = 8
-			cone.top_radius = 0.0
-			cone.height = 1.0
-			for tier in 4:
-				var spread := 4.75 - tier * 0.82
-				_part(mesh, cone, Vector3.UP * (3.2 + tier * 1.24), Vector3(spread, 3.95 - tier * 0.2, spread),
-					Color("1e5141").lightened(tier * 0.065))
-		else:
-			var tint: Color = {"oak": Color("568341"), "maple": Color("90a740"),
-				"blossom": Color("eda4aa"), "copper": Color("b86732")}[species]
-			for i in 7:
-				var direction := Vector3(cos(i * 2.4), 0, sin(i * 2.4))
-				var pos := Vector3.UP * (3.2 + 0.46 * i) + direction * (1.2 - i * 0.17)
-				_part(mesh, crown, pos, Vector3(3.25, 2.65, 3.0), tint.darkened(0.28 - 0.055 * i))
 	mesh.generate_normals()
 	mesh.index()
-	return mesh.commit()
+	_meshes[species] = mesh.commit()
+	return _meshes[species]
 
 
 func _part(builder: SurfaceTool, shape: PrimitiveMesh, center: Vector3, size: Vector3, tint: Color) -> void:

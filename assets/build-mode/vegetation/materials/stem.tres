@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/vegetation/leaf.gdshader" id="1_5amc2"]
+[ext_resource type="Texture2D" path="res://assets/models/quaternius/nature/leaves.png" id="2_wyeru"]
+
+[resource]
+resource_name = "stem"
+render_priority = 0
+shader = ExtResource("1_5amc2")
+shader_parameter/wind_phase = null
+shader_parameter/wind_flow = null
+shader_parameter/wind_detail = null
+shader_parameter/wind_beat = 2
+shader_parameter/leaves = ExtResource("2_wyeru")
+shader_parameter/painted = 1.0

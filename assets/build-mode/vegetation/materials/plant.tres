@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/vegetation/plant.gdshader" id="1_12e08"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/vegetation/textures/variation_mask.png" id="2_sw1yq"]
+
+[resource]
+resource_name = "plant"
+render_priority = 0
+shader = ExtResource("1_12e08")
+shader_parameter/wind_phase = null
+shader_parameter/wind_flow = null
+shader_parameter/wind_detail = null
+shader_parameter/wind_beat = 3
+shader_parameter/variation_mask = ExtResource("2_sw1yq")
+shader_parameter/tint_amount = null
+shader_parameter/wrap = null
+shader_parameter/glow = null

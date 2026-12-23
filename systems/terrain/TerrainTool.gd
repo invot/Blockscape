@@ -24,6 +24,9 @@ var _before_cover: Image
 var _last_stamp := Vector2.ZERO
 var _hover := Vector2.INF
 var _radii: Dictionary = {}
+## The brush has one `strength`; as "Density" of the planting modes it is a value of its own.
+## planting? -> what was last set there.
+var _strengths := {false: brush.strength, true: brush.strength}
 var _cut_m3 := 0.0
 var _fill_m3 := 0.0
 var _options: Array[ToolOption] = []
@@ -325,9 +328,13 @@ func get_option_specs() -> Array[ToolOption]:
 		TerrainBrush.Mode.BEACH, TerrainBrush.Mode.TRAIL, TerrainBrush.Mode.CLEARING, TerrainBrush.Mode.PLAZA:
 			pass
 		_:
-			_options[2].label = "Density" if brush.mode >= TerrainBrush.Mode.WOODLAND else "Strength"
+			_options[2].label = "Density" if _plants(brush.mode) else "Strength"
 			specs.append(_options[2])
 	return specs
+
+
+static func _plants(mode: int) -> bool:
+	return mode >= TerrainBrush.Mode.WOODLAND
 
 
 func set_option(id: StringName, value: Variant) -> void:
@@ -337,7 +344,9 @@ func set_option(id: StringName, value: Variant) -> void:
 			if index >= 0 and index != brush.mode:
 				cancel()
 				_radii[brush.mode] = brush.radius
+				_strengths[_plants(brush.mode)] = brush.strength
 				brush.mode = index
+				brush.strength = _strengths[_plants(index)]
 				brush.radius = _radii.get(index, TerrainBrush.DEFAULT_RADII[index])
 				if index in [TerrainBrush.Mode.RIVER, TerrainBrush.Mode.LAKE] and is_instance_valid(_canvas):
 					brush.radius = maxf(brush.radius, 2.0 * _canvas.get_quad_spacing())

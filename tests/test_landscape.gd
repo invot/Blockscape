@@ -91,7 +91,7 @@ func test_fast_river_and_paint_persistence() -> void:
 	plants._mask.resize(canvas.get_resolution() ** 2)
 	plants._mask.fill(1)
 	check_true(plants._scatter(Vector2i.ZERO).is_empty(), "construction hides a whole tile")
-	plants._roads_changed()
+	plants._construction_changed([Rect2(20, 20, 8, 8)]) # areas since BM4.1, not whole roads
 	check_true(plants._dirty.has(Vector2i.ZERO), "removing construction revisits a hidden tile")
 	plants._mask.clear()
 	check_eq(plants._scatter(Vector2i.ZERO), first, "the same trees return")

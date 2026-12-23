@@ -6,6 +6,13 @@ extends Node
 var _services: Dictionary = {} ## StringName -> Object
 
 
+## The wind has no scene of its own: title, district and previews all sample it (CR-098).
+func _ready() -> void:
+	var environment := EnvironmentService.new()
+	add_child(environment)
+	register(EnvironmentService.SERVICE_KEY, environment)
+
+
 func register(key: StringName, service: Object) -> void:
 	if key == &"":
 		push_error("ServiceLocator.register(): empty key.")

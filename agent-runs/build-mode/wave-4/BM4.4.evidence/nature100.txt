@@ -1,0 +1,40 @@
+exit=0
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+CHECK pass  the lot's card shows
+INFO shot card_100
+CHECK pass  Shift hides it
+CHECK pass  it returns
+INFO brush woodland: Radius 20.0, Density 0.4; bar visible true rect [P: (294.0, 598.0), S: (728.0, 14.0)]
+INFO summary 'Options / Drag to sculpt the land.' at [P: (856.0, 673.0), S: (168.0, 44.0)]
+INFO options panel [P: (294.0, 506.0), S: (728.0, 106.0)]
+INFO shot brush_100
+CHECK pass  radius control reachable
+CHECK pass  strength control reachable
+INFO brush raise: Radius 10.0, Strength 0.4
+INFO brush woodland again: Radius 20.0, Density 0.4
+CHECK pass  the planting radius is kept
+CHECK pass  both services are there
+CHECK pass  plant detail card reads High
+INFO shot detail_100
+CHECK pass  the list opens with a press
+INFO cover high { "tiles": 106, "plants": 129077, "drawn": 45942, "batches": 379, "triangles": 1180948, "rebuilt": 104 }
+INFO cover low { "tiles": 56, "plants": 66154, "drawn": 4309, "batches": 80, "triangles": 240324, "rebuilt": 104 }
+CHECK pass  service holds low
+CHECK pass  fewer plants drawn
+INFO shot low_100
+INFO cover back { "tiles": 104, "plants": 129077, "drawn": 46214, "batches": 379, "triangles": 1186582, "rebuilt": 152 }
+CHECK pass  the same plants after low and back (128282 chars)
+CHECK pass  motion is not under Accessibility
+INFO shot motion_100
+CHECK pass  a click reduces motion
+CHECK pass  the game clock is untouched
+CHECK pass  a second click restores it
+INFO readout resize: shown true | Resizing | Width 2.0 m (−4.0) / Depth 6.0 m (±0) / Storeys 1 (±0) / Shell § 13,811  (−§ 13,361) | refusal ''
+CHECK pass  readout on screen: resize
+INFO price before '§ 27,175' held 'PENDING COST about § 13,814' area was [P: (0.0, 0.0), S: (6.0, 6.0)]
+CHECK pass  the pending price follows the drag
+CHECK pass  readout is off the pointer
+INFO shot drag_100
+CHECK pass  Esc restores the price
+RESULT finished

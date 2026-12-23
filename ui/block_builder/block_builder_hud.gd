@@ -299,6 +299,7 @@ func _on_gesture(gesture: Dictionary) -> void:
 	if _root == null:
 		return
 	_show_info()
+	_show_cost()
 	var reason := str(gesture.get("reason", "")) if not bool(gesture.get("ok", true)) else ""
 	_blocked.visible = not reason.is_empty()
 	var at: Vector2 = gesture.get("at", Vector2.ZERO)
@@ -310,7 +311,7 @@ func _on_gesture(gesture: Dictionary) -> void:
 	var free := _root.size
 	if _inspector.visible:
 		free.x = _inspector.get_global_rect().position.x
-	_readout.show_gesture(gesture, free, _blocked.size.y + 4.0 if _blocked.visible else 0.0)
+	_readout.show_gesture(gesture, free, _blocked.get_rect() if _blocked.visible else Rect2())
 	_settle_lines()
 	var held := bool(gesture.get("held", false))
 	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel]:
@@ -1170,20 +1171,12 @@ func _refresh() -> void:
 	var site: Dictionary = state.get("site_status", {})
 	_show_scope(state, site)
 	_show_draft(state)
-	var charge := int(state.get("cost_cents", 0))
 	if not site.is_empty():
-		# What building here will actually charge, grading and all.
-		charge = int(site.get("charge_cents", 0))
 		var kind: StringName = Feedback.site_kind(site.get("status", &"ok"))
 		Feedback.show_line(_site, kind, str(site.get("text", "")), false)
 	else:
 		_site.visible = false
-	var applied: StringName = state.get("applied_state", &"new")
-	var pending: bool = applied == &"changed" or (applied == &"new" and not site.is_empty())
-	_cost_caption.text = "PENDING COST" if pending else ("COST" if not site.is_empty() else "VALUE")
-	_cost.text = HudFormat.format_money_whole(charge)
-	# A standing building with nothing changed has no price to show.
-	(_cost.get_parent() as Control).visible = site.is_empty() or applied != &"same"
+	_show_cost()
 	var recovery: Dictionary = state.get("recovery", {})
 	if recovery.get("state", &"none") != &"none":
 		Feedback.show_line(_recovery,
@@ -1223,6 +1216,29 @@ func _refresh() -> void:
 	_shelf.visible = open
 	_note_selection(state)
 	_settle_lines()
+
+
+## The top bar's price. A held drag changes nothing yet, so it adds the drag's
+## own shell price to the last quote and says it is about that much.
+func _show_cost() -> void:
+	var site: Dictionary = _state.get("site_status", {})
+	var applied: StringName = _state.get("applied_state", &"new")
+	# What building here will actually charge, grading and all.
+	var charge := int(_state.get("cost_cents", 0) if site.is_empty() else site.get("charge_cents", 0))
+	var dragged := bool(_gesture.get("held", false)) and _gesture.has("cost_cents")
+	var changing := dragged and int(_gesture.get("cost_delta_cents", 0)) != 0
+	var about := ""
+	if changing:
+		if site.is_empty():
+			charge = int(_gesture["cost_cents"])
+		else:
+			charge = maxi(0, charge + int(_gesture.get("cost_delta_cents", 0)))
+			about = "about "
+	var pending: bool = changing or applied == &"changed" or (applied == &"new" and not site.is_empty())
+	_cost_caption.text = "PENDING COST" if pending else ("COST" if not site.is_empty() else "VALUE")
+	_cost.text = about + HudFormat.format_money_whole(charge)
+	# A standing building with nothing changed has no price to show.
+	(_cost.get_parent() as Control).visible = site.is_empty() or applied != &"same" or changing
 
 
 func _show_scope(state: Dictionary, site: Dictionary) -> void:
