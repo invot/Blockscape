@@ -41,6 +41,8 @@ const HOVER_LINE := Color(1.0, 1.0, 1.0, 0.7)
 const NEW_LINE := Color(0.35, 0.95, 0.45)
 const BAD_LINE := Color(1.0, 0.32, 0.26)
 const GUIDE_LINE := Color(0.35, 0.85, 1.0)
+## How many of the meshes shown last stay in memory, see _shown.
+const KEEP_SHOWN := 8
 const HANDLE_COLORS := {&"top": NEW_LINE, &"floor": NEW_LINE, &"pitch": Color(1.0, 0.62, 0.3), &"eave": Color(1.0, 0.62, 0.3),
 	&"move": Color(0.45, 0.8, 1.0)}
 const SHAPE_TOOLS: Array[StringName] = [&"box", &"l", &"u", &"tower"]
@@ -87,6 +89,9 @@ var _district: Node3D = null
 var _saved_view: Dictionary = {}
 var _hidden: Array[StringName] = []
 var _model: MeshInstance3D = null
+## The meshes shown last. Dropping one at every step of a drag makes the driver give back
+## and fetch whole blocks of graphics memory, which costs a frame each time.
+var _shown: Array[Mesh] = []
 ## The lot's other buildings, one mesh each: {key: {node, plan, shape}}.
 var _beside: Dictionary = {}
 ## A detached building being aimed at, next to the model.
@@ -164,6 +169,7 @@ func open(p_session: BlockSession, district: Node3D = null) -> void:
 	if _open:
 		close()
 	session = p_session
+	session.open_links()
 	_open = true
 	visible = true
 	set_process(true)
@@ -247,6 +253,7 @@ func close() -> void:
 	_old_walk = PackedVector2Array()
 	_leave_district()
 	_drop_beside()
+	_shown.clear()
 	GameClock.set_speed(_speed_before)
 	_set_district_hud_visible(true)
 	closed.emit()
@@ -531,11 +538,17 @@ func _on_style_preview(plan: BlockPlan) -> void:
 func _show_plan(plan: BlockPlan) -> void:
 	var pieces: Array[PackedVector2Array] = []
 	_model.mesh = null if plan.is_empty() else BlockMeshBuilder.build_on_ground(plan, pieces)
+	_shown.append(_model.mesh)
+	if _shown.size() > KEEP_SHOWN:
+		_shown.pop_front()
 	var at := _content.global_transform if _district != null else Transform3D.IDENTITY
 	_living.lay(&"open", GroundPlan.outlines(plan, pieces), at)
 	if _district != null and session.lot_parts.active == Detached.MAIN:
 		# The garden already keeps the path of a standing building's own door.
-		var walk := GroundPlan.walk(plan, _lot) if GridManager.auto_gardens else PackedVector2Array()
+		# Nor is one laid where the player's own path leads to the door.
+		var door := plan.auto_door()
+		var led := not plan.link_at(Vector3i(door.x, door.y, door.z), door.w).is_empty()
+		var walk := GroundPlan.walk(plan, _lot) if GridManager.auto_gardens and not led else PackedVector2Array()
 		_living.lay_walk(PackedVector2Array() if walk == _old_walk else walk, at)
 
 
@@ -1973,9 +1986,18 @@ func _draw_overlays() -> void:
 		dot.material_override = material
 
 
+## The camera, also before it is part of the scene.
+func _eye() -> Vector3:
+	return camera.global_position if camera.is_inside_tree() else camera.position
+
+
+func _placed() -> Transform3D:
+	return _content.global_transform if _content.is_inside_tree() else _content.transform
+
+
 ## The side of the building nearest the camera.
 func _facing() -> int:
-	var to_eye := _content.global_transform.affine_inverse().basis * (camera.global_position - target) if _district != null else camera.global_position - target
+	var to_eye := _placed().affine_inverse().basis * (_eye() - target) if _district != null else _eye() - target
 	var best := 0
 	for dir in 4:
 		if Vector2(to_eye.x, to_eye.z).dot(BlockPlan.DIRS[dir]) > Vector2(to_eye.x, to_eye.z).dot(BlockPlan.DIRS[best]):
@@ -1992,9 +2014,9 @@ func _mark_hidden() -> void:
 			var low := session.plan.level_base(int(mass["base"]))
 			var high := session.plan.level_base(int(mass["base"]) + int(mass["floors"]))
 			boxes.append(AABB(Vector3(float(mass["x"]), low, float(mass["z"])), Vector3(float(mass["w"]), high - low, float(mass["d"]))))
-	var eye := camera.global_position
+	var eye := _eye()
 	if _district != null:
-		eye = _content.global_transform.affine_inverse() * eye
+		eye = _placed().affine_inverse() * eye
 	for handle in _handles:
 		handle["hidden"] = HandlePick.is_hidden(eye, handle["at"], boxes)
 

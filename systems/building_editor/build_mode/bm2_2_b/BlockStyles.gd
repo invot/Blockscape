@@ -48,7 +48,7 @@ const FORMS := {
 }
 const COMMON := {
 	&"window": [1.2, 1.4, 0.85], &"tall": [1.4, 2.0, 0.4], &"arch": [1.1, 1.6, 0.8], &"round": [0.85, 0.85, 1.25],
-	&"balcony": [1.2, 2.15, 0.0], &"door": [1.05, 2.15, 0.0], &"shop": [9.0, 2.2, 0.45],
+	&"balcony": [1.2, 2.15, 0.0], &"door": [1.05, 2.15, 0.0], &"shop": [9.0, 2.2, 0.45], &"garden_door": [1.5, 2.15, 0.0],
 }
 
 
@@ -331,4 +331,4 @@ static func opening(_plan: BlockPlan, look: Dictionary, detail_id: StringName, w
 		wide = minf(wide, 0.9)
 	var tall := minf(float(spec[1]), height - 0.45)
 	var sill := clampf(float(spec[2]), 0.0, maxf(0.0, height - tall - 0.35))
-	return {"kind": "door" if detail_id == &"door" else "window", "width": wide, "height": tall, "sill": sill}
+	return {"kind": "door" if detail_id in [&"door", &"garden_door"] else "window", "width": wide, "height": tall, "sill": sill}

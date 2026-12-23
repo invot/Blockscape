@@ -966,6 +966,10 @@ func test_a_street_is_crossed_between_its_sidewalks() -> void:
 				for end: float in [half + 6.0, half - 0.4]:
 					var what := "%s from %.1f to %.1f m, slant %.1f" % [kind, start, end, slant]
 					var plan := _plan(_line([Vector2(-start, 0), Vector2(end, slant)]), BRICK)
+					if start < half and end < half:
+						# From sidewalk to sidewalk only: nothing of it would be seen (BM6.2).
+						check_eq(plan["reason"], "Draw the path beside the street, not on it.", what)
+						continue
 					check_true(plan["ok"], "%s: %s" % [what, plan["reason"]])
 					var command := RoadCommand.new(_network, plan)
 					check_true(command.execute(), "%s: built as shown" % what)

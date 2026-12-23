@@ -11,6 +11,8 @@ extends EditorCommand
 ##
 ## One building only. A house with a garage moves through BuildingProperty.command().
 
+const LinkWorld := preload("res://systems/building_editor/build_mode/bm6_1_b/LinkWorld.gd")
+
 var registry: BuildingRegistry = null
 var instance: BuildingInstance = null
 var target_transform := Transform3D.IDENTITY
@@ -30,6 +32,9 @@ var lot_gate: Dictionary = {}
 ## the destination.
 var _origin := Transform3D.IDENTITY
 var _origin_seed := 0
+## The shell as it was, and as it is at the new place: doors of old paths stay behind.
+var _origin_blueprint: BuildingBlueprint = null
+var _moved_blueprint: BuildingBlueprint = null
 ## Whether the shell was protected on the lot it leaves. Undo must not grant a
 ## lock the player never had.
 var _origin_protected := true
@@ -128,6 +133,10 @@ func execute() -> bool:
 			"focus": target_transform.origin,
 		})
 		return false
+	if _moved_blueprint == null:
+		_origin_blueprint = instance.blueprint
+		_moved_blueprint = LinkWorld.moved(instance)
+	LinkWorld.rebuild(registry, instance, _moved_blueprint)
 	_move_association(true)
 	_moved = true
 	return true
@@ -139,6 +148,7 @@ func undo() -> bool:
 	if not registry.move(instance.id, _origin):
 		push_error("RelocateBuildingCommand.undo(): %s left the registry." % instance.id)
 		return false
+	LinkWorld.rebuild(registry, instance, _origin_blueprint)
 	instance.variation_seed = _origin_seed
 	_move_association(false)
 	for blocker in replaced:

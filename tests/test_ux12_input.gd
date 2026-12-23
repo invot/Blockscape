@@ -274,7 +274,7 @@ func test_delete_removes_the_selection_at_once_with_an_undo_notice() -> void:
 	check_eq(notices.size(), 1, "the unsupported-target refusal is one notice")
 	if notices.size() == 1:
 		check_eq(str(notices[0].get("text", "")),
-				"Only buildings, roads, lots and props can be removed. Select one of those, then try again.",
+				"Only buildings, roads, lots, fences and props can be removed. Select one of those, then try again.",
 				"the unsupported-target refusal names the cause and the next step")
 		check_eq(int(notices[0].get("severity", 0)), 1, "as a warning")
 		check_false(notices[0].has("undo"), "with no undo key")

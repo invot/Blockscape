@@ -165,7 +165,7 @@ static func _collect_road_nodes(rect: Rect2, out: Dictionary) -> void:
 			if position is Vector3:
 				var point: Vector3 = position
 				pos = Vector2(point.x, point.z)
-			if not rect.has_point(pos):
+			if not rect.has_point(pos) or _joins_only_paths(raw):
 				continue
 			rows.append({"node_id": node_id, "pos": pos})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -174,14 +174,34 @@ static func _collect_road_nodes(rect: Rect2, out: Dictionary) -> void:
 	out["road_nodes"] = rows
 
 
-## The road rows in `rect`, without the streets `own_plan` built itself.
+## A footpath is no road: a plan neither takes it for one of its streets nor leads a street
+## into it. Its streets cross the paths that lie there, and the network joins them (BM6.2).
+static func _is_path(segment_id: StringName) -> bool:
+	var segment: Resource = RoadService.get_segment(segment_id)
+	var profile: Resource = segment.get("profile") if segment != null else null
+	return profile != null and profile.has_method("is_path") and bool(profile.call("is_path"))
+
+
+static func _joins_only_paths(node: Resource) -> bool:
+	var ids: Variant = node.get("segment_ids")
+	if not ids is Array or (ids as Array).is_empty():
+		return false
+	return (ids as Array).all(func(id: Variant) -> bool: return _is_path(StringName(str(id))))
+
+
+## The road rows in `rect`, without footpaths and the streets `own_plan` built itself.
 static func road_rows(rect: Rect2, own_plan: CommunityPlan = null) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	if not RoadService.is_ready():
 		return rows
-	var own := built_segment_ids(own_plan)
+	var left_out := built_segment_ids(own_plan)
 	for row in RoadService.query_edges_in_rect(rect):
-		if row is Dictionary and not own.has(StringName(str((row as Dictionary).get("segment_id", &"")))):
+		if not row is Dictionary:
+			continue
+		var id := StringName(str((row as Dictionary).get("segment_id", &"")))
+		if not left_out.has(id):
+			left_out[id] = _is_path(id)
+		if not bool(left_out[id]):
 			rows.append((row as Dictionary).duplicate(true))
 	return rows
 

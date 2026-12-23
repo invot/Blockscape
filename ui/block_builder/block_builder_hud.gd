@@ -27,6 +27,8 @@ const MATERIAL_NAMES := {
 const TRIMS: Array[StringName] = [
 	&"", &"paint_white", &"paint_cream", &"paint_charcoal", &"paint_brick", &"paint_blue", &"paint_sage",
 ]
+## BM6.4: entrances, gates and window sets of the draft.
+const OpeningPanel := preload("res://ui/build_mode/bm6_4_h/opening_panel.gd")
 const FACE_NAMES: Array[String] = ["Front", "Right", "Back", "Left"]
 const PANEL_WIDTH := 292
 const STYLE_NAMES := {
@@ -146,6 +148,9 @@ var _storeys: HBoxContainer = null
 var _copy: Button = null
 var _delete: Button = null
 var _cut_id := 0
+## The openings live in the part panel; without one they get a card of their own.
+var _openings: OpeningPanel = null
+var _openings_card: PanelContainer = null
 var _shelf: PanelContainer = null
 var _shelf_list: VBoxContainer = null
 ## [button, design id] rows still waiting for their picture.
@@ -323,7 +328,7 @@ func _on_gesture(gesture: Dictionary) -> void:
 		free.y = _status_panel.get_global_rect().end.y - _status_panel.get_combined_minimum_size().y
 	_readout.show_gesture(gesture, free, _blocked.get_rect() if _blocked.visible else Rect2())
 	var held := bool(gesture.get("held", false))
-	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel]:
+	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel, _openings_card]:
 		var covering := held and panel.visible and panel.get_global_rect().has_point(at)
 		panel.modulate.a = FADED if covering else 1.0
 
@@ -390,7 +395,7 @@ func _choose_path(action: StringName) -> void:
 	if _session != null:
 		return
 	if BuilderPathChoices.send(action):
-		EventBus.toast.emit(0, BuilderPathChoices.DRAFT_KEPT)
+		BuilderPathChoices.say_draft_kept()
 
 
 # --- construction -------------------------------------------------------------
@@ -407,6 +412,18 @@ func _build(snapshot: Dictionary) -> void:
 	_build_bottom(snapshot)
 	_build_inspector(snapshot)
 	_build_shelf()
+	_openings_card = PanelContainer.new()
+	_openings_card.theme_type_variation = &"CardPanel"
+	_openings_card.visible = false
+	_root.add_child(_openings_card)
+	_openings_card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_openings_card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_openings_card.offset_left = -(PANEL_WIDTH + 12)
+	_openings_card.offset_right = -12
+	_openings_card.offset_top = PANEL_TOP
+	var card_box := VBoxContainer.new()
+	card_box.add_theme_constant_override("separation", 6)
+	_openings_card.add_child(card_box)
 	_paths = PathPalette.new()
 	_paths.chosen.connect(_choose_path)
 	_root.add_child(_paths)
@@ -696,6 +713,10 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	# The bar learns its page and length only when the panel is laid out.
 	scroll.get_v_scroll_bar().changed.connect(_show_more)
 	_inspector_pages = pages
+	_openings = OpeningPanel.new()
+	_openings.request = _request
+	pages.add_child(_openings)
+	pages.add_child(_openings.links_box)
 	pages.minimum_size_changed.connect(_queue_fit)
 	_root.resized.connect(_queue_fit)
 	for spec: Array in PANEL_TABS:
@@ -990,6 +1011,26 @@ func _show_part(state: Dictionary) -> void:
 	_queue_fit()
 
 
+## One panel, moved to whichever card is up. In the part panel the window buttons
+## lead and the links follow the chosen tab's own content.
+func _show_openings(state: Dictionary) -> void:
+	var card_box := _openings_card.get_child(0) as Control
+	var home: Control = _inspector_pages if _inspector.visible else card_box
+	for node: Control in [_openings, _openings.links_box]:
+		if node.get_parent() != home:
+			node.get_parent().remove_child(node)
+			home.add_child(node)
+	if home == _inspector_pages:
+		home.move_child(_openings, 0)
+		home.move_child(_openings.links_box, -1)
+	_openings.refresh(state)
+	_openings_card.visible = not _inspector.visible and (_openings.visible or _openings.links_box.visible) \
+		and state.get("tool") != &"garden" and not bool(state.get("templates_open", false))
+	if _openings_card.visible:
+		_openings_card.reset_size()
+	_queue_fit()
+
+
 ## The Shape page exists only for a session that can shape, and opens by itself
 ## the moment a cut-out is picked.
 func _show_manipulation(state: Dictionary) -> void:
@@ -1249,8 +1290,9 @@ func _refresh() -> void:
 		(_decor_buttons[id] as Button).set_pressed_no_signal(id == state.get("decor"))
 	_decor_row.visible = tool == &"garden"
 	_show_part(state)
+	_show_openings(state)
 	# The status line takes the inspector's room when nothing is selected.
-	_status_panel.offset_right = -(PANEL_WIDTH + 36) if _inspector.visible else -12.0
+	_status_panel.offset_right = -(PANEL_WIDTH + 36) if _inspector.visible or _openings_card.visible else -12.0
 	var open := bool(state.get("templates_open", false))
 	if open and not _shelf.visible:
 		_fill_shelf()

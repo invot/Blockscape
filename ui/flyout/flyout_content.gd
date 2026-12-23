@@ -805,6 +805,7 @@ static func build_tree(context: Dictionary) -> Array:
 		{"id": &"buildings", "label": "Lot designs", "icon": &"ti-building-community", "subs": buildings_subs},
 		{"id": &"design", "label": "Build your own", "icon": &"ti-hammer", "items": design_items},
 		{"id": &"props", "label": "Props", "icon": &"ti-armchair", "items": props_items},
+		fence_category(),
 		path_category(context),
 	]
 	var communities := int(context.get("community_count", 0))
@@ -1015,7 +1016,28 @@ static func path_category(context: Dictionary) -> Dictionary:
 	return category
 
 
-# Terrain (map scale): never gated. Fences wait for their system (§2).
+## Fences and garden walls (BM6.3), the same tiles in Build and Terrain. The lane that owns
+## the tool answers the action after the prop prefix, which keeps the drawer open.
+static func fence_category() -> Dictionary:
+	var items: Array = []
+	for kind in FenceCatalog.IDS:
+		var tile := _tile(StringName("fence:" + String(kind)), str(FenceCatalog.row(kind)["label"]),
+			&"ti-square" if FenceCatalog.is_wall(kind) else &"ti-fence", {},
+			"%s per m. Drag to draw, or click corners and double-click to finish." % HudFormat.format_money(int(FenceCatalog.row(kind)["cents_per_m"])))
+		tile["action"] = StringName("%sfence_pick:%s" % [PROP_PICK_PREFIX, kind])
+		items.append(tile)
+	for row: Array in [
+		[&"fence:gate", "Gate", &"ti-door", "fence_gate", "Click a fence to add a gate, an arch or an opening. Paths make their own."],
+		[&"fence:change", "Restyle", &"ti-resize", "fence_change", "Drag a fence up or down to change its height, or click it to give it the chosen style."],
+		[&"fence:erase", "Erase", &"ti-eraser", "erase_pick:fences", "Click or drag to remove single sections and gates. Nothing else is touched."],
+	]:
+		var tile := _tile(row[0], row[1], row[2], {}, row[4])
+		tile["action"] = StringName(PROP_PICK_PREFIX + str(row[3]))
+		items.append(tile)
+	return {"id": &"fences", "label": "Fences", "icon": &"ti-fence", "items": items}
+
+
+# Terrain (map scale): never gated.
 const BRUSH_PREFIX := "brush:"
 static func terrain_tree(context: Dictionary) -> Array:
 	var roads: Array = [
@@ -1052,6 +1074,7 @@ static func terrain_tree(context: Dictionary) -> Array:
 		]},
 		{"id": &"roads", "label": "Roads", "icon": &"ti-road", "items": roads},
 		path_category(context),
+		fence_category(),
 		{"id": &"water", "label": "Water", "icon": &"ti-droplet", "items": [
 			_tile(&"terrain_water", "Dig water", &"ti-droplet", {}, "Drag to carve a pond or channel", &"brush:Water"),
 			_tile(&"terrain_river", "River", &"ti-wave-sine", {}, "Trace a continuous channel with sandy banks", &"brush:River"),

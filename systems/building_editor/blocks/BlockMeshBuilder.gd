@@ -15,6 +15,8 @@ const GroundSink := preload("res://systems/building_editor/build_mode/bm4_3_b/Gr
 const Styled := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledMesher.gd")
 const StyledRoofs := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledRoofs.gd")
 
+const Openings := preload("res://systems/building_editor/build_mode/bm6_1_b/OpeningMesher.gd")
+
 const OVERHANG := 0.35
 const PITCH := 0.78
 const MAX_RISE := 3.4
@@ -50,7 +52,7 @@ static func ground_pieces(plan: BlockPlan) -> Array[PackedVector2Array]:
 			towers[int(mass["id"])] = mass
 			continue
 		for dir in 4:
-			if plan.shows_wall(cell, dir) and plan.detail_at(cell, dir, door) == &"door":
+			if plan.shows_wall(cell, dir) and plan.detail_at(cell, dir, door) in [&"door", &"garden_door"]:
 				_wear(plan, mass, own)
 				if plan.is_styled(mass):
 					Styled.cell_walls(plan, sink, Vector2.ZERO, cell, door)
@@ -166,10 +168,35 @@ static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell
 		var width := face_width(plan, cell, dir)
 		sink.face(frame, 0.0, width, 0.0, height, 0.0, plan.wall_material_of(cell, dir))
 		var detail := plan.detail_at(cell, dir, door)
-		_detail(plan, sink, frame, cell, dir, detail, width, height)
+		var joined := plan.set_at(cell, dir)
+		var link := plan.link_at(cell, dir)
+		var gap := Vector2.ZERO # what the plinth leaves open, when it isn't the usual door
+		if not joined.is_empty():
+			if detail == &"garden_door":
+				var cut := Openings.Sets.slice(joined, width)
+				gap = Vector2(cut.position.x, cut.end.x)
+			if int(joined["index"]) == 0:
+				_joined(plan, sink, frame, joined, cell, dir)
+		elif detail == &"door" and (not link.is_empty() or plan.entry_at(cell, dir) != &""):
+			var hole := plan.opening_at(cell, dir, detail)
+			var at := float(hole.get("at", width * 0.5))
+			gap = Vector2(at - float(hole["width"]) * 0.5 - 0.1, at + float(hole["width"]) * 0.5 + 0.1)
+			_door(plan, sink, frame, at, hole["width"], hole["height"], cell.y)
+			Openings.approach(sink, frame, at, float(hole["width"]) + 0.55, 0.62, 0.14, plan.access_at(cell, dir), &"stone", trim)
+		elif detail == &"garden_door":
+			var hole := BlockPlan.opening_for(detail, width, height)
+			if not hole.is_empty():
+				gap = Vector2(width - float(hole["width"]), width + float(hole["width"])) * 0.5
+				Openings.plain_garden_door(plan, sink, frame, Rect2((width - float(hole["width"])) * 0.5, 0.0, hole["width"], hole["height"]), 1, cell, dir, trim)
+		else:
+			_detail(plan, sink, frame, cell, dir, detail, width, height)
 		# Plinth at the ground, broken for the door.
 		if cell.y == 0:
-			if detail == &"door":
+			if gap != Vector2.ZERO:
+				for piece: Vector2 in [Vector2(0.0, gap.x), Vector2(gap.y, width)]:
+					if piece.y - piece.x > 0.05:
+						sink.box(frame, Vector3((piece.x + piece.y) * 0.5, 0.22, 0.03), Vector3(piece.y - piece.x, 0.44, 0.06), &"stone")
+			elif detail == &"door":
 				sink.box(frame, Vector3(width * 0.12, 0.22, 0.03), Vector3(width * 0.24, 0.44, 0.06), &"stone")
 				sink.box(frame, Vector3(width * 0.88, 0.22, 0.03), Vector3(width * 0.24, 0.44, 0.06), &"stone")
 			elif detail != &"shop":
@@ -185,6 +212,21 @@ static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell
 		if plan.exposed(cell, next) and plan.style != &"modern":
 			var quoin: StringName = &"limestone" if paint == &"paint_brick" or String(paint).begins_with("brick|") else trim
 			sink.box(frame, Vector3(width - 0.02, height * 0.5, 0.0), Vector3(0.16, height, 0.16), quoin, true)
+
+
+## A set of joined windows on a part in an old look, drawn once for all its bays.
+static func _joined(plan: BlockPlan, sink: RefCounted, frame: Transform3D, joined: Dictionary, cell: Vector3i, dir: int) -> void:
+	var hole := Rect2(joined["from"], joined["sill"], joined["all"], joined["height"])
+	var count := (joined["keys"] as Array).size()
+	var trim := _trim_of(plan)
+	if joined["detail"] == &"garden_door":
+		Openings.plain_garden_door(plan, sink, frame, hole, count, cell, dir, trim)
+		return
+	for i in count:
+		var pane := Openings.unit(hole, count, i)
+		_pane(sink, frame, pane.get_center().x, pane.position.y, pane.size.x, pane.size.y, &"glazing", trim, 2, 2 if joined["detail"] == &"window" else 3)
+	sink.box(frame, Vector3(hole.get_center().x, hole.end.y + 0.13, 0.07), Vector3(hole.size.x + 0.3, 0.14, 0.14), trim)
+	sink.box(frame, Vector3(hole.get_center().x, hole.position.y - 0.07, 0.11), Vector3(hole.size.x + 0.28, 0.1, 0.22), &"limestone")
 
 
 static func _detail(
@@ -1071,6 +1113,8 @@ static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 static func _decor(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 	for i in plan.decor.size():
 		var item := plan.decor[i]
+		if plan.is_decor_hidden(item):
+			continue
 		var at := Vector3(float(item["x"]) - origin.x, 0.0, float(item["z"]) - origin.y)
 		var turn := int(item.get("turn", 0)) * PI * 0.5
 		var frame := Transform3D(Basis(Vector3.UP, turn), at)

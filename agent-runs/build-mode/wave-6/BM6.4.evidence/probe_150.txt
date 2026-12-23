@@ -1,0 +1,52 @@
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+CHECK pass  a house stands
+INFO street { "segment_id": &"seg_8", "distance": 16.2166748046875, "point": (-70.57226, 145.0), "tangent": (1.0, 0.0) }
+CHECK pass  a fence stands
+INFO preview rows [[&"added", "door", (-71.48892, 0.0, 156.8)], [&"added", "gate", (-71.24226, 0.023276, 154.0)]] issues 0
+INFO tags ["New door", "New gate"]
+CHECK pass  the stroke is tagged
+INFO shot stroke_150
+INFO house links [{ "id": 1, "state": "auto", "kind": "door", "sources": ["path:path_1"], "track": "1:0:0", "at_m": 5.0, "width_m": 1.1, "value": { "rise_m": 0.0, "access": "level", "from": "end", "off_m": 3.0 }, "prior": "door", "target": &"bld_1", "target_kind": &"building", "variants": [{ "id": &"double", "label": "Double doors" }, { "id": &"arch", "label": "Arched doors" }], "issue": {  }, "te
+INFO shot house_150
+INFO fences [{ "id": &"fence_1", "kind": &"picket", "height_m": 1.0, "points": [(-62.57226, 154.0), (-78.57226, 154.0)], "lot_id": &"parcel_2", "links": [{ "id": 1, "state": "auto", "kind": "gate", "sources": ["path:path_1"], "track": "line", "at_m": 8.67, "width_m": 1.91, "value": { "variant": "gate" } }] }] service FenceField:<Node3D#370659035325>
+INFO gate { "id": 1, "state": "auto", "kind": "gate", "sources": ["path:path_1"], "track": "line", "at_m": 8.67, "width_m": 1.91, "value": { "variant": "gate" }, "target": &"fence_1", "target_kind": &"fence", "position": (-71.24226, 0.023276, 154.0), "tangent": (-1.0, 0.0), "height_m": 1.0, "change": &"kept", "issue": {  }, "variants": [{ "id": "gate", "label": "Gate" }, { "id": "arch", "label": "
+INFO shot gate_150
+CHECK pass  a locked gate refuses
+INFO shot locked_150
+CHECK pass  undo unlocks on the card
+CHECK pass  house: Disable automatic is there
+CHECK pass  house: turned off ["off"]
+INFO shot house_off_150
+CHECK pass  house: Restore automatic is there
+CHECK pass  house: automatic again ["auto"]
+CHECK pass  gate: Disable automatic is there
+CHECK pass  gate: turned off ["off"]
+INFO shot gate_off_150
+CHECK pass  gate: Restore automatic is there
+CHECK pass  gate: automatic again ["auto"]
+CHECK pass  a house with windows all round
+INFO offer_stroke tags ["Suggested entrance"]
+INFO shot offer_stroke_150
+INFO offer links ["offer"]
+INFO shot offer_150
+CHECK pass  Accept is there
+CHECK pass  accepted ["custom"]
+INFO shot accepted_150
+CHECK pass  a second fence
+INFO blocked tags ["New arched gate", "Blocked: here"]
+INFO shot blocked_150
+CHECK pass  a blocked stroke charges nothing
+INFO shot drawer_150
+INFO window (1920, 1080)
+INFO shot drawer_wide_150
+CHECK pass  five fence pictures in the drawer (5)
+INFO shot drawer_page0_150
+INFO shot drawer_page1_150
+INFO shot drawer_page2_150
+INFO shot builder_150
+INFO opening { "link_id": 0, "state": "", "set": 1, "can": { "join_2": "The opening beside it is not a window.", "join_3": "There is no window beside this one to join.", "split": "This window stands alone.", "lower": "", "raise": "This is not a garden door.", "dormer": "Choose a style for this part first.", "undormer": "There is no dormer of yours here." } }
+INFO shot wall_150
+RESULT finished
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+ERROR: Pages in use exist at exit in PagedAllocator: N12VariantPools12BucketMediumE

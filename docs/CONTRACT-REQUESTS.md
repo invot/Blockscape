@@ -292,6 +292,23 @@ Rules for the integrator:
 
 ## Resolved
 
+### CR-101 — Fences as a saved service
+- **Requested by:** BM6.3 for BM6.1, BM6.4 and `LotGardens`.
+- **Status:** implemented 2026-12-23, contract v13 (build-mode Wave 6; additive).
+- **Why:** Fences and garden walls drawn by the player need one owner that stores them, draws them and answers where they stand.
+- **Signatures:** ServiceLocator key `&"fences"` (`FenceField`, lane I) and save section `fences`, version 1. Details: `agent-runs/build-mode/wave-6/BM6.3.interface.md`.
+- **Fallback:** without the service there are no player fences. A save without the section opens without fences; an older game ignores it.
+- **Blast radius:** none.
+
+### CR-100 — Links: doors and gates that follow a path, in one edit
+- **Requested by:** BM6.5 for BM6.1, BM6.2, BM6.3 and BM6.4.
+- **Status:** implemented 2026-12-23, contract v13 (build-mode Wave 6; additive).
+- **Why:** A path, the door it leads to and the gate it needs have to change together, with one price and one undo, and must never write over the player's own choice.
+- **Signatures:** core classes `LinkedEdit` (`wrap(command)`, `preview(change)`) and `LinkRules` (rows, matching, verbs). ServiceLocator keys `&"building_links"` (lane B) and `&"fence_links"` (lane I) with `preview_links`, `stage_links`, `get_links`, `link_action`. Optional key `links` in `BuildingBlueprint.blocks`, written only when it has rows. `RoadCommand` and `RemoveRoadCommand` follow the CR-094 part protocol and offer `get_link_change()`. `&"path_surfaces"` gains `get_path_ends(change)` and `get_path_crossings(change, line)`. Details: `agent-runs/build-mode/wave-6/BM6.5.interface.md`.
+- **Also:** `CommandStack` refuses `commit()`, `undo()` and `redo()` from a listener of its own signals, as it already did from inside `execute()`.
+- **Fallback:** without the services a path is committed alone, as before. Buildings without `links` look as before.
+- **Blast radius:** none.
+
 ### CR-099 — Path identity, surfaces and private paths
 - **Requested by:** BM5.5 for BM5.1, BM5.2, BM5.3 and BM5.4.
 - **Status:** implemented 2026-12-23 (build-mode Wave 5; additive; contract v12).

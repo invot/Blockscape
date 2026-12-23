@@ -31,6 +31,7 @@ extends EditorCommand
 ## As one part of a PropertyTransaction (`property_part`) the command leaves the fit,
 ## the price, the funds and the announcements to the transaction (BM3.5 interface 2).
 
+const LinkWorld := preload("res://systems/building_editor/build_mode/bm6_1_b/LinkWorld.gd")
 const LotRoster := preload("res://systems/building_editor/build_mode/bm3_1_b/LotRoster.gd")
 
 const EDIT_NEW := &"new"
@@ -607,6 +608,10 @@ func _apply_building() -> bool:
 			if not registry.move(building_id, _target_transform):
 				return false
 			_building_applied = true
+			if not _has_committed:
+				_blueprint = LinkWorld.moved(instance)
+			if not LinkWorld.rebuild(registry, instance, _blueprint):
+				return false
 		_:
 			return false
 	return true
@@ -628,6 +633,7 @@ func _revert_building(exact := false) -> void:
 			instance.parcel_id = _previous_parcel_id
 		LiveLotQuote.KIND_RELOCATE:
 			registry.move(building_id, _previous_transform)
+			LinkWorld.rebuild(registry, instance, _previous_blueprint)
 			instance.parcel_id = _previous_parcel_id
 	_building_applied = false
 	if exact and _previous_building_revision >= 0:

@@ -1,4 +1,12 @@
-# 01 — Architecture & Cross-Lane Contracts (v12, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v13, FROZEN)
+
+> v13 is an additive bump for build-mode Wave 6 (CR-100, CR-101): the core classes `LinkedEdit` and
+> `LinkRules` (`core/build_mode/bm6_5_c/`), the keys `&"building_links"`, `&"fence_links"` and
+> `&"fences"`, the save section `fences` (version 1), the optional key `links` in
+> `BuildingBlueprint.blocks`, `get_link_change()` on `RoadCommand` and `RemoveRoadCommand`, and
+> `get_path_ends` / `get_path_crossings` on `&"path_surfaces"`. `CommandStack` refuses commit, undo and
+> redo from listeners of its own signals. No frozen name, parameter or return type is renamed or
+> removed; old saves load unchanged.
 
 > v12 is an additive bump for build-mode Wave 5 (CR-095, CR-096, CR-099): the drawn and the walked
 > height and the cover revision on `TerrainService`, the key `&"path_surfaces"` (`PathRibbons`), the
@@ -520,6 +528,9 @@ Never build an id inline; `HistoryCanvas`-style collisions break save/load.
 | `&"environment"` | `EnvironmentService` (core, created by `ServiceLocator`, CR-098) | Build mode W4 |
 | `&"ground_cover"` | `GroundCover` (lane T, the district's field, CR-098) | Build mode W4 |
 | `&"path_surfaces"` | `PathRibbons` (lane R, registered by `RoadRoot`, CR-096) | Build mode W5 |
+| `&"building_links"` | `BuildingLinkService` (lane B, registered by `BuildingRoot`, CR-100) | Build mode W6 |
+| `&"fence_links"` | `FenceField` (lane I, CR-100) | Build mode W6 |
+| `&"fences"` | `FenceField` (lane I, registered by `InteractionController`, CR-101) | Build mode W6 |
 
 Registration happens in `Main._ready()` (or the service's own `_ready` with `ServiceLocator.register`)
 and **unregistration in `_exit_tree()`**. Tests register fakes under the same keys.

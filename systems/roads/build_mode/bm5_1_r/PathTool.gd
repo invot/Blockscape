@@ -207,10 +207,25 @@ func get_cost_preview() -> Dictionary:
 	if valid:
 		var profile: RoadProfile = plan["profile"]
 		items.append({"label": "%s, %.1f m" % [profile.display_name, float(plan["length_m"])], "cents": -charge})
+		var linked := int(get_link_preview().get("charge_cents", 0))
+		if linked != 0:
+			items.append({"label": "Doors and gates", "cents": -linked})
+			charge += linked
 	# The bar prints a reason only for a quote that is not valid, so too little money is one.
 	var affordable := EconomyManager.can_afford(charge)
 	return {"items": items, "total_cents": -charge, "affordable": affordable,
-		"valid": valid and affordable, "reason": _reason()}
+		"valid": valid and affordable and _reason().is_empty(), "reason": _reason()}
+
+
+## What the gesture would do to doors and gates if it ended now: LinkedEdit.preview(), or {}
+## without an accepted plan. Worked out once per plan.
+func get_link_preview() -> Dictionary:
+	var plan := _planned()
+	if not bool(plan.get("ok", false)) or (mode == EDIT and not _touched):
+		return {}
+	if not plan.has("links"):
+		plan["links"] = LinkedEdit.preview(RoadCommand.new(network, plan).get_link_change())
+	return plan["links"]
 
 
 ## The state of the gesture for the menu and the readout beside the pointer.
@@ -226,7 +241,11 @@ func get_status() -> Dictionary:
 func _reason() -> String:
 	var plan := _planned()
 	if bool(plan.get("ok", false)):
-		var charge := int(plan["charge_cents"])
+		var links := get_link_preview()
+		var blocking: Dictionary = links.get("blocking", {})
+		if not blocking.is_empty():
+			return ("%s %s" % [blocking.get("text", ""), blocking.get("remedy", "")]).strip_edges()
+		var charge := int(plan["charge_cents"]) + int(links.get("charge_cents", 0))
 		return "" if EconomyManager.can_afford(charge) else "Not enough money: this costs %s." % EconomyManager.format_cents(charge)
 	return str(plan.get("reason", ""))
 
@@ -478,7 +497,7 @@ func _build() -> bool:
 
 func _run(command: EditorCommand) -> bool:
 	_busy = true
-	var done := CommandStack.commit(command)
+	var done := CommandStack.commit(LinkedEdit.wrap(command))
 	_busy = false
 	_stale = true
 	return done

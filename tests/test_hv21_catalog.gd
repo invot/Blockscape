@@ -74,7 +74,7 @@ func _actions(rows: Array) -> Array[String]:
 
 func test_build_tree() -> void:
 	var tree := FlyoutContent.tree_for(&"build", _full_context())
-	check_eq(_ids(tree), [&"buildings", &"design", &"props", &"paths"] as Array[StringName], "Build: Lot designs, Build your own, Props")
+	check_eq(_ids(tree), [&"buildings", &"design", &"props", &"fences", &"paths"] as Array[StringName], "Build: Lot designs, Build your own, Props")
 	var buildings := _category(tree, &"buildings")
 	check_eq(_sub_labels(buildings), ["Residential", "Commercial", "Public"] as Array[String], "Buildings subs; My designs waits for one")
 	var design: Array = _category(tree, &"design")["items"]
@@ -120,7 +120,7 @@ func test_free_build_still_requires_a_community() -> void:
 
 func test_terrain_tree() -> void:
 	var tree := FlyoutContent.tree_for(&"landscape", _full_context())
-	check_eq(_ids(tree), [&"shape", &"roads", &"paths", &"water", &"plants"] as Array[StringName], "Terrain: no Fences yet")
+	check_eq(_ids(tree), [&"shape", &"roads", &"paths", &"fences", &"water", &"plants"] as Array[StringName], "Terrain: Fences beside Paths")
 	check_eq(str((_category(tree, &"shape")["items"] as Array)[0]["action"]), "brush:Raise", "Shape starts with the raise brush")
 	check_eq(str((_category(tree, &"water")["items"] as Array)[0]["action"]), "brush:Water", "Water uses a real brush")
 	check_eq(str((_category(tree, &"plants")["items"] as Array)[0]["action"]), "prop_pick:tree", "Plants holds the tree")
@@ -354,7 +354,7 @@ func test_sandbox_lot_editing_round_trip_inside_a_community() -> void:
 	var hud := _make_hud()
 	var drawer := hud.get_flyout()
 	var categories := drawer.get_category_column()
-	check_eq(categories.get_entry_ids(), [&"buildings", &"design", &"props", &"paths"] as Array[StringName], "lots only in Community")
+	check_eq(categories.get_entry_ids(), [&"buildings", &"design", &"props", &"fences", &"paths"] as Array[StringName], "lots only in Community")
 	lane.parcels.enforce_communities = true
 	lane.parcels.add_community(PackedVector2Array([Vector2(-90,-90), Vector2(90,-90), Vector2(90,90), Vector2(-90,90)]))
 	lane.lot_tool.set_option(&"mode", "Erase")

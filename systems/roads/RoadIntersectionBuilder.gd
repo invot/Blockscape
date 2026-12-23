@@ -155,14 +155,19 @@ static func build(node: RoadNode, incident: Array, ground: Callable = Callable()
 		return {"ok": false, "reason": planned["reason"], "mesh": null, "fallback": false, "surface_y": node.position.y if node != null else 0.0}
 	var y := node.position.y
 	var extra_drop := 0.0
+	var head := {}
 	if ground.is_valid():
 		var heights := surface_height(planned["pavement"], float(planned["sidewalk_width"]), y, ground)
 		y = float(heights["y"])
 		extra_drop = float(heights["drop"])
+		head = head_profile(node, incident, y, ground)
 	var built := mesh_from(planned["pavement"], y)
 	var ring := _curb_ring(
 		planned["pavement"], node, incident, float(planned["sidewalk_width"]), y, extra_drop
 	)
+	if not head.is_empty():
+		built["mesh"] = _bent_mesh(built["mesh"], head)
+		ring = _bent(ring.vertices, ring.indices, ring.normals, head)
 	var mesh: ArrayMesh = built["mesh"]
 	_add_surface(mesh, ring, SURFACE_SIDEWALK)
 	built["ok"] = true
@@ -328,6 +333,99 @@ static func turnaround_curb(node: RoadNode, incident: Array) -> float:
 		return 0.0
 	var curb := node.turnaround_m - segment.profile.get_sidewalk_width()
 	return curb if curb > curb_half(segment.profile) else 0.0
+
+
+## The way from the middle of a dead end's round head into its street. The head is level; the street
+## climbs or falls to it, and starts metres from the node, where it stands higher or lower than
+## the head. So from the node on the slab follows the street (BM6.2). {} where both are level.
+## {"origin", "axis": Vector2 into the street, "at": metres along it, "rise": metres above `y`}
+static func head_profile(node: RoadNode, incident: Array, y: float, ground: Callable) -> Dictionary:
+	incident = _streets(incident)
+	if node == null or incident.size() != 1 or not ground.is_valid():
+		return {}
+	var arm: RoadSegment = incident[0]
+	if arm == null or arm.profile == null or arm.profile.is_path():
+		return {}
+	var radius := maxf(middle_radius(node, incident), turnaround_curb(node, incident))
+	var axis := _segment_ray(arm, node)
+	var reach := apron_reach(node, incident)
+	var mouth := reach - RoadRoot.APRON_OVERLAP_M
+	if arm.is_bridge or axis == Vector2.ZERO or arm.get_length() < reach + RoadMeshBuilder.SAMPLE_STEP_M:
+		return {}
+	var first := arm.start_node_id == node.id
+	var total := arm.get_total_width()
+	var outer := radius + arm.profile.get_sidewalk_width()
+	var right := Vector3(-axis.y, 0.0, axis.x)
+	var lift := y - node.position.y
+	var origin := node.get_position_2d()
+	var at := PackedFloat32Array([0.0])
+	var rise := PackedFloat32Array([0.0])
+	# Where the street itself begins it is as high as RoadMeshBuilder lays it.
+	var line := PackedVector3Array()
+	for d: float in [mouth, mouth + RoadMeshBuilder.SAMPLE_STEP_M]:
+		line.append(arm.sample_point(d if first else arm.get_length() - d) + Vector3.UP * lift)
+	RoadMeshBuilder.drape(line, PackedVector3Array([right, right]), total, ground)
+	var count := ceili(mouth / RoadMeshBuilder.SAMPLE_STEP_M)
+	for i in range(1, count):
+		var d := mouth * i / count
+		var flat := origin + axis * d
+		var spot := PackedVector3Array([Vector3(flat.x, arm.sample_point(d if first else arm.get_length() - d).y + lift, flat.y)])
+		RoadMeshBuilder.drape(spot, PackedVector3Array([right]), maxf(total, 2.0 * sqrt(maxf(outer * outer - d * d, 0.0))), ground)
+		at.append(d)
+		rise.append(spot[0].y - y)
+	at.append(mouth)
+	rise.append(line[0].y - y)
+	at.append(mouth + RoadMeshBuilder.SAMPLE_STEP_M)
+	rise.append(line[1].y - y)
+	for value in rise:
+		if absf(value) > 0.01:
+			return {"origin": origin, "axis": axis, "at": at, "rise": rise}
+	return {}
+
+
+## Metres a point of the slab lies above its level part.
+static func head_rise(head: Dictionary, point: Vector2) -> float:
+	if head.is_empty():
+		return 0.0
+	var d := (point - (head["origin"] as Vector2)).dot(head["axis"])
+	var at: PackedFloat32Array = head["at"]
+	var rise: PackedFloat32Array = head["rise"]
+	for i in range(1, at.size()):
+		if d < at[i]:
+			return lerpf(rise[i - 1], rise[i], clampf((d - at[i - 1]) / (at[i] - at[i - 1]), 0.0, 1.0))
+	return rise[-1]
+
+
+static func _bent_mesh(mesh: ArrayMesh, head: Dictionary) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for i in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(i)
+		_add_surface(out, _bent(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_INDEX], arrays[Mesh.ARRAY_NORMAL], head), mesh.surface_get_name(i))
+	return out
+
+
+## The triangles, cut wherever the profile bends and moved onto it.
+static func _bent(vertices: PackedVector3Array, indices: PackedInt32Array, normals: PackedVector3Array, head: Dictionary) -> MeshSurface:
+	var out := MeshSurface.new()
+	var origin: Vector2 = head["origin"]
+	var axis: Vector2 = head["axis"]
+	var at: PackedFloat32Array = head["at"]
+	for i in range(0, indices.size(), 3):
+		var rest := PackedVector3Array([vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]]])
+		var normal := normals[indices[i]]
+		for k in at.size() + 1:
+			var piece := rest
+			if k < at.size():
+				var limit := origin.dot(axis) + at[k]
+				piece = _clip(rest, -axis, -limit)
+				rest = _clip(rest, axis, limit)
+			for n in piece.size():
+				piece[n].y += head_rise(head, Vector2(piece[n].x, piece[n].z))
+			for n in range(1, piece.size() - 1):
+				_triangle(out, piece[0], piece[n], piece[n + 1], normal)
+			if rest.size() < 3:
+				break
+	return out
 
 
 ## Triangulate a pavement polygon; if that fails, pave the bounding disc instead.

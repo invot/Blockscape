@@ -29,14 +29,24 @@ static func place(points: PackedVector2Array, widths: PackedFloat32Array, zones:
 		return out
 	var lots := {}
 	var half := maxf(widest * 0.5 - TOUCH_M, 0.1)
+	var end := PathShape.lengths(points)[-1]
 	for run in open_runs(points, zones):
 		var line: PackedVector2Array = PathShape.slice(points, widths, PackedInt32Array(), run.x, run.y)["points"]
+		# A path that comes to a door at a slant touches the wall with one corner of its end:
+		# there only its middle has to be clear.
+		for side: float in [half, 0.1] if registry != null else []:
+			var from := run.x + (side * 2.0 if run.x <= 0.0 else 0.0)
+			var to := run.y - (side * 2.0 if run.y >= end - 0.001 else 0.0)
+			if to - from < 0.1:
+				continue
+			var clear: PackedVector2Array = PathShape.slice(points, widths, PackedInt32Array(), from, to)["points"]
+			for piece in Geometry2D.offset_polyline(clear, side, Geometry2D.JOIN_ROUND, Geometry2D.END_BUTT):
+				if not Geometry2D.is_polygon_clockwise(piece) and not registry.overlaps_polygon(piece).is_empty():
+					out["reason"] = "This path would run through a building. Go around it."
+					return out
 		for piece in Geometry2D.offset_polyline(line, half, Geometry2D.JOIN_ROUND, Geometry2D.END_BUTT):
 			if Geometry2D.is_polygon_clockwise(piece):
 				continue
-			if registry != null and not registry.overlaps_polygon(piece).is_empty():
-				out["reason"] = "This path would run through a building. Go around it."
-				return out
 			if parcels != null:
 				for lot in parcels.parcels_intersecting_polygon(piece):
 					lots[lot.id] = lot

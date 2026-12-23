@@ -163,7 +163,7 @@ static func slice(points: PackedVector2Array, widths: PackedFloat32Array, handle
 	return {"points": out_points, "widths": out_widths, "handles": out_handles}
 
 
-static func _find(at: PackedFloat32Array, distance: float) -> Vector2:
+static func place_on(at: PackedFloat32Array, distance: float) -> Vector2:
 	for i in range(1, at.size()):
 		if at[i] >= distance:
 			var span := at[i] - at[i - 1]
@@ -174,14 +174,14 @@ static func _find(at: PackedFloat32Array, distance: float) -> Vector2:
 static func point_at(points: PackedVector2Array, at: PackedFloat32Array, distance: float) -> Vector2:
 	if points.size() < 2:
 		return points[0] if points.size() == 1 else Vector2.ZERO
-	var place := _find(at, distance)
+	var place := place_on(at, distance)
 	return points[int(place.x)].lerp(points[int(place.x) + 1], place.y)
 
 
 static func value_at(values: PackedFloat32Array, at: PackedFloat32Array, distance: float) -> float:
 	if values.size() < 2:
 		return values[0] if values.size() == 1 else 0.0
-	var place := _find(at, distance)
+	var place := place_on(at, distance)
 	return lerpf(values[int(place.x)], values[int(place.x) + 1], place.y)
 
 

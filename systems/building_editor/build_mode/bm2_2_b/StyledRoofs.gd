@@ -7,6 +7,7 @@ extends RefCounted
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
 const Mesher := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledMesher.gd")
 const Entrances := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledEntrances.gd")
+const Dormers := preload("res://systems/building_editor/build_mode/bm6_1_b/RoofDormers.gd")
 const THICK := 0.14
 const MAX_RISE := 3.6
 
@@ -228,9 +229,26 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 				_rafter_tails(sink, point, from, to, b0 - over[2] if i == 0 else b1 + over[3], -1.0 if i == 0 else 1.0, over[i + 2], y_near if i == 0 else y_far, slope, trim)
 	if look["drainage"]:
 		_spouts(plan, sink, point, [a0, a1, b0, b1], over, sides, [y_near, y_far], look, level, origin)
+	var own := _own_dormers(plan, sink, point, rect, dirs, level, origin, [b0, b1], y + lift, top, slope, sides, look) if kind != &"mansard" else []
 	if not main:
 		return
-	_dress(plan, sink, point, [a0, a1, b0, b1], y + lift, top, slope, along_x, over, sides, look, gabled)
+	_dress(plan, sink, point, [a0, a1, b0, b1], y + lift, top, slope, along_x, over, sides, look, gabled, own)
+
+
+## The dormers the player put on the two slopes. Returns where those on the front one are.
+static func _own_dormers(plan: BlockPlan, sink: RefCounted, point: Callable, rect: Rect2i, dirs: Array, level: int, origin: Vector2,
+		edge: Array, y: float, top: float, slope: float, sides: Array, look: Dictionary) -> Array:
+	var front: Array = []
+	for i in 2:
+		if not sides[2 + i]["open"]:
+			continue
+		var turned := func(a: float, b: float, h: float) -> Vector3:
+			return point.call(a, b, h) if i == 0 else point.call(-a, float(edge[0]) + float(edge[1]) - b, h)
+		for a in Dormers.on(plan, rect, dirs[2 + i], level, origin):
+			_dormer(plan, sink, turned, a if i == 0 else -a, float(edge[0]) + Dormers.BACK, y + Dormers.BACK * slope, Dormers.WIDE, top, slope, look, true)
+			if i == 0:
+				front.append(a)
+	return front
 
 
 ## The two downspouts at opposite corners, where the wall below runs to the ground.
@@ -322,7 +340,7 @@ static func _gingerbread(sink: RefCounted, frame: Transform3D, half: float, rise
 
 ## Chimneys and dormers on the largest roof of a part.
 static func _dress(plan: BlockPlan, sink: RefCounted, point: Callable, box: Array, y: float, top: float, slope: float, along_x: bool,
-		over: Array, sides: Array, look: Dictionary, gabled: Array[bool]) -> void:
+		over: Array, sides: Array, look: Dictionary, gabled: Array[bool], taken: Array = []) -> void:
 	var family: StringName = look["family"]
 	var a0: float = box[0]
 	var a1: float = box[1]
@@ -378,6 +396,8 @@ static func _dress(plan: BlockPlan, sink: RefCounted, point: Callable, box: Arra
 			&"victorian":
 				wide = 1.5
 				back = 0.45
+		if taken.any(func(there: float) -> bool: return absf(there - a) < (wide + Dormers.WIDE) * 0.5 + 0.3):
+			continue
 		_dormer(plan, sink, point, a, b0 + back, y + back * slope, wide, top, slope, look)
 
 
@@ -398,15 +418,15 @@ static func _chimney(sink: RefCounted, foot: Vector3, tall: float, look: Diction
 
 ## A gabled dormer whose front stands at `b` on the front slope (facing -b).
 static func _dormer(plan: BlockPlan, sink: RefCounted, point: Callable, a: float, b: float, foot: float, wide: float, top: float,
-		slope: float, look: Dictionary) -> void:
-	var out: Vector3 = point.call(0.0, -1.0, 0.0)
+		slope: float, look: Dictionary, glazed: bool = false) -> void:
+	var out: Vector3 = (point.call(0.0, -1.0, 0.0) as Vector3) - (point.call(0.0, 0.0, 0.0) as Vector3)
 	var frame := Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), point.call(a, b, 0.0))
 	var family: StringName = look["family"]
 	var half := wide * 0.5
 	var pitch := 0.95 if family == &"victorian" else (0.45 if family == &"craftsman" else 0.72)
 	if family == &"suburban":
 		pitch = minf(slope, 0.8)
-	var tall := minf(1.35 if family != &"suburban" else 0.75, top - foot - half * pitch - 0.1)
+	var tall := minf(1.35 if family != &"suburban" else (1.15 if glazed else 0.75), top - foot - half * pitch - 0.1)
 	if tall < 0.45:
 		return
 	var eave := foot + tall
@@ -431,7 +451,7 @@ static func _dormer(plan: BlockPlan, sink: RefCounted, point: Callable, a: float
 		sink.quad(p + Vector3.DOWN * 0.08, q + Vector3.DOWN * 0.08, r + Vector3.DOWN * 0.08, s + Vector3.DOWN * 0.08, -normal, look["trim"])
 		BlockMeshBuilder.add_board(sink, p + Vector3.UP * 0.02, q + Vector3.UP * 0.02, 0.15, look["trim"])
 		sink.box(frame, Vector3(side * (half - 0.05), (foot + eave) * 0.5, 0.02), Vector3(0.11, tall, 0.05), look["trim"])
-	if family == &"suburban":
+	if family == &"suburban" and not glazed:
 		Mesher.add_vent(sink, frame, 0.0, eave + half * pitch * 0.32, 0.5, 0.45, look["trim"])
 		return
 	var pane := Rect2(-half + 0.24, foot + 0.2, wide - 0.48, tall - 0.3)

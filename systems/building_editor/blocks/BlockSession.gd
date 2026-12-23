@@ -49,6 +49,9 @@ const Splitter := preload("res://systems/building_editor/build_mode/bm2_2_b/Part
 const Cuts := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeCuts.gd")
 const Edits := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeEdits.gd")
 const Detached := preload("res://systems/building_editor/build_mode/bm3_1_b/DetachedParts.gd")
+const Openings := preload("res://systems/building_editor/build_mode/bm6_1_b/OpeningChoices.gd")
+const SessionLinks := preload("res://systems/building_editor/build_mode/bm6_1_b/SessionLinks.gd")
+const LinkWorld := preload("res://systems/building_editor/build_mode/bm6_1_b/LinkWorld.gd")
 const MAX_COPIES := 8
 const PLACES: Array[StringName] = [&"extension", &"accessory"]
 
@@ -96,6 +99,8 @@ var templates_open := false
 ## building: {"transform": Transform3D, "pivot": Vector2}. The pivot is the plan
 ## point that lands on the transform's origin. Empty on the separate stage.
 var site: Dictionary = {}
+## The doors that follow paths, and what else reacts to the surroundings (BM6.1).
+var linking := SessionLinks.new()
 ## Called with a freshly loaded design (BuildingBlueprint) and returns its site, so
 ## a template lands where the game would put it. Unset on the separate stage.
 var site_provider := Callable()
@@ -267,7 +272,7 @@ func load_design(id: StringName) -> bool:
 	if mine:
 		_library_ids[_design] = id
 		if kind == &"blocks":
-			_saved_plans[_design] = plan.to_dict()
+			_saved_plans[_design] = _design_dict()
 	if detailed:
 		_authored[_design] = {"id": id, "plan": plan.to_dict()}
 		say("This is a block copy. The detailed design stays as it is.")
@@ -304,11 +309,32 @@ func untouched_original() -> BuildingBlueprint:
 	return BlueprintLibrary.load_blueprint(from["id"])
 
 
-## The building as every other system reads it. Null while there are no blocks.
+## The design as the library and other systems read it. Null while there are no blocks.
+## What only a path made stays behind: a copy elsewhere has other paths.
 func blueprint() -> BuildingBlueprint:
+	var stripped := LinkRules.strip(plan.links)
+	if stripped == plan.links:
+		return site_blueprint()
+	if design_id == &"":
+		design_id = BlueprintLibrary.fresh_id()
+	return BlockPlan.from_dict(_design_dict()).compile(design_id)
+
+
+## The building as it is built here, with the doors its paths lead to.
+func site_blueprint() -> BuildingBlueprint:
 	if design_id == &"":
 		design_id = BlueprintLibrary.fresh_id()
 	return plan.compile(design_id)
+
+
+## The plan as the library keeps it.
+func _design_dict() -> Dictionary:
+	var out := plan.to_dict()
+	if out.has("links"):
+		out["links"] = LinkRules.strip(out["links"])
+		if (out["links"] as Array).is_empty():
+			out.erase("links")
+	return out
 
 
 # --- saved, draft and applied -------------------------------------------------
@@ -356,14 +382,14 @@ func library_id() -> StringName:
 
 func note_saved(id: StringName) -> void:
 	_library_ids[_design] = id
-	_saved_plans[_design] = plan.to_dict()
+	_saved_plans[_design] = _design_dict()
 	changed.emit()
 
 
 func saved_state() -> StringName:
 	if library_id() == &"":
 		return &"unsaved"
-	return &"saved" if _saved_plans.get(_design, {}) == plan.to_dict() else &"changed"
+	return &"saved" if _saved_plans.get(_design, {}) == _design_dict() else &"changed"
 
 
 func applied_state() -> StringName:
@@ -712,10 +738,74 @@ func _emit_plan() -> void:
 	if not surface.is_empty() and Choices.surface_info(plan, surface).is_empty():
 		surface = {}
 	_previewing = false
+	if _links_apply():
+		if _unsettled:
+			linking.relink(plan, _plan_place(), _lot_ids())
+		else:
+			linking.look(plan, _plan_place())
 	_sync_dirty()
 	_settle()
 	plan_changed.emit()
 	changed.emit()
+
+
+# --- links (BM6.1) ------------------------------------------------------------
+
+
+func _links_apply() -> bool:
+	return not site.is_empty() and not standalone and plan.massed and not plan.is_empty()
+
+
+## Plan metres to the world.
+func _plan_place() -> Transform3D:
+	return LinkWorld.place(site["transform"], site["pivot"])
+
+
+## The standing buildings of this lot that are open here too: they may have moved.
+func _lot_ids() -> Array:
+	var out: Array = lot_parts.instances.values()
+	out.append(instance_id)
+	return out
+
+
+## The builder shows this session now. A standing building keeps what it has; a new one
+## gets its doors where the lot's paths already lead.
+func open_links() -> void:
+	linking.forget()
+	if not _links_apply():
+		return
+	if mode == &"edit":
+		linking.open(plan, _plan_place(), _lot_ids())
+		return
+	var clean := not dirty
+	linking.relink(plan, _plan_place(), _lot_ids())
+	if clean:
+		mark_clean()
+
+
+## The doors that follow paths and the suggestions, as BM6.5's view rows.
+func link_rows() -> Array[Dictionary]:
+	return linking.rows(plan, _plan_place(), active_instance()) if _links_apply() else [] as Array[Dictionary]
+
+
+func _link_action(link_id: int, verb: StringName, value: Variant) -> bool:
+	if verb == LinkRules.ACCEPT:
+		value = linking.offer(link_id)
+	var trial := _trial()
+	var done := BlockPlan.Links.act(trial, trial.links, link_id, verb, value)
+	if not done["ok"]:
+		say(done["reason"], &"warning")
+		return false
+	trial.set_links(done["rows"])
+	return commit_trial(trial)
+
+
+func _opening_action(action: StringName, payload: Dictionary) -> bool:
+	var why: Array = []
+	var trial := _trial()
+	if not Openings.apply(trial, action, payload, surface, why):
+		trial = null
+	return commit_trial(trial, -1, why)
 
 
 # --- the lot's other buildings --------------------------------------------------
@@ -746,7 +836,7 @@ func active_instance() -> StringName:
 
 func blueprint_of(key: int) -> BuildingBlueprint:
 	if key == lot_parts.active:
-		return blueprint()
+		return site_blueprint()
 	var design: int = lot_parts.record(key).get("design", 0)
 	if _design_ids.get(design, &"") == &"":
 		_design_ids[design] = BlueprintLibrary.fresh_id()
@@ -1427,7 +1517,8 @@ func cycle_face(cell: Vector3i, dir: int, step: int = 1) -> bool:
 		index = posmod(index + step, BlockPlan.DETAILS.size())
 		next = BlockPlan.DETAILS[index]
 		# Doors and shopfronts belong on the ground; balconies above it.
-		if not (cell.y > 0 and next == &"shop") and not (cell.y == 0 and next == &"balcony"):
+		if not (cell.y > 0 and next == &"shop") and not (cell.y == 0 and next == &"balcony") \
+				and not (cell.y > 0 and next == &"garden_door" and not BlockPlan.Sets.can_step_out(plan, Vector4i(cell.x, cell.y, cell.z, dir))):
 			break
 	return _choose_at(cell, dir, &"detail", next)
 
@@ -1693,7 +1784,7 @@ func cycle_detail(cell: Vector3i, dir: int, step: int = 1) -> bool:
 	var index := BlockPlan.DETAILS.find(current)
 	var next := BlockPlan.DETAILS[posmod(index + step, BlockPlan.DETAILS.size())]
 	# Doors and shopfronts belong on the ground; balconies above it.
-	while (cell.y > 0 and next == &"shop") or (cell.y == 0 and next == &"balcony"):
+	while (cell.y > 0 and next in [&"shop", &"garden_door"]) or (cell.y == 0 and next == &"balcony"):
 		index += step
 		next = BlockPlan.DETAILS[posmod(index + step, BlockPlan.DETAILS.size())]
 	_remember()
@@ -1712,6 +1803,11 @@ func add_decor(point: Vector2) -> bool:
 	var cell := plan.cell_at(point)
 	if plan.has(Vector3i(cell.x, 0, cell.y)):
 		return false
+	if _links_apply():
+		var there := _plan_place() * Vector3(point.x, 0.0, point.y)
+		if LinkWorld.is_paved(Vector2(there.x, there.z)):
+			say("This spot is paved. Choose one beside it.", &"warning")
+			return false
 	_remember()
 	var snap := 0.25
 	plan.decor.append({"id": decor_id, "x": snappedf(point.x, snap), "z": snappedf(point.y, snap), "turn": decor_turn})
@@ -1751,6 +1847,10 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 		if action == &"choose" and str(payload.get("field", "")) == "detail" and _target(payload)["scope"] == &"surface":
 			_say_if_door_stays(plan.face_of(surface) if not surface.is_empty() else BlockPlan.NO_FACE, value)
 		return true
+	if action in Openings.ACTIONS:
+		return not _stroke_muted and _opening_action(action, payload)
+	if action == &"link":
+		return _link_action(int(payload.get("link_id", 0)), StringName(str(payload.get("verb", ""))), payload.get("value"))
 	# The Wave 1 buttons on a building that wears a family choose the same things.
 	if plan.massed and plan.is_styled(plan.masses[0] if not plan.masses.is_empty() else {}):
 		match action:
@@ -2119,6 +2219,7 @@ func get_snapshot() -> Dictionary:
 		"overhang": overhang_of(selected_mass()), "overhang_min": 0.0, "overhang_max": Styles.OVERHANG_MAX,
 		"repeat": repeat, "cut_floors": cut_floors, "can": can_do(),
 		"place_as": place_as, "structures": _structure_rows(compiled),
+		"links": link_rows(), "opening": Openings.info(plan, surface),
 	}
 
 

@@ -18,6 +18,11 @@ extends RefCounted
 ##   right to right), so a curb continues through a bend or a mid-span split and the
 ##   asphalt is never crossed there (crosswalks and signals are 0.2, docs/04 C18).
 ##
+## A garden path ends at the outer edge of the sidewalk in a road node of its own, so that no
+## street is split for it (BM5.1). There is no shared node to join it by: its end is tied to
+## the curb line it touches, to the samples on both sides of it (BM6.2). A garden path that
+## reaches no sidewalk is no place to start a walk from, see nearest_node_id().
+##
 ## Stable ids: a node's integer id is allocated once per (curb line, sample index)
 ## and kept in `_ids_by_group` across rebuilds. So a road edit that leaves an
 ## unchanged segment alone also leaves every one of its sidewalk node ids alone.
@@ -51,6 +56,10 @@ const CURB_RISE_M := RoadProfile.CURB_RISE
 ## of one street be joined, because that join is a crossing.
 const JUNCTION_MIN_DEGREE := 3
 const KEY_SEPARATOR := "|"
+## An end of a surfaced path this far off the outer edge of a sidewalk still touches it.
+const GARDEN_GAP_M := 0.6
+## Cells for finding those ends, larger than the step between two samples.
+const GARDEN_CELL_M := 8.0
 const TAG_LEFT := "L"
 const TAG_RIGHT := "R"
 const TAG_PATH := "P"
@@ -74,6 +83,7 @@ var _slot_by_id: Dictionary = {} ## int -> int
 var _slot_map_ready := false
 var _group_keys := PackedStringArray() ## curb line ordinal -> key, this build only
 var _tags_by_segment: Dictionary = {} ## StringName -> PackedStringArray, this build only
+var _loose: Dictionary = {} ## point ids of garden paths that lead to no sidewalk, this build
 var _next_id := 1
 var _edge_count := 0
 var _revision := 0
@@ -95,6 +105,9 @@ func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
 	_group_keys.clear()
 	_tags_by_segment.clear()
 	_edge_count = 0
+	_loose.clear()
+	var gardens: Array[RoadSegment] = []
+	var curbs: Array[Dictionary] = [] ## {ids, points, reach} per sidewalk
 	var live_counts: Dictionary = {} ## curb line key -> samples built this pass
 	var group_ordinals: Dictionary = {} ## curb line key -> ordinal, this pass
 	var endpoints: Dictionary = {} ## StringName road-node id -> Array[Dictionary]
@@ -169,11 +182,16 @@ func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
 			_ids_by_index.append_array(ids)
 			dense += count
 			live_counts[group_key] = count
+			if tag != TAG_PATH:
+				curbs.append({"ids": ids, "points": points, "reach": float(sides[side_index]["width"]) * 0.5 + GARDEN_GAP_M})
 			_record_endpoint(endpoints, segment.start_node_id, ids[0], segment.id, tag)
 			_record_endpoint(endpoints, segment.end_node_id, ids[count - 1], segment.id, tag)
 			_tags_by_segment[segment.id] = tags
+		if on_ground:
+			gardens.append(segment)
 	for node_id in endpoints.keys():
 		_join_endpoints(endpoints[node_id])
+	_join_gardens(gardens, curbs, endpoints)
 	_prune(live_counts)
 	_revision += 1
 
@@ -272,17 +290,19 @@ func are_connected(a_id: int, b_id: int) -> bool:
 	return _astar.are_points_connected(a_id, b_id, true)
 
 
-## Nearest graph point to a plan position, or -1 for an empty graph.
+## Nearest graph point to a plan position, or -1 for an empty graph. A garden path that leads
+## nowhere is passed over: whoever stands there walks across the lawn to the next way out.
 func nearest_node_id(xz: Vector2) -> int:
 	var best_id := -1
 	var best_distance := INF
+	var any_loose := not _loose.is_empty()
 	var count := _positions.size()
 	for index in count:
 		var point: Vector3 = _positions[index]
 		var dx := xz.x - point.x
 		var dz := xz.y - point.z
 		var distance := dx * dx + dz * dz
-		if distance < best_distance:
+		if distance < best_distance and not (any_loose and _loose.has(int(_ids_by_index[index]))):
 			best_distance = distance
 			best_id = int(_ids_by_index[index])
 	return best_id
@@ -348,9 +368,9 @@ func _walkable_sides(profile: RoadProfile) -> Array[Dictionary]:
 		return out
 	var half := profile.get_total_width() * 0.5
 	if profile.sidewalk_l > MIN_SIDEWALK_M:
-		out.append({"tag": TAG_LEFT, "offset": -(half - profile.sidewalk_l * 0.5)})
+		out.append({"tag": TAG_LEFT, "offset": -(half - profile.sidewalk_l * 0.5), "width": profile.sidewalk_l})
 	if profile.sidewalk_r > MIN_SIDEWALK_M:
-		out.append({"tag": TAG_RIGHT, "offset": half - profile.sidewalk_r * 0.5})
+		out.append({"tag": TAG_RIGHT, "offset": half - profile.sidewalk_r * 0.5, "width": profile.sidewalk_r})
 	return out
 
 
@@ -470,6 +490,79 @@ func _join_endpoints(entry: Array) -> void:
 				if tag_a != tag_of[b]:
 					continue
 			_connect(id_a, id_b)
+
+
+## Tie the ends of the surfaced paths to the sidewalks they touch, then find the garden paths
+## that lead to none. Without such paths this costs nothing.
+func _join_gardens(paths: Array[RoadSegment], curbs: Array[Dictionary], endpoints: Dictionary) -> void:
+	if paths.is_empty():
+		return
+	var tips: Array[Dictionary] = [] ## {id, at, path, distance, a, b}
+	var cells: Dictionary = {} ## Vector2i -> Array[Dictionary]
+	for segment in paths:
+		for first: bool in [true, false]:
+			var entry: Array = endpoints.get(segment.start_node_id if first else segment.end_node_id, [])
+			# On a street node the ordinary rule has joined it already.
+			if entry.is_empty() or (entry[2] as PackedStringArray).has(TAG_LEFT) or (entry[2] as PackedStringArray).has(TAG_RIGHT):
+				continue
+			var ids: PackedInt64Array = _ids_by_group["%s%s%s" % [String(segment.id), KEY_SEPARATOR, TAG_PATH]]
+			var id := int(ids[0 if first else ids.size() - 1])
+			var spot := get_node_position(id)
+			var tip := {"id": id, "at": Vector2(spot.x, spot.z), "path": segment.id, "distance": INF, "a": -1, "b": -1}
+			tips.append(tip)
+			var cell := Vector2i(floori(spot.x / GARDEN_CELL_M), floori(spot.z / GARDEN_CELL_M))
+			for x in range(-1, 2):
+				for z in range(-1, 2):
+					var near: Array = cells.get_or_add(cell + Vector2i(x, z), [])
+					near.append(tip)
+	if not cells.is_empty():
+		for curb in curbs:
+			var points: PackedVector3Array = curb["points"]
+			for i in points.size() - 1:
+				var from := points[i]
+				var near: Variant = cells.get(Vector2i(floori(from.x / GARDEN_CELL_M), floori(from.z / GARDEN_CELL_M)))
+				if near == null:
+					continue
+				var a := Vector2(from.x, from.z)
+				var b := Vector2(points[i + 1].x, points[i + 1].z)
+				for tip: Dictionary in near:
+					var at: Vector2 = tip["at"]
+					var distance := at.distance_to(Geometry2D.get_closest_point_to_segment(at, a, b))
+					if distance <= float(curb["reach"]) and distance < float(tip["distance"]):
+						tip["distance"] = distance
+						tip["a"] = int(curb["ids"][i])
+						tip["b"] = int(curb["ids"][i + 1])
+	var open: Array[StringName] = [] ## paths to walk on from, starting at the sidewalks
+	for tip in tips:
+		if int(tip["a"]) >= 0:
+			_connect(int(tip["id"]), int(tip["a"]))
+			_connect(int(tip["id"]), int(tip["b"]))
+			open.append(tip["path"])
+	_find_loose(paths, open, endpoints)
+
+
+## Garden paths from which no walk leads to a sidewalk or a public path.
+func _find_loose(paths: Array[RoadSegment], open: Array[StringName], endpoints: Dictionary) -> void:
+	var by_id: Dictionary = {}
+	for segment in paths:
+		if segment.is_private():
+			by_id[segment.id] = segment
+	for id: StringName in by_id:
+		for node_id: StringName in [by_id[id].start_node_id, by_id[id].end_node_id]:
+			if (endpoints[node_id][1] as Array[StringName]).any(func(other: StringName) -> bool: return not by_id.has(other)):
+				open.append(id)
+	var reached: Dictionary = {}
+	while not open.is_empty():
+		var id: StringName = open.pop_back()
+		if reached.has(id) or not by_id.has(id):
+			continue
+		reached[id] = true
+		for node_id: StringName in [by_id[id].start_node_id, by_id[id].end_node_id]:
+			open.append_array(endpoints[node_id][1] as Array[StringName])
+	for id: StringName in by_id:
+		if not reached.has(id):
+			for point_id in get_segment_node_ids(id):
+				_loose[int(point_id)] = true
 
 
 ## Forget curb lines that no longer exist, so a deleted segment does not keep its

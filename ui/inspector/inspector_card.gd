@@ -31,6 +31,11 @@ signal config_requested(action_id: StringName, title: String, schema: Dictionary
 ## The approved live-lot entry. The owning lane listens for this on
 ## EventBus.action_requested and receives the whole parcel or building as target.
 const EDIT_LIVE_LOT := &"edit_live_lot"
+## BM6.4: the doors and gates of the selection, and the tags while a path is drawn.
+const LinkList := preload("res://ui/build_mode/bm6_4_h/link_list.gd")
+const LinkPreview := preload("res://ui/build_mode/bm6_4_h/link_preview.gd")
+## A card lists this many; the rest are reached by clicking the gate itself.
+const LINKS_SHOWN := 3
 const LIVE_LOT_KINDS: Array[StringName] = [&"parcel", &"building"]
 
 const MIN_WIDTH := 260.0
@@ -58,6 +63,8 @@ var _title: Label = null
 var _badge_panel: PanelContainer = null
 var _badge: Label = null
 var _rows_box: VBoxContainer = null
+var _links: LinkList = null
+var _links_more: Label = null
 var _actions_box: HFlowContainer = null
 var _tone_colors: Array[Color] = []
 var _row_icons: Array[TextureRect] = []
@@ -79,6 +86,12 @@ func _ready() -> void:
 	# Rows that go away (a service that got connected) must not leave a gap below.
 	minimum_size_changed.connect(reset_size, CONNECT_DEFERRED)
 	_apply_fade()
+	EventBus.stack_changed.connect(_on_stack_changed)
+	if ServiceLocator.get_service(LinkPreview.SERVICE_KEY) == null:
+		var preview := LinkPreview.new()
+		ServiceLocator.register(LinkPreview.SERVICE_KEY, preview)
+		preview.tree_exiting.connect(func() -> void: ServiceLocator.unregister(LinkPreview.SERVICE_KEY, preview))
+		add_child(preview)
 
 
 func _process(delta: float) -> void:
@@ -106,6 +119,7 @@ func show_target(target: Object) -> bool:
 	var actions: Variant = _read(target, "get_inspect_actions", [])
 	_rebuild_actions(actions if actions is Array else [], kind)
 	_rebuild_live_lot_entry(kind)
+	_show_links()
 	_refresh_minimum_size()
 
 	if not visible:
@@ -223,6 +237,11 @@ func get_live_lot_button() -> Button:
 
 func is_live_lot_available() -> bool:
 	return _live_lot_button != null and _live_lot_button.visible and _target != null
+
+
+func get_link_list() -> LinkList:
+	_ensure_built()
+	return _links
 
 
 func is_action_disabled(action_id: StringName) -> bool:
@@ -385,6 +404,14 @@ func _ensure_built() -> void:
 	# BC6.3: the live-lot entry sits above the frozen action list. It is one wide
 	# button, so it reads as the card's primary next step without renaming or
 	# reordering any action id.
+	_links = LinkList.new()
+	_links.chosen.connect(_on_link_chosen)
+	column.add_child(_links)
+	_links_more = Label.new()
+	_links_more.theme_type_variation = &"NumericLabel"
+	_links_more.visible = false
+	column.add_child(_links_more)
+
 	_live_lot_button = Button.new()
 	_live_lot_button.name = "EditOnLot"
 	_live_lot_button.text = "Build on this lot"
@@ -585,6 +612,93 @@ func _on_action_pressed(action_id: StringName) -> void:
 	var schema := get_action_schema(action_id)
 	if not schema.is_empty():
 		config_requested.emit(action_id, get_title_text(), schema)
+
+
+# --- links (BM6.4) ----------------------------------------------------------
+
+## The view rows of the target: a building's or lot's entrances, a fence's gates.
+func _link_rows() -> Array:
+	if _target == null or not is_instance_valid(_target):
+		return []
+	var fence: Variant = _target.get(&"fence_id")
+	if fence != null and StringName(fence) != &"":
+		var picked := int(_target.get(&"link_id"))
+		return _links_of(&"fence_links", [StringName(fence)]).filter(
+			func(row: Dictionary) -> bool: return picked < 0 or int(row.get("id", 0)) == picked)
+	var kind := StringName(str(_read(_target, "get_inspect_kind", "")))
+	if kind == &"building":
+		return _links_of(&"building_links", [StringName(str(_target.get(&"id")))])
+	if kind == &"parcel":
+		var ids: Variant = _target.get(&"building_ids")
+		return _links_of(&"building_links", ids if ids is Array else [])
+	return []
+
+
+func _links_of(key: StringName, targets: Array) -> Array:
+	var service: Object = ServiceLocator.get_service(key)
+	var out: Array = []
+	if service == null or not service.has_method(&"get_links"):
+		return out
+	for id: StringName in targets:
+		out.append_array(service.call(&"get_links", id))
+	return out
+
+
+func _show_links() -> void:
+	var rows := _link_rows()
+	# What needs the player comes first: suggestions and problems.
+	var urgent := rows.filter(_needs_player)
+	rows = urgent + rows.filter(func(row: Dictionary) -> bool: return not _needs_player(row))
+	# A picked gate is already the card's title.
+	var picked: Variant = _target.get(&"link_id") if is_instance_valid(_target) else null
+	_links.titled = picked == null or int(picked) < 0
+	_links.show_rows(rows.slice(0, LINKS_SHOWN))
+	var left := rows.size() - LINKS_SHOWN
+	_links_more.visible = left > 0
+	_links_more.text = "%d more not listed" % left
+
+
+func _needs_player(row: Dictionary) -> bool:
+	return str(row.get("state", "")) == LinkRules.OFFER or not (row.get("issue", {}) as Dictionary).is_empty()
+
+
+func _on_link_chosen(row: Dictionary, verb: StringName, value: Variant) -> void:
+	var key := &"fence_links" if StringName(row.get("target_kind", &"")) == &"fence" else &"building_links"
+	var service: Object = ServiceLocator.get_service(key)
+	if service == null or not service.has_method(&"link_action"):
+		return
+	# The owner says why when it refuses.
+	service.call(&"link_action", StringName(row.get("target", &"")), int(row.get("id", 0)), verb, value)
+	refresh_links()
+
+
+## Read the rows again after an edit, an undo or a redo.
+func refresh_links() -> void:
+	if _target == null or not is_instance_valid(_target) or not _built:
+		return
+	# A gate or fence that an undo took away leaves no card behind.
+	if _target.has_method(&"is_live") and not bool(_target.call(&"is_live")):
+		hide_card()
+		return
+	if _target.has_method(&"get_link"):
+		var rows: Variant = _read(_target, "get_inspect_rows", [])
+		_rebuild_rows(rows if rows is Array else [])
+		_title.text = str(_read(_target, "get_inspect_title", _title.text))
+	_show_links()
+	_refresh_minimum_size()
+	_keep_on_screen.call_deferred()
+
+
+func _keep_on_screen() -> void:
+	if not is_inside_tree():
+		return
+	var room := get_viewport_rect().size - size - Vector2(SCREEN_MARGIN, SCREEN_MARGIN)
+	position = position.min(room.max(Vector2(SCREEN_MARGIN, SCREEN_MARGIN)))
+
+
+func _on_stack_changed(_can_undo: bool, _can_redo: bool) -> void:
+	if _target != null and visible:
+		refresh_links.call_deferred()
 
 
 # --- duck typing ------------------------------------------------------------

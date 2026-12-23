@@ -30,10 +30,7 @@ func execute() -> bool:
 	var charge := absi(cost_cents)
 	if not EconomyManager.can_afford(charge):
 		EventBus.insufficient_funds.emit(charge, EconomyManager.get_balance_cents())
-		_post_record_notice("Not enough money: this costs %s and you have %s." % [
-			_whole_money(charge),
-			_whole_money(EconomyManager.get_balance_cents()),
-		], 1)
+		_post_record_notice("Not enough money: this costs %s and you have %s." % _amounts(charge, EconomyManager.get_balance_cents()), 1)
 		return false
 	if not EconomyManager.deduct(charge, "Place %s" % label):
 		return false
@@ -77,6 +74,14 @@ func _post_record_notice(text: String, severity: int) -> void:
 	if value is Vector3:
 		notice["focus"] = value
 	EventBus.notice_posted.emit(notice)
+
+
+## Whole units, with the cents where only they differ.
+static func _amounts(cost: int, have: int) -> Array[String]:
+	var out: Array[String] = [_whole_money(cost), _whole_money(have)]
+	if out[0] == out[1]:
+		out = [EconomyManager.format_cents(cost), EconomyManager.format_cents(have)]
+	return out
 
 
 static func _whole_money(cents: int) -> String:

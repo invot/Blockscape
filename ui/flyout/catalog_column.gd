@@ -9,6 +9,8 @@ signal entry_selected(index: int, id: StringName)
 const ROW_H := Tokens.HIT_SIZE
 const ROW_GAP := Tokens.CONTENT_GAP
 const WIDTH := 84
+## Side margins of a row (2 each) plus room for the font's overhang.
+const LABEL_MARGIN := 10
 const DISABLED_ALPHA := 0.45
 
 var _entries: Array[Dictionary] = []
@@ -179,8 +181,20 @@ func _arrange() -> void:
 		if str(entry.get("icon", "")).is_empty():
 			_icons_only = false
 			break
-	var width := ROW_H if _icons_only else WIDTH
+	var width := ROW_H if _icons_only else _label_width()
 	custom_minimum_size.x = width * _list.columns + ROW_GAP * (_list.columns - 1)
+
+
+## Wide enough for the longest label of this column, never cut.
+func _label_width() -> int:
+	var width := WIDTH
+	if not is_inside_tree():
+		return width
+	var font := get_theme_font(&"font", &"Button")
+	for entry in _entries:
+		var text := font.get_string_size(str(entry.get("label", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, Tokens.FS_CAPTION)
+		width = maxi(width, ceili(text.x) + LABEL_MARGIN)
+	return width
 
 
 func _on_host_resized() -> void:
@@ -208,6 +222,7 @@ func _notification(what: int) -> void:
 		_watch_host()
 		_on_host_resized()
 	if what == NOTIFICATION_THEME_CHANGED:
+		_arrange()
 		_compact_all()
 	elif what == NOTIFICATION_ENTER_TREE:
 		# The column enters before its rows do: restyle once they are all in.

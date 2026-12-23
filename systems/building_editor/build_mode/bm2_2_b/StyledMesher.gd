@@ -9,6 +9,7 @@ extends RefCounted
 
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
 const Entrances := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledEntrances.gd")
+const Openings := preload("res://systems/building_editor/build_mode/bm6_1_b/OpeningMesher.gd")
 const PARAPET := 0.75
 ## How deep glass sits in the wall.
 const REVEAL := {&"brick": 0.17, &"civic": 0.24, &"contemporary": 0.24, &"urban": 0.2, &"commercial": 0.18, &"industrial": 0.16}
@@ -38,7 +39,13 @@ static func cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 		var bay := {"cell": cell, "dir": dir, "width": width, "height": height, "wall": wall, "detail": detail,
 			"left": run_continues(plan, cell, dir, -1), "right": run_continues(plan, cell, dir, 1),
 			"accent": _own(plan, cell, dir, &"accent", look["accent"])}
-		if opening.is_empty():
+		var joined := plan.set_at(cell, dir)
+		if not joined.is_empty():
+			if detail == &"garden_door":
+				var cut := Openings.Sets.slice(joined, width)
+				bay["gap"] = Vector2(cut.position.x, cut.end.x)
+			Openings.joined_bay(plan, sink, frame, joined, look, bay)
+		elif opening.is_empty():
 			sink.face(frame, 0.0, width, 0.0, height, 0.0, wall)
 			if detail == &"blank" and look["family"] == &"industrial" and cell.y == 0 and width > 1.4:
 				add_vent(sink, frame, width * 0.5, height * 0.55, 0.9, 0.7, look["frame"])
@@ -46,7 +53,11 @@ static func cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 			var u: float = opening.get("at", width * 0.5)
 			var hole := Rect2(u - float(opening["width"]) * 0.5, opening["sill"], opening["width"], opening["height"])
 			_pierced(sink, frame, width, height, hole, wall)
+			if detail == &"garden_door" or (detail == &"door" and opening.has("at")):
+				bay["gap"] = Vector2(hole.position.x, hole.end.x)
 			match detail:
+				&"garden_door":
+					Openings.garden_door(plan, sink, frame, hole, 1, look, bay)
 				&"door":
 					Entrances.door(plan, sink, frame, hole, look, bay, door)
 				&"shop":
@@ -142,7 +153,7 @@ static func _bars(look: Dictionary, hole: Rect2) -> Array:
 	return [columns, rows]
 
 
-static func _window(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Rect2, look: Dictionary, bay: Dictionary, arched: bool) -> void:
+static func _window(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Rect2, look: Dictionary, bay: Dictionary, arched: bool, count: int = 1) -> void:
 	var family: StringName = look["family"]
 	var trim: StringName = look["trim"]
 	var cell: Vector3i = bay["cell"]
@@ -152,7 +163,11 @@ static func _window(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole:
 	reveal(sink, frame, hole, deep, bay["wall"] if stone or family == &"contemporary" else trim)
 	var roll := plan.roll_at(cell, bay["dir"], &"glass")
 	var glass := _glass(family, roll)
-	sash(sink, frame, hole, deep, look["frame"], glass, _bars(look, hole))
+	for i in count:
+		var pane := Openings.unit(hole, count, i) if count > 1 else hole
+		sash(sink, frame, pane, deep, look["frame"], glass, _bars(look, pane))
+	if count > 1:
+		Openings.posts(sink, frame, hole, count, deep, look["frame"])
 	var u := hole.get_center().x
 	var w := hole.size.x
 	var top := hole.end.y
@@ -361,11 +376,17 @@ static func _bands(plan: BlockPlan, sink: RefCounted, frame: Transform3D, look: 
 	var height: float = bay["height"]
 	var trim: StringName = look["trim"]
 	var shape := Styles.form(family)
-	if cell.y == 0 and not bay["detail"] in [&"door", &"shop"]:
+	if cell.y == 0 and not bay["detail"] in [&"door", &"garden_door", &"shop"]:
 		var plinth: float = shape["plinth"]
 		_band(sink, frame, bay, -0.35, plinth, 0.08, look["foundation"])
 		if family in [&"civic", &"brick", &"craftsman", &"victorian"]:
 			_band(sink, frame, bay, plinth, plinth + 0.08, 0.12, trim)
+	elif cell.y == 0 and bay.has("gap"):
+		var gap: Vector2 = bay["gap"]
+		var plinth: float = shape["plinth"]
+		for piece: Vector2 in [Vector2(0.0, gap.x - 0.14), Vector2(gap.y + 0.14, width)]:
+			if piece.y - piece.x > 0.05:
+				sink.box(frame, Vector3((piece.x + piece.y) * 0.5, plinth * 0.5 - 0.15, 0.04), Vector3(piece.y - piece.x, plinth + 0.3, 0.08), look["foundation"])
 	elif cell.y == 0 and bay["detail"] == &"door":
 		var hole := plan.opening_at(cell, bay["dir"], &"door")
 		var side := (width - float(hole.get("width", 1.0))) * 0.5 - 0.14
@@ -435,8 +456,12 @@ static func _corner(plan: BlockPlan, sink: RefCounted, frame: Transform3D, look:
 				var at := wide * 0.5 if end == 0 else width - wide * 0.5
 				sink.box(frame, Vector3(at, (plinth + height) * 0.5, out * 0.5), Vector3(wide, height - plinth, out), material)
 		if family == &"civic" and width > 1.9:
+			var joined := plan.set_at(cell, dir)
 			for end in 2:
-				if (bay["left"] if end == 0 else bay["right"]):
+				# Joined windows are one opening: no pilaster stands in it.
+				var inside: bool = not joined.is_empty() and (int(joined["index"]) > 0 if end == 0 \
+					else int(joined["index"]) < (joined["keys"] as Array).size() - 1)
+				if (bay["left"] if end == 0 else bay["right"]) and not inside:
 					sink.box(frame, Vector3(0.0 if end == 0 else width, (plinth + height) * 0.5, out * 0.4), Vector3(wide * 0.5, height - plinth, out * 0.8), trim)
 		return
 	if not turns:

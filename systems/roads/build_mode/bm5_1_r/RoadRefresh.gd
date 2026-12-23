@@ -154,7 +154,8 @@ func _ground_of_node(node: RoadNode, ground: Callable) -> int:
 	var shape := StreetZones.junction(node, arms)
 	if (shape["pavement"] as PackedVector2Array).size() < 3:
 		return 0
-	return hash(RoadIntersectionBuilder.surface_height(shape["pavement"], shape["sidewalk"], node.position.y, ground))
+	var heights := RoadIntersectionBuilder.surface_height(shape["pavement"], shape["sidewalk"], node.position.y, ground)
+	return hash([heights, RoadIntersectionBuilder.head_profile(node, arms, float(heights["y"]), ground)])
 
 
 func _joint_raise(node: RoadNode, arms: Array[RoadSegment]) -> float:

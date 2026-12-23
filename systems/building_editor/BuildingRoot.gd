@@ -14,6 +14,7 @@ extends Node3D
 ## Both are created on first open, so the default scene has no second Camera3D and
 ## no extra viewport until a player asks for a builder.
 
+const BuildingLinkService := preload("res://systems/building_editor/build_mode/bm6_1_b/BuildingLinkService.gd")
 const STUDIO_SCENE := "res://systems/building_editor/BuildingStudio.tscn"
 const STUDIO_LAYER := 30
 ## The Build sheet's "Templates" tile: the block builder with its shelf open.
@@ -49,6 +50,8 @@ class GrowthLibraryProvider extends RefCounted:
 
 var registry: BuildingRegistry = null
 var place_tool: PlaceBuildingTool = null
+## Doors that follow paths, for path edits and the inspector (BM6.1).
+var _links: BuildingLinkService = null
 
 var _display: Node3D = null
 var _studio_layer: CanvasLayer = null
@@ -75,6 +78,9 @@ func _ready() -> void:
 	add_child(registry)
 	registry.setup(_display)
 	_drafts.registry = registry
+	_links = BuildingLinkService.new(registry, func() -> BlockSession:
+		return _builder.session if _builder != null and is_instance_valid(_builder) and _builder.is_open() else null)
+	ServiceLocator.register(BuildingLinkService.KEY, _links)
 	_standing = BlockBuilder.StandingGround.new()
 	_standing.name = "StandingGround"
 	_standing.registry = registry
@@ -93,6 +99,9 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_keep_open_draft()
+	if _links != null:
+		ServiceLocator.unregister(BuildingLinkService.KEY, _links)
+		_links = null
 	if EventBus.building_placed.is_connected(_on_building_placed):
 		EventBus.building_placed.disconnect(_on_building_placed)
 	if EventBus.action_requested.is_connected(_on_action_requested):

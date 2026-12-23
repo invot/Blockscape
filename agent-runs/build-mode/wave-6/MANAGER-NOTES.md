@@ -4,7 +4,7 @@ Read "For Wave 6" in `wave-5/WAVE-HANDOFF.md` first. Its table names the open it
 
 - **The user's own uncommitted work. Do not edit, stage or revert:** `systems/roads/RoadMeshBuilder.gd`, `RoadTraffic.gd`, `VehicleModels.gd`, `road_surface.gdshader`, `vehicle_contact.gdshader(.uid)`, `tests/test_road_scale.gd(.uid)`, `tests/acceptance/street_scale.gd(.uid)`, `tests/test_vehicle_models.gd`, `ui/chrome/toast_card.gd`, `tests/test_ux13_notices.gd`, and the user's lines in `data/RoadProfile.gd` and `systems/roads/RoadRoot.gd`. The user may be editing now: check a file's time stamp before writing it. If a fix needs one of these files, say so instead of making it.
 - Use a scratch `APPDATA` for EVERY run, `check.sh` included. The user's real saves live in the default one.
-- Weekly usage is nearly spent, so a pause of days can come at any moment. Leave files parsing after every step, and keep `wave-6/<id>.progress.md` current enough to continue from it alone.
+- A usage pause can come at any moment. Leave files parsing after every step, and keep `wave-6/<id>.progress.md` current enough to continue from it alone.
 
 **BM6.5 (C)** publishes `BM6.5.interface.md` first: stable source IDs, prior value and manual override, who stages what, one charge and one undo step for path + building + fence, refusal and rollback in reverse order, no reentrant commit. Reuse the existing group API if it is enough. Contract is v12.
 

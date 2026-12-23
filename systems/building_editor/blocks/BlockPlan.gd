@@ -22,11 +22,13 @@ const WALL_THICKNESS := 0.2
 const MAX_RUN_UNITS := 12
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
 const Cuts := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeCuts.gd")
+const Links := preload("res://systems/building_editor/build_mode/bm6_1_b/BuildingLinks.gd")
+const Sets := preload("res://systems/building_editor/build_mode/bm6_1_b/WindowSets.gd")
 ## What to_dict() writes itself; any other key is kept and written back (CR-093).
 const KEYS: Array[String] = [
 	"version", "name", "style", "paint", "accent", "roof", "roof_color", "facade", "use_tag", "xs", "zs",
 	"heights", "ground_height", "story_height", "seed", "cells", "faces", "decor", "masses",
-	"gen", "next_id", "family", "overrides", "cuts", "carry",
+	"gen", "next_id", "family", "overrides", "cuts", "carry", "links",
 ]
 
 ## 0 = front (-Z, the side that faces the street), 1 = +X, 2 = back, 3 = -X.
@@ -40,7 +42,7 @@ const STYLES: Array[StringName] = [&"cottage", &"townhouse", &"modern", &"shop",
 const ROOFS: Array[StringName] = [&"gable", &"hip", &"mansard", &"parapet", &"flat", &"terrace"]
 const PITCHED: Array[StringName] = [&"gable", &"hip", &"mansard"]
 ## The click cycle of one wall face.
-const DETAILS: Array[StringName] = [&"window", &"tall", &"arch", &"round", &"balcony", &"door", &"shop", &"blank"]
+const DETAILS: Array[StringName] = [&"window", &"tall", &"arch", &"round", &"balcony", &"door", &"garden_door", &"shop", &"blank"]
 const DECOR: Array[StringName] = [&"tree", &"bush", &"flowers", &"lamp", &"bench", &"fence"]
 const PAINTS: Array[StringName] = [
 	&"paint_white", &"paint_cream", &"paint_yellow", &"paint_orange", &"paint_red",
@@ -85,7 +87,14 @@ var next_id := 0
 var cuts: Array = []
 ## Parts of an imported shell that blocks do not draw but must not lose: props, style_id.
 var carry: Dictionary = {}
+## Openings that are there because a path leads to them (CR-100), see BuildingLinks. They
+## lie over the automatic details and under everything the player chose.
+var links: Array = []
 var extra: Dictionary = {}
+var _linked: Dictionary = {} ## face Vector4i -> the door row shown there
+var _closed: Dictionary = {} ## face Vector4i -> the row that closes its window
+var _hidden: Array = []      ## [id, x, z] of decor that lies on paving
+var _joined: Variant = null  ## window sets, worked out when first asked for
 var _owners: Dictionary = {} ## cell -> index into masses
 var _looks: Dictionary = {}  ## part id -> resolved look, see BlockStyles.look()
 var _placed: Dictionary = {} ## face Vector4i -> {field: overrides row}
@@ -294,6 +303,104 @@ func _place_rows() -> void:
 		if not row.is_empty():
 			_covered[key] = faces.get(key, &"")
 			faces[key] = &"blank" if row.get("state") == BuildDetail.OFF else StringName(str(row["value"]))
+	place_links()
+
+
+# --- links --------------------------------------------------------------------
+
+
+## Put every link row on the bay it belongs to now.
+func place_links() -> void:
+	_linked.clear()
+	_closed.clear()
+	_hidden.clear()
+	_joined = null
+	for row: Variant in links:
+		if not LinkRules.is_usable(row) or str(row["state"]) == LinkRules.OFF:
+			continue
+		var kind := str(row.get("kind", ""))
+		var value: Dictionary = row.get("value", {})
+		if kind == Links.CLEAR:
+			if value.get("hide") is Array:
+				_hidden.append_array(value["hide"])
+			continue
+		if not (kind in Links.DOORS or kind == Links.CLOSED):
+			continue
+		var key := Links.bay_of(self, row)
+		if key.y < 0 or not shows_wall(Vector3i(key.x, key.y, key.z), key.w) \
+				or (faces.has(key) and not bool(value.get("over", false))):
+			continue
+		var on := _closed if kind == Links.CLOSED else _linked
+		if not on.has(key):
+			on[key] = row
+
+
+func set_links(rows: Array) -> void:
+	links = rows
+	place_links()
+
+
+## The same building without anything a path made. Itself when there is nothing.
+func without_links() -> BlockPlan:
+	if links.is_empty():
+		return self
+	var data := to_dict()
+	data.erase("links")
+	return from_dict(data)
+
+
+## The link that shows as a door on this wall bay, or {}.
+func link_at(cell: Vector3i, dir: int) -> Dictionary:
+	return _linked.get(Vector4i(cell.x, cell.y, cell.z, dir), {})
+
+
+func is_decor_hidden(item: Dictionary) -> bool:
+	return _hidden.any(func(row: Variant) -> bool:
+		return row is Array and row.size() >= 3 and str(row[0]) == str(item["id"]) \
+			and is_equal_approx(float(row[1]), float(item["x"])) and is_equal_approx(float(row[2]), float(item["z"])))
+
+
+## The set of joined windows this bay belongs to, or {}; see WindowSets.
+func set_at(cell: Vector3i, dir: int) -> Dictionary:
+	if not massed or overrides.is_empty():
+		return {}
+	if _joined == null:
+		_joined = Sets.find(self)
+	return (_joined as Dictionary).get(Vector4i(cell.x, cell.y, cell.z, dir), {})
+
+
+## The shape of the door on a bay: single, double or arch when somebody or a path chose
+## one, else empty, which is the family's own.
+func entry_at(cell: Vector3i, dir: int) -> StringName:
+	var link := link_at(cell, dir)
+	if not link.is_empty():
+		return &"single" if str(link["kind"]) == "door" else StringName(str(link["kind"]))
+	var own: Dictionary = placed_at(cell, dir).get("entry", {})
+	return &"" if own.is_empty() or str(own["value"]) == "auto" else StringName(str(own["value"]))
+
+
+## What bridges the height in front of a door: {access: level, steps or ramp, rise_m}.
+func access_at(cell: Vector3i, dir: int) -> Dictionary:
+	var link := link_at(cell, dir)
+	var value: Dictionary = link.get("value", {})
+	if link.is_empty() or (link["sources"] as Array).is_empty() or float(value.get("rise_m", 0.0)) <= Links.LEVEL:
+		return {"access": &"level", "rise_m": 0.0}
+	return {"access": StringName(str(value.get("access", "steps"))), "rise_m": float(value["rise_m"])}
+
+
+## Columns with a block on any storey, as the shell stands on the ground.
+func outer_columns() -> Dictionary:
+	var shadow := columns()
+	_close_pinches(shadow)
+	return shadow
+
+
+func outer_face(cell: Vector3i, dir: int, shadow: Dictionary) -> Vector4i:
+	return _shell_face(cell, dir, shadow)
+
+
+func leads_outside(cell: Vector3i, dir: int) -> bool:
+	return _leads_outside(cell, dir, outer_columns())
 
 
 ## A repeatable number for one automatic decision about a wall bay.
@@ -436,6 +543,8 @@ func drop_masses() -> void:
 	_looks.clear()
 	_placed.clear()
 	_covered.clear()
+	links.clear()
+	place_links()
 
 
 ## Describe the cells as as few boxes as possible, so any design can be reshaped by
@@ -754,7 +863,20 @@ func face_hash(cell: Vector3i, dir: int) -> int:
 ## nearest the middle. Vector4i(0, -1, 0, 0) when there is no ground face, or when a
 ## door somebody placed does the job.
 func auto_door() -> Vector4i:
-	return _way_in() if gen > 0 else _legacy_door()
+	var found := _way_in() if gen > 0 else _legacy_door()
+	if found.y != 0 or _linked.is_empty():
+		return found
+	# A path to the front door's wall takes the door along: one front door a wall.
+	var wall := frame_at(Vector3i(found.x, 0, found.z), found.w)
+	var best := found
+	var first := 0
+	for key: Vector4i in _linked:
+		var id := int(_linked[key]["id"])
+		if key.y == 0 and key.w == found.w and (first == 0 or id < first) \
+				and int(frame_at(Vector3i(key.x, 0, key.z), key.w).get("id", -1)) == int(wall.get("id", -2)):
+			first = id
+			best = key
+	return best
 
 
 ## The Wave 1 rule, kept for old buildings: a shopfront counts as an entrance.
@@ -908,8 +1030,12 @@ func detail_at(cell: Vector3i, dir: int, door: Vector4i) -> StringName:
 	var key := Vector4i(cell.x, cell.y, cell.z, dir)
 	if gen > 0 and key == door:
 		return &"door"
+	if _linked.has(key):
+		return &"door"
 	if faces.has(key):
 		return faces[key]
+	if _closed.has(key) and key != door:
+		return &"blank"
 	var mass := mass_of(cell)
 	if is_styled(mass):
 		return Styles.detail(self, cell, dir, key == door)
@@ -993,6 +1119,8 @@ func opening_at(cell: Vector3i, dir: int, detail: StringName) -> Dictionary:
 	if detail == &"door" and gen > 0 and float(out.get("width", 0.0)) < DOOR_LEAST and width > 0.35:
 		# In a tight bay the door takes nearly all of it.
 		out = {"kind": "door", "width": minf(DOOR_LEAST, width - 0.1), "height": minf(2.3, height - 0.45), "sill": 0.0}
+	if detail == &"door" and not out.is_empty():
+		_shape_door(out, cell, dir, width, height)
 	var own := _size_row(cell, dir, detail_row(cell, dir, detail))
 	if out.is_empty() or own.is_empty():
 		return out
@@ -1007,6 +1135,29 @@ func opening_at(cell: Vector3i, dir: int, detail: StringName) -> Dictionary:
 	# A wall frame runs left to right as seen from outside: against X on the back, against Z on the left.
 	out["at"] = along if dir < 2 else width - along
 	return out
+
+
+## The door as a path or the player shaped it.
+func _shape_door(out: Dictionary, cell: Vector3i, dir: int, width: float, height: float) -> void:
+	var entry := entry_at(cell, dir)
+	if entry == &"":
+		return
+	var link := link_at(cell, dir)
+	var room := maxf(float(out["width"]) if width < 1.0 else 0.0, width - 0.35)
+	if not link.is_empty():
+		out["width"] = clampf(float(link["width_m"]), minf(DOOR_LEAST, room), room)
+		var frame := frame_at(cell, dir)
+		var bay := bay_on(frame, cell, dir)
+		var half := float(out["width"]) * 0.5 + 0.05
+		var along := clampf(Links.along(self, link) - bay.x, minf(half, width * 0.5), maxf(width - half, width * 0.5))
+		if absf(along - width * 0.5) > 0.02:
+			out["at"] = along if dir < 2 else width - along
+	elif entry == &"single":
+		out["width"] = minf(float(out["width"]), 1.15)
+	else:
+		out["width"] = Links.width_of(String(entry), float(out["width"]), room)
+	if entry == &"arch":
+		out["height"] = minf(maxf(float(out["height"]), 2.6), height - 0.35)
 
 
 ## Opening rect for a detail on a face `width` wide and `height` tall:
@@ -1029,6 +1180,8 @@ static func opening_for(detail: StringName, width: float, height: float) -> Dict
 			spec = ["window", 1.1, 2.2, 0.0]
 		&"door":
 			spec = ["door", 1.1, 2.3, 0.0]
+		&"garden_door":
+			spec = ["door", 1.5, 2.15, 0.0]
 		&"shop":
 			spec = ["window", width - 0.4, 2.0, 0.4]
 		_:
@@ -1211,6 +1364,15 @@ func _add_run(floor_data: FloorData, level: int, run: Dictionary, door: Vector4i
 		var behind: Dictionary = recessed.get(Vector4i(cell.x, level, cell.z, dir), {})
 		if not behind.is_empty() or (cells.has(cell) and exposed(cell, dir)):
 			var opening := behind
+			var joined := set_at(cell, dir) if behind.is_empty() else {}
+			if not joined.is_empty():
+				# Each window of a set is an opening of its own, side by side.
+				for hole: Dictionary in Sets.openings(joined, width):
+					hole["t"] = clampf((walked + float(hole["at"])) / length, 0.0, 1.0)
+					hole.erase("at")
+					wall.openings.append(hole)
+				walked += width
+				continue
 			if behind.is_empty():
 				opening = opening_at(cell, dir, detail_at(cell, dir, door)) if massed \
 					else opening_for(detail_at(cell, dir, door), width, floor_data.ceiling_height)
@@ -1365,6 +1527,8 @@ func to_dict() -> Dictionary:
 		out["cuts"] = cuts.duplicate(true)
 	if not carry.is_empty():
 		out["carry"] = carry.duplicate(true)
+	if not links.is_empty():
+		out["links"] = links.duplicate(true)
 	out.merge(extra.duplicate(true))
 	return out
 
@@ -1407,6 +1571,8 @@ static func from_dict(data: Dictionary) -> BlockPlan:
 		plan.cuts = (data["cuts"] as Array).duplicate(true)
 	if data.get("carry") is Dictionary:
 		plan.carry = (data["carry"] as Dictionary).duplicate(true)
+	if data.get("links") is Array:
+		plan.links = (data["links"] as Array).duplicate(true)
 	plan.extra = BuildDetail.unknown_keys(data, KEYS)
 	var rows: Array = data.get("cells", [])
 	if rows.size() > MAX_CELLS:

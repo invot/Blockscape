@@ -24,6 +24,8 @@ const NEAR_M := 1.0
 ## The ground counts this far beyond a piece: a deck looks along the deck that goes on there.
 const GROUND_M := 8.0
 const SHORTEST_ROW_M := 0.05
+## Earth and gravel are heaped up to a raised sidewalk, this much below its top.
+const EARTH_LIP_M := 0.02
 
 var heights: StreetHeights
 
@@ -71,6 +73,23 @@ func get_ribbons(area: Rect2) -> Array[Dictionary]:
 ## The rows of one graph piece, in order along it.
 func rows_of(piece_id: StringName) -> Array[Dictionary]:
 	return _pieces[piece_id]["rows"] if _pieces.has(piece_id) else ([] as Array[Dictionary])
+
+
+## Where paths end, and where they meet a line such as a fence or a wall, for the doors and
+## gates that follow them (BM6.5 interface, section 3). `change`: {"area"} for what is built,
+## or a command's get_link_change().
+func get_path_ends(change: Dictionary) -> Array[Dictionary]:
+	return PathContacts.ends(self, _network, change)
+
+
+func get_path_crossings(change: Dictionary, line: PackedVector2Array) -> Array[Dictionary]:
+	return PathContacts.crossings(self, _network, change, line)
+
+
+## The path on top at a point, its surface and walking height; {} off the paths. For steps,
+## sounds and dust (Wave 10); surfaces_changed names the region that changed.
+func get_path_surface_at(point: Vector2) -> Dictionary:
+	return PathContacts.surface_at(get_ribbons(Rect2(point, Vector2.ZERO).grow(0.01)), point)
 
 
 func streets() -> StreetZones:
@@ -144,7 +163,7 @@ func refresh() -> void:
 		if known.get("print", 0) == print:
 			store[segment.id] = known
 			continue
-		var rect := StreetZones.bounds(PathShape.flat(segment.control_points)).grow(_widest(segment) * 0.5 + 0.5)
+		var rect := StreetZones.bounds(PathShape.flat(segment.control_points)).grow(widest_of(segment) * 0.5 + 0.5)
 		var arm := StreetHeights.is_street(segment)
 		if is_path:
 			# Nobody may take the old rows for a path that lies there now.
@@ -216,7 +235,7 @@ static func _print_of(segment: RoadSegment) -> int:
 		segment.profile.signature() if segment.profile != null else ""])
 
 
-static func _widest(segment: RoadSegment) -> float:
+static func widest_of(segment: RoadSegment) -> float:
 	var out := segment.get_total_width()
 	for width in segment.widths:
 		out = maxf(out, width)
@@ -267,7 +286,7 @@ func _update(areas: Array[Rect2], streets: bool, went: Array[Rect2] = []) -> voi
 				continue
 		var old: Array[Dictionary] = piece.get("was", piece["rows"])
 		piece.erase("was")
-		var rows := _rows_of(segment, next)
+		var rows := _rows_of(segment, next, piece["rect"])
 		if _same(old, rows):
 			piece["rows"] = old
 			if redraw and old.any(func(row: Dictionary) -> bool: return &"street" in row["meets"]):
@@ -321,7 +340,17 @@ func _covered_print(area: Rect2) -> int:
 # --- one piece -----------------------------------------------------------------
 
 
-func _rows_of(segment: RoadSegment, revision: int) -> Array[Dictionary]:
+## The rows of a piece as the graph has it now, also while a command holds back the news, and
+## of a piece that is not in the graph at all (BM6.2).
+func rows_now(segment: RoadSegment) -> Array[Dictionary]:
+	var known: Dictionary = _pieces.get(segment.id, {})
+	if not known.is_empty() and known["print"] == _print_of(segment):
+		return known["rows"]
+	_registry = ServiceLocator.get_service(&"buildings")
+	return _rows_of(segment, 0, StreetZones.bounds(PathShape.flat(segment.control_points)).grow(widest_of(segment) * 0.5 + 0.5))
+
+
+func _rows_of(segment: RoadSegment, revision: int, area: Rect2) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var surface := _kind(segment)
 	if surface.is_empty() or segment.is_bridge:
@@ -343,7 +372,6 @@ func _rows_of(segment: RoadSegment, revision: int) -> Array[Dictionary]:
 	var points: PackedVector2Array = fine["points"]
 	var widths: PackedFloat32Array = fine["widths"]
 	var length := PathShape.lengths(points)[-1]
-	var area: Rect2 = _pieces[segment.id]["rect"]
 	var zones := StreetZones.of(_network).near(area)
 	var walls: Array[PackedVector2Array] = []
 	if _registry != null and _registry.has_method(&"query_aabb"):
@@ -416,7 +444,9 @@ func _surfaced_row(segment: RoadSegment, surface: StringName, piece: Dictionary,
 			elif cut or _inside(walls, beyond):
 				meets[0 if first else 1] = &"wall"
 			if not is_nan(street):
-				target = 0.0 if PathSurfaces.is_drawn_by_terrain(surface) else street - grades[end]
+				target = street - grades[end]
+				if PathSurfaces.is_drawn_by_terrain(surface):
+					target = maxf(target - EARTH_LIP_M, 0.0)
 		if is_nan(target) and level and not cut:
 			target = _deck_end(segment, first, decks[end], grades[end])
 		if not is_nan(target):
@@ -434,11 +464,15 @@ func _surfaced_row(segment: RoadSegment, surface: StringName, piece: Dictionary,
 static func _ramp(offsets: PackedFloat32Array, at: PackedFloat32Array, first: bool, target: float) -> void:
 	var end := 0 if first else at.size() - 1
 	var step := target - offsets[end]
-	var reach := minf(maxf(SHORTEST_RAMP_M, absf(step) / SLOPE), at[-1] * 0.5)
+	var reach := ramp_length(step, at[-1])
 	for i in at.size():
 		var away := at[i] if first else at[-1] - at[i]
 		if away < reach:
 			offsets[i] += step * (1.0 - away / reach)
+
+
+static func ramp_length(step: float, length: float) -> float:
+	return minf(maxf(SHORTEST_RAMP_M, absf(step) / SLOPE), length * 0.5)
 
 
 ## Follow a stronger path down (or up) where it runs over this one.

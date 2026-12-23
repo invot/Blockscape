@@ -81,6 +81,10 @@ var max_depth: int = MAX_DEPTH
 ## inside execute()/undo() is a bug and is rejected.
 var is_executing: bool = false
 
+## True while the stack tells its listeners. A listener that commits, undoes or redoes
+## from there would add a second entry to one gesture, or call itself for ever (CR-100).
+var _announcing := false
+
 var _undo: Array[EditorCommand] = []
 var _redo: Array[EditorCommand] = []
 var _group: CommandGroup = null
@@ -93,6 +97,9 @@ func commit(cmd: EditorCommand) -> bool:
 		return false
 	if is_executing:
 		push_error("CommandStack.commit() re-entered from inside execute()/undo(); command rejected.")
+		return false
+	if _announcing:
+		push_error("CommandStack.commit() from a listener of the stack; command rejected.")
 		return false
 
 	is_executing = true
@@ -147,7 +154,7 @@ func is_group_open() -> bool:
 ## InteractionController applies to a stroke: undoing mid-gesture corrupts its
 ## before/after snapshot.
 func undo() -> bool:
-	if is_executing or _group != null or _undo.is_empty():
+	if is_executing or _announcing or _group != null or _undo.is_empty():
 		return false
 
 	var cmd: EditorCommand = _undo.pop_back()
@@ -159,13 +166,12 @@ func undo() -> bool:
 		return false
 
 	_redo.append(cmd)
-	EventBus.command_undone.emit(cmd)
-	_emit_stack_changed()
+	_announce(EventBus.command_undone, cmd)
 	return true
 
 
 func redo() -> bool:
-	if is_executing or _group != null or _redo.is_empty():
+	if is_executing or _announcing or _group != null or _redo.is_empty():
 		return false
 
 	var cmd: EditorCommand = _redo.pop_back()
@@ -179,8 +185,7 @@ func redo() -> bool:
 	_undo.append(cmd)
 	while _undo.size() > max_depth:
 		_undo.pop_front()
-	EventBus.command_redone.emit(cmd)
-	_emit_stack_changed()
+	_announce(EventBus.command_redone, cmd)
 	return true
 
 
@@ -222,8 +227,7 @@ func _push(cmd: EditorCommand, allow_merge: bool) -> void:
 			_undo.pop_front()
 
 	_redo.clear()
-	EventBus.command_committed.emit(cmd)
-	_emit_stack_changed()
+	_announce(EventBus.command_committed, cmd)
 
 
 ## A member failed: reverse the members already executed, newest first, and keep the
@@ -239,6 +243,13 @@ func _abort_group() -> void:
 	is_executing = false
 	_group.commands.clear()
 	_group.cost_cents = 0
+
+
+func _announce(event: Signal, cmd: EditorCommand) -> void:
+	_announcing = true
+	event.emit(cmd)
+	_emit_stack_changed()
+	_announcing = false
 
 
 func _emit_stack_changed() -> void:

@@ -37,6 +37,7 @@ const BAD := Color("d1495b")
 const GOOD := Color("2f9e63")
 const TARGET := 44
 var _summary: Button
+var _summary_home := Rect2() ## its slot, before a refusal makes it taller
 var _expanded := false
 var _summary_slot := Rect2()
 
@@ -236,7 +237,28 @@ func _refresh_summary() -> void:
 	_summary.text = title + price + "\n" + detail
 	_summary.tooltip_text = tool.display_name + " · " + detail + price
 	_summary.add_theme_color_override("font_color", Color("a02836") if _total_red and not get_reason_text().is_empty() else Color("102b48"))
+	_wrap_reason()
+	_fit_reason()
 	_panel.visible = _expanded
+
+
+func _wrap_reason() -> void:
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if not get_reason_text().is_empty() else TextServer.AUTOWRAP_OFF
+
+
+## A refusal is never cut short: the button grows upwards from its slot until the
+## sentence fits, and is back in the slot when the refusal is over.
+func _fit_reason() -> void:
+	if not _summary_home.has_area():
+		return
+	_summary.size = _summary_home.size
+	if not get_reason_text().is_empty():
+		var box := _summary.get_theme_stylebox("normal").get_minimum_size()
+		var tall := _summary.get_theme_font("font").get_multiline_string_size(_summary.text, HORIZONTAL_ALIGNMENT_CENTER,
+			maxf(_summary_home.size.x - box.x, 40.0), _summary.get_theme_font_size("font_size"), -1,
+			TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND).y
+		_summary.size.y = maxf(_summary_home.size.y, ceilf(tall + box.y))
+	_summary.global_position = _summary_home.position - Vector2(0.0, _summary.size.y - _summary_home.size.y)
 
 
 func _place() -> void:
@@ -274,6 +296,7 @@ func _place_on_anchor(host: Control, wanted: Vector2) -> void:
 	_last_anchor = rect
 	var origin := host.get_global_rect().position + rect.position
 	var width := maxf(rect.size.x - DOCK_GAP * 2.0, MIN_WIDTH)
+	_summary.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_summary.size = Vector2(minf(width, 360.0), TARGET)
 	_summary.global_position = Vector2(origin.x + (rect.size.x - _summary.size.x) * 0.5, origin.y + 6)
 	if _flyout != null and _flyout.is_visible_in_tree() and _flyout.has_method("get_tool_summary_slot"):
@@ -284,6 +307,9 @@ func _place_on_anchor(host: Control, wanted: Vector2) -> void:
 		else:
 			_summary.global_position.y = origin.y - DOCK_GAP - TARGET
 			origin.y -= TARGET + 4
+	_summary_home = Rect2(_summary.global_position, _summary.size)
+	_wrap_reason()
+	_fit_reason()
 	_panel.size = Vector2(width, wanted.y)
 	_panel.global_position = Vector2(origin.x + DOCK_GAP, maxf(origin.y - DOCK_GAP - wanted.y, 0.0))
 

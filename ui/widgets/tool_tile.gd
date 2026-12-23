@@ -6,6 +6,7 @@ extends Control
 signal pressed(id: StringName)
 
 const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
+const FenceSwatch := preload("res://ui/build_mode/bm6_4_h/fence_swatch.gd")
 
 var id: StringName = &""
 var selected := false
@@ -158,7 +159,12 @@ func _model_view(mesh: Mesh, pixels: Vector2i) -> TextureRect:
 
 
 func _install_preview() -> void:
-	if _icon_rect == null or _preview != null or not String(id).begins_with("building:"):
+	if _icon_rect == null or _preview != null:
+		return
+	if String(id).begins_with("fence:"):
+		_install_fence_picture()
+		return
+	if not String(id).begins_with("building:"):
 		return
 	var registry := WorldRead.buildings()
 	if registry == null or not registry.has_method("get_catalog_preview"):
@@ -170,6 +176,23 @@ func _install_preview() -> void:
 	_icon_rect.hide()
 	_label_text = str(design.name)
 	_preview = _model_view(mesh, Vector2i(76, 46))
+	add_child(_preview)
+	_label.add_theme_font_size_override("font_size", 12)
+
+
+## A fence style shows itself; Gate, Restyle and Erase keep their glyph.
+func _install_fence_picture() -> void:
+	var texture := FenceSwatch.texture(StringName(String(id).trim_prefix("fence:")))
+	if texture == null:
+		return
+	_icon_rect.hide()
+	_preview = TextureRect.new()
+	_preview.name = "Swatch"
+	_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_preview.texture = texture
+	_preview.size = Vector2(76, 46)
 	add_child(_preview)
 	_label.add_theme_font_size_override("font_size", 12)
 

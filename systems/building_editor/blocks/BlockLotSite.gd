@@ -91,6 +91,9 @@ static func problems(session: BlockSession, asked: Dictionary, quote: Dictionary
 
 
 static func _request_alone(session: BlockSession, blueprint: BuildingBlueprint, registry: BuildingRegistry) -> Dictionary:
+	if blueprint != null and not session.plan.links.is_empty():
+		# What stands here has the doors its paths lead to; the design in hand has not.
+		blueprint = session.site_blueprint()
 	var at := session.site_transform(blueprint)
 	var out := {"blueprint": blueprint, "registry": registry, "terrain": TerrainService}
 	if session.mode == &"edit":

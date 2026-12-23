@@ -323,7 +323,8 @@ static func bounds(site: Dictionary) -> Rect2:
 
 
 ## Existing roads near the site (not part of this plan) as centre-line capsules, so their
-## corridors are held at today's ground. Reads the RoadService facade.
+## corridors are held at today's ground. Reads the RoadService facade. Paths are left out:
+## they lie on whatever ground there is and never hold it (BM6.2). A footbridge does.
 static func existing_roads(rect: Rect2, exclude: Array = []) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if rect.size.x <= 0.0 or not RoadService.has_method("query_edges_in_rect"):
@@ -331,6 +332,9 @@ static func existing_roads(rect: Rect2, exclude: Array = []) -> Array[Dictionary
 	for raw in RoadService.query_edges_in_rect(rect):
 		var row: Dictionary = raw
 		if int(row.get("side", 0)) != 1 or exclude.has(StringName(row.get("segment_id", &""))):
+			continue
+		var road: RoadSegment = RoadService.get_segment(StringName(row.get("segment_id", &"")))
+		if road != null and road.profile != null and road.profile.is_path() and not road.is_bridge:
 			continue
 		var a: Vector2 = row.get("a", Vector2.ZERO)
 		var b: Vector2 = row.get("b", Vector2.ZERO)

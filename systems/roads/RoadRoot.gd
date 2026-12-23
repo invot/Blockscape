@@ -250,7 +250,7 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 	if not blocked.is_empty():
 		EventBus.notice_posted.emit({"text": blocked, "severity": 1})
 		return
-	CommandStack.commit(RemoveRoadCommand.new(network, segment.id))
+	CommandStack.commit(LinkedEdit.wrap(RemoveRoadCommand.new(network, segment.id)))
 
 
 ## Landscape > Roads: a thumbnail names a cross-section; it becomes the draft and the

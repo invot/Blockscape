@@ -24,9 +24,11 @@ const COMMIT_NOTE := "Drag or click points to draw.\nPaid when you release; Ctrl
 const NO_PATHS := "Draw a path first: there is none to change yet."
 const NO_TOOL := "Paths are not available in this district."
 const DRAFT_KEPT := "Your design is kept as a draft. The path is built and paid when you release."
+const DRAFT_NOTICE := "Your design is kept as a draft."
 const THUMB := 56
 
 static var _swatches: Dictionary = {}
+static var _draft_said := false
 
 
 static func is_path_action(action: StringName) -> bool:
@@ -141,6 +143,14 @@ static func send(action: StringName) -> bool:
 		return false
 	EventBus.action_requested.emit(action, null)
 	return true
+
+
+## The palette says it every time; the notice is for the first path only, so choosing
+## several in a row does not pile it up (BM6.3).
+static func say_draft_kept() -> void:
+	if not _draft_said:
+		_draft_said = true
+		EventBus.toast.emit(0, DRAFT_NOTICE)
 
 
 # --- thumbnails ----------------------------------------------------------------

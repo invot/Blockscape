@@ -1,0 +1,60 @@
+CHECK pass  the fence field is there
+INFO load_plan true
+INFO community lots=35 streets=9 refusal=''
+CHECK pass  a house
+INFO tab true
+INFO shot drawer_100
+INFO tiles 8
+CHECK pass  the tile arms the fence tool
+INFO lot [P: (-65.88007, 45.3), S: (19.36002, 34.7)] out (0.0, -1.0) house [(-60.20006, 49.3), (-52.20006, 49.3), (-52.20006, 55.3), (-60.20006, 55.3)]
+INFO held: down true corners 1 stroke 9 over ViewportHost:<SubViewportContainer#306502960985> focus false
+INFO shot refused_100
+INFO notice Not enough money: this costs § 576 and you have § 10.
+CHECK pass  no money, no fence
+INFO held: down true corners 1 stroke 9 over ViewportHost:<SubViewportContainer#306502960985> focus false
+INFO shot drawing_100
+CHECK pass  a fence drawn with the mouse
+INFO held: down false corners 0 stroke 0 over ViewportHost:<SubViewportContainer#306502960985> focus false
+INFO shot path_100
+INFO path: fence [{ "id": 1, "state": "auto", "kind": "gate", "sources": ["path:path_1"], "track": "line", "at_m": 8.0, "width_m": 1.7, "value": { "variant": "gate" } }]
+INFO path: doors [{ "id": 1, "state": "auto", "kind": "door", "sources": ["path:path_1"], "track": "1:0:0", "at_m": 4.0, "width_m": 1.1, "value": { "rise_m": 0.0, "access": "level", "from": "center", "off_m": 0.0 }, "prior": "door", "target": &"bld_1", "target_kind": &"building", "variants": [{ "id": &"double", "label": "Double doors" }, { "id": &"arch", "label": "Arched doors" }], "issue": {  }, "text": "Follows 
+CHECK pass  the path made its gate
+INFO shot gate_100
+CHECK pass  the path stands
+CHECK pass  path edited 
+INFO wider: fence [{ "id": 1, "state": "auto", "kind": "gate", "sources": ["path:path_1"], "track": "line", "at_m": 8.0, "width_m": 2.7, "value": { "variant": "gate" } }]
+INFO wider: doors [{ "id": 1, "state": "auto", "kind": "double", "sources": ["path:path_1"], "track": "1:0:0", "at_m": 4.0, "width_m": 1.7, "value": { "rise_m": 0.0, "access": "level", "from": "center", "off_m": 0.0 }, "prior": "door", "target": &"bld_1", "target_kind": &"building", "variants": [{ "id": &"door", "label": "Single door" }, { "id": &"arch", "label": "Arched doors" }], "issue": {  }, "text": "Follows t
+INFO shot wider_100
+CHECK pass  the gate is wider: 2.70
+CHECK pass  the entrance is locked
+CHECK pass  path edited 
+INFO moved: fence [{ "id": 1, "state": "auto", "kind": "gate", "sources": ["path:path_1"], "track": "line", "at_m": 10.5, "width_m": 2.7, "value": { "variant": "gate" } }]
+INFO moved: doors [{ "id": 1, "state": "locked", "kind": "double", "sources": ["path:path_1"], "track": "1:0:0", "at_m": 4.0, "width_m": 1.7, "value": { "rise_m": 0.0, "access": "level", "from": "center", "off_m": 0.0 }, "prior": "door", "was": "auto", "target": &"bld_1", "target_kind": &"building", "variants": [], "issue": { "severity": &"advisory", "text": "The path no longer leads to this entrance.", "remedy": "
+INFO shot moved_100
+CHECK pass  the gate moved along
+CHECK pass  Ctrl+Z 1: fences
+CHECK pass  Ctrl+Z 1: roads
+CHECK pass  Ctrl+Z 1: buildings
+CHECK pass  Ctrl+Z 1: money
+CHECK pass  Ctrl+Z 2: fences
+CHECK pass  Ctrl+Z 2: roads
+CHECK pass  Ctrl+Z 2: buildings
+CHECK pass  Ctrl+Z 2: money
+CHECK pass  Ctrl+Z 3: fences
+CHECK pass  Ctrl+Z 3: roads
+CHECK pass  Ctrl+Z 3: buildings
+CHECK pass  Ctrl+Z 3: money
+CHECK pass  Ctrl+Z 4: fences
+CHECK pass  Ctrl+Z 4: roads
+CHECK pass  Ctrl+Z 4: buildings
+CHECK pass  Ctrl+Z 4: money
+INFO shot undone_100
+INFO shot erase_hover_100
+INFO notice Removed Cedar fence section.
+CHECK pass  one section erased
+INFO shot erased_100
+CHECK pass  a click selects the fence
+INFO shot selected_100
+RESULT finished
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+exit=0

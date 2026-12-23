@@ -35,7 +35,10 @@ const ROAD_PICK_RADIUS_M := 40.0
 const ROAD_WRAPPER_CACHE_MAX := 64
 const TOOL_ACTION_PREFIX := "tool:"
 ## Tools whose snap Shift releases, through `ground_hit["snap_free"]`.
-const SNAP_TOOLS: Array[StringName] = [&"prop", &"parcel", &"road", &"place_building"]
+const SNAP_TOOLS: Array[StringName] = [&"prop", &"parcel", &"road", &"place_building", &"fence"]
+## A drawer tile that keeps the drawer open sends its action behind this prefix.
+const TILE_PREFIX := "prop_pick:"
+const ERASE_PREFIX := "erase_pick:"
 const PLACER_KEY := &"building_placement"
 const GUIDE_PX := 2.0
 
@@ -45,6 +48,8 @@ var ground_hit_provider: Callable = Callable() ## (screen: Vector2) -> Dictionar
 var road_pick: Callable = Callable() ## (xz: Vector2) -> Object
 var ghost: GhostPreview = null
 var prop_field: PropField = null
+var fence_field: FenceField = null
+var fence_tool: FenceTool = null
 var max_ray_distance := MAX_RAY_DISTANCE
 
 var _state: int = DragState.IDLE
@@ -99,9 +104,50 @@ func _ready() -> void:
 	_group.changed.connect(_on_group_changed)
 	EventBus.selection_changed.connect(_on_selection_changed)
 	EventBus.stack_changed.connect(_on_stack_changed)
+	EventBus.action_requested.connect(_on_action_requested)
+	if prop_field != null:
+		_add_fences()
+
+
+## Fences and garden walls (BM6.3): their storage and their tool live and go with me.
+func _add_fences() -> void:
+	fence_field = FenceField.new()
+	fence_field.name = "FenceField"
+	add_child(fence_field)
+	fence_field.setup()
+	fence_tool = FenceTool.new()
+	fence_tool.name = "FenceTool"
+	add_child(fence_tool)
+	fence_tool.setup(fence_field, ghost)
+
+
+func _on_action_requested(action_id: StringName, target: Object) -> void:
+	var action := String(action_id).trim_prefix(TILE_PREFIX)
+	if action_id == &"demolish" and target is FenceHandle and fence_field != null:
+		var handle := target as FenceHandle
+		CommandStack.commit(fence_field.erase_span(handle) if handle.link_id > 0 else fence_field.remove_fence(handle.fence_id))
+	elif action.begins_with(ERASE_PREFIX):
+		var tool := _demolish_tool()
+		if tool != null and ToolService.activate_tool(tool):
+			ToolService.set_option(&"what", action.trim_prefix(ERASE_PREFIX))
+	elif action_id == &"tool:demolish":
+		# The plain Bulldoze button means everything, whatever an eraser tile chose before.
+		if _demolish_tool() != null:
+			_demolish_tool().set_option(&"what", "all")
+	elif fence_tool != null:
+		fence_tool.handle_action(StringName(action))
+
+
+func _demolish_tool() -> DemolishTool:
+	var active := get_active_tool() as DemolishTool
+	if active != null or not is_inside_tree():
+		return active
+	var found := get_tree().root.find_children("*", "DemolishTool", true, false)
+	return found[0] as DemolishTool if not found.is_empty() else null
 
 
 func _exit_tree() -> void:
+	EventBus.action_requested.disconnect(_on_action_requested)
 	if EventBus.ui_mode_changed.is_connected(_on_ui_mode_changed):
 		EventBus.ui_mode_changed.disconnect(_on_ui_mode_changed)
 	EventBus.selection_changed.disconnect(_on_selection_changed)
@@ -246,6 +292,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _panning and event is InputEventMouseMotion:
 			_handle_motion(pointer, event)
 			return
+		if _left_held and _press_tool is DemolishTool:
+			(_press_tool as DemolishTool).break_sweep() # what lies under the panel stays
 		_clear_hover()
 		return
 
@@ -476,6 +524,11 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 		if has_held_gesture():
 			_consume()
 			return true
+		if _tool_owns_delete():
+			if not _give_key(get_active_tool(), key):
+				return false
+			_consume()
+			return true
 		request_demolish_selection()
 		_consume()
 		return true
@@ -509,6 +562,16 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 		_consume()
 		return true
 	return false
+
+
+## Delete never bulldozes the selection behind an open draft or a limited eraser.
+func _tool_owns_delete() -> bool:
+	var tool := get_active_tool()
+	return tool != null and (tool.is_armed() or (tool is DemolishTool and (tool as DemolishTool).what != &"all"))
+
+
+func _give_key(tool: ToolBase, key: InputEventKey) -> bool:
+	return tool.has_method(&"handle_key") and bool(tool.call(&"handle_key", key))
 
 
 ## Esc cascade: end the held gesture alone, then cancel an open draft, then put the tool
@@ -592,13 +655,13 @@ func request_demolish_selection() -> bool:
 		return _demolish_group(group)
 	var target := SelectionService.get_selected()
 	if target == null or not is_instance_valid(target):
-		_post_refusal("Select a building, road, lot or prop to remove it.")
+		_post_refusal("Select a building, road, lot, fence or prop to remove it.")
 		return false
 	var payload: Object = target
 	if target is RoadInspectTarget:
 		payload = (target as RoadInspectTarget).segment
 	if not _is_demolishable(payload):
-		_post_refusal("Only buildings, roads, lots and props can be removed. Select one of those, then try again.")
+		_post_refusal("Only buildings, roads, lots, fences and props can be removed. Select one of those, then try again.")
 		return false
 	if payload is PropHandle and prop_field != null and is_instance_valid(prop_field) \
 			and not prop_field.has_prop((payload as PropHandle).id):
@@ -629,7 +692,7 @@ func request_demolish_selection() -> bool:
 
 func _is_demolishable(payload: Object) -> bool:
 	return payload is BuildingInstance or payload is ZoneParcel \
-			or payload is RoadSegment or payload is PropHandle
+			or payload is RoadSegment or payload is PropHandle or payload is FenceHandle
 
 
 func _post_refusal(text: String) -> void:
@@ -659,7 +722,7 @@ func _focus_of(target: Object) -> Vector3:
 
 # --- pick (skills/11 §3) ----------------------------------------------------
 
-## Building instance, then prop, then parcel, then road, then terrain. A prop sits
+## Building instance, then prop, then fence, then parcel, then road, then terrain. A prop sits
 ## on a lot and is drawn on top of it, so clicking a bench must select the bench, not
 ## the lot under it. Terrain has no inspectable of its own, so null is the honest
 ## answer for it.
@@ -683,13 +746,21 @@ func _pick_on_screen(ground_hit: Dictionary) -> Object:
 	var ground: Vector3 = ground_hit.get("position", Vector3.ZERO)
 	var seen := DistrictPick.building(origin, camera.project_ray_normal(screen),
 		ground.y if on_ground else 0.0, origin.distance_to(ground) if on_ground else INF)
-	if not seen.is_empty():
-		return seen["target"]
-	if under is BuildingInstance or under is PropHandle or not on_ground:
-		return under
+	var limit := float(seen.get("distance", origin.distance_to(ground) + 0.5 if on_ground else INF))
+	var fence := fence_field.pick_ray(origin, camera.project_ray_normal(screen), limit) if fence_field != null else {}
+	if fence.is_empty():
+		if not seen.is_empty():
+			return seen["target"]
+		if under is BuildingInstance or under is PropHandle or not on_ground:
+			return under
 	var held := _hover_target as PropHandle
-	var prop := DistrictPick.prop(camera, screen, ground, prop_field, held.id if held != null else &"")
-	return prop if prop != null else under
+	var prop := DistrictPick.prop(camera, screen, ground, prop_field, held.id if held != null else &"") if on_ground else null
+	if fence.is_empty():
+		return prop if prop != null else under
+	# Flowers in front of a fence are the flowers, those behind it are the fence.
+	if prop != null and origin.distance_to(prop.position) < float(fence["distance"]):
+		return prop
+	return fence["target"]
 
 
 func _pick_ground(ground_hit: Dictionary) -> Object:
@@ -709,6 +780,9 @@ func pick_at(xz: Vector2) -> Object:
 	var prop := _prop_at(xz)
 	if prop != null:
 		return prop
+	var fence := fence_field.query_at(xz) if fence_field != null else null
+	if fence != null:
+		return fence
 	var parcel := _parcel_at(xz)
 	if parcel != null:
 		return parcel
@@ -878,6 +952,8 @@ func _set_hover(target: Object) -> void:
 	# Every pick of a prop is a fresh handle; the same prop is not a new hover.
 	if target is PropHandle and _hover_target is PropHandle \
 			and (target as PropHandle).to_record() == (_hover_target as PropHandle).to_record():
+		return
+	if target is FenceHandle and (target as FenceHandle).is_same(_hover_target):
 		return
 	_hover_target = target
 	SelectionService.set_hover(target)

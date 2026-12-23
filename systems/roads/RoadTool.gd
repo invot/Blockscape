@@ -427,7 +427,7 @@ func _commit() -> bool:
 			_notify(text, 1)
 		return false
 	var command := RoadCommand.new(network, _plan)
-	if not CommandStack.commit(command):
+	if not CommandStack.commit(LinkedEdit.wrap(command)):
 		return false
 	cancel()
 	EventBus.tool_options_changed.emit()

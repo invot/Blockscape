@@ -23,6 +23,7 @@ var _todo: Array[ZoneParcel] = []
 var _batches := {}
 var _posts := {}
 var _registry: Object
+var _player_fences: Object ## fences the player drew (BM6.3)
 var _rng := RandomNumberGenerator.new()
 var _lot: ZoneParcel
 var _blocked: Array[Rect2] = []
@@ -46,7 +47,9 @@ func _process(_delta: float) -> void:
 		return
 	_registry = ServiceLocator.get_service(&"buildings")
 	var buildings := int(_registry.call("get_revision")) if _registry != null and _registry.has_method("get_revision") else 0
-	var latest := [GridManager.auto_gardens, manager.get_revision(), buildings, TerrainService.get_revision(), RoadService.get_revision()]
+	_player_fences = ServiceLocator.get_service(&"fences")
+	var fences := int(_player_fences.call("get_revision")) if _player_fences != null and _player_fences.has_method("get_revision") else 0
+	var latest := [GridManager.auto_gardens, manager.get_revision(), buildings, TerrainService.get_revision(), RoadService.get_revision(), fences]
 	if _revision != latest:
 		_revision = latest
 		_todo.clear()
@@ -232,6 +235,13 @@ func _fence_line(a: Vector2, b: Vector2, frontage: bool, kind: String, neighbour
 			breaks.append(lo)
 			breaks.append(hi)
 			shared.append({"lo": lo, "hi": hi, "owned": String(_lot.id) < String(other.id)})
+	# Where the player drew a fence along the line, that one stands alone.
+	var drawn: Array[Vector2] = []
+	if _player_fences != null and _player_fences.has_method("covered_spans"):
+		drawn = _player_fences.call("covered_spans", a, b)
+	for span in drawn:
+		breaks.append(span.x)
+		breaks.append(span.y)
 	breaks.sort()
 	for i in breaks.size() - 1:
 		var start := breaks[i]
@@ -244,7 +254,7 @@ func _fence_line(a: Vector2, b: Vector2, frontage: bool, kind: String, neighbour
 			if middle > span.lo and middle < span.hi:
 				build = span.owned
 				break
-		if not build:
+		if not build or drawn.any(func(span: Vector2) -> bool: return middle > span.x and middle < span.y):
 			continue
 		var count := maxi(1, roundi((stop - start) / 1.75))
 		var step := (stop - start) / count
@@ -271,6 +281,8 @@ func _fence_line(a: Vector2, b: Vector2, frontage: bool, kind: String, neighbour
 			_instance(kind, Transform3D(basis, Vector3(mid.x, (h0 + h1) * 0.5, mid.y)))
 			for pos: Vector2 in [left, right]:
 				var key := Vector2i((pos * 100.0).round())
+				if not drawn.is_empty() and bool(_player_fences.call("covers", pos)):
+					continue # its own post stands there
 				if not _posts.has(key):
 					_posts[key] = true
 					_put("post", pos)

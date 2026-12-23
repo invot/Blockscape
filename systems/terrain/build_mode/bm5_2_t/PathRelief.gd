@@ -23,6 +23,9 @@ const COARSE_LIMIT := 60000
 const FINE_CELL := 0.2
 ## The ground is level with the grade again at this distance from a kerb or a wall.
 const GUARD_M := 0.4
+## Raised ground runs this far below a sidewalk; less than LIP_M is no raise.
+const UNDER_M := 0.3
+const LIP_M := 0.015
 ## A dip ends over this distance before the side of something built.
 const BUILT_EDGE := 0.1
 
@@ -321,7 +324,8 @@ func _guards_of(quad: Vector2i) -> Array:
 
 
 ## 0 on a street or under a building, 1 from GUARD_M away.
-static func _guard(point: Vector2, sources: Array) -> float:
+## `under`: on a street begin this far inside its edge and be whole at the edge.
+static func _guard(point: Vector2, sources: Array, under: float) -> float:
 	var share := 1.0
 	for source: Dictionary in sources:
 		var line: PackedVector2Array = source["line"]
@@ -331,7 +335,7 @@ static func _guard(point: Vector2, sources: Array) -> float:
 			away -= float(source["half"])
 		elif Geometry2D.is_point_in_polygon(point, line):
 			return 0.0
-		share = minf(share, smoothstep(0.0, GUARD_M, away))
+		share = minf(share, smoothstep(0.0, GUARD_M, away) if closed or under <= 0.0 else smoothstep(-under, 0.0, away))
 	return share
 
 
@@ -376,7 +380,11 @@ static func shape(point: Vector2, loose: Array[Piece], built: Array[Piece], guar
 			if piece.on_grade:
 				out.x *= 1.0 - smoothstep(-BUILT_EDGE, 0.0, _inside(point, piece).x)
 		if not guards.is_empty():
-			out.x *= _guard(point, guards)
+			var share := _guard(point, guards, 0.0)
+			if out.x > LIP_M:
+				# A way up to a raised sidewalk goes right to its side and ends below its top.
+				share = lerpf(share, _guard(point, guards, UNDER_M), smoothstep(LIP_M, LIP_M * 3.0, out.x))
+			out.x *= share
 	return out
 
 

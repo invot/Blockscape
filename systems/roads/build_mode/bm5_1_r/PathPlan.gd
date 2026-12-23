@@ -17,6 +17,12 @@ const MIN_STREET_ANGLE_DEG := 30.0
 const SAME_PLACE_M := 0.4
 ## Two cuts of one street need this much of it between them.
 const SHORTEST_STREET_M := 2.0
+## A public path with less than this beside the streets is drawn on a street, not next to it.
+const SHORTEST_OPEN_M := 0.5
+## Where the ground lies this far below or above a sidewalk, the way up to it may rise by at
+## most STEEPEST metres per metre.
+const SIDEWALK_STEP_M := 0.6
+const STEEPEST := 0.5
 
 
 ## One stroke or one reshaped piece.
@@ -51,8 +57,16 @@ static func stroke(network: RoadNetwork, request: Dictionary) -> Dictionary:
 
 	# Tie the two ends to what they touch.
 	var tips: Array[Dictionary] = [{}, {}]
+	var open := PathRules.open_runs(line["points"], zones)
+	var beside := 0.0
+	for run in open:
+		beside += run.y - run.x
+	if beside < SHORTEST_OPEN_M and PathShape.lengths(line["points"])[-1] >= MIN_LENGTH_M:
+		if PathDoors.near(line["points"][0], 1.0).is_empty() and PathDoors.near(line["points"][-1], 1.0).is_empty():
+			return _no("Draw the path beside the street, not on it.", line)
+		return _no("This door is right at the sidewalk. It needs no path.", line)
+	var cut_short := false
 	if not lot.is_empty():
-		var open := PathRules.open_runs(line["points"], zones)
 		if open.is_empty():
 			return _no("Draw the path beside the street, not on it.", line)
 		var end := PathShape.lengths(line["points"])[-1]
@@ -60,6 +74,7 @@ static func stroke(network: RoadNetwork, request: Dictionary) -> Dictionary:
 			return _no("A garden path ends at the sidewalk. Draw the part beyond the street as a path of its own.", line)
 		if open[0] != Vector2(0.0, end):
 			line = PathShape.slice(line["points"], line["widths"], line["handles"], open[0].x, open[0].y)
+			cut_short = true
 	var points: PackedVector2Array = line["points"]
 	var moved := false
 	for side in 2:
@@ -101,7 +116,7 @@ static func stroke(network: RoadNetwork, request: Dictionary) -> Dictionary:
 	var at := PathShape.lengths(points)
 	var length := at[-1]
 	if length < MIN_LENGTH_M:
-		return _no("Paths need to be at least 1 m long. Drag farther.", line)
+		return _no("The sidewalk is right here. No path is needed." if cut_short else "Paths need to be at least 1 m long. Drag farther.", line)
 	if _crosses_itself(points):
 		return _no("A path can't cross itself. Draw a loop as two paths.", line)
 
@@ -136,6 +151,9 @@ static func stroke(network: RoadNetwork, request: Dictionary) -> Dictionary:
 			return _no("This path would cut through a lot. Start or end it on the lot, or go around.", line)
 
 	var surface: StringName = request["surface"]
+	var steep := _steep_way_up(network, line, surface, zones)
+	if not steep.is_empty():
+		return _no(steep, line)
 	var profile := profile_for(surface, request.get("edge", &""), line["widths"])
 	var price := _price(profile, line, zones)
 	if edited != null:
@@ -366,6 +384,43 @@ static func _crosses_from_here(network: RoadNetwork, drawn: Dictionary, side: in
 				if Geometry2D.segment_intersects_segment(part[i - 1], part[i], line[j - 1], line[j]) != null:
 					return true
 	return false
+
+
+## Why the path can't be walked where it meets a sidewalk far above or below the ground, "" when
+## it can. The same way up as PathRibbons lays.
+static func _steep_way_up(network: RoadNetwork, line: Dictionary, surface: StringName, zones: Array[Dictionary]) -> String:
+	var ribbons := ServiceLocator.get_service(PathRibbons.SERVICE_KEY) as PathRibbons
+	if ribbons == null or zones.is_empty() or RoadService.get_network() != network:
+		return ""
+	var points: PackedVector2Array = line["points"]
+	var at := PathShape.lengths(points)
+	var rise := float(PathSurfaces.row(surface).get("offset_m", 0.0))
+	for run in PathRules.open_runs(points, zones):
+		for first: bool in [true, false]:
+			var from := run.x if first else run.y
+			var inward := 1.0 if first else -1.0
+			var tip := PathShape.point_at(points, at, from)
+			var ahead := (PathShape.point_at(points, at, from + inward * minf(0.5, run.y - run.x)) - tip).normalized()
+			var walk := ribbons.heights.height_at(tip - ahead * 0.1)
+			if is_nan(walk):
+				continue
+			var step := walk - PathRibbons.grade_at(tip) - rise
+			var reach := PathRibbons.ramp_length(step, run.y - run.x)
+			var before := walk
+			var steepest := 0.0
+			var farthest := 0.0
+			var d := 0.0
+			while d < minf(maxf(reach, 3.0), run.y - run.x - 1.0):
+				d += 1.0
+				var height := PathRibbons.grade_at(PathShape.point_at(points, at, from + inward * d)) + rise + step * maxf(0.0, 1.0 - d / reach)
+				steepest = maxf(steepest, absf(height - before))
+				if absf(walk - height) > absf(farthest):
+					farthest = walk - height
+				before = height
+			if steepest > STEEPEST and absf(farthest) > SIDEWALK_STEP_M:
+				return "The sidewalk is %.1f m %s the ground here, too steep to walk. Level the ground up to it, or draw a longer path." % [
+					absf(farthest), "above" if farthest > 0.0 else "below"]
+	return ""
 
 
 ## Two cuts in one road that would leave next to nothing between them.

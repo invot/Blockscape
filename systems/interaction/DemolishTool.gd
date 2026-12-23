@@ -12,6 +12,10 @@ extends ToolBase
 ##   Marquee  — press, drag a rectangle, release: everything whose centre is inside
 ##              the marquee is asked for at once.
 ##
+## It picks what is seen: the wall of a house or a fence as well as the ground. The option
+## `what` limits it to one kind of thing, and everything else is looked through (BM6.3).
+## A fence loses the one section, or the gate, under the pointer.
+##
 ## The refund preview is exact where the owning lane publishes a price (nothing for a
 ## road, building or prop: demolition is free) and degraded for a lot, whose fee table
 ## belongs to lane Z (CR-021). The row says so instead of inventing a number.
@@ -30,6 +34,15 @@ const MODE_OPTIONS := ["Drag", "Marquee"]
 const ROAD_PICK_RADIUS_M := 40.0
 const ROAD_HIGHLIGHT_STEP_M := 2.0
 const MAX_MARQUEE_TARGETS := 64
+## What the tool may remove: everything, or one kind of thing and nothing beside it.
+const WHATS: Array[StringName] = [&"all", &"plants", &"props", &"fences", &"paths", &"roads", &"buildings", &"lots"]
+const WHAT_LABELS: Array[String] = ["Everything", "Plants", "Props", "Fences", "Paths", "Roads", "Buildings", "Lots"]
+## After a removal the pointer has to travel this far before a drag takes what stood behind.
+const DRAG_REST_PX := 12.0
+## A quick drag is looked at every so many pixels, and closer where they span many metres.
+const SWEEP_PX := 5.0
+const SWEEP_M := 0.6
+const MAX_SWEEP := 300
 ## The undo entry one Bulldoze gesture leaves on the stack.
 const GROUP_LABEL := &"bulldoze"
 
@@ -46,6 +59,7 @@ var ghost: GhostPreview = null
 var prop_field: PropField = null
 
 var mode: int = Mode.DRAG
+var what: StringName = &"all"
 
 var _hovered: Object = null
 var _dragging := false
@@ -63,6 +77,11 @@ var _expect_group_notice := false
 var _refused: Object = null
 var _direct_pending := false
 var _direct_info: Dictionary = {}
+var _last_fence: StringName = &""
+var _last_removed := Vector2.INF ## screen place of the last removal of this drag
+var _swept := Vector2.INF ## screen place up to which this drag has looked
+var _swept_view := Transform3D() ## the camera then
+var _swept_ground := Vector3.INF
 
 
 func _init(p_ghost: GhostPreview = null) -> void:
@@ -93,6 +112,7 @@ func activate() -> void:
 
 
 func deactivate() -> void:
+	what = &"all"
 	_close_gesture_group()
 	_dragging = false
 	_marquee = PackedVector2Array()
@@ -133,10 +153,24 @@ func get_option_specs() -> Array[ToolOption]:
 	option.options = PackedStringArray(MODE_OPTIONS)
 	option.live_preview = true
 	specs.append(option)
+	var scope := ToolOption.new()
+	scope.id = &"what"
+	scope.label = "Remove"
+	scope.kind = ToolOption.Kind.SELECT
+	scope.value = WHATS.find(what)
+	scope.options = PackedStringArray(WHAT_LABELS)
+	specs.append(scope)
 	return specs
 
 
 func set_option(id: StringName, value: Variant) -> void:
+	if id == &"what":
+		var next: StringName = WHATS[clampi(int(value), 0, WHATS.size() - 1)] if value is int or value is float \
+			else StringName(str(value))
+		if WHATS.has(next) and next != what:
+			what = next
+			cancel()
+		return
 	if id != &"gesture":
 		return
 	if value is int or value is float:
@@ -151,7 +185,7 @@ func set_option(id: StringName, value: Variant) -> void:
 func get_cost_preview() -> Dictionary:
 	if _hovered == null:
 		return {
-			"items": [{"label": "Nothing to remove here", "cents": 0}],
+			"items": [{"label": "Nothing to remove here" if what == &"all" else "No %s here" % WHAT_LABELS[WHATS.find(what)].to_lower(), "cents": 0}],
 			"total_cents": 0,
 			"affordable": true,
 		}
@@ -173,6 +207,10 @@ func get_cost_preview() -> Dictionary:
 
 
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
+	if event is InputEventMouseMotion and _dragging and mode == Mode.DRAG:
+		_sweep(ground_hit)
+	else:
+		break_sweep()
 	var target := _pick_from(ground_hit)
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -185,10 +223,14 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			_marquee = PackedVector2Array()
 			_gesture = null
 			_refused = null
+			_last_removed = Vector2.INF
+			_last_fence = &""
 			_set_hovered(target)
 			if mode == Mode.DRAG and target != null:
 				_demolish_under_drag(target)
+				_last_removed = button.position if ground_hit.has("screen") else Vector2.INF
 				_set_hovered(_repick(ground_hit))
+			_note_sweep(ground_hit)
 			return true
 		if mode == Mode.MARQUEE and _marquee.size() >= 3:
 			demolish_in_polygon(_marquee)
@@ -199,12 +241,64 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 		_set_hovered(_repick(ground_hit))
 		return true
 	if event is InputEventMouseMotion:
-		if _dragging and mode == Mode.DRAG and target != null and target != _refused:
-			_demolish_under_drag(target)
+		var motion := event as InputEventMouseMotion
+		if _dragging and mode == Mode.DRAG and _drag_over(target, motion.position, ground_hit):
 			target = _repick(ground_hit)
 		_set_hovered(target)
 		return _dragging
 	return false
+
+
+## The drag is over `target`: remove it, unless it stood behind what was just removed.
+func _drag_over(target: Object, screen: Vector2, ground_hit: Dictionary) -> bool:
+	if target == null or target == _refused:
+		return false
+	var rested := not _last_removed.is_finite() or screen.distance_to(_last_removed) >= DRAG_REST_PX
+	# The next section of the same fence stands beside the last one, not behind it.
+	if target is FenceHandle and (target as FenceHandle).fence_id == _last_fence:
+		rested = true
+	if not rested:
+		return false
+	_demolish_under_drag(target)
+	_last_removed = screen if ground_hit.has("screen") else Vector2.INF
+	return true
+
+
+## A quick pointer jumps between two events: remove what lies on the way there too, as a
+## slow drag would. Nothing is swept when the camera moved meanwhile, for then the pointer
+## never passed over what lies between.
+func _sweep(ground_hit: Dictionary) -> void:
+	var from := _swept
+	var view := _swept_view
+	var ground := _swept_ground
+	_note_sweep(ground_hit)
+	if picker.is_valid() or not from.is_finite() or not _swept.is_finite() or view != _swept_view:
+		return
+	var metres := ground.distance_to(_swept_ground) if ground.is_finite() and _swept_ground.is_finite() else 0.0
+	var steps := mini(ceili(maxf(from.distance_to(_swept) / SWEEP_PX, metres / SWEEP_M)), MAX_SWEEP)
+	var camera := get_viewport().get_camera_3d()
+	for i in range(1, steps):
+		var screen := from.lerp(_swept, float(i) / steps)
+		var hit := TerrainService.raycast_ground(camera.project_ray_origin(screen), camera.project_ray_normal(screen))
+		hit["screen"] = screen
+		_drag_over(_pick_from(hit), screen, hit)
+		if not _dragging:
+			return # a listener ended the gesture
+
+
+func _note_sweep(ground_hit: Dictionary) -> void:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null or not ground_hit.get("screen") is Vector2:
+		break_sweep()
+		return
+	_swept = ground_hit["screen"]
+	_swept_view = camera.global_transform
+	_swept_ground = ground_hit["position"] if bool(ground_hit.get("hit", false)) else Vector3.INF
+
+
+## The pointer went over a panel, or the drag ended: the next event starts afresh.
+func break_sweep() -> void:
+	_swept = Vector2.INF
 
 
 ## The controller draws the marquee and hands the polygon here before the release, so
@@ -218,25 +312,80 @@ func set_marquee_polygon(polygon: PackedVector2Array) -> void:
 
 # --- picking ----------------------------------------------------------------
 
-## The thing a click at `xz` would remove: a building, else a prop, else a road,
-## else a lot, else null.
+## Whether the chosen kind includes `target`.
+func allows(target: Object) -> bool:
+	if target == null or what == &"all":
+		return target != null
+	if target is PropHandle:
+		var plant: bool = PropCatalog.find((target as PropHandle).entry_id).get("kind", &"") == &"tree"
+		return what == (&"plants" if plant else &"props")
+	if target is FenceHandle:
+		return what == &"fences"
+	if target is RoadSegment:
+		var profile := (target as RoadSegment).profile
+		return what == (&"paths" if profile != null and profile.is_path() else &"roads")
+	return what == &"buildings" and target is BuildingInstance or what == &"lots" and target is ZoneParcel
+
+
+## What stands under the pointer: a wall, a fence or a plant hides the ground behind it.
+## Kinds that are not chosen are looked through. null when only the ground is left.
+func _pick_standing(ground_hit: Dictionary) -> Object:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null or not ground_hit.get("screen") is Vector2:
+		return null
+	var screen: Vector2 = ground_hit["screen"]
+	var origin := camera.project_ray_origin(screen)
+	var way := camera.project_ray_normal(screen)
+	var on_ground := bool(ground_hit.get("hit", false))
+	var ground: Vector3 = ground_hit.get("position", Vector3.ZERO)
+	var limit := origin.distance_to(ground) if on_ground else INF
+	var best: Object = null
+	if what in [&"all", &"buildings"]:
+		var seen := DistrictPick.building(origin, way, ground.y if on_ground else 0.0, limit)
+		if not seen.is_empty():
+			best = seen["target"]
+			limit = seen["distance"]
+	var fences := _fences()
+	if fences != null and what in [&"all", &"fences"]:
+		var seen := fences.pick_ray(origin, way, limit + (0.5 if best == null else 0.0))
+		if not seen.is_empty():
+			best = seen["target"]
+			limit = seen["distance"]
+	if on_ground and what in [&"all", &"plants", &"props"]:
+		var prop := DistrictPick.prop(camera, screen, ground, prop_field)
+		if allows(prop) and (best == null or origin.distance_to(prop.position) < limit):
+			best = prop
+	return best
+
+
+func _fences() -> FenceField:
+	return ServiceLocator.get_service(&"fences") as FenceField
+
+
+## The thing a click at `xz` would remove: a building, else a prop, else a fence, else a
+## road, else a lot, else null.
 func pick(xz: Vector2) -> Object:
 	if picker.is_valid():
-		return picker.call(xz)
+		var found: Object = picker.call(xz)
+		return found if allows(found) else null
 	var buildings: Object = ServiceLocator.get_service(&"buildings")
-	if buildings != null and buildings.has_method(&"query_at"):
+	if what in [&"all", &"buildings"] and buildings != null and buildings.has_method(&"query_at"):
 		var building: Object = buildings.call(&"query_at", xz)
 		if building != null:
 			return building
 	if prop_picker.is_valid():
 		var prop: Variant = prop_picker.call(xz)
-		if prop is PropHandle:
+		if prop is PropHandle and allows(prop):
 			return prop as PropHandle
-	var road := _road_at(xz)
+	if what in [&"all", &"fences"] and _fences() != null:
+		var fence := _fences().query_at(xz)
+		if fence != null and FenceField.form_of(fence.get_link()) != &"gap":
+			return fence
+	var road := _road_at(xz) if what in [&"all", &"roads", &"paths"] else null
 	if road != null:
 		return road
 	var parcels: Object = ServiceLocator.get_service(&"parcels")
-	if parcels != null and parcels.has_method(&"parcel_at"):
+	if what in [&"all", &"lots"] and parcels != null and parcels.has_method(&"parcel_at"):
 		var parcel: Object = parcels.call(&"parcel_at", xz)
 		if parcel != null:
 			return parcel
@@ -246,6 +395,7 @@ func pick(xz: Vector2) -> Object:
 ## Remember a target its owner kept, so the drag does not ask again on every motion
 ## event and stack up the same refusal.
 func _demolish_under_drag(target: Object) -> void:
+	_last_fence = (target as FenceHandle).fence_id if target is FenceHandle else &""
 	demolish(target)
 	var owner := _owner_service_for(target)
 	_refused = target if owner != null and _target_is_live(owner, target) else null
@@ -259,6 +409,17 @@ func demolish(target: Object) -> bool:
 		return false
 	var info := {"title": _title_of(target), "focus": _focus_of(target)}
 	var in_group := CommandStack.is_group_open()
+	if target is FenceHandle:
+		var command := _fences().erase_span(target as FenceHandle) if _fences() != null else null
+		if command == null:
+			return false
+		_direct_pending = not in_group
+		_direct_info = info
+		var removed := CommandStack.commit(command)
+		_direct_pending = false
+		if removed and in_group:
+			_gesture_candidates.append(info)
+		return removed
 	if target is PropHandle and prop_field != null and is_instance_valid(prop_field):
 		if in_group:
 			var removed := _demolish_prop(target as PropHandle)
@@ -348,6 +509,9 @@ func targets_in_polygon(polygon: PackedVector2Array) -> Array[Object]:
 		if Geom2D.point_in_polygon(Vector2(middle.x, middle.z), polygon) and not seen.has(segment):
 			seen[segment] = true
 			out.append(segment)
+	if _fences() != null:
+		out.append_array(_fences().handles_in_polygon(polygon))
+	out = out.filter(allows)
 	_last_clipped = maxi(out.size() - MAX_MARQUEE_TARGETS, 0)
 	if _last_clipped > 0:
 		out.resize(MAX_MARQUEE_TARGETS)
@@ -487,6 +651,9 @@ func _post_removed_notice(count: int, candidates: Array) -> void:
 
 
 func _pick_from(ground_hit: Dictionary) -> Object:
+	var standing := _pick_standing(ground_hit) if not picker.is_valid() else null
+	if standing != null:
+		return standing
 	if not bool(ground_hit.get("hit", false)):
 		return null
 	var point: Vector3 = ground_hit.get("position", Vector3.ZERO)
@@ -501,6 +668,8 @@ func _repick(ground_hit: Dictionary) -> Object:
 func _road_at(xz: Vector2) -> RoadSegment:
 	if not RoadService.is_ready():
 		return null
+	if what != &"all":
+		return _only_road_at(xz)
 	var nearest := RoadService.nearest_segment(xz, ROAD_PICK_RADIUS_M)
 	if nearest.is_empty():
 		return null
@@ -510,6 +679,21 @@ func _road_at(xz: Vector2) -> RoadSegment:
 	if float(nearest.get("distance", INF)) > segment.profile.get_total_width() * 0.5:
 		return null
 	return segment
+
+
+## The nearest segment of the chosen kind, though one of the other kind may lie nearer.
+func _only_road_at(xz: Vector2) -> RoadSegment:
+	var best: RoadSegment = null
+	var gap := INF
+	for segment in RoadService.get_segments():
+		if segment.profile == null or not allows(segment):
+			continue
+		var half := segment.profile.get_total_width() * 0.5
+		var away := ProtectionMap.edge_distance(segment.get_plan_polyline(), xz, false)
+		if away <= half and away < gap:
+			gap = away
+			best = segment
+	return best
 
 
 func _set_hovered(target: Object) -> void:
@@ -542,9 +726,26 @@ func _polygon_for(target: Object) -> PackedVector2Array:
 	if target is PropHandle:
 		var prop := target as PropHandle
 		return PropCatalog.footprint_polygon(prop.entry_id, Vector2(prop.position.x, prop.position.z))
+	if target is FenceHandle:
+		return _fence_polygon(target as FenceHandle)
 	if target is RoadSegment:
 		return _road_polygon(target as RoadSegment)
 	return PackedVector2Array()
+
+
+## The one section, or the gate, that a click takes.
+func _fence_polygon(handle: FenceHandle) -> PackedVector2Array:
+	if not handle.is_live():
+		return PackedVector2Array()
+	var record := handle.field.peek(handle.fence_id)
+	var span := FenceField.section_at(record, handle.at_m)
+	for hole in FenceField.holes_of(record):
+		if hole["id"] == handle.link_id:
+			span = Vector2(hole["from_m"], hole["to_m"])
+	var a := FenceShape.at(record["points"], span.x)
+	var b := FenceShape.at(record["points"], span.y)
+	var side := a.direction_to(b).orthogonal() * 0.35
+	return PackedVector2Array([a - side, b - side, b + side, a + side])
 
 
 func _road_polygon(segment: RoadSegment) -> PackedVector2Array:
@@ -637,6 +838,8 @@ func _title_of(target: Object) -> String:
 			if not road_name.is_empty():
 				return road_name
 		return "Road"
+	if target is FenceHandle and (target as FenceHandle).link_id < 0:
+		return "%s section" % (target as FenceHandle).get_inspect_title()
 	if target != null and is_instance_valid(target) and target.has_method("get_inspect_title"):
 		return str(target.call("get_inspect_title"))
 	return "it"

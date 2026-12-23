@@ -67,9 +67,9 @@ func height_at(point: Vector2) -> float:
 		if node.is_empty() or not (node["rect"] as Rect2).has_point(point):
 			continue
 		if Geometry2D.is_point_in_polygon(point, node["pavement"]):
-			return float(node["y"]) + RoadMeshBuilder.SURFACE_LIFT_M - RoadIntersectionBuilder.SLAB_SINK_M
+			return float(node["y"]) + RoadIntersectionBuilder.head_rise(node["head"], point) + RoadMeshBuilder.SURFACE_LIFT_M - RoadIntersectionBuilder.SLAB_SINK_M
 		if Geometry2D.is_point_in_polygon(point, node["ring"]):
-			walk = _higher(walk, float(node["y"]) + RoadMeshBuilder.SURFACE_LIFT_M + RoadProfile.CURB_RISE)
+			walk = _higher(walk, float(node["y"]) + RoadIntersectionBuilder.head_rise(node["head"], point) + RoadMeshBuilder.SURFACE_LIFT_M + RoadProfile.CURB_RISE)
 	for id: StringName in near[0]:
 		var street := _segment(id)
 		if street.is_empty() or not (street["rect"] as Rect2).has_point(point):
@@ -167,19 +167,21 @@ func _node(id: StringName) -> Dictionary:
 		var pavement: PackedVector2Array = shape["pavement"]
 		if pavement.size() >= 3:
 			var y := node.position.y
+			var head := {}
 			var ground := RoadRoot.ground_sampler()
 			if ground.is_valid():
 				y = float(RoadIntersectionBuilder.surface_height(pavement, shape["sidewalk"], y, ground)["y"])
-			out = {"rect": StreetZones.bounds(shape["outline"]).grow(0.1), "pavement": pavement, "ring": shape["outline"],
+				head = RoadIntersectionBuilder.head_profile(node, incident, y, ground)
+			out = {"head": head, "rect": StreetZones.bounds(shape["outline"]).grow(0.1), "pavement": pavement, "ring": shape["outline"],
 				"y": y, "raise": maxf(y - node.position.y, 0.0), "reach": RoadIntersectionBuilder.apron_reach(node, incident),
-				"print": hash(y)}
+				"print": hash([y, head])}
 	elif is_joint(node, incident):
 		var raise := joint_raise(node, incident, func(far: StringName) -> float: return _trim(_slab(far)))
 		var rect := Rect2(node.get_position_2d(), Vector2.ZERO)
 		for arm in incident:
 			rect = rect.merge(StreetZones.bounds(PathShape.flat(arm.control_points)).grow(arm.get_total_width() * 0.5))
 		out = {"rect": rect.grow(1.0), "pavement": PackedVector2Array(), "ring": PackedVector2Array(),
-			"y": node.position.y + raise, "raise": raise, "reach": 0.0, "print": hash(raise)}
+			"y": node.position.y + raise, "head": {}, "raise": raise, "reach": 0.0, "print": hash(raise)}
 	_nodes[id] = out
 	return out
 

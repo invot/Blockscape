@@ -12,13 +12,15 @@ const ACTIONS: Array[StringName] = [
 ]
 const SCOPES: Array[StringName] = [&"building", &"part", &"surface"]
 ## Fields one wall bay can have; `size` is only written by an import.
-const PLACE_FIELDS: Array[StringName] = [&"detail", &"wall", &"accent"]
+const PLACE_FIELDS: Array[StringName] = [&"detail", &"entry", &"wall", &"accent"]
+## Shapes of one door; without a choice the family or the path decides.
+const ENTRIES: Array[StringName] = [&"single", &"double", &"arch"]
 const ROOF_FIELDS: Array[StringName] = [&"roof", &"pitch", &"overhang", &"gables", &"roof_finish"]
 const LABELS := {
 	&"wall": "Walls", &"roof_finish": "Roof finish", &"foundation": "Foundation", &"trim": "Trim", &"frame": "Window frames",
 	&"accent": "Doors and shutters", &"roof": "Roof shape", &"pitch": "Roof pitch", &"overhang": "Overhang", &"gables": "Gables", &"windows": "Windows",
 	&"spacing": "Window spacing", &"entrance": "Entrance", &"extras": "Details", &"drainage": "Gutters and pipes",
-	&"lights": "Outside lights", &"detail": "Opening",
+	&"lights": "Outside lights", &"detail": "Opening", &"entry": "Door shape",
 }
 const FACES: Array[String] = ["Front wall", "Right wall", "Back wall", "Left wall"]
 
@@ -133,7 +135,7 @@ static func set_part(plan: BlockPlan, sid: int, field: String, value: Variant, s
 	plan.overrides.append(made)
 
 
-static func _set_place(plan: BlockPlan, key: Vector4i, field: String, value: Variant, state: String, was_auto: bool = false) -> void:
+static func set_place(plan: BlockPlan, key: Vector4i, field: String, value: Variant, state: String, was_auto: bool = false) -> void:
 	var cell := Vector3i(key.x, key.y, key.z)
 	var row: Dictionary = plan.placed_at(cell, key.w).get(field, {})
 	if row.is_empty():
@@ -252,6 +254,8 @@ static func accepts(field: StringName, value: Variant) -> bool:
 			return StringName(str(value)) in Styles.EXTRAS
 		&"detail":
 			return StringName(str(value)) in BlockPlan.DETAILS
+		&"entry":
+			return StringName(str(value)) in ENTRIES
 	return field in Styles.MATERIAL_FIELDS and _is_material(StringName(str(value)))
 
 
@@ -271,8 +275,19 @@ static func choose(plan: BlockPlan, field: StringName, value: Variant, state: St
 		var key := _bay(plan, target)
 		if key.y < 0 or not field in PLACE_FIELDS:
 			return false
-		var held: Dictionary = plan.placed_at(Vector3i(key.x, key.y, key.z), key.w).get(String(field), {})
-		_set_place(plan, key, String(field), value, BuildDetail.LOCKED if held.get("state") == BuildDetail.LOCKED else state)
+		var cell := Vector3i(key.x, key.y, key.z)
+		if field == &"entry" and plan.detail_at(cell, key.w, plan.auto_door()) != &"door":
+			return false
+		if field in [&"detail", &"entry"] and not plan.link_at(cell, key.w).is_empty():
+			# The player's word goes over a door a path made.
+			_yield_link(plan, plan.link_at(cell, key.w), field, value)
+			if field == &"entry":
+				plan.rebuild_cells()
+				return true
+		if field == &"detail" and StringName(str(value)) == &"garden_door" and key.y > 0 and not BlockPlan.Sets.can_step_out(plan, key):
+			return false
+		var held: Dictionary = plan.placed_at(cell, key.w).get(String(field), {})
+		set_place(plan, key, String(field), value, BuildDetail.LOCKED if held.get("state") == BuildDetail.LOCKED else state)
 		if field == &"detail":
 			# The exact size belonged to the opening that was here.
 			drop_rows(plan, rows_in(plan, target, &"size"))
@@ -298,6 +313,23 @@ static func choose(plan: BlockPlan, field: StringName, value: Variant, state: St
 	return true
 
 
+## A door that follows a path gets a shape or another opening by hand. The link stays, so
+## the path is not asked again: as the player's own, or switched off.
+static func _yield_link(plan: BlockPlan, link: Dictionary, field: StringName, value: Variant) -> void:
+	var id := int(link["id"])
+	var rows: Array = plan.links.duplicate(true)
+	if field == &"entry":
+		var kind := "door" if str(value) == "single" else str(value)
+		var done := BlockPlan.Links.act(plan, rows, id, LinkRules.VARIANT, kind)
+		plan.set_links(done["rows"])
+		return
+	if str(value) == "door":
+		return
+	var unlocked := LinkRules.act(rows, id, LinkRules.UNLOCK)
+	var done := LinkRules.act(unlocked["rows"] if unlocked["ok"] else rows, id, LinkRules.DISABLE)
+	plan.set_links(done["rows"])
+
+
 static func _next_seed(from: int, sid: int, salt: StringName) -> int:
 	var next := BuildDetail.roll(from, sid, 0, 0, 0, salt) % 997 + 1
 	return next if next != from else next % 997 + 1
@@ -319,7 +351,7 @@ static func shuffle(plan: BlockPlan, target: Dictionary) -> bool:
 		# A new roll that shows the same window would look like a dead button.
 		for attempt in 12:
 			seed_here = _next_seed(seed_here, attempt, &"bay")
-			_set_place(plan, key, "roll", seed_here, BuildDetail.CUSTOM)
+			set_place(plan, key, "roll", seed_here, BuildDetail.CUSTOM)
 			plan.rebuild_cells()
 			if plan.detail_at(cell, key.w, plan.auto_door()) != shown:
 				break
@@ -357,7 +389,7 @@ static func lock(plan: BlockPlan, field: StringName, target: Dictionary) -> bool
 		var cell := Vector3i(key.x, key.y, key.z)
 		var own := plan.placed_at(cell, key.w)
 		if not own.has(String(name)):
-			_set_place(plan, key, String(name), String(value_at(plan, key, name)), BuildDetail.LOCKED, true)
+			set_place(plan, key, String(name), String(value_at(plan, key, name)), BuildDetail.LOCKED, true)
 		elif own[String(name)]["state"] == BuildDetail.LOCKED:
 			return false
 		else:
@@ -487,7 +519,7 @@ static func match_selection(plan: BlockPlan, target: Dictionary) -> bool:
 					continue
 				if not held.is_empty():
 					drop_rows(plan, _with_sizes(plan, [held]).filter(func(row: Dictionary) -> bool: return not is_same(row, held)))
-				_set_place(plan, at, "detail", shown, BuildDetail.CUSTOM)
+				set_place(plan, at, "detail", shown, BuildDetail.CUSTOM)
 				done = true
 		plan.rebuild_cells()
 		return done
@@ -533,6 +565,11 @@ static func value_at(plan: BlockPlan, key: Vector4i, field: StringName) -> Strin
 			return plan.detail_at(cell, key.w, plan.auto_door())
 		&"wall":
 			return plan.wall_material_of(cell, key.w)
+		&"entry":
+			var shape := plan.entry_at(cell, key.w)
+			if shape != &"":
+				return shape
+			return &"double" if float(plan.opening_at(cell, key.w, &"door").get("width", 1.0)) > 1.35 else &"single"
 	var own: Dictionary = plan.placed_at(cell, key.w).get(String(field), {})
 	if not own.is_empty():
 		return StringName(str(own["value"]))
@@ -589,9 +626,13 @@ static func choice_rows(plan: BlockPlan, target: Dictionary) -> Array[Dictionary
 		for field in PLACE_FIELDS:
 			if field == &"accent" and not styled:
 				continue
+			if field == &"entry" and value_at(plan, key, &"detail") != &"door":
+				continue
 			var row: Dictionary = plan.placed_at(cell, key.w).get(String(field), {})
 			if field == &"detail":
 				row = plan.detail_row(cell, key.w, value_at(plan, key, field))
+			if field in [&"detail", &"entry"] and not plan.link_at(cell, key.w).is_empty():
+				row = plan.link_at(cell, key.w)
 			out.append(_row(field, value_at(plan, key, field), str(row.get("state", "auto")), family, key.y == 0))
 		return out
 	var chosen := parts_of(plan, target).filter(func(mass: Dictionary) -> bool: return plan.is_styled(mass))
@@ -655,6 +696,8 @@ static func _row(field: StringName, value: Variant, state: String, family: Strin
 		&"detail":
 			ids = BlockPlan.DETAILS.filter(func(id: StringName) -> bool:
 				return id != &"balcony" if ground else id != &"shop")
+		&"entry":
+			ids = ENTRIES
 	for id: StringName in ids:
 		out["options"].append({"id": id, "label": String(id).capitalize()})
 	return out

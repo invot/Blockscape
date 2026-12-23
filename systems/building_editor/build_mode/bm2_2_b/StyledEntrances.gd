@@ -4,6 +4,8 @@ extends RefCounted
 
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
 const PORCH_DEPTH := 1.55
+## How much of an arched entrance the curve takes, from the top.
+const ARCH_PART := 1.6
 
 
 static func _mesher() -> GDScript:
@@ -20,14 +22,24 @@ static func door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Re
 	var w := hole.size.x
 	var h := hole.size.y
 	kit.reveal(sink, frame, hole, deep, trim)
+	var arched := plan.entry_at(cell, bay["dir"]) == &"arch"
 	# Some of the hole is a light over the door.
 	var light := 0.36 if h > 2.25 else 0.0
+	if arched:
+		light = minf(0.56, h - 1.85)
 	var leaf := h - light
 	var double := w > 1.35
 	if light > 0.0:
 		kit.sash(sink, frame, Rect2(hole.position.x, leaf, w, light), deep, look["frame"], &"window_warm", [3 if double else 2, 1], 0.05)
 	_leaves(kit, sink, frame, Rect2(hole.position.x, 0.0, w, leaf), deep, look, bay["accent"], double)
-	match family:
+	if arched:
+		kit._arch_head(sink, frame, Rect2(hole.position.x, h - ARCH_PART, w, ARCH_PART), deep, look, bay["wall"])
+		for side: float in [-1.0, 1.0]:
+			var tall := h - ARCH_PART * 0.32
+			sink.box(frame, Vector3(u + side * (w * 0.5 + 0.08), tall * 0.5, 0.03), Vector3(0.16, tall, 0.06), trim)
+	match &"" if arched else family:
+		&"":
+			pass
 		&"contemporary", &"urban", &"industrial":
 			for side: float in [-1.0, 1.0]:
 				sink.box(frame, Vector3(u + side * (w * 0.5 + 0.03), h * 0.5, 0.02), Vector3(0.06, h, 0.06), look["frame"])
@@ -48,18 +60,27 @@ static func door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Re
 		sink.box(frame, Vector3(u, -0.04, 0.42), Vector3(w + 0.7, 0.16, 0.85), trim, true)
 		return
 	var main: bool = Vector4i(cell.x, cell.y, cell.z, bay["dir"]) == front or front.y < 0
+	var way := plan.access_at(cell, bay["dir"])
 	var kind: StringName = look["entrance"] if main else &"hood"
+	if arched and kind == &"hood":
+		kind = &"plain" # The arch is the ornament; a hood would hide it.
 	var lamps: bool = look["lights"]
 	if kind == &"porch" or kind == &"portico":
 		var span := _porch_span(plan, cell, bay, look)
 		if span.y - span.x >= 1.9:
 			if kind == &"portico":
 				_portico(sink, frame, u, span, look, plan.level_height(0), lamps, bay)
+				kit.Openings.approach(sink, frame, u, w + 1.2, 2.35, 0.1, way, look["foundation"], trim)
 			else:
 				_porch(kit, sink, frame, u, span, look, plan.level_height(0), lamps, bay)
+				kit.Openings.approach(sink, frame, u, maxf(1.7, w + 0.3), PORCH_DEPTH if family != &"suburban" else 1.35, 0.16, way, look["foundation"], trim)
 			return
 		kind = &"hood"
-	_steps(sink, frame, u, w, look, 0.0)
+	if way["access"] == &"level":
+		_steps(sink, frame, u, w, look, 0.0)
+	else:
+		sink.box(frame, Vector3(u, 0.075, 0.5), Vector3(w + 0.62, 0.15, 1.0), look["foundation"])
+		kit.Openings.approach(sink, frame, u, w + 0.62, 1.0, 0.15, way, look["foundation"], trim)
 	if kind == &"hood":
 		_hood(sink, frame, u, w, h, look, bay)
 	elif family == &"commercial":
@@ -217,7 +238,8 @@ static func _porch_span(plan: BlockPlan, cell: Vector3i, bay: Dictionary, look: 
 			var next: Vector3i = kit.beside(ends[side], dir, -1 if side == 0 else 1)
 			open[side] = false
 			if not plan.has(next) or not plan.shows_wall(next, dir) or plan.mass_of(next) != mass \
-					or (plan.faces.get(Vector4i(next.x, 0, next.z, dir), &"") in [&"shop", &"door"]):
+					or (plan.faces.get(Vector4i(next.x, 0, next.z, dir), &"") in [&"shop", &"door", &"garden_door"]) \
+					or not plan.link_at(Vector3i(next.x, 0, next.z), dir).is_empty():
 				continue
 			var step := BlockMeshBuilder.face_width(plan, next, dir)
 			if float(reach[1]) - float(reach[0]) + step > most + 0.01:
