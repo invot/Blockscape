@@ -22,6 +22,8 @@ signal drag_state_changed(state: int)
 signal marquee_changed(polygon: PackedVector2Array)
 ## A held gesture was rolled back (CR-092); nothing was committed.
 signal gesture_cancelled(reason: StringName)
+## Members of the picked group; 0 below two (BM3.2).
+signal group_changed(count: int)
 
 const HOVER_HZ := 30.0
 const DRAG_THRESHOLD_PX := 4.0
@@ -32,6 +34,10 @@ const MAX_RAY_DISTANCE := 4000.0
 const ROAD_PICK_RADIUS_M := 40.0
 const ROAD_WRAPPER_CACHE_MAX := 64
 const TOOL_ACTION_PREFIX := "tool:"
+## Tools whose snap Shift releases, through `ground_hit["snap_free"]`.
+const SNAP_TOOLS: Array[StringName] = [&"prop", &"parcel", &"road", &"place_building"]
+const PLACER_KEY := &"building_placement"
+const GUIDE_PX := 2.0
 
 ## Test/lane seams. Every one is optional and every production path has a default.
 var camera_override: Camera3D = null
@@ -67,16 +73,44 @@ var _armed_before_press := false
 var _swallow_left_release := false
 ## Buttons that real events have shown held. Synthetic events carry no mask.
 var _seen_mask := 0
+## Shift release and alignment for the active tool or the dragged copy (BM3.2).
+var _snap := ScreenSnap.new()
+var _snap_tool: ToolBase = null
+var _pointer_seen := false
+var _group := DistrictGroup.new()
+## A held press that selects or copies, instead of going to a tool: &"" none, &"pick"
+## (Shift), &"marquee", &"copy_ready" (Ctrl), &"copy".
+var _select_gesture: StringName = &""
+var _group_busy := false
+var _group_count := 0
+var _copy_source: Object = null
+var _copy_from := Vector3.ZERO
+var _copy: PropCopy = null
+## The placement tool that shows and commits the copy of a building.
+var _copy_tool: ToolBase = null
+var _group_ghost: GhostPreview = null
+var _cue_ghost: GhostPreview = null
 
 
 func _ready() -> void:
 	if not EventBus.ui_mode_changed.is_connected(_on_ui_mode_changed):
 		EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
+	_group.prop_field = prop_field
+	_group.changed.connect(_on_group_changed)
+	EventBus.selection_changed.connect(_on_selection_changed)
+	EventBus.stack_changed.connect(_on_stack_changed)
 
 
 func _exit_tree() -> void:
 	if EventBus.ui_mode_changed.is_connected(_on_ui_mode_changed):
 		EventBus.ui_mode_changed.disconnect(_on_ui_mode_changed)
+	EventBus.selection_changed.disconnect(_on_selection_changed)
+	EventBus.stack_changed.disconnect(_on_stack_changed)
+	_group.changed.disconnect(_on_group_changed)
+	_end_copy()
+	for node: GhostPreview in [_group_ghost, _cue_ghost]:
+		if node != null and is_instance_valid(node):
+			node.queue_free()
 	_road_wrappers.clear()
 
 
@@ -111,10 +145,20 @@ func cancel_gesture(reason: StringName) -> void:
 		camera.call(&"release_capture")
 	if left:
 		_swallow_left_release = true
+		_cancel_select_gesture()
 		if tool != null and is_instance_valid(tool):
+			_roll_back_removals(tool)
 			GestureRollback.roll_back(tool, _armed_before_press)
 		_cancel_stroke()
+		_snap.reset()
+		_clear_cue()
 	gesture_cancelled.emit(reason)
+
+
+## Bulldoze removes as it goes, so its cancel has something to put back.
+func _roll_back_removals(tool: ToolBase) -> void:
+	if tool.has_method(&"roll_back_gesture"):
+		tool.call(&"roll_back_gesture")
 
 
 func _camera_is_capturing() -> bool:
@@ -176,7 +220,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		if key.pressed and not key.echo:
-			if _handle_shortcut(key):
+			if key.keycode == KEY_SHIFT:
+				_release_snap_now()
+			elif _handle_shortcut(key):
 				return
 		return
 
@@ -250,6 +296,12 @@ func _right_click() -> void:
 	var tool := get_active_tool()
 	if _state == DragState.ARMED or _state == DragState.DRAGGING \
 			or (tool != null and tool.is_armed()):
+		if _select_gesture != &"":
+			_cancel_select_gesture()
+			_left_held = false
+			_swallow_left_release = true
+		elif _left_held and tool != null:
+			_roll_back_removals(tool)
 		ToolService.cancel()
 		_marquee = PackedVector2Array()
 		_set_state(DragState.CANCELLED)
@@ -285,8 +337,11 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 		_marquee = PackedVector2Array()
 		_set_state(DragState.ARMED)
 		var hit := _ground_hit(button.position)
+		if _begin_select_gesture(tool, button, hit):
+			_consume()
+			return
 		if tool != null:
-			if tool.handle_pointer(button, hit):
+			if tool.handle_pointer(button, _tool_hit(tool, button, hit)):
 				_consume()
 			return
 		# No tool active: a click is an inspection, not an authoring gesture, and a
@@ -301,6 +356,10 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 		_consume()
 		return
 
+	if _select_gesture != &"":
+		_finish_select_gesture(button)
+		_consume()
+		return
 	if _pan_armed:
 		var was_panning := _panning
 		_pan_armed = false
@@ -315,7 +374,7 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 	if tool != null:
 		if _marquee.size() >= 3 and tool.has_method(&"set_marquee_polygon"):
 			tool.call(&"set_marquee_polygon", _marquee)
-		var consumed := tool.handle_pointer(button, hit)
+		var consumed := tool.handle_pointer(button, _tool_hit(tool, button, hit))
 		if not consumed and _state == DragState.ARMED:
 			# A tool may take the press and ignore the release; the gesture still ends.
 			consumed = true
@@ -332,6 +391,7 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 
 func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 	_pointer_screen = motion.position
+	_pointer_seen = true
 	if _right_pressed:
 		if not _right_panning \
 				and motion.position.distance_to(_right_press_screen) > RIGHT_DRAG_THRESHOLD_PX:
@@ -339,6 +399,12 @@ func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 			_pan_camera(_right_press_screen, motion.position)
 		elif _right_panning:
 			_pan_camera_by(_event as InputEventMouseMotion)
+		_consume()
+		return
+	if _select_gesture != &"":
+		if motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			return # the camera orbits; the copy waits where it is
+		_move_select_gesture(motion)
 		_consume()
 		return
 	if _pan_armed and get_active_tool() == null:
@@ -359,7 +425,7 @@ func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 	var tool := get_active_tool()
 	if tool == null:
 		return
-	if tool.handle_pointer(_event, _ground_hit(motion.position)):
+	if tool.handle_pointer(_event, _tool_hit(tool, motion, _ground_hit(motion.position))):
 		_consume()
 
 
@@ -433,6 +499,9 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 	if tool == null:
 		return false
 	var hit := _ground_hit(_viewport_mouse())
+	if _snap.is_free() and _snap_tool == tool:
+		hit = hit.duplicate()
+		hit["snap_free"] = true
 	if tool.handle_pointer(key, hit):
 		_consume()
 		return true
@@ -494,6 +563,8 @@ func request_undo() -> bool:
 func is_dragging_marquee() -> bool:
 	if _state != DragState.DRAGGING:
 		return false
+	if _select_gesture != &"":
+		return _select_gesture == &"marquee"
 	var tool := get_active_tool()
 	if tool == null or not tool.has_method(&"wants_marquee_rect"):
 		return false
@@ -516,6 +587,9 @@ func get_marquee_screen_rect() -> Rect2:
 ## Delete removes the selection at once through the owner's undoable command and
 ## posts an Undo notice (PLAN §2: undo replaces confirmation).
 func request_demolish_selection() -> bool:
+	var group := get_group()
+	if not group.is_empty():
+		return _demolish_group(group)
 	var target := SelectionService.get_selected()
 	if target == null or not is_instance_valid(target):
 		_post_refusal("Select a building, road, lot or prop to remove it.")
@@ -589,7 +663,36 @@ func _focus_of(target: Object) -> Vector3:
 ## on a lot and is drawn on top of it, so clicking a bench must select the bench, not
 ## the lot under it. Terrain has no inspectable of its own, so null is the honest
 ## answer for it.
+##
+## A hit the controller made itself names its pixel, so a tower is picked by its walls
+## and roof and a small prop by its place on screen.
 func pick(ground_hit: Dictionary) -> Object:
+	if ground_hit.get("screen") is Vector2:
+		return _pick_on_screen(ground_hit)
+	return _pick_ground(ground_hit)
+
+
+func _pick_on_screen(ground_hit: Dictionary) -> Object:
+	var camera := _camera()
+	var under := _pick_ground(ground_hit)
+	if camera == null:
+		return under
+	var screen: Vector2 = ground_hit["screen"]
+	var origin := camera.project_ray_origin(screen)
+	var on_ground := bool(ground_hit.get("hit", false))
+	var ground: Vector3 = ground_hit.get("position", Vector3.ZERO)
+	var seen := DistrictPick.building(origin, camera.project_ray_normal(screen),
+		ground.y if on_ground else 0.0, origin.distance_to(ground) if on_ground else INF)
+	if not seen.is_empty():
+		return seen["target"]
+	if under is BuildingInstance or under is PropHandle or not on_ground:
+		return under
+	var held := _hover_target as PropHandle
+	var prop := DistrictPick.prop(camera, screen, ground, prop_field, held.id if held != null else &"")
+	return prop if prop != null else under
+
+
+func _pick_ground(ground_hit: Dictionary) -> Object:
 	if not bool(ground_hit.get("hit", false)):
 		return null
 	var position: Variant = ground_hit.get("position")
@@ -772,6 +875,10 @@ func _cancel_stroke() -> void:
 func _set_hover(target: Object) -> void:
 	if target == _hover_target:
 		return
+	# Every pick of a prop is a fresh handle; the same prop is not a new hover.
+	if target is PropHandle and _hover_target is PropHandle \
+			and (target as PropHandle).to_record() == (_hover_target as PropHandle).to_record():
+		return
 	_hover_target = target
 	SelectionService.set_hover(target)
 
@@ -780,8 +887,345 @@ func _clear_hover() -> void:
 	if _hover_target != null:
 		_hover_target = null
 		SelectionService.clear_hover()
-	if ghost != null and is_instance_valid(ghost) and not is_stroke_active():
-		ghost.clear()
+	if not is_stroke_active():
+		if ghost != null and is_instance_valid(ghost):
+			ghost.clear()
+		_clear_cue()
+
+
+# --- snap release and alignment (BM3.2) -------------------------------------
+
+## The hit a tool gets: `snap_free` while Shift (or its afterglow) releases the snap, and
+## for a prop the point already lined up with its neighbours.
+func _tool_hit(tool: ToolBase, event: InputEventMouse, hit: Dictionary) -> Dictionary:
+	if _snap_tool != tool:
+		_snap_tool = tool
+		_snap.reset()
+		_clear_cue()
+	if not SNAP_TOOLS.has(tool.tool_id):
+		return hit
+	var free := _snap.update(event.position, event.shift_pressed)
+	if not free:
+		return _aligned(tool, hit)
+	_clear_cue()
+	var out := hit.duplicate()
+	out["snap_free"] = true
+	return out
+
+
+func _aligned(tool: ToolBase, hit: Dictionary) -> Dictionary:
+	var prop := tool as PropTool
+	var at: Vector3 = hit.get("position", Vector3.ZERO)
+	var px := _metres_per_pixel(at)
+	if prop == null or not prop.snap_enabled or px == Vector2.ZERO \
+			or not bool(hit.get("hit", false)):
+		_clear_cue()
+		return hit
+	var centre := Vector2(at.x, at.z)
+	var radius := PropCatalog.radius_m(StringName(PropCatalog.entry_at(prop.entry_index).get("id", &"")))
+	var solved := _snap.solve_centre(centre, Vector2.ONE * radius * 2.0,
+		PropCopy.neighbours(prop_field, centre), px,
+		GridManager.snap_increment if GridManager.grid_enabled else 0.0)
+	var guides: Array[PackedVector2Array] = solved["guides"]
+	_show_cue([], guides, true, px)
+	# Off the map the tool must see the real point to refuse it.
+	if guides.is_empty() or not GridManager.is_in_bounds(centre):
+		return hit
+	var spot: Vector2 = solved["centre"]
+	var out := hit.duplicate()
+	out["position"] = Vector3(spot.x, at.y, spot.y)
+	out["snap_free"] = true
+	return out
+
+
+## Shift went down under a resting pointer: show the freed place before a click takes it.
+## Letting go needs no such step, because it moves nothing.
+func _release_snap_now() -> void:
+	var tool := get_active_tool()
+	if tool == null or not _pointer_seen or not SNAP_TOOLS.has(tool.tool_id) \
+			or _select_gesture != &"" or _text_input_has_focus() or _gui_owns_pointer():
+		return
+	var motion := InputEventMouseMotion.new()
+	motion.position = _pointer_screen
+	motion.global_position = _pointer_screen
+	motion.shift_pressed = true
+	tool.handle_pointer(motion, _tool_hit(tool, motion, _ground_hit(_pointer_screen)))
+
+
+func _metres_per_pixel(at: Vector3) -> Vector2:
+	var camera := _camera()
+	return Vector2(ScreenSnap.metres_per_pixel(camera, at, Vector3.RIGHT),
+		ScreenSnap.metres_per_pixel(camera, at, Vector3.BACK))
+
+
+# --- group and copy (BM3.2) -------------------------------------------------
+
+## Buildings and props picked together, in the order they were picked. Empty below two.
+func get_group() -> Array[Object]:
+	var members := _group.members()
+	if members.size() < 2:
+		members.clear()
+	return members
+
+
+func clear_group() -> void:
+	_group.clear()
+
+
+## Shift or Ctrl with no tool, or with Select. Everything else keeps its meaning.
+func _begin_select_gesture(tool: ToolBase, button: InputEventMouseButton, hit: Dictionary) -> bool:
+	if tool != null and tool.tool_id != &"select":
+		return false
+	if button.shift_pressed:
+		_select_gesture = &"pick"
+		return true
+	if not (button.ctrl_pressed or button.meta_pressed):
+		return false
+	var target := pick(hit)
+	if DistrictGroup.key_of(target).is_empty() or not bool(hit.get("hit", false)):
+		return false
+	_copy_source = target
+	_copy_from = hit["position"]
+	_select_gesture = &"copy_ready"
+	return true
+
+
+func _move_select_gesture(motion: InputEventMouse) -> void:
+	if _state == DragState.ARMED:
+		if motion.position.distance_to(_press_screen) < DRAG_THRESHOLD_PX:
+			return
+		_set_state(DragState.DRAGGING)
+		if _select_gesture == &"pick":
+			_select_gesture = &"marquee"
+		elif _select_gesture == &"copy_ready" and _start_copy():
+			_select_gesture = &"copy"
+	if _select_gesture == &"copy":
+		_drag_copy(motion)
+
+
+func _finish_select_gesture(button: InputEventMouseButton) -> void:
+	var gesture := _select_gesture
+	_select_gesture = &""
+	match gesture:
+		&"pick":
+			_toggle_in_group(pick(_ground_hit(button.position)))
+		&"marquee":
+			var rect := Rect2(_press_screen, Vector2.ZERO).expand(button.position)
+			_add_to_group(_group.inside(get_marquee_world_polygon(rect)))
+		&"copy_ready":
+			# Never dragged (or it could not start): a plain click on the thing.
+			SelectionService.set_selection(_copy_source)
+		&"copy":
+			_drag_copy(button)
+			_commit_copy()
+	_end_copy()
+	_set_state(DragState.COMMITTED)
+
+
+func _cancel_select_gesture() -> void:
+	_select_gesture = &""
+	_end_copy()
+
+
+## The thing already selected joins first, so Shift-click after a click picks both.
+func _seed_group() -> void:
+	var selected := SelectionService.get_selected()
+	if _group.members().is_empty() and not DistrictGroup.key_of(selected).is_empty():
+		_group.toggle(selected)
+
+
+func _toggle_in_group(target: Object) -> void:
+	if DistrictGroup.key_of(target).is_empty():
+		if target != null:
+			SelectionService.set_selection(target)
+		return
+	_group_busy = true
+	_seed_group()
+	var last := target
+	if not _group.toggle(target):
+		var rest := _group.members()
+		last = rest.back() if not rest.is_empty() else null
+	SelectionService.set_selection(last)
+	_group_busy = false
+
+
+func _add_to_group(targets: Array[Object]) -> void:
+	if targets.is_empty():
+		return
+	_group_busy = true
+	_seed_group()
+	_group.add_all(targets)
+	SelectionService.set_selection(targets.back())
+	_group_busy = false
+
+
+## The HUD, a plain click or Esc picked something else: the group is over.
+func _on_selection_changed(target: Object) -> void:
+	if not _group_busy and not _group.has(target):
+		_group.clear()
+
+
+## An undo or a removal can take members away.
+func _on_stack_changed(_can_undo: bool, _can_redo: bool) -> void:
+	_on_group_changed(_group.members().size())
+
+
+func _on_group_changed(count: int) -> void:
+	var outlines: Array[PackedVector2Array] = []
+	if count > 1:
+		outlines = _group.outlines()
+	if not outlines.is_empty() or _group_ghost != null:
+		_group_ghost = _ghost_node(_group_ghost, "GroupGhost")
+		if _group_ghost != null:
+			_group_ghost.show_cues(outlines)
+	var shown := count if count > 1 else 0
+	if shown != _group_count:
+		_group_count = shown
+		group_changed.emit(shown)
+
+
+## Every member through its own lane's command, as one undo entry or not at all.
+func _demolish_group(group: Array[Object]) -> bool:
+	if CommandStack.is_group_open():
+		return false
+	var focus := _focus_of(group.back())
+	CommandStack.begin_group(&"bulldoze")
+	for member in group:
+		# A house takes its garage along, so a later member may be gone already.
+		if not _group.is_live(member):
+			continue
+		EventBus.action_requested.emit(&"demolish", member)
+		if _group.is_live(member):
+			AbortGestureCommand.roll_back_group()
+			_post_refusal("Nothing was removed: %s has to stay." % _title_of(member))
+			return false
+	CommandStack.end_group()
+	_group.clear()
+	SelectionService.clear_selection()
+	EventBus.notice_posted.emit({"text": "Removed %d items." % group.size(), "undo": true, "focus": focus})
+	return true
+
+
+func _start_copy() -> bool:
+	_snap.reset()
+	if not GameState.is_authoring_mode(GameState.mode):
+		return false
+	if _copy_source is PropHandle:
+		var sources: Array[PropHandle] = []
+		if _group.has(_copy_source):
+			for member in get_group():
+				if not (member is PropHandle):
+					_post_refusal("Buildings copy one at a time. Ctrl-drag the building on its own.")
+					return false
+				sources.append(member as PropHandle)
+		if sources.is_empty():
+			sources.append(_copy_source as PropHandle)
+		_copy = PropCopy.new(prop_field, sources, _copy_source as PropHandle,
+			Vector2(_copy_from.x, _copy_from.z))
+		return true
+	var building := _copy_source as BuildingInstance
+	var placer: Object = ServiceLocator.get_service(PLACER_KEY)
+	if building == null or building.blueprint == null or placer == null \
+			or not placer.has_method(&"activate_place_tool"):
+		return false
+	if not bool(placer.call(&"activate_place_tool", building.blueprint.duplicate_blueprint())):
+		return false
+	_copy_tool = ToolService.get_active_tool()
+	if _copy_tool != null:
+		_copy_tool.set(&"copy_source", building) # its garage goes along
+	if _copy_tool != null and not _copy_tool.get_option_specs().is_empty():
+		# Free ground keeps the angle. On a lot of the district the lot decides it.
+		ToolService.set_option(&"rotation", rad_to_deg(building.transform.basis.get_euler().y))
+	return _copy_tool != null
+
+
+func _drag_copy(event: InputEventMouse) -> void:
+	var hit := _ground_hit(event.position)
+	if _copy_tool != null and is_instance_valid(_copy_tool):
+		_copy_tool.handle_pointer(InputEventMouseMotion.new(), _copy_hit(event, hit))
+		return
+	if _copy == null or not bool(hit.get("hit", false)):
+		return
+	var at: Vector3 = hit["position"]
+	var px := _metres_per_pixel(at)
+	_snap.update(event.position, event.shift_pressed)
+	_copy.move(Vector2(at.x, at.z), _snap, px)
+	_show_cue(_copy.outlines, _copy.guides, _copy.valid, px)
+
+
+## On free ground the building stays under the point it was grabbed by.
+func _copy_hit(event: InputEventMouse, hit: Dictionary) -> Dictionary:
+	var out := hit.duplicate()
+	var source := _copy_source as BuildingInstance
+	if bool(hit.get("hit", false)) \
+			and (source.primary_id != &"" or not _copy_tool.get_option_specs().is_empty()):
+		var origin := source.transform.origin
+		out["position"] = (hit["position"] as Vector3) + origin - _copy_from
+	if _snap.update(event.position, event.shift_pressed):
+		out["snap_free"] = true
+	return out
+
+
+func _commit_copy() -> void:
+	if _copy_tool != null and is_instance_valid(_copy_tool):
+		_copy_tool.commit()
+		return
+	if _copy == null:
+		return
+	var made := _copy.commit()
+	if made.is_empty():
+		return
+	# The copies become the pick, so the next Ctrl-drag carries on from them.
+	_group_busy = true
+	_group.clear()
+	if made.size() > 1:
+		var targets: Array[Object] = []
+		targets.assign(made)
+		_group.add_all(targets)
+	SelectionService.set_selection(made.back())
+	_group_busy = false
+
+
+func _end_copy() -> void:
+	if _copy != null:
+		_copy.dispose()
+		_copy = null
+	if _copy_tool != null:
+		if is_instance_valid(_copy_tool) and ToolService.get_active_tool() == _copy_tool:
+			ToolService.deactivate()
+			if _press_tool != null and is_instance_valid(_press_tool):
+				ToolService.activate_tool(_press_tool)
+		_copy_tool = null
+	_copy_source = null
+	_clear_cue()
+
+
+func _show_cue(
+	polygons: Array[PackedVector2Array], guides: Array[PackedVector2Array], valid: bool, px: Vector2
+) -> void:
+	if polygons.is_empty() and guides.is_empty():
+		_clear_cue()
+		return
+	_cue_ghost = _ghost_node(_cue_ghost, "CueGhost")
+	if _cue_ghost != null:
+		_cue_ghost.show_cues(polygons, guides, valid, clampf(px.x * GUIDE_PX, 0.03, 0.6))
+
+
+func _clear_cue() -> void:
+	if _cue_ghost != null and is_instance_valid(_cue_ghost):
+		_cue_ghost.clear()
+
+
+## Beside the shared ghost, which belongs to the active tool.
+func _ghost_node(node: GhostPreview, title: String) -> GhostPreview:
+	if node != null and is_instance_valid(node):
+		return node
+	if ghost == null or not is_instance_valid(ghost) or ghost.get_parent() == null:
+		return null
+	var fresh := GhostPreview.new()
+	fresh.name = title
+	ghost.get_parent().add_child(fresh)
+	return fresh
 
 
 # --- world access -----------------------------------------------------------
@@ -839,11 +1283,13 @@ func _ground_hit(screen_position: Vector2) -> Dictionary:
 	var camera := _camera()
 	if camera == null:
 		return {"hit": false, "position": Vector3.ZERO, "normal": Vector3.UP}
-	return TerrainService.raycast_ground(
+	var hit := TerrainService.raycast_ground(
 		camera.project_ray_origin(screen_position),
 		camera.project_ray_normal(screen_position),
 		max_ray_distance
 	)
+	hit["screen"] = screen_position
+	return hit
 
 
 ## True when a HUD panel (not the world container) is under the pointer.

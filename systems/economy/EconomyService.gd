@@ -153,6 +153,12 @@ func _compute_hour_budget() -> Dictionary:
 	return budget
 
 
+static func _without_accessories(rows: Variant) -> Array:
+	return (rows as Array).filter(func(row: Variant) -> bool:
+		return not (row is Dictionary and bool((row as Dictionary).get("accessory", false)))
+	) if rows is Array else []
+
+
 static func _grants_in(budget: Dictionary) -> int:
 	var total := 0
 	for line in budget.get("revenue_lines", []):
@@ -381,8 +387,8 @@ func _take_loan_repayment() -> int:
 func _take_milestones(snapshot: Dictionary) -> int:
 	var granted := 0
 	var parcels_count := int(snapshot.get("parcels", 0))
-	var buildings: Variant = snapshot.get("buildings", [])
-	var buildings_count := (buildings as Array).size() if buildings is Array else 0
+	# A shed is not one more building towards a grant (CR-094).
+	var buildings_count := _without_accessories(snapshot.get("buildings", [])).size()
 	for row in EconomyConfig.MILESTONES:
 		var id := StringName(str(row.get("id", "")))
 		if id == &"" or _milestones_done.has(id):
@@ -475,7 +481,10 @@ func _building_row(instance: Variant, parcels_service: Object, metrics: Object) 
 	var land_value := 50.0
 	if metrics != null and metrics.has_method("sample_land_value"):
 		land_value = clampf(float(metrics.call("sample_land_value", point)), 0.0, 100.0)
-	return {"zone": zone, "area_m2": area, "storeys": storeys, "land_value": land_value}
+	var row := {"zone": zone, "area_m2": area, "storeys": storeys, "land_value": land_value}
+	if BuildingLotPolicy.is_accessory(object):
+		row["accessory"] = true
+	return row
 
 
 func _zone_for(point: Vector2, parcels_service: Object, use_tag: StringName) -> int:

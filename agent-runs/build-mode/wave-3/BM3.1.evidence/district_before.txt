@@ -1,0 +1,18 @@
+RESULT placing | 370 lots | buildings 8 | site, quote, commit so far [62, 43, 774] ms | next frame 1272 ms, ten more 1518 ms
+RESULT placing | 370 lots | buildings 16 | site, quote, commit so far [124, 95, 1557] ms | next frame 1220 ms, ten more 1581 ms
+RESULT placing | 370 lots | buildings 24 | site, quote, commit so far [184, 145, 2317] ms | next frame 1155 ms, ten more 1550 ms
+RESULT placing | building number 32: commit 86 ms
+RESULT placing | building number 40: commit 507 ms
+RESULT placing | building number 64: commit 792 ms
+RESULT placing | building_placed listeners at 64 buildings, slowest first (ms): [[30.375, "HUDRoot._on_world_changed_id"], [0.878, "StartChecklist._on_building_placed"], [0.199, "MetricsService._on_building_changed"], [0.004, "ScenarioService._on_building_changed"]]
+RESULT placing | parcel_changed listeners at 64 buildings, slowest first (ms): [[30.165, "HUDRoot._on_world_changed_id"], [1.058, "StartChecklist._on_parcel_changed"], [0.037, "MetricsService._on_parcel_changed"], [0.006, "ZoneOverlayMesh._on_parcel_changed"]]
+RESULT placing | TerrainProtection.build_mask with 36 streets: 2555 ms
+RESULT finished
+RESULT district | one full rebake 4616 ms (what each later building change costs)
+RESULT frame | district close (pitch 25, elevation 12) | p50 85.86 p95 177.35 max 228.53 ms | gpu p50 5.15 p95 7.04 | draws 1734 prims 3332800
+RESULT frame | district district (pitch 50, elevation 220) | p50 100.80 p95 179.26 max 207.39 ms | gpu p50 10.28 p95 14.10 | draws 11711 prims 19932167
+RESULT open | district | Build opens on the standing building in 4630 ms
+RESULT preview | district | input-to-visible p50 78.34 p95 92.96 max 162.22 ms | handler p50 8.72 p95 11.14 | drag frame p50 66.89 p95 87.83 | samples 120 refused 0 | undo steps added 0
+RESULT frame | district builder orbit (pitch 0.12 rad, 16 m) | p50 6.64 p95 83.30 max 105.66 ms | gpu p50 3.94 p95 8.02 | draws 9411 prims 19903196
+RESULT memory | district | peak working set 1604 MB | engine static peak 566 MB | video 650 MB
+RESULT finished

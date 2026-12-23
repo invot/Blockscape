@@ -1127,6 +1127,9 @@ func test_a_touch_on_an_unrelated_lot_does_not_block_a_redo() -> void:
 
 	check_true(CommandStack.undo(), "the second undo succeeds")
 	_parcels.touch(LOT_ID)
+	check_true(CommandStack.redo(), "a touch that changed nothing on our own lot does not either")
+	check_true(CommandStack.undo(), "the third undo succeeds")
+	_parcels.assign_building(LOT_ID, &"bld_other", true)
 	_toasts.clear()
 	check_false(CommandStack.redo(), "a change to our own lot blocks the redo")
 	check_true(_toast_contains("changed"), "the refusal explains itself")

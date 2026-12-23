@@ -419,6 +419,33 @@ static func evaluate_for_growth(
 	return result
 
 
+## Every building of one lot together: a primary and the accessories that depend on
+## it (BM3.4, CR-094). The rules between them live in PropertyLotRules; a property
+## of one building gets exactly evaluate()'s answers.
+static func evaluate_property(
+	structures: Array[Dictionary],
+	site_polygon: PackedVector2Array,
+	parcel: ZoneParcel,
+	request: Dictionary = {}
+) -> Dictionary:
+	return PropertyLotRules.evaluate(structures, site_polygon, parcel, request)
+
+
+## True for a placed building that depends on another one. An instance without the
+## property is a building of its own, as every building was before CR-094.
+static func is_accessory(instance: Object) -> bool:
+	var primary: Variant = instance.get("primary_id") if instance != null else null
+	return primary != null and not str(primary).is_empty()
+
+
+static func check_ownership(structures: Array[Dictionary]) -> Array[Dictionary]:
+	return PropertyLotRules.check_ownership(structures)
+
+
+static func removal_group(structures: Array[Dictionary], id: StringName) -> Array[StringName]:
+	return PropertyLotRules.removal_group(structures, id)
+
+
 ## Same zone table as ParcelManager.zone_allows_use(), read from its one definition.
 ## Unset use, unzoned ground and an unknown future zone stay permissive, so an old
 ## save or a newer file never makes a district unbuildable.
@@ -488,6 +515,21 @@ class LotPolicyService extends RefCounted:
 		request: Dictionary = {}
 	) -> Dictionary:
 		return BuildingLotPolicy.evaluate_boundary(proposed_polygon, parcel, request)
+
+	## Several buildings on one lot (BM3.4).
+	func evaluate_property(
+		structures: Array[Dictionary],
+		site_polygon: PackedVector2Array,
+		parcel: ZoneParcel,
+		request: Dictionary = {}
+	) -> Dictionary:
+		return BuildingLotPolicy.evaluate_property(structures, site_polygon, parcel, request)
+
+	func check_ownership(structures: Array[Dictionary]) -> Array[Dictionary]:
+		return BuildingLotPolicy.check_ownership(structures)
+
+	func removal_group(structures: Array[Dictionary], id: StringName) -> Array[StringName]:
+		return BuildingLotPolicy.removal_group(structures, id)
 
 	func zone_allows_use(zone_value: int, use_tag: StringName) -> bool:
 		return BuildingLotPolicy.zone_allows_use(zone_value, use_tag)

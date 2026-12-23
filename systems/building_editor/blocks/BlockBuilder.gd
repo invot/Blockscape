@@ -17,7 +17,13 @@ const ORBIT_DEGREES_PER_PIXEL := 0.25
 const ZOOM_IN := 0.88
 const ZOOM_OUT := 1.14
 ## Gestures that change the building, as opposed to the view.
-const EDIT_MODES: Array[StringName] = [&"draw", &"move", &"resize", &"raise", &"paint", &"build"]
+const EDIT_MODES: Array[StringName] = [&"draw", &"move", &"resize", &"raise", &"pitch", &"overhang", &"cut", &"paint", &"build"]
+## Drags of a handle or of the part itself.
+const PART_MODES: Array[StringName] = [&"move", &"resize", &"raise", &"pitch", &"overhang"]
+const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
+const Handles := preload("res://systems/building_editor/build_mode/bm3_1_b/PartHandles.gd")
+const Edits := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeEdits.gd")
+const Detached := BlockSession.Detached
 const DIR_UP := 4
 const DIR_DOWN := 5
 const PITCH_MIN := 0.08
@@ -31,7 +37,9 @@ const SELECT_LINE := Color(1.0, 0.86, 0.25)
 const HOVER_LINE := Color(1.0, 1.0, 1.0, 0.7)
 const NEW_LINE := Color(0.35, 0.95, 0.45)
 const BAD_LINE := Color(1.0, 0.32, 0.26)
-const HANDLE_PX := 18.0
+const GUIDE_LINE := Color(0.35, 0.85, 1.0)
+const HANDLE_COLORS := {&"top": NEW_LINE, &"floor": NEW_LINE, &"pitch": Color(1.0, 0.62, 0.3), &"eave": Color(1.0, 0.62, 0.3),
+	&"move": Color(0.45, 0.8, 1.0)}
 const SHAPE_TOOLS: Array[StringName] = [&"box", &"l", &"u", &"tower"]
 const SOUNDS := {
 	&"add": "res://assets/audio/build/build_place.wav",
@@ -65,8 +73,12 @@ var _content: Node3D = null
 ## The district node the content hangs under while building on a lot, else null.
 var _district: Node3D = null
 var _saved_view: Dictionary = {}
-var _hidden_instance: StringName = &""
+var _hidden: Array[StringName] = []
 var _model: MeshInstance3D = null
+## The lot's other buildings, one mesh each: {key: {node, plan, shape}}.
+var _beside: Dictionary = {}
+## A detached building being aimed at, next to the model.
+var _aside: MeshInstance3D = null
 var _grid: MeshInstance3D = null
 var _ghosts: Node3D = null
 var _box := BoxMesh.new()
@@ -87,11 +99,24 @@ var _discard_armed := false
 ## A plan shown in place of the real one while a drop or a drag is being aimed.
 var _preview: BlockPlan = null
 var _preview_key := ""
+var _previewing_style := false
 var _preview_why: Array = []
 ## The footprint being aimed at: {rect, base, floors, ok, why}.
 var _aim_box: Dictionary = {}
-## Grab points of the selected part: {kind: &"side"/&"top", dir, at}.
+## Grab points of the selected part or cut-out, see PartHandles.
 var _handles: Array[Dictionary] = []
+var _hot_handle: StringName = &""
+var _snap := ScreenSnap.new()
+## Alignments the drag has caught, as two plan points each.
+var _guides: Array[PackedVector2Array] = []
+## The parts the shown trial moves or makes.
+var _moved: Array[int] = []
+## Shell price of the plan and of the shown trial, in cents.
+var _plan_cost := -1
+var _trial_cost := 0
+## The drawn building as triangles, made when a roof is first pointed at.
+var _roofs: TriangleMesh = null
+var _roofs_of: Mesh = null
 
 
 func _ready() -> void:
@@ -205,6 +230,7 @@ func close() -> void:
 	EventBus.setting_changed.disconnect(_on_setting_changed)
 	_drag = {}
 	_leave_district()
+	_drop_beside()
 	GameClock.set_speed(_speed_before)
 	_set_district_hud_visible(true)
 	closed.emit()
@@ -301,6 +327,8 @@ func _build_stage() -> void:
 	_content.add_child(_grid)
 	_model = MeshInstance3D.new()
 	_content.add_child(_model)
+	_aside = MeshInstance3D.new()
+	_content.add_child(_aside)
 	_ghosts = Node3D.new()
 	_content.add_child(_ghosts)
 
@@ -337,8 +365,11 @@ func _enter_district(district: Node3D) -> void:
 	_stage.visible = false
 	var registry := ServiceLocator.get_service(&"buildings") as BuildingRegistry
 	if session.mode == &"edit" and registry != null:
-		_hidden_instance = session.instance_id
-		registry.set_hidden(_hidden_instance, true)
+		_hidden.append(session.instance_id)
+		for id: StringName in session.lot_parts.instances.values():
+			_hidden.append(id)
+		for id in _hidden:
+			registry.set_hidden(id, true)
 	# Look at the front of the building, a little to one side.
 	var turn: Basis = (session.site["transform"] as Transform3D).basis
 	var front := turn * Vector3(0, 0, -1)
@@ -354,9 +385,10 @@ func _leave_district() -> void:
 	_content.transform = Transform3D.IDENTITY
 	_stage.visible = true
 	var registry := ServiceLocator.get_service(&"buildings") as BuildingRegistry
-	if _hidden_instance != &"" and registry != null:
-		registry.set_hidden(_hidden_instance, false)
-	_hidden_instance = &""
+	if registry != null:
+		for id in _hidden:
+			registry.set_hidden(id, false)
+	_hidden.clear()
 	var was: Camera3D = _saved_view.get("camera")
 	if was != null and is_instance_valid(was):
 		var rts := was as RTSCamera3D
@@ -374,10 +406,58 @@ func _leave_district() -> void:
 func _place_content() -> void:
 	if _district == null or session.site.is_empty():
 		return
-	var at: Transform3D = session.site["transform"]
-	var pivot: Vector2 = session.site["pivot"]
-	at.origin -= at.basis * Vector3(pivot.x, 0.0, pivot.y)
-	_content.global_transform = at
+	_content.global_transform = Detached.placement(session.site)
+
+
+## Draw the lot's other buildings where they stand. Only one that changed is built again.
+func _show_beside() -> void:
+	var wanted := session.lot_parts.keys()
+	for key: int in _beside.keys():
+		if not key in wanted or key == session.lot_parts.active:
+			(_beside[key]["node"] as Node3D).queue_free()
+			_beside.erase(key)
+	for row in session.lot_parts.others:
+		var held: Dictionary = _beside.get(row["key"], {})
+		if held.is_empty() or not is_same(held["plan"], row["plan"]):
+			var node: MeshInstance3D = held.get("node")
+			if node == null:
+				node = MeshInstance3D.new()
+				node.top_level = true
+				_content.add_child(node)
+			var other := BlockPlan.from_dict(row["plan"])
+			node.mesh = BlockMeshBuilder.build(other, Vector2.ZERO)
+			held = {"node": node, "plan": row["plan"], "shape": node.mesh.generate_triangle_mesh(), "shown": other}
+			_beside[row["key"]] = held
+		var at := Transform3D.IDENTITY
+		if _district != null:
+			at = Detached.placement(session.lot_parts.site_of(row["key"], held["shown"], session.site))
+		(held["node"] as Node3D).global_transform = at
+
+
+func _drop_beside() -> void:
+	for held: Dictionary in _beside.values():
+		(held["node"] as Node3D).queue_free()
+	_beside.clear()
+
+
+## The other building under the pointer when it is nearer than `hit`, or 0.
+func _beside_at(screen: Vector2, hit: Dictionary) -> int:
+	var ray := _world_ray(screen)
+	var nearest := INF
+	if hit.get("kind", &"none") == &"block":
+		nearest = ray[0].distance_to(_world(hit["point"]))
+	var found := 0
+	for key: int in _beside:
+		var node: Node3D = _beside[key]["node"]
+		var back := node.global_transform.affine_inverse()
+		var met: Dictionary = (_beside[key]["shape"] as TriangleMesh).intersect_ray(back * ray[0], back.basis * ray[1])
+		if met.is_empty():
+			continue
+		var away := ray[0].distance_to(node.global_transform * (met["position"] as Vector3))
+		if away < nearest:
+			nearest = away
+			found = key
+	return found
 
 
 ## A plan-space point as the camera sees it.
@@ -395,18 +475,22 @@ func _queue_rebuild() -> void:
 
 func _rebuild() -> void:
 	_rebuild_queued = false
+	_plan_cost = -1
 	if session == null:
 		return
 	_place_content()
 	_preview = null
 	_preview_key = ""
 	_show_plan(session.plan)
+	_aside.mesh = null
+	_show_beside()
 	_rebuild_grid()
 	_update_hover()
 
 
 ## A style card under the pointer shows its look on the real building.
 func _on_style_preview(plan: BlockPlan) -> void:
+	_previewing_style = plan != null
 	if _drag.is_empty() and _preview == null:
 		_show_plan(plan if plan != null else session.plan)
 
@@ -635,13 +719,14 @@ func pick(origin: Vector3, direction: Vector3) -> Dictionary:
 	var plan := session.plan
 	var best := {"kind": &"none"}
 	var nearest := INF
+	var roof := _pick_roof(origin, direction)
 	for cell: Vector3i in plan.cells:
 		var rect := plan.rect_of(cell.x, cell.z)
 		var base := plan.level_base(cell.y)
 		var height := plan.level_height(cell.y)
 		# A top block's roof belongs to it, so aiming at the tiles hits the block.
 		var cap := 0.0
-		if not plan.has(cell + Vector3i.UP):
+		if roof.is_empty() and not plan.has(cell + Vector3i.UP):
 			cap = 1.3 if plan.roof_of(cell) in BlockPlan.PITCHED else 0.0
 		var box := AABB(
 			Vector3(rect.position.x, base, rect.position.y),
@@ -666,6 +751,8 @@ func pick(origin: Vector3, direction: Vector3) -> Dictionary:
 		if cap > 0.0 and point.y > base + height - 0.02:
 			dir = DIR_UP
 		best = {"kind": &"block", "cell": cell, "dir": dir, "point": point}
+	if roof.has("cell") and origin.distance_to(roof["point"]) < nearest:
+		return roof
 	if best["kind"] == &"block" or direction.y >= -0.001:
 		return best
 	var ground := origin - direction * (origin.y / direction.y)
@@ -673,6 +760,40 @@ func pick(origin: Vector3, direction: Vector3) -> Dictionary:
 	if not BlockPlan.in_range(Vector3i(column.x, 0, column.y)):
 		return best
 	return {"kind": &"ground", "cell": Vector3i(column.x, 0, column.y), "point": ground}
+
+
+## The drawn roof under a ray, eaves included: a hit like pick()'s, {"drawn": true} when
+## the ray misses every roof, or {} when nothing is drawn to look at.
+func _pick_roof(origin: Vector3, direction: Vector3) -> Dictionary:
+	var plan := session.plan
+	if _preview != null or _previewing_style or _model == null or _model.mesh == null or plan.is_empty():
+		return {}
+	if _roofs_of != _model.mesh:
+		_roofs_of = _model.mesh
+		_roofs = _model.mesh.generate_triangle_mesh()
+	if _roofs == null:
+		return {}
+	var hit := _roofs.intersect_ray(origin, direction)
+	if hit.is_empty():
+		return {"drawn": true}
+	var point: Vector3 = hit["position"]
+	# The roof belongs to the nearest column that is open to the sky just under it.
+	var flat := Vector2(point.x, point.z)
+	var found := Vector3i(0, -1, 0)
+	var away := Styles.OVERHANG_MAX + 0.4
+	for cell: Vector3i in plan.cells:
+		if plan.has(cell + Vector3i.UP) or point.y < plan.level_base(cell.y + 1) - (0.02 if plan.roof_of(cell) not in BlockPlan.PITCHED else 0.9):
+			continue
+		var rect := plan.rect_of(cell.x, cell.z)
+		var off := flat.distance_to(flat.clamp(rect.position, rect.end))
+		if off < away or (is_equal_approx(off, away) and cell.y > found.y):
+			away = off
+			found = cell
+	if found.y < 0 or (away > 0.0 and point.y < plan.level_base(found.y + 1) - 0.9):
+		return {"drawn": true}
+	if away <= 0.0 and point.y < plan.level_base(found.y + 1) - 0.02:
+		return {"drawn": true} # Inside the outline and under the eaves: a wall.
+	return {"kind": &"block", "cell": found, "dir": DIR_UP, "point": point}
 
 
 func _pick_at(screen: Vector2) -> Dictionary:
@@ -722,6 +843,8 @@ func _update_hover() -> void:
 	if session == null or camera == null or not is_inside_tree():
 		return
 	_hover = _pick_at(_mouse) if get_global_rect().has_point(_mouse) else {"kind": &"none"}
+	if _drag.is_empty() and session.tool == &"select":
+		_hot_handle = _handle_at(_mouse, _hover).get("key", &"")
 	_refresh_ghosts()
 
 
@@ -788,8 +911,8 @@ func cancel_gesture(reason: StringName) -> void:
 	var drag := _drag
 	_drag = {}
 	session.cancel_stroke()
-	if drag.get("mode", &"") == &"move":
-		session.select_mass(drag["before"])
+	if drag.has("kept"):
+		session.keep_selection(drag["kept"])
 	_clear_preview()
 	_update_hover()
 	gesture_cancelled.emit(reason)
@@ -829,7 +952,10 @@ func _button_down(event: InputEventMouseButton) -> void:
 		return
 	finish_typing()
 	_free = event.shift_pressed
-	var before := session.selected
+	_snap.reset()
+	_snap.free_step = BlockSession.FINE_STEP
+	_snap.update(event.position * _stretch(), event.shift_pressed)
+	var kept := session.kept_selection()
 	match event.button_index:
 		MOUSE_BUTTON_MIDDLE:
 			_drag = {"mode": &"orbit", "pivot": _pivot_at(event.position) if orbit_cursor else null}
@@ -840,7 +966,7 @@ func _button_down(event: InputEventMouseButton) -> void:
 	if not _drag.is_empty():
 		var mask := 1 << (event.button_index - 1)
 		# Only an event source that reports held buttons can report one as lost.
-		_drag.merge({"button": event.button_index, "mask": mask, "before": before,
+		_drag.merge({"button": event.button_index, "mask": mask, "kept": kept,
 			"tracked": (event.button_mask & mask) != 0})
 
 
@@ -865,6 +991,18 @@ func _press(event: InputEventMouseButton) -> void:
 		return
 	if session.tool in SHAPE_TOOLS:
 		_press_shape(event, hit)
+		return
+	if session.tool == &"cut":
+		# Another building stands in front: that one is meant, not the wall behind it.
+		var front := _beside_at(event.position, hit)
+		if front != 0:
+			session.select_structure(front)
+			return
+		if hit["kind"] != &"block" or hit["dir"] == DIR_DOWN:
+			session.say("Start on a wall or a roof.", &"warning")
+			return
+		_drag = {"mode": &"cut", "hit": hit, "press": event.position, "moved": false}
+		_refresh_ghosts()
 		return
 	if event.shift_pressed:
 		_secondary(hit)
@@ -893,7 +1031,7 @@ func _press(event: InputEventMouseButton) -> void:
 
 ## Right-click: take away.
 func _secondary(hit: Dictionary) -> void:
-	if session.tool in SHAPE_TOOLS:
+	if session.tool in SHAPE_TOOLS or session.tool == &"cut":
 		session.request_action(&"set_tool", {"value": &"select"})
 		return
 	if hit["kind"] == &"none":
@@ -923,7 +1061,9 @@ func _release() -> void:
 	match drag.get("mode", &""):
 		&"draw":
 			_release_shape(drag)
-		&"move", &"resize", &"raise":
+		&"cut":
+			_release_cut(drag)
+		&"move", &"resize", &"raise", &"pitch", &"overhang":
 			_release_edit(drag)
 		&"empty":
 			session.select_mass(0)
@@ -946,6 +1086,7 @@ func _release() -> void:
 func _on_motion(event: InputEventMouseMotion) -> void:
 	_mouse = event.position
 	_free = event.shift_pressed
+	_snap.update(event.position * _stretch(), event.shift_pressed)
 	if not _drag.is_empty():
 		var held: bool = (event.button_mask & int(_drag["mask"])) != 0
 		if held:
@@ -973,10 +1114,21 @@ func _on_motion(event: InputEventMouseMotion) -> void:
 			if event.position.distance_to(_drag["press"]) > DRAG_PX:
 				_drag["mode"] = &"orbit"
 			return
-		&"draw", &"move", &"resize", &"raise":
+		&"draw", &"cut", &"move", &"resize", &"raise", &"pitch", &"overhang":
+			_drag["copy"] = event.ctrl_pressed and _drag["mode"] == &"move" and not _drag.has("cut")
 			if not _drag["moved"] and event.position.distance_to(_drag["press"]) <= DRAG_PX:
 				return
 			_drag["moved"] = true
+			if _drag.has("pending"):
+				# Shift-drag on another part: it was not a click to add it after all. Selecting
+				# repaints at once, so no drag may be held that still names the old part.
+				var drag := _drag
+				_drag = {}
+				session.select_mass(drag["pending"])
+				drag.erase("pending")
+				drag["ids"] = session.selection()
+				drag["start"] = session.selected_mass().duplicate(true)
+				_drag = drag
 		&"build":
 			if _drag["moved"] or event.position.distance_to(_drag["press"]) > DRAG_PX:
 				_drag["moved"] = true
@@ -1093,11 +1245,44 @@ func _publish_gesture() -> void:
 		return
 	var area: Rect2 = _aim_box.get("rect", Rect2())
 	var why: Array = _aim_box.get("why", [])
-	session.set_gesture({
+	var sent := {
 		"kind": &"aim" if mode == &"" else mode, "held": mode != &"",
 		"ok": bool(_aim_box.get("ok", true)), "reason": "" if why.is_empty() else str(why[0]),
 		"size": area.size, "floors": int(_aim_box.get("floors", 0)), "snap_m": _step(), "at": _mouse,
-	})
+		"copy": bool(_drag.get("copy", false)), "delta": Vector2.ZERO, "floors_delta": 0, "offset": Vector2.ZERO,
+	}
+	if _drag.has("from_box") and not _aim_box.is_empty():
+		var was: Dictionary = _drag["from_box"]
+		sent["delta"] = area.size - (was["rect"] as Rect2).size
+		sent["floors_delta"] = int(_aim_box["floors"]) - int(was["floors"])
+		if mode == &"move":
+			sent["offset"] = area.position - (was["rect"] as Rect2).position
+	for key: String in ["pitch", "overhang"]:
+		if _aim_box.has(key):
+			sent[key] = _aim_box[key]
+	if _preview != null:
+		sent["cost_cents"] = _trial_cost
+		sent["cost_delta_cents"] = _trial_cost - _cost_now()
+	var lines: Array[Dictionary] = []
+	for line in _guides:
+		lines.append({"from": line[0], "to": line[1]})
+	sent["guides"] = lines
+	session.set_gesture(sent)
+
+
+func _cost_now() -> int:
+	if _plan_cost < 0:
+		var compiled := session.plan.compile(&"draft")
+		_plan_cost = compiled.calculate_base_cost() if compiled != null else 0
+	return _plan_cost
+
+
+## Put a trial on screen in place of the plan; null shows the plan.
+func _show_trial(trial: BlockPlan) -> void:
+	_preview = trial
+	_show_plan(trial if trial != null else session.plan)
+	var compiled := trial.compile(&"draft") if trial != null else null
+	_trial_cost = compiled.calculate_base_cost() if compiled != null else 0
 
 
 ## The grid of the held drag.
@@ -1245,7 +1430,7 @@ func _release_shape(drag: Dictionary) -> void:
 		var rect := _drawn_rect()
 		var step := _step()
 		_drag = {}
-		done = session.add_mass(session.tool, rect, drag["base"], step)
+		done = _drop({"rect": rect, "base": drag["base"]}, step)
 	else:
 		var target := _shape_target(drag["hit"])
 		if target.has("raise"):
@@ -1253,36 +1438,115 @@ func _release_shape(drag: Dictionary) -> void:
 			done = session.set_mass(target["raise"], {"floors": int(mass["floors"]) + 1})
 			session.select_mass(target["raise"])
 		else:
-			done = session.add_mass(session.tool, target["rect"], target["base"])
+			done = _drop(target, BlockMass.STEP)
 	_clear_preview()
 	if done:
 		play(&"add")
-		# Straight into adjusting what just landed.
+		_after_drop()
+
+
+func _drop(target: Dictionary, step: float) -> bool:
+	if not _places_accessory(target):
+		return session.add_mass(session.tool, target["rect"], target["base"], step)
+	var made := session.trial_accessory(session.tool, target["rect"], step, _accessory_title(target["rect"]))
+	if made != null and _meets_building(made):
+		session.say("A detached building stands apart. Move it away, or place it as an extension.", &"warning")
+		return false
+	return session.add_accessory(made)
+
+
+## Straight into adjusting what just landed, unless the tool stays armed.
+func _after_drop() -> void:
+	if not session.repeat:
 		session.request_action(&"set_tool", {"value": &"select"})
 
 
+## What the cut tool would take now: {rect, base, floors}, or {}.
+func _cut_target() -> Dictionary:
+	var hit: Dictionary = _drag["hit"] if not _drag.is_empty() else _hover
+	if hit.get("kind", &"none") != &"block" or hit["dir"] == DIR_DOWN:
+		return {}
+	var from: Vector3 = hit["point"]
+	var to := from
+	if not _drag.is_empty() and _drag["moved"]:
+		var ray := _ray(_mouse)
+		var normal := Vector3.UP
+		if hit["dir"] < 4:
+			normal = Vector3(BlockPlan.DIRS[hit["dir"]].x, 0.0, BlockPlan.DIRS[hit["dir"]].y)
+		var at: Variant = Plane(normal, from).intersects_ray(ray[0], ray[1])
+		if at == null:
+			return {}
+		to = at
+	return Handles.cut_area(session, hit, from, to, _step())
+
+
+func _release_cut(drag: Dictionary) -> void:
+	_drag = drag
+	var target := _cut_target()
+	_drag = {}
+	var done := not target.is_empty() and session.carve(target["rect"], target["base"], target["floors"])
+	_clear_preview()
+	if done:
+		play(&"remove")
+		_after_drop()
+
+
 func _press_select(event: InputEventMouseButton, hit: Dictionary) -> void:
-	var handle := _handle_at(event.position)
+	var cut := session.cut_box()
+	var handle := _handle_at(event.position, hit)
 	if not handle.is_empty():
-		var mass := session.selected_mass()
-		_drag = {"mode": &"raise" if handle["kind"] == &"top" else &"resize", "handle": handle, "hit": hit,
-			"press": event.position, "moved": false, "id": session.selected,
-			"start": mass.duplicate(true), "trial": null, "why": []}
+		var modes := {&"top": &"raise", &"floor": &"raise", &"pitch": &"pitch", &"eave": &"overhang", &"move": &"move"}
+		_drag = {"mode": modes.get(handle["kind"], &"resize"), "handle": handle, "hit": hit,
+			"press": event.position, "moved": false, "id": session.selected, "was": false, "ids": session.selection(),
+			"start": session.selected_mass().duplicate(true), "trial": null, "why": []}
+		if not cut.is_empty():
+			_drag["cut"] = cut
+		return
+	var other := _beside_at(event.position, hit)
+	if other != 0:
+		session.select_structure(other)
 		return
 	var id := _mass_id(hit)
 	if id == 0:
 		_drag = {"mode": &"empty", "press": event.position}
 		return
-	var was := id == session.selected
-	session.select_mass(id)
-	session.select_surface(hit["cell"], hit["dir"])
+	var chosen := session.selection()
+	var was := id == session.selected and session.also_selected.is_empty()
+	var wall := _cut_under(hit) if was else 0
+	var pending := event.shift_pressed
+	if not pending:
+		if not id in chosen:
+			session.select_mass(id)
+		session.select_surface(hit["cell"], hit["dir"])
 	_drag = {"mode": &"move", "hit": hit, "press": event.position, "moved": false, "id": id,
-		"was": was, "start": session.selected_mass().duplicate(true), "trial": null, "why": []}
+		"was": was, "ids": session.selection(), "start": session.selected_mass().duplicate(true), "trial": null, "why": []}
+	if pending:
+		_drag["add"] = true
+		if not id in chosen:
+			_drag["pending"] = id
+	elif wall != 0 and wall == session.selected_cut:
+		_drag["cut"] = cut
+
+
+## The cut-out whose wall or floor a hit is on, or 0.
+func _cut_under(hit: Dictionary) -> int:
+	var plan := session.plan
+	var cell: Vector3i = hit["cell"]
+	if hit["dir"] < 4:
+		var frame := plan.frame_at(cell, hit["dir"])
+		return int(frame["id"]) if frame.get("cut", false) else 0
+	for box in BlockSession.Cuts.boxes(plan.mass_of(cell)):
+		if BlockSession.Cuts.holds(box, plan.rect_of(cell.x, cell.z).get_center(), cell.y + 1):
+			return int(box["id"])
+	return 0
 
 
 func _release_edit(drag: Dictionary) -> void:
 	if drag["moved"]:
-		var done := session.commit_trial(drag["trial"], -1, drag["why"])
+		var made: Array[int] = []
+		if bool(drag.get("copy", false)):
+			made.assign(_moved)
+		var done := session.commit_trial(drag["trial"], made[0] if not made.is_empty() else -1, drag["why"], made.slice(1))
 		_clear_preview()
 		if done:
 			play(&"add")
@@ -1295,8 +1559,24 @@ func _release_edit(drag: Dictionary) -> void:
 			session.select_mass(behind)
 			session.select_surface(drag["hit"]["cell"], drag["hit"]["dir"])
 		return
+	if drag["mode"] != &"move":
+		return
+	if drag.has("add"):
+		session.select_mass(drag["id"], true)
+		return
+	if not drag["was"]:
+		session.select_mass(drag["id"])
+		return
 	# In surface scope a click only picks the bay; the panel changes it.
-	if drag["mode"] != &"move" or not drag["was"] or session.scope == &"surface":
+	if session.scope == &"surface":
+		return
+	var under := _cut_under(drag["hit"])
+	if under != session.selected_cut:
+		# A click in a cut-out takes the cut-out first; a click beside it gives the part.
+		if under != 0:
+			session.select_cut(under)
+		else:
+			session.select_mass(drag["id"])
 		return
 	# A second click on the selected part changes what was clicked.
 	var hit: Dictionary = drag["hit"]
@@ -1309,44 +1589,127 @@ func _release_edit(drag: Dictionary) -> void:
 			play(&"tick")
 
 
-## The values a handle or body drag has reached.
+## Metres one pixel covers along x and z at a plan point.
+func _pixel(at: Vector3) -> Vector2:
+	var turn := _content.global_basis if _district != null else Basis.IDENTITY
+	return Vector2(ScreenSnap.metres_per_pixel(camera, _world(at), turn.x), ScreenSnap.metres_per_pixel(camera, _world(at), turn.z))
+
+
+## How far the pointer went over the level plane through `at`, or null.
+func _travelled(at: Vector3) -> Variant:
+	var a: Variant = _pick_ground(_drag["press"], at.y)
+	var b: Variant = _pick_ground(_mouse, at.y)
+	return null if a == null or b == null else Vector2(b.x - a.x, b.z - a.z)
+
+
+## The outlines a drag can line up with: every part that stays where it is.
+func _neighbours(ids: Array[int]) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for mass in session.plan.masses:
+		if not int(mass["id"]) in ids:
+			out.append(BlockMass.area(mass))
+	out.append_array(session.neighbour_boxes())
+	return out
+
+
+## Walls live on the quarter metre, so only a guide that lies on it may hold one.
+static func _on_lattice(guides: Array[Dictionary]) -> Array[Dictionary]:
+	return guides.filter(func(guide: Dictionary) -> bool:
+		return is_equal_approx(float(guide["at"]), snappedf(float(guide["at"]), BlockSession.FINE_STEP)))
+
+
+## A moving outline, caught by its neighbours' edges and middles or by the grid.
+func _snapped_move(raw: Rect2, others: Array[Rect2], at: Vector3) -> Rect2:
+	var px := _pixel(at)
+	var out := raw
+	var held: Array[Dictionary] = []
+	for axis in 2:
+		var solved := _snap.solve(&"x" if axis == 0 else &"z", raw.position[axis],
+			_on_lattice(SnapGuides.candidates(raw, others, axis)), px[axis], BlockMass.STEP)
+		out.position[axis] = solved["value"]
+		held.append(solved["guide"])
+	for axis in 2:
+		if not held[axis].is_empty():
+			_guides.append(SnapGuides.line(held[axis], out, axis))
+	return out
+
+
+## Edges being dragged, caught the same way. `to` has the raw place of each.
+func _snapped_edges(rect: Rect2, out: Vector2, to: Vector2, others: Array[Rect2], at: Vector3) -> Vector2:
+	var px := _pixel(at)
+	var held: Dictionary = {}
+	for axis in 2:
+		if out[axis] == 0.0:
+			continue
+		var guides: Array[Dictionary] = []
+		for other in others:
+			for edge: float in [other.position[axis], other.end[axis]]:
+				guides.append({"at": edge, "line": edge, "other": other})
+		var solved := _snap.solve(&"x" if axis == 0 else &"z", to[axis], _on_lattice(guides), px[axis], BlockMass.STEP)
+		to[axis] = solved["value"]
+		if not (solved["guide"] as Dictionary).is_empty():
+			held[axis] = solved["guide"]
+	for axis: int in held:
+		_guides.append(SnapGuides.line(held[axis], Handles.resized(rect, out, to, Vector2.ONE * 0.25), axis))
+	return to
+
+
+## The values a handle or body drag has reached: fields of the part or cut-out, or {by}.
 func _dragged_values() -> Dictionary:
-	var start: Dictionary = _drag["start"]
-	var rect := BlockMass.area(start)
+	_guides = []
 	var plan := session.plan
+	var cut: Dictionary = _drag.get("cut", {})
+	var start: Dictionary = cut if not cut.is_empty() else _drag["start"]
+	var rect := BlockMass.area(start)
+	var at: Vector3 = _drag["handle"]["at"] if _drag.has("handle") else _drag["hit"]["point"]
+	var ids: Array[int] = _drag["ids"]
 	match _drag["mode"]:
 		&"raise":
-			var at: Vector3 = _drag["handle"]["at"]
 			var storeys := roundi(_metres_along(at, Vector3.UP, _drag["press"]) / plan.story_height)
+			if not cut.is_empty():
+				# Up is less deep: the open top stays, the floor of the cut-out moves.
+				var high := int(cut["base"]) + int(cut["floors"])
+				var base := clampi(int(cut["base"]) + storeys, int(_drag["start"]["base"]), high - 1)
+				return {"base": base, "floors": high - base}
 			return {"floors": clampi(int(start["floors"]) + storeys, 1, BlockPlan.MAX_LEVELS - int(start["base"]))}
+		&"pitch":
+			return {"pitch": Handles.pitch_after(plan, start, _metres_along(at, Vector3.UP, _drag["press"]), _free)}
+		&"overhang":
+			var way: Vector2 = _drag["handle"]["out"]
+			var reach := session.overhang_of(start) + _metres_along(at, Vector3(way.x, 0, way.y), _drag["press"])
+			return {"overhang": clampf(snappedf(reach, Handles.EAVE_FINE if _free else Handles.EAVE_STEP), 0.0, Styles.OVERHANG_MAX)}
 		&"resize":
-			var dir: int = _drag["handle"]["dir"]
-			var out := Vector2(BlockPlan.DIRS[dir])
-			var metres := snappedf(_metres_along(_drag["handle"]["at"], Vector3(out.x, 0, out.y), _drag["press"]), _step())
-			var least := Vector2(minf(BlockMass.MIN_SIZE, rect.size.x), minf(BlockMass.MIN_SIZE, rect.size.y))
-			if dir % 2 == 1:
-				var width := clampf(rect.size.x + metres, least.x, BlockMass.MAX_SIZE)
-				if dir == 3:
-					rect.position.x = rect.end.x - width
-				rect.size.x = width
+			var way: Vector2 = _drag["handle"]["out"]
+			var by := Vector2.ZERO
+			if way.x != 0.0 and way.y != 0.0:
+				var went: Variant = _travelled(at)
+				if went == null:
+					return {}
+				by = went
 			else:
-				var depth := clampf(rect.size.y + metres, least.y, BlockMass.MAX_SIZE)
-				if dir == 0:
-					rect.position.y = rect.end.y - depth
-				rect.size.y = depth
+				by = way * _metres_along(at, Vector3(way.x, 0, way.y), _drag["press"])
+			var edge := rect.get_center() + way * rect.size * 0.5
+			var others := _neighbours([int(_drag["id"])] as Array[int])
+			var least := Vector2(minf(BlockMass.MIN_SIZE, rect.size.x), minf(BlockMass.MIN_SIZE, rect.size.y))
+			if not cut.is_empty():
+				others = [BlockMass.area(_drag["start"])]
+				least = Vector2.ONE * BlockSession.Cuts.MIN_CUT
+			rect = Handles.resized(rect, way, _snapped_edges(rect, way, edge + by, others, at), least)
 		&"move":
-			var y := plan.level_base(int(start["base"]))
-			var a: Variant = _pick_ground(_drag["press"], y)
-			var b: Variant = _pick_ground(_mouse, y)
-			if a == null or b == null:
+			var went: Variant = _travelled(at if _drag.has("handle") else Vector3(0, plan.level_base(int(start["base"])), 0))
+			if went == null:
 				return {}
-			rect.position += Vector2(b.x - a.x, b.z - a.z).snapped(Vector2.ONE * _step())
-			if int(start["base"]) == 0:
-				var others: Array[Rect2] = []
-				for mass in plan.masses:
-					if int(mass["id"]) != _drag["id"]:
-						others.append(BlockMass.area(mass))
-				rect.position += BlockMass.gap_to(rect, others)
+			if cut.is_empty():
+				rect = Edits.bounds_of(plan, ids)
+				var moved := Rect2(rect.position + (went as Vector2), rect.size)
+				# A copy can line up with the original too.
+				var moving: Array[int] = []
+				if not bool(_drag.get("copy", false)):
+					moving = ids
+				return {"by": _snapped_move(moved, _neighbours(moving), at).position - rect.position}
+			var room := BlockMass.area(_drag["start"])
+			rect.position = _snapped_move(Rect2(rect.position + (went as Vector2), rect.size), [room] as Array[Rect2], at).position
+			rect.position = rect.position.clamp(room.position, room.end - rect.size)
 	return {"x": rect.position.x, "z": rect.position.y, "w": rect.size.x, "d": rect.size.y}
 
 
@@ -1355,7 +1718,12 @@ func _update_preview() -> void:
 	var mode: StringName = _drag.get("mode", &"")
 	if mode == &"orbit" or mode == &"pan":
 		return
-	if mode in [&"move", &"resize", &"raise"]:
+	if not mode in PART_MODES:
+		_guides = []
+	if session.tool == &"cut" and mode in [&"", &"cut"]:
+		_preview_cut()
+		return
+	if mode in PART_MODES:
 		if _drag["moved"]:
 			_preview_edit()
 		return
@@ -1370,6 +1738,9 @@ func _update_preview() -> void:
 	if target.is_empty():
 		_clear_preview()
 		return
+	if _places_accessory(target):
+		_preview_accessory(target)
+		return
 	var why: Array = []
 	var key := str(session.tool, target)
 	var trial := _preview
@@ -1381,8 +1752,7 @@ func _update_preview() -> void:
 			trial = session.trial_add(session.tool, target["rect"], target["base"], why, _step())
 		_preview_key = key
 		_preview_why = why
-		_preview = trial
-		_show_plan(trial if trial != null else session.plan)
+		_show_trial(trial)
 	if target.has("raise"):
 		var mass := session.plan.masses[session.plan.mass_index(target["raise"])]
 		_aim_box = {"rect": BlockMass.area(mass), "base": int(mass["base"]) + int(mass["floors"]),
@@ -1398,32 +1768,108 @@ func _update_preview() -> void:
 		_aim_box = {"rect": target["rect"], "base": target["base"], "floors": 1, "ok": false, "why": _preview_why}
 
 
+## True when a drop here makes a building of its own instead of a wing.
+func _places_accessory(target: Dictionary) -> bool:
+	return session.place_as == &"accessory" and not target.has("raise") and int(target["base"]) == 0
+
+
+func _accessory_title(rect: Rect2) -> String:
+	return "Shed" if rect.get_area() < 16.0 else "Garage"
+
+
+func _preview_accessory(target: Dictionary) -> void:
+	var key := str("aside", session.tool, target)
+	if key != _preview_key:
+		_clear_preview()
+		_preview_key = key
+		_preview_why = []
+		var why := session.can_add_accessory()
+		var made: BlockPlan = null
+		if why.is_empty():
+			made = session.trial_accessory(session.tool, target["rect"], _step(), _accessory_title(target["rect"]))
+			why = "" if made != null else "That spot can't hold a building."
+			if made != null and _meets_building(made):
+				made = null
+				why = "A detached building stands apart. Move it away, or place it as an extension."
+		if not why.is_empty():
+			_preview_why.append(why)
+		_aside.mesh = BlockMeshBuilder.build(made, Vector2.ZERO) if made != null else null
+	_aim_box = {"rect": target["rect"], "base": 0, "floors": 1, "ok": _preview_why.is_empty(), "why": _preview_why}
+
+
+func _meets_building(made: BlockPlan) -> bool:
+	var taken := _neighbours([] as Array[int])
+	return made.masses.any(func(mass: Dictionary) -> bool:
+		return taken.any(func(box: Rect2) -> bool: return box.intersects(BlockMass.area(mass))))
+
+
+func _preview_cut() -> void:
+	var target := _cut_target()
+	if target.is_empty():
+		_clear_preview()
+		return
+	var key := str("cut", target)
+	if key != _preview_key:
+		_preview_key = key
+		_preview_why = []
+		_show_trial(session.trial_carve(target["rect"], target["base"], target["floors"], _preview_why))
+	_aim_box = {"rect": target["rect"], "base": target["base"], "floors": target["floors"], "ok": _preview != null, "why": _preview_why}
+
+
 func _preview_edit() -> void:
 	var values := _dragged_values()
 	if values.is_empty():
 		return
-	var start: Dictionary = _drag["start"]
-	var shown := start.duplicate(true)
-	shown.merge(values, true)
-	var key := str(_drag["mode"], values)
+	var copying := bool(_drag.get("copy", false))
+	var cut: Dictionary = _drag.get("cut", {})
+	var ids: Array[int] = _drag["ids"]
+	var key := str(_drag["mode"], ids, cut.get("id", 0), copying, values)
+	if not _drag.has("from_box"):
+		var from: Dictionary = cut if not cut.is_empty() else _drag["start"]
+		var whole := BlockMass.area(from)
+		if _drag["mode"] == &"move" and cut.is_empty():
+			whole = Edits.bounds_of(session.plan, ids)
+		_drag["from_box"] = {"rect": whole, "base": int(from["base"]), "floors": int(from["floors"])}
 	if key != _preview_key:
 		_preview_key = key
 		var why: Array = []
-		var trial := session.trial_mass(_drag["id"], values, why)
+		var trial: BlockPlan = null
+		_moved = ids
+		if values.has("by"):
+			var made: Array[int] = []
+			trial = session.trial_move(ids, values["by"], copying, why, made)
+			if copying:
+				_moved = made
+		elif not cut.is_empty():
+			trial = session.trial_cut(int(cut["id"]), values, why, true)
+		else:
+			trial = session.trial_mass(_drag["id"], values, why)
 		_drag["trial"] = trial
 		_drag["why"] = why
-		_preview = trial
-		_show_plan(trial if trial != null else session.plan)
-	_aim_box = {"rect": BlockMass.area(shown), "base": int(shown["base"]),
-		"floors": int(shown["floors"]), "ok": _drag["trial"] != null, "why": _drag["why"]}
+		_show_trial(trial)
+	var was: Dictionary = _drag["from_box"]
+	var shown := {"rect": was["rect"], "base": was["base"], "floors": was["floors"]}
+	var trial: BlockPlan = _drag["trial"]
+	if values.has("by"):
+		# Where it really lands, once it has slid back to the building.
+		shown["rect"] = Edits.bounds_of(trial, _moved) if trial != null else Rect2((was["rect"] as Rect2).position + (values["by"] as Vector2), (was["rect"] as Rect2).size)
+	else:
+		if values.has("w"):
+			shown["rect"] = Rect2(values["x"], values["z"], values["w"], values["d"])
+		if trial != null and not cut.is_empty():
+			shown["rect"] = BlockMass.area(BlockSession.Cuts.box_of.callv(BlockSession.Cuts.find(trial, int(cut["id"]))))
+		shown.merge(values, true)
+	shown.merge({"ok": trial != null, "why": _drag["why"]})
+	_aim_box = shown
 
 
 func _clear_preview() -> void:
 	if _preview_key.is_empty():
 		return
 	_preview_key = ""
-	_preview = null
-	_show_plan(session.plan)
+	_guides = []
+	_aside.mesh = null
+	_show_trial(null)
 
 
 ## Outlines of the hovered, selected and aimed-at parts, and the grab handles.
@@ -1445,29 +1891,73 @@ func _draw_overlays() -> void:
 	if hovered != 0 and hovered != session.selected and _drag.is_empty():
 		var other := plan.masses[plan.mass_index(hovered)]
 		_outline(BlockMass.area(other), int(other["base"]), int(other["floors"]), HOVER_LINE)
+	if editing:
+		for line in _guides:
+			_guide_line(line)
 	var mass := session.selected_mass()
 	if mass.is_empty() or (editing and _drag.get("mode", &"") != &"draw"):
 		return
-	var area := BlockMass.area(mass)
-	var base := int(mass["base"])
-	_outline(area, base, int(mass["floors"]), SELECT_LINE)
-	var low := plan.level_base(base)
-	var high := plan.level_base(base + int(mass["floors"]))
-	var mid := low + minf(1.5, (high - low) * 0.5)
-	var centre := area.get_center()
-	for dir in 4:
-		var out := Vector2(BlockPlan.DIRS[dir])
-		var at := centre + out * (area.size * 0.5 + Vector2.ONE * 0.45)
-		_handles.append({"kind": &"side", "dir": dir, "at": Vector3(at.x, mid, at.y)})
-	_handles.append({"kind": &"top", "dir": DIR_UP, "at": Vector3(centre.x, high + 2.6, centre.y)})
+	for id in session.selection():
+		var part := plan.masses[plan.mass_index(id)]
+		_outline(BlockMass.area(part), int(part["base"]), int(part["floors"]), SELECT_LINE if session.selected_cut == 0 else HOVER_LINE)
+	var cut := session.cut_box()
+	if not cut.is_empty():
+		_outline(BlockMass.area(cut), int(cut["base"]), int(cut["floors"]), SELECT_LINE)
+		_handles = Handles.of_cut(plan, cut)
+	elif session.selection().size() == 1:
+		_handles = Handles.of_part(session, mass, _facing())
+	else:
+		# Several parts have one thing in common: they can be moved.
+		_handles = [Handles.of_part(session, mass, 0).filter(func(handle: Dictionary) -> bool: return handle["kind"] == &"move")[0]]
+	_mark_hidden()
 	for handle in _handles:
-		var top: bool = handle["kind"] == &"top"
-		var dot := _ghost_box(handle["at"], Vector3.ONE * clampf(distance * 0.018, 0.3, 1.2), SELECT_LINE)
-		dot.mesh = _dot
-		var material := _ghost_material(NEW_LINE if top else SELECT_LINE)
+		var color: Color = HANDLE_COLORS.get(handle["kind"], SELECT_LINE)
+		var wide := clampf(distance * 0.018, 0.3, 1.2) * (0.72 if handle["kind"] == &"corner" else 1.0)
+		if handle["key"] == _hot_handle and _drag.is_empty():
+			wide *= 1.35
+		if handle["hidden"]:
+			color.a = 0.28
+		var dot := _ghost_box(handle["at"], Vector3.ONE * wide, color)
+		if handle["kind"] != &"corner":
+			dot.mesh = _dot
+		var material := _ghost_material(color)
 		material.no_depth_test = true
 		material.render_priority = 2
 		dot.material_override = material
+
+
+## The side of the building nearest the camera.
+func _facing() -> int:
+	var to_eye := _content.global_transform.affine_inverse().basis * (camera.global_position - target) if _district != null else camera.global_position - target
+	var best := 0
+	for dir in 4:
+		if Vector2(to_eye.x, to_eye.z).dot(BlockPlan.DIRS[dir]) > Vector2(to_eye.x, to_eye.z).dot(BlockPlan.DIRS[best]):
+			best = dir
+	return best
+
+
+## Which grab points stand behind the building, seen from here. Those of a cut-out lie
+## inside its part, so they always count as in view.
+func _mark_hidden() -> void:
+	var boxes: Array[AABB] = []
+	if session.selected_cut == 0:
+		for mass in session.plan.masses:
+			var low := session.plan.level_base(int(mass["base"]))
+			var high := session.plan.level_base(int(mass["base"]) + int(mass["floors"]))
+			boxes.append(AABB(Vector3(float(mass["x"]), low, float(mass["z"])), Vector3(float(mass["w"]), high - low, float(mass["d"]))))
+	var eye := camera.global_position
+	if _district != null:
+		eye = _content.global_transform.affine_inverse() * eye
+	for handle in _handles:
+		handle["hidden"] = HandlePick.is_hidden(eye, handle["at"], boxes)
+
+
+func _guide_line(line: PackedVector2Array) -> void:
+	var middle := (line[0] + line[1]) * 0.5
+	var span := (line[1] - line[0]).abs()
+	var thick := clampf(distance * 0.002, 0.03, 0.12)
+	_ghost_material(GUIDE_LINE).no_depth_test = true
+	_ghost_box(Vector3(middle.x, 0.06, middle.y), Vector3(maxf(span.x, thick), thick, maxf(span.y, thick)), GUIDE_LINE)
 
 
 func _outline(rect: Rect2, base: int, floors: int, color: Color) -> void:
@@ -1490,20 +1980,23 @@ func _outline(rect: Rect2, base: int, floors: int, color: Color) -> void:
 		_ghost_box(Vector3(a.x, (y0 + y1) * 0.5, a.y), Vector3(thick, y1 - y0, thick), color)
 
 
-## The handle under the pointer, or {}.
-func _handle_at(screen: Vector2) -> Dictionary:
+## The handle under the pointer, or {}. A visible one goes before the face behind it.
+func _handle_at(screen: Vector2, hit: Dictionary = {}) -> Dictionary:
 	var stretch := _stretch()
-	var best: Dictionary = {}
-	var nearest := HANDLE_PX * stretch.x
+	var seen: Array[Dictionary] = []
+	var from: Array[Dictionary] = []
 	for handle in _handles:
 		var at := _world(handle["at"])
 		if camera.is_position_behind(at):
 			continue
-		var away := camera.unproject_position(at).distance_to(screen * stretch)
-		if away < nearest:
-			nearest = away
-			best = handle
-	return best
+		from.append(handle)
+		seen.append({"key": handle["key"], "screen": camera.unproject_position(at) / stretch,
+			"depth": camera.global_position.distance_to(at), "hidden": handle["hidden"]})
+	if from.is_empty():
+		return {}
+	var under := hit if not hit.is_empty() else _pick_at(screen)
+	var index := HandlePick.pick(screen, seen, under.get("kind", &"none") == &"block", _hot_handle)
+	return from[index] if index >= 0 else {}
 
 
 ## Esc backs out one step: the shelf, the drag, the shape tool, the selection, then the
@@ -1544,6 +2037,10 @@ func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key.keycode == KEY_SHIFT and is_editing():
 		_free = key.pressed
+		_snap.update(_mouse * _stretch(), key.pressed)
+		_update_hover()
+	elif key.keycode == KEY_CTRL and _drag.get("mode", &"") == &"move" and not _drag.has("cut"):
+		_drag["copy"] = key.pressed
 		_update_hover()
 	elif key.pressed:
 		handle_key(key)
@@ -1593,6 +2090,8 @@ func handle_key(event: InputEventKey) -> void:
 			session.request_action(&"set_tool", {"value": &"u"})
 		KEY_O:
 			session.request_action(&"set_tool", {"value": &"tower"})
+		KEY_C:
+			session.request_action(&"set_tool", {"value": &"cut"})
 		KEY_G:
 			session.request_action(&"set_tool", {"value": &"garden"})
 		KEY_DELETE, KEY_BACKSPACE:

@@ -1,0 +1,44 @@
+INFO load_plan true
+INFO community lots=26 streets=8 refusal=''
+INFO lot parcel_4: ok Fits this lot.
+CHECK pass  a side dot is there
+INFO after the side pull: 8.00 x 6.00 m, 3.70 high, steps 1 to 2
+CHECK pass  wall pull: 6.00 x 6.00 m, 3.70 high to 8.00 x 6.00 m, 3.70 high, one step
+INFO shot m1_corner
+CHECK pass  corner pull: 8.00 x 6.00 m, 3.70 high to 9.00 x 7.00 m, 3.70 high, one step
+CHECK pass  top pull: 9.00 x 7.00 m, 3.70 high to 9.00 x 7.00 m, 6.80 high
+INFO room of 5 m around it at (5.0, 10.0); lot [(-0.252548, -0.094116), (6.152817, -0.094116), (8.546448, 2.299507), (12.05893, 4.089203), (15.95255, 4.705887), (19.84616, 4.089203), (23.35864, 2.299507), (26.14616, -0.488014), (27.93585, -4.000496), (28.25255, -6.0), (28.25255, 32.10589), (-0.252548, 32.10589)]
+INFO house on the lot: Fits this lot.
+INFO shot m2_wing_drag
+CHECK pass  the wing joins as one step
+INFO shot m3_garage_drag
+CHECK pass  the garage is a building of its own, one step
+CHECK pass  the house got no wing from it
+INFO with the garage: Fits this lot.
+INFO shot m4_garage_selected
+CHECK pass  a click on the house selects it
+CHECK pass  a click on the garage selects it
+CHECK pass  garage pull: 6.00 x 6.00 m, 3.70 high to 7.00 x 6.00 m, 3.70 high
+INFO shot m5_recess_drag
+CHECK pass  a recess in the front wall, one step
+INFO recess { "id": 3, "part": 1, "x": 8.0, "z": 10.0, "w": 3.0, "d": 1.5, "base": 0, "floors": 1, "roof": &"terrace" }
+CHECK pass  the recess is made deeper by its dot: { "id": 3, "part": 1, "x": 8.0, "z": 10.0, "w": 3.0, "d": 2.0, "base": 0, "floors": 1, "roof": &"terrace" }
+INFO shot m6_setback_drag
+CHECK pass  a rooftop setback, one step
+CHECK pass  it runs to the front edge
+INFO setback { "id": 4, "part": 1, "x": 5.0, "z": 10.0, "w": 10.0, "d": 2.5, "base": 2, "floors": 1, "roof": &"terrace" }
+INFO shot m7_all_parts
+CHECK pass  the house is valid
+CHECK pass  it has openings on the ground floor
+CHECK pass  off the lot: only the garage is marked (The garage is outside the lot.)
+CHECK pass  Build is refused: The garage is outside the lot.
+INFO shot m8_off_the_lot
+CHECK pass  Ctrl+Z puts it back
+INFO status Fits this lot. | 18425000
+CHECK pass  built: 2 buildings
+CHECK pass  charged what it showed: 18425000 cents
+INFO shot m9_built
+CHECK pass  one Ctrl+Z takes both back and refunds
+CHECK pass  redo is exact
+CHECK pass  saved
+RESULT finished

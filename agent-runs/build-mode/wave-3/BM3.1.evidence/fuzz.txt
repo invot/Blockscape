@@ -1,0 +1,5 @@
+RESULT property fuzz: 5000 edits, 0 problems, accepted { "add": 492, "remove": 260, "move": 532, "family": 530, "size": 473, "template": 513, "wing": 580, "cut": 181 }
+RESULT finished
+INFO 400 runs, 5600 edits, 3 shells
+CHECK pass  every building had a drawn, usable door, was valid, reloaded and undid exactly
+INFO accepted { "carve": 730, "copies": 210, "change cut": 118, "mirror": 255 }

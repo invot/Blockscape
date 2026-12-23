@@ -587,7 +587,9 @@ func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool)
 		return {"position": reference, "node_id": &""}
 	var hit: Vector3 = position
 	var xz := GridManager.clamp_to_bounds(Vector2(hit.x, hit.z))
-	if snap_enabled and network != null:
+	# Shift releases roads, grid and angle. In Curve it bends instead (_on_motion).
+	var free := bool(ground_hit.get("snap_free", false)) and mode != 1
+	if snap_enabled and not free and network != null:
 		var graph := _move_graph if _moving != null else network
 		var node := graph.find_node_within(xz, NODE_SNAP_M)
 		if node != null:
@@ -595,10 +597,10 @@ func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool)
 		var on_road := snap_to_road(xz)
 		if not on_road.is_empty():
 			return on_road
-	if snap_enabled:
+	if snap_enabled and not free:
 		xz = GridManager.snap_position(xz)
 	var point := Vector3(xz.x, TerrainService.get_height_at(xz.x, xz.y), xz.y)
-	if use_angle and mode == 0:
+	if use_angle and mode == 0 and not free:
 		point = _apply_angle_step(reference, point)
 	return {"position": point, "node_id": &""}
 

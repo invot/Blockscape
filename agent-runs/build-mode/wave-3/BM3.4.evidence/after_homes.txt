@@ -1,0 +1,73 @@
+SAME lots = 161
+SAME growth 0 = [4, "", 4]
+SAME growth 1 = [8, "", 4]
+SAME growth 2 = [12, "", 4]
+SAME growth 3 = [16, "", 4]
+SAME growth 4 = [20, "", 4]
+SAME growth 5 = [24, "", 4]
+SAME growth 6 = [28, "", 4]
+SAME growth 7 = [32, "", 4]
+SAME growth 8 = [36, "", 4]
+SAME growth 9 = [40, "", 4]
+SAME growth 10 = [44, "", 4]
+SAME growth 11 = [48, "", 4]
+SAME after growth: buildings = 48
+SAME after growth: occupied lots = 48
+SAME after growth: uses = { &"residential": 46, &"civic": 2 }
+SAME after growth: designs = { "Garden House": 13, "Duplex": 11, "Cottage": 12, "Row House": 10, "Clinic": 2 }
+SAME after growth: lot section f107eb965b38c9180998
+SAME after growth: building section 377090190e750e3f13e9
+SAME after growth: moved in = 249
+SAME after growth: moved in = 259
+SAME after growth: moved in = 256
+SAME after growth: households, agents, capacity = [483, 764, 800]
+SAME after growth: people per lot 66b112550a51681e8c16
+SAME after growth: field noise afa1676c4d16ce656bff
+SAME after growth: field pollution ae85693a415f15df9b45
+SAME after growth: field traffic 26c8cee565d5a7b6abb7
+SAME after growth: field safety e647da9c5aff9c2c5656
+SAME after growth: field education 101b5266d066d2fc65d5
+SAME after growth: field land_value 2f786c6743a77cadc4bc
+SAME after growth: goal residential = 46
+SAME after growth: goal commercial = 0
+SAME after growth: goal civic = 2
+SAME after growth: goal industrial = 0
+SAME after growth: treasury change = 444589
+SAME after growth: treasury change = -5411
+SAME after growth: revenue = [{ "id": &"milestone_grants", "label": "Milestone grants", "cents": 450000 }, { "id": &"property_tax_residential", "label": "Property tax · Residential", "cents": 742 }]
+SAME after growth: expense = [{ "id": &"road_maintenance", "label": "Road maintenance (2,891 m)", "cents": 11564 }]
+SAME after growth: economy snapshot 4d7868ecc721a2cd10ad
+SAME after growth: economy section f2deb41654e611408d03
+SAME after growth: badges = 48
+SAME after growth: badge places 6dc6001299c1ed9630b3
+SAME load check = 
+SAME after reload: buildings = 48
+SAME after reload: occupied lots = 48
+SAME after reload: uses = { &"residential": 46, &"civic": 2 }
+SAME after reload: designs = { "Garden House": 13, "Duplex": 11, "Cottage": 12, "Row House": 10, "Clinic": 2 }
+SAME after reload: lot section f107eb965b38c9180998
+SAME after reload: building section 377090190e750e3f13e9
+SAME after reload: moved in = 36
+SAME after reload: moved in = 0
+SAME after reload: moved in = 0
+SAME after reload: households, agents, capacity = [512, 800, 800]
+SAME after reload: people per lot cfca37e1c47b702c1b79
+SAME after reload: field noise afa1676c4d16ce656bff
+SAME after reload: field pollution ae85693a415f15df9b45
+SAME after reload: field traffic 26c8cee565d5a7b6abb7
+SAME after reload: field safety e647da9c5aff9c2c5656
+SAME after reload: field education 101b5266d066d2fc65d5
+SAME after reload: field land_value 2f786c6743a77cadc4bc
+SAME after reload: goal residential = 46
+SAME after reload: goal commercial = 0
+SAME after reload: goal civic = 2
+SAME after reload: goal industrial = 0
+SAME after reload: treasury change = -5411
+SAME after reload: treasury change = -5411
+SAME after reload: revenue = [{ "id": &"milestone_grants", "label": "Milestone grants", "cents": 450000 }, { "id": &"property_tax_residential", "label": "Property tax · Residential", "cents": 1484 }]
+SAME after reload: expense = [{ "id": &"road_maintenance", "label": "Road maintenance (2,891 m)", "cents": 23128 }]
+SAME after reload: economy snapshot 4d7868ecc721a2cd10ad
+SAME after reload: economy section 9ce29d00d870a57c01b0
+SAME after reload: badges = 48
+SAME after reload: badge places 6dc6001299c1ed9630b3
+SAME growth after reload = ["", 52]

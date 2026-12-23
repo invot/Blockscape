@@ -505,6 +505,9 @@ static func _mass_roofs(plan: BlockPlan, sink: RefCounted, origin: Vector2, own:
 	for mass in plan.masses:
 		if mass["shape"] == "tower":
 			continue
+		if mass.has("cuts"):
+			_wear(plan, mass, own)
+			_cut_floors(plan, sink, origin, mass)
 		var level := mini(int(mass["base"]) + int(mass["floors"]), BlockPlan.MAX_LEVELS) - 1
 		var span := plan.mass_cells(mass)
 		var members: Dictionary = {}
@@ -535,6 +538,35 @@ static func _mass_roofs(plan: BlockPlan, sink: RefCounted, origin: Vector2, own:
 				_pitched(plan, sink, origin, rect, group, main)
 		else:
 			_level_roof(plan, sink, origin, group)
+
+
+## The floors that setbacks open to the sky: a terrace unless something else was chosen.
+static func _cut_floors(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dictionary) -> void:
+	var groups: Dictionary = {}
+	for box in BlockPlan.Cuts.boxes(mass):
+		var level := int(box["base"]) - 1
+		if level < int(mass["base"]):
+			continue
+		var key := [level, box["roof"]]
+		var span := plan.mass_cells(box)
+		for x in range(span[0], span[1] + 1):
+			for z in range(span[2], span[3] + 1):
+				var cell := Vector3i(x, level, z)
+				if plan.has(cell) and not plan.has(cell + Vector3i.UP) and is_same(plan.mass_of(cell), mass):
+					if not groups.has(key):
+						groups[key] = {}
+					groups[key][Vector2i(x, z)] = true
+	for key: Array in groups:
+		if not plan.is_styled(mass):
+			_level_roof(plan, sink, origin, {"level": key[0], "kind": key[1], "color": StringName(mass["roof_color"]), "set": groups[key]})
+			continue
+		var look := plan.look_of(mass)
+		var was := [look["roof"], look["drainage"]]
+		look["roof"] = key[1]
+		look["drainage"] = false # The pipes of the main roof do.
+		StyledRoofs.roof(plan, sink, origin, mass, key[0], groups[key])
+		look["roof"] = was[0]
+		look["drainage"] = was[1]
 
 
 ## Every rectangle of cells that fits the set and cannot grow. Overlapping pitched

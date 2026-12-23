@@ -216,7 +216,8 @@ func _refresh(ground_hit: Dictionary) -> void:
 		_show_off_district(raw)
 		return
 	var xz := raw
-	if snap_enabled:
+	# Shift, or a guide the controller already lined the point up with.
+	if snap_enabled and not bool(ground_hit.get("snap_free", false)):
 		xz = GridManager.snap_position(xz)
 	var entry := PropCatalog.entry_at(entry_index)
 	var entry_id := StringName(entry.get("id", &""))

@@ -447,6 +447,7 @@ func _build_sources() -> MetricSources:
 	var sources := MetricSources.new()
 
 	var building_points := PackedVector2Array()
+	var served_points := PackedVector2Array()
 	var registry := ServiceLocator.get_service(&"buildings")
 	if registry != null and registry.has_method("get_all"):
 		var rows: Variant = registry.call("get_all")
@@ -463,6 +464,11 @@ func _build_sources() -> MetricSources:
 				var id: StringName = _instance_id(instance)
 				if id != &"":
 					_known_building_bounds[id] = bounds
+				# An accessory stands there, but it is no home, shop or factory of its
+				# own and brings no traffic (CR-094).
+				if BuildingLotPolicy.is_accessory(instance):
+					continue
+				served_points.append(point)
 				match _classify_building(instance):
 					&"industrial":
 						sources.industry_points.append(point)
@@ -523,7 +529,7 @@ func _build_sources() -> MetricSources:
 			if sampled.size() >= 2:
 				points = sampled
 		var lanes := maxi(segment.profile.lane_fwd + segment.profile.lane_back, 1)
-		var served := _count_near(building_points, points, config.traffic_search_m)
+		var served := _count_near(served_points, points, config.traffic_search_m)
 		var class_load := clampf(
 			config.traffic_base_load
 			+ config.traffic_load_per_lane * float(lanes)

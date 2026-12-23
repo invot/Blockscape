@@ -16,6 +16,9 @@ const KIND := &"building"
 ## The lot this building belongs to (BC5.1). Empty on an off-lot shell and on a
 ## save written before the key existed, so an old file loads unchanged.
 @export var parcel_id: StringName = &""
+## The main building a garage or shed belongs to, on the same lot (CR-094). Empty on
+## a main building, and on every save written before the key existed.
+@export var primary_id: StringName = &""
 ## Monotonic edit counter. A staged quote records it and refuses a stale apply; a
 ## swap of the shell or a relocation bumps it. Old saves load it as 0.
 @export var revision := 0
@@ -172,7 +175,7 @@ func get_inspect_actions() -> Array[Dictionary]:
 func to_dict() -> Dictionary:
 	var basis := transform.basis
 	var origin := transform.origin
-	return {
+	var out := {
 		"id": String(id),
 		"blueprint_id": String(blueprint_id),
 		"blueprint": blueprint.to_dict() if blueprint != null else {},
@@ -186,6 +189,9 @@ func to_dict() -> Dictionary:
 		"parcel_id": String(parcel_id),
 		"revision": revision,
 	}
+	if primary_id != &"":
+		out["primary_id"] = String(primary_id)
+	return out
 
 
 ## Strict; null on any malformed field. Embedded blueprints are validated by
@@ -222,4 +228,5 @@ static func from_dict(data: Dictionary) -> BuildingInstance:
 	# Additive keys: a Wave 4 save has neither, and loads with the old behaviour.
 	instance.parcel_id = StringName(str(data.get("parcel_id", "")))
 	instance.revision = maxi(int(data.get("revision", 0)), 0)
+	instance.primary_id = StringName(str(data.get("primary_id", "")))
 	return instance

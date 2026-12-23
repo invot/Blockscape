@@ -13,10 +13,10 @@ const ACTIONS: Array[StringName] = [
 const SCOPES: Array[StringName] = [&"building", &"part", &"surface"]
 ## Fields one wall bay can have; `size` is only written by an import.
 const PLACE_FIELDS: Array[StringName] = [&"detail", &"wall", &"accent"]
-const ROOF_FIELDS: Array[StringName] = [&"roof", &"pitch", &"gables", &"roof_finish"]
+const ROOF_FIELDS: Array[StringName] = [&"roof", &"pitch", &"overhang", &"gables", &"roof_finish"]
 const LABELS := {
 	&"wall": "Walls", &"roof_finish": "Roof finish", &"foundation": "Foundation", &"trim": "Trim", &"frame": "Window frames",
-	&"accent": "Doors and shutters", &"roof": "Roof shape", &"pitch": "Roof pitch", &"gables": "Gables", &"windows": "Windows",
+	&"accent": "Doors and shutters", &"roof": "Roof shape", &"pitch": "Roof pitch", &"overhang": "Overhang", &"gables": "Gables", &"windows": "Windows",
 	&"spacing": "Window spacing", &"entrance": "Entrance", &"extras": "Details", &"drainage": "Gutters and pipes",
 	&"lights": "Outside lights", &"detail": "Opening",
 }
@@ -61,7 +61,8 @@ static func parts_of(plan: BlockPlan, target: Dictionary) -> Array[Dictionary]:
 			var id := int(target["part"])
 			if target["scope"] == &"surface":
 				id = int((target["surface"] as Dictionary).get("sid", 0))
-			var index := plan.mass_index(id)
+			# A wall of a cut-out belongs to the part it is cut from.
+			var index := int(plan.frame_of(id).get("index", -1))
 			if index >= 0:
 				out.append(plan.masses[index])
 	return out
@@ -91,6 +92,8 @@ static func rows_in(plan: BlockPlan, target: Dictionary, field: StringName = &""
 	var ids: Array[int] = []
 	for mass in parts_of(plan, target):
 		ids.append(int(mass["id"]))
+		if mass.has("cuts"):
+			ids.append_array(BlockPlan.Cuts.ids(mass))
 	if target["scope"] == &"building":
 		ids.append(BuildDetail.SID_BUILDING)
 	for row: Variant in plan.overrides:
@@ -233,7 +236,7 @@ static func accepts(field: StringName, value: Variant) -> bool:
 	if value == null:
 		return false
 	match field:
-		&"pitch", &"gables":
+		&"pitch", &"gables", &"overhang":
 			return value is int or value is float
 		&"drainage", &"lights":
 			return value is bool
@@ -550,7 +553,8 @@ static func family_of(plan: BlockPlan, target: Dictionary) -> StringName:
 
 
 static func surface_info(plan: BlockPlan, place: Dictionary) -> Dictionary:
-	if place.is_empty() or plan.mass_index(int(place["sid"])) < 0:
+	var frame := plan.frame_of(int(place["sid"])) if not place.is_empty() else {}
+	if frame.is_empty():
 		return {}
 	if int(place["face"]) == BuildDetail.FACE_ROOF:
 		return {"part": int(place["sid"]), "face": 4, "storey": 0, "label": "Roof", "detail": &"", "state": "auto"}
@@ -559,7 +563,7 @@ static func surface_info(plan: BlockPlan, place: Dictionary) -> Dictionary:
 		return {}
 	var row := plan.detail_row(Vector3i(key.x, key.y, key.z), key.w, value_at(plan, key, &"detail"))
 	return {"part": int(place["sid"]), "face": key.w, "storey": int(place["storey"]),
-		"label": "%s, floor %d" % [FACES[key.w], key.y + 1], "detail": value_at(plan, key, &"detail"),
+		"label": "%s, floor %d" % [FACES[key.w] if not frame["cut"] else "Cut-out wall", key.y + 1], "detail": value_at(plan, key, &"detail"),
 		"state": str(row.get("state", "auto"))}
 
 
@@ -596,6 +600,8 @@ static func choice_rows(plan: BlockPlan, target: Dictionary) -> Array[Dictionary
 	for field in Styles.PART_FIELDS:
 		if (field == &"gables" and target["scope"] == &"building") or (_on_roof(target) and not field in ROOF_FIELDS):
 			continue
+		if field == &"overhang" and not chosen.any(func(mass: Dictionary) -> bool: return Styles.has_eaves(mass, plan.look_of(mass))):
+			continue
 		var look := plan.look_of(chosen[0])
 		var state: String = look["states"][field]
 		for mass: Dictionary in chosen:
@@ -625,6 +631,11 @@ static func _row(field: StringName, value: Variant, state: String, family: Strin
 			out["kind"] = "range"
 			out["min"] = BlockMass.PITCH_MIN
 			out["max"] = BlockMass.PITCH_MAX
+			return out
+		&"overhang":
+			out["kind"] = "range"
+			out["min"] = 0.0
+			out["max"] = Styles.OVERHANG_MAX
 			return out
 		&"drainage", &"lights":
 			out["kind"] = "toggle"

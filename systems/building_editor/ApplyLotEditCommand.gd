@@ -25,6 +25,13 @@ extends EditorCommand
 ##   fault_injection  test seam: &"registry", &"parcel", &"boundary" or &"site"
 ##                     forces that substep to fail after the treasury and terrain
 ##                     changed, which is how the rollback path is exercised.
+##   primary_id ..... the main building a new garage belongs to (CR-094) — optional
+##   staged_quote ... a LiveLotQuote.compute() result to use as it is — optional
+##
+## As one part of a PropertyTransaction (`property_part`) the command leaves the fit,
+## the price, the funds and the announcements to the transaction (BM3.5 interface 2).
+
+const LotRoster := preload("res://systems/building_editor/build_mode/bm3_1_b/LotRoster.gd")
 
 const EDIT_NEW := &"new"
 const EDIT_REVISION := &"revision"
@@ -43,6 +50,9 @@ var terrain: Node = null
 var request: Dictionary = {}
 var quote: Dictionary = {}
 var charge_cents := 0
+
+## Set by PropertyTransaction before the first execute().
+var property_part := false
 
 var building_id: StringName = &""
 var parcel_id: StringName = &""
@@ -81,7 +91,7 @@ var _parcel_before: Dictionary = {}
 ## Per-lot redo guards: this transaction's own lots only, so a touch on an
 ## unrelated lot cannot block a valid redo (BC5 review D9).
 var _redo_lots: Dictionary = {}
-var _redo_building_revision := -1
+var _redo_building := ""
 ## True while this command holds an open ParcelManager batch window.
 var _parcel_batch := false
 ## The reason the live boundary re-stage refused, so the player hears it.
@@ -106,7 +116,8 @@ func _init(p_request: Dictionary = {}) -> void:
 	parcel_id = StringName(str(request.get("parcel_id", "")))
 	from_parcel_id = StringName(str(request.get("from_parcel_id", "")))
 	boundary_plan = _stage_boundary()
-	quote = LiveLotQuote.compute(_quote_request())
+	var staged: Variant = request.get("staged_quote", null)
+	quote = staged if staged is Dictionary else LiveLotQuote.compute(_quote_request())
 	_absorb_quote()
 	super(&"apply_lot_edit", -charge_cents)
 
@@ -202,7 +213,8 @@ func undo() -> bool:
 	# One announcement per touched lot, after the final state is in place.
 	_end_parcels(true)
 	_refund()
-	_publish_reverted()
+	if not property_part:
+		publish_reverted()
 	_applied = false
 	_record_redo_guards()
 	return true
@@ -243,7 +255,27 @@ func _apply_first() -> bool:
 		_toast(1, "That building already exists. Try placing it again.")
 		return false
 
-	var fresh := LiveLotQuote.compute(_quote_request())
+	var fresh := quote if property_part else LiveLotQuote.compute(_quote_request())
+	if not property_part and not _still_approved(fresh):
+		return false
+	charge_cents = int(fresh.get("charge_cents", 0))
+	cost_cents = -charge_cents
+	if not _funds_ok():
+		return false
+
+	_store_plan(fresh)
+	_parcel_before = _capture_parcel_states()
+	if not _apply_body():
+		return false
+	if not property_part:
+		publish_applied()
+	_has_committed = true
+	_applied = true
+	return true
+
+
+## The city must still be the one this quote was shown for.
+func _still_approved(fresh: Dictionary) -> bool:
 	if bool(fresh.get("site_stale", false)):
 		_toast(1, "The road changed. Check the new price, then apply again.")
 		return false
@@ -262,22 +294,15 @@ func _apply_first() -> bool:
 	if bool(fresh.get("is_noop", false)):
 		_toast(1, "Nothing changed. Edit the building or the lot first.")
 		return false
-
-	charge_cents = int(fresh.get("charge_cents", 0))
-	cost_cents = -charge_cents
-	if not EconomyManager.can_afford(charge_cents):
-		EventBus.insufficient_funds.emit(charge_cents, EconomyManager.get_balance_cents())
-		_toast(1, PlaceBuildingCommand.not_enough_money_text(charge_cents, EconomyManager.get_balance_cents()))
-		return false
-
-	_store_plan(fresh)
-	_parcel_before = _capture_parcel_states()
-	if not _apply_body():
-		return false
-	_publish_applied()
-	_has_committed = true
-	_applied = true
 	return true
+
+
+func _funds_ok() -> bool:
+	if property_part or EconomyManager.can_afford(charge_cents):
+		return true
+	EventBus.insufficient_funds.emit(charge_cents, EconomyManager.get_balance_cents())
+	_toast(1, PlaceBuildingCommand.not_enough_money_text(charge_cents, EconomyManager.get_balance_cents()))
+	return false
 
 
 ## Redo. The saved transaction is re-applied, never re-priced; the live city must
@@ -293,9 +318,7 @@ func _apply_redo() -> bool:
 	if not _redo_guard_ok():
 		_toast(1, "The city changed. Check the new price, then apply again.")
 		return false
-	if not EconomyManager.can_afford(charge_cents):
-		EventBus.insufficient_funds.emit(charge_cents, EconomyManager.get_balance_cents())
-		_toast(1, PlaceBuildingCommand.not_enough_money_text(charge_cents, EconomyManager.get_balance_cents()))
+	if not _funds_ok():
 		return false
 	# Redo starts from the state the undo left: the exact-rollback snapshot must
 	# name that state, or a failed redo would also hide the undo's revision bump.
@@ -303,7 +326,8 @@ func _apply_redo() -> bool:
 		_previous_building_revision = instance.revision
 	if not _apply_body():
 		return false
-	_publish_applied()
+	if not property_part:
+		publish_applied()
 	_applied = true
 	return true
 
@@ -322,7 +346,7 @@ func _apply_body() -> bool:
 	# Every lot write lands inside one batch: a failure announces nothing and bumps
 	# no revision, so a failed apply is invisible (BC5 review D4).
 	_begin_parcels()
-	if charge_cents > 0:
+	if charge_cents > 0 and not property_part:
 		if not EconomyManager.deduct(charge_cents, _money_reason()):
 			_end_parcels(false)
 			return false
@@ -400,6 +424,7 @@ func _prepare_instance() -> bool:
 				instance.blueprint_id = _blueprint.id
 				instance.transform = _target_transform
 				instance.variation_seed = _seed_for(instance.transform.origin)
+				instance.primary_id = StringName(str(request.get("primary_id", "")))
 			var id := StringName(str(request.get("building_id", "")))
 			if id == &"" and instance.id == &"":
 				id = Ids.next(&"bld")
@@ -603,6 +628,7 @@ func _revert_building(exact := false) -> void:
 			instance.parcel_id = _previous_parcel_id
 		LiveLotQuote.KIND_RELOCATE:
 			registry.move(building_id, _previous_transform)
+			instance.parcel_id = _previous_parcel_id
 	_building_applied = false
 	if exact and _previous_building_revision >= 0:
 		instance.revision = _previous_building_revision
@@ -766,6 +792,7 @@ func _restore_parcel_states(states: Dictionary) -> void:
 		for id in before_ids:
 			if not current.has(id) and manager.has_method("assign_building"):
 				manager.call("assign_building", lot_id, id, before_protected.has(id))
+		LotRoster.reorder(manager, lot_id, before_ids, before_protected)
 		if manager.has_method("set_parcel_locked"):
 			manager.call("set_parcel_locked", lot_id, bool(before.get("locked", false)))
 
@@ -778,21 +805,16 @@ func _refund() -> void:
 		EconomyManager.credit(charge_cents, "Lot edit refund")
 
 
-## Redo is valid while this transaction's own lots and building are exactly where
-## our undo left them. Another lot's edit never blocks it (BC5 review D9).
+## Redo is valid while this transaction's own lots and building are exactly what our
+## undo left. Content is compared, not edit counters: undoing and redoing an earlier
+## edit of the same lot counts up without changing anything (BM3.5 interface 2).
 func _redo_guard_ok() -> bool:
 	for raw_id in _redo_lots.keys():
 		var lot_id := StringName(str(raw_id))
-		var guard: Dictionary = _redo_lots[lot_id]
-		if _lot_revision(lot_id) != int(guard.get("revision", -1)):
-			return false
-		if _parcel_digest(lot_id) != str(guard.get("digest", "")):
+		if _parcel_digest(lot_id) != str(_redo_lots[lot_id]):
 			return false
 	if kind != LiveLotQuote.KIND_NEW:
-		var live := registry.get_instance(building_id)
-		if live == null:
-			return false
-		if _redo_building_revision >= 0 and live.revision != _redo_building_revision:
+		if not registry.has(building_id) or _building_digest() != _redo_building:
 			return false
 	elif registry.has(get_building_id()):
 		return false
@@ -807,18 +829,16 @@ func _record_redo_guards() -> void:
 	for lot_id in [parcel_id, from_parcel_id]:
 		if lot_id == &"" or _redo_lots.has(lot_id):
 			continue
-		_redo_lots[lot_id] = {
-			"revision": _lot_revision(lot_id),
-			"digest": _parcel_digest(lot_id),
-		}
+		_redo_lots[lot_id] = _parcel_digest(lot_id)
+	_redo_building = _building_digest()
+
+
+## What a redo needs of the building it changes, as one comparable string.
+func _building_digest() -> String:
 	var live := registry.get_instance(building_id)
-	_redo_building_revision = live.revision if live != null else -1
-
-
-func _lot_revision(lot_id: StringName) -> int:
-	if lot_id == &"" or parcels == null or not parcels.has_method("get_parcel_revision"):
-		return -1
-	return int(parcels.call("get_parcel_revision", lot_id))
+	if live == null or live.blueprint == null:
+		return "missing"
+	return "%d|%s|%s" % [live.blueprint.get_signature(), var_to_str(live.transform), live.primary_id]
 
 
 ## Every piece of lot state a redo depends on, as one comparable string.
@@ -875,7 +895,7 @@ func _end_parcels(commit: bool) -> void:
 
 ## Building notifications only. The lot is announced by the batch commit, after the
 ## final state, and only once per lot (BC5 review D4/N1).
-func _publish_applied() -> void:
+func publish_applied() -> void:
 	match kind:
 		LiveLotQuote.KIND_NEW:
 			EventBus.building_placed.emit(get_building_id())
@@ -883,7 +903,7 @@ func _publish_applied() -> void:
 		EventBus.building_removed.emit(blocker.id)
 
 
-func _publish_reverted() -> void:
+func publish_reverted() -> void:
 	match kind:
 		LiveLotQuote.KIND_NEW:
 			EventBus.building_removed.emit(get_building_id())

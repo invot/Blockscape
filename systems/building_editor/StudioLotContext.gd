@@ -366,7 +366,8 @@ func _first_building(value: ZoneParcel) -> BuildingInstance:
 	for raw in value.get_building_ids():
 		var found := registry.get_instance(raw)
 		if found != null and found.blueprint != null:
-			return found
+			var primary := registry.get_primary(found.id)
+			return primary if primary != null and primary.blueprint != null else found
 	return null
 
 

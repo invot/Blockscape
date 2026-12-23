@@ -119,7 +119,7 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 	if action_id == &"demolish":
 		# The Bulldoze tool (or an inspector) names a placed building: this lane removes it.
 		if target is BuildingInstance and registry != null and registry.has((target as BuildingInstance).id):
-			CommandStack.commit(DemolishBuildingCommand.new(registry, target as BuildingInstance))
+			CommandStack.commit(BuildingProperty.demolish(registry, target as BuildingInstance))
 		return
 	if action_id == &"relocate":
 		# The inspector's Relocate: arm the placement tool for one move. Nothing is
@@ -145,7 +145,7 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 		var lot := subject as ZoneParcel
 		var ids := lot.get_building_ids()
 		if not ids.is_empty() and registry != null and registry.has(ids[0]):
-			subject = registry.get_instance(ids[0])
+			subject = registry.get_primary(ids[0])
 		else:
 			open_builder(null, lot.id)
 			return
@@ -162,6 +162,10 @@ func open_builder(instance: BuildingInstance = null, lot_id: StringName = &"", s
 	var builder := _ensure_builder()
 	if builder == null:
 		return null
+	# A garage opens with the house it belongs to.
+	var chosen := instance
+	if instance != null and registry != null and registry.get_primary(instance.id) != null:
+		instance = registry.get_primary(instance.id)
 	# What is open now goes to disk before another session looks for its own draft.
 	builder.close()
 	_placing = {}
@@ -170,6 +174,10 @@ func open_builder(instance: BuildingInstance = null, lot_id: StringName = &"", s
 		session = _open_standing(instance)
 		if session == null:
 			return null
+		if chosen != instance:
+			var key: Variant = session.lot_parts.instances.find_key(chosen.id)
+			if key != null:
+				session.select_structure(key)
 	else:
 		session = _open_new(lot_id, standalone)
 	_apply_warning_revision = -1
@@ -187,8 +195,15 @@ func _open_standing(instance: BuildingInstance) -> BlockSession:
 		return null
 	session.mode = &"edit"
 	session.instance_id = instance.id
-	if _stands_in_district(instance):
+	var beside: Array[BuildingInstance] = []
+	if registry != null:
+		beside = registry.get_accessories(instance.id)
+	if _stands_in_district(instance) or not beside.is_empty():
 		session.site = BlockLotSite.for_instance(instance)
+	for member in beside:
+		if not session.open_accessory(member.blueprint, member.id, BlockLotSite.for_instance(member)):
+			EventBus.toast.emit(1, "%s can't be opened as blocks. Nothing on this lot was changed." % member.blueprint.name)
+			return null
 	session.mark_opened(instance.blueprint)
 	_drafts.attach(session, BlockDraftBook.scope_for(false), "instance:%s" % instance.id,
 		BlockDraftBook.instance_digest(instance))
@@ -369,7 +384,8 @@ func _on_builder_build(session: BlockSession) -> void:
 		return
 	if not session.site.is_empty():
 		if _commit_on_site(session, blueprint, "Build"):
-			_keep_first_copy(session, blueprint)
+			session.select_structure(BlockSession.Detached.MAIN)
+			_keep_first_copy(session, session.blueprint())
 			_finish_draft(session)
 			_builder.close()
 		return
@@ -393,6 +409,7 @@ func _stands_in_district(instance: BuildingInstance) -> bool:
 
 ## A design opened from a lot is built on that lot, in sight of its neighbours.
 func _site_on_lot(session: BlockSession) -> void:
+	session.select_structure(BlockSession.Detached.MAIN)
 	session.site = {}
 	session.site_status = {}
 	session.site_provider = Callable()
@@ -426,7 +443,11 @@ func _refresh_site_status(session: BlockSession) -> void:
 		return
 	var request := BlockLotSite.request(session, blueprint, registry)
 	if not request.is_empty():
-		session.set_site_status(BlockLotSite.status(LiveLotQuote.compute(request)))
+		var quote := BuildingProperty.quote(request)
+		var shown := BlockLotSite.status(quote)
+		if not session.lot_parts.is_alone():
+			shown["structures"] = BlockLotSite.problems(session, request, quote)
+		session.set_site_status(shown)
 
 
 ## One undoable transaction through the same quote the lot tools use. Warnings are
@@ -452,7 +473,7 @@ func _commit_on_site(session: BlockSession, blueprint: BuildingBlueprint, verb: 
 	if request.is_empty():
 		session.say("That building is no longer there.", &"error")
 		return false
-	var quote := LiveLotQuote.compute(request)
+	var quote := BuildingProperty.quote(request)
 	var warnings: Array = quote.get("unacknowledged", [])
 	if bool(quote.get("ok", false)) and not warnings.is_empty():
 		var revision := int(quote.get("issue_revision", -1))
@@ -468,7 +489,7 @@ func _commit_on_site(session: BlockSession, blueprint: BuildingBlueprint, verb: 
 			codes.append(StringName(str(issue.get("code", ""))))
 		request["acknowledged"] = codes
 		request["acknowledged_revision"] = revision
-		quote = LiveLotQuote.compute(request)
+		quote = BuildingProperty.quote(request)
 	if not bool(quote.get("affordable", true)):
 		session.say("Not enough funds for this.", &"error")
 		return false
@@ -478,28 +499,41 @@ func _commit_on_site(session: BlockSession, blueprint: BuildingBlueprint, verb: 
 		return false
 	if bool(quote.get("is_noop", false)):
 		return true
-	if not CommandStack.commit(ApplyLotEditCommand.prepare(request)):
+	if not CommandStack.commit(BuildingProperty.command(request)):
 		session.say("This couldn't be built.", &"error")
 		return false
 	return true
 
 
-## The standing shell as it is now, not as it was when the session opened.
+## The standing shells as they are now, not as they were when the session opened: the
+## most delicate kind among those this Apply replaces.
 func _standing_kind(session: BlockSession) -> StringName:
 	var standing := registry.get_instance(session.instance_id) if registry != null else null
-	if standing == null or standing.blueprint == null:
+	if standing != null and standing.blueprint != null:
+		session.source_kind = BlueprintLibrary.shell_kind(standing.blueprint)
+	if session.lot_parts.is_alone():
 		return session.source_kind
-	session.source_kind = BlueprintLibrary.shell_kind(standing.blueprint)
-	return session.source_kind
+	var found := &"blocks"
+	for row in session.structures():
+		var shell := registry.get_instance(row["instance_id"]) if registry != null else null
+		if shell == null or not row["changed"]:
+			continue
+		var kind := BlueprintLibrary.shell_kind(shell.blueprint)
+		if kind == &"authored" or found == &"blocks":
+			found = kind
+	return found
 
 
 ## The detailed Studio for rooms, fixtures and exact walls.
 func _on_builder_advanced(session: BlockSession) -> void:
-	var instance := registry.get_instance(session.instance_id) if registry != null and session.mode == &"edit" else null
+	var instance := registry.get_instance(session.active_instance()) if registry != null and session.mode == &"edit" else null
+	if session.dirty and not session.lot_parts.is_alone():
+		session.say("Apply or undo your changes before fine-tuning.", &"warning")
+		return
 	var blueprint := session.untouched_original()
 	if blueprint == null:
 		blueprint = session.blueprint()
-	if instance != null and session.source_kind == &"authored":
+	if instance != null and BlueprintLibrary.shell_kind(instance.blueprint) == &"authored":
 		# The original opens; changes made here in blocks stay behind as a draft.
 		blueprint = instance.blueprint.duplicate_blueprint()
 	elif instance != null and session.dirty:

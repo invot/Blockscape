@@ -101,7 +101,8 @@ func deactivate() -> void:
 
 
 func cancel() -> void:
-	# Things a cancelled drag already removed stay removed, as one undo entry.
+	# Things a cancelled drag already removed stay removed, as one undo entry. A held
+	# gesture that is cancelled goes through roll_back_gesture() first.
 	_close_gesture_group()
 	_dragging = false
 	_marquee = PackedVector2Array()
@@ -399,6 +400,17 @@ func _open_gesture_group() -> void:
 		return
 	CommandStack.begin_group(GROUP_LABEL)
 	_group_open = CommandStack.is_group_open()
+
+
+## A held gesture is cancelled, never committed (CR-092): put back what the drag has
+## removed, with its money, and leave no undo entry. The controller calls it on focus loss,
+## a modal, a mode change and Esc, before cancel().
+func roll_back_gesture() -> void:
+	if _group_open:
+		_group_open = false
+		_expect_group_notice = false
+		AbortGestureCommand.roll_back_group()
+	_gesture_candidates.clear()
 
 
 func _close_gesture_group() -> void:

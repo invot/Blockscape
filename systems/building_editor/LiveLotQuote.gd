@@ -29,6 +29,10 @@ extends RefCounted
 ## parcels, terrain. A supplied `roads` array is a snapshot (an empty one means
 ## "no roads"), a missing one is looked up through RoadService when it can answer.
 ##
+## BuildingProperty prices each building of a property here with two more keys:
+## property_part (the fit is judged once for the whole property, so no lot policy here)
+## and property_ids (its own buildings, never "in the way" and never replaced).
+##
 ## Result keys: ok, can_apply, is_noop, stale, affordable, kind, reason, reason_id,
 ## codes, issues, blocking, advisory, unacknowledged, items, construction_cents,
 ## site_cents, grading_cents, demolition_cents, site_delta_cents, charge_cents,
@@ -167,7 +171,12 @@ static func compute(request: Dictionary) -> Dictionary:
 	var replaced: Array[BuildingInstance] = []
 	var replace_existing := bool(request.get("replace_existing", kind == KIND_RELOCATE))
 	if registry != null and replace_existing:
-		replaced = registry.overlaps_polygon(polygon, building_id)
+		var own := string_name_array(request.get("property_ids", []))
+		for member in registry.get_property(building_id):
+			own.append(member.id)
+		for blocker in registry.overlaps_polygon(polygon, building_id):
+			if not own.has(blocker.id):
+				replaced.append(blocker)
 	result["replaced"] = replaced
 
 	# Site work is the same call the command makes: grading from the live terrain,
@@ -213,7 +222,7 @@ static func compute(request: Dictionary) -> Dictionary:
 			})
 
 	# The approved lot policy, read through the placer's one snapshot builder.
-	var acknowledged := _string_name_array(request.get("acknowledged", []))
+	var acknowledged := string_name_array(request.get("acknowledged", []))
 	var no_codes: Array[StringName] = []
 	var replace_ids: Array[StringName] = []
 	for blocker in replaced:
@@ -227,9 +236,11 @@ static func compute(request: Dictionary) -> Dictionary:
 	var site_polygon := BuildingPlacer.combined_site_polygon(site_polygons)
 	if site_polygon.size() >= 3:
 		gate_options["site_polygon"] = site_polygon
-	var gate := placer.gate_footprint(blueprint, polygon, parcel_id, no_codes, gate_options)
+	var gate := {}
+	if not bool(request.get("property_part", false)):
+		gate = placer.gate_footprint(blueprint, polygon, parcel_id, no_codes, gate_options)
 	var boundary := _boundary_of(request)
-	var issues := _authored_site_issues(gate.get("issues", []))
+	var issues := authored_site_issues(gate.get("issues", []))
 	# A staged lot line is the site the edit will leave, not the live one: authored
 	# hardscape must fit the final outline too (BC6 F5 review pass).
 	var after_value: Variant = boundary.get("after", null)
@@ -364,7 +375,7 @@ static func compute(request: Dictionary) -> Dictionary:
 		result["reason"] = str(unacknowledged[0].get("reason", ""))
 	elif not boundary_gate:
 		result["reason_id"] = REASON_BOUNDARY
-		result["reason"] = _first_reason(boundary.get("issues", []), "The lot outline cannot be changed.")
+		result["reason"] = first_reason(boundary.get("issues", []), "The lot outline cannot be changed.")
 	elif site_stale:
 		result["reason_id"] = CODE_SITE_STALE
 		result["reason"] = "The road changed since this curb plan was prepared. Review the quote and apply again."
@@ -606,7 +617,7 @@ static func _transform_key(xform: Transform3D) -> String:
 	return ";".join(values)
 
 
-static func _first_reason(value: Variant, fallback: String) -> String:
+static func first_reason(value: Variant, fallback: String) -> String:
 	if value is Array:
 		for raw in value as Array:
 			if raw is Dictionary:
@@ -631,7 +642,7 @@ static func _issue_array(value: Variant) -> Array[Dictionary]:
 ## time: the blueprint always builds it, so the live quote refuses it with the same
 ## words growth uses. The policy has already allowed the part that reaches its own
 ## road through the apron reach, so this promotion never blocks a valid curb.
-static func _authored_site_issues(value: Variant) -> Array[Dictionary]:
+static func authored_site_issues(value: Variant) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for issue in _issue_array(value):
 		if StringName(issue.get("code", &"")) == BuildingLotPolicy.CODE_SITE_OUTSIDE_PARCEL:
@@ -649,7 +660,7 @@ static func _has_issue_code(issues: Array[Dictionary], code: StringName) -> bool
 	return false
 
 
-static func _string_name_array(value: Variant) -> Array[StringName]:
+static func string_name_array(value: Variant) -> Array[StringName]:
 	var out: Array[StringName] = []
 	if not (value is Array):
 		return out

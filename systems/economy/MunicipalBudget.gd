@@ -59,7 +59,8 @@ static func compute(
 				area, storeys, float(row.get("land_value", 50.0))
 			)
 			assessed_by_zone[zone] = int(assessed_by_zone.get(zone, 0)) + assessed
-			if zone == ZoneParcel.Zone.COMMERCIAL:
+			# A shop's garage or shed is taxed for its floor, but nobody works there (CR-094).
+			if zone == ZoneParcel.Zone.COMMERCIAL and not bool(row.get("accessory", false)):
 				commercial_floor_m2 += area * float(storeys)
 
 	var revenue_lines: Array[Dictionary] = []

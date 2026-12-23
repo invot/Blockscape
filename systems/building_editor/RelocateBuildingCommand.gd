@@ -8,6 +8,8 @@ extends EditorCommand
 ## The same instance object moves, so its id, blueprint and every reference to it
 ## survive. Undo retransforms it back, restores anything it replaced and refunds the
 ## recorded total, never a recomputed one (contract §4).
+##
+## One building only. A house with a garage moves through BuildingProperty.command().
 
 var registry: BuildingRegistry = null
 var instance: BuildingInstance = null
@@ -81,6 +83,13 @@ func execute() -> bool:
 	if not registry.has(instance.id):
 		EventBus.notice_posted.emit({
 			"text": "That building is no longer there. Pick another building.",
+			"severity": 1,
+			"focus": instance.transform.origin,
+		})
+		return false
+	if not registry.get_accessories(instance.id).is_empty():
+		EventBus.notice_posted.emit({
+			"text": "This building moves together with its garage. Use Relocate on the lot.",
 			"severity": 1,
 			"focus": instance.transform.origin,
 		})

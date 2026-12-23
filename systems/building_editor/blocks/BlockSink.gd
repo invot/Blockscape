@@ -3,6 +3,24 @@ extends RefCounted
 ## material, no vertex welding. The editor rebuilds a whole building on every click,
 ## so this avoids MeshSurfaceSet's per-vertex lookup.
 
+## The outward directions of a box, six corners a face: left, right, bottom, top, the
+## face to the wall (-Z), front. The open one has no face to the wall.
+static var _box_normals := PackedVector3Array([
+	Vector3(-1, 0, 0), Vector3(-1, 0, 0), Vector3(-1, 0, 0),
+	Vector3(-1, 0, 0), Vector3(-1, 0, 0), Vector3(-1, 0, 0),
+	Vector3(1, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 0),
+	Vector3(1, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 0),
+	Vector3(0, -1, 0), Vector3(0, -1, 0), Vector3(0, -1, 0),
+	Vector3(0, -1, 0), Vector3(0, -1, 0), Vector3(0, -1, 0),
+	Vector3(0, 1, 0), Vector3(0, 1, 0), Vector3(0, 1, 0),
+	Vector3(0, 1, 0), Vector3(0, 1, 0), Vector3(0, 1, 0),
+	Vector3(0, 0, -1), Vector3(0, 0, -1), Vector3(0, 0, -1),
+	Vector3(0, 0, -1), Vector3(0, 0, -1), Vector3(0, 0, -1),
+	Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1),
+	Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1),
+])
+static var _box_normals_open := _box_normals.slice(0, 24) + _box_normals.slice(30)
+
 var _vertices: Dictionary = {} ## material -> PackedVector3Array
 var _normals: Dictionary = {}
 
@@ -25,13 +43,45 @@ func tri(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, material: StringNa
 	_normals[material].append_array(PackedVector3Array([unit, unit, unit]))
 
 
+func _add(vertices: PackedVector3Array, normals: PackedVector3Array, material: StringName) -> void:
+	if not _vertices.has(material):
+		_vertices[material] = vertices
+		_normals[material] = normals
+		return
+	_vertices[material].append_array(vertices)
+	_normals[material].append_array(normals)
+
+
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, material: StringName) -> void:
-	tri(a, b, c, normal, material)
-	tri(a, c, d, normal, material)
+	var first := (b - a).cross(c - a)
+	var second := (c - a).cross(d - a)
+	if first.length_squared() <= 0.0000000001 or second.length_squared() <= 0.0000000001:
+		tri(a, b, c, normal, material)
+		tri(a, c, d, normal, material)
+		return
+	var corners := PackedVector3Array([a, b, c, a, c, d])
+	if first.dot(normal) > 0.0:
+		corners[1] = c
+		corners[2] = b
+	if second.dot(normal) > 0.0:
+		corners[4] = d
+		corners[5] = c
+	var unit := normal.normalized()
+	_add(corners, PackedVector3Array([unit, unit, unit, unit, unit, unit]), material)
 
 
 ## A flat rectangle in a wall frame (+X along the wall, +Y up, +Z out), facing out.
 func face(frame: Transform3D, u0: float, u1: float, y0: float, y1: float, w: float, material: StringName) -> void:
+	var area := (u1 - u0) * (y1 - y0)
+	if u1 > u0 and y1 > y0 and area > 0.0001:
+		var a := frame * Vector3(u0, y0, w)
+		var b := frame * Vector3(u1, y0, w)
+		var c := frame * Vector3(u1, y1, w)
+		var d := frame * Vector3(u0, y1, w)
+		var unit := frame.basis.z.normalized()
+		_add(PackedVector3Array([a, c, b, a, d, c]) if frame.basis.determinant() > 0.0 else PackedVector3Array([a, b, c, a, c, d]),
+			PackedVector3Array([unit, unit, unit, unit, unit, unit]), material)
+		return
 	quad(frame * Vector3(u0, y0, w), frame * Vector3(u1, y0, w), frame * Vector3(u1, y1, w),
 		frame * Vector3(u0, y1, w), frame.basis.z, material)
 
@@ -39,6 +89,35 @@ func face(frame: Transform3D, u0: float, u1: float, y0: float, y1: float, w: flo
 ## A box centred at `center` in `frame`. `back` = false skips the face turned into
 ## the wall.
 func box(frame: Transform3D, center: Vector3, size: Vector3, material: StringName, back: bool = false) -> void:
+	if minf(size.x, minf(size.y, size.z)) > 0.001:
+		# The corners are worked out in a fixed order of additions: stored buildings are
+		# checked bit for bit against what they drew before.
+		var turn := frame.basis
+		var swap := turn.determinant() > 0.0
+		var middle := frame * center
+		var reach := size * 0.5
+		var corners := PackedVector3Array()
+		for axis in 3:
+			var a := turn[(axis + 1) % 3] * reach[(axis + 1) % 3]
+			var b := turn[(axis + 2) % 3] * reach[(axis + 2) % 3]
+			if axis < 2 or back:
+				var o := middle + turn[axis] * -1.0 * reach[axis]
+				var p := o - a - b
+				var q := o + a + b
+				if swap:
+					corners.append_array(PackedVector3Array([p, o + a - b, q, p, q, o - a + b]))
+				else:
+					corners.append_array(PackedVector3Array([p, q, o + a - b, p, o - a + b, q]))
+			var m := middle + turn[axis] * reach[axis]
+			var r := m - a - b
+			var t := m + a + b
+			if swap:
+				corners.append_array(PackedVector3Array([r, t, m + a - b, r, m - a + b, t]))
+			else:
+				corners.append_array(PackedVector3Array([r, m + a - b, t, r, t, m - a + b]))
+		var ways := Transform3D(Basis(turn.x.normalized(), turn.y.normalized(), turn.z.normalized()), Vector3.ZERO)
+		_add(corners, ways * (_box_normals if back else _box_normals_open), material)
+		return
 	var half := size * 0.5
 	var origin := frame * center
 	for axis in 3:

@@ -26,13 +26,17 @@ static func list(plan: BlockPlan) -> Array[Dictionary]:
 				var drain := _part(sid, "drain", BuildDetail.FACE_PART, i, str(states.get(&"drainage", "auto")))
 				drain["id"] = "%s/%d" % [drain["id"], i]
 				out.append(drain)
-		var span := plan.mass_cells(mass)
-		for dir in 4:
-			for level in range(int(mass["base"]), int(mass["base"]) + int(mass["floors"])):
-				for i in range(span[0], span[1] + 1) if dir % 2 == 0 else range(span[2], span[3] + 1):
-					var cell := Vector3i(i, level, span[2] if dir == 0 else span[3])
-					if dir % 2 == 1:
-						cell = Vector3i(span[1] if dir == 1 else span[0], level, i)
+		# The outer walls of the part, then the walls of its cut-outs.
+		var frames: Array[int] = [sid]
+		if mass.has("cuts"):
+			frames.append_array(BlockPlan.Cuts.ids(mass))
+		for walls in frames.size() * 4:
+			var frame := plan.frame_of(frames[walls / 4])
+			var dir := walls % 4
+			for level in range(int(frame["base"]), int(frame["base"]) + int(frame["floors"])):
+				for cell in plan.wall_cells(frame, dir, level):
+					if walls >= 4 and int(plan.frame_at(cell, dir).get("id", 0)) != int(frame["id"]):
+						continue
 					if not plan.has(cell) or not is_same(plan.mass_of(cell), mass) or not plan.shows_wall(cell, dir):
 						continue
 					var detail := plan.detail_at(cell, dir, door)
@@ -44,10 +48,10 @@ static func list(plan: BlockPlan) -> Array[Dictionary]:
 						# A choice keeps the place it was made at, whatever bay holds it now.
 						place["from"] = str(own.get("from", BuildDetail.FROM_START))
 						place["at_m"] = float(own.get("at_m", 0.0))
-					var row := {"kind": &"entrance" if detail == &"door" else &"opening", "sid": sid, "face": dir,
+					var row := {"kind": &"entrance" if detail == &"door" else &"opening", "sid": frame["id"], "face": dir,
 						"storey": place["storey"], "from": place["from"], "at_m": place["at_m"], "value": detail,
 						"state": str(own.get("state", "auto"))}
-					row["id"] = "s%d/f%d/l%d/%s%+.3f/%s" % [sid, dir, row["storey"], PLACES[row["from"]], row["at_m"],
+					row["id"] = "s%d/f%d/l%d/%s%+.3f/%s" % [frame["id"], dir, row["storey"], PLACES[row["from"]], row["at_m"],
 						"entrance" if detail == &"door" else "window"]
 					out.append(row)
 	return out

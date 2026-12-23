@@ -1,0 +1,13 @@
+INFO load_plan true
+INFO community lots=26 streets=8 refusal=''
+INFO lot parcel_4: ok Fits this lot.
+INFO shot o1_pitch_drag
+CHECK pass  pitch handle: 52.5
+INFO shot o2_overhang_drag
+CHECK pass  overhang handle: 0.42 to 0.90 m
+INFO shot o3_roof
+INFO shot o4_courtyard_drag
+CHECK pass  a courtyard, one step: { "id": 2, "part": 1, "x": 5.0, "z": 5.0, "w": 6.0, "d": 6.0, "base": 0, "floors": 2, "roof": &"terrace" }
+CHECK pass  a tower on the roof
+INFO shot o5_courtyard_tower
+RESULT finished

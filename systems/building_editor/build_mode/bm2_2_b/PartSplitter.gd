@@ -24,6 +24,8 @@ static func apply(plan: BlockPlan, cells: Array[Vector3i], adding: bool, like: i
 			for x in range(span[0], span[1] + 1):
 				for z in range(span[2], span[3] + 1):
 					var cell := Vector3i(x, level, z)
+					if mass.has("cuts") and not plan.has(cell):
+						continue # Taken out by a cut-out.
 					if gone.has(cell):
 						hit = true
 					else:
@@ -52,8 +54,14 @@ static func _boxes(plan: BlockPlan, cells: Array[Vector3i], source: Dictionary, 
 	piece.to_masses()
 	var places: Array[Dictionary] = []
 	var wide: Array[Dictionary] = []
+	# The new boxes are the shape the cut-outs left; their wall choices move to the boxes too.
+	var inner := BlockPlan.Cuts.ids(source)
+	var frames: Dictionary = {}
+	for sid: int in inner + [int(source["id"])]:
+		frames[sid] = plan.frame_of(sid)
+	plan.next_id = plan.next_mass_id() if id > 0 and not inner.is_empty() else plan.next_id
 	for row: Variant in plan.overrides:
-		if BuildDetail.is_usable(row) and int(row["sid"]) == int(source["id"]):
+		if BuildDetail.is_usable(row) and frames.has(int(row["sid"])):
 			(places if int(row["face"]) >= 0 and int(row["face"]) < 4 else wide).append(row)
 	var made: Array[Dictionary] = []
 	for box in piece.masses:
@@ -62,6 +70,7 @@ static func _boxes(plan: BlockPlan, cells: Array[Vector3i], source: Dictionary, 
 			mass[key] = box[key]
 		mass["shape"] = "box"
 		mass["faces"] = {}
+		mass.erase("cuts")
 		if id > 0 and made.is_empty():
 			mass["id"] = id
 			plan.masses[plan.mass_index(id)] = mass
@@ -76,7 +85,10 @@ static func _boxes(plan: BlockPlan, cells: Array[Vector3i], source: Dictionary, 
 	if id == 0:
 		return
 	for row in places:
-		_move(row, source, made)
+		_move(row, frames[int(row["sid"])], made)
+	# A wall that is gone takes its choices along.
+	plan.overrides = plan.overrides.filter(func(row: Variant) -> bool:
+		return not BuildDetail.is_usable(row) or not int(row["sid"]) in inner)
 
 
 ## Give a wall row to the box that holds its wall, at the same spot in the plan.
@@ -102,6 +114,8 @@ static func _move(row: Dictionary, source: Dictionary, made: Array[Dictionary]) 
 
 static func _edge(mass: Dictionary, dir: int) -> float:
 	var area := BlockMass.area(mass)
+	if mass.get("cut", false):
+		dir = (dir + 2) % 4 # The wall facing into a cut-out is on its far side.
 	match dir:
 		0:
 			return area.position.y

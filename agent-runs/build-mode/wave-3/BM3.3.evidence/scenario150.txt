@@ -1,0 +1,142 @@
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+INFO house: parts 1 area { "x": 0.0, "z": 0.0, "w": 8.0, "d": 6.0, "height": 5.5 } floors 2 cuts 0 structures ["New building*"] said ''
+CHECK pass  house is 8 m, two storeys
+CHECK pass  extension or detached is offered
+CHECK pass  no Add button while a shape tool is armed
+INFO readout draw wing: shown true | Drawing | Width 3.0 m / Depth 4.0 m / Storeys 1 / Shell § 63,430  (+§ 4,815) | refusal ''
+CHECK pass  readout on screen: draw wing
+INFO shot wing_draw_150
+INFO wing: parts 2 area { "x": 8.0, "z": 0.0, "w": 3.0, "d": 4.0, "height": 2.8 } floors 2 cuts 0 structures ["New building*"] said ''
+CHECK pass  a wing was added
+INFO wing panel (310.0, 508.0) scroll (290.0, 253.0) content (282.0, 265.0) more true
+INFO shot wing_150
+CHECK pass  wing: panel inside [P: (744.6666, 80.0), S: (310.0, 508.0)]
+CHECK pass  wing: status inside [P: (160.0, 476.0), S: (578.6666, 112.0)]
+CHECK pass  wing: rail inside [P: (12.0, 80.0), S: (137.0, 278.0)]
+CHECK pass  wing: panel clear of status
+INFO readout cut recess: shown true | Cutting | Width 2.0 m (±0) / Depth 1.5 m (±0) / Storeys 1 (±0) / Shell § 63,164  (−§ 266) | refusal ''
+CHECK pass  readout on screen: cut recess
+INFO shot cut_draw_150
+INFO recess by drag: parts 2 area { "x": 3.0, "z": 0.0, "w": 2.0, "d": 1.5, "height": 2.8 } floors 2 cuts 1 structures ["New building*"] said ''
+INFO recess cut by pointer: true
+CHECK pass  a step widens the recess: 
+CHECK pass  the upper storey steps back
+INFO setback: parts 2 area { "x": 0.0, "z": 4.0, "w": 8.0, "d": 2.0, "height": 2.7 } floors 2 cuts 2 structures ["New building*"] said ''
+CHECK pass  the cut-out page is up
+CHECK pass  cut page: panel inside [P: (752.6666, 80.0), S: (302.0, 444.0)]
+CHECK pass  cut page: status inside [P: (160.0, 476.0), S: (578.6666, 112.0)]
+CHECK pass  cut page: rail inside [P: (12.0, 80.0), S: (137.0, 278.0)]
+CHECK pass  cut page: panel clear of status
+INFO shot cut_page_150
+INFO setback depth 2.0 -> 2.0 said 'Check: That leaves a wall only 0.50 m deep beside the cut-out. Leave 1 m, or cut to the edge.'
+INFO readout cut storeys handle: shown true | Raising | Width 8.0 m (±0) / Depth 2.0 m (±0) / Storeys 1 (±0) / Shell § 59,176 | refusal ''
+CHECK pass  readout on screen: cut storeys handle
+CHECK pass  Back to the part
+CHECK pass  Add detached building while selecting
+INFO shot add_150
+INFO garage added: parts 1 area { "x": 7.5, "z": 8.0, "w": 6.0, "d": 6.0, "height": 2.8 } floors 1 cuts 0 structures ["New building", "Garage*"] said 'Check: That leaves a wall only 0.50 m deep beside the cut-out. Leave 1 m, or cut to the edge.'
+CHECK pass  a garage stands
+CHECK pass  list and remove
+CHECK pass  garage: panel inside [P: (752.6666, 80.0), S: (302.0, 506.0)]
+CHECK pass  garage: status inside [P: (160.0, 411.0), S: (578.6666, 177.0)]
+CHECK pass  garage: rail inside [P: (12.0, 80.0), S: (137.0, 278.0)]
+CHECK pass  garage: panel clear of status
+INFO shot garage_150
+CHECK pass  the house is picked, no remove for it
+CHECK pass  the garage is picked
+CHECK pass  removed, list gone
+CHECK pass  undo brings it back
+INFO after undo: parts 1 area { "x": 7.5, "z": 8.0, "w": 6.0, "d": 6.0, "height": 2.8 } floors 1 cuts 0 structures ["New building", "Garage*"] said 'Check: That leaves a wall only 0.50 m deep beside the cut-out. Leave 1 m, or cut to the edge.'
+CHECK pass  Detached building is chosen
+INFO readout detached over the house: shown true | Drawing | Width 2.0 m / Depth 4.0 m / Storeys 1 | refusal 'Blocked: A detached building stands apart. Move it away, or place it as an extension.'
+CHECK pass  readout on screen: detached over the house
+INFO shot blocked_150
+INFO after blocked drop: parts 2 area {  } floors 2 cuts 2 structures ["New building*", "Garage"] said 'Check: A detached building stands apart. Move it away, or place it as an extension.'
+CHECK pass  the overlapping one is refused
+CHECK pass  Extension is chosen
+INFO readout extension over the house: shown true | Drawing | Width 2.0 m / Depth 4.0 m / Storeys 1 / Shell § 61,304  (+§ 2,128) | refusal ''
+CHECK pass  readout on screen: extension over the house
+INFO readout shed at [P: (-4.5, 0.0), S: (3.0, 3.0)]: shown true | Drawing | Width 3.0 m / Depth 3.0 m / Storeys 1 | refusal ''
+CHECK pass  readout on screen: shed at [P: (-4.5, 0.0), S: (3.0, 3.0)]
+INFO shed try: parts 1 area { "x": -4.5, "z": 0.0, "w": 3.0, "d": 3.0, "height": 2.8 } floors 1 cuts 0 structures ["New building", "Garage", "Shed*"] said 'Check: A detached building stands apart. Move it away, or place it as an extension.'
+CHECK pass  a shed on free ground
+CHECK pass  three buildings: panel inside [P: (752.6666, 80.0), S: (302.0, 506.0)]
+CHECK pass  three buildings: status inside [P: (160.0, 431.0), S: (578.6666, 157.0)]
+CHECK pass  three buildings: rail inside [P: (12.0, 80.0), S: (137.0, 278.0)]
+CHECK pass  three buildings: panel clear of status
+INFO shot three_150
+INFO readout move: shown true | Moving | Across −5.5 m  ·  Back −4.0 m / Shell § 60,692  (+§ 1,516) / Aligned on 2 lines  ·  Shift releases | refusal ''
+CHECK pass  readout on screen: move
+INFO gesture move guides 2
+INFO shot move_150
+CHECK pass  move cancelled, nothing left
+INFO readout copy: shown true | Copying · the original stays | Across −5.5 m  ·  Back −4.0 m / Shell § 68,774  (+§ 9,598) / Aligned on 1 line  ·  Shift releases | refusal ''
+CHECK pass  readout on screen: copy
+INFO gesture copy guides 1
+INFO shot copy_150
+CHECK pass  copy cancelled, nothing left
+INFO readout resize: shown true | Resizing | Width 2.0 m (−1.0) / Depth 4.0 m (±0) / Storeys 1 (±0) / Shell § 56,747  (−§ 2,429) / Aligned on 1 line  ·  Shift releases | refusal ''
+CHECK pass  readout on screen: resize
+INFO gesture resize guides 1
+INFO shot resize_150
+CHECK pass  resize cancelled, nothing left
+INFO readout storeys: shown true | Raising | Width 3.0 m (±0) / Depth 4.0 m (±0) / Storeys 4 (+3) / Shell § 93,093  (+§ 33,917) | refusal ''
+CHECK pass  readout on screen: storeys
+INFO gesture storeys guides 0
+INFO shot storeys_150
+CHECK pass  storeys cancelled, nothing left
+INFO readout pitch: shown true | Roof pitch | 60° / Shell § 59,176 | refusal ''
+CHECK pass  readout on screen: pitch
+INFO gesture pitch guides 0
+INFO shot pitch_150
+CHECK pass  pitch cancelled, nothing left
+INFO readout eaves: shown true | Eaves | Overhang 1.20 m / Shell § 59,176 | refusal ''
+CHECK pass  readout on screen: eaves
+INFO gesture eaves guides 0
+INFO shot eaves_150
+CHECK pass  eaves cancelled, nothing left
+CHECK pass  cancelled drags changed nothing
+INFO readout guides: shown true | Moving | Across ±0 m  ·  Back −1.0 m / Shell § 60,958  (+§ 1,782) / Aligned on 2 lines  ·  Shift releases | refusal ''
+CHECK pass  readout on screen: guides
+INFO shot guides_150
+INFO guides seen 2
+INFO before apply: parts 2 area { "x": 8.0, "z": 0.0, "w": 3.0, "d": 4.0, "height": 2.8 } floors 2 cuts 2 structures ["New building*", "Garage", "Shed"] said ''
+INFO site status { "charge_cents": 9663449, "status": &"ok", "text": "Fits this lot.", "structures": {  } }
+INFO caption PENDING COST cost § 96,634 button Build here
+INFO shot before_apply_150
+INFO built 3 spent 9663449
+CHECK pass  one Apply built house, garage and shed
+CHECK pass  one undo
+CHECK pass  undo removes all and refunds exactly
+CHECK pass  redo
+CHECK pass  redo at the same price
+CHECK pass  saved
+CHECK pass  reloaded
+CHECK pass  the property survives a reload: 3
+INFO reopened: parts 2 area { "x": 0.0, "z": 0.0, "w": 8.0, "d": 6.0, "height": 5.5 } floors 2 cuts 2 structures ["New building*", "Garage", "Shed"] said ''
+CHECK pass  reopened with garage and shed
+CHECK pass  reopened: panel inside [P: (744.6666, 80.0), S: (310.0, 508.0)]
+CHECK pass  reopened: status inside [P: (160.0, 453.0), S: (578.6666, 135.0)]
+CHECK pass  reopened: rail inside [P: (12.0, 80.0), S: (137.0, 278.0)]
+CHECK pass  reopened: panel clear of status
+INFO shot reopened_150
+INFO garage deeper: parts 1 area { "x": 7.5, "z": 8.0, "w": 6.0, "d": 6.5, "height": 2.8 } floors 1 cuts 0 structures ["New building", "Garage*", "Shed"] said ''
+INFO caption PENDING COST cost § 1,537 button Apply changes
+CHECK pass  the change applied
+INFO change charged 153700
+CHECK pass  undo the change
+CHECK pass  refunded exactly
+INFO shot pivots_150
+CHECK pass  camera_zoom_pivot card shows
+INFO page 1 card [P: (1400.0, 511.0), S: (52.0, 44.0)] view [P: (360.0, 505.0), S: (230.0, 92.0)] forward true [P: (594.0, 553.0), S: (44.0, 44.0)] scroll 291
+INFO page 2 card [P: (1089.0, 511.0), S: (52.0, 44.0)] view [P: (360.0, 505.0), S: (230.0, 92.0)] forward true [P: (594.0, 553.0), S: (44.0, 44.0)] scroll 602
+INFO page 3 card [P: (828.0, 511.0), S: (52.0, 44.0)] view [P: (360.0, 505.0), S: (230.0, 92.0)] forward true [P: (594.0, 553.0), S: (44.0, 44.0)] scroll 863
+INFO page 4 card [P: (528.0, 511.0), S: (52.0, 44.0)] view [P: (360.0, 505.0), S: (230.0, 92.0)] forward true [P: (594.0, 553.0), S: (44.0, 44.0)] scroll 1163
+CHECK pass  camera_zoom_pivot reached after 4 pages
+CHECK pass  camera_zoom_pivot click is stored
+CHECK pass  camera_orbit_pivot card shows
+INFO page 1 card [P: (528.0, 511.0), S: (52.0, 44.0)] view [P: (360.0, 505.0), S: (230.0, 92.0)] forward false [P: (594.0, 553.0), S: (44.0, 44.0)] scroll 1397
+CHECK pass  camera_orbit_pivot reached after 1 pages
+CHECK pass  camera_orbit_pivot click is stored
+INFO shot pivots_after_150

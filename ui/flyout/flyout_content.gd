@@ -1206,6 +1206,9 @@ static func setting_control_value(control_id: StringName, raw: Variant) -> Varia
 ## Write one settings control through GameSettings.set_value(). `settings` is a
 ## test seam; the live HUD uses GameSettings.current.
 static func apply_setting_control(control_id: StringName, raw: Variant, settings: GameSettings = null) -> bool:
+	# The pivot switches are stored beside GameSettings' keys, not among them.
+	if BuilderPivotSettings.KEYS.has(control_id):
+		return BuilderPivotSettings.apply(control_id, raw)
 	var key := setting_key_for(control_id)
 	if key == &"":
 		return false
@@ -1313,6 +1316,20 @@ static func _camera_rows(context: Dictionary) -> Array:
 			"Reverse the mouse drag direction when orbiting",
 			"check",
 			bool(_pref(context, GameSettings.KEY_INVERT_ORBIT, GameSettings.DEFAULT_INVERT_ORBIT))
+		),
+		_setting_card(
+			&"camera_zoom_pivot",
+			"Zoom to pointer",
+			"Else the screen centre",
+			"check",
+			BuilderPivotSettings.read(&"camera_zoom_pivot")
+		),
+		_setting_card(
+			&"camera_orbit_pivot",
+			"Orbit at pointer",
+			"Else the screen centre",
+			"check",
+			BuilderPivotSettings.read(&"camera_orbit_pivot")
 		),
 	]
 

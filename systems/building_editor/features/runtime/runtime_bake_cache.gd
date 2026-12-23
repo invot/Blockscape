@@ -20,13 +20,22 @@ extends RefCounted
 const DEFAULT_MAX_ENTRIES := 32
 const MEMO_LIMIT := 256
 
+## Edits and undo go back and forth between designs, so a few more than stand are kept.
+const SPARE := 16
+
 var max_entries := DEFAULT_MAX_ENTRIES
 var _entries: Dictionary = {}      ## String -> RuntimeAsset
-var _order: Array[String] = []     ## insertion order, oldest first
+var _order: Array[String] = []     ## oldest use first once the cache is nearly full
 var _memo: Dictionary = {}         ## int object id -> {revision, token, key, blueprint_id}
 var _builds := 0
 var _hits := 0
 var _key_computations := 0
+
+
+## Make room for a district of `count` buildings; trim() gives it back when it shrinks. The
+## district holds the assets that stand anyway, so only the spare ones cost memory.
+func reserve(count: int) -> void:
+	max_entries = maxi(DEFAULT_MAX_ENTRIES, count + SPARE)
 
 
 func key_for(blueprint: BuildingBlueprint, options: Dictionary = {}) -> String:
@@ -46,6 +55,10 @@ func get_asset(
 	var key := _key_for(blueprint, options, revision)
 	if _entries.has(key):
 		_hits += 1
+		# Oldest use goes first, so a trim never drops what the district is drawing.
+		if _entries.size() >= max_entries - SPARE:
+			_order.erase(key)
+			_order.append(key)
 		return _entries[key] as RuntimeAsset
 	var asset := RuntimeBake.build(blueprint, options, assembly, key)
 	_builds += 1
@@ -154,7 +167,7 @@ func _key_for(blueprint: BuildingBlueprint, options: Dictionary, revision: int) 
 		"key": computed,
 		"blueprint_id": blueprint.id,
 	}
-	if _memo.size() > MEMO_LIMIT:
+	if _memo.size() > maxi(MEMO_LIMIT, max_entries * 2):
 		_memo.clear()
 	return computed
 
@@ -172,6 +185,10 @@ func _forget_memo(blueprint_id: StringName) -> void:
 func _remember(key: String, asset: RuntimeAsset) -> void:
 	_entries[key] = asset
 	_order.append(key)
+	trim()
+
+
+func trim() -> void:
 	while _order.size() > max_entries:
 		var oldest: String = _order.pop_front()
 		_entries.erase(oldest)

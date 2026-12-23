@@ -21,8 +21,17 @@ static func scope_for(standalone: bool) -> String:
 	return BuildDraftStore.SCOPE_LIBRARY if standalone else GameState.district_uid
 
 
+## The building as it stands, with its garage and shed when it has any.
 static func instance_digest(instance: BuildingInstance) -> String:
-	return BuildDraftStore.digest({"blueprint": instance.blueprint.to_dict(), "transform": instance.transform})
+	var out := {"blueprint": instance.blueprint.to_dict(), "transform": instance.transform}
+	var buildings := ServiceLocator.get_service(&"buildings") as BuildingRegistry
+	var beside: Array = []
+	if buildings != null:
+		for member in buildings.get_accessories(instance.id):
+			beside.append([String(member.id), member.blueprint.to_dict(), member.transform])
+	if not beside.is_empty():
+		out["accessories"] = beside
+	return BuildDraftStore.digest(out)
 
 
 ## Empty when the lot is gone.
@@ -123,12 +132,12 @@ func shelf_payload(session: BlockSession, id: StringName) -> Dictionary:
 ## Work no building or lot will bring back by itself.
 func shelf_rows(session: BlockSession) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var shown := session.plan.to_dict()
+	var shown := session.main_plan()
 	for subject in _subjects(session.draft_scope):
 		if subject == session.draft_subject or subject == FREE or _is_live(subject):
 			continue
 		var plan := BlockSession.plan_in(_fetch(session.draft_scope, subject).get("payload", {}))
-		if plan == null or plan.to_dict() == shown:
+		if plan == null or (plan.to_dict() == shown and session.lot_parts.is_alone()):
 			continue
 		out.append({"id": StringName(BlockSession.DRAFT_PREFIX + subject), "name": plan.name,
 			"group": GROUP, "floors": plan.level_count()})
@@ -166,7 +175,10 @@ static func _store() -> BuildDraftStore:
 
 ## Named by its content, so the same work is never listed twice.
 func _set_aside(scope: String, payload: Dictionary) -> bool:
-	var subject := KEPT + BuildDraftStore.digest(payload.get("plan", payload)).left(16)
+	var content: Variant = payload.get("plan", payload)
+	if payload.get("accessories") is Array and not (payload["accessories"] as Array).is_empty():
+		content = [content, payload["accessories"]]
+	var subject := KEPT + BuildDraftStore.digest(content).left(16)
 	return _put(scope, subject, payload, "") != &"failed"
 
 

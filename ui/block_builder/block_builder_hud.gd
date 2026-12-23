@@ -14,6 +14,7 @@ const TOOLS := [
 	[&"l", "L-shape", "ti-corner-down-right", "L", "Drag out an L-shaped wing"],
 	[&"u", "U-shape", "ti-layout-bottombar", "U", "Drag out a U-shaped block"],
 	[&"tower", "Tower", "ti-circle-dot", "O", "Drag out a round tower"],
+	[&"cut", "Cut out", "ti-eraser", "", "Drag on a wall for a recess, on a roof for a courtyard or setback"],
 	[&"garden", "Garden", "ti-tree", "G", "Trees, fences and benches"],
 ]
 const WINDOW_NAMES := {
@@ -46,7 +47,10 @@ const Pivots := preload("res://ui/build_mode/bm1_4_h/pivot_preferences.gd")
 const StylePanel := preload("res://ui/build_mode/bm2_4_h/style_panel.gd")
 ## The plan's toolbar categories that exist today. Paths arrives with its tools.
 const STRUCTURE_TOOLS: Array[StringName] = [&"box", &"l", &"u", &"tower"]
-const PANEL_TABS := [[&"style", "Style"], [&"roof", "Roof"], [&"exterior", "Exterior"], [&"finish", "Finish"]]
+const ShapePanel := preload("res://ui/build_mode/bm3_3_h/shape_panel.gd")
+const Readout := preload("res://ui/build_mode/bm3_3_h/gesture_readout.gd")
+const PlacementBar := preload("res://ui/build_mode/bm3_3_h/placement_bar.gd")
+const PANEL_TABS := [[&"shape", "Shape"], [&"style", "Style"], [&"roof", "Roof"], [&"exterior", "Exterior"], [&"finish", "Finish"]]
 const DRAFT_STATES := {
 	&"pending": [Feedback.INFO, "Saving draft"], &"kept": [Feedback.SUCCESS, "Draft saved"],
 	&"memory": [Feedback.WARNING, "Draft kept until you quit"],
@@ -55,7 +59,10 @@ const DRAFT_STATES := {
 const GESTURE_NAMES := {
 	&"draw": "Drawing", &"move": "Moving", &"resize": "Resizing", &"raise": "Raising",
 	&"paint": "Painting", &"build": "Building", &"aim": "Aiming",
+	&"pitch": "Pitching", &"overhang": "Pulling eaves", &"cut": "Cutting",
 }
+## Below this height the tool rail packs tighter (1280×720 at 150 %).
+const SHORT_SCREEN := 700.0
 ## Alpha of a panel while a held gesture passes under it, so the handle shows.
 const FADED := 0.18
 ## Where the side panels begin, under the top bar.
@@ -85,6 +92,7 @@ var _recovery: HBoxContainer = null
 var _blocked: PanelContainer = null ## the refusal beside the pointer
 var _blocked_line: HBoxContainer = null
 var _message_time := 0.0
+var _picked := "" ## what is selected, to see it change
 var _top_panel: PanelContainer = null
 var _tool_panel: PanelContainer = null
 var _status_panel: PanelContainer = null
@@ -128,6 +136,13 @@ var _gable_box: Control = null
 var _gable_buttons: Array[Button] = []
 var _gable_auto: Button = null
 var _part: Dictionary = {}
+var _shape: ShapePanel = null
+var _readout: Readout = null
+var _placing: PlacementBar = null
+var _storeys: HBoxContainer = null
+var _copy: Button = null
+var _delete: Button = null
+var _cut_id := 0
 var _shelf: PanelContainer = null
 var _shelf_list: VBoxContainer = null
 ## [button, design id] rows still waiting for their picture.
@@ -176,9 +191,13 @@ func bind_session(session: Object) -> bool:
 		_build(session.call("get_snapshot"))
 	session.connect("changed", _refresh)
 	session.connect("message_posted", _on_message)
+	if session.has_signal("step_made"):
+		session.connect("step_made", _drop_refusal)
+	_picked = ""
 	if session.has_signal("gesture_changed"):
 		session.connect("gesture_changed", _on_gesture)
 	_message.visible = false
+	_message_time = 0.0
 	_on_gesture({})
 	Pivots.publish()
 	_show_pivots()
@@ -194,6 +213,8 @@ func unbind_session() -> void:
 			_session.disconnect("changed", _refresh)
 		if _session.is_connected("message_posted", _on_message):
 			_session.disconnect("message_posted", _on_message)
+		if _session.has_signal("step_made") and _session.is_connected("step_made", _drop_refusal):
+			_session.disconnect("step_made", _drop_refusal)
 		if _session.has_signal("gesture_changed") and _session.is_connected("gesture_changed", _on_gesture):
 			_session.disconnect("gesture_changed", _on_gesture)
 	_session = null
@@ -207,6 +228,7 @@ func _process(delta: float) -> void:
 		_message_time -= delta
 		if _message_time <= 0.0:
 			_message.visible = false
+			_settle_lines()
 
 
 func _on_message(text: String) -> void:
@@ -216,6 +238,58 @@ func _on_message(text: String) -> void:
 		kind = Feedback.FAILURE if StringName(level) == &"error" else StringName(level)
 	Feedback.show_line(_message, kind, text)
 	_message_time = MESSAGE_SECONDS
+	_settle_lines()
+
+
+## A refusal is about the try that drew it: an edit that works, an undo or a new
+## selection takes it down. Good news stays for its full time.
+func _drop_refusal() -> void:
+	if _message_time > 0.0 and _message.get_meta("kind", &"") in [Feedback.FAILURE, Feedback.WARNING]:
+		_message_time = 0.0
+		_message.visible = false
+		_settle_lines()
+
+
+func _note_selection(state: Dictionary) -> void:
+	var active: Array = (state.get("structures", []) as Array).filter(
+		func(row: Dictionary) -> bool: return bool(row.get("active", false))).map(
+		func(row: Dictionary) -> Variant: return row.get("key"))
+	var picked := str([state.get("selected_id", (state.get("selected", {}) as Dictionary).get("id", 0)),
+		state.get("selection", []), (state.get("cut", {}) as Dictionary).get("id", 0), active])
+	if not _picked.is_empty() and picked != _picked:
+		_drop_refusal()
+	_picked = picked
+
+
+## Each refusal is written once: beside the pointer while a drag shows it there,
+## otherwise in the bar. A fitting lot keeps its tick only while nothing on
+## screen says otherwise.
+func _settle_lines() -> void:
+	var said: Array[String] = []
+	if _blocked.visible:
+		said.append(str(_gesture.get("reason", "")))
+	var fits := false
+	var rows: Array[HBoxContainer] = [_site, _reason, _placing.reason, _message]
+	if not (_state.get("site_status", {}) as Dictionary).is_empty() and _site.get_meta("kind", &"") == Feedback.SUCCESS:
+		fits = true
+		rows.pop_front()
+	var contradicted := _blocked.visible
+	for row in rows:
+		# Without the prefix: an emptied line still reads "Blocked:".
+		var text := (row.get_node("Text") as Label).text.trim_prefix(
+			str(Feedback.PREFIXES.get(row.get_meta("kind", &""), ""))).strip_edges()
+		var wanted := not text.is_empty()
+		if row == _message:
+			wanted = wanted and _message_time > 0.0
+		elif row == _site:
+			wanted = wanted and not (_state.get("site_status", {}) as Dictionary).is_empty()
+		row.visible = wanted and not said.any(func(line: String) -> bool: return text.ends_with(line))
+		if wanted:
+			said.append(text)
+			contradicted = contradicted or row.get_meta("kind", &"") != Feedback.SUCCESS
+	if fits:
+		_site.visible = not contradicted
+	_placing.visible = _placing.options.visible or _placing.structures.visible or _placing.reason.visible
 
 
 ## A live gesture: size and snapping in the status line, a refusal beside the
@@ -233,6 +307,11 @@ func _on_gesture(gesture: Dictionary) -> void:
 		_blocked.reset_size()
 		var room := _root.size - _blocked.size - Vector2(8, 8)
 		_blocked.position = (at + Vector2(20, 20)).clamp(Vector2(8, 8), room.max(Vector2(8, 8)))
+	var free := _root.size
+	if _inspector.visible:
+		free.x = _inspector.get_global_rect().position.x
+	_readout.show_gesture(gesture, free, _blocked.size.y + 4.0 if _blocked.visible else 0.0)
+	_settle_lines()
 	var held := bool(gesture.get("held", false))
 	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel]:
 		var covering := held and panel.visible and panel.get_global_rect().has_point(at)
@@ -248,6 +327,11 @@ func _show_info() -> void:
 		size = _gesture.get("size", size)
 		floors = int(_gesture.get("floors", floors))
 	var parts: Array[String] = []
+	# A measured gesture reads beside the pointer; here only what it is doing.
+	if Readout.measures(_gesture):
+		parts.append("Copying" if _gesture.get("copy", false) else lead.strip_edges())
+		size = Vector2.ZERO
+		floors = 0
 	if size.x > 0.0 and size.y > 0.0:
 		parts.append("%s%.1f × %.1f m" % [lead, size.x, size.y])
 	if floors > 0:
@@ -295,7 +379,30 @@ func _build(snapshot: Dictionary) -> void:
 	_blocked.visible = false
 	_root.add_child(_blocked)
 	_blocked_line = Feedback.line(_blocked)
+	_readout = Readout.new()
+	_root.add_child(_readout)
+	_root.resized.connect(_fit_rail)
+	_fit_rail.call_deferred()
 
+
+## Every tool stays reachable on a short screen: the rail gives up its air first.
+func _fit_rail() -> void:
+	var short := _root.size.y < SHORT_SCREEN
+	var column := _tool_panel.get_child(0) as VBoxContainer
+	column.add_theme_constant_override("separation", 1 if short else 4)
+	for child in column.get_children():
+		if child is Button:
+			(child as Button).custom_minimum_size.y = 0.0 if short else 34.0
+			for state: String in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+				child.remove_theme_stylebox_override(state)
+				if short:
+					var box := (child as Button).get_theme_stylebox(state).duplicate() as StyleBox
+					box.content_margin_top = 2.0
+					box.content_margin_bottom = 2.0
+					child.add_theme_stylebox_override(state, box)
+		elif child is HSeparator:
+			child.visible = not short
+	_tool_panel.reset_size()
 
 func _panel(preset: Control.LayoutPreset, margin: int) -> PanelContainer:
 	var panel := PanelContainer.new()
@@ -411,7 +518,7 @@ func _build_tools() -> void:
 			_heading(column, "Structure")
 		elif id == &"garden":
 			column.add_child(HSeparator.new())
-		var button := _button(spec[1], "%s (%s)" % [spec[4], spec[3]],
+		var button := _button(spec[1], spec[4] if str(spec[3]).is_empty() else "%s (%s)" % [spec[4], spec[3]],
 			func() -> void: _send(&"set_tool", id), spec[2])
 		button.toggle_mode = true
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -454,6 +561,11 @@ func _build_bottom(snapshot: Dictionary) -> void:
 	_site = Feedback.line(column)
 	_reason = Feedback.line(column)
 	_message = Feedback.line(column)
+	_placing = PlacementBar.new()
+	_placing.make_button = _button
+	_placing.request = _request
+	column.add_child(_placing)
+	_placing.build()
 	_info = Label.new()
 	_info.theme_type_variation = &"NumericStrong"
 	column.add_child(_info)
@@ -493,6 +605,11 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 6)
 	_inspector.add_child(outer)
+	# Wrapped lines learn their height only after layout; a panel that grew past
+	# the screen is measured again.
+	_inspector.resized.connect(func() -> void:
+		if PANEL_TOP + _inspector.size.y > _root.size.y - 12.0 and _inspector_scroll.custom_minimum_size.y > 0.0:
+			_queue_fit())
 
 	_part_title = Label.new()
 	_part_title.theme_type_variation = &"DisplayLabel"
@@ -501,6 +618,7 @@ func _build_inspector(snapshot: Dictionary) -> void:
 
 	var storeys := HBoxContainer.new()
 	outer.add_child(storeys)
+	_storeys = storeys
 	_floors = Label.new()
 	_floors.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	storeys.add_child(_floors)
@@ -548,9 +666,13 @@ func _build_inspector(snapshot: Dictionary) -> void:
 		page.add_theme_constant_override("separation", 6)
 		pages.add_child(page)
 		_tabs[id] = [tab, page]
-		if id != &"style":
+		if id != &"style" and id != &"shape":
 			_style.build_page(id, page)
 	_style.build_cards(_tabs[&"style"][1])
+	_shape = ShapePanel.new()
+	_shape.make_button = _button
+	_shape.request = _request
+	_shape.build(_tabs[&"shape"][1], _tabs[&"roof"][1])
 	var column: VBoxContainer = _plain_box(&"exterior")
 
 	_heading(column, "Windows")
@@ -618,10 +740,12 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	_style.build_actions(outer, show_tab)
 	outer.add_child(HSeparator.new())
 	var actions := _flow(outer)
-	actions.add_child(_button("Copy", "Another one beside it (Ctrl+D)",
-		func() -> void: _send(&"duplicate_mass"), "ti-plus"))
-	actions.add_child(_button("Delete", "Remove this part (Del)",
-		func() -> void: _send(&"remove_mass"), "ti-trash"))
+	_copy = _button("Copy", "Another one beside it (Ctrl+D)",
+		func() -> void: _send(&"duplicate_mass"), "ti-plus")
+	actions.add_child(_copy)
+	_delete = _button("Delete", "Remove this part (Del)",
+		func() -> void: _send(&"remove_mass"), "ti-trash")
+	actions.add_child(_delete)
 	_match_all = _button("Match all", "Give every part this look",
 		func() -> void: _send(&"apply_look_to_all"))
 	actions.add_child(_match_all)
@@ -789,12 +913,16 @@ func _show_part(state: Dictionary) -> void:
 	_inspector.visible = not _part.is_empty() and state.get("tool") != &"garden" \
 		and not bool(state.get("templates_open", false))
 	_show_style(state)
+	_show_manipulation(state)
 	if _part.is_empty():
 		return
 	var tower: bool = _part.get("shape") == "tower"
 	var floors := int(_part.get("floors", 1))
+	var cut := ShapePanel.cut_of(state)
+	var measured: Dictionary = _part if cut.is_empty() else cut
 	_part_title.text = "%s  ·  %.1f × %.1f m" % [
-		"Tower" if tower else "Block", float(_part.get("w", 0.0)), float(_part.get("d", 0.0))]
+		"Cut-out" if not cut.is_empty() else ("Tower" if tower else "Block"),
+		float(measured.get("w", 0.0)), float(measured.get("d", 0.0))]
 	_floors.text = "%d storey%s" % [floors, "" if floors == 1 else "s"]
 	_choose(_window_menu, _part.get("windows"))
 	_choose(_style_menu, _part.get("style"))
@@ -818,6 +946,26 @@ func _show_part(state: Dictionary) -> void:
 		for id: StringName in pair[0]:
 			_style_swatch(pair[0][id], String(id) == str(_part.get(pair[1], "")))
 	_queue_fit()
+
+
+## The Shape page exists only for a session that can shape, and opens by itself
+## the moment a cut-out is picked.
+func _show_manipulation(state: Dictionary) -> void:
+	var on := ShapePanel.offered(state)
+	_shape.refresh(state)
+	(_tabs[&"shape"][0] as Button).visible = on
+	var cut := ShapePanel.cut_of(state)
+	# The Shape page copies in a chosen direction, and a cut-out has its own storeys.
+	_copy.visible = not on
+	_storeys.visible = cut.is_empty()
+	_delete.text = "Delete" if cut.is_empty() else "Fill in"
+	_delete.tooltip_text = "Remove this part (Del)" if cut.is_empty() else "Build this cut-out up again (Del)"
+	var id := int(cut.get("id", 0))
+	if id != 0 and id != _cut_id:
+		show_tab(&"shape")
+	_cut_id = id
+	if not on and _tab == &"shape":
+		show_tab(&"roof")
 
 
 func _choose(menu: OptionButton, id: Variant) -> void:
@@ -1058,6 +1206,11 @@ func _refresh() -> void:
 	_fine_tune.visible = bool(state.get("can_fine_tune", false)) and state.get("source_kind") == &"authored"
 	for id: StringName in _tool_buttons:
 		(_tool_buttons[id] as Button).set_pressed_no_signal(id == tool)
+	var cutter := _tool_buttons[&"cut"] as Button
+	if cutter.visible != state.has("cuts"):
+		cutter.visible = state.has("cuts")
+		_fit_rail.call_deferred()
+	_placing.refresh(state)
 	for id: StringName in _decor_buttons:
 		(_decor_buttons[id] as Button).set_pressed_no_signal(id == state.get("decor"))
 	_decor_row.visible = tool == &"garden"
@@ -1068,6 +1221,8 @@ func _refresh() -> void:
 	if open and not _shelf.visible:
 		_fill_shelf()
 	_shelf.visible = open
+	_note_selection(state)
+	_settle_lines()
 
 
 func _show_scope(state: Dictionary, site: Dictionary) -> void:

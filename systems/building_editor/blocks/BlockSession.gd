@@ -20,7 +20,7 @@ signal preview_changed(plan: BlockPlan)   ## show this instead of the plan; null
 signal gesture_changed(gesture: Dictionary)   ## the live drag, cheap enough for every motion
 
 ## The toolbar's tools; `build`, `paint` and `details` edit block by block.
-const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details"]
+const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details", &"cut"]
 ## Drag sizes a plain click drops, in metres.
 const DROP_SIZE := {&"box": Vector2(8, 6), &"l": Vector2(10, 9), &"u": Vector2(12, 9), &"tower": Vector2(5, 5)}
 const MAX_HISTORY := 120
@@ -39,17 +39,35 @@ const HINTS := {
 	&"build": "Click to add, right-click to remove. Drag the ground for a footprint, a roof up for storeys, a wall to push or pull. Middle-drag turns the view, right-drag moves it.",
 	&"paint": "Click or drag over walls to paint them. Click a roof to give that section the chosen roof and colour.",
 	&"details": "Click a wall to change it: window, tall window, arch, porthole, balcony, door, shopfront, plain. Right-click steps back.",
+	&"cut": "Drag along a wall to cut a recess, or over a roof for a courtyard or a setback. Drag the dots of a cut-out to change it. Esc cancels.",
 	&"garden": "Click the ground to plant. Right-click removes. R turns the next one.",
 }
 
 const Choices := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockChoices.gd")
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
 const Splitter := preload("res://systems/building_editor/build_mode/bm2_2_b/PartSplitter.gd")
+const Cuts := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeCuts.gd")
+const Edits := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeEdits.gd")
+const Detached := preload("res://systems/building_editor/build_mode/bm3_1_b/DetachedParts.gd")
+const MAX_COPIES := 8
+const PLACES: Array[StringName] = [&"extension", &"accessory"]
 
 var plan := BlockPlan.new()
 var tool: StringName = &"select"
 ## The selected mass's id, 0 when nothing is selected.
 var selected := 0
+## Parts selected along with `selected`. selection() has the whole list.
+var also_selected: Array[int] = []
+## The selected cut-out's id, 0 when none is. Its part is `selected` then.
+var selected_cut := 0
+## The shape and cut tools stay armed after a drop.
+var repeat := false
+## What a shape tool makes on the ground: one of PLACES.
+var place_as: StringName = &"extension"
+## The other buildings of this lot. Everything above and below is about the active one.
+var lot_parts := Detached.new()
+## Storeys a new cut-out takes; 0 decides from where it starts.
+var cut_floors := 0
 ## What a style action applies to: one of BlockChoices.SCOPES.
 var scope: StringName = &"building"
 ## The wall bay or roof last clicked, as BlockPlan.place_of() gives it, so it stays with
@@ -126,9 +144,8 @@ var _design_ids: Dictionary = {}
 var _library_ids: Dictionary = {}   ## design key -> the file in My designs it saves to
 var _saved_plans: Dictionary = {}   ## design key -> the plan that file holds
 var _authored: Dictionary = {}      ## design key -> {"id", "plan"} of a detailed design
-## The history entry the session opened with, and the plan `dirty` compares against.
+## The history entry the session opened with, and undo stops at.
 var _opened: Dictionary = {}
-var _baseline: Dictionary = {}
 var _previewing := false
 static var _family_meshes: Dictionary = {}
 
@@ -159,6 +176,7 @@ func _start_over() -> void:
 	fresh.seed_value = randi() % 997 + 1
 	fresh.rebuild_cells()
 	Choices.set_family(fresh, Styles.DEFAULT, {"scope": &"building", "part": 1, "surface": {}})
+	_keep_spot(fresh)
 	plan = fresh
 	surface = {}
 	selected = 1
@@ -183,6 +201,7 @@ func _replace_plan(loaded: BlockPlan, id: StringName, part: int = 0) -> void:
 	_remember()
 	# Every design opens as draggable parts, whatever it was built with.
 	loaded.to_masses()
+	_keep_spot(loaded)
 	plan = loaded
 	surface = {}
 	selected = part if plan.mass_index(part) >= 0 else _biggest_part()
@@ -190,6 +209,25 @@ func _replace_plan(loaded: BlockPlan, id: StringName, part: int = 0) -> void:
 	_place_on_site()
 	_emit_plan()
 	frame_requested.emit()
+
+
+## A garage is swapped where it stands; only a main building gets the lot's own spot.
+func _keep_spot(fresh: BlockPlan) -> void:
+	if lot_parts.active == Detached.MAIN or not fresh.massed or plan.is_empty():
+		return
+	var by := (plan.bounds().get_center() - fresh.bounds().get_center()).snapped(Vector2.ONE * BlockMass.STEP)
+	Edits.shift(fresh, _ids_of(fresh), by)
+	for item in fresh.decor:
+		item["x"] = float(item["x"]) + by.x
+		item["z"] = float(item["z"]) + by.y
+	fresh.rebuild_cells()
+
+
+static func _ids_of(of_plan: BlockPlan) -> Array[int]:
+	var out: Array[int] = []
+	for mass in of_plan.masses:
+		out.append(int(mass["id"]))
+	return out
 
 
 func _biggest_part() -> int:
@@ -244,8 +282,15 @@ func _load_draft(id: StringName) -> bool:
 	if loaded == null:
 		say("That draft can't be opened.", &"error")
 		return false
+	if payload.get("accessories") is Array:
+		select_structure(Detached.MAIN)
 	_replace_plan(loaded, &"", int(payload.get("selected", 0)))
 	_adopt_library(payload)
+	if payload.get("accessories") is Array:
+		lot_parts.others = lot_parts.from_rows(payload["accessories"], _design_for)
+		_sync_dirty()
+		plan_changed.emit()
+		changed.emit()
 	draft_book.adopted(self, id)
 	return true
 
@@ -285,7 +330,7 @@ func mark_opened(source: BuildingBlueprint) -> void:
 
 ## The plan as it is now has been built, or is the untouched start of a new design.
 func mark_clean() -> void:
-	_baseline = plan.to_dict()
+	lot_parts.settle(plan.to_dict())
 	dirty = false
 
 
@@ -294,7 +339,7 @@ func has_changes() -> bool:
 
 
 func _sync_dirty() -> void:
-	dirty = _baseline.is_empty() or _baseline != plan.to_dict()
+	dirty = lot_parts.any_changed(plan.to_dict())
 
 
 func _clear_history() -> void:
@@ -339,9 +384,33 @@ func build_status(compiled: BuildingBlueprint) -> Dictionary:
 		reason = _why_invalid(compiled)
 	elif mode == &"edit" and not dirty:
 		reason = "Nothing has changed yet."
-	elif mode == &"edit" and source_kind == &"authored":
+	elif _touches_authored():
 		reason = "This building was made in the detailed editor, so blocks can't replace it. Save keeps a copy."
+	elif not lot_parts.others.is_empty():
+		reason = _why_not_together()
 	return {"ok": reason.is_empty(), "reason": reason}
+
+
+func _touches_authored() -> bool:
+	if mode != &"edit":
+		return false
+	for key in lot_parts.keys():
+		var now: Dictionary = plan.to_dict() if key == lot_parts.active else lot_parts.record(key)["plan"]
+		var kind: StringName = source_kind if key == Detached.MAIN else lot_parts.kinds.get(key, &"")
+		if kind == &"authored" and (lot_parts.is_alone() or lot_parts.is_changed(key, now)):
+			return true
+	return false
+
+
+## What keeps the other buildings of the lot from being built along.
+func _why_not_together() -> String:
+	if site.is_empty() and mode != &"edit":
+		return "A detached building needs a lot. Choose Build on a lot first, or remove it."
+	for row in lot_parts.others:
+		var other := blueprint_of(row["key"])
+		if other == null or not other.validate():
+			return "%s: %s" % [row["plan"].get("name", "Building"), "Add a block first." if other == null else _why_invalid(other)]
+	return ""
 
 
 ## What stops a building that has blocks, in the player's words.
@@ -372,11 +441,21 @@ func to_payload() -> Dictionary:
 	if _stroke_open and _stroke_saved:
 		from = _undo.back()
 	var out := draft_payload.duplicate(true)
+	# "plan" is always the main building, so an older build still opens that.
+	var main := from
+	for row: Dictionary in from["others"]:
+		if row["key"] == Detached.MAIN:
+			main = row
 	out.merge({
-		"format": PAYLOAD_FORMAT, "plan": from["plan"], "selected": from["selected"],
+		"format": PAYLOAD_FORMAT, "plan": main["plan"], "selected": main["selected"],
 		"mode": String(mode), "instance_id": String(instance_id), "lot_id": String(lot_id),
-		"library_id": String(_library_ids.get(from["design"], &"")),
+		"library_id": String(_library_ids.get(main["design"], &"")),
 	}, true)
+	out.erase("accessories")
+	out.erase("active")
+	if not lot_parts.instances.is_empty() or not (from["others"] as Array).is_empty():
+		out["accessories"] = lot_parts.to_rows(from, func(design: int) -> StringName: return _library_ids.get(design, &""))
+		out["active"] = from["key"]
 	return out
 
 
@@ -397,7 +476,13 @@ func resume(payload: Dictionary) -> bool:
 		return false
 	draft_payload = payload.duplicate(true)
 	draft_stored = true
-	if found.to_dict() == plan.to_dict():
+	select_structure(Detached.MAIN)
+	var others := lot_parts.others
+	if payload.get("accessories") is Array:
+		others = lot_parts.from_rows(payload["accessories"], _design_for)
+	var same := others.map(func(row: Dictionary) -> Array: return [row["key"], row["plan"]]) \
+		== lot_parts.others.map(func(row: Dictionary) -> Array: return [row["key"], row["plan"]])
+	if same and found.to_dict() == plan.to_dict():
 		return true
 	found.to_masses()
 	_remember()
@@ -405,15 +490,30 @@ func resume(payload: Dictionary) -> bool:
 	selected = int(payload.get("selected", 0))
 	if mode != &"edit":
 		_next_design(&"")
-		_baseline = {}
+		lot_parts.baselines = {}
 	_adopt_library(payload)
+	if not same:
+		lot_parts.others = others
 	_emit_plan()
+	select_structure(int(payload.get("active", Detached.MAIN)))
 	if mode != &"edit":
 		_clear_history()
 	recovery = {"state": &"restored", "text": "Your unfinished changes are back. Undo shows the building as it stands."
 		if mode == &"edit" else "Your unfinished design is back."}
 	changed.emit()
 	return true
+
+
+## A design number for stored work, tied to the file it saved to.
+func _design_for(library: StringName) -> int:
+	_designs += 1
+	_design_ids[_designs] = &""
+	if library != &"" and FileAccess.file_exists(BlueprintLibrary.user_path(library)):
+		_library_ids[_designs] = library
+		var stored := BlueprintLibrary.load_blueprint(library)
+		if stored != null:
+			_saved_plans[_designs] = stored.blocks
+	return _designs
 
 
 func _adopt_library(payload: Dictionary) -> void:
@@ -435,7 +535,9 @@ func discard_changes() -> void:
 		_take(_opened)
 		_emit_plan()
 	else:
+		select_structure(Detached.MAIN)
 		_start_over()
+		lot_parts.others = [] as Array[Dictionary]
 		mark_clean()
 	recovery = NO_RECOVERY
 	discard_requested.emit(&"")
@@ -454,7 +556,7 @@ func set_gesture(next: Dictionary) -> void:
 
 
 func _place_on_site() -> void:
-	if not site_provider.is_valid():
+	if not site_provider.is_valid() or lot_parts.active != Detached.MAIN:
 		return
 	var shown := plan.compile(&"site")
 	if shown != null:
@@ -464,10 +566,14 @@ func _place_on_site() -> void:
 ## Where `compiled` (this plan's blueprint) would stand: every block the player did
 ## not touch stays where it is on the ground. Identity without a site.
 func site_transform(compiled: BuildingBlueprint) -> Transform3D:
-	if site.is_empty() or compiled == null:
+	return _stands_at(site, compiled)
+
+
+static func _stands_at(on: Dictionary, compiled: BuildingBlueprint) -> Transform3D:
+	if on.is_empty() or compiled == null:
 		return Transform3D.IDENTITY
-	var at: Transform3D = site["transform"]
-	var shift: Vector2 = compiled.footprint_centroid() - (site["pivot"] as Vector2)
+	var at: Transform3D = on["transform"]
+	var shift: Vector2 = compiled.footprint_centroid() - (on["pivot"] as Vector2)
 	at.origin += at.basis * Vector3(shift.x, 0.0, shift.y)
 	return at
 
@@ -536,7 +642,7 @@ func _settle() -> void:
 		return
 	_unsettled = false
 	var before: Dictionary = _undo.back()
-	if before["design"] == _design and before["plan"] == plan.to_dict():
+	if before["design"] == _design and is_same(before["others"], lot_parts.others) and before["plan"] == plan.to_dict():
 		_undo.pop_back()
 		_redo = _redo_kept
 	else:
@@ -564,7 +670,8 @@ func redo() -> bool:
 
 
 func _entry() -> Dictionary:
-	return {"plan": plan.to_dict(), "design": _design, "site": site, "selected": selected}
+	return {"plan": plan.to_dict(), "design": _design, "site": site, "selected": selected, "cut": selected_cut,
+		"key": lot_parts.active, "frame": lot_parts.frame, "others": lot_parts.others, "main_site": lot_parts.main_site}
 
 
 func _step_to(entry: Dictionary) -> void:
@@ -578,6 +685,18 @@ func _take(entry: Dictionary) -> void:
 	plan = BlockPlan.from_dict(entry["plan"])
 	_design = entry["design"]
 	selected = entry["selected"]
+	selected_cut = entry.get("cut", 0)
+	if entry["key"] != lot_parts.active:
+		# Another building of the lot: nothing of the one on screen carries over.
+		surface = {}
+		if lot_parts.active == Detached.MAIN:
+			lot_parts.main_site = site
+		site = lot_parts.main_site if entry["key"] == Detached.MAIN else entry["site"]
+	lot_parts.active = entry["key"]
+	lot_parts.frame = entry["frame"]
+	lot_parts.others = entry["others"]
+	if not lot_parts.main_site.is_empty() and not (entry["main_site"] as Dictionary).is_empty():
+		lot_parts.main_site = entry["main_site"]
 	# A step taken on an earlier site keeps to the one the session is on now.
 	if not site.is_empty() and not (entry["site"] as Dictionary).is_empty():
 		site = entry["site"]
@@ -586,6 +705,10 @@ func _take(entry: Dictionary) -> void:
 func _emit_plan() -> void:
 	if plan.mass_index(selected) < 0:
 		selected = 0
+	var held := Cuts.find(plan, selected_cut) if selected_cut != 0 else []
+	if held.is_empty() or int(held[0]["id"]) != selected:
+		selected_cut = 0
+	also_selected = also_selected.filter(func(id: int) -> bool: return id != selected and plan.mass_index(id) >= 0)
 	if not surface.is_empty() and Choices.surface_info(plan, surface).is_empty():
 		surface = {}
 	_previewing = false
@@ -593,6 +716,208 @@ func _emit_plan() -> void:
 	_settle()
 	plan_changed.emit()
 	changed.emit()
+
+
+# --- the lot's other buildings --------------------------------------------------
+
+
+func main_plan() -> Dictionary:
+	return plan.to_dict() if lot_parts.active == Detached.MAIN else lot_parts.record(Detached.MAIN)["plan"]
+
+
+## A garage that already stands beside the opened house. Call before mark_opened().
+func open_accessory(blueprint: BuildingBlueprint, id: StringName, at: Dictionary) -> bool:
+	var loaded := BlockPlan.from_blueprint(blueprint)
+	if loaded == null:
+		return false
+	loaded.name = blueprint.name
+	loaded.to_masses()
+	_designs += 1
+	_design_ids[_designs] = blueprint.id
+	lot_parts.add_standing(loaded.to_dict(), _designs, id, at, BlueprintLibrary.shell_kind(blueprint))
+	changed.emit()
+	return true
+
+
+## The building on screen as the city knows it; empty when it does not stand yet.
+func active_instance() -> StringName:
+	return instance_id if lot_parts.active == Detached.MAIN else lot_parts.instances.get(lot_parts.active, &"")
+
+
+func blueprint_of(key: int) -> BuildingBlueprint:
+	if key == lot_parts.active:
+		return blueprint()
+	var design: int = lot_parts.record(key).get("design", 0)
+	if _design_ids.get(design, &"") == &"":
+		_design_ids[design] = BlueprintLibrary.fresh_id()
+	return lot_parts.blueprint_of(key, _design_ids[design])
+
+
+## Every building of the lot for the one who builds them, main building first:
+## {key, name, instance_id, blueprint, transform, site, changed}.
+func structures() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var shown := plan.to_dict()
+	for key in lot_parts.keys():
+		var row := lot_parts.record(key)
+		var data: Dictionary = shown if key == lot_parts.active else row["plan"]
+		var compiled := blueprint_of(key)
+		var on := site if key == lot_parts.active else lot_parts.site_of(key, _plan_of(row), site)
+		out.append({"key": key, "name": str(data.get("name", "")), "blueprint": compiled, "site": on,
+			"instance_id": instance_id if key == Detached.MAIN else lot_parts.instances.get(key, &""),
+			"transform": _stands_at(on, compiled), "changed": lot_parts.is_changed(key, data)})
+	return out
+
+
+static func _plan_of(row: Dictionary) -> BlockPlan:
+	return BlockPlan.from_dict(row["plan"])
+
+
+## Work on another building of the lot. Not an undo step: nothing is changed by looking.
+func select_structure(key: int) -> bool:
+	var row := lot_parts.record(key)
+	if row.is_empty():
+		return false
+	end_stroke()
+	clear_preview()
+	_activate(row, lot_parts.without(key) + ([_shelved()] as Array[Dictionary]))
+	_emit_plan()
+	return true
+
+
+## The active building as a record.
+func _shelved() -> Dictionary:
+	return {"key": lot_parts.active, "frame": lot_parts.frame, "plan": plan.to_dict(), "design": _design, "selected": selected}
+
+
+func _activate(row: Dictionary, others: Array[Dictionary]) -> void:
+	var next := _plan_of(row)
+	var on := lot_parts.site_of(row["key"], next, site, row["frame"])
+	if lot_parts.active == Detached.MAIN:
+		lot_parts.main_site = site
+	lot_parts.active = row["key"]
+	lot_parts.frame = row["frame"]
+	lot_parts.others = others
+	site = on
+	plan = next
+	_design = row["design"]
+	selected = int(row["selected"])
+	also_selected = []
+	selected_cut = 0
+	surface = {}
+
+
+func can_add_accessory() -> String:
+	if site.is_empty():
+		return "A detached building needs a lot. Choose Build on a lot first."
+	if lot_parts.others.size() + 1 >= Detached.MOST:
+		return "That is as many buildings as one lot can hold."
+	return ""
+
+
+## The plan of a new detached building over `area` of the ground, in the metres of the
+## building on screen.
+func trial_accessory(kind: StringName, area: Rect2, step: float = BlockMass.STEP, title: String = "Garage") -> BlockPlan:
+	var least := BlockMass.MIN_SIZE if kind in [&"box", &"tower"] else 6.0
+	var made := Detached.make(plan, snap_area(area, step, least), title, kind)
+	var family := plan.family if plan.family != &"" else Styles.from_style(plan.style)
+	Choices.set_family(made, family, {"scope": &"building", "part": 1, "surface": {}})
+	return null if made.is_empty() or not made.is_connected_plan() else made
+
+
+## Put a new building on the lot and go on with that one, as one undo step.
+func add_accessory(made: BlockPlan) -> bool:
+	var why := can_add_accessory()
+	if made == null or not why.is_empty():
+		say(why if not why.is_empty() else "That spot can't hold a building.", &"warning")
+		return false
+	_remember()
+	lot_parts.next += 1
+	_designs += 1
+	_design_ids[_designs] = &""
+	var row := {"key": lot_parts.next, "frame": lot_parts.frame, "plan": made.to_dict(), "design": _designs, "selected": 1}
+	_activate(row, lot_parts.others + ([_shelved()] as Array[Dictionary]))
+	_emit_plan()
+	return true
+
+
+## A garage, shed or studio on free ground beside the building.
+func _add_beside(kind: StringName) -> bool:
+	if not Detached.SIZE.has(kind):
+		return false
+	var boxes := neighbour_boxes()
+	for mass in plan.masses:
+		boxes.append(BlockMass.area(mass))
+	var spot := Detached.free_spot(Detached.SIZE[kind], plan.bounds(), boxes, _lot_outline())
+	return add_accessory(trial_accessory(&"box", spot, BlockMass.STEP, Detached.LABELS[kind]))
+
+
+## The lot in this plan's metres, or empty when there is none.
+func _lot_outline() -> PackedVector2Array:
+	var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
+	if parcels == null or site.is_empty():
+		return PackedVector2Array()
+	var lot := parcels.get_parcel(lot_id)
+	if lot == null and instance_id != &"":
+		var registry := ServiceLocator.get_service(&"buildings") as BuildingRegistry
+		var standing := registry.get_instance(instance_id) if registry != null else null
+		lot = parcels.get_parcel(standing.parcel_id) if standing != null else null
+	var out := PackedVector2Array()
+	if lot == null:
+		return out
+	var back := Detached.placement(site).affine_inverse()
+	for point in lot.get_polygon():
+		var local := back * Vector3(point.x, 0.0, point.y)
+		out.append(Vector2(local.x, local.z))
+	return Geom2D.to_ccw(out)
+
+
+## The outlines of the lot's other buildings in this plan's metres.
+func neighbour_boxes() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var back := Detached.placement(site).affine_inverse()
+	for row in lot_parts.others:
+		var other := _plan_of(row)
+		var to := back * Detached.placement(lot_parts.site_of(row["key"], other, site))
+		for mass in other.masses:
+			var area := BlockMass.area(mass)
+			var box := Rect2()
+			for corner: Vector2 in [area.position, area.end, Vector2(area.position.x, area.end.y), Vector2(area.end.x, area.position.y)]:
+				var at := to * Vector3(corner.x, 0.0, corner.y)
+				box = Rect2(Vector2(at.x, at.z), Vector2.ZERO) if box == Rect2() else box.expand(Vector2(at.x, at.z))
+			out.append(box)
+	return out
+
+
+## Take a detached building away. The main building stays: it is what the lot is for.
+func remove_structure(key: int) -> bool:
+	if key == Detached.MAIN or not key in lot_parts.keys():
+		if key == Detached.MAIN:
+			say("The main building stays. Bulldoze it in the district to clear the lot.", &"warning")
+		return false
+	end_stroke()
+	clear_preview()
+	_remember()
+	if key == lot_parts.active:
+		_activate(lot_parts.record(Detached.MAIN), lot_parts.without(Detached.MAIN))
+	else:
+		lot_parts.others = lot_parts.without(key)
+	_emit_plan()
+	return true
+
+
+func _structure_rows(compiled: BuildingBlueprint) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var problems: Dictionary = site_status.get("structures", {})
+	for key in lot_parts.keys():
+		var shell := compiled if key == lot_parts.active else blueprint_of(key)
+		var why := str(problems.get(key, ""))
+		if shell == null or not shell.validate():
+			why = "Add a block first." if shell == null else _why_invalid(shell)
+		out.append({"key": key, "name": plan.name if key == lot_parts.active else str(lot_parts.record(key)["plan"].get("name", "")),
+			"active": key == lot_parts.active, "role": &"primary" if key == Detached.MAIN else &"accessory",
+			"ok": why.is_empty(), "reason": why})
+	return out
 
 
 # --- masses -------------------------------------------------------------------
@@ -605,12 +930,66 @@ func selected_mass() -> Dictionary:
 	return plan.masses[index] if index >= 0 else {}
 
 
-func select_mass(id: int) -> void:
+## Select one part, or with `add` put it in or take it out of the selection.
+func select_mass(id: int, add: bool = false) -> void:
 	var next := id if plan.mass_index(id) >= 0 else 0
-	if next == selected:
+	if add:
+		var chosen := selection()
+		if next == 0:
+			return
+		var whole := Edits.with_groups(plan, [next] as Array[int])
+		if next in chosen:
+			chosen = chosen.filter(func(other: int) -> bool: return not other in whole)
+		else:
+			chosen.append(next)
+		_select_parts(chosen)
+		changed.emit()
 		return
-	selected = next
+	if next == selected and also_selected.is_empty() and selected_cut == 0:
+		return
+	_select_parts([next] as Array[int])
 	changed.emit()
+
+
+func _select_parts(ids: Array[int]) -> void:
+	selected = ids[0] if not ids.is_empty() else 0
+	also_selected = ids.slice(1)
+	selected_cut = 0
+
+
+## Every part an action moves, copies, mirrors or removes; the first is `selected`.
+func selection() -> Array[int]:
+	var ids: Array[int] = [selected]
+	ids.append_array(also_selected)
+	return Edits.with_groups(plan, ids)
+
+
+## The whole selection as data, for a gesture that may be taken back.
+func kept_selection() -> Dictionary:
+	return {"part": selected, "also": also_selected.duplicate(), "cut": selected_cut}
+
+
+func keep_selection(kept: Dictionary) -> void:
+	if kept == kept_selection():
+		return
+	selected = kept["part"]
+	also_selected.assign(kept["also"])
+	selected_cut = kept["cut"]
+	changed.emit()
+
+
+func select_cut(id: int) -> void:
+	var found := Cuts.find(plan, id)
+	if not found.is_empty():
+		_select_parts([int(found[0]["id"])] as Array[int])
+	selected_cut = 0 if found.is_empty() else id
+	changed.emit()
+
+
+## The selected cut-out in plan metres, or {}.
+func cut_box() -> Dictionary:
+	var found := Cuts.find(plan, selected_cut) if selected_cut != 0 else []
+	return {} if found.is_empty() else Cuts.box_of(found[0], found[1])
 
 
 ## Remember the wall bay or roof under a click: what the surface scope works on.
@@ -759,8 +1138,11 @@ func trial_mass(id: int, values: Dictionary, why: Array = []) -> BlockPlan:
 	if index < 0:
 		return null
 	var mass := trial.masses[index]
+	var before := mass.duplicate()
 	for key: String in values:
 		mass[key] = values[key]
+	BlockMass.limit_floors(mass)
+	Cuts.follow(before, mass)
 	if trial.is_styled(mass):
 		_choose_look(trial, mass, values)
 	return _checked(trial, why)
@@ -781,7 +1163,7 @@ static func _choose_look(trial: BlockPlan, mass: Dictionary, values: Dictionary)
 			"style":
 				Choices.set_family(trial, Styles.from_style(StringName(str(value))), target)
 				continue
-			"trim", "accent", "windows", "spacing", "roof", "pitch", "gables":
+			"trim", "accent", "windows", "spacing", "roof", "pitch", "overhang", "gables":
 				pass
 			_:
 				continue
@@ -800,9 +1182,102 @@ func trial_remove(id: int, why: Array = []) -> BlockPlan:
 	return _checked(trial, why)
 
 
+## The plan with these parts moved by `by`, or with copies of them there. On the ground
+## they slide back until they touch the rest.
+func trial_move(ids: Array[int], by: Vector2, copying: bool = false, why: Array = [], made: Array[int] = []) -> BlockPlan:
+	var trial := _trial()
+	var moving := ids
+	if copying:
+		moving = Edits.copy(trial, ids)
+		made.assign(moving)
+	Edits.shift(trial, moving, by)
+	Edits.shift(trial, moving, Edits.slide_home(trial, moving))
+	return _grown(trial, copying, why)
+
+
+## A copy that ends up inside the building adds nothing.
+func _grown(trial: BlockPlan, copying: bool, why: Array) -> BlockPlan:
+	var checked := _checked(trial, why)
+	if checked != null and copying and _volume(checked) <= _volume(plan) + 0.01:
+		why.append(Edits.TAKEN)
+		return null
+	return checked
+
+
+static func _volume(of_plan: BlockPlan) -> float:
+	var out := 0.0
+	for cell: Vector3i in of_plan.cells:
+		out += of_plan.rect_of(cell.x, cell.z).get_area()
+	return out
+
+
+## The selection flipped in place, or with `copying` a flipped twin across the middle of
+## the rest of the building. On the ground the twin slides up to the walls it faces.
+func trial_mirror(ids: Array[int], sideways: bool, copying: bool = false, why: Array = [], made: Array[int] = []) -> BlockPlan:
+	var trial := _trial()
+	var moving := ids
+	var across := Edits.bounds_of(trial, ids)
+	if copying:
+		var rest: Array[int] = []
+		for mass in plan.masses:
+			if not int(mass["id"]) in ids:
+				rest.append(int(mass["id"]))
+		across = plan.bounds() if rest.is_empty() else Edits.bounds_of(plan, rest)
+		moving = Edits.copy(trial, ids)
+		made.assign(moving)
+	Edits.mirror(trial, moving, sideways, across.get_center().x if sideways else across.get_center().y)
+	if copying:
+		Edits.shift(trial, moving, Edits.slide_home(trial, moving))
+	return _grown(trial, copying, why)
+
+
+func trial_row(ids: Array[int], count: int, dir: int, why: Array = [], made: Array[int] = []) -> BlockPlan:
+	var trial := _trial()
+	made.assign(Edits.row_of(trial, ids, count, dir))
+	return _grown(trial, true, why)
+
+
+## The plan with `area` cut out of storeys base..base+floors, or null. `made` gets the id.
+func trial_carve(area: Rect2, base: int, floors: int, why: Array = [], made: Array[int] = [], roof: StringName = &"terrace") -> BlockPlan:
+	var trial := _trial()
+	var id := Edits.carve(trial, area, base, floors, roof, true)
+	made.assign([id])
+	if id == 0:
+		why.append(Edits.NOTHING_TO_CUT)
+		return null
+	return _cut_checked(trial, true, why)
+
+
+func trial_cut(id: int, values: Dictionary, why: Array = [], neat: bool = false) -> BlockPlan:
+	var trial := _trial()
+	return _cut_checked(trial, false, why) if Edits.set_cut(trial, id, values, neat) else null
+
+
+## A cut-out has to take something away and leave a building that can be built.
+func _cut_checked(trial: BlockPlan, fresh: bool, why: Array) -> BlockPlan:
+	var checked := _checked(trial, why)
+	if checked == null:
+		return null
+	if fresh and _volume(checked) >= _volume(plan) - 0.01:
+		why.append(Edits.NOTHING_TO_CUT)
+		return null
+	var compiled := checked.compile(&"draft")
+	if compiled == null or not compiled.validate():
+		why.append(_why_invalid(compiled) if compiled != null else Edits.NOTHING_TO_CUT)
+		return null
+	return checked
+
+
 func _checked(trial: BlockPlan, why: Array) -> BlockPlan:
 	for mass in trial.masses:
 		BlockMass.limit_floors(mass)
+		var problem := Cuts.problem(mass) if mass.has("cuts") else ""
+		if not problem.is_empty():
+			# Data that already came like this must not block every other edit.
+			var index := plan.mass_index(int(mass["id"]))
+			if index < 0 or Cuts.problem(plan.masses[index]).is_empty():
+				why.append(problem)
+				return null
 	trial.rebuild_cells()
 	for mass in trial.masses:
 		var span := trial.mass_cells(mass)
@@ -823,7 +1298,8 @@ func _checked(trial: BlockPlan, why: Array) -> BlockPlan:
 
 
 ## Make a trial the real plan, as one undo step. `reason` explains a refusal.
-func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = []) -> bool:
+## `select` and `cut` say what is selected afterwards; -1 keeps it.
+func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: Array[int] = [], cut: int = -1) -> bool:
 	if trial == null:
 		if not reason.is_empty():
 			say(str(reason[0]), &"warning")
@@ -833,7 +1309,10 @@ func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = []) -> boo
 	_remember()
 	plan = trial
 	if select >= 0:
-		selected = select
+		_select_parts([select] as Array[int])
+		also_selected = also.duplicate()
+	if cut >= 0:
+		selected_cut = cut
 	_emit_plan()
 	return true
 
@@ -850,23 +1329,91 @@ func set_mass(id: int, values: Dictionary) -> bool:
 
 
 func remove_mass(id: int) -> bool:
+	return remove_parts([id] as Array[int])
+
+
+func remove_parts(ids: Array[int]) -> bool:
 	var why: Array = []
-	return commit_trial(trial_remove(id, why), 0, why)
+	if ids.size() == 1:
+		return commit_trial(trial_remove(ids[0], why), 0, why)
+	var trial := _trial()
+	if ids.size() >= trial.masses.size():
+		say("That is the whole building. Leave at least one part.", &"warning")
+		return false
+	for id in ids:
+		trial.remove_part(id)
+	return commit_trial(_checked(trial, why), 0, why)
 
 
 ## A copy of the part beside itself.
 func duplicate_mass(id: int) -> bool:
-	var index := plan.mass_index(id)
-	if index < 0:
+	if plan.mass_index(id) < 0:
 		return false
 	var why: Array = []
+	var made: Array[int] = []
+	return _commit_made(trial_row([id] as Array[int], 1, 1, why, made), why, made)
+
+
+## Commit a trial that made new parts, and select what it made.
+func _commit_made(trial: BlockPlan, why: Array, made: Array[int]) -> bool:
+	return commit_trial(trial, made[0] if not made.is_empty() else -1, why, made.slice(1))
+
+
+func carve(area: Rect2, base: int, floors: int) -> bool:
+	var why: Array = []
+	var made: Array[int] = []
+	var trial := trial_carve(area, base, floors, why, made)
+	var part := int(Cuts.find(trial, made[0])[0]["id"]) if trial != null else -1
+	return commit_trial(trial, part, why, [], made[0])
+
+
+func set_cut(id: int, values: Dictionary) -> bool:
+	var why: Array = []
+	return commit_trial(trial_cut(id, values, why), -1, why)
+
+
+func remove_cut(id: int) -> bool:
 	var trial := _trial()
-	var copy := trial.masses[index].duplicate(true)
-	copy["id"] = trial.next_mass_id()
-	copy["x"] = float(copy["x"]) + float(copy["w"])
-	_copy_part_rows(trial, id, int(copy["id"]), true)
-	trial.masses.append(copy)
-	return commit_trial(_checked(trial, why), int(copy["id"]), why)
+	var why: Array = []
+	return trial.remove_cut(id) and commit_trial(_checked(trial, why), -1, why)
+
+
+## Why an action on the selection is not on offer: {action: reason}, empty when it is.
+func can_do() -> Dictionary:
+	var ids := selection()
+	var none := "Select a part first." if ids.is_empty() else ""
+	var joined := none
+	var apart := none
+	var gone := none
+	if not ids.is_empty():
+		if ids.size() < 2:
+			joined = "Shift-click another part first."
+		elif is_grouped(ids):
+			joined = "These parts are one group already."
+		if not ids.any(func(id: int) -> bool: return Edits.group_of(plan.masses[plan.mass_index(id)]) > 0):
+			apart = "These parts are not grouped."
+		if selected_cut == 0 and ids.size() >= plan.masses.size():
+			gone = "That is the whole building. Leave at least one part."
+	return {&"group": joined, &"ungroup": apart, &"mirror": none, &"duplicate_mass": none, &"remove": gone,
+		&"add_accessory": can_add_accessory()}
+
+
+func is_grouped(ids: Array[int]) -> bool:
+	if ids.size() < 2:
+		return false
+	var group := Edits.group_of(plan.masses[plan.mass_index(ids[0])])
+	return group > 0 and ids.all(func(id: int) -> bool: return Edits.group_of(plan.masses[plan.mass_index(id)]) == group)
+
+
+## Metres of what is selected, for the exact size fields.
+func selected_area() -> Dictionary:
+	var box := cut_box()
+	var from := box if not box.is_empty() else selected_mass()
+	if from.is_empty():
+		return {}
+	var base := int(from["base"])
+	return {"x": float(from["x"]), "z": float(from["z"]), "w": float(from["w"]), "d": float(from["d"]),
+		"height": plan.level_base(base + int(from["floors"])) - plan.level_base(base)}
 
 
 ## Step one wall face of a mass through the window choices.
@@ -1234,17 +1781,49 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 			end_stroke()
 			return true
 		&"select_mass":
-			select_mass(int(payload.get("value", 0)))
+			select_mass(int(payload.get("value", 0)), bool(payload.get("add", false)))
 			return true
+		&"select_cut":
+			select_cut(int(payload.get("value", 0)))
+			return true
+		&"set_area":
+			return _set_area(payload)
+		&"set_cut":
+			return selected_cut != 0 and not _stroke_muted and set_cut(selected_cut, _on_wall(_cut_values(payload)))
+		&"group", &"ungroup":
+			return _group(action == &"group")
+		&"mirror":
+			return _mirror(str(payload.get("axis", "x")) != "z", bool(payload.get("copy", false)))
+		&"move_by":
+			return _move_by(Vector2(float(payload.get("x", 0.0)), float(payload.get("z", 0.0))).snapped(Vector2.ONE * FINE_STEP))
+		&"set_repeat":
+			repeat = bool(payload.get("value", not repeat))
+		&"set_place_as":
+			if not value in PLACES:
+				return false
+			place_as = value
+		&"add_accessory":
+			return _add_beside(value if value != &"" else &"garage")
+		&"select_structure":
+			return select_structure(int(payload.get("value", 0)))
+		&"remove_structure":
+			return remove_structure(int(payload.get("value", 0)))
+		&"set_cut_floors":
+			cut_floors = clampi(int(payload.get("value", 0)), 0, BlockPlan.MAX_LEVELS)
 		&"set_mass":
 			# {"key": mass field, "value": new value} on the selected part.
 			var key := str(payload.get("key", ""))
-			if _stroke_muted or selected_mass().is_empty() or not (key in BlockMass.LOOK_KEYS or key == "floors"):
+			if _stroke_muted or selected_mass().is_empty() or not (key in BlockMass.LOOK_KEYS or key in ["floors", "overhang"]):
 				return false
 			var raw: Variant = payload.get("value")
 			match key:
 				"pitch":
 					raw = clampf(float(raw), BlockMass.PITCH_MIN, BlockMass.PITCH_MAX)
+				"overhang":
+					if overhang_of(selected_mass()) < 0.0:
+						say("This roof has no eaves to pull out.", &"warning")
+						return false
+					raw = clampf(float(raw), 0.0, Styles.OVERHANG_MAX)
 				"gables":
 					raw = clampi(int(raw), BlockMass.GABLES_AUTO, 15)
 				"floors":
@@ -1253,9 +1832,11 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 					raw = str(raw)
 			return set_mass(selected, {key: raw})
 		&"remove_mass":
-			return remove_mass(selected)
+			if selected_cut != 0:
+				return remove_cut(selected_cut)
+			return not selection().is_empty() and remove_parts(selection())
 		&"duplicate_mass":
-			return duplicate_mass(selected)
+			return _duplicate(clampi(int(payload.get("count", 1)), 1, MAX_COPIES), clampi(int(payload.get("dir", 1)), 0, 3))
 		&"apply_look_to_all":
 			return apply_look_to_all()
 		&"cycle_roof":
@@ -1385,6 +1966,108 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 	return true
 
 
+## False, with the reason, when `can_do()` does not offer an action.
+func _offered(action: StringName) -> bool:
+	var reason := str(can_do().get(action, ""))
+	if not reason.is_empty():
+		say(reason, &"warning")
+	return reason.is_empty()
+
+
+func _group(joining: bool) -> bool:
+	if not _offered(&"group" if joining else &"ungroup"):
+		return false
+	var ids := selection()
+	var trial := _trial()
+	if joining:
+		Edits.group(trial, ids)
+	else:
+		Edits.ungroup(trial, ids)
+	trial.rebuild_cells()
+	return commit_trial(trial, ids[0], [], ids.slice(1))
+
+
+func _mirror(sideways: bool, copying: bool) -> bool:
+	if not _offered(&"mirror"):
+		return false
+	var why: Array = []
+	var made: Array[int] = []
+	var trial := trial_mirror(selection(), sideways, copying, why, made)
+	return _commit_made(trial, why, made) if copying else commit_trial(trial, -1, why)
+
+
+func _duplicate(count: int, dir: int) -> bool:
+	if not _offered(&"duplicate_mass"):
+		return false
+	var why: Array = []
+	var made: Array[int] = []
+	return _commit_made(trial_row(selection(), count, dir, why, made), why, made)
+
+
+func _move_by(by: Vector2) -> bool:
+	var box := cut_box()
+	if not box.is_empty():
+		return set_cut(selected_cut, {"x": float(box["x"]) + by.x, "z": float(box["z"]) + by.y})
+	var why: Array = []
+	return not selection().is_empty() and commit_trial(trial_move(selection(), by, false, why), -1, why)
+
+
+## Exact numbers for the part or cut-out; the front left corner stays unless it is named.
+func _set_area(payload: Dictionary) -> bool:
+	if selected_cut != 0:
+		return not _stroke_muted and set_cut(selected_cut, _on_wall(_cut_values(payload)))
+	var mass := selected_mass()
+	if mass.is_empty() or _stroke_muted:
+		return false
+	var values: Dictionary = {}
+	for key: String in ["x", "z", "w", "d"]:
+		if payload.has(key):
+			values[key] = snappedf(float(payload[key]), FINE_STEP)
+	for key: String in ["w", "d"]:
+		if values.has(key) and (values[key] < BlockMass.MIN_SIZE or values[key] > BlockMass.MAX_SIZE):
+			say("A part is %.0f to %.0f m each way." % [BlockMass.MIN_SIZE, BlockMass.MAX_SIZE], &"warning")
+			return false
+	if payload.has("floors"):
+		values["floors"] = clampi(int(payload["floors"]), 1, BlockPlan.MAX_LEVELS - int(mass["base"]))
+	return set_mass(selected, values)
+
+
+## A new width or depth without a place: an edge that lies on the back or right wall stays
+## there and the free edge moves. Any other cut-out keeps its front left corner.
+func _on_wall(values: Dictionary) -> Dictionary:
+	var found := Cuts.find(plan, selected_cut)
+	if found.is_empty():
+		return values
+	var room := BlockMass.area(found[0])
+	var box := Cuts.box_of(found[0], found[1])
+	for row: Array in [["x", "w", room.position.x, room.end.x], ["z", "d", room.position.y, room.end.y]]:
+		var from := float(box[row[0]])
+		var end := from + float(box[row[1]])
+		if values.has(row[1]) and not values.has(row[0]) and absf(end - float(row[3])) < 0.01 and from > float(row[2]) + 0.01:
+			values[row[0]] = end - float(values[row[1]])
+	return values
+
+
+static func _cut_values(payload: Dictionary) -> Dictionary:
+	var values: Dictionary = {}
+	for key: String in ["x", "z", "w", "d"]:
+		if payload.has(key):
+			values[key] = snappedf(float(payload[key]), FINE_STEP)
+	for key: String in ["base", "floors"]:
+		if payload.has(key):
+			values[key] = int(payload[key])
+	if StringName(str(payload.get("roof", ""))) in Cuts.ROOFS:
+		values["roof"] = str(payload["roof"])
+	return values
+
+
+## How far the eaves of a part reach out, or -1 when its roof has none to pull.
+func overhang_of(mass: Dictionary) -> float:
+	if mass.is_empty() or not plan.is_styled(mass) or not Styles.has_eaves(mass, plan.look_of(mass)):
+		return -1.0
+	return float(plan.look_of(mass)["overhang"])
+
+
 func _each_mass(key: String, value: Variant) -> void:
 	for mass in plan.masses:
 		mass[key] = value
@@ -1402,6 +2085,7 @@ func get_snapshot() -> Dictionary:
 	var status := build_status(compiled)
 	var target := _target({})
 	var part := selected_mass().duplicate(true)
+	var chosen := selection()
 	if plan.is_styled(selected_mass()):
 		# The Wave 1 fields show what the part really wears.
 		var look := plan.look_of(selected_mass())
@@ -1431,6 +2115,10 @@ func get_snapshot() -> Dictionary:
 		"recovery": recovery, "can_discard": dirty or draft_stored, "source_kind": source_kind,
 		"can_fine_tune": compiled != null and (mode != &"edit" or not dirty or source_kind == &"authored"),
 		"snap_m": snap_m, "selected_id": selected,
+		"selection": chosen, "grouped": is_grouped(chosen), "area": selected_area(), "cut": cut_box(), "cuts": Cuts.count(plan),
+		"overhang": overhang_of(selected_mass()), "overhang_min": 0.0, "overhang_max": Styles.OVERHANG_MAX,
+		"repeat": repeat, "cut_floors": cut_floors, "can": can_do(),
+		"place_as": place_as, "structures": _structure_rows(compiled),
 	}
 
 

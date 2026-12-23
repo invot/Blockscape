@@ -1,4 +1,11 @@
-# 01 — Architecture & Cross-Lane Contracts (v9, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v10, FROZEN)
+
+> v10 is an additive bump for build-mode Wave 3 (CR-094, CR-097): the optional
+> `BuildingInstance.primary_id`, a lot with one primary building and any number of accessories,
+> `get_primary` / `get_accessories` / `get_property` on `BuildingRegistry`, `get_property` /
+> `evaluate_property` on `ParcelManager`, and `PropertyTransaction` with the `property_part`
+> protocol. No frozen name, parameter or return type is renamed or removed; old saves load
+> unchanged. An older build refuses a save that contains an accessory.
 
 > v9 is an additive bump for build-mode Wave 2 (CR-093): the optional keys `gen`, `next_id`, `family`,
 > `overrides`, `cuts` and `carry` in `BuildingBlueprint.blocks` (its `version` stays 1, unknown keys are

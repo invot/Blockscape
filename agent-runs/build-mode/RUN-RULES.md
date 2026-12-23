@@ -42,3 +42,6 @@ Your task prompt in `docs/build-mode/prompts/` is authoritative. These rules cov
     - Done = implementation, focused test file, green gates, `<id>.report.md`, then `<id>.done`. An integrator (C) stops before `.done` and is resumed for the final gate.
     - UI: no redundant layers. Never repeat a label across menu levels; collapse a level with a single child. Look at your own screenshots.
     - Final message: at most 10 lines.
+21. A task may edit its own lane's helper folders from earlier waves (`.../build_mode/bmX_Y_<lane>/`, same lane letter) when no sibling of the current wave holds them. List the files in your report, keep stored data and defaults unchanged, and keep the earlier task's tests green without loosening them.
+22. A test run can exit 0 although a script error aborted one of its tests. Always search the log for `SCRIPT ERROR` too. The only known harmless one is "Static variable does not exist anymore" at exit.
+23. The user also works in this folder with other tools. If a file changes that no task of the wave owns, do not edit, stage or revert it; name it in your report. Known now: the road and vehicle files listed at the end of TRACKER.md.

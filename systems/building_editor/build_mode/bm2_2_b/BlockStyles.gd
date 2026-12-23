@@ -14,9 +14,11 @@ const MATERIAL_FIELDS: Array[StringName] = [&"wall", &"roof_finish", &"foundatio
 const TOGGLES: Array[StringName] = [&"drainage", &"lights"]
 const ENTRANCES: Array[StringName] = [&"auto", &"plain", &"hood", &"porch", &"portico"]
 const EXTRAS: Array[StringName] = [&"full", &"simple"]
+## How far a player can pull the eaves out, in metres.
+const OVERHANG_MAX := 1.2
 ## Fields a whole part or building can have a choice for.
 const PART_FIELDS: Array[StringName] = [
-	&"wall", &"roof_finish", &"foundation", &"trim", &"frame", &"accent", &"roof", &"pitch", &"gables",
+	&"wall", &"roof_finish", &"foundation", &"trim", &"frame", &"accent", &"roof", &"pitch", &"overhang", &"gables",
 	&"windows", &"spacing", &"entrance", &"extras", &"drainage", &"lights",
 ]
 
@@ -107,6 +109,8 @@ static func look(plan: BlockPlan, mass: Dictionary) -> Dictionary:
 		match field:
 			&"pitch":
 				out[field] = clampf(float(value), BlockMass.PITCH_MIN, BlockMass.PITCH_MAX)
+			&"overhang":
+				out[field] = clampf(float(value), 0.0, OVERHANG_MAX)
 			&"gables":
 				out[field] = clampi(int(value), BlockMass.GABLES_AUTO, 15)
 			&"drainage", &"lights":
@@ -120,6 +124,11 @@ static func look(plan: BlockPlan, mass: Dictionary) -> Dictionary:
 			_:
 				out[field] = StringName(str(value))
 	return out
+
+
+## Whether the roof of a part has an edge that sticks out past the walls.
+static func has_eaves(mass: Dictionary, look: Dictionary) -> bool:
+	return mass["shape"] != "tower" and (look["roof"] in BlockPlan.PITCHED or (look["roof"] == &"flat" and look["family"] in [&"contemporary", &"urban"]))
 
 
 ## The part-wide rows that count for one part: {field: row}, the part's own winning.
@@ -139,7 +148,7 @@ static func automatic(plan: BlockPlan, mass: Dictionary, family: StringName, see
 	var levels := int(mass["base"]) + int(mass["floors"])
 	var house := levels <= HOUSE_LEVELS
 	var out := {"family": family, "seed": seed_here, "windows": &"auto", "spacing": &"every",
-		"gables": BlockMass.GABLES_AUTO, "pitch": float(shape["pitch"]), "drainage": true, "lights": true,
+		"gables": BlockMass.GABLES_AUTO, "pitch": float(shape["pitch"]), "overhang": float(shape["eave"]), "drainage": true, "lights": true,
 		"extras": &"full" if levels <= HOUSE_LEVELS + 1 else &"simple"}
 	for slot: StringName in Manifest.SLOTS:
 		var choices := Manifest.slot_choices(family, slot)

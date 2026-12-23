@@ -49,13 +49,18 @@ class CommandGroup extends EditorCommand:
 		_applied = true
 		return true
 
-	## Reverse the members newest first.
+	## Reverse the members newest first. If one refuses, the members already reversed
+	## are applied again, so the entry stays whole and can be undone later.
 	func undo() -> bool:
 		if not _applied:
 			return false
 		for index in range(commands.size() - 1, -1, -1):
-			if not commands[index].undo():
-				return false
+			if commands[index].undo():
+				continue
+			for back in range(index + 1, commands.size()):
+				if not commands[back].execute():
+					push_error("CommandGroup.undo(): a member could not be put back; the group is inconsistent.")
+			return false
 		_applied = false
 		return true
 

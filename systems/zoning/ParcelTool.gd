@@ -60,6 +60,12 @@ var _anchor: Vector2 = Vector2.ZERO
 var _press_screen: Vector2 = Vector2.ZERO
 var _cursor: Vector2 = Vector2.ZERO
 var _has_cursor: bool = false
+## Shift released the snap for the cursor, and for any corner already set in this draft.
+var _cursor_free := false
+var _draft_free := false
+## The same point before the grid, so a moved lot follows the pointer when freed.
+var _cursor_raw := Vector2.ZERO
+var _edit_anchor_raw := Vector2.ZERO
 var _exact_stamp := false
 var _turned := false
 var _stamp_key: Array = []
@@ -146,7 +152,7 @@ func set_option(id: StringName, value: Variant) -> void:
 
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	if mode == Mode.STAMP and event is InputEventMouse and not _dragging:
-		_exact_stamp = (event as InputEventMouse).alt_pressed
+		_exact_stamp = (event as InputEventMouse).alt_pressed or bool(ground_hit.get("snap_free", false))
 	if event is InputEventMouseMotion:
 		if not _read_hit(ground_hit) and mode == Mode.STAMP:
 			_has_cursor = false
@@ -368,6 +374,7 @@ func _on_press(event: InputEventMouseButton, ground_hit: Dictionary) -> bool:
 		Mode.MARQUEE, Mode.ERASE:
 			_dragging = true
 			_anchor = _cursor
+			_draft_free = _cursor_free
 			_press_screen = event.position
 			_emit_preview()
 			return true
@@ -381,6 +388,7 @@ func _on_press(event: InputEventMouseButton, ground_hit: Dictionary) -> bool:
 			if not _vertices.is_empty() and _vertices[_vertices.size() - 1].distance_to(_cursor) <= MIN_VERTEX_SPACING:
 				return true
 			_vertices.append(_cursor)
+			_draft_free = _draft_free or _cursor_free
 			_emit_preview()
 			return true
 		Mode.FRONTAGE:
@@ -436,9 +444,23 @@ func _read_hit(ground_hit: Dictionary) -> bool:
 		return false
 	var point: Vector3 = position
 	var plan := Vector2(point.x, point.z)
-	_cursor = GridManager.clamp_to_bounds(GridManager.snap_position(plan))
+	_cursor_free = bool(ground_hit.get("snap_free", false))
+	_cursor_raw = plan
+	_cursor = GridManager.clamp_to_bounds(plan if _cursor_free else GridManager.snap_position(plan))
 	_has_cursor = true
 	return true
+
+
+## The grid a new outline is cleaned with. A corner set with Shift must stay where the
+## preview showed it, so such a draft is not rounded again on commit.
+func _outline_step() -> float:
+	return 0.0 if _draft_free or _cursor_free else GridManager.grid_snap_increment
+
+
+## How far a held lot or edge has moved. Freed, it is measured from the pointer's own
+## press point: from the snapped one it would jump by up to half a cell.
+func _edit_travel() -> Vector2:
+	return _cursor_raw - _edit_anchor_raw if _cursor_free else _cursor - _edit_anchor
 
 
 func _refresh_draft() -> void:
@@ -475,6 +497,7 @@ func _emit_hover() -> void:
 
 func _clear_draft() -> void:
 	_dragging = false
+	_draft_free = false
 	_anchor = Vector2.ZERO
 	_vertices = PackedVector2Array()
 	_frontage = PackedVector2Array()
@@ -486,7 +509,7 @@ func _clear_draft() -> void:
 ## The clip chain the live tint and the commit share, so they cannot disagree.
 ## Returns {"clipped": bool, "piece": PackedVector2Array}.
 func _free_lot(raw: PackedVector2Array) -> Dictionary:
-	var cleaned := ZoneGeom.sanitize(raw, GridManager.grid_snap_increment)
+	var cleaned := ZoneGeom.sanitize(raw, _outline_step())
 	var clipped := ZoneGeom.clip_to_rect(cleaned, GridManager.get_bounds())
 	if clipped.is_empty():
 		return {"clipped": false, "piece": PackedVector2Array()}
@@ -596,9 +619,13 @@ func _create_lot(raw: PackedVector2Array) -> bool:
 	parcel.id = Ids.next(&"parcel")
 	parcel.zone = zone as ZoneParcel.Zone
 	parcel.density = density
-	if not parcel.assign_polygon(best, GridManager.grid_snap_increment):
+	if not parcel.assign_polygon(best, _outline_step()):
 		_notify("This lot is too small. Drag a larger area.", 1, _focus_of(raw))
 		return false
+	if _outline_step() <= 0.0:
+		# create() rounds to the grid once more; the fitted command keeps the outline.
+		var exact: Array[ZoneParcel] = [parcel]
+		return CommandStack.commit(ZoneCommand.fitted_row(registry, exact))
 	return CommandStack.commit(ZoneCommand.create(registry, parcel))
 
 
@@ -786,6 +813,7 @@ func _start_edit_drag(kind: StringName, index: int) -> void:
 	_edit_kind = kind
 	_edit_index = index
 	_edit_anchor = _cursor
+	_edit_anchor_raw = _cursor_raw
 	_edit_polygon = _edit_before.duplicate()
 	_edit_plan = _prepare_plan(_edit_polygon)
 	_emit_preview()
@@ -797,7 +825,7 @@ func _refresh_edit() -> void:
 	var proposed := _edit_before.duplicate()
 	match _edit_kind:
 		EDIT_KIND_WHOLE:
-			var delta := _clamp_translation(_edit_before, _cursor - _edit_anchor)
+			var delta := _clamp_translation(_edit_before, _edit_travel())
 			for index in proposed.size():
 				proposed[index] += delta
 		EDIT_KIND_VERTEX:
@@ -812,7 +840,7 @@ func _refresh_edit() -> void:
 			if _edit_index >= 0 and _edit_index < count:
 				var other := (_edit_index + 1) % count
 				var pair := PackedVector2Array([proposed[_edit_index], proposed[other]])
-				var delta := _clamp_translation(pair, _cursor - _edit_anchor)
+				var delta := _clamp_translation(pair, _edit_travel())
 				proposed[_edit_index] += delta
 				proposed[other] += delta
 	_edit_polygon = proposed

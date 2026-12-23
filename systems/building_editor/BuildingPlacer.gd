@@ -390,8 +390,9 @@ func gate_footprint(
 			return _gate_fail(result, &"community", "The lot must be inside one community.")
 		if not ParcelManager.contains_outline(lot.get_polygon(), polygon):
 			return _gate_fail(result, BuildingLotPolicy.CODE_OUTSIDE_PARCEL, "The whole design must fit on this lot.")
+		var own := _property_ids(options)
 		for occupant in lot.building_ids:
-			if occupant != options.get("ignore_id", &""):
+			if not own.has(occupant):
 				return _gate_fail(result, &"occupied", "Select this lot and choose Edit, or use a vacant lot.")
 	result["parcel_id"] = lot.id if lot != null else &""
 	# The lot's own counter, not the manager-wide one: a quote stamps the lot it
@@ -491,6 +492,19 @@ func _policy_roads(polygon: PackedVector2Array, options: Dictionary) -> Variant:
 		if all_roads is Array and (all_roads as Array).is_empty():
 			return null
 	return edges
+
+
+## The buildings that share the lot with this proposal by right: the building itself
+## and the rest of its property (CR-094).
+func _property_ids(options: Dictionary) -> Array[StringName]:
+	var out := _string_name_array(options.get("property_ids", []))
+	var ignore := StringName(str(options.get("ignore_id", "")))
+	if ignore != &"":
+		out.append(ignore)
+		if registry != null and registry.has_method("get_property"):
+			for member in registry.get_property(ignore):
+				out.append(member.id)
+	return out
 
 
 func _policy_neighbors(polygon: PackedVector2Array, lot_id: StringName, options: Dictionary) -> Array:

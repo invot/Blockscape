@@ -24,6 +24,9 @@ var ghost: BuildingGhost = null
 ## action). The placer then ignores that instance's own footprint, and commit()
 ## runs the W5 relocate transaction instead of placing a second copy.
 var relocating_id: StringName = &""
+## The standing building this tool places a copy of, set by a Ctrl-drag. Its garage and
+## shed are copied along; a garage dropped on its own lot joins the same house.
+var copy_source: BuildingInstance = null
 ## BC6.1: the city placement path now prices and commits through the Wave 5
 ## quote. `lot_id` forces a target lot (empty means "the parcel under the
 ## pointer"); `site_plan` is an optional staged road plan (e.g. a curb cut) that
@@ -48,8 +51,12 @@ var _replace_existing := false
 var _pressed := false
 var _dragging := false
 var _press_x := 0.0
+## The angle and placement mode at the press, so a cancelled turn puts them back.
+var _before_press: Dictionary = {}
 var _last_hit: Dictionary = {}
 var _ack_key := ""
+var _shown_key := "" ## the proposal on screen
+var _part_ghosts: Array[BuildingGhost] = [] ## garages and sheds that go along
 ## CP4.3: whether the player owns the angle. R, the fine keys, a drag, the rotation
 ## slider and a relocation all set it. While it is false the ghost is untouched and
 ## adopts each community lot's default as the pointer moves; once it is true the
@@ -86,9 +93,14 @@ func activate() -> void:
 func deactivate() -> void:
 	cancel()
 	relocating_id = &""
+	copy_source = null
 	if ghost != null and is_instance_valid(ghost):
 		ghost.queue_free()
 	ghost = null
+	for part_ghost in _part_ghosts:
+		if is_instance_valid(part_ghost):
+			part_ghost.queue_free()
+	_part_ghosts.clear()
 
 
 ## Arm the tool for one move instead of a new placement: the same shell and the
@@ -108,7 +120,7 @@ func begin_relocate(instance: BuildingInstance) -> bool:
 	_dragging = false
 	if ghost != null and is_instance_valid(ghost):
 		ghost.set_blueprint(blueprint)
-		ghost.clear()
+	_clear_ghosts()
 	return true
 
 
@@ -119,9 +131,12 @@ func is_relocating() -> bool:
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
-	if event is InputEventMouse:
-		_free_pointer = _fit_available and not _district_requires_lot() and (event as InputEventMouse).alt_pressed
 	var hit := _resolve_hit(event, ground_hit)
+	if event is InputEventMouse:
+		# A lot of the district decides the spot itself, so there is no snap to release.
+		_free_pointer = not (_district_requires_lot() and not is_relocating()) and (
+			bool(hit.get("snap_free", false))
+			or (_fit_available and (event as InputEventMouse).alt_pressed))
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
@@ -131,6 +146,8 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			_pressed = true
 			_dragging = false
 			_press_x = button.position.x
+			_before_press = {"rotation": rotation_rad, "player": _player_rotation,
+				"fit": _fit_enabled, "snap": _snap_enabled}
 			_refresh(hit)
 			return true
 		if _pressed:
@@ -277,7 +294,7 @@ func commit() -> bool:
 	var request: Dictionary = placement.get("request", {})
 	if request.is_empty():
 		return false
-	var command := ApplyLotEditCommand.prepare(request)
+	var command := BuildingProperty.command(request)
 	if command == null:
 		return false
 	if not CommandStack.commit(command):
@@ -295,11 +312,45 @@ func commit() -> bool:
 
 
 func cancel() -> void:
+	if _pressed and not _before_press.is_empty():
+		rotation_rad = float(_before_press["rotation"])
+		_player_rotation = bool(_before_press["player"])
+		_fit_enabled = bool(_before_press["fit"])
+		_snap_enabled = bool(_before_press["snap"])
+	_before_press = {}
 	placement = {}
 	_pressed = false
 	_dragging = false
+	_clear_ghosts()
+
+
+func _clear_ghosts() -> void:
 	if ghost != null and is_instance_valid(ghost):
 		ghost.clear()
+	for part_ghost in _part_ghosts:
+		if is_instance_valid(part_ghost):
+			part_ghost.clear()
+
+
+## The main building and everything that goes along, each where the command puts it.
+func _show_ghosts() -> void:
+	if ghost == null or not is_instance_valid(ghost):
+		return
+	_clear_ghosts()
+	ghost.update(placement)
+	var rows: Array = (placement.get("quote", {}) as Dictionary).get("parts", [])
+	for index in range(1, rows.size()):
+		var row: Dictionary = rows[index]
+		var standing := registry.get_instance(row["id"]) if registry != null else null
+		var design := row["blueprint"] as BuildingBlueprint
+		if design == null and standing != null:
+			design = standing.blueprint
+		if _part_ghosts.size() < index:
+			var made := BuildingGhost.new()
+			made.setup(world, design, registry)
+			_part_ghosts.append(made)
+		_part_ghosts[index - 1].set_blueprint(design)
+		_part_ghosts[index - 1].update({"valid": placement["valid"], "transform": row["transform"]})
 
 
 ## One move per arming: the command is pushed, then the tool leaves. A tool left
@@ -358,8 +409,7 @@ func _refresh(ground_hit: Dictionary) -> void:
 	_last_hit = ground_hit
 	if blueprint == null or not bool(ground_hit.get("hit", false)):
 		placement = {}
-		if ghost != null and is_instance_valid(ghost):
-			ghost.clear()
+		_clear_ghosts()
 		return
 	var position: Vector3 = ground_hit.get("position", Vector3.ZERO)
 	var anchor_xz := Vector2(position.x, position.z)
@@ -370,19 +420,23 @@ func _refresh(ground_hit: Dictionary) -> void:
 		_just_applied = &""
 		if target_lot == &"":
 			placement = {"valid": false, "reason": "Choose a vacant lot inside a community."}
-			if ghost != null:
-				ghost.clear()
+			_clear_ghosts()
 			return
 	var fit := _fit_to_lot(anchor_xz, target_lot)
 	if not fit.is_empty():
 		anchor_xz = fit["anchor"]
 		rotation_rad = fit["rotation"]
 	else:
-		if _district_requires_lot() and not is_relocating():
-			var site := _parcel(target_lot)
-			if site != null:
-				anchor_xz = site.get_centroid()
+		var site: ZoneParcel = null
+		if _district_requires_lot() and not is_relocating() and not _joins_house(target_lot):
+			site = _parcel(target_lot)
+		if site != null:
+			anchor_xz = site.get_centroid()
 		_apply_default_rotation(target_lot)
+		if site != null and _has_copied_parts():
+			var middle := _proposal_bounds().get_center()
+			var turned := Basis(Vector3.UP, rotation_rad) * Vector3(middle.x, 0.0, middle.y)
+			anchor_xz -= Vector2(turned.x, turned.z)
 	var request := _quote_request(anchor_xz, target_lot, not fit.is_empty())
 	# An acknowledgement applies to one proposal. A different anchor, rotation,
 	# building, lot or curb plan drops it before the quote is asked to honour it.
@@ -392,7 +446,10 @@ func _refresh(ground_hit: Dictionary) -> void:
 		accepted_revision = -1
 		_ack_key = ""
 		request = _quote_request(anchor_xz, target_lot, not fit.is_empty())
-	var quote := LiveLotQuote.compute(request)
+	_shown_key = key
+	if _has_copied_parts():
+		request = BuildingProperty.copy_request(request, copy_source)
+	var quote := BuildingProperty.quote(request)
 	var valid := (
 		bool(quote.get("ok", false))
 		and bool(quote.get("can_apply", false))
@@ -430,8 +487,7 @@ func _refresh(ground_hit: Dictionary) -> void:
 		"affordable": bool(quote.get("affordable", false)),
 		"orientation": _orientation(target_lot),
 	}
-	if ghost != null and is_instance_valid(ghost):
-		ghost.update(placement)
+	_show_ghosts()
 
 
 ## The lot the moving shell is leaving, read from its live association. W5's
@@ -554,9 +610,34 @@ func _fit_to_lot(_cursor: Vector2, target: StringName) -> Dictionary:
 		or not LotAccessOrientation.front_local(blueprint).is_equal_approx(Vector2.UP)
 	):
 		return {}
-	if not _fit_bounds.has_area():
-		_fit_bounds = LOT_FIT.design_bounds(blueprint)
-	return LOT_FIT.propose(parcel, _fit_bounds, blueprint.use_tag == &"residential", roads)
+	return LOT_FIT.propose(parcel, _proposal_bounds(), blueprint.use_tag == &"residential", roads)
+
+
+## The ground the proposal needs around its anchor, copied garage and shed included.
+func _proposal_bounds() -> Rect2:
+	if _fit_bounds.has_area():
+		return _fit_bounds
+	_fit_bounds = LOT_FIT.design_bounds(blueprint)
+	if _has_copied_parts():
+		for member in registry.get_accessories(copy_source.id):
+			var beside := copy_source.transform.affine_inverse() * member.transform
+			var own: Rect2 = LOT_FIT.design_bounds(member.blueprint)
+			for corner: Vector2 in ZoneGeom.rect_polygon(own):
+				var at := beside * Vector3(corner.x, 0.0, corner.y)
+				_fit_bounds = _fit_bounds.expand(Vector2(at.x, at.z))
+	return _fit_bounds
+
+
+func _has_copied_parts() -> bool:
+	return copy_source != null and registry != null and copy_source.primary_id == &"" \
+		and not registry.get_accessories(copy_source.id).is_empty()
+
+
+## A copied garage that stays on its own lot belongs to the same house. Anywhere else it
+## is an ordinary building.
+func _joins_house(target: StringName) -> bool:
+	return copy_source != null and copy_source.primary_id != &"" \
+		and target != &"" and target == copy_source.parcel_id
 
 
 func _quote_request(anchor_xz: Vector2, target_lot: StringName, fitted: bool = false) -> Dictionary:
@@ -573,6 +654,8 @@ func _quote_request(anchor_xz: Vector2, target_lot: StringName, fitted: bool = f
 		"snap": _snap_enabled and not fitted and not _free_pointer,
 	}
 	if relocating_id != &"":
+		# The design stays out: a garage that follows would be judged by the house's.
+		request.erase("blueprint")
 		request["building_id"] = relocating_id
 		request["transform"] = Transform3D(
 			Basis(Vector3.UP, rotation_rad), Vector3(anchor_xz.x, 0.0, anchor_xz.y)
@@ -587,6 +670,9 @@ func _quote_request(anchor_xz: Vector2, target_lot: StringName, fitted: bool = f
 		request["rotation"] = rotation_rad
 		if _replace_existing:
 			request["replace_existing"] = true
+		if _joins_house(target_lot):
+			request["primary_id"] = copy_source.primary_id
+			request["label"] = BuildingProperty.label_of(blueprint)
 	if site_plan != null:
 		request["site_plan"] = site_plan
 	if road_service != null:
@@ -608,8 +694,7 @@ func acknowledge_advisories() -> bool:
 		if code != &"" and not accepted.has(code):
 			accepted.append(code)
 	accepted_revision = int(quote.get("issue_revision", -1))
-	var request: Dictionary = placement.get("request", {})
-	_ack_key = _proposal_key(request)
+	_ack_key = _shown_key
 	if not _last_hit.is_empty():
 		_refresh(_last_hit)
 	return true

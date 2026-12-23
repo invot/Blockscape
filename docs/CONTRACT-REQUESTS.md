@@ -290,15 +290,6 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
-### CR-094 — Detached buildings that belong to a lot's primary building
-- **Requested by:** lane B (BM0.2 finding R10), entered by BM0.1.
-- **Status:** accepted (build-mode Wave 3; additive).
-- **Why:** `BuildingRegistry` and load validation refuse a second building on a lot, so a detached garage cannot exist.
-- **Proposed signature:** `BuildingInstance.primary_id: StringName`, empty for a primary building and saved only when set. The lot rule becomes one primary building per lot; an outbuilding needs a primary on the same lot. Demolish and relocate treat the group as one transaction.
-- **Fallback:** one building per lot, garages attached.
-- **First affected task:** BM3.1, then BM3.4 and BM3.5.
-- **Blast radius:** lanes B and Z. An older build refuses a save that contains an outbuilding.
-
 ### CR-095 — Heights of the drawn ground and of the walked surface
 - **Requested by:** lane T (BM0.3), entered by BM0.1.
 - **Status:** accepted (build-mode Wave 5; additive).
@@ -318,6 +309,24 @@ Rules for the integrator:
 - **Blast radius:** none.
 
 ## Resolved
+
+### CR-097 — One Apply for a property of several buildings
+- **Requested by:** BM3.5 for BM3.1, BM3.2 and BM3.4.
+- **Status:** implemented 2026-12-23 (build-mode Wave 3; additive).
+- **Why:** A house with its garage has to be one charge, one undo entry and all or nothing.
+- **Signatures:** `PropertyTransaction.create(p_label: String, approved: Dictionary, requote: Callable, stages: Array[Callable]) -> PropertyTransaction`; a part command has `property_part: bool`, `publish_applied()` and `publish_reverted()`. `BuildingRegistry.get_primary(id)`, `get_accessories(id)`, `get_property(id)`. `ParcelManager.get_property(parcel_id)`, `evaluate_property(...)`; `BuildingLotPolicy.check_ownership(structures)`, `removal_group(structures, id)`. Callers use `BuildingProperty.quote / command / demolish / copy_request`.
+- **Also:** `CommandStack` puts a group back together when one member refuses its undo. The redo guard of `ApplyLotEditCommand` compares content, not edit counters.
+- **Blast radius:** none for a single building, which still uses `ApplyLotEditCommand`.
+
+### CR-094 — Detached buildings that belong to a lot's primary building
+- **Requested by:** lane B (BM0.2 finding R10), entered by BM0.1.
+- **Status:** implemented 2026-12-23 (build-mode Wave 3; additive).
+- **Why:** `BuildingRegistry` and load validation refuse a second building on a lot, so a detached garage cannot exist.
+- **Proposed signature:** `BuildingInstance.primary_id: StringName`, empty for a primary building and saved only when set. The lot rule becomes one primary building per lot; an outbuilding needs a primary on the same lot. Demolish and relocate treat the group as one transaction.
+- **Fallback:** one building per lot, garages attached.
+- **First affected task:** BM3.1, then BM3.4 and BM3.5.
+- **Blast radius:** lanes B and Z. An older build refuses a save that contains an outbuilding.
+- **Resolved (BM3.1, BM3.4, BM3.5):** as proposed. An accessory is refused without a primary on the same lot, at an Apply and at a load; the refused file stays as it was. Moving, copying or demolishing the primary takes the accessories along; demolishing an accessory removes only that one. Accessories do not count as homes, shops, workers or towards goals; they pay property tax by floor area. A second primary on a lot is refused. Rules: `agent-runs/build-mode/wave-3/BM3.5.interface.md` section 4.
 
 ### CR-093 — Optional `blocks` keys for stable part ids and window overrides
 - **Requested by:** lane B (BM0.2 findings R5, R8, R9), entered by BM0.1.

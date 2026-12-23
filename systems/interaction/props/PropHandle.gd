@@ -41,6 +41,11 @@ func get_inspect_kind() -> StringName:
 	return KIND
 
 
+## Where the info card opens. Without it the HUD centres the card on the screen.
+func get_inspect_anchor() -> Vector3:
+	return position
+
+
 func get_inspect_title() -> String:
 	var label := PropCatalog.display_name(entry_id)
 	return label if not label.is_empty() else "Prop"

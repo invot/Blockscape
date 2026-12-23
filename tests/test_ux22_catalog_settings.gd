@@ -249,13 +249,16 @@ func test_settings_has_camera_accessibility_and_game_autosave() -> void:
 	var accessibility := _category(tree, &"accessibility")
 	check_false(camera.is_empty(), "Camera category exists")
 	check_false(accessibility.is_empty(), "Accessibility category exists")
-	check_eq((camera.get("items", []) as Array).size(), 4, "Camera has four controls")
+	check_eq((camera.get("items", []) as Array).size(), 6, "Camera has six controls")
 	check_eq((accessibility.get("items", []) as Array).size(), 2, "Accessibility has two cards; the tips card also brings tips back")
 
 	var covered: Array[StringName] = []
 	for raw in camera.get("items", []) as Array:
 		var row: Dictionary = raw
 		var control_id := StringName(str(row.get("id", "")))
+		# The two pivot switches (BM3.3) are stored by BuilderPivotSettings instead.
+		if BuilderPivotSettings.KEYS.has(control_id):
+			continue
 		var key := FlyoutContent.setting_key_for(control_id)
 		check_ne(key, &"", "Camera row %s maps to a §3.3 key" % control_id)
 		if key != &"":
@@ -369,7 +372,7 @@ func test_the_settings_drawer_renders_the_new_controls_and_emits_changes() -> vo
 	drawer.open_with(&"settings")
 	drawer.set_tree(FlyoutContent.tree_for(&"settings", {"prefs": {}}))
 	check_true(drawer.select_tab(&"camera"), "Camera selects in the drawer")
-	check_eq(drawer.get_row_ids().size(), 4, "four Camera controls render")
+	check_eq(drawer.get_row_ids().size(), 6, "six Camera controls render")
 	var edge := drawer.get_setting_control(&"camera_edge_pan") as CheckButton
 	check_true(edge != null, "Edge pan renders a check control")
 	if edge != null:

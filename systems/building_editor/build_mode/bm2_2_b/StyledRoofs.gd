@@ -79,6 +79,11 @@ static func _downspout(sink: RefCounted, wall: Vector3, gutter: Vector3, foot: f
 		sink.box(frame, Vector3(0, 0.1, z + 0.12), Vector3(0.1, 0.09, 0.24), pipe)
 
 
+## True when the player set the overhang; the automatic one keeps the family's own limits.
+static func _pulled(look: Dictionary) -> bool:
+	return (look.get("states", {}) as Dictionary).get(&"overhang", "auto") != "auto"
+
+
 static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: Rect2i, level: int, members: Dictionary, look: Dictionary, main: bool) -> void:
 	var family: StringName = look["family"]
 	var kind: StringName = look["roof"]
@@ -110,6 +115,10 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 	# The eave must not come down in front of the windows under it.
 	var eave := minf(float(Styles.form(family)["eave"]), 0.38 / maxf(slope, 0.2))
 	var rake := minf(float(Styles.form(family)["eave"]), 0.6)
+	if _pulled(look):
+		# Set by hand: out as far as asked, short of hiding the windows altogether.
+		rake = look["overhang"]
+		eave = minf(rake, 0.9 / maxf(slope, 0.2))
 	for i in 4:
 		var side := BlockMeshBuilder.roof_side(plan, rect, dirs[i], level, members)
 		sides.append(side)
@@ -444,7 +453,7 @@ static func _mansard(plan: BlockPlan, sink: RefCounted, point: Callable, box: Ar
 	var crown := knee + minf((half - step) * 0.32, 0.9)
 	var lip := [0.0, 0.0, 0.0, 0.0]
 	for i in 4:
-		lip[i] = 0.26 if over[i] > 0.0 else 0.0
+		lip[i] = (0.26 if not _pulled(look) else minf(look["overhang"], 0.7)) if sides[i]["open"] else 0.0
 	var lower := [point.call(a0 - lip[0], b0 - lip[2], y + 0.06), point.call(a1 + lip[1], b0 - lip[2], y + 0.06),
 		point.call(a1 + lip[1], b1 + lip[3], y + 0.06), point.call(a0 - lip[0], b1 + lip[3], y + 0.06)]
 	var upper := [point.call(a0 + step, b0 + step, knee), point.call(a1 - step, b0 + step, knee),
@@ -529,7 +538,7 @@ static func _level(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 			var left := Mesher.run_continues(plan, cell, dir, -1)
 			if slab:
 				# A thin roof plate that floats past the walls.
-				var out: float = Styles.form(family)["eave"]
+				var out: float = look["overhang"]
 				_edge(sink, frame, width, left, right, 0.12, 0.36, -0.1, out, trim, true)
 				_edge(sink, frame, width, left, right, 0.0, 0.12, -0.1, 0.02, look["frame"], false)
 				continue

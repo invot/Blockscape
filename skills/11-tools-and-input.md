@@ -143,11 +143,11 @@ will charge — computed by the same function, not a parallel one.
 
 | Key | Action |
 |---|---|
-| `1` | Build mode |
-| `2` | Community mode |
-| `3` | Terrain (internal `landscape`): ground, open-land roads, plants, fences |
+| `1` | Terrain (internal `landscape`): ground, open-land roads, plants, fences |
+| `2` | Build mode |
+| `3` | Community mode |
 | `4` | Settings |
-| `Tab` | cycle modes: Build, Community, Terrain, Settings |
+| `Tab` | cycle modes in `GameState.MODE_ORDER`: Terrain, Build, Community, Settings |
 | `B` | Build mode |
 | `P` | **Community mode only**: open the Community Planner (`&"community_planner"`). Handled inside `CommunityRoot`, like `ParcelRoot`'s `L`, so `project.godot` binds no `P`. The road tool keeps `P` while it is active (below) |
 | `Esc` | one rung per press: held gesture -> open tool draft -> tool -> popover -> selection -> game menu. Block Builder: shelf -> held gesture -> shape tool -> selection -> close |

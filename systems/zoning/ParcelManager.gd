@@ -2,7 +2,8 @@ class_name ParcelManager
 extends Node
 ## Parcel registry with a uniform 10 m index for O(1)-ish placement previews.
 ## Registers as ServiceLocator &"parcels" in _ready() and unregisters in _exit_tree().
-## Works with zero roads: nothing here knows RoadService exists (skills/04 §4).
+## Works with zero roads (skills/04 §4): only evaluate_property() asks RoadService, and
+## it skips access when there are none.
 ##
 ## Parcels are data, not nodes: one Resource per lot, never one Node3D per lot.
 ##
@@ -603,6 +604,130 @@ func get_parcels_for_building(building_id: StringName) -> Array[ZoneParcel]:
 		var parcel := get_parcel(id)
 		if parcel != null and parcel.has_building(building_id):
 			out.append(parcel)
+	return out
+
+
+# --- property: a primary and its accessories (BM3.4, CR-094) ------------------
+
+## The buildings standing on a lot, by role. `structures` holds one row per building,
+## ready for evaluate_property(). `orphan_ids` are accessories whose primary is gone.
+func get_property(parcel_id: StringName) -> Dictionary:
+	var structures: Array[Dictionary] = []
+	var primary_id := &""
+	var accessory_ids: Array[StringName] = []
+	var orphan_ids: Array[StringName] = []
+	var registry: Object = ServiceLocator.get_service(&"buildings")
+	if registry != null and registry.has_method("get_instance"):
+		for id in get_buildings_for(parcel_id):
+			var instance: Variant = registry.call("get_instance", id)
+			if instance is Object and is_instance_valid(instance):
+				structures.append(_structure_row(id, parcel_id, instance))
+	for row in structures:
+		if row["primary_id"] == &"" and primary_id == &"":
+			primary_id = row["id"]
+	for row in structures:
+		if row["primary_id"] == &"":
+			continue
+		if row["primary_id"] == primary_id:
+			accessory_ids.append(row["id"])
+		else:
+			orphan_ids.append(row["id"])
+	return {
+		"primary_id": primary_id,
+		"accessory_ids": accessory_ids,
+		"orphan_ids": orphan_ids,
+		"structures": structures,
+	}
+
+
+## Judge everything a lot will hold after an Apply, against the live district. The
+## caller lists every structure that stays, changes or is new, and names what it
+## demolishes in `removing`; this fills in neighbours, roads and live revisions.
+## Reads only: nothing is linked, charged or announced.
+func evaluate_property(
+	parcel_id: StringName, structures: Array[Dictionary], request: Dictionary = {}
+) -> Dictionary:
+	var parcel := get_parcel(parcel_id)
+	var live := request.duplicate()
+	var registry: Object = ServiceLocator.get_service(&"buildings")
+	var knows_buildings := registry != null and registry.has_method("get_instance")
+	var own: Array[StringName] = []
+	for id: Variant in request.get(PropertyLotRules.KEY_REMOVING, []):
+		own.append(StringName(str(id)))
+	var rect := Rect2()
+	if parcel != null:
+		rect = ZoneGeom.bounds(parcel.get_polygon())
+	var rows: Array[Dictionary] = []
+	for source in structures:
+		var row := source.duplicate()
+		var id := StringName(str(row.get("id", "")))
+		own.append(id)
+		if knows_buildings:
+			var instance: Variant = registry.call("get_instance", id)
+			row["revision"] = int(instance.get("revision")) if instance is Object else -1
+		for piece: Variant in row.get("polygons", []):
+			if piece is PackedVector2Array and (piece as PackedVector2Array).size() >= 3:
+				rect = rect.merge(ZoneGeom.bounds(piece)) if rect.has_area() else ZoneGeom.bounds(piece)
+		rows.append(row)
+	for ground: Variant in [request.get(PropertyLotRules.KEY_SITE_POLYGON), request.get(BuildingLotPolicy.KEY_DRIVEWAY)]:
+		if ground is PackedVector2Array and (ground as PackedVector2Array).size() >= 3:
+			rect = rect.merge(ZoneGeom.bounds(ground))
+
+	if parcel != null:
+		live[BuildingLotPolicy.KEY_PARCEL_REVISION] = get_parcel_revision(parcel_id)
+		if knows_buildings:
+			var standing: Array[StringName] = []
+			for id in parcel.building_ids:
+				if registry.call("get_instance", id) != null:
+					standing.append(id)
+			live[PropertyLotRules.KEY_LIVE_IDS] = standing
+	if enforce_communities:
+		live[PropertyLotRules.KEY_STRICT_CONTAINMENT] = true
+	if not live.has(BuildingLotPolicy.KEY_NEIGHBORS):
+		live[BuildingLotPolicy.KEY_NEIGHBORS] = _property_neighbors(parcel_id, own, rect)
+	if not live.has(BuildingLotPolicy.KEY_ROADS):
+		# A district without roads is not judged on access, as in BuildingPlacer.
+		var roads: Array = RoadService.query_edges_in_rect(rect.grow(BuildingLotPolicy.DEFAULT_ACCESS_DISTANCE_M))
+		if not roads.is_empty() or not RoadService.get_segments().is_empty():
+			live[BuildingLotPolicy.KEY_ROADS] = roads
+	var site: Variant = request.get(PropertyLotRules.KEY_SITE_POLYGON)
+	return BuildingLotPolicy.evaluate_property(
+		rows, site if site is PackedVector2Array else PackedVector2Array(), parcel, live
+	)
+
+
+func _structure_row(id: StringName, parcel_id: StringName, instance: Object) -> Dictionary:
+	var primary: Variant = instance.get("primary_id")
+	var polygons: Array[PackedVector2Array] = []
+	if instance.has_method("get_footprint_world"):
+		polygons.append(instance.call("get_footprint_world"))
+	var row := {
+		"id": id,
+		"primary_id": StringName(str(primary)) if primary != null else &"",
+		"parcel_id": parcel_id,
+		"polygons": polygons,
+		"expected_revision": int(instance.get("revision")),
+	}
+	var blueprint: Variant = instance.get("blueprint")
+	if blueprint is BuildingBlueprint:
+		row["use_tag"] = (blueprint as BuildingBlueprint).use_tag
+		row["height_m"] = (blueprint as BuildingBlueprint).total_height()
+	return row
+
+
+## Everybody else's lots and buildings near the proposal.
+func _property_neighbors(parcel_id: StringName, own: Array[StringName], rect: Rect2) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for other in parcels_in_rect(rect):
+		if other.id != parcel_id:
+			out.append({"id": other.id, "kind": &"parcel", "polygon": other.get_polygon()})
+	var registry: Object = ServiceLocator.get_service(&"buildings")
+	if registry == null or not registry.has_method("query_aabb"):
+		return out
+	for instance: Object in registry.call("query_aabb", rect.grow(BuildingLotPolicy.DEFAULT_APRON_REACH_M)):
+		var id := StringName(str(instance.get("id")))
+		if not own.has(id):
+			out.append({"id": id, "kind": &"building", "polygon": instance.call("get_footprint_world")})
 	return out
 
 

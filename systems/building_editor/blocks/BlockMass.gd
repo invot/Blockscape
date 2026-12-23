@@ -140,9 +140,10 @@ static func gap_to(rect: Rect2, others: Array[Rect2]) -> Vector2:
 		var apart_y := rect.position.y >= other.end.y or rect.end.y <= other.position.y
 		if apart_x and apart_y:
 			if absf(move.x) < absf(move.y):
-				move.x += MIN_SIZE * signf(move.x)
+				# Edges in line have no distance to take a sign from.
+				move.x += MIN_SIZE * (-1.0 if rect.position.x >= other.end.x else 1.0)
 			else:
-				move.y += MIN_SIZE * signf(move.y)
+				move.y += MIN_SIZE * (-1.0 if rect.position.y >= other.end.y else 1.0)
 		if move.length() < nearest:
 			nearest = move.length()
 			best = move

@@ -29,9 +29,68 @@ static func for_lot(blueprint: BuildingBlueprint, lot_id: StringName, registry: 
 	return {"transform": at, "pivot": blueprint.footprint_centroid()}
 
 
-## The same quote request the lot tools use, for the session's plan where it stands.
-## Empty when the building it reshapes is gone.
+## The same quote request the lot tools use, for the session's plan where it stands, or
+## for every building of the lot that is new, changed or taken away. `blueprint` is the
+## building on screen. Empty when a building it reshapes is gone.
 static func request(session: BlockSession, blueprint: BuildingBlueprint, registry: BuildingRegistry) -> Dictionary:
+	if session.lot_parts.is_alone():
+		return _request_alone(session, blueprint, registry)
+	var parts: Array[Dictionary] = []
+	var keys: Array[int] = []
+	var main := registry.get_instance(session.instance_id) if registry != null and session.mode == &"edit" else null
+	if session.mode == &"edit" and main == null:
+		return {}
+	var lot_id := main.parcel_id if main != null else session.lot_id
+	for row in session.structures():
+		var id: StringName = row["instance_id"]
+		if id != &"" and not row["changed"]:
+			continue
+		var at: Transform3D = row["transform"]
+		var part := {"blueprint": row["blueprint"], "label": BuildingProperty.label_of(row["blueprint"])}
+		if id != &"":
+			if not registry.has(id):
+				return {}
+			part.merge({"kind": LiveLotQuote.KIND_REVISION, "building_id": id, "anchor_transform": at})
+		else:
+			part.merge({"kind": LiveLotQuote.KIND_NEW, "anchor": Vector2(at.origin.x, at.origin.z),
+				"rotation": at.basis.get_euler().y, "snap": false})
+			if main != null:
+				part["primary_id"] = main.id
+		parts.append(part)
+		keys.append(row["key"])
+	for id in session.lot_parts.removed():
+		if not registry.has(id):
+			return {}
+		parts.append({"remove": true, "building_id": id})
+		keys.append(0)
+	if parts.is_empty():
+		parts.append({"kind": LiveLotQuote.KIND_REVISION, "building_id": main.id, "blueprint": main.blueprint})
+		keys.append(BlockSession.Detached.MAIN)
+	return {"parts": parts, "keys": keys, "parcel_id": lot_id, "registry": registry, "terrain": TerrainService}
+
+
+## What is wrong with each building, by the session's key: {key: reason}.
+static func problems(session: BlockSession, asked: Dictionary, quote: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var keys: Array = asked.get("keys", [])
+	for issue: Dictionary in quote.get("blocking", []):
+		var about := String(issue.get("structure", ""))
+		if about.is_empty():
+			continue
+		var key: Variant = null
+		if about.begins_with("new_"):
+			var index := int(about.trim_prefix("new_"))
+			key = keys[index] if index < keys.size() else null
+		elif about == String(session.instance_id):
+			key = BlockSession.Detached.MAIN
+		else:
+			key = session.lot_parts.instances.find_key(StringName(about))
+		if key != null and not out.has(key):
+			out[key] = str(issue.get("reason", ""))
+	return out
+
+
+static func _request_alone(session: BlockSession, blueprint: BuildingBlueprint, registry: BuildingRegistry) -> Dictionary:
 	var at := session.site_transform(blueprint)
 	var out := {"blueprint": blueprint, "registry": registry, "terrain": TerrainService}
 	if session.mode == &"edit":

@@ -1,0 +1,18 @@
+RESULT placing | 370 lots | buildings 8 | site, quote, commit so far [54, 42, 779] ms | next frame 1154 ms, ten more 1464 ms
+RESULT placing | 370 lots | buildings 16 | site, quote, commit so far [111, 88, 1496] ms | next frame 1159 ms, ten more 1414 ms
+RESULT placing | 370 lots | buildings 24 | site, quote, commit so far [167, 131, 2211] ms | next frame 1113 ms, ten more 1400 ms
+RESULT placing | building number 32: commit 79 ms
+RESULT placing | building number 40: commit 80 ms
+RESULT placing | building number 64: commit 83 ms
+RESULT placing | building_placed listeners at 64 buildings, slowest first (ms): [[30.196, "HUDRoot._on_world_changed_id"], [1.055, "StartChecklist._on_building_placed"], [0.192, "MetricsService._on_building_changed"], [0.004, "ScenarioService._on_building_changed"]]
+RESULT placing | parcel_changed listeners at 64 buildings, slowest first (ms): [[28.827, "HUDRoot._on_world_changed_id"], [1.267, "StartChecklist._on_parcel_changed"], [0.046, "MetricsService._on_parcel_changed"], [0.009, "ZoneOverlayMesh._on_parcel_changed"]]
+RESULT placing | TerrainProtection.build_mask with 36 streets: 2500 ms
+RESULT finished
+RESULT district | one full rebake 4140 ms (what each later building change costs)
+RESULT frame | district close (pitch 25, elevation 12) | p50 67.86 p95 152.41 max 187.06 ms | gpu p50 5.37 p95 7.23 | draws 1744 prims 3339076
+RESULT frame | district district (pitch 50, elevation 220) | p50 83.05 p95 187.29 max 211.37 ms | gpu p50 10.06 p95 13.43 | draws 11710 prims 19932165
+RESULT open | district | Build opens on the standing building in 235 ms
+RESULT preview | district | input-to-visible p50 76.05 p95 90.00 max 128.47 ms | handler p50 8.52 p95 9.81 | drag frame p50 67.02 p95 86.65 | samples 120 refused 0 | undo steps added 0
+RESULT frame | district builder orbit (pitch 0.12 rad, 16 m) | p50 5.73 p95 79.34 max 99.43 ms | gpu p50 4.05 p95 7.92 | draws 9411 prims 19900814
+RESULT memory | district | peak working set 1482 MB | engine static peak 569 MB | video 653 MB
+RESULT finished

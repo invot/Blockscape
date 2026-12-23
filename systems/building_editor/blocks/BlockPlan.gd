@@ -21,6 +21,7 @@ const MAX_DECOR := 200
 const WALL_THICKNESS := 0.2
 const MAX_RUN_UNITS := 12
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
+const Cuts := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeCuts.gd")
 ## What to_dict() writes itself; any other key is kept and written back (CR-093).
 const KEYS: Array[String] = [
 	"version", "name", "style", "paint", "accent", "roof", "roof_color", "facade", "use_tag", "xs", "zs",
@@ -104,21 +105,70 @@ func mass_index(id: int) -> int:
 ## The number for the next part. Taking one uses it up, so a deleted part's choices can
 ## never land on a new one.
 func next_mass_id() -> int:
-	var used: Array[int] = []
-	for mass in masses:
-		used.append(int(mass["id"]))
-	return BuildDetail.next_part_id(next_id, used)
+	return BuildDetail.next_part_id(next_id, _part_ids())
 
 
-## Remove a part and everything chosen for it.
+## Remove a part, its cut-outs and everything chosen for them.
 func remove_part(id: int) -> void:
 	var index := mass_index(id)
 	if index < 0:
 		return
 	next_id = next_mass_id()
+	var gone := Cuts.ids(masses[index])
+	gone.append(id)
 	masses.remove_at(index)
+	_drop_rows_of(gone)
+
+
+func _drop_rows_of(gone: Array[int]) -> void:
 	overrides = overrides.filter(func(row: Variant) -> bool:
-		return not BuildDetail.is_usable(row) or int(row["sid"]) != id)
+		return not BuildDetail.is_usable(row) or not int(row["sid"]) in gone)
+
+
+## Fill a cut-out in again. Its number is used up, like a part's.
+func remove_cut(id: int) -> bool:
+	var found := Cuts.find(self, id)
+	if found.is_empty():
+		return false
+	next_id = next_mass_id()
+	Cuts.erase(found[0], id)
+	_drop_rows_of([id])
+	return true
+
+
+## What a wall choice is measured along: a part, or a cut-out whose walls face into it.
+## {id, x, z, w, d, base, floors, index: the part's, cut: bool}, or {}.
+func frame_of(sid: int) -> Dictionary:
+	var index := mass_index(sid)
+	if index >= 0:
+		return _frame(masses[index], index, false)
+	for i in masses.size():
+		if masses[i].has("cuts"):
+			for cut in Cuts.of(masses[i]):
+				if int(cut["id"]) == sid:
+					return _frame(Cuts.box_of(masses[i], cut), i, true)
+	return {}
+
+
+static func _frame(box: Dictionary, index: int, cut: bool) -> Dictionary:
+	return {"id": int(box["id"]), "x": float(box["x"]), "z": float(box["z"]), "w": float(box["w"]), "d": float(box["d"]),
+		"base": int(box["base"]), "floors": int(box["floors"]), "index": index, "cut": cut}
+
+
+## The frame one wall face belongs to: a wall inside a part stands in one of its cut-outs.
+func frame_at(cell: Vector3i, dir: int) -> Dictionary:
+	var index: int = _owners.get(cell, -1)
+	if index < 0:
+		return {}
+	var mass := masses[index]
+	if dir < 4 and mass.has("cuts"):
+		var span := mass_cells(mass)
+		if [cell.z != span[2], cell.x != span[1], cell.z != span[3], cell.x != span[0]][dir]:
+			var beyond := rect_of(cell.x + DIRS[dir].x, cell.z + DIRS[dir].y).get_center()
+			for box in Cuts.boxes(mass):
+				if Cuts.holds(box, beyond, cell.y):
+					return _frame(box, index, true)
+	return _frame(mass, index, false)
 
 
 # --- families -----------------------------------------------------------------
@@ -168,39 +218,52 @@ func bay_on(mass: Dictionary, cell: Vector3i, dir: int) -> Vector2:
 
 ## Where a face is, in the terms an `overrides` row uses: {sid, face, storey, from, at_m}.
 func place_of(cell: Vector3i, dir: int) -> Dictionary:
-	var mass := mass_of(cell)
-	if mass.is_empty() or dir > 3:
+	var frame := frame_at(cell, dir)
+	if frame.is_empty() or dir > 3:
 		return {}
-	var bay := bay_on(mass, cell, dir)
-	var at := BuildDetail.anchor(side_length(mass, dir), (bay.x + bay.y) * 0.5)
-	return {"sid": int(mass["id"]), "face": dir, "storey": cell.y - int(mass["base"]), "from": at["from"], "at_m": at["at_m"]}
+	var bay := bay_on(frame, cell, dir)
+	var at := BuildDetail.anchor(side_length(frame, dir), (bay.x + bay.y) * 0.5)
+	return {"sid": frame["id"], "face": dir, "storey": cell.y - int(frame["base"]), "from": at["from"], "at_m": at["at_m"]}
 
 
 ## The face an `overrides` row sits on now, or Vector4i(0, -1, 0, 0) while it is dormant.
 func face_of(row: Dictionary) -> Vector4i:
 	var none := Vector4i(0, -1, 0, 0)
-	var index := mass_index(int(row["sid"]))
+	var mass := frame_of(int(row["sid"]))
 	var dir := int(row["face"])
-	if index < 0 or dir < 0 or dir > 3:
+	if mass.is_empty() or dir < 0 or dir > 3:
 		return none
-	var mass := masses[index]
+	var index: int = mass["index"]
 	var storey := int(row["storey"])
 	if storey < 0 or storey >= int(mass["floors"]):
 		return none
 	var level := int(mass["base"]) + storey
-	var span := mass_cells(mass)
 	var bays: Array[Vector2] = []
-	var on: Array[Vector3i] = []
-	for i in range(span[0], span[1] + 1) if dir % 2 == 0 else range(span[2], span[3] + 1):
-		var cell := Vector3i(i, level, span[2] if dir == 0 else span[3])
-		if dir % 2 == 1:
-			cell = Vector3i(span[1] if dir == 1 else span[0], level, i)
-		on.append(cell)
+	var on := wall_cells(mass, dir, level)
+	for cell in on:
 		bays.append(bay_on(mass, cell, dir))
 	var bay := BuildDetail.bay_of(row, side_length(mass, dir), bays)
 	if bay < 0 or not cells.has(on[bay]) or _owners.get(on[bay], -1) != index:
 		return none
 	return Vector4i(on[bay].x, level, on[bay].z, dir)
+
+
+## The cells along one wall of a frame, whether they are built or not.
+func wall_cells(frame: Dictionary, dir: int, level: int) -> Array[Vector3i]:
+	var span := mass_cells(frame)
+	if frame.get("cut", false):
+		# The wall that faces `dir` into a cut-out stands just past its other side.
+		if dir % 2 == 0:
+			span = [span[0], span[1], span[3] + 1, span[2] - 1]
+		else:
+			span = [span[1] + 1, span[0] - 1, span[2], span[3]]
+	var out: Array[Vector3i] = []
+	for i in range(span[0], span[1] + 1) if dir % 2 == 0 else range(span[2], span[3] + 1):
+		if dir % 2 == 0:
+			out.append(Vector3i(i, level, span[2] if dir == 0 else span[3]))
+		else:
+			out.append(Vector3i(span[1] if dir == 1 else span[0], level, i))
+	return out
 
 
 ## Put every row on the bay it belongs to now.
@@ -215,7 +278,7 @@ func _place_rows() -> void:
 		if key.y < 0:
 			continue
 		var cell := Vector3i(key.x, key.y, key.z)
-		var mass := mass_of(cell)
+		var mass := frame_of(int(row["sid"]))
 		var bay := bay_on(mass, cell, key.w)
 		var off := absf(BuildDetail.resolve(row, side_length(mass, key.w)) - (bay.x + bay.y) * 0.5)
 		var field := str(row["field"])
@@ -302,6 +365,9 @@ func rebuild_cells() -> void:
 		var area := BlockMass.area(mass)
 		x_breaks.append_array([area.position.x, area.end.x])
 		z_breaks.append_array([area.position.y, area.end.y])
+		for box in Cuts.boxes(mass) if mass.has("cuts") else []:
+			x_breaks.append_array([box["x"], float(box["x"]) + float(box["w"])])
+			z_breaks.append_array([box["z"], float(box["z"]) + float(box["d"])])
 	# The new rules give two walls a quarter metre apart a line each, once no part is left
 	# whose automatic details still count bays the old way.
 	var least := 0.5 if masses.any(is_legacy) else GRID
@@ -318,10 +384,15 @@ func rebuild_cells() -> void:
 		var wears := [StringName(mass["paint"]), StringName(mass["roof"]), StringName(mass["roof_color"])]
 		if not look.is_empty():
 			wears = [look["wall"], look["roof"], look["roof_finish"]]
+		var open: Array[Dictionary] = []
+		if mass.has("cuts") and mass["shape"] != "tower":
+			open = Cuts.boxes(mass)
 		for level in range(int(mass["base"]), mini(int(mass["base"]) + int(mass["floors"]), MAX_LEVELS)):
 			for x in range(span[0], span[1] + 1):
 				for z in range(span[2], span[3] + 1):
 					var cell := Vector3i(x, level, z)
+					if not open.is_empty() and _is_open(open, rect_of(x, z).get_center(), level):
+						continue
 					set_cell(cell, wears[0], wears[1], wears[2])
 					_owners[cell] = index
 	for mass in masses:
@@ -339,6 +410,13 @@ func rebuild_cells() -> void:
 			if cells.has(cell):
 				faces[Vector4i(cell.x, cell.y, cell.z, dir)] = StringName(mass["faces"][key])
 	_place_rows()
+
+
+static func _is_open(boxes: Array[Dictionary], point: Vector2, level: int) -> bool:
+	for box in boxes:
+		if Cuts.holds(box, point, level):
+			return true
+	return false
 
 
 ## The key a mass stores one face's detail under: it survives resizing.
@@ -922,9 +1000,10 @@ func opening_at(cell: Vector3i, dir: int, detail: StringName) -> Dictionary:
 	out["width"] = clampf(float(size[0]), 0.2, maxf(0.2, width - 0.1))
 	out["height"] = clampf(float(size[1]), 0.2, height - 0.05)
 	out["sill"] = 0.0 if out["kind"] == "door" else clampf(float(size[2]), 0.0, height - float(out["height"]))
-	var bay := bay_on(mass, cell, dir)
+	var frame := frame_of(int(own["sid"]))
+	var bay := bay_on(frame, cell, dir)
 	var room := float(out["width"]) * 0.5
-	var along := clampf(BuildDetail.resolve(own, side_length(mass, dir)) - bay.x, room, maxf(room, width - room))
+	var along := clampf(BuildDetail.resolve(own, side_length(frame, dir)) - bay.x, room, maxf(room, width - room))
 	# A wall frame runs left to right as seen from outside: against X on the back, against Z on the left.
 	out["at"] = along if dir < 2 else width - along
 	return out
@@ -1294,6 +1373,8 @@ func _part_ids() -> Array[int]:
 	var out: Array[int] = []
 	for mass in masses:
 		out.append(int(mass["id"]))
+		if mass.has("cuts"):
+			out.append_array(Cuts.ids(mass))
 	return out
 
 

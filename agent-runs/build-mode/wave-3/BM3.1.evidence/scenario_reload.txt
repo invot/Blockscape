@@ -1,0 +1,10 @@
+CHECK pass  after a restart both buildings are the same
+INFO shot r1_reloaded
+CHECK pass  Edit on the garage opens the house's session with the garage on screen
+CHECK pass  nothing changed yet
+INFO shot r2_garage_open
+CHECK pass  applied: Fits this lot.
+CHECK pass  the house is untouched
+INFO shot r3_garage_changed
+CHECK pass  undo gives the saved lot back
+RESULT finished

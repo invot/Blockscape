@@ -1,0 +1,7 @@
+RESULT preview | cottage 2 floors | input-to-visible p50 16.67 p95 17.08 max 17.99 ms | handler p50 7.70 p95 9.03 | drag frame p50 16.67 p95 17.06 | samples 60 refused 0 | undo steps added 1
+RESULT preview | cottage 6 floors | input-to-visible p50 22.16 p95 30.98 max 54.68 ms | handler p50 17.82 p95 21.39 | drag frame p50 21.95 p95 30.75 | samples 60 refused 0 | undo steps added 1
+RESULT preview | victorian 2 floors | input-to-visible p50 16.68 p95 17.03 max 40.12 ms | handler p50 6.96 p95 8.18 | drag frame p50 16.68 p95 16.79 | samples 60 refused 0 | undo steps added 0
+RESULT preview | victorian 6 floors | input-to-visible p50 24.66 p95 35.61 max 57.44 ms | handler p50 19.68 p95 26.74 | drag frame p50 24.66 p95 33.09 | samples 60 refused 0 | undo steps added 1
+RESULT preview | urban 2 floors | input-to-visible p50 16.67 p95 18.73 max 40.93 ms | handler p50 7.63 p95 9.44 | drag frame p50 16.67 p95 17.47 | samples 60 refused 0 | undo steps added 1
+RESULT preview | urban 6 floors | input-to-visible p50 25.77 p95 34.90 max 60.56 ms | handler p50 19.61 p95 25.67 | drag frame p50 25.41 p95 32.07 | samples 60 refused 0 | undo steps added 1
+RESULT finished

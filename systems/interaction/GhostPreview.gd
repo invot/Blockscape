@@ -15,6 +15,11 @@ extends MeshInstance3D
 const SHADER_PATH := "res://systems/interaction/ghost_preview.gdshader"
 const VALID_COLOR := Color("3d72c4")
 const INVALID_COLOR := Color("d1495b")
+## Alignment guides: warm, so they never read as part of the blue footprint.
+const GUIDE_COLOR := Color("f2b84b")
+const GUIDE_LIFT_M := 0.09
+## A guide follows the ground in steps this long.
+const GUIDE_STEP_M := 2.0
 const OUTLINE_LIFT_M := 0.06
 const FILL_LIFT_M := 0.035
 ## 0.42 alpha: the fill must let the ground it previews show through. The shader
@@ -26,6 +31,7 @@ const SHADER_INVALID_COLOR := Color(0.820, 0.286, 0.357, FILL_ALPHA)
 
 var _fill_material: ShaderMaterial = null
 var _line_material: StandardMaterial3D = null
+var _guide_material: StandardMaterial3D = null
 var _showing := false
 var _valid := true
 
@@ -57,6 +63,13 @@ func _ensure_materials() -> void:
 		# without punching through a wall.
 		_line_material.no_depth_test = false
 		_line_material.render_priority = 4
+	if _guide_material == null:
+		_guide_material = StandardMaterial3D.new()
+		_guide_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_guide_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_guide_material.albedo_color = Color(GUIDE_COLOR, 0.85)
+		_guide_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_guide_material.render_priority = 5
 
 
 ## Draw `points` (plan coordinates) draped on the terrain, filled and outlined.
@@ -84,6 +97,74 @@ func show_polygon(points: PackedVector2Array, valid: bool = true, flat_y: float 
 	if _line_material != null:
 		_line_material.albedo_color = VALID_COLOR if valid else INVALID_COLOR
 	visible = true
+
+
+## Several outlines at once (a group, or the copies being dragged), plus the alignment
+## guides that hold them. Guides are plan lines, `guide_width_m` wide.
+func show_cues(
+	polygons: Array[PackedVector2Array], guides: Array[PackedVector2Array] = [],
+	valid: bool = true, guide_width_m: float = 0.08
+) -> void:
+	_ensure_materials()
+	var fill := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var edges := PackedVector3Array()
+	for points in polygons:
+		if points.size() < 3:
+			continue
+		var arrays := _fill_arrays(points, NAN)
+		if not arrays.is_empty():
+			fill.append_array(arrays[Mesh.ARRAY_VERTEX])
+			normals.append_array(arrays[Mesh.ARRAY_NORMAL])
+		edges.append_array(_line_arrays(points, NAN)[Mesh.ARRAY_VERTEX])
+	var ribbons := PackedVector3Array()
+	for line in guides:
+		_append_ribbon(ribbons, line, guide_width_m)
+	if edges.is_empty() and ribbons.is_empty():
+		clear()
+		return
+	_valid = valid
+	_showing = true
+	var cues := ArrayMesh.new()
+	_add_cue_surface(cues, Mesh.PRIMITIVE_TRIANGLES, fill, normals, _fill_material)
+	_add_cue_surface(cues, Mesh.PRIMITIVE_LINES, edges, PackedVector3Array(), _line_material)
+	_add_cue_surface(cues, Mesh.PRIMITIVE_TRIANGLES, ribbons, PackedVector3Array(), _guide_material)
+	self.mesh = cues
+	_fill_material.set_shader_parameter("valid", valid)
+	_line_material.albedo_color = VALID_COLOR if valid else INVALID_COLOR
+	visible = true
+
+
+func _add_cue_surface(
+	target: ArrayMesh, primitive: Mesh.PrimitiveType, vertices: PackedVector3Array,
+	normals: PackedVector3Array, material: Material
+) -> void:
+	if vertices.is_empty():
+		return
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	if not normals.is_empty():
+		arrays[Mesh.ARRAY_NORMAL] = normals
+	target.add_surface_from_arrays(primitive, arrays)
+	target.surface_set_material(target.get_surface_count() - 1, material)
+
+
+func _append_ribbon(out: PackedVector3Array, line: PackedVector2Array, width: float) -> void:
+	if line.size() < 2 or line[0].is_equal_approx(line[1]):
+		return
+	var side := (line[1] - line[0]).normalized().orthogonal() * width * 0.5
+	var steps := maxi(1, ceili(line[0].distance_to(line[1]) / GUIDE_STEP_M))
+	for i in steps:
+		var a := line[0].lerp(line[1], float(i) / steps)
+		var b := line[0].lerp(line[1], float(i + 1) / steps)
+		var low := _height_at(a, NAN) + GUIDE_LIFT_M
+		var high := _height_at(b, NAN) + GUIDE_LIFT_M
+		var a0 := Vector3(a.x - side.x, low, a.y - side.y)
+		var a1 := Vector3(a.x + side.x, low, a.y + side.y)
+		var b0 := Vector3(b.x - side.x, high, b.y - side.y)
+		var b1 := Vector3(b.x + side.x, high, b.y + side.y)
+		out.append_array(PackedVector3Array([a0, b0, a1, a1, b0, b1]))
 
 
 func show_rect(rect: Rect2, valid: bool = true) -> void:

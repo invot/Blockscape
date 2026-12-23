@@ -63,11 +63,25 @@ func accepts_instance(instance: BuildingInstance, destination: StringName = &"")
 	var lot := lots.get_parcel(destination if destination != &"" else instance.parcel_id)
 	if not lots.accepts_site(lot):
 		return false
+	if not _ownership_ok(instance, lot):
+		return false
+	return ParcelManager.contains_outline(lot.get_polygon(), instance.get_footprint_world())
+
+
+## One main building per lot, and its own garage or shed beside it (CR-094). While a
+## whole property moves, its main building may already stand on the other lot.
+func _ownership_ok(instance: BuildingInstance, lot: ZoneParcel) -> bool:
+	var rows: Array[Dictionary] = [{"id": instance.id, "primary_id": instance.primary_id}]
+	if String(instance.id).is_empty():
+		rows[0]["id"] = &"new"
 	for id in lot.building_ids:
 		# A save made before bulldozing freed its lot can name a building that is gone.
 		if id != instance.id and _instances.has(id):
-			return false
-	return ParcelManager.contains_outline(lot.get_polygon(), instance.get_footprint_world())
+			rows.append({"id": id, "primary_id": (_instances[id] as BuildingInstance).primary_id})
+	var primary := instance.primary_id
+	if primary != &"" and _instances.has(primary) and not lot.building_ids.has(primary):
+		rows.append({"id": primary, "primary_id": (_instances[primary] as BuildingInstance).primary_id})
+	return PropertyLotRules.check_ownership(rows).is_empty()
 
 
 func add(instance: BuildingInstance) -> bool:
@@ -146,6 +160,7 @@ func replace_blueprint(id: StringName, blueprint: BuildingBlueprint, transform: 
 	candidate.id = id
 	candidate.blueprint = blueprint
 	candidate.transform = transform
+	candidate.primary_id = instance.primary_id
 	if not accepts_instance(candidate, instance.parcel_id):
 		return false
 	_remove_from_index(id)
@@ -186,6 +201,7 @@ func move(id: StringName, transform: Transform3D) -> bool:
 		candidate.blueprint = instance.blueprint
 		candidate.transform = transform
 		candidate.id = id
+		candidate.primary_id = instance.primary_id
 		if destination == null or not accepts_instance(candidate, destination.id):
 			return false
 	_remove_from_index(id)
@@ -209,6 +225,42 @@ func has(id: StringName) -> bool:
 
 func get_instance(id: StringName) -> BuildingInstance:
 	return _instances.get(id)
+
+
+## The main building of the property `id` belongs to: itself for a main building.
+func get_primary(id: StringName) -> BuildingInstance:
+	var found: BuildingInstance = _instances.get(id)
+	if found == null or found.primary_id == &"":
+		return found
+	return _instances.get(found.primary_id)
+
+
+## The garages and sheds of one main building, oldest first whatever was undone since.
+func get_accessories(id: StringName) -> Array[BuildingInstance]:
+	var out: Array[BuildingInstance] = []
+	if id == &"":
+		return out
+	for other in _order:
+		var instance: BuildingInstance = _instances.get(other)
+		if instance != null and instance.primary_id == id:
+			out.append(instance)
+	out.sort_custom(func(a: BuildingInstance, b: BuildingInstance) -> bool:
+		return String(a.id).naturalnocasecmp_to(String(b.id)) < 0
+	)
+	return out
+
+
+## Every building of the property `id` belongs to, main building first.
+func get_property(id: StringName) -> Array[BuildingInstance]:
+	var out: Array[BuildingInstance] = []
+	var primary := get_primary(id)
+	if primary == null:
+		if _instances.has(id):
+			out.append(_instances[id])
+		return out
+	out.append(primary)
+	out.append_array(get_accessories(primary.id))
+	return out
 
 
 func get_all() -> Array[BuildingInstance]:
@@ -380,7 +432,7 @@ func district_load_problem(sections: Dictionary) -> String:
 		return "The lot or building section is damaged."
 	var owners: Dictionary = {}
 	var sites: Dictionary = {}
-	var occupied: Dictionary = {}
+	var households: Dictionary = {} ## lot -> ownership rows
 	var communities: Variant = zoning.get("communities", [])
 	var parcels: Variant = zoning.get("parcels", [])
 	var instances: Variant = buildings.get("instances", [])
@@ -408,11 +460,20 @@ func district_load_problem(sections: Dictionary) -> String:
 		if instance == null:
 			return "A building record is damaged."
 		var id := String(instance.parcel_id)
-		if not sites.has(id) or occupied.has(id) or not ParcelManager.contains_outline(sites[id].polygon, instance.get_footprint_world()):
+		if not sites.has(id) or not ParcelManager.contains_outline(sites[id].polygon, instance.get_footprint_world()):
 			return "Building %s needs its own lot inside a community." % instance.id
 		if not sites[id].get("building_ids", []).has(String(instance.id)):
 			return "Building %s has no matching lot record." % instance.id
-		occupied[id] = true
+		var rows: Array[Dictionary] = []
+		if households.has(id):
+			rows = households[id]
+		rows.append({"id": instance.id, "primary_id": instance.primary_id})
+		households[id] = rows
+	for id: String in households:
+		var household: Array[Dictionary] = households[id]
+		var problems := PropertyLotRules.check_ownership(household)
+		if not problems.is_empty():
+			return "Building %s needs its own lot inside a community." % problems[0]["structure"]
 	return ""
 
 
@@ -426,15 +487,30 @@ func load_state(state: Dictionary) -> Error:
 	else:
 		push_warning("BuildingRegistry.load_state(): 'instances' is not an array; nothing loaded.")
 	var skipped := 0
+	var loaded: Array[BuildingInstance] = []
 	for raw in rows:
 		if not (raw is Dictionary):
 			skipped += 1
 			continue
 		var instance := BuildingInstance.from_dict(raw as Dictionary)
-		if instance == null or _instances.has(instance.id) or not accepts_instance(instance):
+		if instance == null:
 			skipped += 1
 			continue
-		_insert(instance, false)
+		loaded.append(instance)
+	# An undo can leave a garage in front of its house, so the houses go in first. The
+	# saved order stays the order.
+	for accessories: bool in [false, true]:
+		for instance in loaded:
+			if (instance.primary_id != &"") != accessories:
+				continue
+			if _instances.has(instance.id) or not accepts_instance(instance):
+				skipped += 1
+				continue
+			_insert(instance, false)
+	_order.clear()
+	for instance in loaded:
+		if _instances.get(instance.id) == instance:
+			_order.append(instance.id)
 	if skipped > 0:
 		push_warning("BuildingRegistry.load_state(): skipped %d malformed entr(ies)." % skipped)
 	# _clear_silent() and every _insert() above bump _revision. The saved counter must

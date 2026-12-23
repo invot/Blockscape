@@ -1,0 +1,656 @@
+Gate, first run (2026-12-23 00:28), before repair round 1:
+== make
+CHECK pass  build with one cent too little is refused
+CHECK pass  build: no money moved
+CHECK pass  build: too little money changes nothing
+CHECK pass  build: the lot is redrawn meanwhile
+CHECK pass  build on a lot that changed is refused
+CHECK pass  build: the refusal changes nothing
+CHECK pass  the lot is put back
+CHECK pass  build: clean again
+CHECK pass  build: part 2 fails
+CHECK pass  build: a failure in part 2 leaves no trace
+CHECK pass  build: no bill, no id used up, no counter moved
+CHECK pass  build: part 3 fails
+CHECK pass  build: a failure in part 3 leaves no trace
+CHECK pass  build: no bill, no id used up, no counter moved
+CHECK pass  build: refusals leave no history
+CHECK pass  build commits: 
+CHECK pass  build: something happened
+CHECK pass  build: one undo step (0 to 1)
+CHECK pass  build: one bill of 10191600 cents, bills [-10191600], balance 896962351 -> 886770751
+CHECK pass  build: undo 1 is exact
+CHECK pass  build: redo 1 is exact
+CHECK pass  build: undo 2 is exact
+CHECK pass  build: redo 2 is exact
+CHECK pass  house first, garage and shed belong to it
+CHECK pass  change with one cent too little is refused
+CHECK pass  change: no money moved
+CHECK pass  change: too little money changes nothing
+CHECK pass  change: the lot is redrawn meanwhile
+CHECK pass  change on a lot that changed is refused
+CHECK pass  change: the refusal changes nothing
+CHECK pass  the lot is put back
+CHECK pass  change: clean again
+CHECK pass  change: part 2 fails
+CHECK pass  change: a failure in part 2 leaves no trace
+CHECK pass  change: no bill, no id used up, no counter moved
+CHECK pass  change: refusals leave no history
+CHECK pass  change commits: 
+CHECK pass  change: something happened
+CHECK pass  change: one undo step (1 to 2)
+CHECK pass  change: one bill of 3249200 cents, bills [-3249200], balance 886770751 -> 883521551
+CHECK pass  change: undo 1 is exact
+CHECK pass  change: redo 1 is exact
+CHECK pass  change: undo 2 is exact
+CHECK pass  change: redo 2 is exact
+CHECK pass  move: the lot is redrawn meanwhile
+CHECK pass  move on a lot that changed is refused
+CHECK pass  move: the refusal changes nothing
+CHECK pass  the lot is put back
+CHECK pass  move: clean again
+CHECK pass  move: part 2 fails
+CHECK pass  move: a failure in part 2 leaves no trace
+CHECK pass  move: no bill, no id used up, no counter moved
+CHECK pass  move: part 3 fails
+CHECK pass  move: a failure in part 3 leaves no trace
+CHECK pass  move: no bill, no id used up, no counter moved
+CHECK pass  move: refusals leave no history
+CHECK pass  Relocate is armed
+CHECK pass  all three moved to parcel_9
+CHECK pass  move: something happened
+CHECK pass  move: one undo step (2 to 3)
+CHECK pass  move: one bill of 0 cents, bills [], balance 883521551 -> 883521551
+CHECK pass  move: undo 1 is exact
+CHECK pass  move: redo 1 is exact
+CHECK pass  move: undo 2 is exact
+CHECK pass  move: redo 2 is exact
+CHECK pass  a second property of three buildings
+CHECK pass  new ids, garage and shed point at the new house
+CHECK pass  copy: something happened
+CHECK pass  copy: one undo step (3 to 4)
+CHECK pass  copy: one bill of 13441016 cents, bills [-13441016], balance 883521551 -> 870080535
+CHECK pass  copy: undo 1 is exact
+CHECK pass  copy: redo 1 is exact
+CHECK pass  copy: undo 2 is exact
+CHECK pass  copy: redo 2 is exact
+CHECK pass  bulldoze: part 2 fails
+CHECK pass  bulldoze: a failure in part 2 leaves no trace
+CHECK pass  bulldoze: no bill, no id used up, no counter moved
+CHECK pass  bulldoze: part 3 fails
+CHECK pass  bulldoze: a failure in part 3 leaves no trace
+CHECK pass  bulldoze: no bill, no id used up, no counter moved
+CHECK pass  bulldozed property: 6 to 3 buildings
+CHECK pass  bulldoze property: something happened
+CHECK pass  bulldoze property: one undo step (4 to 5)
+CHECK pass  bulldoze property: one bill of 0 cents, bills [], balance 870080535 -> 870080535
+CHECK pass  bulldoze property: undo 1 is exact
+CHECK pass  bulldoze property: redo 1 is exact
+CHECK pass  bulldoze property: undo 2 is exact
+CHECK pass  bulldoze property: redo 2 is exact
+CHECK pass  bulldozed shed: 3 to 2 buildings
+CHECK pass  bulldoze shed: something happened
+CHECK pass  bulldoze shed: one undo step (5 to 6)
+CHECK pass  bulldoze shed: one bill of 0 cents, bills [], balance 870080535 -> 870080535
+CHECK pass  bulldoze shed: undo 1 is exact
+CHECK pass  bulldoze shed: redo 1 is exact
+CHECK pass  bulldoze shed: undo 2 is exact
+CHECK pass  bulldoze shed: redo 2 is exact
+CHECK pass  undo step 5
+CHECK pass  history 5 after undo
+CHECK pass  undo step 4
+CHECK pass  history 4 after undo
+CHECK pass  undo step 3
+CHECK pass  history 3 after undo
+CHECK pass  undo step 2
+CHECK pass  history 2 after undo
+CHECK pass  undo step 1
+CHECK pass  history 1 after undo
+CHECK pass  undo step 0
+CHECK pass  history 0 after undo
+CHECK pass  redo step 1
+CHECK pass  history 1 after redo
+CHECK pass  redo step 2
+CHECK pass  history 2 after redo
+CHECK pass  redo step 3
+CHECK pass  history 3 after redo
+CHECK pass  redo step 4
+CHECK pass  history 4 after redo
+CHECK pass  redo step 5
+CHECK pass  history 5 after redo
+CHECK pass  redo step 6
+CHECK pass  history 6 after redo
+CHECK pass  saved
+RESULT finished
+== slope
+CHECK pass  build with one cent too little is refused
+CHECK pass  build: no money moved
+CHECK pass  build: too little money changes nothing
+CHECK pass  build: the lot is redrawn meanwhile
+CHECK pass  build on a lot that changed is refused
+CHECK pass  build: the refusal changes nothing
+CHECK pass  the lot is put back
+CHECK pass  build: clean again
+CHECK pass  build: part 2 fails
+CHECK pass  build: a failure in part 2 leaves no trace
+CHECK pass  build: no bill, no id used up, no counter moved
+CHECK pass  build: part 3 fails
+CHECK pass  build: a failure in part 3 leaves no trace
+CHECK pass  build: no bill, no id used up, no counter moved
+CHECK pass  build: refusals leave no history
+CHECK pass  build commits: 
+CHECK pass  build: something happened
+CHECK pass  build: one undo step (0 to 1)
+CHECK pass  build: one bill of 10209957 cents, bills [-10209957], balance 896962351 -> 886752394
+CHECK pass  build: undo 1 is exact
+CHECK pass  build: redo 1 is exact
+CHECK pass  build: undo 2 is exact
+CHECK pass  build: redo 2 is exact
+CHECK pass  house first, garage and shed belong to it
+CHECK pass  change with one cent too little is refused
+CHECK pass  change: no money moved
+CHECK pass  change: too little money changes nothing
+CHECK pass  change: the lot is redrawn meanwhile
+CHECK pass  change on a lot that changed is refused
+CHECK pass  change: the refusal changes nothing
+CHECK pass  the lot is put back
+CHECK pass  change: clean again
+CHECK pass  change: part 2 fails
+CHECK pass  change: a failure in part 2 leaves no trace
+CHECK pass  change: no bill, no id used up, no counter moved
+CHECK pass  change: refusals leave no history
+CHECK pass  change commits: 
+CHECK pass  change: something happened
+CHECK pass  change: one undo step (1 to 2)
+CHECK pass  change: one bill of 3089719 cents, bills [-3089719], balance 886752394 -> 883662675
+CHECK pass  change: undo 1 is exact
+CHECK pass  change: redo 1 is exact
+CHECK pass  change: undo 2 is exact
+CHECK pass  change: redo 2 is exact
+CHECK pass  move with one cent too little is refused
+CHECK pass  move: no money moved
+CHECK pass  move: too little money changes nothing
+CHECK pass  move: the lot is redrawn meanwhile
+CHECK pass  move on a lot that changed is refused
+CHECK pass  move: the refusal changes nothing
+CHECK pass  the lot is put back
+CHECK pass  move: clean again
+CHECK pass  move: part 2 fails
+CHECK pass  move: a failure in part 2 leaves no trace
+CHECK pass  move: no bill, no id used up, no counter moved
+CHECK pass  move: part 3 fails
+CHECK pass  move: a failure in part 3 leaves no trace
+CHECK pass  move: no bill, no id used up, no counter moved
+CHECK pass  move: refusals leave no history
+CHECK pass  Relocate is armed
+CHECK pass  all three moved to parcel_9
+CHECK pass  move: something happened
+CHECK pass  move: one undo step (2 to 3)
+CHECK pass  move: one bill of 9268 cents, bills [-9268], balance 883662675 -> 883653407
+CHECK pass  move: undo 1 is exact
+CHECK pass  move: redo 1 is exact
+CHECK pass  move: undo 2 is exact
+CHECK pass  move: redo 2 is exact
+CHECK pass  a second property of three buildings
+CHECK pass  new ids, garage and shed point at the new house
+CHECK pass  copy: something happened
+CHECK pass  copy: one undo step (3 to 4)
+CHECK pass  copy: one bill of 13296129 cents, bills [-13296129], balance 883653407 -> 870357278
+CHECK pass  copy: undo 1 is exact
+CHECK pass  copy: redo 1 is exact
+CHECK pass  copy: undo 2 is exact
+CHECK pass  copy: redo 2 is exact
+CHECK pass  bulldoze: part 2 fails
+CHECK pass  bulldoze: a failure in part 2 leaves no trace
+CHECK pass  bulldoze: no bill, no id used up, no counter moved
+CHECK pass  bulldoze: part 3 fails
+CHECK pass  bulldoze: a failure in part 3 leaves no trace
+CHECK pass  bulldoze: no bill, no id used up, no counter moved
+CHECK pass  bulldozed property: 6 to 3 buildings
+CHECK pass  bulldoze property: something happened
+CHECK pass  bulldoze property: one undo step (4 to 5)
+CHECK pass  bulldoze property: one bill of 0 cents, bills [], balance 870357278 -> 870357278
+CHECK pass  bulldoze property: undo 1 is exact
+CHECK pass  bulldoze property: redo 1 is exact
+CHECK pass  bulldoze property: undo 2 is exact
+CHECK pass  bulldoze property: redo 2 is exact
+CHECK pass  bulldozed shed: 3 to 2 buildings
+CHECK pass  bulldoze shed: something happened
+CHECK pass  bulldoze shed: one undo step (5 to 6)
+CHECK pass  bulldoze shed: one bill of 0 cents, bills [], balance 870357278 -> 870357278
+CHECK pass  bulldoze shed: undo 1 is exact
+CHECK pass  bulldoze shed: redo 1 is exact
+CHECK pass  bulldoze shed: undo 2 is exact
+CHECK pass  bulldoze shed: redo 2 is exact
+CHECK pass  undo step 5
+CHECK pass  history 5 after undo
+CHECK pass  undo step 4
+CHECK pass  history 4 after undo
+CHECK pass  undo step 3
+CHECK pass  history 3 after undo
+CHECK pass  undo step 2
+CHECK pass  history 2 after undo
+CHECK pass  undo step 1
+CHECK pass  history 1 after undo
+CHECK pass  undo step 0
+CHECK pass  history 0 after undo
+CHECK pass  redo step 1
+CHECK pass  history 1 after redo
+CHECK pass  redo step 2
+CHECK pass  history 2 after redo
+CHECK pass  redo step 3
+CHECK pass  history 3 after redo
+CHECK pass  redo step 4
+CHECK pass  history 4 after redo
+CHECK pass  redo step 5
+CHECK pass  history 5 after redo
+CHECK pass  redo step 6
+CHECK pass  history 6 after redo
+CHECK pass  saved
+RESULT finished
+== s_read
+CHECK pass  a save from before Wave 3 opens with its 4 buildings
+CHECK pass  it was written without primary_id
+CHECK pass  saving it again writes the same buildings, key for key
+CHECK pass  and the same lots
+CHECK pass  and the same money
+CHECK pass  an old house takes a shed
+CHECK pass  shed for an old house: something happened
+CHECK pass  shed for an old house: one undo step (0 to 1)
+CHECK pass  shed for an old house: one bill of 1026613 cents, bills [-1026613], balance 100000000 -> 98973387
+CHECK pass  shed for an old house: undo 1 is exact
+CHECK pass  shed for an old house: redo 1 is exact
+CHECK pass  shed for an old house: undo 2 is exact
+CHECK pass  shed for an old house: redo 2 is exact
+CHECK pass  a shed was placed
+RESULT finished
+== s_broken
+CHECK pass  a garage whose house is missing is refused (30): ["Save kept unchanged. Building bld_6 needs its own lot inside a community."]
+CHECK pass  a garage whose house is missing: the city on screen is untouched
+CHECK pass  a garage whose house is missing: the file is untouched
+CHECK pass  a garage whose house is missing: saving over it keeps the old file somewhere
+CHECK pass  a garage that names a house nobody knows is refused (30): ["Save kept unchanged. Building bld_5 needs its own lot inside a community."]
+CHECK pass  a garage that names a house nobody knows: the city on screen is untouched
+CHECK pass  a garage that names a house nobody knows: the file is untouched
+CHECK pass  a garage that names a house nobody knows: saving over it keeps the old file somewhere
+CHECK pass  a garage that names a house on another lot is refused (30): ["Save kept unchanged. Building bld_5 needs its own lot inside a community."]
+CHECK pass  a garage that names a house on another lot: the city on screen is untouched
+CHECK pass  a garage that names a house on another lot: the file is untouched
+CHECK pass  a garage that names a house on another lot: saving over it keeps the old file somewhere
+CHECK pass  a garage that names itself is refused (30): ["Save kept unchanged. Building bld_5 needs its own lot inside a community."]
+CHECK pass  a garage that names itself: the city on screen is untouched
+CHECK pass  a garage that names itself: the file is untouched
+CHECK pass  a garage that names itself: saving over it keeps the old file somewhere
+CHECK pass  a garage that claims to be a house is refused (30): ["Save kept unchanged. Building bld_5 needs its own lot inside a community."]
+CHECK pass  a garage that claims to be a house: the city on screen is untouched
+CHECK pass  a garage that claims to be a house: the file is untouched
+CHECK pass  a garage that claims to be a house: saving over it keeps the old file somewhere
+CHECK pass  garages listed before their houses load
+RESULT finished
+== shapes
+CHECK pass  two copies in a row: one step (2 to 3)
+CHECK pass  two copies in a row: undo and redo are exact
+CHECK pass  three parts stand in a row: [[P: (0.0, 0.0), S: (6.0, 6.0)], [P: (-6.0, 0.0), S: (6.0, 6.0)], [P: (-12.0, 0.0), S: (6.0, 6.0)]]
+CHECK pass  a wing
+CHECK FAIL  mirrored twin: one step (3 to 3), NOTHING CHANGED: That space is already built.
+CHECK pass  mirrored twin of a front wing: one step (4 to 5)
+CHECK pass  mirrored twin of a front wing: undo and redo are exact
+CHECK pass  Shift-click adds the second part: [2] then [2, 3]
+CHECK pass  group: one step (5 to 6)
+CHECK pass  group: undo and redo are exact
+CHECK pass  one click takes the whole group
+CHECK pass  group drag: one step (6 to 7)
+CHECK pass  group drag: undo and redo are exact
+CHECK pass  both parts moved by (1.0, 0.0)
+CHECK pass  Ctrl drag copies the group: one step (7 to 8)
+CHECK pass  Ctrl drag copies the group: undo and redo are exact
+CHECK pass  two parts more, 5 in all
+CHECK pass  ungroup: one step (8 to 9)
+CHECK pass  ungroup: undo and redo are exact
+CHECK FAIL  Shift drag of an unselected part: moved (0.0, 0.0), the readout says (1.0, 0.0)
+CHECK FAIL  a short Shift drag leaves the part selected before where it was
+CHECK pass  Shift resize: one step (9 to 10)
+CHECK pass  Shift resize: undo and redo are exact
+CHECK pass  Shift goes finer than the 0.50 m grid: 7.250 m wide
+CHECK pass  Esc ends the held drag
+CHECK pass  Esc gives everything back
+CHECK pass  focus loss ends the held drag
+CHECK pass  focus loss gives everything back
+CHECK pass  152 hidden handles, none taken through a wall []
+CHECK pass  424 handles in view, all can be taken []
+CHECK pass  a drag on the wall over the hidden side_-1_0 does not resize: [P: (0.0, 0.0), S: (10.0, 8.0)] to [P: (-3.5, -0.5), S: (10.0, 8.0)]
+RESULT finished
+== families
+CHECK pass  cottage: hand-set and locked choices are there (3)
+CHECK pass  cottage: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  suburban: hand-set and locked choices are there (3)
+CHECK pass  suburban: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  craftsman: hand-set and locked choices are there (3)
+CHECK pass  craftsman: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  victorian: hand-set and locked choices are there (3)
+CHECK pass  victorian: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  brick: hand-set and locked choices are there (3)
+CHECK pass  brick: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  contemporary: hand-set and locked choices are there (3)
+CHECK pass  contemporary: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  urban: hand-set and locked choices are there (3)
+CHECK pass  urban: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  commercial: hand-set and locked choices are there (3)
+CHECK pass  commercial: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  industrial: hand-set and locked choices are there (3)
+CHECK pass  industrial: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  civic: hand-set and locked choices are there (3)
+CHECK pass  civic: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  all ten looks: 0 bad edits
+RESULT finished
+== district gestures
+CHECK pass  a property to work on
+CHECK pass  a placement is armed
+CHECK pass  Esc calls the turn off: -0.00, held 0.78, then -0.00; nothing placed
+CHECK pass  right click calls the turn off: -0.00, held 0.78, then -0.00; nothing placed
+CHECK pass  focus loss calls the turn off: -0.00, held 0.78, then -0.00; nothing placed
+CHECK pass  Esc calls a held copy of the property off
+CHECK pass  focus loss calls a held copy of the property off
+CHECK pass  focus loss takes the bulldoze drag back
+CHECK pass  right click takes the bulldoze drag back
+CHECK pass  the whole drag is one step
+CHECK pass  one undo brings the property back
+RESULT finished
+== district speed
+RESULT bake | the first bake of 300 buildings 2679 ms
+RESULT change | edit 1 of a building | call 76 ms, on screen after 157 ms, longest later frame 129 ms
+CHECK pass  edit 1 of a building stays under half a second
+RESULT change | edit 2 of a building | call 75 ms, on screen after 152 ms, longest later frame 113 ms
+CHECK pass  edit 2 of a building stays under half a second
+RESULT change | edit 3 of a building | call 73 ms, on screen after 110 ms, longest later frame 131 ms
+CHECK pass  edit 3 of a building stays under half a second
+RESULT change | undo | call 15 ms, on screen after 82 ms, longest later frame 69 ms
+CHECK pass  undo stays under half a second
+RESULT change | redo | call 49 ms, on screen after 63 ms, longest later frame 131 ms
+CHECK pass  redo stays under half a second
+RESULT change | demolish | call 69 ms, on screen after 82 ms, longest later frame 142 ms
+CHECK pass  demolish stays under half a second
+RESULT change | undo the demolition | call 46 ms, on screen after 59 ms, longest later frame 129 ms
+CHECK pass  undo the demolition stays under half a second
+RESULT change | a new building | call 92 ms, on screen after 1097 ms, longest later frame 943 ms
+CHECK FAIL  a new building stays under half a second
+RESULT mask | TerrainProtection.build_mask alone 2172 ms
+RESULT open | call 129 ms, on screen after 228 ms
+RESULT preview | district | input-to-visible p50 18.39 p95 67.89 max 72.01 ms | handler p50 7.76 p95 8.14 | drag frame p50 12.47 p95 64.45 | samples 120 refused 0 | undo steps added 0
+RESULT build here | 406 ms with its frames, closed true, Fits this lot.
+RESULT finished
+== BM3.1 scenario
+CHECK pass  a side dot is there
+CHECK pass  wall pull: 6.00 x 6.00 m, 3.70 high to 8.00 x 6.00 m, 3.70 high, one step
+CHECK pass  corner pull: 8.00 x 6.00 m, 3.70 high to 9.00 x 7.00 m, 3.70 high, one step
+CHECK pass  top pull: 9.00 x 7.00 m, 3.70 high to 9.00 x 7.00 m, 6.80 high
+CHECK pass  the wing joins as one step
+CHECK pass  the garage is a building of its own, one step
+CHECK pass  the house got no wing from it
+CHECK pass  a click on the house selects it
+CHECK pass  a click on the garage selects it
+CHECK pass  garage pull: 6.00 x 6.00 m, 3.70 high to 7.00 x 6.00 m, 3.70 high
+CHECK pass  a recess in the front wall, one step
+CHECK pass  the recess is made deeper by its dot: { "id": 3, "part": 1, "x": 8.0, "z": 10.0, "w": 3.0, "d": 2.0, "base": 0, "floors": 1, "roof": &"terrace" }
+CHECK pass  a rooftop setback, one step
+CHECK pass  it runs to the front edge
+CHECK pass  the house is valid
+CHECK pass  it has openings on the ground floor
+CHECK pass  off the lot: only the garage is marked (The garage is outside the lot.)
+CHECK pass  Build is refused: The garage is outside the lot.
+CHECK pass  Ctrl+Z puts it back
+CHECK pass  built: 2 buildings
+CHECK pass  charged what it showed: 18425000 cents
+CHECK pass  one Ctrl+Z takes both back and refunds
+CHECK pass  redo is exact
+CHECK pass  saved
+CHECK pass  after a restart both buildings are the same
+CHECK pass  Edit on the garage opens the house's session with the garage on screen
+CHECK pass  nothing changed yet
+CHECK pass  applied: Fits this lot.
+CHECK pass  the house is untouched
+CHECK pass  undo gives the saved lot back
+CHECK pass  pitch handle: 52.5
+CHECK pass  overhang handle: 0.42 to 0.90 m
+CHECK pass  a courtyard, one step: { "id": 2, "part": 1, "x": 5.0, "z": 5.0, "w": 6.0, "d": 6.0, "base": 0, "floors": 2, "roof": &"terrace" }
+CHECK pass  a tower on the roof
+
+Gate rerun after repair round 1:
+== r2/shapes
+CHECK pass  two copies in a row: one step (2 to 3)
+CHECK pass  two copies in a row: undo and redo are exact
+CHECK pass  three parts stand in a row: [[P: (0.0, 0.0), S: (6.0, 6.0)], [P: (-6.0, 0.0), S: (6.0, 6.0)], [P: (-12.0, 0.0), S: (6.0, 6.0)]]
+CHECK pass  a wing
+CHECK pass  mirrored twin: one step (3 to 4)
+CHECK pass  mirrored twin: undo and redo are exact
+CHECK pass  the twin stands on the other side: [[P: (0.0, 0.0), S: (6.0, 6.0)], [P: (6.0, 1.0), S: (4.0, 3.0)], [P: (-4.0, 1.0), S: (4.0, 3.0)]]
+CHECK pass  Shift-click adds the second part: [2] then [2, 3]
+CHECK pass  group: one step (4 to 5)
+CHECK pass  group: undo and redo are exact
+CHECK pass  one click takes the whole group
+CHECK pass  group drag: one step (5 to 6)
+CHECK pass  group drag: undo and redo are exact
+CHECK pass  both parts moved by (0.0, 0.5)
+CHECK pass  Ctrl drag copies the group: one step (6 to 7)
+CHECK pass  Ctrl drag copies the group: undo and redo are exact
+CHECK pass  two parts more, 5 in all
+CHECK pass  ungroup: one step (7 to 8)
+CHECK pass  ungroup: undo and redo are exact
+CHECK pass  Shift drag of an unselected part: moved (1.0, 0.0), the readout says (1.0, 0.0)
+CHECK pass  a short Shift drag leaves the part selected before where it was
+CHECK pass  Shift resize: one step (8 to 9)
+CHECK pass  Shift resize: undo and redo are exact
+CHECK pass  Shift goes finer than the 0.50 m grid: 7.250 m wide
+CHECK pass  Esc ends the held drag
+CHECK pass  Esc gives everything back
+CHECK pass  focus loss ends the held drag
+CHECK pass  focus loss gives everything back
+CHECK pass  152 hidden handles, none taken through a wall []
+CHECK pass  424 handles in view, all can be taken []
+CHECK pass  a drag on the wall over the hidden side_-1_0 does not resize: [P: (0.0, 0.0), S: (10.0, 8.0)] to [P: (-3.5, -0.5), S: (10.0, 8.0)]
+== r2/drags
+INFO 960 drags: { "right": 659, "wrong": 0, "refused": 166, "still": 135 }
+CHECK pass  every drag moves or copies exactly what it names: { "right": 659, "wrong": 0, "refused": 166, "still": 135 }
+CHECK pass  a recess in the right wing: The parts have to touch to make one building.
+CHECK pass  drags on a cut-out: 22 changed only what they should
+CHECK pass  a garage: That space is already built.
+CHECK pass  drags onto the other building of the lot: 16, none changed the first
+== tw/twins
+CHECK pass  twins and copies on every side and corner: 164 right, 0 wrong
+CHECK pass  twin of the wing on side 0 by its button: one step (0 to 1)
+CHECK pass  twin of the wing on side 0 by its button: undo and redo are exact
+CHECK pass  twin of the wing on side 1 by its button: one step (0 to 1)
+CHECK pass  twin of the wing on side 1 by its button: undo and redo are exact
+CHECK pass  twin of the wing on side 2 by its button: one step (0 to 1)
+CHECK pass  twin of the wing on side 2 by its button: undo and redo are exact
+CHECK pass  twin of the wing on side 3 by its button: one step (0 to 1)
+CHECK pass  twin of the wing on side 3 by its button: undo and redo are exact
+CHECK pass  group moves: 43 right, 0 wrong, 27 refused with a reason
+== r2/resize
+CHECK pass  cottage: 40 resizes of the house and two wings, 0 wrong
+CHECK pass  cottage is built: Fits this lot.
+CHECK pass  victorian: 37 resizes of the house and two wings, 0 wrong
+CHECK pass  victorian is built: Fits this lot.
+CHECK pass  urban: 36 resizes of the house and two wings, 0 wrong
+CHECK pass  urban is built: Fits this lot.
+CHECK pass  commercial: 36 resizes of the house and two wings, 0 wrong
+CHECK pass  commercial is built: Fits this lot.
+CHECK pass  civic: 36 resizes of the house and two wings, 0 wrong
+CHECK pass  civic is built: Fits this lot.
+CHECK pass  5 buildings saved
+== r2/rr
+CHECK pass  all of them are the same in a new process
+CHECK pass  bld_1 opens with its three parts, unchanged
+CHECK pass  bld_2 opens with its three parts, unchanged
+CHECK pass  bld_3 opens with its three parts, unchanged
+CHECK pass  bld_4 opens with its three parts, unchanged
+CHECK pass  bld_5 opens with its three parts, unchanged
+== fam/f
+CHECK pass  cottage: hand-set and locked choices are there (3)
+CHECK pass  cottage: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  suburban: hand-set and locked choices are there (3)
+CHECK pass  suburban: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  craftsman: hand-set and locked choices are there (3)
+CHECK pass  craftsman: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  victorian: hand-set and locked choices are there (3)
+CHECK pass  victorian: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  brick: hand-set and locked choices are there (3)
+CHECK pass  brick: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  contemporary: hand-set and locked choices are there (3)
+CHECK pass  contemporary: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  urban: hand-set and locked choices are there (3)
+CHECK pass  urban: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  commercial: hand-set and locked choices are there (3)
+CHECK pass  commercial: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  industrial: hand-set and locked choices are there (3)
+CHECK pass  industrial: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  civic: hand-set and locked choices are there (3)
+CHECK pass  civic: wall, corner, storey, roof, overhang, cut over the door, setback fine
+CHECK pass  all ten looks: 0 bad edits
+== fam/p
+CHECK pass  build with one cent too little is refused
+CHECK pass  build: no money moved
+CHECK pass  build: too little money changes nothing
+CHECK pass  build: the lot is redrawn meanwhile
+CHECK pass  build on a lot that changed is refused
+CHECK pass  build: the refusal changes nothing
+CHECK pass  the lot is put back
+CHECK pass  build: clean again
+CHECK pass  build: part 2 fails
+CHECK pass  build: a failure in part 2 leaves no trace
+CHECK pass  build: no bill, no id used up, no counter moved
+CHECK pass  build: part 3 fails
+CHECK pass  build: a failure in part 3 leaves no trace
+CHECK pass  build: no bill, no id used up, no counter moved
+CHECK pass  build: refusals leave no history
+CHECK pass  build commits: 
+CHECK pass  build: something happened
+CHECK pass  build: one undo step (0 to 1)
+CHECK pass  build: one bill of 10316357 cents, bills [-10316357], balance 896962351 -> 886645994
+CHECK pass  build: undo 1 is exact
+CHECK pass  build: redo 1 is exact
+CHECK pass  build: undo 2 is exact
+CHECK pass  build: redo 2 is exact
+CHECK pass  house first, garage and shed belong to it
+CHECK pass  change with one cent too little is refused
+CHECK pass  change: no money moved
+CHECK pass  change: too little money changes nothing
+CHECK pass  change: the lot is redrawn meanwhile
+CHECK pass  change on a lot that changed is refused
+CHECK pass  change: the refusal changes nothing
+CHECK pass  the lot is put back
+CHECK pass  change: clean again
+CHECK pass  change: part 2 fails
+CHECK pass  change: a failure in part 2 leaves no trace
+CHECK pass  change: no bill, no id used up, no counter moved
+CHECK pass  change: refusals leave no history
+CHECK pass  change commits: 
+CHECK pass  change: something happened
+CHECK pass  change: one undo step (1 to 2)
+CHECK pass  change: one bill of 3089719 cents, bills [-3089719], balance 886645994 -> 883556275
+CHECK pass  change: undo 1 is exact
+CHECK pass  change: redo 1 is exact
+CHECK pass  change: undo 2 is exact
+CHECK pass  change: redo 2 is exact
+CHECK pass  move with one cent too little is refused
+CHECK pass  move: no money moved
+CHECK pass  move: too little money changes nothing
+CHECK pass  move: the lot is redrawn meanwhile
+CHECK pass  move on a lot that changed is refused
+CHECK pass  move: the refusal changes nothing
+CHECK pass  the lot is put back
+CHECK pass  move: clean again
+CHECK pass  move: part 2 fails
+CHECK pass  move: a failure in part 2 leaves no trace
+CHECK pass  move: no bill, no id used up, no counter moved
+CHECK pass  move: part 3 fails
+CHECK pass  move: a failure in part 3 leaves no trace
+CHECK pass  move: no bill, no id used up, no counter moved
+CHECK pass  move: refusals leave no history
+CHECK pass  Relocate is armed
+CHECK pass  all three moved to parcel_9
+CHECK pass  move: something happened
+CHECK pass  move: one undo step (2 to 3)
+CHECK pass  move: one bill of 9268 cents, bills [-9268], balance 883556275 -> 883547007
+CHECK pass  move: undo 1 is exact
+CHECK pass  move: redo 1 is exact
+CHECK pass  move: undo 2 is exact
+CHECK pass  move: redo 2 is exact
+CHECK pass  a second property of three buildings
+CHECK pass  new ids, garage and shed point at the new house
+CHECK pass  copy: something happened
+CHECK pass  copy: one undo step (3 to 4)
+CHECK pass  copy: one bill of 13402529 cents, bills [-13402529], balance 883547007 -> 870144478
+CHECK pass  copy: undo 1 is exact
+CHECK pass  copy: redo 1 is exact
+CHECK pass  copy: undo 2 is exact
+CHECK pass  copy: redo 2 is exact
+CHECK pass  bulldoze: part 2 fails
+CHECK pass  bulldoze: a failure in part 2 leaves no trace
+CHECK pass  bulldoze: no bill, no id used up, no counter moved
+CHECK pass  bulldoze: part 3 fails
+CHECK pass  bulldoze: a failure in part 3 leaves no trace
+CHECK pass  bulldoze: no bill, no id used up, no counter moved
+CHECK pass  bulldozed property: 6 to 3 buildings
+CHECK pass  bulldoze property: something happened
+CHECK pass  bulldoze property: one undo step (4 to 5)
+CHECK pass  bulldoze property: one bill of 0 cents, bills [], balance 870144478 -> 870144478
+CHECK pass  bulldoze property: undo 1 is exact
+CHECK pass  bulldoze property: redo 1 is exact
+CHECK pass  bulldoze property: undo 2 is exact
+CHECK pass  bulldoze property: redo 2 is exact
+CHECK pass  bulldozed shed: 3 to 2 buildings
+CHECK pass  bulldoze shed: something happened
+CHECK pass  bulldoze shed: one undo step (5 to 6)
+CHECK pass  bulldoze shed: one bill of 0 cents, bills [], balance 870144478 -> 870144478
+CHECK pass  bulldoze shed: undo 1 is exact
+CHECK pass  bulldoze shed: redo 1 is exact
+CHECK pass  bulldoze shed: undo 2 is exact
+CHECK pass  bulldoze shed: redo 2 is exact
+CHECK pass  undo step 5
+CHECK pass  history 5 after undo
+CHECK pass  undo step 4
+CHECK pass  history 4 after undo
+CHECK pass  undo step 3
+CHECK pass  history 3 after undo
+CHECK pass  undo step 2
+CHECK pass  history 2 after undo
+CHECK pass  undo step 1
+CHECK pass  history 1 after undo
+CHECK pass  undo step 0
+CHECK pass  history 0 after undo
+CHECK pass  redo step 1
+CHECK pass  history 1 after redo
+CHECK pass  redo step 2
+CHECK pass  history 2 after redo
+CHECK pass  redo step 3
+CHECK pass  history 3 after redo
+CHECK pass  redo step 4
+CHECK pass  history 4 after redo
+CHECK pass  redo step 5
+CHECK pass  history 5 after redo
+CHECK pass  redo step 6
+CHECK pass  history 6 after redo
+CHECK pass  saved
+CHECK pass  a new process loads the same buildings, lots, ground and money
+CHECK pass  two houses with garage and shed each
+CHECK pass  bulldoze after the reload
+CHECK pass  bulldoze after reload: something happened
+CHECK pass  bulldoze after reload: one undo step (0 to 1)
+CHECK pass  bulldoze after reload: one bill of 0 cents, bills [], balance 870144478 -> 870144478
+CHECK pass  bulldoze after reload: undo 1 is exact
+CHECK pass  bulldoze after reload: redo 1 is exact
+CHECK pass  bulldoze after reload: undo 2 is exact
+CHECK pass  bulldoze after reload: redo 2 is exact
+CHECK pass  saved and loaded once more
+CHECK pass  nothing drifts over a second save
+== speed
+RESULT preview | cottage 6 floors | input-to-visible p50 16.04 p95 20.26 max 45.03 ms | handler p50 13.87 p95 14.72 | drag frame p50 5.33 p95 19.42 | samples 120 refused 0 | undo steps added 1
+RESULT preview | victorian 6 floors | input-to-visible p50 17.52 p95 21.29 max 24.38 ms | handler p50 15.27 p95 16.06 | drag frame p50 6.25 p95 20.57 | samples 120 refused 0 | undo steps added 1
+RESULT preview | urban 6 floors | input-to-visible p50 17.38 p95 21.08 max 46.32 ms | handler p50 15.28 p95 15.85 | drag frame p50 5.60 p95 20.62 | samples 120 refused 0 | undo steps added 1
+== s125_1600x900: 31 pass, 0 fail
+== s150_1600x900: 31 pass, 0 fail
+== s100_2400x1300: 31 pass, 0 fail
+== s150_2400x1300: 31 pass, 0 fail
+== h125_1600x900: 77 pass, 0 fail
+== h100_2400x1300: 77 pass, 0 fail

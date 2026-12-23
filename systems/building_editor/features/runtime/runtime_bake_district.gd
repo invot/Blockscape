@@ -28,6 +28,9 @@ var _entries: Array[Dictionary] = []
 var _entry_assets: Array[RuntimeAsset] = []  ## one per entry, from the last rebuild
 var _assets: Dictionary = {}                 ## String -> RuntimeAsset
 var _usage: Dictionary = {}                  ## String -> int
+## One row per mounted design: {asset, transforms, occluded, groups, batches, occluders,
+## triangles}. A rebuild frees and mounts only the designs whose row no longer fits.
+var _mounts: Dictionary = {}
 var _group_nodes: Array[MultiMeshInstance3D] = []
 var _batch_nodes: Array[MultiMeshInstance3D] = []
 var _body_nodes: Array[StaticBody3D] = []
@@ -55,11 +58,17 @@ func set_entries(entries: Array) -> void:
 	rebuild()
 
 
+## Bring the mounted nodes in line with the entries. A design whose asset and copies are
+## the same as last time keeps its nodes, so one edited building costs one design.
 func rebuild() -> void:
 	var started := Time.get_ticks_usec()
-	_clear()
+	_entry_assets.clear()
+	_assets.clear()
+	_usage.clear()
 	if cache == null:
 		cache = RuntimeBakeCache.new()
+	# Every design that stands has to fit, or each rebuild bakes all of them again.
+	cache.reserve(_entries.size())
 	# Resolve every entry exactly once: the group mount, the bodies and the
 	# occluders all read this table, so a district never recomputes a key per row.
 	var usage := {}
@@ -72,21 +81,30 @@ func rebuild() -> void:
 		var row_usage: Dictionary = usage.get(asset.key, {"asset": asset, "transforms": []})
 		(row_usage["transforms"] as Array).append(row["transform"])
 		usage[asset.key] = row_usage
+	cache.trim()
 	var keys: Array = usage.keys()
 	keys.sort()
-	for index in keys.size():
-		var key: String = keys[index]
-		var entry: Dictionary = usage[key]
-		var asset: RuntimeAsset = entry["asset"]
-		var transforms: Array = entry["transforms"]
+	for key: String in _mounts.keys():
+		if not usage.has(key) or not _still_fits(_mounts[key], usage[key]):
+			_unmount(key)
+	var mounted := 0
+	for key: String in keys:
+		var asset: RuntimeAsset = usage[key]["asset"]
+		var transforms: Array = usage[key]["transforms"]
 		_assets[key] = asset
 		_usage[key] = transforms.size()
-		_mount_asset(asset, transforms, index)
+		if not _mounts.has(key):
+			_mount_asset(asset, transforms)
+			mounted += 1
+	_collect_nodes(keys)
+	for body in _body_nodes:
+		remove_child(body)
+		body.free()
+	_body_nodes.clear()
 	if collision_enabled:
 		_mount_collision()
-	if occluders_enabled:
-		_mount_occluders()
 	_last_stats = _compute_stats()
+	_last_stats["designs_mounted"] = mounted
 	_last_stats["rebuild_ms"] = float(Time.get_ticks_usec() - started) / 1000.0
 
 
@@ -123,7 +141,37 @@ func stats() -> Dictionary:
 # --- mount --------------------------------------------------------------------
 
 
-func _mount_asset(asset: RuntimeAsset, transforms: Array, index: int) -> void:
+func _still_fits(mount: Dictionary, wanted: Dictionary) -> bool:
+	return is_same(mount["asset"], wanted["asset"]) and mount["transforms"] == wanted["transforms"] \
+		and bool(mount["occluded"]) == occluders_enabled
+
+
+func _unmount(key: String) -> void:
+	var mount: Dictionary = _mounts[key]
+	for kind: String in ["groups", "batches", "occluders"]:
+		for node: Node in mount[kind]:
+			node.get_parent().remove_child(node)
+			node.free()
+	_mounts.erase(key)
+
+
+## The flat lists the getters and the stats read, in key order.
+func _collect_nodes(keys: Array) -> void:
+	_group_nodes.clear()
+	_batch_nodes.clear()
+	_occluder_roots.clear()
+	for key: String in keys:
+		var mount: Dictionary = _mounts[key]
+		_group_nodes.append_array(mount["groups"])
+		_batch_nodes.append_array(mount["batches"])
+		_occluder_roots.append_array(mount["occluders"])
+
+
+func _mount_asset(asset: RuntimeAsset, transforms: Array) -> void:
+	var groups: Array[MultiMeshInstance3D] = []
+	var batches: Array[MultiMeshInstance3D] = []
+	var occluders: Array[Node3D] = []
+	var short := asset.key.left(12).validate_node_name()
 	var detail_cull := float(asset.options.get("detail_cull", RuntimeBake.DEFAULT_DETAIL_CULL))
 	var far_lod := bool(asset.options.get("far_lod", false))
 	var far_begin := float(asset.options.get("far_begin", RuntimeBake.DEFAULT_FAR_BEGIN))
@@ -132,7 +180,7 @@ func _mount_asset(asset: RuntimeAsset, transforms: Array, index: int) -> void:
 		if mesh == null:
 			continue
 		var node := _make_multimesh(mesh, transforms)
-		node.name = "Group_%d_%s" % [index, String(group_id)]
+		node.name = "Group_%s_%s" % [short, String(group_id)]
 		if far_lod:
 			node.visibility_range_end = far_begin
 		elif detail_cull > 0.0 and (group_id == &"facade" or group_id == &"details"):
@@ -141,7 +189,7 @@ func _mount_asset(asset: RuntimeAsset, transforms: Array, index: int) -> void:
 			_ensure_site_root().add_child(node)
 		else:
 			add_child(node)
-		_group_nodes.append(node)
+		groups.append(node)
 	for batch in asset.batches:
 		# One MultiMesh holds every copy's copies: building transform × part transform.
 		var expanded: Array = []
@@ -152,13 +200,17 @@ func _mount_asset(asset: RuntimeAsset, transforms: Array, index: int) -> void:
 				expanded.append(building_transform * batch.transforms[part_index])
 		var node := _make_multimesh(batch.mesh, expanded)
 		var name_slot := String(batch.primary_material())
-		node.name = "Batch_%d_%s_%s" % [index, String(batch.kind), name_slot if not name_slot.is_empty() else "mix"]
+		node.name = "Batch_%s_%s_%s" % [short, String(batch.kind), name_slot if not name_slot.is_empty() else "mix"]
 		if far_lod:
 			node.visibility_range_end = far_begin
 		elif detail_cull > 0.0 and (batch.kind == &"facade" or batch.kind == &"details"):
 			node.visibility_range_end = detail_cull
 		add_child(node)
-		_batch_nodes.append(node)
+		batches.append(node)
+	if occluders_enabled:
+		occluders = _mount_occluders(asset, transforms)
+	_mounts[asset.key] = {"asset": asset, "transforms": transforms, "occluded": occluders_enabled,
+		"groups": groups, "batches": batches, "occluders": occluders, "triangles": asset.expanded_triangle_count()}
 
 
 func _make_multimesh(mesh: ArrayMesh, transforms: Array) -> MultiMeshInstance3D:
@@ -231,37 +283,32 @@ func _mount_collision() -> void:
 		_body_nodes.append(body)
 
 
-func _mount_occluders() -> void:
-	for asset_key in _assets.keys():
-		var asset: RuntimeAsset = _assets[asset_key]
-		var boxes: Array = asset.occlusion.get("boxes", [])
-		if boxes.is_empty():
-			continue
-		var transforms: Array = []
-		for index in _entries.size():
-			var candidate := _entry_assets[index]
-			if candidate != null and candidate.key == asset.key:
-				transforms.append(_entries[index]["transform"])
-		for building_index in transforms.size():
-			var root := Node3D.new()
-			root.name = "Occlusion_%s_%d" % [asset_key.substr(0, 6), building_index]
-			root.transform = transforms[building_index]
-			for index in boxes.size():
-				var box_value: Variant = boxes[index]
-				if not (box_value is AABB):
-					continue
-				var box: AABB = box_value
-				if box.size.x <= 0.0 or box.size.y <= 0.0 or box.size.z <= 0.0:
-					continue
-				var node := OccluderInstance3D.new()
-				node.name = "Box_%d" % index
-				var shape := BoxOccluder3D.new()
-				shape.size = box.size
-				node.occluder = shape
-				node.position = box.get_center()
-				root.add_child(node)
-			add_child(root)
-			_occluder_roots.append(root)
+func _mount_occluders(asset: RuntimeAsset, transforms: Array) -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	var boxes: Array = asset.occlusion.get("boxes", [])
+	if boxes.is_empty():
+		return out
+	for building_index in transforms.size():
+		var root := Node3D.new()
+		root.name = "Occlusion_%s_%d" % [asset.key.left(12).validate_node_name(), building_index]
+		root.transform = transforms[building_index]
+		for index in boxes.size():
+			var box_value: Variant = boxes[index]
+			if not (box_value is AABB):
+				continue
+			var box: AABB = box_value
+			if box.size.x <= 0.0 or box.size.y <= 0.0 or box.size.z <= 0.0:
+				continue
+			var node := OccluderInstance3D.new()
+			node.name = "Box_%d" % index
+			var shape := BoxOccluder3D.new()
+			shape.size = box.size
+			node.occluder = shape
+			node.position = box.get_center()
+			root.add_child(node)
+		add_child(root)
+		out.append(root)
+	return out
 
 
 func _ensure_site_root() -> Node3D:
@@ -292,8 +339,7 @@ func _compute_stats() -> Dictionary:
 		if node.multimesh != null:
 			batch_instances += node.multimesh.instance_count
 	for asset_key in _assets.keys():
-		var asset: RuntimeAsset = _assets[asset_key]
-		triangles += asset.expanded_triangle_count() * int(_usage.get(asset_key, 0))
+		triangles += int(_mounts[asset_key]["triangles"]) * int(_usage.get(asset_key, 0))
 	# One MultiMeshInstance3D is one draw per mesh surface (one instanced pass).
 	var draw_calls := static_surfaces + batch_nodes
 	return {
@@ -338,17 +384,3 @@ static func entry_row(value: Variant) -> Dictionary:
 			"revision": int(row.get("revision", -1)),
 		}
 	return {}
-
-
-func _clear() -> void:
-	for child in get_children():
-		remove_child(child)
-		child.free()
-	_entry_assets.clear()
-	_assets.clear()
-	_usage.clear()
-	_group_nodes.clear()
-	_batch_nodes.clear()
-	_body_nodes.clear()
-	_occluder_roots.clear()
-	_site_root = null

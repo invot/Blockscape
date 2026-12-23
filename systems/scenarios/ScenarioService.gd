@@ -827,6 +827,9 @@ func _count_buildings(objective: ScenarioObjective) -> int:
 			continue
 		if instance.blueprint.use_tag != objective.use_tag:
 			continue
+		# A garage or shed is part of its home, not one more of them (CR-094).
+		if BuildingLotPolicy.is_accessory(instance):
+			continue
 		if objective.zone >= 0:
 			if parcels == null or not parcels.has_method("parcel_at"):
 				continue

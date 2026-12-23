@@ -91,6 +91,10 @@ func refresh_now() -> void:
 				if not (item is Object) or not is_instance_valid(item):
 					continue
 				var building := item as Object
+				# One badge per property: the service belongs to the lot, so the main
+				# building speaks for its garage and shed (CR-094).
+				if BuildingLotPolicy.is_accessory(building):
+					continue
 				var parcel_id := UtilityService.resolve_building_parcel_id(building)
 				var status: Variant = service.get_parcel_status(parcel_id)
 				if not (status is Dictionary):
