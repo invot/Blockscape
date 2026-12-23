@@ -100,7 +100,31 @@ const SLOT_MATERIALS := {
 	&"reveal": &"render",
 }
 
+## The ten style families' own materials (BM2.3), by the ids saved in block plans.
+const STYLE_MATERIALS := preload("res://assets/build-mode/styles/style_manifest.gd")
+
 static var _cache: Dictionary = {}
+static var _style_cache: Dictionary = {}
+
+
+## The material of any wall, roof or trim id a building can carry, whatever its class.
+## A family material that is missing or cannot be loaded falls back to the plain one it
+## names, so a building is never drawn without a surface.
+static func surface(material_id: StringName) -> Material:
+	if not STYLE_MATERIALS.MATERIALS.has(material_id):
+		return get_material(material_id)
+	if not _style_cache.has(material_id):
+		var found: Material = STYLE_MATERIALS.material(material_id)
+		_style_cache[material_id] = found if found != null \
+			else get_material(STYLE_MATERIALS.material_fallback(material_id))
+	return _style_cache[material_id]
+
+
+## Average colour of any such id, for swatches.
+static func swatch(material_id: StringName) -> Color:
+	if STYLE_MATERIALS.MATERIALS.has(material_id):
+		return STYLE_MATERIALS.material_info(material_id)["colour"]
+	return ALBEDO.get(material_id, Color(0.6, 0.6, 0.6))
 
 
 static func get_material(material_id: StringName) -> StandardMaterial3D:
@@ -177,5 +201,7 @@ static func all() -> Dictionary:
 	var out: Dictionary = {}
 	for material_id in IDS:
 		out[material_id] = get_material(material_id)
+	# Family materials join once a building uses them.
+	out.merge(_style_cache)
 	return out
 

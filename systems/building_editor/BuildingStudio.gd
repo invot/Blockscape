@@ -18,6 +18,7 @@ extends Control
 
 signal place_requested(blueprint: BuildingBlueprint)
 
+const ShellSync := preload("res://systems/building_editor/build_mode/bm2_2_b/ShellSync.gd")
 const FACADE_IDS: Array[StringName] = [&"brick", &"concrete", &"render", &"timber"]
 const FACADE_LABELS := ["Brick", "Concrete", "Render", "Timber"]
 ## The slider covers every thickness a shell may carry, so a reopened 0.8 m wall
@@ -1816,6 +1817,9 @@ class StudioSession extends RefCounted:
 		blueprint.roof_type = roof_type
 		blueprint.facade_material_id = facade
 		blueprint.use_tag = use_tag
+		# A block design is drawn from its plan, so the plan follows what is set here.
+		if not blueprint.blocks.is_empty():
+			ShellSync.follow(blueprint, _source_shell)
 		_apply_wall_thickness(blueprint)
 		estimated_cents = blueprint.calculate_base_cost()
 		editor_state_changed.emit()

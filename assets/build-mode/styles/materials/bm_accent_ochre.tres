@@ -1,0 +1,6 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Ochre accent"
+albedo_color = Color(0.8156863, 0.5647059, 0.17254902, 1)
+roughness = 0.7

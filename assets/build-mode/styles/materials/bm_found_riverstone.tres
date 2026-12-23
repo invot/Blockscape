@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/rubble_albedo.png" id="1_g3u87"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/rubble_normal.png" id="2_etfbg"]
+
+[resource]
+resource_name = "River stone"
+albedo_color = Color(0.5756202, 0.5515944, 0.4939718, 1)
+albedo_texture = ExtResource("1_g3u87")
+roughness = 0.95
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_etfbg")
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

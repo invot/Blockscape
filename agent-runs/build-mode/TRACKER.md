@@ -38,3 +38,12 @@ Read this file and RUN-RULES.md, list linked sessions, and compare with wave-N/*
 - 2026-12-22 18:19 BM1.4 PASS (own report), doing a Controls-page follow-up. BM1.1 resumed for the Wave 1 final gate.
 - For BM2.4 (manager's visual review of Wave 1): icons on the selected dark buttons (Select, Apply changes) stay dark and are nearly invisible; the right panel keeps full height when mostly empty, covering the view.
 - 2026-12-22 18:39 Wave 1 accepted: BM1.1 gate PASS; manager reran check, architecture, full suite (67225 assertions, 0 failures). Committed and tagged. Wave 2 started.
+- Wave 2 agent ids: BM2.1 a44d7501b758278ea · BM2.2 a9e14ac27063869e4 · BM2.3 a02e8193f17419291 · BM2.4 ad197ed5475194fe8.
+- 2026-12-22 18:49 BM2.1 part 1 done, gate pending (must remove the PENDING early return in test_new_and_unknown_keys_survive_two_saves). SaveService now moves a refused save to a free slot before a new autosave can overwrite it.
+- 2026-12-22 19:20 BM2.4 PASS (own report; full suite 73442, 0 failures). Surface-scope click vs resize handle sent to BM2.2. Gate must still view: entrances and foundations close up in every style, 150% UI scale, title-screen builder.
+- 2026-12-22 19:23 BM2.2 PASS (own report); full suite NOT run on its final two edits, so the gate must. Drag p95 33-41 ms at 6 floors, worse above; the plan's target IS under 50 ms -> BM3.1 watch, BM11.2 fix. BM2.4 polish done.
+- 2026-12-22 19:23 BM2.3 PASS (own report; never saw a green full suite; nothing downloaded). BM2.1 resumed for the Wave 2 final gate.
+- 2026-12-22 19:40 Wave 2 gate FAIL, repair round 1 of 2: BM2.2 (lost door, opening size on door, hand-set windows jump, 21 storeys) and BM2.3 (mipmaps; granted 9 .import files). When both are back, resume BM2.1 for a rerun with one extra full suite allowed.
+- 2026-12-22 19:41 BM2.3 repair done (mipmaps on; flicker not remeasured, gate must). For BM5.3: six assets/generated/roads/*.png.import have mipmaps off too; measure and fix, needs a grant.
+- 2026-12-22 20:02 BM2.2 repair done (full suite 73729, 0 failures; 300-run fuzz clean). BM2.1 resumed to rerun the gate.
+- 2026-12-22 20:16 Wave 2 accepted after one repair round; manager reran check, architecture, full suite (73729, 0 failures). Not repeated after repairs: ten styles on a slope, title builder, 150% scale. Committed and tagged.

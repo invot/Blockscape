@@ -83,6 +83,12 @@ static func parts(kind: StringName, rect: Rect2) -> Array[Rect2]:
 	return out
 
 
+## Hold a part to the storeys a building can have, counted from the ground.
+static func limit_floors(mass: Dictionary) -> void:
+	mass["base"] = clampi(int(mass["base"]), 0, BlockPlan.MAX_LEVELS - 1)
+	mass["floors"] = clampi(int(mass["floors"]), 1, BlockPlan.MAX_LEVELS - int(mass["base"]))
+
+
 ## A tidy copy of saved data, or {} when it is not a mass.
 static func from_row(row: Variant) -> Dictionary:
 	if not row is Dictionary or not (row as Dictionary).has("w"):
@@ -108,6 +114,10 @@ static func from_row(row: Variant) -> Dictionary:
 	if faces is Dictionary:
 		for key in faces:
 			(out["faces"] as Dictionary)[str(key)] = str(faces[key])
+	# `family`, and whatever a newer build wrote, stay on the part (CR-093).
+	var known: Array[String] = []
+	known.assign(out.keys())
+	out.merge(BuildDetail.unknown_keys(data, known))
 	return out
 
 

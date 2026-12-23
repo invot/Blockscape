@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/plank_albedo.png" id="1_d30ni"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/plank_normal.png" id="2_irn1k"]
+
+[resource]
+resource_name = "Cedar boards"
+albedo_color = Color(0.8527302, 0.5421589, 0.29630217, 1)
+albedo_texture = ExtResource("1_d30ni")
+roughness = 0.8
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_irn1k")
+uv1_scale = Vector3(0.8, 0.8, 0.8)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

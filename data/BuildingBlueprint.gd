@@ -165,7 +165,8 @@ func effective_roof_type_name() -> StringName:
 
 
 func roof_type_label() -> String:
-	return roof_label_for(effective_roof_type())
+	# A block design draws its roof part by part, so its outline never turns it flat.
+	return roof_label_for(roof_type if not blocks.is_empty() else effective_roof_type())
 
 
 ## Display name for any roof enum value, including a future one.

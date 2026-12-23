@@ -1,0 +1,12 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+RESULT preview | cottage 2 floors | input-to-visible p50 16.67 p95 18.48 max 37.62 ms | handler p50 9.29 p95 11.72 | drag frame p50 16.68 p95 18.08 | samples 60 refused 0 | undo steps added 1
+RESULT preview | cottage 6 floors | input-to-visible p50 23.89 p95 32.68 max 66.26 ms | handler p50 19.63 p95 23.86 | drag frame p50 23.75 p95 32.17 | samples 60 refused 0 | undo steps added 1
+RESULT preview | victorian 2 floors | input-to-visible p50 16.66 p95 18.57 max 43.88 ms | handler p50 8.80 p95 10.71 | drag frame p50 16.68 p95 18.56 | samples 60 refused 0 | undo steps added 1
+RESULT preview | victorian 6 floors | input-to-visible p50 30.65 p95 41.39 max 72.24 ms | handler p50 23.76 p95 32.69 | drag frame p50 27.82 p95 37.85 | samples 60 refused 0 | undo steps added 1
+RESULT preview | urban 2 floors | input-to-visible p50 16.68 p95 18.79 max 41.94 ms | handler p50 8.74 p95 10.51 | drag frame p50 16.68 p95 18.30 | samples 60 refused 0 | undo steps added 1
+RESULT preview | urban 6 floors | input-to-visible p50 28.52 p95 35.22 max 67.45 ms | handler p50 22.03 p95 29.41 | drag frame p50 26.97 p95 34.61 | samples 60 refused 0 | undo steps added 1
+RESULT finished

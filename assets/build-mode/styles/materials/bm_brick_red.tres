@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/brick_albedo.png" id="1_36vpg"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/brick_normal.png" id="2_6vj6g"]
+
+[resource]
+resource_name = "Red brick"
+albedo_color = Color(1.0236101, 0.6661388, 0.5830126, 1)
+albedo_texture = ExtResource("1_36vpg")
+roughness = 0.95
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_6vj6g")
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

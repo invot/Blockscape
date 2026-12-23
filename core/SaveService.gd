@@ -68,6 +68,8 @@ const GAME_ACTION_QUIT_DESKTOP := &"quit_desktop"
 var _provider_migrations: Array[Dictionary] = []
 ## Unfinished Build work, kept beside the saves and never inside one (CR-091).
 var _build_drafts := BuildDraftStore.new()
+## Files this session wrote or opened, so they are known to be readable: path -> true.
+var _readable_paths: Dictionary = {}
 
 
 func _ready() -> void:
@@ -218,6 +220,13 @@ func _write_save(path: String, clear_dirty: bool) -> Error:
 		EventBus.save_completed.emit(false)
 		return error
 
+	var kept_error := _keep_refused_save(path)
+	if kept_error != OK:
+		push_error("SaveService.save_to('%s'): cannot set the unreadable save aside (%d)." % [path, kept_error])
+		DirAccess.remove_absolute(temporary)
+		EventBus.save_completed.emit(false)
+		return kept_error
+
 	var rename_error := DirAccess.rename_absolute(temporary, path)
 	if rename_error != OK:
 		push_error("SaveService.save_to('%s'): cannot replace the save (%d)." % [path, rename_error])
@@ -227,9 +236,39 @@ func _write_save(path: String, clear_dirty: bool) -> Error:
 
 	if clear_dirty:
 		_dirty = false
+	_readable_paths[path] = true
 	_build_drafts.note_saved(path, GameState.district_uid)
 	EventBus.save_completed.emit(true)
 	return OK
+
+
+## A save this build refuses to open may still be a district the player cares about.
+## When a refused load falls back to a new district, the next autosave would replace
+## it, so the file moves to a free slot first. It keeps its date and its content.
+func _keep_refused_save(path: String) -> Error:
+	if _readable_paths.has(path) or path.get_base_dir() != SaveSlots.SAVE_DIR.trim_suffix("/") \
+			or not FileAccess.file_exists(path):
+		return OK
+	var game := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as SaveGame
+	if game == null or not _is_refused(game):
+		return OK
+	var kept := SaveSlots.path_for(next_free_slot())
+	var error := DirAccess.rename_absolute(path, kept)
+	if error != OK:
+		return error
+	_build_drafts.note_saved(kept, _district_uid_in(game))
+	EventBus.notice_posted.emit({
+		"text": "An earlier save here can't be opened by this version. It is kept as a separate save.",
+		"severity": 1,
+	})
+	return OK
+
+
+## Whether load_from() would turn this file away before touching the district.
+func _is_refused(game: SaveGame) -> bool:
+	if game.save_version > SAVE_VERSION or SaveMigration.upgrade(game, SAVE_VERSION) != OK:
+		return true
+	return not _newer_sections(game).is_empty() or not _district_problem(game).is_empty()
 
 
 # --- load -------------------------------------------------------------------
@@ -267,6 +306,7 @@ func load_from(path: String = DEFAULT_PATH) -> Error:
 
 	var error := apply_save(game)
 	if error == OK:
+		_readable_paths[path] = true
 		_build_drafts.note_saved(path, GameState.district_uid)
 	if error == OK and path == DEFAULT_PATH:
 		_current_slot = AUTOSAVE_SLOT
@@ -286,12 +326,10 @@ func apply_save(game: SaveGame) -> Error:
 	var version_error := _check_provider_versions(game)
 	if version_error != OK:
 		return version_error
-	var district := get_provider(&"buildings")
-	if district != null and district.has_method("district_load_problem"):
-		var problem := str(district.call("district_load_problem", game.sections))
-		if not problem.is_empty():
-			EventBus.notice_posted.emit({"text": "Save kept unchanged. " + problem, "severity": 2})
-			return ERR_INVALID_DATA
+	var problem := _district_problem(game)
+	if not problem.is_empty():
+		EventBus.notice_posted.emit({"text": "Save kept unchanged. " + problem, "severity": 2})
+		return ERR_INVALID_DATA
 	var failures := 0
 
 	# Geometry first: parcels and buildings read the terrain height when they restore
@@ -342,7 +380,7 @@ func apply_save(game: SaveGame) -> Error:
 	if not GameState.has_district_uid():
 		# A save from before district ids: name it after its own content, so opening
 		# the same file again finds the same drafts.
-		GameState.district_uid = BuildDraftStore.digest([game.created_at, game.sections]).left(32)
+		GameState.district_uid = _content_uid(game)
 	_observe_entity_ids(game.sections)
 	CommandStack.clear()
 	# A partial restore is not a clean session: the next save must not pretend the
@@ -561,22 +599,43 @@ func _load_order(file_sections: Dictionary, live_providers: Dictionary = {}) -> 
 ## section is applied; older is fine and is migrated in apply_save(). A section
 ## with no version entry (0) counts as older: the identity hook runs and logs it.
 func _check_provider_versions(game: SaveGame) -> Error:
-	var refused := false
+	var newer := _newer_sections(game)
+	for id in newer:
+		push_error(
+			"SaveService: section '%s' was written by provider version %d, but this build's provider is version %d; the save is refused."
+			% [id, game.get_provider_version(id), int(get_provider(id).get_save_version())]
+		)
+	return OK if newer.is_empty() else ERR_FILE_UNRECOGNIZED
+
+
+func _newer_sections(game: SaveGame) -> Array[StringName]:
+	var out: Array[StringName] = []
 	for id in _load_order(game.sections, _providers):
-		if not game.sections.has(id):
-			continue
 		var provider := get_provider(id)
-		if provider == null:
-			continue
-		var stored := game.get_provider_version(id)
-		var live := int(provider.get_save_version())
-		if stored > live:
-			push_error(
-				"SaveService: section '%s' was written by provider version %d, but this build's provider is version %d; the save is refused."
-				% [id, stored, live]
-			)
-			refused = true
-	return ERR_FILE_UNRECOGNIZED if refused else OK
+		if provider != null and game.sections.has(id) \
+				and game.get_provider_version(id) > int(provider.get_save_version()):
+			out.append(id)
+	return out
+
+
+## Why the district rules refuse this file, or an empty text.
+func _district_problem(game: SaveGame) -> String:
+	var district := get_provider(&"buildings")
+	if district == null or not district.has_method("district_load_problem"):
+		return ""
+	return str(district.call("district_load_problem", game.sections))
+
+
+## The district a file belongs to, read without opening it.
+func _district_uid_in(game: SaveGame) -> String:
+	var state: Variant = game.sections.get(&"state", {})
+	var stored := str((state as Dictionary).get("district_uid", "")) if state is Dictionary else ""
+	return stored if stored.length() == 32 and stored.is_valid_hex_number() else _content_uid(game)
+
+
+## A save from before district ids is named after its own content.
+func _content_uid(game: SaveGame) -> String:
+	return BuildDraftStore.digest([game.created_at, game.sections]).left(32)
 
 
 ## The per-provider upgrade seam (contract §5b: the provider owns its fields, so

@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/siding_albedo.png" id="1_umwlq"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/siding_normal.png" id="2_u75tg"]
+
+[resource]
+resource_name = "Sky lap siding"
+albedo_color = Color(0.8597652, 1.0175548, 1.1238091, 1)
+albedo_texture = ExtResource("1_umwlq")
+roughness = 0.85
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_u75tg")
+uv1_scale = Vector3(0.55, 0.55, 0.55)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

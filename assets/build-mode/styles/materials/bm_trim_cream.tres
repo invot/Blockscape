@@ -1,0 +1,6 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Cream trim"
+albedo_color = Color(0.9647059, 0.8901961, 0.72156864, 1)
+roughness = 0.75

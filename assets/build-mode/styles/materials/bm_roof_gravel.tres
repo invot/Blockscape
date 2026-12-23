@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/styles/roof_finish.gdshader" id="1_pulk1"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/gravel_albedo.png" id="2_7tcth"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/gravel_normal.png" id="3_fi7tw"]
+
+[resource]
+resource_name = "Gravel roof"
+render_priority = 0
+shader = ExtResource("1_pulk1")
+shader_parameter/tint = Color(0.7934477, 0.7849649, 0.7331837, 1)
+shader_parameter/albedo_map = ExtResource("2_7tcth")
+shader_parameter/normal_map = ExtResource("3_fi7tw")
+shader_parameter/tiles_per_metre = 0.5
+shader_parameter/roughness_value = 0.97
+shader_parameter/metallic_value = 0.0

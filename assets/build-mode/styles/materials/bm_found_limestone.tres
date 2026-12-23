@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/ashlar_albedo.png" id="1_vwp6m"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/ashlar_normal.png" id="2_igqng"]
+
+[resource]
+resource_name = "Limestone footing"
+albedo_color = Color(0.82386476, 0.75860304, 0.6136352, 1)
+albedo_texture = ExtResource("1_vwp6m")
+roughness = 0.9
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_igqng")
+uv1_scale = Vector3(0.8, 0.8, 0.8)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

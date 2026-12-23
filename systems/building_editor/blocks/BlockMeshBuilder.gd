@@ -9,6 +9,10 @@ extends RefCounted
 ## Deterministic: the same plan always produces the same mesh.
 
 const Sink := preload("res://systems/building_editor/blocks/BlockSink.gd")
+## Parts in one of the ten families are drawn by these; everything below is the look of
+## buildings from before them and does not change.
+const Styled := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledMesher.gd")
+const StyledRoofs := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledRoofs.gd")
 
 const OVERHANG := 0.35
 const PITCH := 0.78
@@ -35,13 +39,16 @@ static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 		if plan.in_tower(cell):
 			continue
 		_wear(plan, plan.mass_of(cell), own)
-		_cell_walls(plan, sink, origin, cell, door)
+		if plan.is_styled(plan.mass_of(cell)):
+			Styled.cell_walls(plan, sink, origin, cell, door)
+		else:
+			_cell_walls(plan, sink, origin, cell, door)
 		if cell.y > 0 and not plan.has(cell + Vector3i.DOWN):
 			_underside(plan, sink, origin, cell)
 	for mass in plan.masses:
 		if mass["shape"] == "tower":
 			_wear(plan, mass, own)
-			_tower(plan, sink, origin, mass, door)
+			_tower(plan, sink, origin, _worn(plan, mass), door)
 	_wear(plan, {}, own)
 	if plan.massed:
 		_mass_roofs(plan, sink, origin, own)
@@ -55,7 +62,7 @@ static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 
 
 ## Wall frame of one face: +X along the wall, +Y up, +Z out; origin at the foot.
-static func _frame(plan: BlockPlan, origin: Vector2, cell: Vector3i, dir: int) -> Transform3D:
+static func wall_frame(plan: BlockPlan, origin: Vector2, cell: Vector3i, dir: int) -> Transform3D:
 	var r := plan.rect_of(cell.x, cell.z)
 	var start: Vector2
 	var right: Vector3
@@ -77,7 +84,21 @@ static func _frame(plan: BlockPlan, origin: Vector2, cell: Vector3i, dir: int) -
 		Vector3(start.x - origin.x, plan.level_base(cell.y), start.y - origin.y))
 
 
+## A part's own row, or for one in a family the same row with its resolved look filled in.
+static func _worn(plan: BlockPlan, mass: Dictionary) -> Dictionary:
+	if not plan.is_styled(mass):
+		return mass
+	var look := plan.look_of(mass)
+	var out := mass.duplicate(true)
+	out.merge({"paint": look["wall"], "material": "paint", "trim": look["trim"], "accent": look["accent"],
+		"style": BlockPlan.Styles.to_style(look["family"]), "roof": look["roof"], "roof_color": look["roof_finish"],
+		"pitch": look["pitch"], "windows": look["windows"], "faces": mass["faces"]}, true)
+	return out
+
+
 static func _wear(plan: BlockPlan, mass: Dictionary, own: Array) -> void:
+	if plan.is_styled(mass):
+		mass = _worn(plan, mass)
 	plan.style = own[0] if mass.is_empty() else StringName(mass["style"])
 	plan.accent = own[1] if mass.is_empty() else StringName(mass["accent"])
 	plan.set_meta(&"trim", &"" if mass.is_empty() else StringName(mass["trim"]))
@@ -102,9 +123,9 @@ static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell
 	for dir in 4:
 		if not plan.shows_wall(cell, dir):
 			continue
-		var frame := _frame(plan, origin, cell, dir)
+		var frame := wall_frame(plan, origin, cell, dir)
 		var width := face_width(plan, cell, dir)
-		sink.face(frame, 0.0, width, 0.0, height, 0.0, paint)
+		sink.face(frame, 0.0, width, 0.0, height, 0.0, plan.wall_material_of(cell, dir))
 		var detail := plan.detail_at(cell, dir, door)
 		_detail(plan, sink, frame, cell, dir, detail, width, height)
 		# Plinth at the ground, broken for the door.
@@ -193,9 +214,9 @@ static func _window(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: fl
 				for slat in 3:
 					sink.box(frame, Vector3(at, sill + h * (0.22 + 0.28 * slat), 0.085), Vector3(leaf - 0.08, 0.04, 0.02), trim)
 		if roll % 5 < 2:
-			_flower_box(sink, frame, u, sill - 0.2, w, roll)
+			add_flower_box(sink, frame, u, sill - 0.2, w, roll)
 	elif level > 0 and plan.style == &"townhouse" and roll % 6 == 0:
-		_flower_box(sink, frame, u, sill - 0.2, w, roll)
+		add_flower_box(sink, frame, u, sill - 0.2, w, roll)
 
 
 ## Free wall on each side of a window of width `w` centred at `u` on a face 2u wide.
@@ -203,7 +224,7 @@ static func face_room(u: float, w: float) -> float:
 	return u - w * 0.5 - 0.12
 
 
-static func _flower_box(sink: RefCounted, frame: Transform3D, u: float, y: float, w: float, roll: int) -> void:
+static func add_flower_box(sink: RefCounted, frame: Transform3D, u: float, y: float, w: float, roll: int) -> void:
 	sink.box(frame, Vector3(u, y, 0.14), Vector3(w + 0.1, 0.18, 0.24), &"timber")
 	var bloom: StringName = &"flower_pink" if roll % 2 == 0 else &"flower_yellow"
 	var count := 5
@@ -215,7 +236,7 @@ static func _flower_box(sink: RefCounted, frame: Transform3D, u: float, y: float
 
 
 ## A half disc of glass with a stone ring, sitting on `y`.
-static func _fan(sink: RefCounted, frame: Transform3D, u: float, y: float, radius: float,
+static func add_fan(sink: RefCounted, frame: Transform3D, u: float, y: float, radius: float,
 		glass: StringName, ring: StringName) -> void:
 	const STEPS := 8
 	var normal := frame.basis.z
@@ -243,7 +264,7 @@ static func _arch_window(plan: BlockPlan, sink: RefCounted, frame: Transform3D, 
 		_pane(sink, frame, u, sill, w, h, glass, trim, 2, 2)
 		return
 	_pane(sink, frame, u, sill, w, spring, glass, trim, 2, 2)
-	_fan(sink, frame, u, sill + spring, w * 0.5, glass, &"limestone" if plan.style != &"industrial" else &"paint_brick")
+	add_fan(sink, frame, u, sill + spring, w * 0.5, glass, &"limestone" if plan.style != &"industrial" else &"paint_brick")
 	sink.box(frame, Vector3(u, sill + spring + w * 0.25, 0.045), Vector3(0.055, w * 0.5, 0.05), trim)
 	sink.box(frame, Vector3(u, sill - 0.07, 0.11), Vector3(w + 0.28, 0.1, 0.22), &"limestone")
 	sink.box(frame, Vector3(u, sill + h + 0.14, 0.08), Vector3(0.22, 0.3, 0.14), &"limestone")
@@ -259,10 +280,10 @@ static func _tall_window(plan: BlockPlan, sink: RefCounted, frame: Transform3D, 
 static func _round_window(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: float, y: float,
 		radius: float, glass: StringName) -> void:
 	var trim := _trim_of(plan)
-	_fan(sink, frame, u, y, radius, glass, trim)
+	add_fan(sink, frame, u, y, radius, glass, trim)
 	# The lower half is the same fan hung upside down.
 	var flip := frame * Transform3D(Basis.from_scale(Vector3(1, -1, 1)), Vector3(0, y * 2.0, 0))
-	_fan(sink, flip, u, y, radius, glass, trim)
+	add_fan(sink, flip, u, y, radius, glass, trim)
 	sink.box(frame, Vector3(u, y, 0.045), Vector3(0.05, radius * 2.0, 0.05), trim)
 	sink.box(frame, Vector3(u, y, 0.045), Vector3(radius * 2.0, 0.05, 0.05), trim)
 
@@ -289,7 +310,7 @@ static func _balcony(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: f
 
 
 ## Striped fabric canopy from `top` at the wall down and out to `reach`.
-static func _awning(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u0: float, u1: float,
+static func add_awning(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u0: float, u1: float,
 		top: float, reach: float) -> void:
 	var stripes := maxi(3, roundi((u1 - u0) / 0.28))
 	var normal := (frame.basis.z * 0.45 + Vector3.UP).normalized()
@@ -348,11 +369,11 @@ static func _door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: floa
 			sink.tri(frame * Vector3(u - half, eave, 0.56), frame * Vector3(u + half, eave, 0.56),
 				frame * Vector3(u, apex, 0.56), frame.basis.z, trim)
 		&"townhouse":
-			_fan(sink, frame, u, h + 0.13, w * 0.5, &"window_warm", &"limestone")
+			add_fan(sink, frame, u, h + 0.13, w * 0.5, &"window_warm", &"limestone")
 		&"modern":
 			sink.box(frame, Vector3(u, h + 0.3, 0.36), Vector3(w + 0.8, 0.1, 0.74), trim)
 		&"shop":
-			_awning(plan, sink, frame, u - w * 0.5 - 0.25, u + w * 0.5 + 0.25, h + 0.42, 0.7)
+			add_awning(plan, sink, frame, u - w * 0.5 - 0.25, u + w * 0.5 + 0.25, h + 0.42, 0.7)
 		_:
 			sink.box(frame, Vector3(u, h + 0.24, 0.3), Vector3(w + 0.55, 0.08, 0.6), &"zinc")
 
@@ -375,7 +396,7 @@ static func _shop(plan: BlockPlan, sink: RefCounted, frame: Transform3D, width: 
 	for i in letters:
 		var at := u + (i - (letters - 1) * 0.5) * 0.2
 		sink.box(frame, Vector3(at, fascia, 0.15), Vector3(0.11, 0.12 + 0.05 * ((roll >> i) & 1), 0.02), &"cream")
-	_awning(plan, sink, frame, 0.14, width - 0.14, top + 0.08, 0.85)
+	add_awning(plan, sink, frame, 0.14, width - 0.14, top + 0.08, 0.85)
 
 
 # --- porches and arches --------------------------------------------------------
@@ -426,7 +447,7 @@ static func _underside(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 		var offset := BlockPlan.DIRS[dir]
 		if not plan.exposed(cell, dir) or plan.has(Vector3i(cell.x + offset.x, lower, cell.z + offset.y)):
 			continue
-		var frame := _frame(plan, origin, cell, dir)
+		var frame := wall_frame(plan, origin, cell, dir)
 		var width := face_width(plan, cell, dir)
 		var drop := minf(0.75, width * 0.4)
 		const STEPS := 10
@@ -495,6 +516,9 @@ static func _mass_roofs(plan: BlockPlan, sink: RefCounted, origin: Vector2, own:
 		if members.is_empty():
 			continue
 		_wear(plan, mass, own)
+		if plan.is_styled(mass):
+			StyledRoofs.roof(plan, sink, origin, mass, level, members)
+			continue
 		var group := {
 			"level": level, "kind": StringName(mass["roof"]), "color": StringName(mass["roof_color"]),
 			"set": members, "pitch": tan(deg_to_rad(float(mass["pitch"]))), "gables": int(mass["gables"]),
@@ -553,7 +577,7 @@ static func _can_grow(cells: Dictionary, rect: Rect2i) -> bool:
 
 
 ## What lies beyond one side of a roof rectangle: {open, abut, covered}.
-static func _side(plan: BlockPlan, rect: Rect2i, dir: int, level: int, group: Dictionary) -> Dictionary:
+static func roof_side(plan: BlockPlan, rect: Rect2i, dir: int, level: int, group: Dictionary) -> Dictionary:
 	var outside: Array[Vector2i] = []
 	if dir % 2 == 0:
 		var z := rect.position.y - 1 if dir == 0 else rect.end.y
@@ -601,7 +625,7 @@ static func _slope(sink: RefCounted, a: Vector3, b: Vector3, c: Vector3, d: Vect
 
 
 ## A board from `a` to `b`, `thick` deep, hanging below the line.
-static func _board(sink: RefCounted, a: Vector3, b: Vector3, thick: float, material: StringName) -> void:
+static func add_board(sink: RefCounted, a: Vector3, b: Vector3, thick: float, material: StringName) -> void:
 	var along := b - a
 	if along.length() < 0.01:
 		return
@@ -641,7 +665,7 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 	var dirs := [3, 1, 0, 2] if along_x else [0, 2, 3, 1]  # a-min, a-max, b-min, b-max
 	var sides: Array[Dictionary] = []
 	for dir: int in dirs:
-		sides.append(_side(plan, rect, dir, level, members))
+		sides.append(roof_side(plan, rect, dir, level, members))
 	var over: Array[float] = []
 	for side in sides:
 		over.append(OVERHANG if side["open"] else 0.0)
@@ -664,7 +688,7 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 		var t1: Vector3 = point.call(a1 + over[1], high, y + rise)
 		var t0: Vector3 = point.call(a0 - over[0], high, y + rise)
 		_slope(sink, e0, e1, t1, t0, color)
-		_board(sink, e0, e1, 0.14, trim)
+		add_board(sink, e0, e1, 0.14, trim)
 		for i in 2:
 			if sides[i]["abut"] or sides[i]["covered"]:
 				continue
@@ -692,9 +716,9 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 		]
 		for i in 4:
 			_slope(sink, lower[i], lower[(i + 1) % 4], upper[(i + 1) % 4], upper[i], color)
-			_board(sink, lower[i], lower[(i + 1) % 4], 0.12, trim)
-			_board(sink, upper[i] + Vector3.UP * 0.08, upper[(i + 1) % 4] + Vector3.UP * 0.08, 0.1, &"zinc")
-		_hip(sink, point, a0 + step, a1 - step, b0 + step, b1 - step, knee, crown, color)
+			add_board(sink, lower[i], lower[(i + 1) % 4], 0.12, trim)
+			add_board(sink, upper[i] + Vector3.UP * 0.08, upper[(i + 1) % 4] + Vector3.UP * 0.08, 0.1, &"zinc")
+		add_hip(sink, point, a0 + step, a1 - step, b0 + step, b1 - step, knee, crown, color)
 		if main:
 			# Dormers along the front slope, one to a bay.
 			var bays := maxi(1, floori((a1 - a0) / 2.4))
@@ -730,13 +754,13 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 	var r3: Vector3 = point.call(ridge0, far, top)
 	_slope(sink, e0, e1, r1, r0, color)
 	_slope(sink, e2, e3, r3, r2, color)
-	_board(sink, e0, e1, 0.14, trim)
-	_board(sink, e3, e2, 0.14, trim)
+	add_board(sink, e0, e1, 0.14, trim)
+	add_board(sink, e3, e2, 0.14, trim)
 	if far - near > 0.05 and ridge1 - ridge0 > 0.05:
 		sink.quad(r0, r1, r2, r3, Vector3.UP, color)
-	_board(sink, r0 + Vector3.UP * 0.13, r1 + Vector3.UP * 0.13, 0.14, color)
+	add_board(sink, r0 + Vector3.UP * 0.13, r1 + Vector3.UP * 0.13, 0.14, color)
 	if far - near > 0.05:
-		_board(sink, r3 + Vector3.UP * 0.13, r2 + Vector3.UP * 0.13, 0.14, color)
+		add_board(sink, r3 + Vector3.UP * 0.13, r2 + Vector3.UP * 0.13, 0.14, color)
 	for i in 2:
 		if not gabled[i]:
 			var low_near := e0 if i == 0 else e2
@@ -744,9 +768,9 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 			var high_near := r0 if i == 0 else r2
 			var high_far := r3 if i == 0 else r1
 			_slope(sink, low_far, low_near, high_near, high_far, color)
-			_board(sink, low_far, low_near, 0.12, trim)
-			_board(sink, low_near + Vector3.UP * 0.08, high_near + Vector3.UP * 0.1, 0.1, color)
-			_board(sink, low_far + Vector3.UP * 0.08, high_far + Vector3.UP * 0.1, 0.1, color)
+			add_board(sink, low_far, low_near, 0.12, trim)
+			add_board(sink, low_near + Vector3.UP * 0.08, high_near + Vector3.UP * 0.1, 0.1, color)
+			add_board(sink, low_far + Vector3.UP * 0.08, high_far + Vector3.UP * 0.1, 0.1, color)
 			continue
 		if sides[i]["abut"] or sides[i]["covered"]:
 			continue
@@ -760,8 +784,8 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 		sink.tri(left, right, upper_right, normal, end_paint)
 		sink.tri(left, upper_right, upper_left, normal, end_paint)
 		# Barge boards along the rake and a loft window in a tall gable.
-		_board(sink, point.call(edge, b0 - over[2], y - over[2] * slope + 0.06), point.call(edge, near, top + 0.06), 0.15, trim)
-		_board(sink, point.call(edge, far, top + 0.06), point.call(edge, b1 + over[3], y - over[3] * slope + 0.06), 0.15, trim)
+		add_board(sink, point.call(edge, b0 - over[2], y - over[2] * slope + 0.06), point.call(edge, near, top + 0.06), 0.15, trim)
+		add_board(sink, point.call(edge, far, top + 0.06), point.call(edge, b1 + over[3], y - over[3] * slope + 0.06), 0.15, trim)
 		if top - y > 1.5:
 			var frame := Transform3D(Basis(normal.cross(Vector3.UP), Vector3.UP, normal),
 				point.call(a, mid, y))
@@ -778,7 +802,7 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 			sink.box(chimney, Vector3(side, 1.76, 0), Vector3(0.17, 0.28, 0.17), &"terracotta", true)
 
 
-static func _hip(sink: RefCounted, point: Callable, a0: float, a1: float, b0: float, b1: float,
+static func add_hip(sink: RefCounted, point: Callable, a0: float, a1: float, b0: float, b1: float,
 		low: float, high: float, color: StringName) -> void:
 	var half := minf((a1 - a0) * 0.5, (b1 - b0) * 0.5)
 	if half <= 0.05 or high - low < 0.02:
@@ -843,7 +867,7 @@ static func _level_roof(plan: BlockPlan, sink: RefCounted, origin: Vector2, grou
 			# A taller wall needs no edge.
 			if plan.has(Vector3i(column.x + offset.x, level + 1, column.y + offset.y)):
 				continue
-			var frame := _frame(plan, origin, cell, dir)
+			var frame := wall_frame(plan, origin, cell, dir)
 			var height := plan.level_height(level)
 			var width := face_width(plan, cell, dir)
 			match kind:
@@ -904,7 +928,7 @@ static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 	var levels := mini(int(mass["floors"]), BlockPlan.MAX_LEVELS - base)
 	var span := plan.mass_cells(mass)
 	var has_door: bool = door.y == 0 and base == 0 \
-		and plan.mass_of(Vector3i(door.x, 0, door.z)) == mass
+		and int(plan.mass_of(Vector3i(door.x, 0, door.z)).get("id", 0)) == int(mass["id"])
 	var paint := StringName(mass["paint"])
 	if mass["material"] != "paint":
 		paint = StringName("%s|%s" % [mass["material"], mass["paint"]])
@@ -927,7 +951,11 @@ static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 			if has_door and level == 0 and facet == door.w * 2:
 				detail = &"door"
 			var cell := Vector3i(span[0] + facet, level, span[2])
-			_detail(plan, sink, frame, cell, door.w if detail == &"door" else 1, detail, width, height)
+			if detail == &"door" and plan.gen > 0 and BlockPlan.opening_for(detail, width, height).is_empty():
+				# The straight wall of a slim tower is just wide enough for a door.
+				_door(plan, sink, frame, width * 0.5, width - 0.12, minf(2.3, height - 0.2), 0)
+			else:
+				_detail(plan, sink, frame, cell, door.w if detail == &"door" else 1, detail, width, height)
 			if level == 0 and detail != &"door":
 				sink.box(frame, Vector3(width * 0.5, 0.22, 0.03), Vector3(width, 0.44, 0.06), &"stone")
 			if step == levels - 1:
@@ -945,7 +973,7 @@ static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 			var low_a := Vector3(a.x, eave - 0.12, a.y)
 			var low_b := Vector3(b.x, eave - 0.12, b.y)
 			_slope(sink, low_a, low_b, apex, apex, colour)
-			_board(sink, low_a, low_b, 0.12, trim)
+			add_board(sink, low_a, low_b, 0.12, trim)
 		sink.box(Transform3D(Basis.IDENTITY, apex), Vector3(0, 0.25, 0), Vector3(0.1, 0.7, 0.1), &"trim", true)
 		return
 	for facet in 8:

@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/styles/roof_finish.gdshader" id="1_507bk"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/fishscale_albedo.png" id="2_i470r"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/fishscale_normal.png" id="3_bq7f1"]
+
+[resource]
+resource_name = "Violet slate scallops"
+render_priority = 0
+shader = ExtResource("1_507bk")
+shader_parameter/tint = Color(0.32070458, 0.26908293, 0.4369595, 1)
+shader_parameter/albedo_map = ExtResource("2_i470r")
+shader_parameter/normal_map = ExtResource("3_bq7f1")
+shader_parameter/tiles_per_metre = 0.6
+shader_parameter/roughness_value = 0.65
+shader_parameter/metallic_value = 0.0

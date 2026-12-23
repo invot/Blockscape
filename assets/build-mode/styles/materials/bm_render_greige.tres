@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/panel_albedo.png" id="1_jdbti"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/panel_normal.png" id="2_xa7y2"]
+
+[resource]
+resource_name = "Greige render"
+albedo_color = Color(1.1143364, 1.0501236, 0.99969465, 1)
+albedo_texture = ExtResource("1_jdbti")
+roughness = 0.8
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_xa7y2")
+uv1_scale = Vector3(0.3, 0.3, 0.3)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/fishscale_albedo.png" id="1_x8m65"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/fishscale_normal.png" id="2_efyb5"]
+
+[resource]
+resource_name = "Harbour scallops"
+albedo_color = Color(0.36094666, 0.5075612, 0.6784121, 1)
+albedo_texture = ExtResource("1_x8m65")
+roughness = 0.85
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_efyb5")
+uv1_scale = Vector3(0.6, 0.6, 0.6)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

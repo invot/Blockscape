@@ -18,6 +18,7 @@ const CREATOR_DIR := "res://assets/blueprints/creator"
 const STOCK_DIRS: Array[String] = [STOCK_DIR, CREATOR_DIR]
 const EXTENSION := ".tres"
 const MAX_ID_LENGTH := 64
+static var _shipped_records: Dictionary = {}
 
 
 static func ensure_user_dir() -> bool:
@@ -138,12 +139,14 @@ static func shadows_stock(id: StringName) -> bool:
 
 ## How a design was made, which decides what the Block Builder may do to it (CR-090):
 ## &"authored" in the detailed editor, &"blocks" in the Block Builder, or &"plain", an
-## older shell with neither. A detailed record wins: blocks cannot express it.
+## older shell with neither. A detailed record wins: blocks cannot express it. Only a
+## shipped design's record gives way: that building is drawn from its blocks, and the
+## record itself stays in the library whatever is done to the copy that stands.
 static func shell_kind(blueprint: BuildingBlueprint) -> StringName:
 	if blueprint == null:
 		return &""
 	if not blueprint.authoring.is_empty():
-		return &"authored"
+		return &"blocks" if not blueprint.blocks.is_empty() and _is_shipped_record(blueprint) else &"authored"
 	return &"plain" if blueprint.blocks.is_empty() else &"blocks"
 
 
@@ -155,7 +158,22 @@ static func would_replace(id: StringName) -> StringName:
 	if not FileAccess.file_exists(_user_path(String(id))):
 		return &""
 	var stored := _load_validated(_user_path(String(id)))
-	return &"unreadable" if stored == null else shell_kind(stored)
+	if stored == null:
+		return &"unreadable"
+	# In a file of the player's own even a shipped record is theirs by now.
+	return &"authored" if stored.has_authoring() else shell_kind(stored)
+
+
+## True when a building still carries the record of a design from CREATOR_DIR as it
+## was shipped, not one somebody has worked on since.
+static func _is_shipped_record(blueprint: BuildingBlueprint) -> bool:
+	for id: StringName in BlockTemplates.CREATOR:
+		if not _shipped_records.has(id):
+			var shipped := _load_validated(CREATOR_DIR.path_join(String(id) + EXTENSION))
+			_shipped_records[id] = shipped.authoring if shipped != null else {}
+		if not (_shipped_records[id] as Dictionary).is_empty() and _shipped_records[id] == blueprint.authoring:
+			return true
+	return false
 
 
 ## An id no saved or shipped design uses. The counter restarts with the game, so a

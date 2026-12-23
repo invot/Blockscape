@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/styles/roof_finish.gdshader" id="1_tw3f6"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/shake_albedo.png" id="2_6yrea"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/shake_normal.png" id="3_1wm4f"]
+
+[resource]
+resource_name = "Brown wood shake"
+render_priority = 0
+shader = ExtResource("1_tw3f6")
+shader_parameter/tint = Color(0.5587737, 0.38822582, 0.27302518, 1)
+shader_parameter/albedo_map = ExtResource("2_6yrea")
+shader_parameter/normal_map = ExtResource("3_1wm4f")
+shader_parameter/tiles_per_metre = 0.55
+shader_parameter/roughness_value = 0.9
+shader_parameter/metallic_value = 0.0

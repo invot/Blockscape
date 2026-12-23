@@ -54,9 +54,8 @@ func test_l_and_u_shapes_drop_as_adjustable_boxes() -> void:
 
 func test_resizing_and_raising_keeps_the_building_sound() -> void:
 	var session := _session()
-	var volume := _volume(session.plan)
 	check_true(session.set_mass(1, {"w": 10.0, "floors": 3}), "wider and taller")
-	check_almost(_volume(session.plan), volume * 5.0 / 3.0 * 3.0, 0.01, "the blocks follow the part")
+	check_almost(_volume(session.plan), 10.0 * 6.0 * session.plan.level_base(3), 0.01, "the blocks follow the part")
 	check_eq(session.plan.level_count(), 3, "three storeys")
 	check_true(session.blueprint().validate(), "it compiles")
 	check_true(session.add_mass(&"box", Rect2(10, 0, 5, 5)), "a wing")

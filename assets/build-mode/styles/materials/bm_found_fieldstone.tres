@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/rubble_albedo.png" id="1_3r7ip"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/rubble_normal.png" id="2_sddeb"]
+
+[resource]
+resource_name = "Fieldstone"
+albedo_color = Color(0.7162369, 0.6701544, 0.5892283, 1)
+albedo_texture = ExtResource("1_3r7ip")
+roughness = 0.95
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_sddeb")
+uv1_scale = Vector3(0.8, 0.8, 0.8)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

@@ -132,6 +132,7 @@ func open(p_session: BlockSession, district: Node3D = null) -> void:
 	set_process(true)
 	session.plan_changed.connect(_queue_rebuild)
 	session.changed.connect(_refresh_ghosts)
+	session.preview_changed.connect(_on_style_preview)
 	session.close_requested.connect(request_close)
 	session.frame_requested.connect(frame_building)
 	session.frame_selection_requested.connect(frame_selection)
@@ -196,6 +197,7 @@ func close() -> void:
 	if session != null:
 		session.plan_changed.disconnect(_queue_rebuild)
 		session.changed.disconnect(_refresh_ghosts)
+		session.preview_changed.disconnect(_on_style_preview)
 		session.close_requested.disconnect(request_close)
 		session.frame_requested.disconnect(frame_building)
 		session.frame_selection_requested.disconnect(frame_selection)
@@ -401,6 +403,12 @@ func _rebuild() -> void:
 	_show_plan(session.plan)
 	_rebuild_grid()
 	_update_hover()
+
+
+## A style card under the pointer shows its look on the real building.
+func _on_style_preview(plan: BlockPlan) -> void:
+	if _drag.is_empty() and _preview == null:
+		_show_plan(plan if plan != null else session.plan)
 
 
 func _show_plan(plan: BlockPlan) -> void:
@@ -1257,7 +1265,7 @@ func _press_select(event: InputEventMouseButton, hit: Dictionary) -> void:
 	var handle := _handle_at(event.position)
 	if not handle.is_empty():
 		var mass := session.selected_mass()
-		_drag = {"mode": &"raise" if handle["kind"] == &"top" else &"resize", "handle": handle,
+		_drag = {"mode": &"raise" if handle["kind"] == &"top" else &"resize", "handle": handle, "hit": hit,
 			"press": event.position, "moved": false, "id": session.selected,
 			"start": mass.duplicate(true), "trial": null, "why": []}
 		return
@@ -1267,6 +1275,7 @@ func _press_select(event: InputEventMouseButton, hit: Dictionary) -> void:
 		return
 	var was := id == session.selected
 	session.select_mass(id)
+	session.select_surface(hit["cell"], hit["dir"])
 	_drag = {"mode": &"move", "hit": hit, "press": event.position, "moved": false, "id": id,
 		"was": was, "start": session.selected_mass().duplicate(true), "trial": null, "why": []}
 
@@ -1278,7 +1287,16 @@ func _release_edit(drag: Dictionary) -> void:
 		if done:
 			play(&"add")
 		return
-	if drag["mode"] != &"move" or not drag["was"]:
+	if drag.has("handle"):
+		# Pressed on a dot and let go without dragging: in surface scope that was a click
+		# on the wall behind it, which on a small house the dots nearly cover.
+		var behind := _mass_id(drag["hit"])
+		if session.scope == &"surface" and behind != 0:
+			session.select_mass(behind)
+			session.select_surface(drag["hit"]["cell"], drag["hit"]["dir"])
+		return
+	# In surface scope a click only picks the bay; the panel changes it.
+	if drag["mode"] != &"move" or not drag["was"] or session.scope == &"surface":
 		return
 	# A second click on the selected part changes what was clicked.
 	var hit: Dictionary = drag["hit"]
@@ -1286,7 +1304,7 @@ func _release_edit(drag: Dictionary) -> void:
 		if session.cycle_face(hit["cell"], hit["dir"]):
 			play(&"tick")
 	elif hit["dir"] == DIR_UP:
-		var roof := BlockPlan.ROOFS.find(StringName(session.selected_mass()["roof"]))
+		var roof := BlockPlan.ROOFS.find(StringName(session.get_snapshot()["selected"]["roof"]))
 		if session.set_mass(session.selected, {"roof": String(BlockPlan.ROOFS[(roof + 1) % BlockPlan.ROOFS.size()])}):
 			play(&"tick")
 
@@ -1419,6 +1437,10 @@ func _draw_overlays() -> void:
 		_outline(_aim_box["rect"], _aim_box["base"], _aim_box["floors"], NEW_LINE if _aim_box["ok"] else BAD_LINE)
 	if session.tool != &"select":
 		return
+	if session.scope == &"surface" and not session.surface.is_empty():
+		var bay := plan.face_of(session.surface)
+		if bay.y >= 0:
+			_ghost_face(Vector3i(bay.x, bay.y, bay.z), bay.w, Color(SELECT_LINE, 0.3))
 	var hovered := _mass_id(_hover)
 	if hovered != 0 and hovered != session.selected and _drag.is_empty():
 		var other := plan.masses[plan.mass_index(hovered)]

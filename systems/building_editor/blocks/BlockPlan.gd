@@ -20,10 +20,20 @@ const MAX_CELLS := 3000
 const MAX_DECOR := 200
 const WALL_THICKNESS := 0.2
 const MAX_RUN_UNITS := 12
+const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
+## What to_dict() writes itself; any other key is kept and written back (CR-093).
+const KEYS: Array[String] = [
+	"version", "name", "style", "paint", "accent", "roof", "roof_color", "facade", "use_tag", "xs", "zs",
+	"heights", "ground_height", "story_height", "seed", "cells", "faces", "decor", "masses",
+	"gen", "next_id", "family", "overrides", "cuts", "carry",
+]
 
 ## 0 = front (-Z, the side that faces the street), 1 = +X, 2 = back, 3 = -X.
 const DIRS: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 const DIR_UP := 4
+const NO_FACE := Vector4i(0, -1, 0, 0)
+## Narrowest entrance the generator makes, in metres.
+const DOOR_LEAST := 0.8
 
 const STYLES: Array[StringName] = [&"cottage", &"townhouse", &"modern", &"shop", &"industrial"]
 const ROOFS: Array[StringName] = [&"gable", &"hip", &"mansard", &"parapet", &"flat", &"terrace"]
@@ -62,7 +72,23 @@ var seed_value := 1
 ## are derived from them by rebuild_cells(); otherwise the cells are edited directly.
 var masses: Array[Dictionary] = []
 var massed := false
+## Generation rules (BuildDetail.RULES_*), kept as stored even when newer than this build.
+var gen := 0
+## The BM2.3 style the building wears; empty keeps the old `style` look.
+var family: StringName = &""
+## The player's own choices, narrower than the family (CR-093). Rows this build cannot
+## use stay in here untouched.
+var overrides: Array = []
+var next_id := 0
+## Extra grid lines [xs, zs] in metres that keep imported openings in bays of their own.
+var cuts: Array = []
+## Parts of an imported shell that blocks do not draw but must not lose: props, style_id.
+var carry: Dictionary = {}
+var extra: Dictionary = {}
 var _owners: Dictionary = {} ## cell -> index into masses
+var _looks: Dictionary = {}  ## part id -> resolved look, see BlockStyles.look()
+var _placed: Dictionary = {} ## face Vector4i -> {field: overrides row}
+var _covered: Dictionary = {} ## face Vector4i -> what `faces` had before a row covered it
 
 
 # --- masses -------------------------------------------------------------------
@@ -75,11 +101,157 @@ func mass_index(id: int) -> int:
 	return -1
 
 
+## The number for the next part. Taking one uses it up, so a deleted part's choices can
+## never land on a new one.
 func next_mass_id() -> int:
-	var top := 0
+	var used: Array[int] = []
 	for mass in masses:
-		top = maxi(top, int(mass["id"]))
-	return top + 1
+		used.append(int(mass["id"]))
+	return BuildDetail.next_part_id(next_id, used)
+
+
+## Remove a part and everything chosen for it.
+func remove_part(id: int) -> void:
+	var index := mass_index(id)
+	if index < 0:
+		return
+	next_id = next_mass_id()
+	masses.remove_at(index)
+	overrides = overrides.filter(func(row: Variant) -> bool:
+		return not BuildDetail.is_usable(row) or int(row["sid"]) != id)
+
+
+# --- families -----------------------------------------------------------------
+
+
+func rules() -> int:
+	return BuildDetail.rules_for(gen)
+
+
+## True for a part drawn in one of the ten families instead of an old style.
+func is_styled(mass: Dictionary) -> bool:
+	return gen > 0 and not mass.is_empty() and str(mass.get("family", "")) != ""
+
+
+## True for a part that keeps the Wave 1 rules on a plan that has the new ones: another
+## part was given a family, this one was not touched.
+func is_legacy(mass: Dictionary) -> bool:
+	return gen == 0 or int(mass.get("gen", BuildDetail.RULES_LATEST)) == BuildDetail.RULES_LEGACY
+
+
+## What a styled part wears: every choice resolved. Empty for an old one.
+func look_of(mass: Dictionary) -> Dictionary:
+	if not is_styled(mass):
+		return {}
+	var id := int(mass["id"])
+	if not _looks.has(id):
+		_looks[id] = Styles.look(self, mass)
+	return _looks[id]
+
+
+## The hand-made choices on one wall bay: {field: row}.
+func placed_at(cell: Vector3i, dir: int) -> Dictionary:
+	return _placed.get(Vector4i(cell.x, cell.y, cell.z, dir), {})
+
+
+## Length of one wall of a part, and where a cell's bay sits on it: [from, to] metres.
+static func side_length(mass: Dictionary, dir: int) -> float:
+	return float(mass["w"]) if dir % 2 == 0 else float(mass["d"])
+
+
+func bay_on(mass: Dictionary, cell: Vector3i, dir: int) -> Vector2:
+	var rect := rect_of(cell.x, cell.z)
+	if dir % 2 == 0:
+		return Vector2(rect.position.x, rect.end.x) - Vector2.ONE * float(mass["x"])
+	return Vector2(rect.position.y, rect.end.y) - Vector2.ONE * float(mass["z"])
+
+
+## Where a face is, in the terms an `overrides` row uses: {sid, face, storey, from, at_m}.
+func place_of(cell: Vector3i, dir: int) -> Dictionary:
+	var mass := mass_of(cell)
+	if mass.is_empty() or dir > 3:
+		return {}
+	var bay := bay_on(mass, cell, dir)
+	var at := BuildDetail.anchor(side_length(mass, dir), (bay.x + bay.y) * 0.5)
+	return {"sid": int(mass["id"]), "face": dir, "storey": cell.y - int(mass["base"]), "from": at["from"], "at_m": at["at_m"]}
+
+
+## The face an `overrides` row sits on now, or Vector4i(0, -1, 0, 0) while it is dormant.
+func face_of(row: Dictionary) -> Vector4i:
+	var none := Vector4i(0, -1, 0, 0)
+	var index := mass_index(int(row["sid"]))
+	var dir := int(row["face"])
+	if index < 0 or dir < 0 or dir > 3:
+		return none
+	var mass := masses[index]
+	var storey := int(row["storey"])
+	if storey < 0 or storey >= int(mass["floors"]):
+		return none
+	var level := int(mass["base"]) + storey
+	var span := mass_cells(mass)
+	var bays: Array[Vector2] = []
+	var on: Array[Vector3i] = []
+	for i in range(span[0], span[1] + 1) if dir % 2 == 0 else range(span[2], span[3] + 1):
+		var cell := Vector3i(i, level, span[2] if dir == 0 else span[3])
+		if dir % 2 == 1:
+			cell = Vector3i(span[1] if dir == 1 else span[0], level, i)
+		on.append(cell)
+		bays.append(bay_on(mass, cell, dir))
+	var bay := BuildDetail.bay_of(row, side_length(mass, dir), bays)
+	if bay < 0 or not cells.has(on[bay]) or _owners.get(on[bay], -1) != index:
+		return none
+	return Vector4i(on[bay].x, level, on[bay].z, dir)
+
+
+## Put every row on the bay it belongs to now.
+func _place_rows() -> void:
+	_placed.clear()
+	_covered.clear()
+	var nearness: Dictionary = {}
+	for row: Variant in overrides:
+		if not BuildDetail.is_usable(row) or int(row["face"]) < 0 or int(row["face"]) > 3:
+			continue
+		var key := face_of(row)
+		if key.y < 0:
+			continue
+		var cell := Vector3i(key.x, key.y, key.z)
+		var mass := mass_of(cell)
+		var bay := bay_on(mass, cell, key.w)
+		var off := absf(BuildDetail.resolve(row, side_length(mass, key.w)) - (bay.x + bay.y) * 0.5)
+		var field := str(row["field"])
+		var slot := [key, field]
+		if nearness.has(slot) and float(nearness[slot]) < off - 0.001:
+			continue
+		nearness[slot] = off
+		if not _placed.has(key):
+			_placed[key] = {}
+		_placed[key][field] = row
+	for key: Vector4i in _placed:
+		var row: Dictionary = (_placed[key] as Dictionary).get("detail", {})
+		if not row.is_empty():
+			_covered[key] = faces.get(key, &"")
+			faces[key] = &"blank" if row.get("state") == BuildDetail.OFF else StringName(str(row["value"]))
+
+
+## A repeatable number for one automatic decision about a wall bay.
+func roll_at(cell: Vector3i, dir: int, salt: StringName) -> int:
+	var mass := mass_of(cell)
+	if mass.is_empty():
+		return BuildDetail.roll(seed_value, 0, dir, cell.y, cell.x * 64 + cell.z, salt)
+	var seed_here := seed_value
+	var look := look_of(mass)
+	if not look.is_empty():
+		seed_here = look["seed"]
+	var own: Dictionary = placed_at(cell, dir).get("roll", {})
+	if not own.is_empty():
+		seed_here = int(own["value"])
+	var slot := 0
+	if dir < 4:
+		var bay := bay_on(mass, cell, dir)
+		slot = BuildDetail.slot_at((bay.x + bay.y) * 0.5)
+	else:
+		slot = cell.x * 64 + cell.z
+	return BuildDetail.roll(seed_here, int(mass["id"]), dir, cell.y - int(mass["base"]), slot, salt)
 
 
 ## The mass that dresses `cell`, or {} for a plan edited cell by cell.
@@ -118,22 +290,39 @@ func rebuild_cells() -> void:
 	cells.clear()
 	faces.clear()
 	_owners.clear()
+	_looks.clear()
+	_placed.clear()
+	_covered.clear()
 	var x_breaks: Array = []
 	var z_breaks: Array = []
+	if cuts.size() == 2:
+		x_breaks.append_array(cuts[0])
+		z_breaks.append_array(cuts[1])
 	for mass in masses:
 		var area := BlockMass.area(mass)
 		x_breaks.append_array([area.position.x, area.end.x])
 		z_breaks.append_array([area.position.y, area.end.y])
-	xs = make_lines(x_breaks)
-	zs = make_lines(z_breaks)
+	# The new rules give two walls a quarter metre apart a line each, once no part is left
+	# whose automatic details still count bays the old way.
+	var least := 0.5 if masses.any(is_legacy) else GRID
+	var odd := gen > 0 and family != &""
+	# An imported building brings its own lines; only a long new stretch is split again.
+	odd = odd and cuts.is_empty()
+	var pitch := 2.4 if cuts.is_empty() else 4.0
+	xs = make_lines(x_breaks, pitch, least, odd)
+	zs = make_lines(z_breaks, pitch, least, odd)
 	for index in masses.size():
 		var mass := masses[index]
 		var span := mass_cells(mass)
+		var look := look_of(mass)
+		var wears := [StringName(mass["paint"]), StringName(mass["roof"]), StringName(mass["roof_color"])]
+		if not look.is_empty():
+			wears = [look["wall"], look["roof"], look["roof_finish"]]
 		for level in range(int(mass["base"]), mini(int(mass["base"]) + int(mass["floors"]), MAX_LEVELS)):
 			for x in range(span[0], span[1] + 1):
 				for z in range(span[2], span[3] + 1):
 					var cell := Vector3i(x, level, z)
-					set_cell(cell, StringName(mass["paint"]), StringName(mass["roof"]), StringName(mass["roof_color"]))
+					set_cell(cell, wears[0], wears[1], wears[2])
 					_owners[cell] = index
 	for mass in masses:
 		var span := mass_cells(mass)
@@ -149,6 +338,7 @@ func rebuild_cells() -> void:
 				cell = Vector3i(span[1] if dir == 1 else span[0], level, span[2] + bay)
 			if cells.has(cell):
 				faces[Vector4i(cell.x, cell.y, cell.z, dir)] = StringName(mass["faces"][key])
+	_place_rows()
 
 
 ## The key a mass stores one face's detail under: it survives resizing.
@@ -165,6 +355,9 @@ func drop_masses() -> void:
 	massed = false
 	masses.clear()
 	_owners.clear()
+	_looks.clear()
+	_placed.clear()
+	_covered.clear()
 
 
 ## Describe the cells as as few boxes as possible, so any design can be reshaped by
@@ -225,15 +418,42 @@ func to_masses() -> void:
 					left.erase(Vector3i(x, y, z))
 					in_box[Vector3i(x, y, z)] = [found.size(), start.x, start.z]
 		found.append(mass)
+	var by_metres: Array[Dictionary] = []
 	for key: Vector4i in faces:
 		var row: Array = in_box.get(Vector3i(key.x, key.y, key.z), [])
 		if row.is_empty():
 			continue
 		var bay: int = (key.x - int(row[1])) if key.w % 2 == 0 else (key.z - int(row[2]))
 		(found[row[0]]["faces"] as Dictionary)["%d:%d:%d" % [key.w, key.y, bay]] = String(faces[key])
+		var rect := rect_of(key.x, key.z)
+		var mass := found[row[0]]
+		var centre := rect.get_center().x - float(mass["x"]) if key.w % 2 == 0 else rect.get_center().y - float(mass["z"])
+		by_metres.append(BuildDetail.make(int(mass["id"]), key.w, key.y - int(mass["base"]),
+			BuildDetail.anchor(side_length(mass, key.w), centre), "detail", String(faces[key])))
+	var was := [_lines_used(xs, false), _lines_used(zs, true)]
 	masses = found
 	massed = true
 	rebuild_cells()
+	if not by_metres.is_empty() and was != [xs, zs]:
+		# Bay numbers mean nothing on other grid lines: these stay where they were in metres.
+		for mass in masses:
+			mass["faces"] = {}
+		overrides.append_array(by_metres)
+		rebuild_cells()
+
+
+## The lines a plan of loose cells really stands on; an unlisted one is DEFAULT_CELL on.
+func _lines_used(lines: PackedFloat64Array, across: bool) -> PackedFloat64Array:
+	var first := MAX_INDEX
+	var last := MIN_INDEX
+	for cell: Vector3i in cells:
+		var index := cell.z if across else cell.x
+		first = mini(first, index)
+		last = maxi(last, index + 1)
+	var out := PackedFloat64Array()
+	for i in range(first, last + 1):
+		out.append(line(lines, i))
+	return out
 
 
 # --- looks --------------------------------------------------------------------
@@ -245,8 +465,14 @@ func style_of(cell: Vector3i) -> StringName:
 
 
 ## The wall surface of a block: a paint id, or "<material>|<paint>".
-func wall_material_of(cell: Vector3i) -> StringName:
+func wall_material_of(cell: Vector3i, dir: int = -1) -> StringName:
 	var mass := mass_of(cell)
+	if dir >= 0:
+		var own: Dictionary = placed_at(cell, dir).get("wall", {})
+		if not own.is_empty() and own.get("state") != BuildDetail.OFF:
+			return StringName(str(own["value"]))
+	if is_styled(mass):
+		return Styles.wall(self, cell, dir, look_of(mass)) if dir >= 0 else look_of(mass)["wall"]
 	var colour := paint_of(cell)
 	if mass.is_empty() or mass["material"] == "paint":
 		return colour
@@ -282,7 +508,9 @@ static func index_at(lines: PackedFloat64Array, value: float) -> int:
 
 
 ## Grid lines through every breakpoint, with each span split into cells near `cell` m.
-static func make_lines(breaks: Array, cell: float = 2.4) -> PackedFloat64Array:
+## Breakpoints closer than `least` share one line. `odd` prefers an odd number of cells,
+## which puts a bay, and so the front door, in the middle of a wall.
+static func make_lines(breaks: Array, cell: float = 2.4, least: float = 0.5, odd: bool = false) -> PackedFloat64Array:
 	var sorted: Array[float] = []
 	for value in breaks:
 		sorted.append(snappedf(float(value), GRID))
@@ -294,12 +522,15 @@ static func make_lines(breaks: Array, cell: float = 2.4) -> PackedFloat64Array:
 			continue
 		var from := out[out.size() - 1]
 		var span := sorted[i] - from
-		if span < 0.5:
+		if span < least - 0.001:
 			continue
 		var count := maxi(1, roundi(span / cell))
+		if odd and count % 2 == 0:
+			var up := cell / (span / (count + 1))
+			count += 1 if up < span / (count - 1) / cell and span / (count + 1) >= Styles.DOOR_ROOM else (-1 if span / (count - 1) <= 3.4 else 0)
 		for k in range(1, count + 1):
 			var value := snappedf(from + span * k / count, GRID)
-			if value - out[out.size() - 1] >= 0.5:
+			if value - out[out.size() - 1] >= least - 0.001:
 				out.append(value)
 	return out
 
@@ -331,6 +562,10 @@ func level_base(level: int) -> float:
 
 func is_empty() -> bool:
 	return cells.is_empty()
+
+
+func has_ground() -> bool:
+	return cells.keys().any(func(cell: Vector3i) -> bool: return cell.y == 0)
 
 
 func has(cell: Vector3i) -> bool:
@@ -432,18 +667,26 @@ func bounds() -> Rect2:
 
 ## Stable per-face number, so details never shimmer while the player builds.
 func face_hash(cell: Vector3i, dir: int) -> int:
+	if gen > 0 and massed and not is_legacy(mass_of(cell)):
+		return roll_at(cell, dir, &"face")
 	return absi(hash(Vector4i(cell.x * 7 + seed_value, cell.y * 13, cell.z * 31, dir)))
 
 
 ## The front door of a building nobody has given one: the most forward ground face,
-## nearest the middle. Vector4i(0, -1, 0, 0) when there is no ground face.
+## nearest the middle. Vector4i(0, -1, 0, 0) when there is no ground face, or when a
+## door somebody placed does the job.
 func auto_door() -> Vector4i:
+	return _way_in() if gen > 0 else _legacy_door()
+
+
+## The Wave 1 rule, kept for old buildings: a shopfront counts as an entrance.
+func _legacy_door() -> Vector4i:
 	for key: Vector4i in faces:
 		if faces[key] == &"door" or faces[key] == &"shop":
 			if key.y == 0 and cells.has(Vector3i(key.x, 0, key.z)) and exposed(Vector3i(key.x, 0, key.z), key.w):
-				return Vector4i(0, -1, 0, 0)
+				return NO_FACE
 	var middle := bounds().get_center().x
-	var best := Vector4i(0, -1, 0, 0)
+	var best := NO_FACE
 	var score := INF
 	for dir in [0, 1, 3, 2]:
 		for cell: Vector3i in cells:
@@ -459,14 +702,140 @@ func auto_door() -> Vector4i:
 	return best
 
 
+## A building always has a door that is drawn and can be walked through. Only a real door
+## counts as one. Without it, the best bay becomes the entrance, in this order: a bay
+## nobody chose anything for, one with a choice, one with a locked choice (which waits
+## there until the door can go elsewhere); then the front, the sides, the back.
+func _way_in() -> Vector4i:
+	var on_tower := NO_FACE
+	var shadow := columns()
+	_close_pinches(shadow)
+	for key: Vector4i in faces:
+		var cell := Vector3i(key.x, key.y, key.z)
+		if faces[key] != &"door" or key.y != 0 or not cells.has(cell) or not exposed(cell, key.w):
+			continue
+		var hole := opening_at(cell, key.w, &"door")
+		if hole.is_empty() or float(hole["width"]) < 0.6 or float(hole["height"]) < 1.7 or not _leads_outside(cell, key.w, shadow):
+			continue
+		if not in_tower(cell):
+			return NO_FACE
+		# A round tower draws no hand-set bays, only the entrance.
+		if _tower_front_is_free(cell, key.w) and (on_tower.y < 0 or key < on_tower):
+			on_tower = key
+	if on_tower.y == 0:
+		return on_tower
+	var middle := bounds().get_center().x
+	var scores: Dictionary = {}
+	for cell: Vector3i in cells:
+		if cell.y != 0:
+			continue
+		var rect := rect_of(cell.x, cell.z)
+		for rank in 4:
+			var dir: int = [0, 1, 3, 2][rank]
+			if not exposed(cell, dir):
+				continue
+			var width := rect.size.x if dir % 2 == 0 else rect.size.y
+			var row: Dictionary = placed_at(cell, dir).get("detail", {})
+			var tier := 0
+			var aside := 1 if width < Styles.DOOR_ROOM else 0
+			if row.get("state") == BuildDetail.LOCKED:
+				tier = 2
+			elif not _size_row(cell, dir, row).is_empty():
+				aside += 2 # Imported, not chosen by hand.
+			elif faces.has(Vector4i(cell.x, 0, cell.z, dir)):
+				tier = 1
+			if width < DOOR_LEAST + 0.1 or (in_tower(cell) and not _tower_front_is_free(cell, dir)):
+				tier += 10
+			scores[Vector4i(cell.x, 0, cell.z, dir)] = tier * 1.0e12 + rank * 1.0e10 + aside * 1.0e8 \
+				+ rect.position.y * 1000.0 + absf(rect.get_center().x - middle) + cell.x * 0.001
+	var first := NO_FACE
+	while not scores.is_empty():
+		var best := NO_FACE
+		for key: Vector4i in scores:
+			if best.y < 0 or scores[key] < scores[best]:
+				best = key
+		if _leads_outside(Vector3i(best.x, 0, best.z), best.w, shadow):
+			return best
+		if first.y < 0:
+			first = best
+		scores.erase(best)
+	return first
+
+
+## A round tower has one straight wall in the middle of each side; a neighbour may cover it.
+func _tower_front_is_free(cell: Vector3i, dir: int) -> bool:
+	var mass := mass_of(cell)
+	var middle := side_length(mass, dir) * 0.5
+	var span := mass_cells(mass)
+	for i in range(span[0], span[1] + 1) if dir % 2 == 0 else range(span[2], span[3] + 1):
+		var at := Vector3i(i, cell.y, cell.z) if dir % 2 == 0 else Vector3i(cell.x, cell.y, i)
+		var bay := bay_on(mass, at, dir)
+		if bay.x < middle + 0.45 and bay.y > middle - 0.45 and not exposed(at, dir):
+			return false
+	return true
+
+
+## The outer wall of the ground floor in front of a face. The shell stands on everything
+## above it too, so under an overhang that wall is further out. NO_FACE when another
+## ground block is in the way.
+func _shell_face(cell: Vector3i, dir: int, shadow: Dictionary) -> Vector4i:
+	var at := Vector2i(cell.x, cell.z)
+	while shadow.has(at + DIRS[dir]):
+		at += DIRS[dir]
+		if cells.has(Vector3i(at.x, 0, at.y)):
+			return NO_FACE
+	return Vector4i(at.x, 0, at.y, dir)
+
+
+## Whether somebody can walk from the street to this ground face: not in a slot between
+## two parts, nor in a closed courtyard.
+func _leads_outside(cell: Vector3i, dir: int, shadow: Dictionary) -> bool:
+	if _shell_face(cell, dir, shadow).y < 0:
+		return false
+	var low := Vector2i(MAX_INDEX, MAX_INDEX)
+	var high := Vector2i(MIN_INDEX, MIN_INDEX)
+	for other: Vector3i in cells:
+		if other.y == 0:
+			low = low.min(Vector2i(other.x, other.z))
+			high = high.max(Vector2i(other.x, other.z))
+	var room := Rect2i(low, high - low + Vector2i.ONE)
+	var start := Vector2i(cell.x, cell.z) + DIRS[dir]
+	var at := start
+	var clear := 0.0
+	while room.has_point(at) and not cells.has(Vector3i(at.x, 0, at.y)):
+		var rect := rect_of(at.x, at.y)
+		clear += rect.size.y if dir % 2 == 0 else rect.size.x
+		at += DIRS[dir]
+	if not room.has_point(at):
+		return true
+	if clear < 1.0:
+		return false
+	var open: Array[Vector2i] = [start]
+	var seen := {start: true}
+	while not open.is_empty():
+		var here: Vector2i = open.pop_back()
+		for step in DIRS:
+			var next := here + step
+			if not room.has_point(next):
+				return true
+			if not seen.has(next) and not cells.has(Vector3i(next.x, 0, next.y)):
+				seen[next] = true
+				open.append(next)
+	return false
+
+
 ## The detail one exposed face shows. `door` is auto_door(), passed in so a caller
 ## walking every face computes it once.
 func detail_at(cell: Vector3i, dir: int, door: Vector4i) -> StringName:
 	var key := Vector4i(cell.x, cell.y, cell.z, dir)
+	if gen > 0 and key == door:
+		return &"door"
 	if faces.has(key):
 		return faces[key]
-	var roll := face_hash(cell, dir)
 	var mass := mass_of(cell)
+	if is_styled(mass):
+		return Styles.detail(self, cell, dir, key == door)
+	var roll := face_hash(cell, dir)
 	var look := style
 	if not mass.is_empty():
 		if cell.y == 0 and key == door:
@@ -506,6 +875,59 @@ func detail_at(cell: Vector3i, dir: int, door: Vector4i) -> StringName:
 	if dir != 0 and roll % 9 == 0:
 		return &"blank"
 	return &"window"
+
+
+## The hand-made detail of one bay while it is what the bay shows, or {}. A choice under
+## the only possible door waits.
+func detail_row(cell: Vector3i, dir: int, shown: StringName) -> Dictionary:
+	var row: Dictionary = placed_at(cell, dir).get("detail", {})
+	if row.is_empty() or (row.get("state") != BuildDetail.OFF and str(row["value"]) != String(shown)):
+		return {}
+	return row
+
+
+static func same_place(a: Dictionary, b: Dictionary) -> bool:
+	return int(a["sid"]) == int(b["sid"]) and int(a["face"]) == int(b["face"]) and int(a["storey"]) == int(b["storey"]) \
+		and str(a.get("from")) == str(b.get("from")) and is_equal_approx(float(a.get("at_m", 0.0)), float(b.get("at_m", 0.0)))
+
+
+## The exact size of an imported opening: only for the very opening it came with.
+func _size_row(cell: Vector3i, dir: int, row: Dictionary) -> Dictionary:
+	var size: Dictionary = placed_at(cell, dir).get("size", {})
+	if row.is_empty() or size.is_empty() or not size["value"] is Array or (size["value"] as Array).size() < 3:
+		return {}
+	return size if same_place(row, size) else {}
+
+
+## The hole one face really has: opening_for(), in the part's family and with the exact
+## size and place of an imported or hand-sized opening. `at` is metres from the left end
+## of the face as seen by a wall frame, only given when it is not the middle.
+func opening_at(cell: Vector3i, dir: int, detail: StringName) -> Dictionary:
+	var rect := rect_of(cell.x, cell.z)
+	var width := rect.size.x if dir % 2 == 0 else rect.size.y
+	var height := clampf(level_height(cell.y), FloorData.MIN_CEILING, FloorData.MAX_CEILING)
+	var mass := mass_of(cell)
+	var out: Dictionary
+	if is_styled(mass):
+		out = Styles.opening(self, look_of(mass), detail, width, height, cell, dir)
+	else:
+		out = opening_for(detail, width, height)
+	if detail == &"door" and gen > 0 and float(out.get("width", 0.0)) < DOOR_LEAST and width > 0.35:
+		# In a tight bay the door takes nearly all of it.
+		out = {"kind": "door", "width": minf(DOOR_LEAST, width - 0.1), "height": minf(2.3, height - 0.45), "sill": 0.0}
+	var own := _size_row(cell, dir, detail_row(cell, dir, detail))
+	if out.is_empty() or own.is_empty():
+		return out
+	var size: Array = own["value"]
+	out["width"] = clampf(float(size[0]), 0.2, maxf(0.2, width - 0.1))
+	out["height"] = clampf(float(size[1]), 0.2, height - 0.05)
+	out["sill"] = 0.0 if out["kind"] == "door" else clampf(float(size[2]), 0.0, height - float(out["height"]))
+	var bay := bay_on(mass, cell, dir)
+	var room := float(out["width"]) * 0.5
+	var along := clampf(BuildDetail.resolve(own, side_length(mass, dir)) - bay.x, room, maxf(room, width - room))
+	# A wall frame runs left to right as seen from outside: against X on the back, against Z on the left.
+	out["at"] = along if dir < 2 else width - along
+	return out
 
 
 ## Opening rect for a detail on a face `width` wide and `height` tall:
@@ -554,10 +976,18 @@ func compile(id: StringName = &"") -> BuildingBlueprint:
 	blueprint.name = name
 	blueprint.facade_material_id = facade
 	blueprint.use_tag = use_tag
+	if family != &"" and gen > 0:
+		blueprint.style_id = family
+	if carry.has("style_id"):
+		blueprint.style_id = StringName(str(carry["style_id"]))
+	for prop: Variant in carry.get("props", []):
+		if prop is Dictionary:
+			blueprint.props.append((prop as Dictionary).duplicate(true))
 	blueprint.roof_type = roof_enum(_dominant_roof())
 	var door := auto_door()
 	var ground := columns()
 	_close_pinches(ground)
+	var recessed := _recessed_doors(door, ground)
 	for level in level_count():
 		var floor_data := FloorData.new()
 		floor_data.floor_index = level
@@ -569,7 +999,7 @@ func compile(id: StringName = &"") -> BuildingBlueprint:
 				if cell.y == level:
 					occupied[Vector2i(cell.x, cell.z)] = true
 		for run in wall_runs(occupied, xs, zs):
-			_add_run(floor_data, level, run, door)
+			_add_run(floor_data, level, run, door, recessed)
 		floor_data.rebuild_slab()
 		blueprint.floors.append(floor_data)
 	blueprint.blocks = to_dict()
@@ -675,7 +1105,22 @@ static func wall_runs(occupied: Dictionary, x_lines: PackedFloat64Array, z_lines
 	return out
 
 
-func _add_run(floor_data: FloorData, level: int, run: Dictionary, door: Vector4i) -> void:
+## Entrances under an overhang: {outer wall face: opening}.
+func _recessed_doors(door: Vector4i, shadow: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	if gen == 0 or not massed:
+		return out
+	for cell: Vector3i in cells:
+		for dir in 4:
+			if cell.y == 0 and exposed(cell, dir) and shadow.has(Vector2i(cell.x, cell.z) + DIRS[dir]) \
+					and detail_at(cell, dir, door) == &"door":
+				var face := _shell_face(cell, dir, shadow)
+				if face.y == 0:
+					out[face] = opening_at(cell, dir, &"door")
+	return out
+
+
+func _add_run(floor_data: FloorData, level: int, run: Dictionary, door: Vector4i, recessed: Dictionary) -> void:
 	var wall := floor_data.add_wall(run["start"], run["end"], facade, WALL_THICKNESS)
 	var length := wall.chord_length()
 	var walked := 0.0
@@ -684,10 +1129,15 @@ func _add_run(floor_data: FloorData, level: int, run: Dictionary, door: Vector4i
 		var rect := rect_of(unit.x, unit.y)
 		var width := rect.size.x if dir % 2 == 0 else rect.size.y
 		var cell := Vector3i(unit.x, level, unit.y)
-		if cells.has(cell) and exposed(cell, dir):
-			var opening := opening_for(detail_at(cell, dir, door), width, floor_data.ceiling_height)
+		var behind: Dictionary = recessed.get(Vector4i(cell.x, level, cell.z, dir), {})
+		if not behind.is_empty() or (cells.has(cell) and exposed(cell, dir)):
+			var opening := behind
+			if behind.is_empty():
+				opening = opening_at(cell, dir, detail_at(cell, dir, door)) if massed \
+					else opening_for(detail_at(cell, dir, door), width, floor_data.ceiling_height)
 			if not opening.is_empty():
-				opening["t"] = (walked + width * 0.5) / length
+				opening["t"] = (walked + float(opening.get("at", width * 0.5))) / length
+				opening.erase("at")
 				wall.openings.append(opening)
 		walked += width
 
@@ -702,6 +1152,15 @@ static func from_blueprint(blueprint: BuildingBlueprint) -> BlockPlan:
 		return null
 	if not blueprint.blocks.is_empty():
 		return from_dict(blueprint.blocks)
+	var plan := outline_of(blueprint)
+	if plan == null:
+		return null
+	load("res://systems/building_editor/build_mode/bm2_2_b/ShellImport.gd").dress(plan, blueprint)
+	return plan
+
+
+## The outline of a shell in cells, each opening rounded to the nearest bay.
+static func outline_of(blueprint: BuildingBlueprint) -> BlockPlan:
 	var plan := BlockPlan.new()
 	plan.name = blueprint.name
 	plan.use_tag = blueprint.use_tag
@@ -794,7 +1253,10 @@ func to_dict() -> Dictionary:
 	face_keys.sort()
 	var face_rows: Array = []
 	for key: Vector4i in face_keys:
-		face_rows.append([key.x, key.y, key.z, key.w, String(faces[key])])
+		# What a row of `overrides` puts here is stored once, in that row.
+		var shown: StringName = _covered.get(key, faces[key])
+		if shown != &"":
+			face_rows.append([key.x, key.y, key.z, key.w, String(shown)])
 	var decor_rows: Array = []
 	for item in decor:
 		decor_rows.append([String(item["id"]), float(item["x"]), float(item["z"]), int(item.get("turn", 0))])
@@ -811,6 +1273,27 @@ func to_dict() -> Dictionary:
 		for mass in masses:
 			rows.append(mass.duplicate(true))
 		out["masses"] = rows
+	# Optional keys: a plan that never needed one does not write it.
+	if gen != 0:
+		out["gen"] = gen
+	if family != &"":
+		out["family"] = String(family)
+	if next_id > 0 and next_id > BuildDetail.next_part_id(0, _part_ids()):
+		out["next_id"] = next_id
+	if not overrides.is_empty():
+		out["overrides"] = overrides.duplicate(true)
+	if not cuts.is_empty():
+		out["cuts"] = cuts.duplicate(true)
+	if not carry.is_empty():
+		out["carry"] = carry.duplicate(true)
+	out.merge(extra.duplicate(true))
+	return out
+
+
+func _part_ids() -> Array[int]:
+	var out: Array[int] = []
+	for mass in masses:
+		out.append(int(mass["id"]))
 	return out
 
 
@@ -834,6 +1317,16 @@ static func from_dict(data: Dictionary) -> BlockPlan:
 	plan.ground_height = float(data.get("ground_height", 3.0))
 	plan.story_height = float(data.get("story_height", 3.0))
 	plan.seed_value = int(data.get("seed", 1))
+	plan.gen = maxi(0, int(data.get("gen", 0)))
+	plan.family = StringName(str(data.get("family", "")))
+	plan.next_id = int(data.get("next_id", 0))
+	if data.get("overrides") is Array:
+		plan.overrides = (data["overrides"] as Array).duplicate(true)
+	if data.get("cuts") is Array:
+		plan.cuts = (data["cuts"] as Array).duplicate(true)
+	if data.get("carry") is Dictionary:
+		plan.carry = (data["carry"] as Dictionary).duplicate(true)
+	plan.extra = BuildDetail.unknown_keys(data, KEYS)
 	var rows: Array = data.get("cells", [])
 	if rows.size() > MAX_CELLS:
 		return null

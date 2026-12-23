@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/styles/roof_finish.gdshader" id="1_lmlhy"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/seam_albedo.png" id="2_ho14l"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/seam_normal.png" id="3_opw0v"]
+
+[resource]
+resource_name = "Verdigris copper"
+render_priority = 0
+shader = ExtResource("1_lmlhy")
+shader_parameter/tint = Color(0.36305314, 0.70353115, 0.60123444, 1)
+shader_parameter/albedo_map = ExtResource("2_ho14l")
+shader_parameter/normal_map = ExtResource("3_opw0v")
+shader_parameter/tiles_per_metre = 0.8
+shader_parameter/roughness_value = 0.55
+shader_parameter/metallic_value = 0.2

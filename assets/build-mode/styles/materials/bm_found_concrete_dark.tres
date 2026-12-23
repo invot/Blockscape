@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/panel_albedo.png" id="1_6csoj"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/panel_normal.png" id="2_ljcbd"]
+
+[resource]
+resource_name = "Dark concrete"
+albedo_color = Color(0.59098136, 0.5938358, 0.6218599, 1)
+albedo_texture = ExtResource("1_6csoj")
+roughness = 0.9
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_ljcbd")
+uv1_scale = Vector3(0.5, 0.5, 0.5)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

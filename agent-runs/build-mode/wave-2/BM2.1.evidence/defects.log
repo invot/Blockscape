@@ -1,0 +1,20 @@
+CHECK pass  1a cottage: locking a front window that shows 'window' keeps the door
+CHECK pass  1a suburban: locking a front window that shows 'tall' keeps the door
+CHECK pass  1a craftsman: locking a front window that shows 'window' keeps the door
+CHECK pass  1a victorian: locking a front window that shows 'tall' keeps the door
+CHECK pass  1a brick: locking a front window that shows 'window' keeps the door
+CHECK pass  1a contemporary: locking a front window that shows 'tall' keeps the door
+CHECK pass  1a urban: locking a front window that shows 'shop' keeps the door
+CHECK pass  1a commercial: locking a front window that shows 'shop' keeps the door
+CHECK pass  1a industrial: locking a front window that shows 'window' keeps the door
+CHECK pass  1a civic: locking a front window that shows 'arch' keeps the door
+CHECK pass  1b choosing a shop window beside the door keeps the door
+CHECK pass  1c terrace porch 2.5 m narrower keeps a door
+CHECK pass  1c terrace porch 3.0 m narrower keeps a door
+CHECK pass  2 stock_terrace_porch, a wing, Restore automatic: can be built ()
+CHECK pass  2 stock_corner_storefront, a wing, Restore automatic: can be built ()
+CHECK pass  3 shuffle: the round window stays (x 6.63, then 6.63)
+CHECK pass  3 set_family: the round window stays (x 6.63, then 6.63)
+CHECK pass  4 a tower beside 20 storeys reloads unchanged
+RESULT finished
+exit=0

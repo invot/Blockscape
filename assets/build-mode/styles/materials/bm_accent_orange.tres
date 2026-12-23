@@ -1,0 +1,6 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Orange accent"
+albedo_color = Color(0.8784314, 0.41568628, 0.16862746, 1)
+roughness = 0.65

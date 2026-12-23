@@ -1,4 +1,10 @@
-# 01 — Architecture & Cross-Lane Contracts (v8, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v9, FROZEN)
+
+> v9 is an additive bump for build-mode Wave 2 (CR-093): the optional keys `gen`, `next_id`, `family`,
+> `overrides`, `cuts` and `carry` in `BuildingBlueprint.blocks` (its `version` stays 1, unknown keys are
+> kept), and the static rules in `BuildDetail`. `SaveService` moves a save it refuses to a free slot
+> before writing over it. No frozen name, parameter or return type is renamed or removed; old saves
+> load unchanged.
 
 > v8 is an additive bump for build-mode Wave 1 (CR-090–CR-092): the key `&"build_drafts"`
 > (`BuildDraftStore`), the optional `GameState.district_uid` in the `state` section, and

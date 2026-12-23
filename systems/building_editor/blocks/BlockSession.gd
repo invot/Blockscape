@@ -16,6 +16,7 @@ signal frame_selection_requested()   ## look at the selected part
 signal step_made()            ## one more step, undo or redo is final: the draft is behind
 signal replacing()            ## unsaved work is about to be replaced by another design
 signal discard_requested(id: StringName)   ## forget a stored draft; empty = this one
+signal preview_changed(plan: BlockPlan)   ## show this instead of the plan; null ends it
 signal gesture_changed(gesture: Dictionary)   ## the live drag, cheap enough for every motion
 
 ## The toolbar's tools; `build`, `paint` and `details` edit block by block.
@@ -41,10 +42,19 @@ const HINTS := {
 	&"garden": "Click the ground to plant. Right-click removes. R turns the next one.",
 }
 
+const Choices := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockChoices.gd")
+const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
+const Splitter := preload("res://systems/building_editor/build_mode/bm2_2_b/PartSplitter.gd")
+
 var plan := BlockPlan.new()
 var tool: StringName = &"select"
 ## The selected mass's id, 0 when nothing is selected.
 var selected := 0
+## What a style action applies to: one of BlockChoices.SCOPES.
+var scope: StringName = &"building"
+## The wall bay or roof last clicked, as BlockPlan.place_of() gives it, so it stays with
+## its part through any edit. Empty when nothing was.
+var surface: Dictionary = {}
 var decor_id: StringName = &"tree"
 var decor_turn := 0
 ## "new" places a fresh building; "edit" reshapes one already standing.
@@ -119,6 +129,8 @@ var _authored: Dictionary = {}      ## design key -> {"id", "plan"} of a detaile
 ## The history entry the session opened with, and the plan `dirty` compares against.
 var _opened: Dictionary = {}
 var _baseline: Dictionary = {}
+var _previewing := false
+static var _family_meshes: Dictionary = {}
 
 
 func _init() -> void:
@@ -144,9 +156,11 @@ func _start_over() -> void:
 	house["id"] = 1
 	fresh.masses.append(house)
 	fresh.massed = true
-	fresh.rebuild_cells()
 	fresh.seed_value = randi() % 997 + 1
+	fresh.rebuild_cells()
+	Choices.set_family(fresh, Styles.DEFAULT, {"scope": &"building", "part": 1, "surface": {}})
 	plan = fresh
+	surface = {}
 	selected = 1
 	_next_design(&"")
 	_place_on_site()
@@ -170,6 +184,7 @@ func _replace_plan(loaded: BlockPlan, id: StringName, part: int = 0) -> void:
 	# Every design opens as draggable parts, whatever it was built with.
 	loaded.to_masses()
 	plan = loaded
+	surface = {}
 	selected = part if plan.mass_index(part) >= 0 else _biggest_part()
 	_next_design(id)
 	_place_on_site()
@@ -207,14 +222,15 @@ func load_design(id: StringName) -> bool:
 		return false
 	var kind := BlueprintLibrary.shell_kind(blueprint)
 	# A stock or detailed design is copied; the player's own blocks are updated in place.
-	var mine := FileAccess.file_exists(BlueprintLibrary.user_path(id)) and kind != &"authored"
+	var detailed := blueprint.has_authoring()
+	var mine := FileAccess.file_exists(BlueprintLibrary.user_path(id)) and not detailed
 	if not load_blueprint(blueprint, mine):
 		return false
 	if mine:
 		_library_ids[_design] = id
 		if kind == &"blocks":
 			_saved_plans[_design] = plan.to_dict()
-	if kind == &"authored":
+	if detailed:
 		_authored[_design] = {"id": id, "plan": plan.to_dict()}
 		say("This is a block copy. The detailed design stays as it is.")
 	return true
@@ -317,13 +333,36 @@ func build_status(compiled: BuildingBlueprint) -> Dictionary:
 	var reason := ""
 	if standalone:
 		reason = "There is no district here to build in. Save keeps this design."
-	elif compiled == null or not compiled.validate():
+	elif compiled == null:
 		reason = "Add a block first."
+	elif not compiled.validate():
+		reason = _why_invalid(compiled)
 	elif mode == &"edit" and not dirty:
 		reason = "Nothing has changed yet."
 	elif mode == &"edit" and source_kind == &"authored":
 		reason = "This building was made in the detailed editor, so blocks can't replace it. Save keeps a copy."
 	return {"ok": reason.is_empty(), "reason": reason}
+
+
+## What stops a building that has blocks, in the player's words.
+static func _why_invalid(compiled: BuildingBlueprint) -> String:
+	if compiled.name.strip_edges().is_empty():
+		return "Give the building a name first."
+	for floor_data in compiled.floors:
+		if floor_data.walls.size() > FloorData.MAX_WALLS:
+			return "Floor %d has too many separate walls. Join or remove some parts." % (floor_data.floor_index + 1)
+		for wall in floor_data.walls:
+			if wall.validate():
+				continue
+			var bare := wall.duplicate_wall()
+			bare.openings.clear()
+			if bare.validate():
+				var out := (wall.end_pt - wall.start_pt).orthogonal()
+				var dir := (0 if out.y < 0.0 else 2) if absf(out.y) > absf(out.x) else (1 if out.x > 0.0 else 3)
+				return "A door or window does not fit in the %s, floor %d. Choose another one there." % [
+					Choices.FACES[dir].to_lower(), floor_data.floor_index + 1]
+			return "A wall on floor %d is too short or too high. Change the size of that part." % (floor_data.floor_index + 1)
+	return "This building has a part that cannot be built. Undo the last change."
 
 
 ## Everything needed to pick this up again, in plain data (CR-091). A drag that is
@@ -547,6 +586,9 @@ func _take(entry: Dictionary) -> void:
 func _emit_plan() -> void:
 	if plan.mass_index(selected) < 0:
 		selected = 0
+	if not surface.is_empty() and Choices.surface_info(plan, surface).is_empty():
+		surface = {}
+	_previewing = false
 	_sync_dirty()
 	_settle()
 	plan_changed.emit()
@@ -571,9 +613,77 @@ func select_mass(id: int) -> void:
 	changed.emit()
 
 
+## Remember the wall bay or roof under a click: what the surface scope works on.
+func select_surface(cell: Vector3i, dir: int) -> void:
+	var mass := plan.mass_of(cell)
+	var next: Dictionary = {}
+	if not mass.is_empty():
+		next = {"sid": int(mass["id"]), "face": BuildDetail.FACE_ROOF} if dir == BlockPlan.DIR_UP else plan.place_of(cell, dir)
+	if next == surface:
+		return
+	surface = next
+	changed.emit()
+
+
+## What a style action would apply to. The part scope follows the selected part.
+func _target(payload: Dictionary) -> Dictionary:
+	var wanted := StringName(str(payload.get("scope", scope)))
+	return {"scope": wanted if wanted in Choices.SCOPES else &"building", "part": selected, "surface": surface}
+
+
+## Do one style action on a copy. Null when it would change nothing.
+func _styled_trial(action: StringName, payload: Dictionary) -> BlockPlan:
+	var trial := plan.duplicate_plan()
+	if trial == null or not Choices.apply(trial, action, payload, _target(payload)):
+		return null
+	return null if _is_plan(trial) else trial
+
+
+## True when `trial` is the plan as it is, give or take how old hand-set bays are stored.
+func _is_plan(trial: BlockPlan) -> bool:
+	var data := trial.to_dict()
+	return data == plan.to_dict() or (plan.massed and data == _trial().to_dict())
+
+
+## Show what a style action would do, without doing it. clear_preview() takes it back.
+func preview_action(action: StringName, payload: Dictionary = {}) -> bool:
+	var trial := _styled_trial(action, payload) if action in Choices.ACTIONS and not _stroke_open else null
+	if trial == null:
+		clear_preview()
+		return false
+	_previewing = true
+	preview_changed.emit(trial)
+	return true
+
+
+func clear_preview() -> void:
+	if _previewing:
+		_previewing = false
+		preview_changed.emit(null)
+
+
+## A finished sample house of one family, front to -Z, for a style card.
+func family_mesh(id: StringName) -> ArrayMesh:
+	if not id in Styles.ids():
+		return null
+	if not _family_meshes.has(id):
+		var sample := BlockPlan.new()
+		var house := BlockMass.make(Rect2(0, 0, 6.5, 5.5), 0, 2)
+		house["id"] = 1
+		sample.masses.append(house)
+		sample.massed = true
+		sample.seed_value = 7
+		sample.rebuild_cells()
+		Choices.set_family(sample, id, {"scope": &"building", "part": 1, "surface": {}})
+		_family_meshes[id] = BlockMeshBuilder.build(sample, sample.bounds().get_center())
+	return _family_meshes[id]
+
+
 func _trial() -> BlockPlan:
 	var copy := plan.duplicate_plan()
 	copy.to_masses()
+	# Bays may be about to move: old hand-set ones get a place in metres first.
+	Choices.convert_all(copy)
 	return copy
 
 
@@ -607,14 +717,23 @@ func trial_add(kind: StringName, area: Rect2, base: int = 0, why: Array = [], st
 	for key in BlockMass.LOOK_KEYS:
 		if like.has(key):
 			look[key] = like[key]
+	var family := str(like.get("family", trial.family))
 	for part in BlockMass.parts(&"box" if kind == &"tower" else kind, rect):
 		var mass := BlockMass.make(part, base, 1, look)
 		mass["id"] = trial.next_mass_id()
+		if family != "":
+			mass["family"] = family
+		if not like.is_empty():
+			_copy_part_rows(trial, int(like["id"]), int(mass["id"]))
 		if kind == &"tower":
 			mass["shape"] = "tower"
-			mass["floors"] = maxi(2, trial.level_count() + 1 - base)
+			mass["floors"] = maxi(2, trial.level_count() + 1 - base) # _checked() keeps the limit.
 			mass["roof"] = "hip"
 			mass["pitch"] = 45.0
+			if trial.is_styled(mass):
+				# A tower is crowned whatever the family gives a box of that size.
+				Choices.set_part(trial, int(mass["id"]), "roof", "hip", BuildDetail.CUSTOM)
+				Choices.set_part(trial, int(mass["id"]), "pitch", 45.0, BuildDetail.CUSTOM)
 		trial.masses.append(mass)
 	var built := trial.cells.size() if kind != &"tower" else -1
 	var checked := _checked(trial, why)
@@ -622,6 +741,15 @@ func trial_add(kind: StringName, area: Rect2, base: int = 0, why: Array = [], st
 		why.append("That space is already built.")
 		return null
 	return checked
+
+
+## A new part matches the one it joins, down to what was chosen for that by hand.
+static func _copy_part_rows(trial: BlockPlan, from: int, to: int, all: bool = false) -> void:
+	for row: Variant in trial.overrides.duplicate():
+		if BuildDetail.is_usable(row) and int(row["sid"]) == from and (all or int(row["face"]) == BuildDetail.FACE_PART):
+			var copy: Dictionary = (row as Dictionary).duplicate(true)
+			copy["sid"] = to
+			trial.overrides.append(copy)
 
 
 ## The plan with mass `id` given new values (any BlockMass field), or null.
@@ -633,7 +761,31 @@ func trial_mass(id: int, values: Dictionary, why: Array = []) -> BlockPlan:
 	var mass := trial.masses[index]
 	for key: String in values:
 		mass[key] = values[key]
+	if trial.is_styled(mass):
+		_choose_look(trial, mass, values)
 	return _checked(trial, why)
+
+
+## The Wave 1 look fields on a part that wears a family: the same thing as a choice.
+static func _choose_look(trial: BlockPlan, mass: Dictionary, values: Dictionary) -> void:
+	var target := {"scope": &"part", "part": int(mass["id"]), "surface": {}}
+	for key: String in values:
+		var field := StringName(key)
+		var value: Variant = values[key]
+		match key:
+			"paint", "material":
+				field = &"wall"
+				value = mass["paint"] if mass["material"] == "paint" else "%s|%s" % [mass["material"], mass["paint"]]
+			"roof_color":
+				field = &"roof_finish"
+			"style":
+				Choices.set_family(trial, Styles.from_style(StringName(str(value))), target)
+				continue
+			"trim", "accent", "windows", "spacing", "roof", "pitch", "gables":
+				pass
+			_:
+				continue
+		Choices.choose(trial, field, value, BuildDetail.CUSTOM, target)
 
 
 func trial_remove(id: int, why: Array = []) -> BlockPlan:
@@ -644,11 +796,13 @@ func trial_remove(id: int, why: Array = []) -> BlockPlan:
 	if trial.masses.size() == 1:
 		why.append("That is the last part. Drop another one first.")
 		return null
-	trial.masses.remove_at(index)
+	trial.remove_part(id)
 	return _checked(trial, why)
 
 
 func _checked(trial: BlockPlan, why: Array) -> BlockPlan:
+	for mass in trial.masses:
+		BlockMass.limit_floors(mass)
 	trial.rebuild_cells()
 	for mass in trial.masses:
 		var span := trial.mass_cells(mass)
@@ -658,6 +812,9 @@ func _checked(trial: BlockPlan, why: Array) -> BlockPlan:
 			return null
 	if trial.cells.size() > BlockPlan.MAX_CELLS:
 		why.append("That is as big as one building can get.")
+		return null
+	if plan.has_ground() and not trial.has_ground():
+		why.append("The building needs something on the ground floor.")
 		return null
 	if not trial.is_connected_plan():
 		why.append("The parts have to touch to make one building.")
@@ -671,7 +828,7 @@ func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = []) -> boo
 		if not reason.is_empty():
 			say(str(reason[0]), &"warning")
 		return false
-	if trial.to_dict() == plan.to_dict():
+	if _is_plan(trial):
 		return false
 	_remember()
 	plan = trial
@@ -707,6 +864,7 @@ func duplicate_mass(id: int) -> bool:
 	var copy := trial.masses[index].duplicate(true)
 	copy["id"] = trial.next_mass_id()
 	copy["x"] = float(copy["x"]) + float(copy["w"])
+	_copy_part_rows(trial, id, int(copy["id"]), true)
 	trial.masses.append(copy)
 	return commit_trial(_checked(trial, why), int(copy["id"]), why)
 
@@ -724,28 +882,37 @@ func cycle_face(cell: Vector3i, dir: int, step: int = 1) -> bool:
 		# Doors and shopfronts belong on the ground; balconies above it.
 		if not (cell.y > 0 and next == &"shop") and not (cell.y == 0 and next == &"balcony"):
 			break
-	var why: Array = []
+	return _choose_at(cell, dir, &"detail", next)
+
+
+## One wall bay gets one hand-made choice, as one undo step.
+func _choose_at(cell: Vector3i, dir: int, field: StringName, value: Variant) -> bool:
 	var trial := _trial()
 	var mass := trial.mass_of(cell)
 	if mass.is_empty():
 		return false
-	(mass["faces"] as Dictionary)[trial.face_key(cell, dir)] = String(next)
-	return commit_trial(_checked(trial, why), -1, why)
+	var target := {"scope": &"surface", "part": 0, "surface": trial.place_of(cell, dir)}
+	if not Choices.choose(trial, field, value, BuildDetail.CUSTOM, target):
+		return false
+	var why: Array = []
+	if not commit_trial(_checked(trial, why), -1, why):
+		return false
+	if field == &"detail":
+		_say_if_door_stays(plan.face_of(target["surface"]), StringName(str(value)))
+	return true
+
+
+## Taking away the last place for a door leaves the door: say so instead of looking broken.
+func _say_if_door_stays(key: Vector4i, wanted: StringName) -> void:
+	if key.y == 0 and wanted != &"door" and plan.detail_at(Vector3i(key.x, 0, key.z), key.w, plan.auto_door()) == &"door":
+		say("A building needs a door, and this is the best place left. Put one somewhere else first.", &"warning")
 
 
 ## Dress every part like the selected one (roof shape and colours included).
 func apply_look_to_all() -> bool:
-	var source := selected_mass()
-	if source.is_empty():
+	if selected_mass().is_empty():
 		return false
-	var why: Array = []
-	var trial := _trial()
-	for mass in trial.masses:
-		for key in BlockMass.LOOK_KEYS:
-			mass[key] = source[key]
-		if int(mass["id"]) != selected:
-			mass["faces"] = {}
-	return commit_trial(_checked(trial, why), -1, why)
+	return commit_trial(_styled_trial(&"match_selection", {"scope": &"part"}))
 
 
 # --- blocks -------------------------------------------------------------------
@@ -779,6 +946,8 @@ func addable(wanted: Array) -> Array[Vector3i]:
 
 
 func add_cells(wanted: Array) -> int:
+	if plan.massed:
+		return _edit_parts(addable(wanted), true)
 	var cells := addable(wanted)
 	if cells.is_empty():
 		if not wanted.is_empty() and not plan.has(wanted[0]):
@@ -799,7 +968,7 @@ func can_remove(wanted: Array) -> bool:
 	trial.cells = plan.cells.duplicate()
 	for cell: Vector3i in wanted:
 		trial.cells.erase(cell)
-	return trial.is_connected_plan()
+	return trial.is_connected_plan() and (trial.has_ground() or trial.is_empty() or not plan.has_ground())
 
 
 func remove_cells(wanted: Array) -> int:
@@ -812,12 +981,27 @@ func remove_cells(wanted: Array) -> int:
 	if not can_remove(cells):
 		say("That block holds the building together.", &"warning")
 		return 0
+	if plan.massed:
+		return _edit_parts(cells, false)
 	_remember()
 	plan.drop_masses()
 	for cell in cells:
 		plan.erase_cell(cell)
 	_emit_plan()
 	return cells.size()
+
+
+## Add or take away blocks of a building made of parts, which stays one: untouched parts
+## keep everything, a cut part is split, and hand-made choices stay where they were.
+func _edit_parts(cells: Array[Vector3i], adding: bool) -> int:
+	if cells.is_empty():
+		return 0
+	var trial := _trial()
+	if not Splitter.apply(trial, cells, adding, selected):
+		say("A round tower can only change as a whole.", &"warning")
+		return 0
+	var why: Array = []
+	return cells.size() if commit_trial(_checked(trial, why), -1, why) else 0
 
 
 ## Every cell of the ground rectangle between two columns.
@@ -892,6 +1076,10 @@ func pick_paint(cell: Vector3i) -> void:
 func paint_at(cell: Vector3i, dir: int) -> bool:
 	if not plan.has(cell):
 		return false
+	if plan.massed:
+		if dir != BlockPlan.DIR_UP:
+			return plan.shows_wall(cell, dir) and _choose_at(cell, dir, &"wall", plan.paint)
+		return set_mass(int(plan.mass_of(cell)["id"]), {"roof": String(plan.roof), "roof_color": String(plan.roof_color)})
 	var row: Dictionary = plan.cells[cell]
 	var next := row.duplicate()
 	if dir == BlockPlan.DIR_UP:
@@ -950,6 +1138,8 @@ func wall_stretch(cell: Vector3i, dir: int) -> Array[Vector3i]:
 
 
 func cycle_detail(cell: Vector3i, dir: int, step: int = 1) -> bool:
+	if plan.massed:
+		return cycle_face(cell, dir, step)
 	if dir > 3 or not plan.has(cell) or not plan.exposed(cell, dir):
 		return false
 	var current := plan.detail_at(cell, dir, plan.auto_door())
@@ -1007,7 +1197,29 @@ func remove_decor(index: int) -> bool:
 
 func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 	var value := StringName(str(payload.get("value", "")))
+	clear_preview()
+	if action in Choices.ACTIONS:
+		if _stroke_muted or not commit_trial(_styled_trial(action, payload)):
+			return false
+		if action == &"choose" and str(payload.get("field", "")) == "detail" and _target(payload)["scope"] == &"surface":
+			_say_if_door_stays(plan.face_of(surface) if not surface.is_empty() else BlockPlan.NO_FACE, value)
+		return true
+	# The Wave 1 buttons on a building that wears a family choose the same things.
+	if plan.massed and plan.is_styled(plan.masses[0] if not plan.masses.is_empty() else {}):
+		match action:
+			&"set_style" when value in BlockPlan.STYLES:
+				return request_action(&"set_family", {"value": Styles.from_style(value), "scope": &"building"})
+			&"set_accent" when value in BlockPlan.PAINTS:
+				return request_action(&"choose", {"field": &"accent", "value": value, "scope": &"building"})
+			&"set_roof" when value in BlockPlan.ROOFS:
+				return request_action(&"choose", {"field": &"roof", "value": value, "scope": &"building"})
+			&"set_roof_color" when value in BlockPlan.ROOF_COLORS:
+				return request_action(&"choose", {"field": &"roof_finish", "value": value, "scope": &"building"})
 	match action:
+		&"set_scope":
+			if not value in Choices.SCOPES:
+				return false
+			scope = value
 		&"set_tool":
 			if not value in TOOLS:
 				return false
@@ -1135,12 +1347,6 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 				return false
 			decor_id = value
 			tool = &"garden"
-		&"shuffle":
-			# A new roll of the automatic details; hand-set faces stay.
-			_remember()
-			plan.seed_value = plan.seed_value % 997 + 1
-			_emit_plan()
-			return true
 		&"rename":
 			var text := str(payload.get("value", "")).strip_edges().left(48)
 			if text.is_empty() or text == plan.name:
@@ -1194,7 +1400,18 @@ func get_snapshot() -> Dictionary:
 	elif standalone:
 		primary = ""
 	var status := build_status(compiled)
+	var target := _target({})
+	var part := selected_mass().duplicate(true)
+	if plan.is_styled(selected_mass()):
+		# The Wave 1 fields show what the part really wears.
+		var look := plan.look_of(selected_mass())
+		part.merge({"roof": String(look["roof"]), "pitch": look["pitch"], "gables": look["gables"], "windows": String(look["windows"]),
+			"spacing": String(look["spacing"]), "trim": String(look["trim"]), "accent": String(look["accent"]),
+			"roof_color": String(look["roof_finish"])}, true)
 	return {
+		"scope": scope, "families": _families(), "family": Choices.family_of(plan, target),
+		"choices": Choices.choice_rows(plan, target), "surface": Choices.surface_info(plan, surface),
+		"counts": Choices.counts(plan, target), "at_baseline": not dirty,
 		"primary_label": primary, "templates_open": templates_open,
 		"site_status": site_status,
 		"paints": _swatches(BlockPlan.PAINTS), "roof_colors": _swatches(BlockPlan.ROOF_COLORS),
@@ -1206,7 +1423,7 @@ func get_snapshot() -> Dictionary:
 		"blocks": plan.cells.size(), "floors": plan.level_count(), "size": size,
 		"can_undo": not _undo.is_empty() and not _stroke_open,
 		"can_redo": not _redo.is_empty() and not _stroke_open,
-		"selected": selected_mass().duplicate(true), "parts": plan.masses.size(),
+		"selected": part, "parts": plan.masses.size(),
 		"windows": BlockMass.WINDOWS, "spacings": BlockMass.SPACINGS, "materials": BlockMass.MATERIALS,
 		"pitch_min": BlockMass.PITCH_MIN, "pitch_max": BlockMass.PITCH_MAX,
 		"can_build": status["ok"], "build_reason": status["reason"], "dirty": dirty,
@@ -1215,6 +1432,13 @@ func get_snapshot() -> Dictionary:
 		"can_fine_tune": compiled != null and (mode != &"edit" or not dirty or source_kind == &"authored"),
 		"snap_m": snap_m, "selected_id": selected,
 	}
+
+
+static func _families() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id in Styles.ids():
+		out.append({"id": id, "label": Styles.Manifest.label(id)})
+	return out
 
 
 static func _swatches(ids: Array[StringName]) -> Array[Dictionary]:

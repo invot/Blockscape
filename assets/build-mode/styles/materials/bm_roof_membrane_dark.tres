@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/styles/roof_finish.gdshader" id="1_2hmvo"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/membrane_albedo.png" id="2_4nilw"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/membrane_normal.png" id="3_bcm4t"]
+
+[resource]
+resource_name = "Dark membrane"
+render_priority = 0
+shader = ExtResource("1_2hmvo")
+shader_parameter/tint = Color(0.23587623, 0.24621566, 0.26230952, 1)
+shader_parameter/albedo_map = ExtResource("2_4nilw")
+shader_parameter/normal_map = ExtResource("3_bcm4t")
+shader_parameter/tiles_per_metre = 0.35
+shader_parameter/roughness_value = 0.8
+shader_parameter/metallic_value = 0.0

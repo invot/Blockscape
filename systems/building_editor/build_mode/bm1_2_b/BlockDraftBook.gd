@@ -77,6 +77,10 @@ func recover(session: BlockSession) -> StringName:
 func keep(session: BlockSession) -> bool:
 	if session == null or session.draft_subject.is_empty() or not (session.dirty or session.draft_stored):
 		return true
+	if session.mode == &"edit" and not session.dirty:
+		# Undone back to the building as it stands: there is nothing unfinished to keep.
+		forget(session)
+		return true
 	var payload := session.to_payload()
 	if session.draft_stored and session.draft_state != &"failed" and payload == session.draft_payload:
 		_settle(session, &"memory" if _memory.has(session.draft_scope + "|" + session.draft_subject) else &"kept")

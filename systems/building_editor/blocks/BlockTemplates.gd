@@ -35,6 +35,11 @@ const LOOKS := {
 	&"stock_highstreet_tower": [&"modern", &"paint_white", &"paint_teal", &"roof_slate"],
 }
 
+const CREATOR := {
+	&"stock_terrace_porch": {"family": &"brick", "rows": {"entrance": "porch"}},
+	&"stock_corner_storefront": {"family": &"commercial", "rows": {}},
+	&"stock_highstreet_tower": {"family": &"urban", "rows": {"wall": "bm_panel_graphite_blue", "trim": "bm_trim_stone"}, "doors_only": true},
+}
 const TERRACE_ROOFS := [&"stock_penthouse", &"stock_marina_apartments", &"stock_office_tower"]
 
 
@@ -149,9 +154,14 @@ static func corner_shop() -> BlockPlan:
 static func restyle(source: BuildingBlueprint) -> BlockPlan:
 	if source == null or not LOOKS.has(source.id):
 		return null
-	var plan := BlockPlan.from_blueprint(source)
+	var plan := BlockPlan.outline_of(source)
 	if plan == null:
 		return null
+	if CREATOR.has(source.id):
+		# These carry a detailed record: the block version keeps its openings to the
+		# centimetre and dresses them in the family nearest to it.
+		load("res://systems/building_editor/build_mode/bm2_2_b/ShellImport.gd").dress(plan, source, CREATOR[source.id])
+		return plan
 	for key: Vector4i in plan.faces.keys():
 		if plan.faces[key] != &"door":
 			plan.faces.erase(key)

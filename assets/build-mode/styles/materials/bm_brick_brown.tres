@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/brick_albedo.png" id="1_djvax"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/brick_normal.png" id="2_t6e6t"]
+
+[resource]
+resource_name = "Brown brick"
+albedo_color = Color(0.76288307, 0.6738085, 0.6174881, 1)
+albedo_texture = ExtResource("1_djvax")
+roughness = 0.95
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_t6e6t")
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

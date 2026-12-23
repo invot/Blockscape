@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/stucco_albedo.png" id="1_5e8uk"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/stucco_normal.png" id="2_uhc80"]
+
+[resource]
+resource_name = "Butter stucco"
+albedo_color = Color(1.0200444, 0.85898125, 0.45045614, 1)
+albedo_texture = ExtResource("1_5e8uk")
+roughness = 0.95
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_uhc80")
+uv1_scale = Vector3(0.5, 0.5, 0.5)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5

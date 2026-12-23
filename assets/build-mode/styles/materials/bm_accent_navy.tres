@@ -1,0 +1,6 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Navy accent"
+albedo_color = Color(0.15294118, 0.2509804, 0.41960785, 1)
+roughness = 0.7

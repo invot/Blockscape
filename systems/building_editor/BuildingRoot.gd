@@ -505,6 +505,9 @@ func _on_builder_advanced(session: BlockSession) -> void:
 	elif instance != null and session.dirty:
 		session.say("Apply or undo your changes before fine-tuning.", &"warning")
 		return
+	elif instance != null and instance.blueprint.has_authoring():
+		# An untouched creator design opens with its detailed record, not without it.
+		blueprint = instance.blueprint.duplicate_blueprint()
 	if instance != null and _has_live_lot(instance):
 		_builder.close()
 		open_live_lot(instance)

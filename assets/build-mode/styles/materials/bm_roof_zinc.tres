@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/styles/roof_finish.gdshader" id="1_r3b3a"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/seam_albedo.png" id="2_nr0ay"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/seam_normal.png" id="3_t1dp0"]
+
+[resource]
+resource_name = "Zinc standing seam"
+render_priority = 0
+shader = ExtResource("1_r3b3a")
+shader_parameter/tint = Color(0.4349569, 0.54101294, 0.5652825, 1)
+shader_parameter/albedo_map = ExtResource("2_nr0ay")
+shader_parameter/normal_map = ExtResource("3_t1dp0")
+shader_parameter/tiles_per_metre = 0.6
+shader_parameter/roughness_value = 0.45
+shader_parameter/metallic_value = 0.35

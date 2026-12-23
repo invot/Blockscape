@@ -290,15 +290,6 @@ Rules for the integrator:
 - **Proposed change:** Mount the existing `building_library` and `building_placement` interfaces consumed by `DistrictBuildingGrowth`. The facade uses `request.placement_transform`, rechecks roads and strict lot fit, and saves both directions of the building and lot association.
 - **Fallback:** Growth skips cycles when either service is absent. The manual lot edit and template library remain available.
 
-### CR-093 — Optional `blocks` keys for stable part ids and window overrides
-- **Requested by:** lane B (BM0.2 findings R5, R8, R9), entered by BM0.1.
-- **Status:** accepted (build-mode Wave 2; additive).
-- **Why:** Face overrides are keyed by bay index and absolute storey, so an edited window moves when the grid moves. Section ids are reused after a deletion. `BlockPlan.from_dict` refuses any version but 1 and drops unknown keys.
-- **Proposed signature:** optional keys `next_id: int` and `overrides: Array` in `BuildingBlueprint.blocks`. `VERSION` stays 1. Unknown keys are kept and written back.
-- **Fallback:** the current `"dir:level:bay"` faces, which stay readable for good.
-- **First affected task:** BM2.1 (exact row shape), then BM2.2.
-- **Blast radius:** lane B. An older build that saves the design again drops the new keys.
-
 ### CR-094 — Detached buildings that belong to a lot's primary building
 - **Requested by:** lane B (BM0.2 finding R10), entered by BM0.1.
 - **Status:** accepted (build-mode Wave 3; additive).
@@ -327,6 +318,16 @@ Rules for the integrator:
 - **Blast radius:** none.
 
 ## Resolved
+
+### CR-093 — Optional `blocks` keys for stable part ids and window overrides
+- **Requested by:** lane B (BM0.2 findings R5, R8, R9), entered by BM0.1.
+- **Status:** implemented 2026-12-22 (build-mode Wave 2; additive).
+- **Why:** Face overrides are keyed by bay index and absolute storey, so an edited window moves when the grid moves. Section ids are reused after a deletion. `BlockPlan.from_dict` refuses any version but 1 and drops unknown keys.
+- **Proposed signature:** optional keys `next_id: int` and `overrides: Array` in `BuildingBlueprint.blocks`. `VERSION` stays 1. Unknown keys are kept and written back.
+- **Fallback:** the current `"dir:level:bay"` faces, which stay readable for good.
+- **First affected task:** BM2.1 (exact row shape), then BM2.2.
+- **Blast radius:** lane B. An older build that saves the design again drops the new keys.
+- **Resolved (BM2.1, BM2.2):** also optional `gen`, `family`, `cuts` and `carry` on the plan and `family` and `gen` on a part (`gen: 0` keeps the Wave 1 details of a part when only another part was given a family). Row shape, seeds and versions: `BuildDetail` (`core/build_mode/bm2_1_c/`) and `agent-runs/build-mode/wave-2/BM2.1.interface.md`; field names: `BM2.2.interface.md`. Plans without the keys keep their look, price and `to_dict()` until the player shuffles or picks a family. Covered by `tests/test_bm2_1_c.gd` and `tests/test_bm2_2_b.gd`.
 
 ### CR-090 — The Block Builder must not replace a shell it did not author
 - **Requested by:** lane B (BM0.2 findings R1–R3), entered by BM0.1.

@@ -43,9 +43,10 @@ const DECOR_NAMES := {
 const MESSAGE_SECONDS := 3.5
 const Feedback := preload("res://ui/build_mode/bm1_4_h/build_feedback.gd")
 const Pivots := preload("res://ui/build_mode/bm1_4_h/pivot_preferences.gd")
+const StylePanel := preload("res://ui/build_mode/bm2_4_h/style_panel.gd")
 ## The plan's toolbar categories that exist today. Paths arrives with its tools.
 const STRUCTURE_TOOLS: Array[StringName] = [&"box", &"l", &"u", &"tower"]
-const PANEL_TABS := [[&"roof", "Roof"], [&"exterior", "Exterior"], [&"finish", "Finish"]]
+const PANEL_TABS := [[&"style", "Style"], [&"roof", "Roof"], [&"exterior", "Exterior"], [&"finish", "Finish"]]
 const DRAFT_STATES := {
 	&"pending": [Feedback.INFO, "Saving draft"], &"kept": [Feedback.SUCCESS, "Draft saved"],
 	&"memory": [Feedback.WARNING, "Draft kept until you quit"],
@@ -57,7 +58,11 @@ const GESTURE_NAMES := {
 }
 ## Alpha of a panel while a held gesture passes under it, so the handle shows.
 const FADED := 0.18
+## Where the side panels begin, under the top bar.
+const PANEL_TOP := 80.0
 const PICTURE := Vector2i(192, 144)
+const UNFINISHED_GROUP := "Unfinished"
+const DELETE_CONFIRM := "Press again to delete"
 
 ## Design id -> Texture2D, kept for the whole run.
 static var _pictures: Dictionary = {}
@@ -101,6 +106,15 @@ var _decor_buttons: Dictionary = {}
 var _decor_row: Control = null
 ## The selected part's panel and its controls.
 var _inspector: PanelContainer = null
+var _style: StylePanel = null
+## The Wave 1 controls each tab holds; a design with a family uses choice rows instead.
+var _plain_controls: Array[Control] = []
+var _match_all: Button = null
+var _rail_shuffle: Button = null
+var _inspector_scroll: ScrollContainer = null
+var _inspector_pages: VBoxContainer = null
+var _fit_queued := false
+var _more: Label = null ## says that the panel goes on below
 var _part_title: Label = null
 var _floors: Label = null
 var _window_menu: OptionButton = null
@@ -183,6 +197,7 @@ func unbind_session() -> void:
 		if _session.has_signal("gesture_changed") and _session.is_connected("gesture_changed", _on_gesture):
 			_session.disconnect("gesture_changed", _on_gesture)
 	_session = null
+	_clear_preview()
 	visible = false
 	set_process(false)
 
@@ -297,10 +312,22 @@ func _button(text: String, tip: String, pressed: Callable, icon: String = "") ->
 	button.tooltip_text = tip
 	button.focus_mode = Control.FOCUS_NONE
 	if not icon.is_empty():
-		button.icon = Icons.get_icon(StringName(icon))
+		button.icon = Icons.get_mask(StringName(icon))
 		button.add_theme_constant_override("icon_max_width", 18)
-	button.pressed.connect(pressed)
+		_tint_icon(button, Tokens.TEXT_900, Tokens.PEARL_0)
+	if pressed.is_valid():
+		button.pressed.connect(pressed)
 	return button
+
+
+## An icon follows the words: light on the dark fill of a selected or primary
+## button, so it never turns dark on dark.
+func _tint_icon(button: Button, resting: Color, chosen: Color) -> void:
+	for state in ["icon_normal_color", "icon_hover_color", "icon_focus_color"]:
+		button.add_theme_color_override(state, resting)
+	button.add_theme_color_override("icon_pressed_color", chosen)
+	button.add_theme_color_override("icon_hover_pressed_color", chosen)
+	button.add_theme_color_override("icon_disabled_color", Tokens.TEXT_400)
 
 
 func _build_top() -> void:
@@ -359,6 +386,7 @@ func _build_top() -> void:
 	row.add_child(_fine_tune)
 	_primary = _button("Build it", "Enter", func() -> void: _send(&"build"), "ti-hammer")
 	_primary.theme_type_variation = &"PrimaryButton"
+	_tint_icon(_primary, Tokens.PEARL_0, Tokens.PEARL_0)
 	row.add_child(_primary)
 	row.add_child(_button("", "Close (Esc)", func() -> void: _send(&"close"), "ti-x"))
 
@@ -400,6 +428,8 @@ func _build_tools() -> void:
 		var button := _button(spec[0], spec[1], func() -> void: _send(action), spec[3])
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		column.add_child(button)
+		if action == &"shuffle":
+			_rail_shuffle = button
 	column.add_child(HSeparator.new())
 	_zoom_pivot = _button("", "What the wheel zooms about",
 		func() -> void: _toggle_pivot(Pivots.ZOOM_TO_CURSOR), "ti-zoom-in")
@@ -455,11 +485,11 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	_inspector = PanelContainer.new()
 	_inspector.theme_type_variation = &"CardPanel"
 	_root.add_child(_inspector)
-	_inspector.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	_inspector.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_inspector.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_inspector.offset_left = -(PANEL_WIDTH + 12)
 	_inspector.offset_right = -12
-	_inspector.offset_top = 80
-	_inspector.offset_bottom = -12
+	_inspector.offset_top = PANEL_TOP
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 6)
 	_inspector.add_child(outer)
@@ -477,6 +507,13 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	storeys.add_child(_button("", "One storey fewer", func() -> void: _step_floors(-1), "ti-minus"))
 	storeys.add_child(_button("", "One storey more", func() -> void: _step_floors(1), "ti-plus"))
 
+	_style = StylePanel.new()
+	_style.make_button = _button
+	_style.request = _request
+	_style.preview = _preview
+	_style.clear_preview = _clear_preview
+	_style.build_scope(outer)
+
 	var tab_row := HBoxContainer.new()
 	tab_row.add_theme_constant_override("separation", 4)
 	outer.add_child(tab_row)
@@ -488,6 +525,19 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	var pages := VBoxContainer.new()
 	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(pages)
+	_inspector_scroll = scroll
+	_more = Label.new()
+	_more.theme_type_variation = &"TrackedLabel"
+	_more.text = "▼ SCROLL FOR MORE"
+	_more.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_more.visible = false
+	outer.add_child(_more)
+	scroll.get_v_scroll_bar().value_changed.connect(func(_value: float) -> void: _show_more())
+	# The bar learns its page and length only when the panel is laid out.
+	scroll.get_v_scroll_bar().changed.connect(_show_more)
+	_inspector_pages = pages
+	pages.minimum_size_changed.connect(_queue_fit)
+	_root.resized.connect(_queue_fit)
 	for spec: Array in PANEL_TABS:
 		var id: StringName = spec[0]
 		var tab := _button(spec[1], "%s of the selected part" % spec[1], func() -> void: show_tab(id))
@@ -498,7 +548,10 @@ func _build_inspector(snapshot: Dictionary) -> void:
 		page.add_theme_constant_override("separation", 6)
 		pages.add_child(page)
 		_tabs[id] = [tab, page]
-	var column: VBoxContainer = _tabs[&"exterior"][1]
+		if id != &"style":
+			_style.build_page(id, page)
+	_style.build_cards(_tabs[&"style"][1])
+	var column: VBoxContainer = _plain_box(&"exterior")
 
 	_heading(column, "Windows")
 	_window_menu = _menu(column, "windows", snapshot.get("windows", []), WINDOW_NAMES)
@@ -508,12 +561,12 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	_alternate.toggled.connect(func(on: bool) -> void: _set_part("spacing", &"alternate" if on else &"every"))
 	column.add_child(_alternate)
 
-	_heading(column, "Style")
+	_heading(column, "Period")
 	_style_menu = _menu(column, "style", snapshot.get("styles", []), STYLE_NAMES)
 
 	_heading(column, "Walls")
 	_material_menu = _menu(column, "material", snapshot.get("materials", []), MATERIAL_NAMES)
-	column = _tabs[&"finish"][1]
+	column = _plain_box(&"finish")
 	_heading(column, "Wall paint")
 	_paint_buttons = _swatch_row(column, "paint", snapshot.get("paints", []))
 	_heading(column, "Trim")
@@ -524,7 +577,7 @@ func _build_inspector(snapshot: Dictionary) -> void:
 	_heading(column, "Doors and shutters")
 	_accent_buttons = _swatch_row(column, "accent", snapshot.get("paints", []))
 
-	column = _tabs[&"roof"][1]
+	column = _plain_box(&"roof")
 	_roof_menu = _menu(column, "roof", snapshot.get("roofs", []), ROOF_NAMES)
 	_pitch_label = Label.new()
 	column.add_child(_pitch_label)
@@ -562,14 +615,107 @@ func _build_inspector(snapshot: Dictionary) -> void:
 		colours.add_child(button)
 		_roof_color_buttons[id] = button
 
+	_style.build_actions(outer, show_tab)
+	outer.add_child(HSeparator.new())
 	var actions := _flow(outer)
 	actions.add_child(_button("Copy", "Another one beside it (Ctrl+D)",
 		func() -> void: _send(&"duplicate_mass"), "ti-plus"))
 	actions.add_child(_button("Delete", "Remove this part (Del)",
 		func() -> void: _send(&"remove_mass"), "ti-trash"))
-	actions.add_child(_button("Match all", "Give every part this look",
-		func() -> void: _send(&"apply_look_to_all")))
+	_match_all = _button("Match all", "Give every part this look",
+		func() -> void: _send(&"apply_look_to_all"))
+	actions.add_child(_match_all)
 	show_tab(_tab)
+
+
+func _plain_box(tab: StringName) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	(_tabs[tab][1] as Control).add_child(box)
+	_plain_controls.append(box)
+	return box
+
+
+func _request(action: StringName, payload: Dictionary = {}) -> void:
+	if _session != null:
+		_session.call("request_action", action, payload)
+
+
+func _preview(action: StringName, payload: Dictionary) -> void:
+	if _session != null and _session.has_method("preview_action"):
+		_session.call("preview_action", action, payload)
+
+
+func _clear_preview() -> void:
+	if _session != null and is_instance_valid(_session) and _session.has_method("clear_preview"):
+		_session.call("clear_preview")
+
+
+## Style choices, or the Wave 1 controls, never both under one tab.
+func _show_style(state: Dictionary) -> void:
+	var offered := StylePanel.offered(state)
+	var family := StylePanel.has_family(state)
+	(_tabs[&"style"][0] as Button).visible = offered
+	for box in _plain_controls:
+		box.visible = not family
+	_match_all.visible = not family
+	_style.refresh(state)
+	_queue_cards()
+	# The panel's Shuffle acts on the scope; the rail keeps one while there is no panel.
+	_rail_shuffle.visible = not (offered and _inspector.visible)
+	if not offered and _tab == &"style":
+		show_tab(&"roof")
+	elif offered and not bool(_tabs[&"style"][1].get_meta("opened", false)):
+		# A design that can be styled opens on its pictures, once per panel.
+		_tabs[&"style"][1].set_meta("opened", true)
+		show_tab(&"style")
+
+
+## Sample houses replace the flat swatches, one a frame, once the panel shows.
+func _queue_cards() -> void:
+	if not _inspector.visible or not _session.has_method("family_mesh"):
+		return
+	for id: StringName in _style.cards:
+		var card: Button = _style.cards[id]
+		var key := StringName("family:%s" % id)
+		if _pictures.has(key):
+			card.icon = _pictures[key]
+		elif not card.get_meta("queued", false):
+			card.set_meta("queued", true)
+			_unpainted.append([card, key])
+	if not _unpainted.is_empty():
+		_paint_pictures()
+
+
+func _queue_fit() -> void:
+	if not _fit_queued:
+		_fit_queued = true
+		fit_inspector.call_deferred()
+
+
+## The panel is as tall as what it holds; past the screen's room, it scrolls.
+func fit_inspector() -> void:
+	_fit_queued = false
+	if _inspector == null:
+		return
+	_inspector_scroll.custom_minimum_size.y = 0.0
+	_more.visible = false
+	var content := _inspector_pages.get_combined_minimum_size().y
+	var chrome := _inspector.get_combined_minimum_size().y
+	var room := maxf(0.0, _root.size.y - PANEL_TOP - 12.0 - chrome)
+	# A list cut off by the screen says so.
+	if content > room + 0.5:
+		_more.visible = true
+		chrome = _inspector.get_combined_minimum_size().y
+		room = maxf(0.0, _root.size.y - PANEL_TOP - 12.0 - chrome)
+	_inspector_scroll.custom_minimum_size.y = minf(content, room)
+	_inspector.offset_bottom = PANEL_TOP + chrome + _inspector_scroll.custom_minimum_size.y
+
+
+## The line keeps its place at the end of the list, so nothing jumps.
+func _show_more() -> void:
+	var bar := _inspector_scroll.get_v_scroll_bar()
+	_more.modulate.a = 1.0 if bar.value + bar.page < bar.max_value - 1.0 else 0.0
 
 
 func show_tab(id: StringName) -> void:
@@ -579,6 +725,7 @@ func show_tab(id: StringName) -> void:
 	for key: StringName in _tabs:
 		(_tabs[key][0] as Button).set_pressed_no_signal(key == id)
 		(_tabs[key][1] as Control).visible = key == id
+	_queue_fit()
 
 
 func _heading(parent: Control, text: String) -> void:
@@ -641,6 +788,7 @@ func _show_part(state: Dictionary) -> void:
 	_part = state.get("selected", {})
 	_inspector.visible = not _part.is_empty() and state.get("tool") != &"garden" \
 		and not bool(state.get("templates_open", false))
+	_show_style(state)
 	if _part.is_empty():
 		return
 	var tower: bool = _part.get("shape") == "tower"
@@ -669,6 +817,7 @@ func _show_part(state: Dictionary) -> void:
 			[_accent_buttons, "accent"], [_roof_color_buttons, "roof_color"]]:
 		for id: StringName in pair[0]:
 			_style_swatch(pair[0][id], String(id) == str(_part.get(pair[1], "")))
+	_queue_fit()
 
 
 func _choose(menu: OptionButton, id: Variant) -> void:
@@ -738,7 +887,7 @@ func _build_shelf() -> void:
 
 
 func _fill_shelf() -> void:
-	_unpainted.clear()
+	_unpainted = _unpainted.filter(func(row: Array) -> bool: return String(row[1]).begins_with("family:"))
 	for child in _shelf_list.get_children():
 		_shelf_list.remove_child(child)
 		child.queue_free()
@@ -759,19 +908,39 @@ func _fill_shelf() -> void:
 			var id: StringName = design["id"]
 			var floors: int = design["floors"]
 			var button := _button("%s\n%d floor%s" % [design["name"], floors, "" if floors == 1 else "s"],
-				"Open as blocks", func() -> void: _send(&"load_design", id),
-				"ti-building" if floors > 3 else "ti-home")
+				"Open as blocks", func() -> void: _send(&"load_design", id))
+			# A stand-in until the picture arrives; never tinted, or the picture would be.
+			button.icon = Icons.get_icon(&"ti-building" if floors > 3 else &"ti-home")
 			button.custom_minimum_size = Vector2(204, 196)
 			button.clip_text = true
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 			button.add_theme_constant_override("icon_max_width", PICTURE.x)
-			grid.add_child(button)
+			if group == UNFINISHED_GROUP:
+				var cell := VBoxContainer.new()
+				cell.add_child(button)
+				cell.add_child(_delete_button(id))
+				grid.add_child(cell)
+			else:
+				grid.add_child(button)
 			if _pictures.has(id):
 				button.icon = _pictures[id]
 			else:
 				_unpainted.append([button, id])
 	_paint_pictures()
+
+
+## Unfinished work is gone for good once deleted, so it takes a second press.
+func _delete_button(id: StringName) -> Button:
+	var button := _button("Delete", "Delete this unfinished design", Callable(), "ti-trash")
+	button.pressed.connect(func() -> void:
+		if button.text == DELETE_CONFIRM:
+			_send(&"discard_draft", id)
+			_fill_shelf.call_deferred()
+		else:
+			button.text = DELETE_CONFIRM)
+	button.mouse_exited.connect(func() -> void: button.text = "Delete")
+	return button
 
 
 # --- shelf pictures -----------------------------------------------------------
@@ -788,7 +957,8 @@ func _paint_pictures() -> void:
 		if not is_instance_valid(row[0]):
 			continue
 		var id: StringName = row[1]
-		var mesh: ArrayMesh = _session.call("preview_mesh", id)
+		var mesh: ArrayMesh = _session.call("family_mesh", StringName(String(id).trim_prefix("family:"))) \
+			if String(id).begins_with("family:") else _session.call("preview_mesh", id)
 		if mesh == null:
 			continue
 		_studio_model.mesh = mesh
@@ -918,9 +1088,14 @@ func _show_scope(state: Dictionary, site: Dictionary) -> void:
 	_scope.text = text
 
 
+## Work that equals what stands (or what the session opened with) has nothing to
+## save or discard, so neither is mentioned.
 func _show_draft(state: Dictionary) -> void:
+	var unfinished := not bool(state.get("at_baseline", not bool(state.get("dirty", true))))
 	var spec: Array = DRAFT_STATES.get(state.get("draft_state", &"none"), [Feedback.INFO, ""])
+	if not unfinished:
+		spec = [Feedback.INFO, ""]
 	Feedback.show_line(_draft, spec[0], spec[1])
 	# Words and icon are enough here; the top bar has no room for a prefix.
 	(_draft.get_node("Text") as Label).text = spec[1]
-	_discard.visible = bool(state.get("can_discard", false))
+	_discard.visible = unfinished and bool(state.get("can_discard", false))

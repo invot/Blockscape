@@ -1,0 +1,17 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/ashlar_albedo.png" id="1_tf3nx"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/ashlar_normal.png" id="2_1ul4t"]
+
+[resource]
+resource_name = "Granite"
+albedo_color = Color(0.4160194, 0.42811987, 0.44965613, 1)
+albedo_texture = ExtResource("1_tf3nx")
+roughness = 0.55
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_1ul4t")
+uv1_scale = Vector3(0.8, 0.8, 0.8)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 6.0
+texture_filter = 5
