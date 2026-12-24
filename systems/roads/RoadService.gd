@@ -270,8 +270,8 @@ func build_segment_mesh(
 	if segment == null:
 		return ArrayMesh.new()
 	var cuts := get_curb_cuts_for_segment(segment_id)
-	var mesh := RoadMeshBuilder.build_with_curb_cuts(
-		segment, cuts, trim_start, trim_end, ground, start_raise, end_raise
+	var mesh := RoadMeshBuilder.build_street(
+		get_network(), segment, cuts, trim_start, trim_end, ground, start_raise, end_raise
 	)
 	for plan in get_curb_plans():
 		if StringName(str(plan.get("segment_id", ""))) != segment_id:

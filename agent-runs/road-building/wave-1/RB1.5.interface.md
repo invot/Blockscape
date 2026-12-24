@@ -1,0 +1,5 @@
+# B · Site surfaces
+
+SitePreview.build_mesh(preview) returns ArrayMesh. Inspect surface_get_material(i).get_meta("recipe_key", "") as String. A 45° left row with six stalls, accessible=1 and ev=2 uses stall_45_left_accessible, hatch, stall_45_left_standard, stall_45_left_ev and aisle. Set hand="right" for opposing geometry. EV starts at the far end so ev=6 also marks the accessible bay. The catalogue defaults to left and zero electric spaces. 60° retains validated geometry with the nearest angled art. Parking polygons begin at the two front corners. UV +v points to the drive aisle and +u runs from second to first front corner. The access polygon is independently hatched, excluded from car counts.
+
+District previews use terrain contact. Assembly sets local_space=true for reusable geometry. Driveway and drive-through use aisle pavement outside the sidewalk. Sidewalk crossings use driveway. Inspect the detached site group in ExteriorAssembly and RuntimeBake, and the Site child of BuildingGhost.

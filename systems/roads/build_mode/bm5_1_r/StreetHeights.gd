@@ -11,6 +11,8 @@ var _segments := {} ## id -> {rect, line, tops, bands, half}
 var _nodes := {} ## id -> {rect, pavement, ring, y, reach, raise}; {} where nothing is lifted
 var _places := {} ## Vector2i -> [segment ids, node ids]; which pieces may touch a cell
 var _mapped := -1
+var _curb_revision := -1
+var _cuts := {}
 
 
 func _init(network: RoadNetwork) -> void:
@@ -88,7 +90,25 @@ func height_at(point: Vector2) -> float:
 				continue
 			if int(band["surface"]) != RoadProfile.Surface.SIDEWALK:
 				return top + float(band["lift"])
-			walk = _higher(walk, top + float(band["lift"]))
+			var rise := float(band.lift)
+			if band.kind in [&"sidewalk_l", &"sidewalk_r"]:
+				var at: PackedFloat32Array = street.rises
+				rise = RoadMeshBuilder.SURFACE_LIFT_M + lerpf(at[i], at[i + 1], part)
+				if RoadService.get_network() == _network:
+					var revision := RoadService.get_curb_revision()
+					if revision != _curb_revision:
+						_cuts.clear()
+						_curb_revision = revision
+					if not _cuts.has(id):
+						_cuts[id] = RoadService.get_curb_cuts_for_segment(id)
+					var station := float(street.start) + (i + part) * float(street.step)
+					for cut: Dictionary in _cuts[id]:
+						if int(cut.side) != (-1 if band.kind == &"sidewalk_l" else 1):
+							continue
+						if station >= cut.start_m and station <= cut.end_m:
+							var t := inverse_lerp(float(band.a), float(band.b), lateral)
+							rise = RoadMeshBuilder.SURFACE_LIFT_M + RoadProfile.CURB_RISE * (1.0 - t if cut.side < 0 else t)
+			walk = _higher(walk, top + rise)
 	return walk
 
 
@@ -243,7 +263,7 @@ func _segment(id: StringName) -> Dictionary:
 	if segment != null and segment.profile != null:
 		var start := _node(segment.start_node_id)
 		var end := _node(segment.end_node_id)
-		out = tops_of(segment, _trim(start), _trim(end), float(start.get("raise", 0.0)), float(end.get("raise", 0.0)))
+		out = _tops(_network, segment, _trim(start), _trim(end), float(start.get("raise", 0.0)), float(end.get("raise", 0.0)))
 	_segments[id] = out
 	return out
 
@@ -256,6 +276,11 @@ static func _trim(node: Dictionary) -> float:
 ## `tops` holds the line without the lift of a band; `bands` carry that, SURFACE_LIFT_M
 ## included; `parts` is for _nearest(). {} when the junctions at its ends pave all of it.
 static func tops_of(segment: RoadSegment, trim_start := 0.0, trim_end := 0.0, raise_start := 0.0, raise_end := 0.0) -> Dictionary:
+	return _tops(null, segment, trim_start, trim_end, raise_start, raise_end)
+
+
+static func _tops(network: RoadNetwork, segment: RoadSegment, trim_start: float, trim_end: float,
+		raise_start: float, raise_end: float) -> Dictionary:
 	var length := segment.get_length() - trim_start - trim_end
 	if length <= RoadMeshBuilder.MIN_TRIMMED_LENGTH_M:
 		return {}
@@ -268,6 +293,13 @@ static func tops_of(segment: RoadSegment, trim_start := 0.0, trim_end := 0.0, ra
 		positions.append(segment.sample_point(at) + Vector3.UP * lerpf(raise_start, raise_end, part))
 		var right := segment.sample_tangent(at).cross(Vector3.UP)
 		rights.append(right.normalized() if right.length_squared() > 0.000001 else Vector3.RIGHT)
+	RoadMeshBuilder.smooth_frames(segment, positions, rights)
+	var rises := PackedFloat32Array()
+	var step := length / (count - 1)
+	if network != null:
+		var crosses := RoadMeshBuilder.junction_samples(network, segment, trim_start, trim_end, rights)
+		for i in count:
+			rises.append(RoadMeshBuilder.walk_rise(crosses, segment.uv_origin_m + trim_start + step * i))
 	var total := segment.get_total_width()
 	var ground := RoadRoot.ground_sampler()
 	if ground.is_valid():
@@ -278,7 +310,7 @@ static func tops_of(segment: RoadSegment, trim_start := 0.0, trim_end := 0.0, ra
 		tops.append(position.y)
 	var bands: Array[Dictionary] = []
 	for band in segment.profile.get_bands():
-		bands.append({"a": band["a"], "b": band["b"], "surface": band["surface"],
+		bands.append({"kind": band.kind, "a": band["a"], "b": band["b"], "surface": band["surface"],
 			"lift": float(band["lift"]) + RoadMeshBuilder.SURFACE_LIFT_M})
 	return {"rect": StreetZones.bounds(line).grow(total * 0.5 + 0.1), "line": line, "tops": tops, "bands": bands, "half": total * 0.5, "parts": {},
-		"print": hash([tops, segment.profile.signature()])}
+		"rises": rises, "start": trim_start, "step": step, "print": hash([tops, rises, segment.profile.signature()])}

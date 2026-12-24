@@ -168,8 +168,8 @@ func _collect() -> Dictionary:
 		# PathRelief, which knows its real edge.
 		var soft := segment.profile != null and not segment.is_bridge and segment.profile.is_surfaced()
 		if line.size() >= 2:
-			found[StringName("road:%s" % segment.id)] = {"print": hash([line, reach, segment.is_bridge, soft]),
-				"kind": &"path" if soft else &"road", "line": line, "half": reach, "bridge": segment.is_bridge}
+			found[StringName("road:%s" % segment.id)] = {"print": hash([segment.control_points, reach, segment.is_bridge, soft, segment.profile != null and segment.profile.is_path()]),
+				"kind": &"path" if soft else &"road", "walk": segment.profile != null and segment.profile.is_path(), "line": line, "half": reach, "bridge": segment.is_bridge}
 	for node in RoadService.get_nodes():
 		var incident: Array[RoadSegment] = []
 		var facts := [node.position, node.turnaround_m]
@@ -202,6 +202,7 @@ func _pave(row: Dictionary) -> void:
 	# A junction in the middle of a span has water below it.
 	row["bridge"] = incident.all(func(segment: RoadSegment) -> bool: return segment.is_bridge)
 	row["line"] = outline if outline.size() >= 3 else PackedVector2Array()
+	row["center"] = node.get_position_2d()
 	row.erase("node")
 	row.erase("incident")
 

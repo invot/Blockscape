@@ -19,7 +19,7 @@ enum Surface { ASPHALT, SIDEWALK, MARKINGS }
 
 const CURB_RISE := 0.15
 const MEDIAN_RISE := 0.20
-const PAINT_LIFT := 0.02
+const PAINT_LIFT := 0.0
 const PARALLEL_PARKING_WIDTH := 2.4
 const ANGLED_PARKING_WIDTH := 4.8
 const LANE_COUNT_MIN := 1
@@ -157,7 +157,7 @@ func get_asphalt_span() -> PackedFloat32Array:
 	return out
 
 
-## Solid paint drawn as geometry: edge lines, the centre pair when there is no
+## Coplanar source intervals for material paint: edge lines, the centre pair when there is no
 ## median, and a painted median fill. Dashed lane dividers are the shader's job
 ## (get_divider_offsets), which is what keeps per-lane geometry out of the mesh.
 func get_marking_bands() -> Array[Dictionary]:
@@ -174,8 +174,9 @@ func get_marking_bands() -> Array[Dictionary]:
 		out.append({"a": lo + 0.10, "b": lo + 0.22, "lift": PAINT_LIFT})
 		out.append({"a": hi - 0.22, "b": hi - 0.10, "lift": PAINT_LIFT})
 	if median_type == Median.NONE and maxi(lane_fwd, lane_back) > 1 and hi - lo >= 1.2:
-		out.append({"a": -0.23, "b": -0.13, "lift": PAINT_LIFT})
-		out.append({"a": 0.13, "b": 0.23, "lift": PAINT_LIFT})
+		var center := lo + parking_span(parking_l) + lane_back * lane_width
+		out.append({"a": center - 0.23, "b": center - 0.13, "lift": PAINT_LIFT})
+		out.append({"a": center + 0.13, "b": center + 0.23, "lift": PAINT_LIFT})
 	elif median_type == Median.PAINTED:
 		for band in get_bands():
 			if band["kind"] == &"median":
@@ -278,7 +279,7 @@ func signature() -> String:
 		int(parking_l),
 		int(parking_r),
 		int(median_type),
-		lane_back + lane_fwd,
+		lane_back * 10 + lane_fwd,
 	] + finish
 
 

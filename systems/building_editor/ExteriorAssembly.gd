@@ -1324,7 +1324,7 @@ static func _resolve_feature_meshes(
 		sets[GROUP_DETAILS] as MeshSurfaceSet, story_views, origin, issues
 	)
 	var site_totals := _append_site_group(
-		sets[GROUP_SITE] as MeshSurfaceSet, safe, blueprint, origin, issues
+		safe, blueprint, origin, issues
 	)
 	var massing_totals := _append_massing_group(
 		sets[GROUP_MASSING] as MeshSurfaceSet, massing, origin, issues
@@ -1354,19 +1354,30 @@ static func _resolve_feature_meshes(
 
 	var group_rows: Array[Dictionary] = []
 	var merged := MeshSurfaceSet.new()
+	var site_mesh: ArrayMesh = site_totals.get("mesh", ArrayMesh.new())
 	for group_id in GROUP_ORDER:
 		var set := sets[group_id] as MeshSurfaceSet
-		var mesh := set.commit(materials)
+		var mesh := site_mesh if group_id == GROUP_SITE else set.commit(materials)
+		var ids := set.material_ids()
+		var triangles := set.triangle_count()
+		if group_id == GROUP_SITE:
+			triangles = mesh.get_faces().size() / 3
+			for index in mesh.get_surface_count():
+				var mat := mesh.surface_get_material(index)
+				ids.append(mat.get_meta("finish", _material_id_for(mat, materials)))
+		else:
+			_append_mesh(mesh, merged, materials, Vector2.ZERO)
 		group_rows.append({
 			"id": group_id,
 			"kind": group_id,
 			"mesh": mesh,
 			"surface_count": mesh.get_surface_count(),
-			"triangle_count": set.triangle_count(),
-			"material_ids": set.material_ids(),
-			"empty": set.is_empty(),
+			"triangle_count": triangles,
+			"material_ids": ids,
+			"empty": triangles == 0,
 		})
-		_append_mesh(mesh, merged, materials, Vector2.ZERO)
+	var combined := merged.commit(materials)
+	_copy_site_surfaces(site_mesh, combined, Vector2.ZERO)
 
 	var cents := int(facade_totals["finishes_cents"]) + int(facade_totals["curve_cents"])
 	cents += int(details_totals["cents"]) + int(site_totals["cents"])
@@ -1407,7 +1418,7 @@ static func _resolve_feature_meshes(
 		"units": "metres",
 		"origin": origin,
 		"items": group_rows,
-		"mesh": merged.commit(materials),
+		"mesh": combined,
 	}
 	return {
 		"features": summary,
@@ -1688,8 +1699,30 @@ static func _append_details_group(
 	return totals
 
 
+## Site pages carry independent UVs and shader materials. The palette
+## accumulator only accepts positions, normals and palette identifiers.
+static func _copy_site_surfaces(source: ArrayMesh, target: ArrayMesh, origin: Vector2) -> void:
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		if origin != Vector2.ZERO:
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for i in vertices.size():
+				vertices[i] -= Vector3(origin.x, 0, origin.y)
+			arrays[Mesh.ARRAY_VERTEX] = vertices
+		target.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		target.surface_set_material(target.get_surface_count() - 1, source.surface_get_material(surface))
+
+
+## Rebuild only the detached site for the Studio and placement ghost.
+static func site_mesh_for(blueprint: BuildingBlueprint, centered: bool = true) -> ArrayMesh:
+	if blueprint == null or not blueprint.has_authoring():
+		return null
+	var snapshot := snapshot_from_blueprint(blueprint)
+	var origin := blueprint.footprint_centroid() if centered else Vector2.ZERO
+	return _append_site_group(snapshot, blueprint, origin, []).get("mesh")
+
+
 static func _append_site_group(
-	surfaces: MeshSurfaceSet,
 	safe: Dictionary,
 	blueprint: BuildingBlueprint,
 	origin: Vector2,
@@ -1715,7 +1748,10 @@ static func _append_site_group(
 		"shell": blueprint.compute_footprint_polygon(),
 	}
 	var preview := SitePlan.preview(plan, context)
-	_append_mesh(SitePreview.build_mesh(preview), surfaces, BuildingMaterials.all(), origin)
+	preview["local_space"] = true
+	var mesh := ArrayMesh.new()
+	_copy_site_surfaces(SitePreview.build_mesh(preview), mesh, origin)
+	totals["mesh"] = mesh
 	totals["items"] = items.size()
 	totals["footprint_area_m2"] = float(preview.get("footprint_area_m2", 0.0))
 	totals["cents"] = int((preview.get("cost", {}) as Dictionary).get("total_cents", 0))

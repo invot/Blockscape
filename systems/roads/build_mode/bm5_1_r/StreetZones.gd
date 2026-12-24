@@ -35,7 +35,7 @@ func _collect(network: RoadNetwork) -> void:
 		if segment.profile == null or segment.profile.is_path() or segment.control_points.size() < 2:
 			continue
 		var half := segment.get_total_width() * 0.5
-		var line := segment.get_plan_polyline(1.0) if segment.is_curve or segment.control_points.size() > 2 \
+		var line := segment.get_plan_polyline(RoadMeshBuilder.SAMPLE_STEP_M) if segment.is_curve or segment.control_points.size() > 2 \
 			else PathShape.flat(segment.control_points)
 		_rows.append({"rect": bounds(line).grow(half), "line": line, "half": half, "segment": segment.id,
 			"print": hash([line, half])})

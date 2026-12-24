@@ -37,6 +37,21 @@ var _body_nodes: Array[StaticBody3D] = []
 var _occluder_roots: Array[Node3D] = []
 var _site_root: Node3D = null
 var _last_stats: Dictionary = {}
+var _site_revision := Vector2i(-1, -1)
+
+
+func _process(_delta: float) -> void:
+	if _site_root == null:
+		return
+	var revision := Vector2i(TerrainService.get_revision(), TerrainService.get_cover_revision())
+	if _site_revision == revision:
+		return
+	_site_revision = revision
+	for node: MultiMeshInstance3D in _site_root.get_children():
+		if node.has_meta("site_source"):
+			var mesh := SitePreview.at_grade(node.get_meta("site_source"), node.get_meta("placement"))
+			node.multimesh.mesh = mesh
+			node.custom_aabb = _instance_bounds(mesh, [node.get_meta("placement")])
 
 
 func setup(p_cache: RuntimeBakeCache = null, options: Dictionary = {}) -> void:
@@ -178,6 +193,17 @@ func _mount_asset(asset: RuntimeAsset, transforms: Array) -> void:
 	for group_id in asset.group_order:
 		var mesh := asset.get_group_mesh(group_id)
 		if mesh == null:
+			continue
+		# Pavement follows each lot independently. Shells and repeated
+		# components still share their per-design MultiMeshes.
+		if group_id == &"site" and TerrainService.get_canvas() != null:
+			for placement: Transform3D in transforms:
+				var graded := SitePreview.at_grade(mesh, placement)
+				var site := _make_multimesh(graded, [placement])
+				site.set_meta("site_source", mesh)
+				site.set_meta("placement", placement)
+				_ensure_site_root().add_child(site)
+				groups.append(site)
 			continue
 		var node := _make_multimesh(mesh, transforms)
 		node.name = "Group_%s_%s" % [short, String(group_id)]

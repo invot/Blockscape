@@ -490,7 +490,7 @@ func _finish_job(key: Vector2i, show_it: bool) -> void:
 	WorkerThreadPool.wait_for_task_completion(work["task"])
 	_jobs.erase(key)
 	var chunk := get_chunk_node(key.x, key.y)
-	if show_it and chunk != null:
+	if show_it and chunk != null and not _dirty_chunks.has(key):
 		chunk.mesh = TerrainMeshBuilder.to_mesh(work["box"][0])
 
 
@@ -726,7 +726,9 @@ func load_state(state: Dictionary) -> Error:
 
 	_revision = maxi(1, int(state.get("revision", 0)))
 	_cover_revision += 1
+	relief.follow()
 	relief.refresh()
+	relief.ground_changed(GridManager.get_bounds())
 	_build_chunks()
 	cover_changed.emit(GridManager.get_bounds())
 	heights_changed.emit(GridManager.get_bounds())
@@ -772,6 +774,7 @@ func _mark_edited(area: Rect2i) -> void:
 	var world_rect := get_pixel_world_rect(area)
 	mark_rect_dirty(world_rect)
 	heights_changed.emit(world_rect)
+	relief.ground_changed(world_rect)
 
 
 ## Paths change the picture of the ground, never its heights: no revision, no signal.

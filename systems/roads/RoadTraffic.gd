@@ -109,7 +109,11 @@ func get_vehicle_counts() -> Dictionary:
 	return {"local": _local_count, "through": _moving.size() + _through_count, "parked": _parked}
 
 
+var _heights: StreetHeights
+
+
 func rebuild(network: RoadNetwork, aprons: Dictionary) -> void:
+	_heights = StreetHeights.new(network)
 	_beams.clear()
 	_beam_poll = 0.0
 	_night = Vehicles.night_at(GameClock.get_hour())
@@ -317,7 +321,11 @@ func _process(delta: float) -> void:
 			var rear := curve.sample_baked(fposmod(d - 0.9, length))
 			var heading := front - rear
 			if heading.length_squared() > 0.001:
-				car.transform = Transform3D(Basis.looking_at(heading), curve.sample_baked(d))
+				var point := curve.sample_baked(d)
+				var y := _heights.height_at(Vector2(point.x, point.z))
+				if is_finite(y):
+					point.y = y
+				car.transform = Transform3D(Basis.looking_at(heading), point)
 	_beam_poll -= delta
 	if _beam_poll <= 0.0:
 		_beam_poll = 0.18
@@ -357,27 +365,57 @@ func _park(segment: RoadSegment, aprons: Dictionary, budget: int) -> int:
 		if band.kind != &"parking_l" and band.kind != &"parking_r":
 			continue
 		var offset := (float(band.a) + float(band.b)) * 0.5
-		var distance := float(aprons.get(segment.start_node_id, 0.0)) + (9.0 if offset > 0.0 else 14.0)
-		var stop := segment.get_length() - float(aprons.get(segment.end_node_id, 0.0)) - 8.0
-		while distance < stop and count < budget:
-			var blocked := false
-			for cut in cuts:
-				if int(cut.side) == signf(offset) and distance > float(cut.start_m) - 3.0 and distance < float(cut.end_m) + 3.0:
-					blocked = true
-					break
-			if not blocked:
+		var side := -1 if band.kind == &"parking_l" else 1
+		var runs := RoadMeshBuilder.parking_runs(segment, cuts, side,
+			RoadRoot.trim_at(segment, segment.start_node_id, aprons),
+			RoadRoot.trim_at(segment, segment.end_node_id, aprons))
+		for run in runs:
+			var distance := run.x + RoadMeshBuilder.BAY_M * 0.5
+			while distance < run.y and count < budget:
 				var point := segment.sample_point(distance)
-				var facing := segment.sample_tangent(distance)
+				var front := segment.sample_point(distance + 2.0)
+				var rear := segment.sample_point(distance - 2.0)
+				var facing := (front - rear).normalized()
 				var right := facing.cross(Vector3.UP).normalized()
+				point += right * offset
 				point.y = _road_height(segment, point, right)
-				var car := _spawn(int(distance) + segment.id.hash(), true)
-				car.transform = Transform3D(Basis.looking_at(facing * signf(offset)), point + right * offset)
+				var model := int(distance) + segment.id.hash()
+				if not fits_bay(segment, band, distance, point, facing, Vehicles.mesh(model).get_aabb()):
+					distance += RoadMeshBuilder.BAY_M
+					continue
+				var car := _spawn(model, true)
+				car.transform = Transform3D(Basis.looking_at(facing * side), point)
 				count += 1
-			distance += 10.0 if count % 3 == 1 else 23.0
+				distance += RoadMeshBuilder.BAY_M * (2 if count % 3 == 1 else 4)
 	return count
 
 
+## At a tight bend the inner bay can be shorter than the vehicle. Check
+## the whole bounding box against its own side of the measured road.
+static func fits_bay(segment: RoadSegment, band: Dictionary, distance: float, point: Vector3,
+		facing: Vector3, box: AABB) -> bool:
+	var line := PackedVector2Array()
+	for i in 13:
+		var pos := segment.sample_point(distance + (i - 6) * 0.5)
+		line.append(Vector2(pos.x, pos.z))
+	var side := 1.0 if band.kind == &"parking_r" else -1.0
+	var basis := Basis.looking_at(facing * side)
+	for x: float in [box.position.x, box.end.x]:
+		for z: float in [box.position.z, box.end.z]:
+			var p := point + basis * Vector3(x, 0.0, z)
+			var q := Vector2(p.x, p.z)
+			var nearest := PathShape.nearest(line, q)
+			var lateral := side * float(nearest.distance)
+			if lateral < band.a or lateral > band.b or not StreetZones.alongside(line, q):
+				return false
+	return true
+
+
 func _road_height(segment: RoadSegment, point: Vector3, right: Vector3) -> float:
+	if _heights != null:
+		var contact := _heights.height_at(Vector2(point.x, point.z))
+		if is_finite(contact):
+			return contact
 	var half := segment.get_total_width() * 0.5
 	var height := point.y
 	for lateral in [-half, 0.0, half]:

@@ -27,7 +27,7 @@ const DISC_SEGMENTS := 32
 const STRAIGHT_ANGLE_DEG := 170.0
 ## Two arms at least this far apart are one road passing through a junction, gently bent or not.
 const THROUGH_ANGLE_DEG := 150.0
-const SKIRT_DROP_M := 0.25
+const SKIRT_DROP_M := RoadMeshBuilder.SKIRT_DROP_M
 const TILE_M := 8.0
 
 const SURFACE_ASPHALT := "asphalt"
@@ -69,9 +69,9 @@ static func needs_slab(node: RoadNode, incident: Array) -> bool:
 		return true
 	if absf(first.profile.get_total_width() - second.profile.get_total_width()) > 0.01:
 		return true
-	var angle := Geom2D.interior_angle_deg(
-		node.position, _other_position(first, node.id), _other_position(second, node.id)
-	)
+	# Compare tangents at the joint. Chords of two quarter-circles would
+	# spuriously request a right-angle apron in a continuous ring.
+	var angle := absf(rad_to_deg(_segment_ray(first, node).angle_to(_segment_ray(second, node))))
 	return angle < STRAIGHT_ANGLE_DEG
 
 
@@ -214,7 +214,7 @@ static func _segment_ray(segment: RoadSegment, node: RoadNode) -> Vector2:
 	if segment == null or node == null or segment.get_length() <= 0.001:
 		return Vector2.ZERO
 	var at_start := segment.start_node_id == node.id
-	var distance := 1.0 if at_start else maxf(segment.get_length() - 1.0, 0.0)
+	var distance := 0.0 if at_start else segment.get_length()
 	var tangent := segment.sample_tangent(distance)
 	var ray := Vector2(tangent.x, tangent.z)
 	if not at_start:
@@ -481,7 +481,7 @@ static func _carriageways(node: RoadNode, incident: Array) -> Array:
 		if segment == null or segment.profile == null or segment.get_length() <= 0.001:
 			continue
 		var at_start := segment.start_node_id == node.id
-		var distance := 1.0 if at_start else maxf(segment.get_length() - 1.0, 0.0)
+		var distance := 0.0 if at_start else segment.get_length()
 		var tangent := segment.sample_tangent(distance)
 		var along := Vector2(tangent.x, tangent.z)
 		if along.length_squared() <= 0.000001:
@@ -510,14 +510,14 @@ static func _carriageways(node: RoadNode, incident: Array) -> Array:
 ## ends flush where a road's curb runs and can never lay sidewalk across a mouth.
 static func _curb_ring(
 	pavement: PackedVector2Array, node: RoadNode, incident: Array, width: float, node_y: float,
-	extra_drop: float = 0.0
+	_extra_drop: float = 0.0
 ) -> MeshSurface:
 	var surface := MeshSurface.new()
 	if pavement.size() < 3 or width <= 0.001:
 		return surface
 	var arms := _carriageways(node, incident)
 	var top_y := node_y + RoadProfile.CURB_RISE - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M
-	var low_y := node_y - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M - SKIRT_DROP_M - extra_drop
+	var low_y := node_y - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M - SKIRT_DROP_M
 	var curb_y := top_y - RoadProfile.CURB_RISE
 	# The union can repeat a point (two clipped pieces meeting on the same corner). A repeated
 	# vertex has no edge on either side, so `_outline_ring` drops it and the strips beside it stop

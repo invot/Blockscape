@@ -1,0 +1,40 @@
+test_architecture.gd           1084 assertions, 0 failures
+tests: 1084 assertions, 0 failures
+test.sh: OK
+test_bc34_site.gd               776 assertions, 0 failures
+tests: 776 assertions, 0 failures
+test.sh: OK
+test_bc42_assembly.gd           202 assertions, 0 failures
+tests: 202 assertions, 0 failures
+test.sh: OK
+test_bc54_runtime.gd            202 assertions, 0 failures
+tests: 202 assertions, 0 failures
+test.sh: OK
+test_building_lot_fit.gd         45 assertions, 0 failures
+tests: 45 assertions, 0 failures
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+ERROR: Pages in use exist at exit in PagedAllocator: N12VariantPools12BucketMediumE
+test.sh: OK
+WARNING: GridManager: 0.3 m is not a legal snap increment; ignored.
+WARNING: ServiceLocator: replacing service 't_service'.
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+WARNING: SaveService: provider 'roads' did not clear (2).
+ERROR: SaveService.register_provider('t_invalid'): missing get_save_version()/save_state()/load_state().
+ERROR: SaveService.register_provider('t_no_version'): missing get_save_version()/save_state()/load_state().
+test_contract.gd                404 assertions, 0 failures
+test_contract_requests.gd       305 assertions, 0 failures
+tests: 709 assertions, 0 failures
+test.sh: OK
+check.sh: refreshing the script class cache…
+check: 701 scripts, 0 parse failures
+check.sh: OK (project parse)
+test_rb1_5_b.gd                 355 assertions, 0 failures
+tests: 355 assertions, 0 failures
+test.sh: OK
+test_building_math.gd           428 assertions, 0 failures
+tests: 428 assertions, 0 failures
+test.sh: OK
+test_rb1_5_b.gd                 355 assertions, 0 failures
+tests: 355 assertions, 0 failures
+test.sh: OK

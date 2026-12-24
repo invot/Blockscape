@@ -18,6 +18,7 @@ var _immediate: ImmediateMesh = null
 var _instance: MeshInstance3D = null
 var _material: StandardMaterial3D = null
 var _frame: MeshInstance3D
+var _surface: MeshInstance3D
 
 
 func _ready() -> void:
@@ -26,6 +27,8 @@ func _ready() -> void:
 
 func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -> void:
 	_ensure()
+	if _surface != null:
+		_surface.hide()
 	if _frame != null:
 		_frame.hide()
 	if _immediate == null:
@@ -33,6 +36,20 @@ func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -
 	_immediate.clear_surfaces()
 	if points.size() < 2 or profile == null:
 		return
+	var root := get_parent() as RoadRoot
+	if root != null:
+		if _surface == null:
+			_surface = MeshInstance3D.new()
+			_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_surface)
+		var segment := RoadSegment.new()
+		segment.profile = profile
+		segment.control_points = points
+		var mesh := RoadMeshBuilder.build(segment, 0.0, 0.0, RoadRoot.ground_sampler())
+		for index in mesh.get_surface_count():
+			mesh.surface_set_material(index, root._material_for(mesh.surface_get_name(index), profile))
+		_surface.mesh = mesh
+		_surface.show()
 	var width := profile.get_total_width()
 	var color := VALID_COLOR if valid else INVALID_COLOR
 	var half := width * 0.5
@@ -43,7 +60,7 @@ func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -
 		for i in points.size():
 			var right := _right_at(points, i)
 			var point: Vector3 = points[i] + right * half * side
-			point.y += LINE_LIFT_M
+			point.y += LINE_LIFT_M + RoadProfile.CURB_RISE
 			if has_previous:
 				_immediate.surface_set_color(color)
 				_immediate.surface_add_vertex(previous)
@@ -51,7 +68,8 @@ func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -
 				_immediate.surface_add_vertex(point)
 			previous = point
 			has_previous = true
-	_add_dashes(points, color)
+	if root == null:
+		_add_dashes(points, color)
 	for center in [points[0], points[-1]]:
 		var previous: Vector3 = center + Vector3.RIGHT * 1.5
 		for i in range(1, 21):
@@ -84,6 +102,8 @@ func show_bridge(points: PackedVector3Array, width: float, style: int) -> void:
 
 
 func clear() -> void:
+	if _surface != null:
+		_surface.hide()
 	if _frame != null:
 		_frame.hide()
 		_frame.mesh = null

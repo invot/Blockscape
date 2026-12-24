@@ -82,8 +82,13 @@ var _loose: Dictionary = {} ## Vector2i quad -> Array[Piece], lowest rank first
 var _built: Dictionary = {} ## the same for the surfaces lane R draws
 var _nothing: Array[Piece] = []
 var _coarse: Dictionary = {} ## cell -> walking height
-var _coarse_stamp := Vector3i(-1, -1, -1)
+var _coarse_stamp := -1
 var _guards: Dictionary = {} ## Vector2i quad -> Array of protection sources, worked out on demand
+const BED_GAP := 0.016
+var _bed := {} # lattice vertex -> offset, sampled on the main thread only
+const BUCKET := 8
+var _near := {} # groups of 8 x 8 lattice vertices -> nearby protection rows
+var _roads := -1
 var _step := 0.0
 var _half := 0.0
 
@@ -100,6 +105,10 @@ func _init(canvas: TerrainCanvas) -> void:
 func follow() -> void:
 	if _canvas.config == null:
 		return
+	var roads := RoadService.get_revision()
+	if _roads != roads:
+		_roads = roads
+		_canvas.protection.update()
 	var found := ServiceLocator.get_service(SERVICE_KEY)
 	if found == _source and (found == null or is_instance_valid(_source)):
 		if _step != _canvas.get_quad_spacing() or _half != _canvas.config.district_size * 0.5:
@@ -108,9 +117,16 @@ func follow() -> void:
 	if is_instance_valid(_source) and _source.is_connected(&"surfaces_changed", refresh):
 		_source.disconnect(&"surfaces_changed", refresh)
 	_source = found
+	_bed.clear()
+	_near.clear()
+	_coarse.clear()
+	_canvas.protection.update()
 	if _source != null and _source.has_signal(&"surfaces_changed"):
 		_source.connect(&"surfaces_changed", refresh)
 	refresh()
+	for row: Dictionary in _canvas.protection.get_sources().values():
+		if row.kind in [&"road", &"junction"]:
+			_canvas.mark_rect_dirty(row.rect.grow(4.0 * _step))
 
 
 ## Read the ribbons in `area` again (default: all) and keep what did not change.
@@ -124,6 +140,8 @@ func refresh(area: Variant = null) -> void:
 		_rows.clear()
 		_loose.clear()
 		_built.clear()
+		_bed.clear()
+		_near.clear()
 		_step = step
 		_half = half
 		area = null
@@ -149,7 +167,8 @@ func refresh(area: Variant = null) -> void:
 	if areas.is_empty():
 		return
 	revision += 1
-	_guards.clear()
+	for changed_area in areas:
+		_invalidate(changed_area)
 	changed.emit(areas)
 
 
@@ -222,6 +241,8 @@ func _index(row: Dictionary, enter: bool) -> void:
 	for i in line.size() - 1:
 		var piece := Piece.new(row, i) if enter else null
 		var reach := maxf(halves[i], halves[i + 1]) + EDGE_REACH + FINE_CELL
+		if row.surface == PathSurfaces.LEGACY:
+			reach += 1.75 * _step
 		var box := Rect2(line[i], Vector2.ZERO).expand(line[i + 1]).grow(reach)
 		var first := quad_of(box.position)
 		var last := quad_of(box.end)
@@ -293,8 +314,16 @@ func get_half() -> float:
 
 
 func _construction_changed(areas: Array[Rect2]) -> void:
-	_guards.clear()
-	_coarse.clear()
+	for area in areas:
+		_invalidate(area)
+		if _step > 0.0 and not _near.is_empty():
+			var region := area.grow(_step * 2.0)
+			var first := _bucket(quad_of(region.position))
+			var last := _bucket(quad_of(region.end))
+			for z in range(first.y, last.y + 1):
+				for x in range(first.x, last.x + 1):
+					_near.erase(Vector2i(x, z))
+
 	if _loose.is_empty():
 		return
 	var touched: Array[Rect2] = []
@@ -304,6 +333,111 @@ func _construction_changed(areas: Array[Rect2]) -> void:
 				touched.append(area.grow(GUARD_M).intersection(row["rect"]))
 	if not touched.is_empty():
 		changed.emit(touched)
+
+
+## Crossfall changes can raise the opposite verge. Only affected street widths
+## need rebuilding. A road's provider has refreshed its drape by the next frame.
+func ground_changed(area: Rect2) -> void:
+	if _step <= 0.0:
+		return
+	_invalidate(area, false)
+	for row: Dictionary in _canvas.protection.paving_near(area.grow(_step)):
+		if not row.bridge and row.kind != &"path":
+			_invalidate(area.grow(float(row.get("half", 10.0)) * 2.0 + 2.0).intersection(row.rect))
+
+
+func _invalidate(area: Rect2, mesh := true) -> void:
+	if _step <= 0.0:
+		return
+	var region := area.grow(4.0 * _step)
+	if mesh and is_instance_valid(_source):
+		_canvas.mark_rect_dirty(region)
+	for cache: Dictionary in [_bed, _guards, _coarse]:
+		if cache.is_empty():
+			continue
+		var spacing := COARSE_CELL if is_same(cache, _coarse) else _step
+		var origin := 0.0 if is_same(cache, _coarse) else _half
+		var first := Vector2i(((region.position + Vector2.ONE * origin) / spacing).floor())
+		var last := Vector2i(((region.end + Vector2.ONE * origin) / spacing).ceil())
+		for z in range(first.y, last.y + 1):
+			for x in range(first.x, last.x + 1):
+				cache.erase(Vector2i(x, z))
+
+
+static func _bucket(key: Vector2i) -> Vector2i:
+	return Vector2i((Vector2(key) / BUCKET).floor())
+
+
+## Raise just the visible lattice. Project to the centre so neither a curb nor
+## a driveway ramp can raise the support into the running lanes.
+func bed_vertex(key: Vector2i) -> float:
+	if _step <= 0.0 or not is_instance_valid(_source) or not _source.has_method(&"surface_height_at"):
+		return 0.0
+	if _bed.has(key):
+		return _bed[key]
+	var p := Vector2(key) * _step - Vector2.ONE * _half
+	var grade := _canvas.get_height_at(p.x, p.y)
+	var lift := 0.0
+	if grade >= _canvas.config.water_level:
+		var shoulder := 1.75 * _step
+		var bucket := _bucket(key)
+		if not _near.has(bucket):
+			var corner := Vector2(bucket * BUCKET) * _step - Vector2.ONE * _half
+			_near[bucket] = _canvas.protection.paving_near(Rect2(corner, Vector2.ONE * BUCKET * _step).grow(shoulder))
+		for row: Dictionary in _near[bucket]:
+			if not (row.rect as Rect2).grow(shoulder).has_point(p):
+				continue
+			if row.bridge or row.kind == &"path" or row.get("walk", false):
+				continue
+			var line: PackedVector2Array = row.line
+			var center := Vector2.ZERO
+			var outside := INF
+			if row.kind == &"junction":
+				center = row.center
+				outside = 0.0 if Geometry2D.is_point_in_polygon(p, line) else ProtectionMap.edge_distance(line, p, true)
+			else:
+				for i in range(1, line.size()):
+					var q := Geometry2D.get_closest_point_to_segment(p, line[i - 1], line[i])
+					var distance := p.distance_to(q) - float(row.half)
+					if distance < outside:
+						center = q
+						outside = distance
+			if outside >= shoulder:
+				continue
+			var top := float(_source.call(&"surface_height_at", center))
+			if is_finite(top):
+				var blend := 1.0 - smoothstep(0.75 * _step, shoulder, outside)
+				lift = maxf(lift, (top - BED_GAP - grade) * blend)
+		# Old raised walks have absolute tops, published separately from
+		# street bands. Preserve their curb and exclude boardwalks and spans.
+		for piece in _built_at(key):
+			if piece.surface != PathSurfaces.LEGACY or piece.row.bridge:
+				continue
+			var levels: PackedFloat32Array = piece.row.level
+			if levels.is_empty():
+				continue
+			var at := _inside(p, piece)
+			var top := lerpf(levels[piece.index], levels[piece.index + 1], at.y)
+			var blend := 1.0 - smoothstep(0.75 * _step, shoulder, -at.x)
+			lift = maxf(lift, (top - RoadProfile.CURB_RISE - BED_GAP - grade) * blend)
+	# A higher junction's shoulder must never mask a lower approach.
+	if lift > 0.0:
+		var local := float(_source.call(&"surface_height_at", p))
+		if is_finite(local):
+			lift = minf(lift, maxf(0.0, local - BED_GAP - grade))
+	_bed[key] = lift
+	return lift
+
+
+func _corners(key: Vector2i) -> Vector4:
+	return Vector4(bed_vertex(key), bed_vertex(key + Vector2i.RIGHT),
+		bed_vertex(key + Vector2i.DOWN), bed_vertex(key + Vector2i.ONE))
+
+
+static func bed_offset(c: Vector4, f: Vector2) -> float:
+	if f.x >= f.y:
+		return c.x + f.x * (c.y - c.x) + f.y * (c.w - c.y)
+	return c.x + f.y * (c.z - c.x) + f.x * (c.w - c.z)
 
 
 ## Streets, junctions, buildings and old raised walks near a quad.
@@ -341,7 +475,7 @@ static func _guard(point: Vector2, sources: Array) -> float:
 ## Offset of the ground from its grade (x), then the reach into worn earth (y) and into
 ## gravel (z): metres inside the walkable edge plus EDGE_REACH, 0 where there is none. w is 1
 ## where the edge is cut clean. Runs on worker threads: it only reads.
-static func shape(point: Vector2, loose: Array[Piece], built: Array[Piece], guards: Array) -> Vector4:
+static func shape(point: Vector2, loose: Array[Piece], built: Array[Piece], guards: Array, bed := 0.0) -> Vector4:
 	var out := Vector4.ZERO
 	var best: Piece = null
 	var best_inside := 0.0
@@ -370,12 +504,16 @@ static func shape(point: Vector2, loose: Array[Piece], built: Array[Piece], guar
 	if best == null:
 		return out
 	out.x = _lay(out.x, best, best_inside, best_t)
+	# Offsets in a row are relative to raw grade. A positive approach to
+	# a sidewalk replaces the bed instead of stacking both heights.
+	if out.x > 0.0 and bed > 0.0:
+		out.x = maxf(0.0, out.x - bed)
 	if out.x != 0.0:
 		# The ground comes back up below a slab, before its side.
 		for piece in built:
 			if piece.on_grade:
 				out.x *= 1.0 - smoothstep(-BUILT_EDGE, 0.0, _inside(point, piece).x)
-		if not guards.is_empty():
+		if not guards.is_empty() and out.x < 0.0:
 			out.x *= _guard(point, guards)
 	return out
 
@@ -406,7 +544,7 @@ static func _inside(point: Vector2, piece: Piece) -> Vector2:
 func recipe(quad: Vector2i) -> Array:
 	if not _loose.has(quad):
 		return []
-	return [_loose[quad].duplicate(), _built_at(quad).duplicate(), _guards_of(quad)]
+	return [_loose[quad].duplicate(), _built_at(quad).duplicate(), _guards_of(quad), _corners(quad)]
 
 
 func _built_at(quad: Vector2i) -> Array[Piece]:
@@ -424,24 +562,32 @@ static func cells_per_quad(step: float) -> int:
 
 ## The exact offset of the ground at a place, metres.
 func offset_at(point: Vector2) -> float:
-	var quad := quad_of(point)
-	if not _loose.has(quad):
+	if _step <= 0.0:
 		return 0.0
-	return shape(point, _loose[quad], _built_at(quad), _guards_of(quad)).x
+	var quad := quad_of(point)
+	var bed := bed_offset(_corners(quad), (point + Vector2.ONE * _half) / _step - Vector2(quad))
+	if not _loose.has(quad):
+		return bed
+	return bed + shape(point, _loose[quad], _built_at(quad), _guards_of(quad), bed).x
 
 
 ## The same as the triangles show it: the fine lattice of ReliefMesh.
 func drawn_offset_at(point: Vector2) -> float:
-	var quad := quad_of(point) if not _loose.is_empty() else Vector2i.ZERO
-	if not _loose.has(quad):
+	if _step <= 0.0:
 		return 0.0
+	var quad := quad_of(point)
+	if not _loose.has(quad):
+		return offset_at(point)
+	var support := _corners(quad)
 	var cell := _step / cells_per_quad(_step)
 	var fine := (point + Vector2.ONE * _half) / cell
 	var low := fine.floor()
 	var part := fine - low
 	var corners := PackedFloat32Array()
 	for corner: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]:
-		corners.append(shape((low + corner) * cell - Vector2.ONE * _half, _loose[quad], _built_at(quad), _guards_of(quad)).x)
+		var p := (low + corner) * cell - Vector2.ONE * _half
+		var bed := bed_offset(support, (low + corner) / cells_per_quad(_step) - Vector2(quad))
+		corners.append(bed + shape(p, _loose[quad], _built_at(quad), _guards_of(quad), bed).x)
 	if part.x >= part.y:
 		return corners[0] + part.x * (corners[1] - corners[0]) + part.y * (corners[3] - corners[1])
 	return corners[0] + part.y * (corners[2] - corners[0]) + part.x * (corners[3] - corners[2])
@@ -460,10 +606,10 @@ func is_stepped(point: Vector2) -> bool:
 func crowd_height_at(point: Vector2, near: bool) -> float:
 	if _guards_of(quad_of(point)).is_empty():
 		var grade := _canvas.get_grade_at(point.x, point.y)
-		return grade if _rows.is_empty() else _on_paths(point, grade)
+		return grade + offset_at(point) if _rows.is_empty() else _on_paths(point, grade)
 	if near:
 		return _canvas.get_surface_height_at(point.x, point.y)
-	var stamp := Vector3i(TerrainService.get_revision(), RoadService.get_revision(), revision)
+	var stamp := RoadService.get_curb_revision()
 	if stamp != _coarse_stamp or _coarse.size() > COARSE_LIMIT:
 		_coarse_stamp = stamp
 		_coarse.clear()
@@ -484,12 +630,12 @@ func walk_height_at(point: Vector2, grade: float) -> float:
 		street = float(_source.call(&"surface_height_at", point))
 	if not is_nan(street):
 		return street
-	return grade if _rows.is_empty() else _on_paths(point, grade)
+	return grade + offset_at(point) if _rows.is_empty() else _on_paths(point, grade)
 
 
 func _on_paths(point: Vector2, grade: float) -> float:
 	var quad := quad_of(point)
-	var height := grade + offset_at(point)
+	var height := grade + drawn_offset_at(point)
 	var path := &""
 	var best := -INF
 	# Lowest first: the last path that covers the point is the one on top.

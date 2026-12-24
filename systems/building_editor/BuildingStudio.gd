@@ -2270,6 +2270,12 @@ func _refresh_live_scene() -> void:
 	draft.transform = staged
 	draft.layers = LOT_LAYER
 	_live_root.add_child(draft)
+	var staged_site := ghost.get_node_or_null("Site") as MeshInstance3D
+	if staged_site != null and staged_site.mesh != null:
+		var site := MeshInstance3D.new()
+		site.mesh = staged_site.mesh
+		site.layers = LOT_LAYER
+		draft.add_child(site)
 	var outline := _live_outline(_lot.get_parcel_polygon())
 	if outline != null:
 		outline.layers = LOT_LAYER
@@ -2859,6 +2865,12 @@ func _refresh_model_all() -> void:
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		model_root.add_child(instance)
 		elevation += float(story.get("height", ExteriorDraft.DEFAULT_STORY_HEIGHT))
+	var site_mesh := ExteriorAssembly.site_mesh_for(_session.blueprint, false)
+	if site_mesh != null:
+		var site := MeshInstance3D.new()
+		site.name = "Site"
+		site.mesh = site_mesh
+		model_root.add_child(site)
 	_living.lay(&"studio", BuilderGround.GroundPlan.of_shell(_session.blueprint), Transform3D.IDENTITY)
 	_add_roof_preview()
 	_refresh_isolation()
@@ -2901,6 +2913,8 @@ func _refresh_isolation() -> void:
 	for index in model_root.get_child_count():
 		var node := model_root.get_child(index) as MeshInstance3D
 		if node == null:
+			continue
+		if node.name == &"Site":
 			continue
 		if node.name == ROOF_NODE:
 			var roof_hidden := (_session.isolated or _cutaway) and active_index != top_index
