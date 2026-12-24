@@ -24,11 +24,16 @@ const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockS
 const Cuts := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeCuts.gd")
 const Links := preload("res://systems/building_editor/build_mode/bm6_1_b/BuildingLinks.gd")
 const Sets := preload("res://systems/building_editor/build_mode/bm6_1_b/WindowSets.gd")
+const Platforms := preload("res://systems/building_editor/build_mode/bm7_1_b/Platforms.gd")
+const PlatformLayout := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformLayout.gd")
+const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
 ## What to_dict() writes itself; any other key is kept and written back (CR-093).
 const KEYS: Array[String] = [
 	"version", "name", "style", "paint", "accent", "roof", "roof_color", "facade", "use_tag", "xs", "zs",
 	"heights", "ground_height", "story_height", "seed", "cells", "faces", "decor", "masses",
 	"gen", "next_id", "family", "overrides", "cuts", "carry", "links",
+	AttachmentRules.KEY, AttachmentRules.KEY_CENTS, AttachmentRules.KEY_GROUND,
+	PlatformGrade.KEY, # Belongs to the building that stands, never to a design.
 ]
 
 ## 0 = front (-Z, the side that faces the street), 1 = +X, 2 = back, 3 = -X.
@@ -90,6 +95,10 @@ var carry: Dictionary = {}
 ## Openings that are there because a path leads to them (CR-100), see BuildingLinks. They
 ## lie over the automatic details and under everything the player chose.
 var links: Array = []
+## Decks, porches and balconies (CR-102), and the heights of the ground round them.
+var attachments: Array = []
+var attachment_ground: Dictionary = {}
+var grade: PlatformGrade.Cut = null ## what the builder would do to the ground; never saved
 var extra: Dictionary = {}
 var _linked: Dictionary = {} ## face Vector4i -> the door row shown there
 var _closed: Dictionary = {} ## face Vector4i -> the row that closes its window
@@ -99,6 +108,11 @@ var _owners: Dictionary = {} ## cell -> index into masses
 var _looks: Dictionary = {}  ## part id -> resolved look, see BlockStyles.look()
 var _placed: Dictionary = {} ## face Vector4i -> {field: overrides row}
 var _covered: Dictionary = {} ## face Vector4i -> what `faces` had before a row covered it
+var _shapes: Array[Dictionary] = [] ## where the attachments are, see PlatformLayout
+var _shaped := true          ## false until doors, rails and price are worked out as well
+var _shaper: BlockPlan = null ## what they were worked out on: this plan, or its parts
+var _stood: Dictionary = {}  ## face Vector4i -> the shape that stands in front of it
+var _platform_doors: Dictionary = {} ## face Vector4i -> true: an automatic door onto one
 
 
 # --- masses -------------------------------------------------------------------
@@ -333,6 +347,7 @@ func place_links() -> void:
 		var on := _closed if kind == Links.CLOSED else _linked
 		if not on.has(key):
 			on[key] = row
+	place_platforms()
 
 
 func set_links(rows: Array) -> void:
@@ -347,6 +362,102 @@ func without_links() -> BlockPlan:
 	var data := to_dict()
 	data.erase("links")
 	return from_dict(data)
+
+
+# --- decks, porches and balconies ---------------------------------------------
+
+
+## Put every attachment where it belongs now. Call it after changing `attachments` or their ground.
+func place_platforms() -> void:
+	_shapes = []
+	_shaped = true
+	_shaper = null
+	_stood.clear()
+	_platform_doors.clear()
+	if attachments.is_empty() or cells.is_empty():
+		return
+	_shaper = self
+	if not massed:
+		# Loose blocks have no walls to hang on: look at them as parts.
+		var parts := BlockPlan.new()
+		parts.xs = xs
+		parts.zs = zs
+		for key: String in ["heights", "ground_height", "story_height", "cells", "faces", "gen", "style", "paint", "roof", "roof_color",
+				"accent", "seed_value", "attachments"]:
+			var value: Variant = get(key)
+			parts.set(key, value.duplicate(true) if value is Array or value is Dictionary else value)
+		parts.attachment_ground = attachment_ground
+		parts.to_masses()
+		_shaper = parts
+		_shapes = parts._shapes
+		_shaped = parts._shaped
+		_stood = parts._stood
+		_platform_doors = parts._platform_doors
+		return
+	_shapes = PlatformLayout.shapes(self)
+	_shaped = _shapes.is_empty()
+	var door := NO_FACE
+	for shape in _shapes:
+		if shape["status"] == AttachmentRules.LOST or shape["type"] == "awning":
+			continue
+		for key: Vector4i in shape["faces"]:
+			_stood[key] = shape
+	for shape in _shapes:
+		if shape["status"] == AttachmentRules.LOST:
+			continue
+		if door == NO_FACE:
+			door = auto_door()
+		var opened := PlatformLayout.door_for(self, shape, door)
+		if opened.y >= 0:
+			_platform_doors[opened] = true
+
+
+## Where every attachment is, without what depends on doors and ground.
+func platforms_placed() -> Array[Dictionary]:
+	return _shapes
+
+
+## Every attachment, solved: place, floor, way down, parts, price and issues.
+func platforms() -> Array[Dictionary]:
+	if not _shaped:
+		_shaped = true
+		PlatformLayout.solve(_shaper, _shapes)
+	return _shapes
+
+
+## One solved attachment, or {}.
+func platform(id: int) -> Dictionary:
+	for shape in platforms():
+		if int(shape["id"]) == id:
+			return shape
+	return {}
+
+
+## What stands right in front of a wall bay, or {}; see PlatformLayout.
+func stood_on(cell: Vector3i, dir: int) -> Dictionary:
+	return _stood.get(Vector4i(cell.x, cell.y, cell.z, dir), {})
+
+
+## A deck or balcony of an upper storey hangs over this stretch of the ground floor's wall.
+func hung_over(cell: Vector3i, dir: int, from: float, to: float) -> bool:
+	if attachments.is_empty():
+		return false
+	var frame := BlockMeshBuilder.wall_frame(self, Vector2.ZERO, cell, dir)
+	for shape in platforms():
+		if shape["status"] == AttachmentRules.LOST or shape["type"] == "awning" or int(shape["level"]) <= cell.y:
+			continue
+		for i in 7:
+			var at := frame * Vector3(lerpf(from, to, i / 6.0), 0.0, 0.2)
+			if PlatformLayout.tier_at(shape, Vector2(at.x, at.z)) >= 0:
+				return true
+	return false
+
+
+func attachment_cents() -> int:
+	var out := 0
+	for shape in platforms():
+		out += int(shape.get("cents", 0))
+	return out
 
 
 ## The link that shows as a door on this wall bay, or {}.
@@ -537,6 +648,8 @@ func face_key(cell: Vector3i, dir: int) -> String:
 
 ## Forget the masses and keep the cells: cell-by-cell editing takes over.
 func drop_masses() -> void:
+	if massed and not attachments.is_empty():
+		Platforms.hold(self)
 	massed = false
 	masses.clear()
 	_owners.clear()
@@ -627,6 +740,9 @@ func to_masses() -> void:
 			mass["faces"] = {}
 		overrides.append_array(by_metres)
 		rebuild_cells()
+	if not attachments.is_empty():
+		Platforms.rebind(self)
+		place_platforms()
 
 
 ## The lines a plan of loose cells really stands on; an unlisted one is DEFAULT_CELL on.
@@ -1034,6 +1150,8 @@ func detail_at(cell: Vector3i, dir: int, door: Vector4i) -> StringName:
 		return &"door"
 	if faces.has(key):
 		return faces[key]
+	if _platform_doors.has(key):
+		return &"garden_door"
 	if _closed.has(key) and key != door:
 		return &"blank"
 	var mass := mass_of(cell)
@@ -1235,6 +1353,8 @@ func compile(id: StringName = &"") -> BuildingBlueprint:
 		floor_data.rebuild_slab()
 		blueprint.floors.append(floor_data)
 	blueprint.blocks = to_dict()
+	if not attachments.is_empty():
+		blueprint.blocks[AttachmentRules.KEY_CENTS] = attachment_cents()
 	blueprint.rebuild_slabs()
 	return blueprint
 
@@ -1521,6 +1641,9 @@ func to_dict() -> Dictionary:
 		out["family"] = String(family)
 	if next_id > 0 and next_id > BuildDetail.next_part_id(0, _part_ids()):
 		out["next_id"] = next_id
+	elif not attachments.is_empty():
+		# Older builds don't count these, so the number is written for them.
+		out["next_id"] = next_mass_id()
 	if not overrides.is_empty():
 		out["overrides"] = overrides.duplicate(true)
 	if not cuts.is_empty():
@@ -1529,6 +1652,10 @@ func to_dict() -> Dictionary:
 		out["carry"] = carry.duplicate(true)
 	if not links.is_empty():
 		out["links"] = links.duplicate(true)
+	if not attachments.is_empty():
+		out[AttachmentRules.KEY] = attachments.duplicate(true)
+		if not attachment_ground.is_empty():
+			out[AttachmentRules.KEY_GROUND] = attachment_ground.duplicate()
 	out.merge(extra.duplicate(true))
 	return out
 
@@ -1539,6 +1666,7 @@ func _part_ids() -> Array[int]:
 		out.append(int(mass["id"]))
 		if mass.has("cuts"):
 			out.append_array(Cuts.ids(mass))
+	out.append_array(AttachmentRules.ids(attachments))
 	return out
 
 
@@ -1573,6 +1701,10 @@ static func from_dict(data: Dictionary) -> BlockPlan:
 		plan.carry = (data["carry"] as Dictionary).duplicate(true)
 	if data.get("links") is Array:
 		plan.links = (data["links"] as Array).duplicate(true)
+	if data.get(AttachmentRules.KEY) is Array:
+		plan.attachments = (data[AttachmentRules.KEY] as Array).duplicate(true)
+		if AttachmentRules.is_ground(data.get(AttachmentRules.KEY_GROUND)):
+			plan.attachment_ground = (data[AttachmentRules.KEY_GROUND] as Dictionary).duplicate()
 	plan.extra = BuildDetail.unknown_keys(data, KEYS)
 	var rows: Array = data.get("cells", [])
 	if rows.size() > MAX_CELLS:
@@ -1602,8 +1734,13 @@ static func from_dict(data: Dictionary) -> BlockPlan:
 			plan.masses.append(mass)
 		plan.massed = true
 		plan.rebuild_cells()
+	else:
+		plan.place_platforms()
 	return plan
 
 
 func duplicate_plan() -> BlockPlan:
-	return from_dict(to_dict())
+	var copy := from_dict(to_dict())
+	if attachments.is_empty() and not attachment_ground.is_empty():
+		copy.attachment_ground = attachment_ground.duplicate() # For the first one put on it.
+	return copy

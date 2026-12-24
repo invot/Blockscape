@@ -324,6 +324,8 @@ static func _balcony(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole
 	var reach := 1.1 if modern else 0.85
 	if not modern:
 		add_casing(sink, frame, Rect2(hole.position + Vector2(0, 0.1), hole.size - Vector2(0, 0.1)), look["trim"], family, false)
+	if not plan.stood_on(bay["cell"], bay["dir"]).is_empty():
+		return # The player's own balcony stands here.
 	sink.box(frame, Vector3(u, -0.04, reach * 0.5), Vector3(span, 0.16, reach), look["trim"], true)
 	if not modern:
 		for side: float in [-1.0, 1.0]:

@@ -579,7 +579,7 @@ static func _level(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 	if whole:
 		if kind == &"parapet" and tall > 0.4 and area.size.x >= 6.0 and family in [&"brick", &"commercial", &"civic", &"industrial"]:
 			_crest(sink, Transform3D(Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD), Vector3(middle.x, y + tall, area.position.y - origin.y)), look, minf(area.size.x * 0.34, 4.6))
-		_plant(sink, middle, area.size, look)
+		add_plant(sink, middle, area.size, look, decked(plan, level, area.get_center()))
 	if look["drainage"]:
 		_hoppers(plan, sink, origin, area, look, level, y)
 
@@ -616,7 +616,8 @@ static func _crest(sink: RefCounted, frame: Transform3D, look: Dictionary, wide:
 
 
 ## Skylights and plant towards the back of a level roof, where the street hardly sees them.
-static func _plant(sink: RefCounted, middle: Vector3, size: Vector2, look: Dictionary) -> void:
+## Whatever would stand on a rooftop deck makes room for it.
+static func add_plant(sink: RefCounted, middle: Vector3, size: Vector2, look: Dictionary, taken: Array[Rect2]) -> void:
 	if minf(size.x, size.y) < 5.0:
 		return
 	var family: StringName = look["family"]
@@ -624,29 +625,55 @@ static func _plant(sink: RefCounted, middle: Vector3, size: Vector2, look: Dicti
 	var back := size.y * 0.18
 	if family == &"contemporary":
 		for i in 2:
+			if not _is_free(taken, Vector2(size.x * (-0.18 + 0.3 * i), back), Vector2(1.3, 1.6)):
+				continue
 			sink.box(frame, Vector3(size.x * (-0.18 + 0.3 * i), 0.12, back), Vector3(1.3, 0.24, 1.6), look["frame"], true)
 			sink.box(frame, Vector3(size.x * (-0.18 + 0.3 * i), 0.25, back), Vector3(1.1, 0.03, 1.4), &"sky_glazing", true)
 		return
 	if family == &"civic" and size.x < 9.0:
 		return
 	# The lift head or stair house, then a cooling unit.
-	if size.x * size.y > 70.0:
+	if size.x * size.y > 70.0 and _is_free(taken, Vector2(-size.x * 0.2, back), Vector2(2.8, 2.6)):
 		sink.box(frame, Vector3(-size.x * 0.2, 1.05, back), Vector3(2.6, 2.1, 2.4), look["wall"], true)
 		sink.box(frame, Vector3(-size.x * 0.2, 2.16, back), Vector3(2.8, 0.12, 2.6), look["trim"], true)
-	sink.box(frame, Vector3(size.x * 0.2, 0.5, back), Vector3(1.5, 0.9, 1.1), &"bm_corrugated_grey", true)
-	for i in 3:
-		sink.box(frame, Vector3(size.x * 0.2, 0.26 + 0.22 * i, back - 0.57), Vector3(1.3, 0.07, 0.04), look["frame"], true)
+	if _is_free(taken, Vector2(size.x * 0.2, back), Vector2(1.5, 1.2)):
+		sink.box(frame, Vector3(size.x * 0.2, 0.5, back), Vector3(1.5, 0.9, 1.1), &"bm_corrugated_grey", true)
+		for i in 3:
+			sink.box(frame, Vector3(size.x * 0.2, 0.26 + 0.22 * i, back - 0.57), Vector3(1.3, 0.07, 0.04), look["frame"], true)
 	if family == &"industrial":
 		for i in 2:
+			if not _is_free(taken, Vector2(size.x * (-0.3 + 0.18 * i), -back * 0.4), Vector2(0.62, 0.62)):
+				continue
 			sink.box(frame, Vector3(size.x * (-0.3 + 0.18 * i), 0.8, -back * 0.4), Vector3(0.42, 1.6, 0.42), look["frame"], true)
 			sink.box(frame, Vector3(size.x * (-0.3 + 0.18 * i), 1.66, -back * 0.4), Vector3(0.62, 0.1, 0.62), look["trim"], true)
 
 
+## The rooftop decks of a level roof with their stair heads, measured from `middle`.
+static func decked(plan: BlockPlan, level: int, middle: Vector2) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if plan.attachments.is_empty():
+		return out
+	for shape in plan.platforms():
+		if shape["kind"] != AttachmentRules.ROOF or shape["status"] == AttachmentRules.LOST or int(shape["level"]) != level + 1:
+			continue
+		var taken: Array = shape["rects"].duplicate()
+		if (shape["access"] as Dictionary).has("house"):
+			taken.append(shape["access"]["house"])
+		for rect: Rect2 in taken:
+			out.append(Rect2(rect.position - middle, rect.size).grow(0.15))
+	return out
+
+
+static func _is_free(taken: Array[Rect2], at: Vector2, size: Vector2) -> bool:
+	return not taken.any(func(rect: Rect2) -> bool: return rect.intersects(Rect2(at - size * 0.5, size)))
+
+
 static func _terrace(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dictionary, look: Dictionary, level: int, members: Dictionary) -> void:
+	var taken := decked(plan, level, Vector2.ZERO)
 	for column: Vector2i in members:
 		var cell := Vector3i(column.x, level, column.y)
 		var r := plan.rect_of(column.x, column.y)
-		if minf(r.size.x, r.size.y) < 1.4:
+		if minf(r.size.x, r.size.y) < 1.4 or not _is_free(taken, r.get_center(), Vector2(1.95, 0.75)):
 			continue
 		var centre := Vector3(r.get_center().x - origin.x, plan.level_base(level + 1) + 0.03, r.get_center().y - origin.y)
 		var at := Transform3D(Basis.IDENTITY, centre)

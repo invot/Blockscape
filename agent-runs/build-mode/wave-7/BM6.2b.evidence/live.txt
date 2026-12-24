@@ -1,0 +1,26 @@
+INFO load_plan true
+INFO toast Community built: 35 lots
+INFO community lots=35 streets=9 refusal=''
+CHECK pass  a house with a door
+INFO toast Milestone grant: § 2,500
+RESULT the game's own crowd, highest speed: 105 people, 8802 looks at walkers, faults {  }, longest step beyond the pace 0.0000 m
+INFO shot own_fast
+CHECK pass  paused, camera moved: 0 people moved
+INFO door (-57.32506, 49.3), out (0.0, -1.0), front (0.0, -1.0), 4.2 m to the sidewalk
+CHECK pass  a fence with one gate
+WARNING: ServiceLocator: replacing service 'sim'.
+INFO walk [(-57.32506, 49.3), (-57.32506, 48.8), (-57.51569, 48.83602), (-59.81637, 45.28059), (-59.77447, 44.41523), (-10.78722, 44.41523), (-10.78723, 30.81523), (-6.684775, 30.81523), (-6.684775, 26.71279), (6.915225, 26.71279), (6.915225, 3.29023), (11.3, 3.175004), (15.3, 2.925003)]
+RESULT the second one passes 0.23 m from the middle of the gate
+INFO shot above_gate
+INFO notice Removed Brick path.
+CHECK pass  erased while paused: nobody moved
+INFO garden paths left 0
+INFO shot above_erased
+CHECK pass  16 of 16 are where they were sent
+RESULT sent people: 1503 looks at walkers, faults {  }, longest step beyond the pace 0.0000 m
+INFO notice Autosaved
+INFO shot above_home
+RESULT and back: 3010 looks at walkers, faults {  }, longest step beyond the pace 0.0000 m
+RESULT finished
+WARNING: 33 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+exit=0

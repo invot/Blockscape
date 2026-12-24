@@ -1,4 +1,9 @@
-# 01 — Architecture & Cross-Lane Contracts (v13, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v14, FROZEN)
+
+> v14 is an additive bump for build-mode Wave 7 (CR-102): the core class `AttachmentRules`
+> (`core/build_mode/bm7_4_c/`) and the optional keys `attachments`, `attachment_cents`,
+> `attachment_ground` and `attachment_cut` in `BuildingBlueprint.blocks`, which `BuildingCosts.feature_cost()` prices. No
+> frozen name, parameter or return type is renamed or removed; old saves load unchanged.
 
 > v13 is an additive bump for build-mode Wave 6 (CR-100, CR-101): the core classes `LinkedEdit` and
 > `LinkRules` (`core/build_mode/bm6_5_c/`), the keys `&"building_links"`, `&"fence_links"` and

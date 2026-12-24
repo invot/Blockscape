@@ -1,0 +1,66 @@
+Repair round 1. people.gd cost, three runs
+== run 1
+INFO houses 300, with a door 150, segments 65
+RESULT tick to 1500 | committed | p50 3.52 p95 4.57 p99 5.07 max 5.53 ms
+RESULT tick to 1500 | now | p50 2.49 p95 3.33 p99 3.67 max 10.02 ms
+RESULT tick to 3999 | committed | p50 2.71 p95 3.30 p99 3.66 max 7.22 ms
+RESULT tick to 3999 | now | p50 2.29 p95 2.69 p99 3.00 max 3.77 ms
+RESULT committed: of 20441 looks at walkers 2810 under a strange roof, 3794 on the asphalt away from crossings
+RESULT now: of 22875 looks at walkers 0 under a strange roof, 0 on the asphalt away from crossings
+RESULT longest step beyond the pace 0.0000 m
+RESULT committed, ticks after an edit | p50 12.59 p95 16.07 max 24.32 ms
+RESULT ticks after an edit | p50 13.19 p95 24.84 max 27.16 ms
+RESULT finished
+== run 2
+INFO houses with a porch or deck 0
+INFO houses 300, with a door 150, segments 65
+RESULT tick to 1500 | committed | p50 3.53 p95 4.57 p99 5.16 max 5.62 ms
+RESULT tick to 1500 | now | p50 2.52 p95 3.32 p99 3.65 max 9.98 ms
+RESULT tick to 3999 | committed | p50 2.73 p95 3.33 p99 3.67 max 7.37 ms
+RESULT tick to 3999 | now | p50 2.29 p95 2.70 p99 2.91 max 3.84 ms
+RESULT committed: of 20441 looks at walkers 2810 under a strange roof, 3794 on the asphalt away from crossings
+RESULT now: of 22875 looks at walkers 0 under a strange roof, 0 on the asphalt away from crossings
+RESULT longest step beyond the pace 0.0000 m
+RESULT committed, ticks after an edit | p50 12.85 p95 15.77 max 17.02 ms
+RESULT ticks after an edit | p50 13.16 p95 24.34 max 26.59 ms
+RESULT finished
+== run 3
+INFO houses with a porch or deck 0
+INFO houses 300, with a door 150, segments 65
+RESULT tick to 1500 | committed | p50 3.52 p95 4.58 p99 5.13 max 5.76 ms
+RESULT tick to 1500 | now | p50 2.50 p95 3.30 p99 3.62 max 9.88 ms
+RESULT tick to 3999 | committed | p50 2.70 p95 3.33 p99 3.71 max 7.25 ms
+RESULT tick to 3999 | now | p50 2.29 p95 2.71 p99 3.03 max 3.99 ms
+RESULT committed: of 20441 looks at walkers 2810 under a strange roof, 3794 on the asphalt away from crossings
+RESULT now: of 22875 looks at walkers 0 under a strange roof, 0 on the asphalt away from crossings
+RESULT longest step beyond the pace 0.0000 m
+RESULT committed, ticks after an edit | p50 12.88 p95 15.90 max 22.21 ms
+RESULT ticks after an edit | p50 13.31 p95 24.32 max 26.45 ms
+RESULT finished
+people.gd cost <old> porches: 225 of 300 houses with a porch or deck, two runs
+== run 1
+INFO houses with a porch or deck 225
+INFO houses 300, with a door 150, segments 66
+RESULT tick to 1500 | committed | p50 4.55 p95 6.47 p99 7.20 max 8.99 ms
+RESULT tick to 1500 | now | p50 3.48 p95 4.99 p99 5.78 max 12.46 ms
+RESULT tick to 3999 | committed | p50 2.97 p95 3.75 p99 4.37 max 7.36 ms
+RESULT tick to 3999 | now | p50 2.59 p95 3.14 p99 3.58 max 4.74 ms
+RESULT committed: of 20807 looks at walkers 2799 under a strange roof, 3958 on the asphalt away from crossings
+RESULT now: of 23100 looks at walkers 0 under a strange roof, 0 on the asphalt away from crossings
+RESULT longest step beyond the pace 0.0000 m
+RESULT committed, ticks after an edit | p50 14.91 p95 19.23 max 22.66 ms
+RESULT ticks after an edit | p50 15.29 p95 29.43 max 36.90 ms
+RESULT finished
+== run 2
+INFO houses with a porch or deck 225
+INFO houses 300, with a door 150, segments 66
+RESULT tick to 1500 | committed | p50 3.89 p95 5.10 p99 5.72 max 7.18 ms
+RESULT tick to 1500 | now | p50 2.83 p95 3.73 p99 4.33 max 10.50 ms
+RESULT tick to 3999 | committed | p50 2.92 p95 3.65 p99 3.94 max 6.59 ms
+RESULT tick to 3999 | now | p50 2.54 p95 3.05 p99 3.37 max 5.85 ms
+RESULT committed: of 20807 looks at walkers 2799 under a strange roof, 3958 on the asphalt away from crossings
+RESULT now: of 23100 looks at walkers 0 under a strange roof, 0 on the asphalt away from crossings
+RESULT longest step beyond the pace 0.0000 m
+RESULT committed, ticks after an edit | p50 14.69 p95 18.34 max 27.57 ms
+RESULT ticks after an edit | p50 14.49 p95 28.48 max 36.50 ms
+RESULT finished

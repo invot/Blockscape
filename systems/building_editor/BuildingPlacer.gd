@@ -9,6 +9,7 @@ extends RefCounted
 ## is optional: a missing registry, road network or parcel manager means "not built
 ## yet", never a crash.
 
+const PlatformSite := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformSite.gd")
 const ROAD_CLEARANCE := 3.0 ## half a 6 m cross-section, metres
 ## Area slack for an authored site loop inside an outline, in square metres.
 const SITE_CONTAINMENT_TOLERANCE_M2 := 0.01
@@ -87,6 +88,20 @@ func compute(
 		Basis(Vector3.UP, snapped_rotation),
 		Vector3(snapped_anchor.x, float(site.get("target_y", 0.0)), snapped_anchor.y)
 	)
+	var platform_issues: Array = []
+	if PlatformSite.has_any(blueprint):
+		var standing := registry.get_instance(ignore_id) if registry != null and ignore_id != &"" else null
+		var ignored: Array[StringName] = [ignore_id]
+		for blocker in replaced:
+			ignored.append(blocker.id)
+		var graded := PlatformSite.graded(blueprint, transform, {
+			"terrain": terrain, "footprint": polygon, "pad_y": transform.origin.y, "moved": true, "ignore": ignored,
+			"standing": standing.blueprint if standing != null else null, "lot": lot_outline(StringName(str(lot.get("parcel_id", "")))),
+		})
+		blueprint = graded["blueprint"]
+		platform_issues = graded["issues"]
+		cost = _cost(blueprint, grading + int(graded["cents"]), demolition)
+		result["settled_blueprint"] = blueprint
 	result["anchor"] = snapped_anchor
 	result["rotation"] = snapped_rotation
 	result["footprint"] = polygon
@@ -114,6 +129,9 @@ func compute(
 					return _refuse(result, &"overlap", "Too close to an existing building.")
 	if _road_overlaps(polygon):
 		return _refuse(result, &"road", "Too close to a road.")
+	if not platform_issues.is_empty():
+		result["issues"] = platform_issues
+		return _refuse(result, &"ground_cut", str(platform_issues[0]["reason"]))
 	# Every structure sits inside a zoned community (user decision 2026-12-10).
 	if parcels != null and parcels.has_method("is_inside_communities") \
 			and not bool(parcels.call("is_inside_communities", polygon)):
@@ -127,12 +145,14 @@ func compute(
 		var replace_ids: Array[StringName] = []
 		for blocker in replaced:
 			replace_ids.append(blocker.id)
+		var gate_options := _lot_options(lot, ignore_id, replace_ids)
+		gate_options["stands_at"] = transform
 		var gate := gate_footprint(
 			blueprint,
 			polygon,
 			parcel_id,
 			_string_name_array(lot.get("acknowledged", [])),
-			_lot_options(lot, ignore_id, replace_ids)
+			gate_options
 		)
 		result["policy"] = gate
 		result["issues"] = gate.get("issues", [])
@@ -349,7 +369,8 @@ static func site_inside_outline(
 ##
 ## Options: rules, roads (snapshot; an empty array means "no roads"), driveway,
 ## road_service, expected_parcel_revision, ignore_id, replace_ids (shells this
-## proposal demolishes, so they are not reported as blocking neighbours).
+## proposal demolishes, so they are not reported as blocking neighbours), stands_at (the
+## building's transform: its decks and porches have to fit the lot as well).
 func gate_footprint(
 	blueprint: BuildingBlueprint,
 	polygon: PackedVector2Array,
@@ -437,6 +458,13 @@ func gate_footprint(
 	result["advisory"] = evaluated.get("advisory", [])
 	result["unacknowledged"] = evaluated.get("unacknowledged", [])
 	result["codes"] = evaluated.get("codes", [])
+	if options.get("stands_at") is Transform3D:
+		for issue in PlatformSite.lot_issues(blueprint, options["stands_at"], lot.get_polygon() if lot != null else PackedVector2Array()):
+			for key: String in ["issues", "blocking"]:
+				result[key] = (result[key] as Array).duplicate()
+				(result[key] as Array).append(issue)
+			result["ok"] = false
+			result["can_apply"] = false
 	if not bool(result["ok"]):
 		result["reason"] = _first_issue_reason(result["blocking"])
 		result["reason_code"] = _first_issue_code(result["blocking"])
@@ -444,6 +472,12 @@ func gate_footprint(
 		result["reason"] = _first_issue_reason(result["unacknowledged"])
 		result["reason_code"] = _first_issue_code(result["unacknowledged"])
 	return result
+
+
+## The outline of a lot, or an empty one when there is none.
+func lot_outline(parcel_id: StringName) -> PackedVector2Array:
+	var lot: Variant = parcels.call("get_parcel", parcel_id) if parcels != null and parcel_id != &"" and parcels.has_method("get_parcel") else null
+	return (lot as ZoneParcel).get_polygon() if lot is ZoneParcel else PackedVector2Array()
 
 
 func _resolve_lot(parcel_id: StringName, polygon: PackedVector2Array) -> ZoneParcel:

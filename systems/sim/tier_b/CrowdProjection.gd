@@ -9,15 +9,28 @@ extends RefCounted
 ##
 ## Motion: a Tier A step advances three game minutes, i.e. 243 m. The visual agent
 ## must not chase that jump, or the crowd would flick past at 486 m/s. It walks at
-## its own 1.35 m/s toward a goal at most LEAD_DISTANCE_M ahead of it in the plan's
-## direction, so the direction is the statistical tier's and the pace is human
-## (skills/06 §4). A real sidewalk polyline replaces this in Wave 5.
+## its own 1.35 m/s, so the destination is the statistical tier's and the pace is human
+## (skills/06 §4).
+##
+## Ways (BM6.2b): once the plan has come to rest at its destination, WalkRoutes finds the walk
+## there along garden paths, sidewalks and crossings; until it answers the person waits, or
+## goes on to the next turn of the walk he is on. Where there is no way he walks straight to
+## the plan. When the district changes, every walk is asked for again from where the person is,
+## and the old one is kept until then. Only `position` moves, never more than a step a tick.
 
 const NO_AGENT := -1
 const NO_SLOT := -1
 const ARRIVE_EPSILON_M := 0.02
-## Longest look-ahead a visible walker uses toward its Tier A plan position.
-const LEAD_DISTANCE_M := 40.0
+## A plan that shifts by less than this is followed straight.
+const NUDGE_M := 1.0
+## Tier A moves a plan every 10 ticks while the trip lasts. Untouched for longer, it is there.
+const SETTLED_TICKS := 13
+## Finished walks handed out, and walks asked for again after an edit, per tick.
+const ANSWERS_PER_TICK := 80
+const ASK_AGAIN_PER_TICK := 60
+## Radians a walker turns per tick.
+const TURN_PER_TICK := 0.4
+enum { STRAIGHT, WAITING, WALKING }
 ## One full four-frame cycle per this many metres walked (skills/06 §6).
 const CYCLE_METERS := 1.4
 const WALK_FRAMES := 4
@@ -43,6 +56,18 @@ var moved: PackedFloat32Array = PackedFloat32Array()
 var walked: PackedFloat32Array = PackedFloat32Array()
 ## Shirt tint written to the MultiMesh instance colour on bind.
 var tint: PackedColorArray = PackedColorArray()
+## The point walked to right now: the plan, the next turn of the walk, or where he waits.
+var aim: PackedVector2Array = PackedVector2Array()
+var _mode: PackedByteArray = PackedByteArray()
+var _walk: Array[PackedVector2Array] = []
+var _next: PackedInt32Array = PackedInt32Array() ## index of `aim` in the walk
+## Rises whenever an answer that is still on its way is no longer wanted.
+var _ticket: PackedInt32Array = PackedInt32Array()
+var _stays: PackedByteArray = PackedByteArray() ## 1 while he is at a place he was sent to
+var _unsettled: Dictionary = {} ## slot -> ticks since the plan moved
+var _again := 0 ## slots below this one still have to ask again
+var _again_for := 0
+var routes := WalkRoutes.new()
 
 ## Agent index -> slot, or NO_SLOT. Sized by ensure_agent_space(), never by the
 ## slot capacity: a 6 000-agent table has 1 200 visible slots.
@@ -87,6 +112,21 @@ func setup(new_capacity: int) -> void:
 	walked.fill(0.0)
 	tint.resize(capacity)
 	tint.fill(Color.WHITE)
+	aim.resize(capacity)
+	aim.fill(Vector2.ZERO)
+	_mode.resize(capacity)
+	_mode.fill(STRAIGHT)
+	_walk.clear()
+	_walk.resize(capacity)
+	_next.resize(capacity)
+	_next.fill(0)
+	_ticket.resize(capacity)
+	_ticket.fill(0)
+	_stays.resize(capacity)
+	_stays.fill(0)
+	_unsettled.clear()
+	_again = 0
+	routes.forget()
 
 
 ## Make room for an agent index space of `agent_capacity`. Cheap when already big
@@ -124,6 +164,7 @@ func bind(
 	position[slot] = seat
 	previous[slot] = seat
 	target[slot] = seat
+	aim[slot] = seat
 	ground_y[slot] = 0.0
 	yaw[slot] = 0.0
 	walk_speed[slot] = maxf(speed_mps, 0.0)
@@ -159,8 +200,13 @@ func release_slot(slot: int) -> bool:
 	position[slot] = Vector2.ZERO
 	previous[slot] = Vector2.ZERO
 	target[slot] = Vector2.ZERO
+	aim[slot] = Vector2.ZERO
 	moved[slot] = 0.0
 	walked[slot] = 0.0
+	_ticket[slot] += 1
+	_mode[slot] = STRAIGHT
+	_walk[slot] = PackedVector2Array()
+	_unsettled.erase(slot)
 	_free.append(slot)
 	active_count = maxi(active_count - 1, 0)
 	return true
@@ -195,24 +241,116 @@ func get_free_count() -> int:
 
 # --- motion -----------------------------------------------------------------
 
+## The plan of a bound walker moved.
+func set_plan(slot: int, plan: Vector2) -> void:
+	var old := target[slot]
+	var shift := plan.distance_to(old)
+	target[slot] = plan
+	if not routes.is_open() or (shift < NUDGE_M and _mode[slot] == STRAIGHT and not _unsettled.has(slot)):
+		aim[slot] = plan
+		return
+	_ticket[slot] += 1
+	if not _unsettled.has(slot):
+		_stays[slot] = 1 if position[slot].distance_squared_to(old) < 0.01 else 0
+	_unsettled[slot] = 0
+	if _mode[slot] == STRAIGHT:
+		_mode[slot] = WAITING
+		aim[slot] = position[slot]
+
+
+## Ask for walks, take the finished ones.
+func _follow_ways() -> void:
+	routes.tick()
+	for slot: int in _unsettled.keys():
+		var ticks: int = _unsettled[slot] + 1
+		_unsettled[slot] = ticks
+		if ticks >= SETTLED_TICKS:
+			_unsettled.erase(slot)
+			_ask(slot)
+	if _again_for != routes.revision:
+		_again_for = routes.revision
+		_again = high_water
+	var asked := 0
+	while _again > 0 and asked < ASK_AGAIN_PER_TICK:
+		_again -= 1
+		if agent_index[_again] != NO_AGENT and not _unsettled.has(_again) \
+				and position[_again].distance_squared_to(target[_again]) > 1.0:
+			_ask(_again)
+			asked += 1
+	for answer in routes.take(ANSWERS_PER_TICK):
+		if _ticket[answer[0]] == answer[1]:
+			_set_off(answer[0], answer[2])
+
+
+func _ask(slot: int) -> void:
+	_ticket[slot] += 1
+	# Most keep to the right of the middle, each at his own distance.
+	var side := 0.15 + 0.85 * float(posmod(agent_index[slot] * 53 + 7, 101)) / 100.0
+	routes.ask(slot, _ticket[slot], position[slot], target[slot], side, _stays[slot] == 1)
+
+
+func _set_off(slot: int, walk: PackedVector2Array) -> void:
+	if walk.size() < 2:
+		_mode[slot] = STRAIGHT
+		_walk[slot] = PackedVector2Array()
+		aim[slot] = target[slot]
+		return
+	# He may have gone on a little since he asked.
+	var here := position[slot]
+	var leg := 0
+	var least := INF
+	for i in mini(walk.size() - 1, 4):
+		var away := here.distance_squared_to(Geometry2D.get_closest_point_to_segment(here, walk[i], walk[i + 1]))
+		if away < least - 0.0001:
+			least = away
+			leg = i
+	_mode[slot] = WALKING
+	_stays[slot] = 0
+	_walk[slot] = walk
+	_next[slot] = leg + 1
+	aim[slot] = walk[leg + 1]
+
+
+## At a turn: the next stretch, or false at the end and where he has to wait.
+func _turn(slot: int) -> bool:
+	if _mode[slot] != WALKING:
+		return false
+	if _unsettled.has(slot):
+		return false # he is called elsewhere and waits here for the way
+	var next := _next[slot] + 1
+	if next >= _walk[slot].size():
+		_mode[slot] = STRAIGHT
+		aim[slot] = target[slot]
+		return false
+	_next[slot] = next
+	aim[slot] = _walk[slot][next]
+	return true
+
+
+## The walk a slot is on, from the point walked to right now. Empty for everybody else.
+func walk_of(slot: int) -> PackedVector2Array:
+	if not is_slot_live(slot) or _mode[slot] != WALKING:
+		return PackedVector2Array()
+	return _walk[slot].slice(_next[slot])
+
+
 ## Advance every bound walker by `dt` seconds of real time. `previous` is kept for
 ## the frame interpolation, so a standing agent still interpolates to itself.
 ## Returns how many walkers actually moved.
 func advance(dt: float) -> int:
 	_last_dt = maxf(dt, 0.0001)
+	_follow_ways()
 	var moving := 0
 	for slot in high_water:
 		if agent_index[slot] == NO_AGENT:
 			continue
 		previous[slot] = position[slot]
-		var plan := target[slot]
-		var delta := plan - position[slot]
-		var distance := delta.length()
-		var goal := plan
-		if distance > LEAD_DISTANCE_M:
-			goal = position[slot] + delta / distance * LEAD_DISTANCE_M
-		var toward := goal - position[slot]
+		var here := position[slot]
+		var toward := aim[slot] - here
 		var step_length := toward.length()
+		while step_length <= ARRIVE_EPSILON_M and _turn(slot):
+			toward = aim[slot] - here
+			step_length = toward.length()
 		if step_length <= ARRIVE_EPSILON_M:
 			moved[slot] = 0.0
 			continue
@@ -220,9 +358,10 @@ func advance(dt: float) -> int:
 		if step <= 0.0:
 			moved[slot] = 0.0
 			continue
-		var direction := toward / step_length
-		position[slot] += direction * step
-		yaw[slot] = atan2(-direction.x, -direction.y)
+		position[slot] = here + toward * (step / step_length)
+		var heading := atan2(-toward.x, -toward.y)
+		if heading != yaw[slot]:
+			yaw[slot] = rotate_toward(yaw[slot], heading, TURN_PER_TICK) if walked[slot] > 0.0 else heading
 		moved[slot] = step
 		walked[slot] += step
 		moving += 1

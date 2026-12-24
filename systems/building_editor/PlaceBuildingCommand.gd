@@ -9,6 +9,8 @@ extends EditorCommand
 ## the hooks; the quoted total already includes the volume BuildingSitePrep billed
 ## on the same lattice, and a flat site records no token.
 
+const PlatformSite := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformSite.gd")
+const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
 var registry: BuildingRegistry = null
 var instance: BuildingInstance = null
 var total_cents := 0
@@ -24,6 +26,7 @@ var lot_gate: Dictionary = {}
 
 var _placed := false
 var _grading_token: Variant = null
+var _platform_tokens: Array = [] ## the cut under decks and porches
 ## True when this command linked the shell to its lot; undo unlinks exactly that.
 var _associated := false
 var _previous_parcel_id: StringName = &""
@@ -54,6 +57,13 @@ func _init(
 				acknowledged.append(name)
 	registry = p_registry
 	instance = p_instance
+	if instance != null and instance.blueprint != null:
+		# The placement was priced with its decks and porches on this ground.
+		var settled: Variant = p_placement.get("settled_blueprint")
+		if settled is BuildingBlueprint and settled.id == instance.blueprint.id:
+			instance.blueprint = settled
+		else:
+			instance.blueprint = PlatformSite.settled(instance.blueprint, instance.transform)
 	terrain = TerrainService
 	super(&"place_building", -total_cents)
 
@@ -150,7 +160,7 @@ func _lot_gate_ok() -> bool:
 		instance.get_footprint_world(),
 		lot_id,
 		acknowledged,
-		{"ignore_id": instance.id}
+		{"ignore_id": instance.id, "stands_at": instance.transform}
 	)
 	if not bool(live.get("ok", true)):
 		_post_notice(_gate_reason(live, "This lot can't take this building. Pick another lot or change the design."), 1)
@@ -210,9 +220,11 @@ func _apply_grading() -> void:
 		instance.get_footprint_world(),
 		instance.get_base_y()
 	)
+	_platform_tokens = PlatformGrade.write(terrain, {}, PlatformGrade.record_of(instance.blueprint), instance.get_footprint_world())
 
 
 func _revert_grading() -> void:
+	PlatformGrade.unwrite(terrain, _platform_tokens)
 	if _grading_token == null or terrain == null:
 		return
 	if terrain.has_method("undo_grading"):

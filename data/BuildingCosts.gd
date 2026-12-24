@@ -92,15 +92,17 @@ static func shell_cost(blueprint: Resource) -> int:
 	return round_to_100(int(roundf(subtotal * multiplier)))
 
 
-## Feature cost resolved by ExteriorAssembly. A legacy or hand-built shell has no
-## authoring and no feature cost.
+## Feature cost resolved by ExteriorAssembly, plus the decks, porches and balconies of a
+## block design (CR-102). A legacy or hand-built shell has neither.
 static func feature_cost(blueprint: Resource) -> int:
 	if blueprint == null:
 		return 0
+	var blocks: Variant = blueprint.get("blocks")
+	var attached := AttachmentRules.price_of(blocks) if blocks is Dictionary else 0
 	var value: Variant = blueprint.get("authoring")
 	if not (value is Dictionary):
-		return 0
-	return int((value as Dictionary).get("feature_cents", 0))
+		return attached
+	return attached + int((value as Dictionary).get("feature_cents", 0))
 
 
 ## Stored net slab areas from ExteriorAssembly, one per floor. Empty when the

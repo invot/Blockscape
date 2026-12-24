@@ -1,0 +1,36 @@
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+INFO lot (23.30274, 167.2683) faces (-1.0, 0.0)
+CHECK pass  deck_patio
+INFO Patio ok 2.50..7.50 depth 3.50 wraps [0.0, 0.0] y 0.06 doors 1 posts [] access [&"stair", 7, 1.19719993591309] issues [] cents 608893
+CHECK pass  deck_raised
+INFO Raised deck ok 2.50..7.50 depth 3.00 wraps [0.0, 0.0] y 0.14 doors 1 posts [-0.59, -0.76, -0.76, -0.76, -0.59] access [&"stair", 7, 1.21719993591309] issues [] cents 745120
+CHECK pass  deck_stepped
+INFO Stepped deck ok 2.50..7.50 depth 4.50 wraps [0.0, 0.0] y 0.24 doors 1 posts [-0.67, -0.94, -0.94, -0.94, -0.67] access [&"stair", 7, 1.15719993591309] issues [] cents 804681
+CHECK pass  deck_upper
+INFO Upper deck ok 2.50..7.50 depth 3.00 wraps [0.0, 0.0] y 2.90 doors 1 posts [0.8, 0.8, 0.8, 0.64, 0.34] access [&"stair", 14, 2.36983997894287] issues [] cents 862936
+CHECK pass  deck_roof
+INFO Rooftop deck ok 0.00..5.00 depth 4.00 wraps [0.0, 0.0] y 5.80 doors 0 posts [] access [&"hatch", <null>, <null>] issues [] cents 937000
+CHECK pass  porch_open
+INFO Open porch ok 3.00..7.00 depth 1.80 wraps [0.0, 0.0] y 0.14 doors 1 posts [] access [&"level", <null>, <null>] issues ["The ground is up to 0.5 m higher than the floor."] cents 311575
+CHECK pass  porch_covered
+INFO Covered porch ok 3.00..7.00 depth 2.00 wraps [0.0, 0.0] y 0.14 doors 1 posts [0.14, 0.14, 0.14] access [&"level", <null>, <null>] issues ["The ground is up to 0.6 m higher than the floor."] cents 615610
+CHECK pass  porch_screened
+INFO Screened porch ok 2.75..7.25 depth 2.75 wraps [0.0, 0.0] y 0.14 doors 1 posts [0.14, 0.14, 0.14, 0.14, 0.14] access [&"level", <null>, <null>] issues ["The ground is up to 0.6 m higher than the floor."] cents 1019875
+CHECK pass  porch_wrap
+INFO Wraparound porch ok 0.00..10.00 depth 2.00 wraps [3.0, 3.0] y 0.14 doors 1 posts [0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14] access [&"level", <null>, <null>] issues ["The ground is up to 0.6 m higher than the floor."] cents 2682945
+CHECK pass  balcony_plain
+INFO Projecting balcony ok 3.75..6.25 depth 1.25 wraps [0.0, 0.0] y 2.90 doors 1 posts [] access [<null>, <null>, <null>] issues [] cents 200750
+CHECK pass  balcony_recessed
+INFO Recessed balcony ok 0.00..3.00 depth 1.50 wraps [0.0, 0.0] y 2.95 doors 1 posts [] access [<null>, <null>, <null>] issues [] cents 168000
+CHECK pass  balcony_corner
+INFO Corner balcony ok 3.75..10.00 depth 1.25 wraps [0.0, 2.0] y 2.90 doors 1 posts [] access [<null>, <null>, <null>] issues [] cents 592149
+CHECK pass  balcony_wide
+INFO Continuous balcony ok 0.00..10.00 depth 1.25 wraps [0.0, 0.0] y 2.90 doors 1 posts [] access [<null>, <null>, <null>] issues [] cents 590250
+CHECK pass  balcony_posts
+INFO Supported balcony ok 3.25..6.75 depth 2.25 wraps [0.0, 0.0] y 2.90 doors 1 posts [0.72, 0.72, 0.72] access [<null>, <null>, <null>] issues [] cents 418042
+CHECK pass  balcony_juliet
+INFO Juliet balcony ok 4.13..5.88 depth 0.25 wraps [0.0, 0.0] y 2.90 doors 1 posts [] access [<null>, <null>, <null>] issues [] cents 66500
+RESULT drag steps 49 handler p50 17.8 p95 18.8 ms, to the picture p50 22.6 p95 25.7 ms
+RESULT trial 2.4 ms, mesh 10.3 ms, mesh without the porch 4.0 ms
+RESULT finished

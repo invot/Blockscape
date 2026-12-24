@@ -769,7 +769,9 @@ func load_state(state: Dictionary) -> Error:
 		var id := StringName(str(raw.get("id", "")))
 		var kind := StringName(str(raw.get("kind", "")))
 		var points := PackedVector2Array()
-		for i in range(1, raw["line"].size(), 2):
+		# A line with anything but numbers has no points, and its row is skipped below.
+		var is_line := Array(raw["line"]).all(func(value: Variant) -> bool: return value is int or value is float)
+		for i in range(1, raw["line"].size() if is_line else 0, 2):
 			points.append(Vector2(raw["line"][i - 1], raw["line"][i]))
 		if id == &"" or _records.has(id) or not FenceCatalog.has(kind) or points.size() < 2 \
 				or not Array(points).all(func(point: Vector2) -> bool: return point.is_finite()):

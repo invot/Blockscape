@@ -28,6 +28,7 @@ var _rng := RandomNumberGenerator.new()
 var _lot: ZoneParcel
 var _blocked: Array[Rect2] = []
 var _fronts: Array[Rect2] = [] ## the lot's own buildings
+var _decks: Array[PackedVector2Array] = [] ## floors and steps of porches, decks and balconies
 var _paving: Array[Dictionary] = [] ## streets, junctions and turning circles around the lot
 var _paths: Array[PackedVector2Array] = []
 var _trees: Array[Vector2] = []
@@ -88,6 +89,7 @@ func _layout(parcel: ZoneParcel) -> void:
 	_rng.seed = String(parcel.id).hash()
 	_blocked.clear()
 	_fronts.clear()
+	_decks.clear()
 	_paths.clear()
 	_trees.clear()
 	var polygon := parcel.get_polygon()
@@ -106,6 +108,9 @@ func _layout(parcel: ZoneParcel) -> void:
 	if _registry != null and _registry.has_method("query_aabb"):
 		for home: BuildingInstance in _registry.call("query_aabb", bounds.grow(6.0)): # the widest crown
 			_blocked.append(home.get_aabb().grow(0.2))
+			for porch: Dictionary in PathDoors.porches(home):
+				for piece: Dictionary in porch["floors"]:
+					_decks.append(piece["outline"])
 			if Geometry2D.is_point_in_polygon(Vector2(home.transform.origin.x, home.transform.origin.z), polygon):
 				homes.append(home)
 				_fronts.append(home.get_aabb())
@@ -306,6 +311,13 @@ func _entrances(home: BuildingInstance, outline: PackedVector2Array, planned := 
 			var normal := Vector2(facing.x, facing.z).normalized()
 			if planned and normal.dot(_lot.frontage_dir.normalized()) < 0.7:
 				continue
+			var at_door := start
+			if not _decks.is_empty():
+				start = _off_porch(home, start, normal)
+				if start != at_door:
+					_front = normal
+				if not start.is_finite() or _paths.any(func(path: PackedVector2Array) -> bool: return path[0].distance_to(start) < 0.1):
+					continue # no way down, or two doors on one porch
 			var length := 100.0
 			for i in outline.size():
 				var hit: Variant = Geometry2D.segment_intersects_segment(start, start + normal * 100, outline[i], outline[(i + 1) % outline.size()])
@@ -314,7 +326,7 @@ func _entrances(home: BuildingInstance, outline: PackedVector2Array, planned := 
 			if length < 0.5 or length > 35:
 				continue
 			_front = normal
-			if PathDoors.is_reached(start):
+			if PathDoors.is_reached(start) or PathDoors.is_reached(at_door):
 				continue # the player laid a path to this door
 			var end := start + normal * length
 			# Continue through a short grass verge to the sidewalk. Never pave
@@ -350,6 +362,8 @@ func _entrances(home: BuildingInstance, outline: PackedVector2Array, planned := 
 					_put("path", pos, -normal.angle(), Vector3(length / count - 0.035, 1, 1.32), 0.045)
 			var side := Vector2(-normal.y, normal.x)
 			var mailbox := gate - normal * 0.85 + side * 1.17
+			if _on_deck(mailbox, REACH["mailbox"]):
+				mailbox -= side * 2.34
 			if _lot.zone == ZoneParcel.Zone.RESIDENTIAL and _clear(mailbox, 0.25):
 				_put("mailbox", mailbox, -normal.angle() + PI / 2)
 			for sign_value in [-1.0, 1.0]:
@@ -357,6 +371,25 @@ func _entrances(home: BuildingInstance, outline: PackedVector2Array, planned := 
 					var pos: Vector2 = start + normal * (0.95 + n * 0.93) + side * sign_value * 1.38
 					if _clear(pos, 0.51):
 						_put("rose" if n % 2 else "hedge", pos, 0, Vector3.ONE * 0.85)
+
+
+## Where the walk to a door begins: at the door, or outside its porch at the foot of the steps. INF when nothing leads down.
+func _off_porch(home: BuildingInstance, door: Vector2, normal: Vector2) -> Vector2:
+	for row in PathDoors.of(home):
+		if not row.has("door") or door.distance_to(row["door"]) > 0.1:
+			continue
+		if row.has("shut"):
+			return Vector2.INF
+		var start: Vector2 = row["at"]
+		if row.has("way"):
+			var away: Vector2 = row["normal"] # steps at the side: the walk passes their landing
+			return start + (away * (PATH_HALF_WIDTH + 0.04) - normal * float(row["width"]) * 0.5) * absf(away.cross(normal))
+		for i in 150: # a patio
+			if not _on_deck(start + normal * 0.05, 0.0):
+				break
+			start += normal * 0.1
+		return start
+	return door
 
 
 func _height(pos: Vector2) -> float:
@@ -419,8 +452,21 @@ func _clear(pos: Vector2, radius: float) -> bool:
 
 
 func _put(kind: String, pos: Vector2, yaw := 0.0, dimensions := Vector3.ONE, lift := 0.0) -> void:
+	# Left out here and not in _clear(): the rest of the garden stays where it was.
+	if kind != "post" and _on_deck(pos, float(REACH.get(kind, 0.0))):
+		return
 	var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(dimensions)
 	_instance(kind, Transform3D(basis, Vector3(pos.x, _height(pos) + lift, pos.y)))
+
+
+func _on_deck(pos: Vector2, radius: float) -> bool:
+	for outline in _decks:
+		if Geometry2D.is_point_in_polygon(pos, outline):
+			return true
+		for i in outline.size():
+			if pos.distance_to(Geometry2D.get_closest_point_to_segment(pos, outline[i], outline[(i + 1) % outline.size()])) < radius:
+				return true
+	return false
 
 
 func _instance(kind: String, pose: Transform3D) -> void:

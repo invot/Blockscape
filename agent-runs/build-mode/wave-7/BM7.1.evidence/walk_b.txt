@@ -1,0 +1,47 @@
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+INFO lot (23.30274, 167.2683) faces (-1.0, 0.0)
+CHECK pass  a house stands
+INFO shot b_0_house
+CHECK pass  porch armed
+INFO shot b_porch_hover
+INFO shot b_porch_drag
+CHECK pass  the porch is there
+INFO shot b_1_porch
+CHECK pass  deck armed
+INFO shot b_deck_hover
+INFO shot b_deck_drag
+INFO shot b_2_deck
+CHECK pass  the balcony is there
+INFO shot b_3_balcony
+INFO Wraparound porch ok 0.00..10.00 depth 2.00 wraps [3.0, 3.0] y 0.14 doors 1 posts [0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14] access [&"level", <null>, <null>] issues ["The ground is up to 0.6 m higher than the floor."] cents 2682945
+INFO Raised deck ok 2.00..8.00 depth 4.00 wraps [0.0, 0.0] y 0.14 doors 1 posts [-0.65, -0.88, -0.88, -0.88, -0.88, -0.65] access [&"stair", 8, 1.37080001831055] issues [] cents 1092512
+INFO Projecting balcony ok 3.75..6.25 depth 1.25 wraps [0.0, 0.0] y 2.90 doors 1 posts [] access [<null>, <null>, <null>] issues [] cents 200750
+INFO shot b_pull_depth_40
+CHECK pass  deck 4.00 -> 5.00 m deep
+CHECK pass  one undo
+INFO shot b_pull_depth_330
+CHECK pass  said while dragging: The wraparound porch reaches 4.0 m past the lot line.
+CHECK pass  status: The wraparound porch reaches 4.0 m past the lot line.
+INFO shot b_4_finishes_back
+INFO shot b_5_finishes_front
+INFO finishes [{ "post": "bx_board_painted:paint_blue", "floor": "bx_composite" }, { "rail": "bx_metal_painted" }, {  }]
+CHECK pass  a wider house
+INFO shot b_6_wider
+INFO Wraparound porch ok 0.00..13.00 depth 2.00 wraps [3.0, 3.0] y 0.14 doors 1 posts [0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14] access [&"level", <null>, <null>] issues ["The ground is up to 0.6 m higher than the floor."] cents 3040815
+INFO Raised deck ok 3.50..9.50 depth 4.00 wraps [0.0, 0.0] y 0.14 doors 1 posts [-0.65, -0.88, -0.88, -0.88, -0.88, -0.65] access [&"stair", 8, 1.37080001831055] issues [] cents 1092512
+INFO Projecting balcony ok 5.25..7.75 depth 1.25 wraps [0.0, 0.0] y 2.90 doors 1 posts [] access [<null>, <null>, <null>] issues [] cents 200750
+CHECK pass  another opening
+INFO shot b_7_opening
+CHECK pass  undone
+INFO before building { "charge_cents": 4011907, "status": &"ok", "text": "Fits this lot." }
+CHECK pass  apply
+INFO paid 0 open false
+CHECK pass  applied
+INFO shot b_8_city_front
+INFO shot b_9_city_back
+CHECK pass  saved
+CHECK pass  loaded
+CHECK pass  the same house after loading
+INFO shot b_10_loaded
+RESULT finished

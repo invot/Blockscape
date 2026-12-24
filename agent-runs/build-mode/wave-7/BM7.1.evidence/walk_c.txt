@@ -1,0 +1,49 @@
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+INFO lot (23.30274, 167.2683) faces (-1.0, 0.0)
+CHECK pass  a house stands
+INFO shot c_0_house
+CHECK pass  porch armed
+INFO shot c_porch_hover
+INFO shot c_porch_drag
+CHECK pass  the porch is there
+INFO shot c_1_porch
+CHECK pass  deck armed
+INFO shot c_deck_hover
+INFO shot c_deck_drag
+INFO shot c_2_deck
+CHECK pass  the balcony is there
+INFO shot c_3_balcony
+INFO Wraparound porch ok 0.00..10.00 depth 2.00 wraps [3.0, 3.0] y 0.14 doors 1 posts [-0.63, -0.63, -0.63, -0.63, -0.63, -0.63, -0.63, -0.35, -0.35, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14] access [&"stair", 6, 1.07919996261597] issues [] cents 2921117
+INFO Raised deck ok 2.00..8.00 depth 4.00 wraps [0.0, 0.0] y 0.14 doors 1 posts [] access [&"level", <null>, <null>] issues ["The ground is up to 0.8 m higher than the floor."] cents 831750
+INFO Projecting balcony ok 3.75..6.25 depth 1.25 wraps [0.0, 0.0] y 2.90 doors 1 posts [] access [<null>, <null>, <null>] issues [] cents 200750
+INFO shot c_pull_depth_40
+CHECK pass  deck 4.00 -> 5.00 m deep
+CHECK pass  one undo
+INFO shot c_pull_depth_330
+CHECK pass  said while dragging: The wraparound porch reaches 7.4 m past the lot line.
+CHECK pass  status: The wraparound porch reaches 7.4 m past the lot line.
+INFO shot c_4_finishes_back
+INFO shot c_5_finishes_front
+INFO finishes [{ "post": "bx_board_painted:paint_blue", "floor": "bx_composite" }, { "rail": "bx_metal_painted" }, {  }]
+CHECK pass  a wider house
+INFO shot c_6_wider
+INFO Wraparound porch ok 0.00..13.00 depth 2.00 wraps [3.0, 3.0] y 0.14 doors 1 posts [-0.63, -0.63, -0.63, -0.63, -0.63, -0.63, -0.63, -0.63, -0.35, -0.35, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14, 0.14] access [&"stair", 6, 1.07919996261597] issues [] cents 3302706
+INFO Raised deck ok 3.50..9.50 depth 4.00 wraps [0.0, 0.0] y 0.14 doors 1 posts [] access [&"level", <null>, <null>] issues ["The ground is up to 0.8 m higher than the floor."] cents 831750
+INFO Projecting balcony ok 5.25..7.75 depth 1.25 wraps [0.0, 0.0] y 2.90 doors 1 posts [] access [<null>, <null>, <null>] issues [] cents 200750
+CHECK pass  another opening
+INFO shot c_7_opening
+CHECK pass  undone
+INFO before building { "charge_cents": 3989317, "status": &"blocked", "text": "The wraparound porch reaches 0.3 m past the lot line." }
+CHECK pass  refused while it does not fit
+INFO after making it shallower { "charge_cents": 3101530, "status": &"ok", "text": "Fits this lot." }
+CHECK pass  apply
+INFO paid 0 open false
+CHECK pass  applied
+INFO shot c_8_city_front
+INFO shot c_9_city_back
+CHECK pass  saved
+CHECK pass  loaded
+CHECK pass  the same house after loading
+INFO shot c_10_loaded
+RESULT finished

@@ -4,6 +4,7 @@ extends RefCounted
 ## (BuildingLinkService), so both get the same answer.
 
 const Links := preload("res://systems/building_editor/build_mode/bm6_1_b/BuildingLinks.gd")
+const PlatformSite := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformSite.gd")
 ## Free ground round a tree or a bench.
 const DECOR_REACH := 0.4
 
@@ -15,6 +16,10 @@ static func place(transform: Transform3D, pivot: Vector2) -> Transform3D:
 
 static func area_of(plan: BlockPlan, at: Transform3D) -> Rect2:
 	var bounds := plan.bounds()
+	for shape in plan.platforms():
+		if int(shape["level"]) == 0:
+			for outline: PackedVector2Array in shape.get("outlines", []):
+				bounds = bounds.expand(outline[0]).expand(outline[2])
 	var out := Rect2()
 	for i in 4:
 		var corner := Vector2(bounds.position.x if i % 2 == 0 else bounds.end.x, bounds.position.y if i < 2 else bounds.end.y)
@@ -67,8 +72,13 @@ static func paved_decor(plan: BlockPlan, at: Transform3D) -> Array:
 
 ## The building as it is after a move to `instance.transform`: automatic doors whose path is
 ## not here go, and so does what stood for its old neighbours. The player's own stay, and
-## paths found here only make suggestions. The same blueprint when nothing changes.
-static func moved(instance: BuildingInstance) -> BuildingBlueprint:
+## paths found here only make suggestions. Posts and steps of a porch reach the new ground.
+## The same blueprint when nothing changes.
+static func moved(instance: BuildingInstance, around: Dictionary = {}) -> BuildingBlueprint:
+	return PlatformSite.settled(_moved(instance), instance.transform, around)
+
+
+static func _moved(instance: BuildingInstance) -> BuildingBlueprint:
 	var blueprint := instance.blueprint
 	if BlueprintLibrary.shell_kind(blueprint) != &"blocks" or not blueprint.blocks.has("links"):
 		return blueprint

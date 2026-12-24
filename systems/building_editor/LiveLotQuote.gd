@@ -42,6 +42,7 @@ extends RefCounted
 ## `parcel_revision` is the manager-wide counter; `lot_revision` is the target
 ## lot's own counter, which the gate and a stale check compare.
 
+const PlatformSite := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformSite.gd")
 const KIND_NEW := &"new"
 const KIND_REVISION := &"revision"
 const KIND_RELOCATE := &"relocate"
@@ -167,6 +168,21 @@ static func compute(request: Dictionary) -> Dictionary:
 	result["target_y"] = target_y
 	result["site"] = site
 	result["blueprint_id"] = blueprint.id
+	# Decks and porches stand on the ground of the place: priced and checked as built there.
+	# The ground under them is levelled with the house's own pad.
+	var platform_site := {
+		"terrain": terrain, "footprint": polygon, "pad_y": target_y,
+		"standing": previous.blueprint if previous != null else null,
+		"moved": kind != KIND_REVISION or not xform.is_equal_approx(previous.transform),
+		"lot": _outline_after(request, placer, parcel_id),
+		"ignore": string_name_array(request.get("property_moving", [])) + ([building_id] as Array[StringName]),
+	}
+	var graded := PlatformSite.graded(blueprint, xform, platform_site)
+	# A move works the building out again once it stands there, from the same facts.
+	result["platform_site"] = platform_site
+	result["platform_cents"] = graded["cents"]
+	blueprint = graded["blueprint"]
+	result["settled_blueprint"] = blueprint
 
 	var replaced: Array[BuildingInstance] = []
 	var replace_existing := bool(request.get("replace_existing", kind == KIND_RELOCATE))
@@ -197,7 +213,7 @@ static func compute(request: Dictionary) -> Dictionary:
 			construction = maxi(0, new_base - old_base)
 		KIND_RELOCATE:
 			construction = 0
-	var grading := int(site_costs.get("grading_cents", 0))
+	var grading := int(site_costs.get("grading_cents", 0)) + int(graded["cents"])
 	var demolition := int(site_costs.get("demolition_cents", 0))
 	var site_delta := int(site_costs.get("delta_cents", 0))
 	var site_cents := grading + demolition + site_delta
@@ -254,6 +270,10 @@ static func compute(request: Dictionary) -> Dictionary:
 					"reason": "The hardscape does not fit inside the lot.",
 					"target": parcel_id,
 				})
+	issues.append_array(PlatformSite.lot_issues(blueprint, xform, after_value if after_value is PackedVector2Array and (after_value as PackedVector2Array).size() >= 3
+		else placer.lot_outline(StringName(str(gate.get("parcel_id", parcel_id))) if parcel_id == &"" else parcel_id)))
+	for issue: Dictionary in graded["issues"]:
+		issues.append(PlatformSite.lot_issue(issue))
 	for issue in _issue_array(boundary.get("issues", [])):
 		issues.append(issue)
 	# The 25 % rule the ordinary placer enforces applies to a live lot too, or a
@@ -383,6 +403,12 @@ static func compute(request: Dictionary) -> Dictionary:
 		result["reason_id"] = BuildingLotPolicy.CODE_STALE_TARGET
 		result["reason"] = "The lot or building changed. Review the quote and apply again."
 	return result
+
+
+## The lot line as it will be: a staged one counts before the live one.
+static func _outline_after(request: Dictionary, placer: BuildingPlacer, parcel_id: StringName) -> PackedVector2Array:
+	var staged: Variant = _boundary_of(request).get("after", null)
+	return staged if staged is PackedVector2Array and staged.size() >= 3 else placer.lot_outline(parcel_id)
 
 
 ## True when the request's terrain can read heights and write a grading token.

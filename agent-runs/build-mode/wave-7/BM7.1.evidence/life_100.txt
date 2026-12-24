@@ -1,0 +1,79 @@
+CHECK pass  a house
+CHECK pass  fence: 1 undo step(s), want 1
+CHECK pass  fence: shown 57600, paid 57600
+CHECK pass  fence: told once ["money -57600", "fences", "committed"]
+CHECK pass  a fence, shown 57600
+CHECK pass  path: 1 undo step(s), want 1
+CHECK pass  path: shown 46813, paid 46813
+CHECK pass  path: told once ["money -46813", "roads", "fences", "committed"]
+CHECK pass  one door, one gate
+CHECK pass  the path is in hand
+CHECK pass  wider 0: 1 undo step(s), want 1
+CHECK pass  wider 0: shown 2227, paid 2227
+CHECK pass  wider 0: told once ["money -2227", "roads", "fences", "committed"]
+CHECK pass  wider 1: 1 undo step(s), want 1
+CHECK pass  wider 1: shown 2228, paid 2228
+CHECK pass  wider 1: told once ["money -2228", "roads", "fences", "committed"]
+CHECK pass  double doors from 2.0 m
+CHECK pass  a click picks the house, got ():<Resource#-9223371165748153414>
+CHECK pass  Lock
+CHECK pass  lock door: 1 undo step(s), want 1
+CHECK pass  lock door: shown 0, paid 0
+CHECK pass  lock door: told once ["committed"]
+CHECK pass  end moved: 1 undo step(s), want 1
+CHECK pass  end moved: shown 899, paid 899
+CHECK pass  end moved: told once ["money -899", "roads", "fences", "committed"]
+CHECK pass  locked stays, another is suggested
+CHECK pass  a click picks the house, got ():<Resource#-9223371165748153414>
+CHECK pass  Accept
+CHECK pass  accept: 1 undo step(s), want 1
+CHECK pass  accept: told once ["money -16200", "committed"]
+CHECK pass  Unlock
+CHECK pass  unlock: 1 undo step(s), want 1
+CHECK pass  unlock: told once ["committed"]
+CHECK pass  disable door: 1 undo step(s), want 1
+CHECK pass  disable door: told once ["committed"]
+CHECK pass  Restore automatic
+CHECK pass  restore door: 1 undo step(s), want 1
+CHECK pass  restore door: told once ["money -16100", "committed"]
+CHECK pass  a click picks the gate, got ():<Resource#-9223370743734062816>
+CHECK pass  Change variant on the gate
+CHECK pass  its list opens
+CHECK pass  gate variant: 1 undo step(s), want 1
+CHECK pass  gate variant: shown 0, paid 0
+CHECK pass  gate variant: told once ["fences", "committed"]
+CHECK pass  lock
+CHECK pass  gate lock: 1 undo step(s), want 1
+CHECK pass  gate lock: shown 0, paid 0
+CHECK pass  gate lock: told once ["fences", "committed"]
+CHECK pass  unlock gate
+CHECK pass  gate unlock: 1 undo step(s), want 1
+CHECK pass  gate unlock: shown 0, paid 0
+CHECK pass  gate unlock: told once ["fences", "committed"]
+CHECK pass  gate disable: 1 undo step(s), want 1
+CHECK pass  gate disable: shown 0, paid 0
+CHECK pass  gate disable: told once ["fences", "committed"]
+CHECK pass  gate restore: 1 undo step(s), want 1
+CHECK pass  gate restore: shown 0, paid 0
+CHECK pass  gate restore: told once ["fences", "committed"]
+CHECK pass  replace: 1 undo step(s), want 1
+CHECK pass  replace: shown 1235, paid 1235
+CHECK pass  replace: told once ["roads", "money -1235", "committed"]
+CHECK pass  one section: 1 undo step(s), want 1
+CHECK pass  one section: shown 0, paid 0
+CHECK pass  one section: told once ["fences", "notice", "committed"]
+CHECK pass  path erased: 1 undo step(s), want 1
+CHECK pass  path erased: shown 0, paid 0
+CHECK pass  path erased: told once ["roads", "fences", "notice", "committed"]
+CHECK pass  fence by Delete: 1 undo step(s), want 1
+CHECK pass  fence by Delete: shown 0, paid 0
+CHECK pass  fence by Delete: told once ["fences", "committed", "notice"]
+CHECK pass  a click picks the house, got ():<Resource#-9223371165748153414>
+CHECK pass  the house is gone
+CHECK pass  house by Delete: 1 undo step(s), want 1
+CHECK pass  house by Delete: shown 0, paid 0
+CHECK pass  house by Delete: told once ["removed", "committed", "notice"]
+CHECK pass  all undone
+CHECK pass  all undone
+RESULT life 20 steps, faults 0
+RESULT finished

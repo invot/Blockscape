@@ -53,6 +53,9 @@ const ShapePanel := preload("res://ui/build_mode/bm3_3_h/shape_panel.gd")
 const Readout := preload("res://ui/build_mode/bm3_3_h/gesture_readout.gd")
 const PlacementBar := preload("res://ui/build_mode/bm3_3_h/placement_bar.gd")
 const PathPalette := preload("res://ui/build_mode/bm5_4_h/path_palette.gd")
+## BM7.3: decks, porches and balconies.
+const AttachEntries := preload("res://ui/build_mode/bm7_3_h/attach_entries.gd")
+const AttachPanel := preload("res://ui/build_mode/bm7_3_h/attach_panel.gd")
 const PANEL_TABS := [[&"shape", "Shape"], [&"style", "Style"], [&"roof", "Roof"], [&"exterior", "Exterior"], [&"finish", "Finish"]]
 const DRAFT_STATES := {
 	&"pending": [Feedback.INFO, "Saving draft"], &"kept": [Feedback.SUCCESS, "Draft saved"],
@@ -63,6 +66,8 @@ const GESTURE_NAMES := {
 	&"draw": "Drawing", &"move": "Moving", &"resize": "Resizing", &"raise": "Raising",
 	&"paint": "Painting", &"build": "Building", &"aim": "Aiming",
 	&"pitch": "Pitching", &"overhang": "Pulling eaves", &"cut": "Cutting",
+	&"attach": "Drawing", &"attach_size": "Resizing", &"attach_move": "Moving",
+	&"attach_lift": "Raising", &"attach_access": "Moving the steps",
 }
 ## Below this height the tool rail packs tighter (1280×720 at 150 %).
 const SHORT_SCREEN := 700.0
@@ -151,6 +156,8 @@ var _cut_id := 0
 ## The openings live in the part panel; without one they get a card of their own.
 var _openings: OpeningPanel = null
 var _openings_card: PanelContainer = null
+var _attach_entries: AttachEntries = null
+var _attach: AttachPanel = null
 var _shelf: PanelContainer = null
 var _shelf_list: VBoxContainer = null
 ## [button, design id] rows still waiting for their picture.
@@ -322,13 +329,15 @@ func _on_gesture(gesture: Dictionary) -> void:
 	var free := _root.size
 	if _inspector.visible:
 		free.x = _inspector.get_global_rect().position.x
+	elif _attach.visible:
+		free.x = _attach.get_global_rect().position.x
 	_settle_lines()
 	# The status panel grows upwards with its lines; the readout stays above it.
 	if _status_panel.visible:
 		free.y = _status_panel.get_global_rect().end.y - _status_panel.get_combined_minimum_size().y
 	_readout.show_gesture(gesture, free, _blocked.get_rect() if _blocked.visible else Rect2())
 	var held := bool(gesture.get("held", false))
-	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel, _openings_card]:
+	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel, _openings_card, _attach]:
 		var covering := held and panel.visible and panel.get_global_rect().has_point(at)
 		panel.modulate.a = FADED if covering else 1.0
 
@@ -424,6 +433,7 @@ func _build(snapshot: Dictionary) -> void:
 	var card_box := VBoxContainer.new()
 	card_box.add_theme_constant_override("separation", 6)
 	_openings_card.add_child(card_box)
+	_build_attach_panel()
 	_paths = PathPalette.new()
 	_paths.chosen.connect(_choose_path)
 	_root.add_child(_paths)
@@ -437,6 +447,38 @@ func _build(snapshot: Dictionary) -> void:
 	_root.add_child(_readout)
 	_root.resized.connect(_fit_rail)
 	_fit_rail.call_deferred()
+
+
+## The selected deck, porch or balcony takes the part panel's place.
+func _build_attach_panel() -> void:
+	_attach = AttachPanel.new()
+	_attach.make_button = _button
+	_attach.request = _request
+	_attach.preview = _preview
+	_attach.clear_preview = _clear_preview
+	_attach.build()
+	_root.add_child(_attach)
+	_attach.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_attach.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_attach.offset_left = -(PANEL_WIDTH + 12)
+	_attach.offset_right = -12
+	_attach.offset_top = PANEL_TOP
+	_root.resized.connect(_fit_attach)
+
+
+func _fit_attach() -> void:
+	_attach.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
+	_attach.fit(_root.size.y - PANEL_TOP - 12.0)
+
+
+func _show_attachment(state: Dictionary) -> void:
+	_attach_entries.refresh(state)
+	var mode := AttachPanel.mode_of(state)
+	_attach.visible = mode != &"" and not _inspector.visible and state.get("tool") != &"garden" \
+		and not bool(state.get("templates_open", false))
+	if _attach.visible:
+		_attach.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
+		_attach.refresh(state)
 
 
 ## Every tool stays reachable on a short screen: the rail gives up its air first.
@@ -514,7 +556,9 @@ func _build_top() -> void:
 	status.add_theme_constant_override("separation", 0)
 	row.add_child(status)
 	_scope = Label.new()
-	_scope.clip_text = true
+	# A narrow screen gives it a second line rather than cutting the words off.
+	_scope.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_scope.custom_minimum_size.x = 120
 	status.add_child(_scope)
 	_draft = Feedback.line(status)
 	_discard = _button("Discard draft", "Throw the unfinished work away (undoable)",
@@ -751,6 +795,15 @@ func _build_inspector(snapshot: Dictionary) -> void:
 
 	_heading(column, "Walls")
 	_material_menu = _menu(column, "material", snapshot.get("materials", []), MATERIAL_NAMES)
+	_attach_entries = AttachEntries.new()
+	_attach_entries.make_button = _button
+	_attach_entries.request = _request
+	_attach_entries.preview = _preview
+	_attach_entries.clear_preview = _clear_preview
+	_attach_entries.build()
+	# First on the Exterior page, above windows and style choices.
+	(_tabs[&"exterior"][1] as Control).add_child(_attach_entries)
+	(_tabs[&"exterior"][1] as Control).move_child(_attach_entries, 0)
 	column = _plain_box(&"finish")
 	_heading(column, "Wall paint")
 	_paint_buttons = _swatch_row(column, "paint", snapshot.get("paints", []))
@@ -1012,7 +1065,7 @@ func _show_part(state: Dictionary) -> void:
 
 
 ## One panel, moved to whichever card is up. In the part panel the window buttons
-## lead and the links follow the chosen tab's own content.
+## and the links follow the chosen tab's own content.
 func _show_openings(state: Dictionary) -> void:
 	var card_box := _openings_card.get_child(0) as Control
 	var home: Control = _inspector_pages if _inspector.visible else card_box
@@ -1021,10 +1074,10 @@ func _show_openings(state: Dictionary) -> void:
 			node.get_parent().remove_child(node)
 			home.add_child(node)
 	if home == _inspector_pages:
-		home.move_child(_openings, 0)
+		home.move_child(_openings, -1)
 		home.move_child(_openings.links_box, -1)
 	_openings.refresh(state)
-	_openings_card.visible = not _inspector.visible and (_openings.visible or _openings.links_box.visible) \
+	_openings_card.visible = not _inspector.visible and not _attach.visible and (_openings.visible or _openings.links_box.visible) \
 		and state.get("tool") != &"garden" and not bool(state.get("templates_open", false))
 	if _openings_card.visible:
 		_openings_card.reset_size()
@@ -1290,9 +1343,10 @@ func _refresh() -> void:
 		(_decor_buttons[id] as Button).set_pressed_no_signal(id == state.get("decor"))
 	_decor_row.visible = tool == &"garden"
 	_show_part(state)
+	_show_attachment(state)
 	_show_openings(state)
 	# The status line takes the inspector's room when nothing is selected.
-	_status_panel.offset_right = -(PANEL_WIDTH + 36) if _inspector.visible or _openings_card.visible else -12.0
+	_status_panel.offset_right = -(PANEL_WIDTH + 36) if _inspector.visible or _attach.visible or _openings_card.visible else -12.0
 	var open := bool(state.get("templates_open", false))
 	if open and not _shelf.visible:
 		_fill_shelf()

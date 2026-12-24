@@ -1,0 +1,36 @@
+== run 1
+INFO houses 300, with a door 150, segments 65
+RESULT tick to 1500 | committed | p50 3.55 p95 4.61 p99 5.09 max 6.30 ms
+RESULT tick to 1500 | now | p50 2.48 p95 3.29 p99 3.72 max 9.98 ms
+RESULT tick to 3999 | committed | p50 2.72 p95 3.34 p99 3.67 max 7.48 ms
+RESULT tick to 3999 | now | p50 2.26 p95 2.67 p99 2.90 max 3.85 ms
+RESULT committed: of 20441 looks at walkers 2810 under a strange roof, 3794 on the asphalt away from crossings
+RESULT now: of 22875 looks at walkers 0 under a strange roof, 0 on the asphalt away from crossings
+RESULT longest step beyond the pace 0.0000 m
+RESULT committed, ticks after an edit | p50 12.86 p95 15.71 max 16.54 ms
+RESULT ticks after an edit | p50 13.28 p95 24.10 max 26.33 ms
+RESULT finished
+== run 2
+INFO houses 300, with a door 150, segments 65
+RESULT tick to 1500 | committed | p50 3.59 p95 4.64 p99 5.09 max 5.74 ms
+RESULT tick to 1500 | now | p50 2.54 p95 3.36 p99 3.76 max 9.94 ms
+RESULT tick to 3999 | committed | p50 2.75 p95 3.39 p99 3.77 max 7.27 ms
+RESULT tick to 3999 | now | p50 2.28 p95 2.69 p99 3.01 max 3.99 ms
+RESULT committed: of 20441 looks at walkers 2810 under a strange roof, 3794 on the asphalt away from crossings
+RESULT now: of 22875 looks at walkers 0 under a strange roof, 0 on the asphalt away from crossings
+RESULT longest step beyond the pace 0.0000 m
+RESULT committed, ticks after an edit | p50 12.87 p95 15.96 max 19.83 ms
+RESULT ticks after an edit | p50 13.28 p95 24.31 max 28.11 ms
+RESULT finished
+== run 3
+INFO houses 300, with a door 150, segments 65
+RESULT tick to 1500 | committed | p50 3.80 p95 4.95 p99 5.54 max 9.64 ms
+RESULT tick to 1500 | now | p50 2.65 p95 3.63 p99 4.24 max 10.32 ms
+RESULT tick to 3999 | committed | p50 3.05 p95 3.78 p99 4.47 max 7.60 ms
+RESULT tick to 3999 | now | p50 2.48 p95 3.19 p99 4.00 max 4.57 ms
+RESULT committed: of 20441 looks at walkers 2810 under a strange roof, 3794 on the asphalt away from crossings
+RESULT now: of 22875 looks at walkers 0 under a strange roof, 0 on the asphalt away from crossings
+RESULT longest step beyond the pace 0.0000 m
+RESULT committed, ticks after an edit | p50 13.67 p95 17.04 max 23.15 ms
+RESULT ticks after an edit | p50 13.83 p95 25.65 max 28.38 ms
+RESULT finished

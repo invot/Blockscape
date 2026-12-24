@@ -18,6 +18,8 @@ extends RefCounted
 ## {id, primary_id, label, remove, blueprint, transform, footprint, charge_cents, quote}
 ## per part, for a ghost that draws them all.
 
+const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
+const PlatformGroundBack := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGroundBack.gd")
 const SHARED: Array[String] = [
 	"registry", "parcels", "terrain", "rules", "roads", "road_service", "parcel_id",
 ]
@@ -65,20 +67,37 @@ static func command(request: Dictionary) -> EditorCommand:
 				and bool((approved["parts"][index]["quote"] as Dictionary).get("is_noop", false)):
 			continue
 		stages.append(_stage.bind(parts, index, state))
+		var gone := _registry(parts[index]).get_instance(_building(parts[index])) if bool(parts[index].get("remove", false)) else null
+		if gone != null and not PlatformGrade.record_of(gone.blueprint).is_empty():
+			stages.append(_ground_stage.bind(gone))
 	return PropertyTransaction.create(_title(parts), approved, requote, stages)
+
+
+## The buildings of the parts that leave their place.
+static func _moving(parts: Array[Dictionary]) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for part in parts:
+		if bool(part.get("remove", false)) or LiveLotQuote.kind_of(part) == LiveLotQuote.KIND_RELOCATE:
+			out.append(_building(part))
+	return out
 
 
 ## Everything that goes when `instance` goes: a main building takes its garage and shed
 ## along in one undo step, an accessory goes alone.
 static func demolish(registry: BuildingRegistry, instance: BuildingInstance) -> EditorCommand:
-	if registry == null or instance == null or instance.primary_id != &"":
+	if registry == null or instance == null:
 		return DemolishBuildingCommand.new(registry, instance)
+	var going: Array[BuildingInstance] = []
+	if instance.primary_id == &"":
+		going.append_array(registry.get_accessories(instance.id))
+	going.append(instance)
 	var stages: Array[Callable] = []
-	for member in registry.get_accessories(instance.id):
+	for member in going:
 		stages.append(_demolish_stage.bind(registry, member))
-	if stages.is_empty():
+		if not PlatformGrade.record_of(member.blueprint).is_empty():
+			stages.append(_ground_stage.bind(member))
+	if stages.size() == 1:
 		return DemolishBuildingCommand.new(registry, instance)
-	stages.append(_demolish_stage.bind(registry, instance))
 	var name := instance.blueprint.name if instance.blueprint != null else "building"
 	return PropertyTransaction.create("Bulldoze %s" % name, {}, Callable(), stages)
 
@@ -240,6 +259,8 @@ static func _quote_all(request: Dictionary, parts: Array[Dictionary]) -> Diction
 		var asked := part.duplicate()
 		asked["property_part"] = true
 		asked["property_ids"] = family
+		# What moves along or is taken away is no neighbour whose ground has to stay.
+		asked["property_moving"] = _moving(parts)
 		var one := LiveLotQuote.compute(asked)
 		if not bool(one["ok"]) and (one["blocking"] as Array).is_empty():
 			return _refuse(out, one["reason_id"], one["reason"])
@@ -499,6 +520,11 @@ static func _demolish_stage(
 	_done: Array[EditorCommand], registry: BuildingRegistry, instance: BuildingInstance
 ) -> EditorCommand:
 	return DemolishBuildingCommand.new(registry, instance)
+
+
+## The lawn that lay where its porch or deck was.
+static func _ground_stage(_done: Array[EditorCommand], instance: BuildingInstance) -> EditorCommand:
+	return PlatformGroundBack.after(instance)
 
 
 static func _title(parts: Array[Dictionary]) -> String:

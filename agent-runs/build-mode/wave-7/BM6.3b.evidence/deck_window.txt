@@ -1,0 +1,24 @@
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+CHECK pass  a deck is added
+CHECK pass  with steps
+CHECK pass  a high floor
+CHECK pass  the house stands
+INFO pieces 3 deck [(18.8, 165.9574), (21.8, 165.9574), (21.8, 170.9574), (18.8, 170.9574)] steps [(21.8, 169.0574), (21.8, 167.8574), (23.8, 167.8574), (23.8, 169.0574)] access stair
+CHECK pass  the fence tool is armed
+INFO held: down true corners 1 stroke 9 over ViewportHost:<SubViewportContainer#320696485461> focus true
+INFO shot through_deck
+CHECK pass  through the deck: nothing built or charged
+CHECK pass  told: The raised deck is in the way. End the fence at its edge.
+INFO held: down true corners 1 stroke 9 over ViewportHost:<SubViewportContainer#320696485461> focus true
+INFO shot through_steps
+CHECK pass  through the steps: The steps of the raised deck are in the way. End the fence beside them.
+INFO held: down true corners 1 stroke 9 over ViewportHost:<SubViewportContainer#320696485461> focus true
+INFO shot to_the_edge
+CHECK pass  a fence that meets the edge is built []
+CHECK pass  it ends at the edge
+INFO shot at_the_edge
+RESULT refusal beside the house: first 0.41, p50 0.213, max 0.43 ms
+RESULT finished
+WARNING: 3 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+exit=0

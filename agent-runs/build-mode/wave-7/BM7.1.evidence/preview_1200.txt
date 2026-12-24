@@ -1,0 +1,38 @@
+CHECK pass  round 0: the card cottage changes the picture
+CHECK pass  round 0: the card suburban changes the picture
+CHECK pass  round 0: the card craftsman changes the picture
+CHECK pass  round 0: the card victorian changes the picture
+CHECK pass  at most eight are kept: 8
+CHECK pass  none is kept after closing
+CHECK pass  round 1: the card brick changes the picture
+CHECK pass  round 1: the card contemporary changes the picture
+CHECK pass  round 1: the card urban changes the picture
+CHECK pass  round 1: the card commercial changes the picture
+CHECK pass  at most eight are kept: 8
+CHECK pass  none is kept after closing
+CHECK pass  round 2: the card industrial changes the picture
+CHECK pass  round 2: the card civic changes the picture
+CHECK pass  round 2: the card cottage changes the picture
+CHECK pass  round 2: the card suburban changes the picture
+CHECK pass  at most eight are kept: 8
+CHECK pass  none is kept after closing
+CHECK pass  round 3: the card craftsman changes the picture
+CHECK pass  round 3: the card victorian changes the picture
+CHECK pass  round 3: the card brick changes the picture
+CHECK pass  round 3: the card contemporary changes the picture
+CHECK pass  at most eight are kept: 8
+CHECK pass  none is kept after closing
+CHECK pass  round 4: the card urban changes the picture
+CHECK pass  round 4: the card commercial changes the picture
+CHECK pass  round 4: the card industrial changes the picture
+CHECK pass  round 4: the card civic changes the picture
+CHECK pass  at most eight are kept: 8
+CHECK pass  none is kept after closing
+CHECK pass  round 5: the card cottage changes the picture
+CHECK pass  round 5: the card suburban changes the picture
+CHECK pass  round 5: the card craftsman changes the picture
+CHECK pass  round 5: the card victorian changes the picture
+CHECK pass  at most eight are kept: 8
+CHECK pass  none is kept after closing
+RESULT preview: 385 meshes compared, 0 faults
+RESULT finished

@@ -28,11 +28,12 @@ static func build(resolved: Dictionary) -> ArrayMesh:
 	if parts is Array:
 		for raw in parts as Array:
 			if raw is Dictionary:
-				_add_part(surfaces, raw as Dictionary)
+				add_part(surfaces, raw as Dictionary)
 	return surfaces.commit(BuildingMaterials.all())
 
 
-static func _add_part(surfaces: DetailSurfaceSet, part: Dictionary) -> void:
+## One solved part into any surface set, also a derived one.
+static func add_part(surfaces: DetailSurfaceSet, part: Dictionary) -> void:
 	match StringName(str(part.get("kind", ""))):
 		&"prism":
 			var footprint: Variant = part.get("footprint", null)

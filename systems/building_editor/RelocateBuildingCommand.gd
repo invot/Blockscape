@@ -12,6 +12,7 @@ extends EditorCommand
 ## One building only. A house with a garage moves through BuildingProperty.command().
 
 const LinkWorld := preload("res://systems/building_editor/build_mode/bm6_1_b/LinkWorld.gd")
+const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
 
 var registry: BuildingRegistry = null
 var instance: BuildingInstance = null
@@ -40,6 +41,7 @@ var _moved_blueprint: BuildingBlueprint = null
 var _origin_protected := true
 var _moved := false
 var _grading_token: Variant = null
+var _platform_tokens: Array = [] ## the cut under decks and porches
 
 
 func _init(
@@ -135,7 +137,9 @@ func execute() -> bool:
 		return false
 	if _moved_blueprint == null:
 		_origin_blueprint = instance.blueprint
-		_moved_blueprint = LinkWorld.moved(instance)
+		_moved_blueprint = LinkWorld.moved(instance, {"terrain": terrain, "standing": _origin_blueprint, "moved": true,
+			"ignore": [instance.id], "lot": BuildingPlacer.new(registry).lot_outline(lot_id)})
+	_platform_tokens = PlatformGrade.write(terrain, PlatformGrade.record_of(_origin_blueprint), PlatformGrade.record_of(_moved_blueprint), _target_footprint())
 	LinkWorld.rebuild(registry, instance, _moved_blueprint)
 	_move_association(true)
 	_moved = true
@@ -252,7 +256,7 @@ func _lot_gate_ok() -> bool:
 		proposal.get_footprint_world(),
 		lot_id,
 		acknowledged,
-		{"ignore_id": instance.id}
+		{"ignore_id": instance.id, "stands_at": target_transform}
 	)
 	if not bool(live.get("ok", true)):
 		_post_move_notice(_gate_reason(live, "This lot can't take the building. Pick another lot or change the design."), 1)
@@ -290,12 +294,18 @@ func _apply_grading() -> void:
 		return
 	_grading_token = terrain.call(
 		"apply_grading",
-		instance.get_footprint_world(),
-		instance.get_base_y()
+		_target_footprint(),
+		target_transform.origin.y
 	)
 
 
+## The pad belongs where the building goes, not where it still stands.
+func _target_footprint() -> PackedVector2Array:
+	return LiveLotQuote.world_footprint(instance.blueprint, target_transform)
+
+
 func _revert_grading() -> void:
+	PlatformGrade.unwrite(terrain, _platform_tokens)
 	if _grading_token == null or terrain == null:
 		return
 	if terrain.has_method("undo_grading"):

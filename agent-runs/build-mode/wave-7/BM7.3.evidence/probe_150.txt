@@ -1,0 +1,62 @@
+exit=0
+INFO load_plan true
+INFO community lots=44 streets=11 refusal=''
+CHECK pass  a house stands
+CHECK pass  Exterior tab is there
+CHECK pass  Porch is there
+INFO shot entries_150
+CHECK pass  Covered porch is there
+CHECK pass  the tool is armed
+INFO tool after Esc select
+CHECK pass  a porch is put down
+CHECK pass  its card is up
+INFO shot porch_shape_150
+CHECK pass  depth by mouse 2.0 -> 3.75
+CHECK pass  price follows: Costs § 6,140  ·  8.0 m² -> Costs § 10,551  ·  15.0 m²
+CHECK pass  Undo is there
+CHECK pass  one undo step
+CHECK pass  Frame is there
+INFO shot porch_frame_150
+CHECK pass  Access is there
+INFO shot porch_access_150
+CHECK pass  Finish is there
+CHECK pass  Posts is there
+CHECK pass  painted posts is there
+CHECK pass  hover changes nothing
+INFO shot hover_tint_150
+CHECK pass  blue is there
+CHECK pass  posts painted: bx_board_painted:turn:5585b8
+CHECK pass  Rail is there
+CHECK pass  metal rail is there
+CHECK pass  rails metal
+CHECK pass  the floor keeps its finish
+INFO shot porch_finish_150
+CHECK pass  Copy finish is there
+CHECK pass  a second porch
+CHECK pass  Finish is there
+CHECK pass  Paste finish is there
+CHECK pass  pasted
+CHECK pass  Undo is there
+CHECK pass  paste undone in one step
+CHECK pass  Finish is there
+CHECK pass  Apply to all porches is there
+CHECK pass  all porches alike
+CHECK pass  Finish is there
+CHECK pass  Reset finish is there
+CHECK pass  reset
+CHECK pass  a balcony
+CHECK pass  Frame is there
+INFO shot infill_menu_150
+INFO popup true at (906, 445) (130, 155) button [P: (906.6666, 440.0), S: (130.0, 21.0)]
+CHECK pass  glass infill: glass
+CHECK pass  Finish is there
+CHECK pass  Floor is there
+CHECK pass  concrete floor is there
+CHECK pass  concrete balcony: bx_deck_concrete
+INFO shot balcony_150
+INFO balcony issues []
+CHECK pass  Remove is there
+CHECK pass  removed
+CHECK pass  Exterior tab is there
+INFO shot built_150
+RESULT finished

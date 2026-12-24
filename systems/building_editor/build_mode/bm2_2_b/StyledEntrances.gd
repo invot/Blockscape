@@ -54,6 +54,11 @@ static func door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Re
 			for side: float in [-1.0, 1.0]:
 				sink.box(frame, Vector3(u + side * (w * 0.5 + 0.08), h * 0.5, 0.03), Vector3(0.16, h, 0.06), trim)
 			sink.box(frame, Vector3(u, h + 0.09, 0.04), Vector3(w + 0.34, 0.18, 0.08), trim)
+	if not plan.stood_on(cell, bay["dir"]).is_empty():
+		# A porch, deck or balcony of the player's own has the floor, the cover and the steps.
+		if look["lights"] and cell.y == 0:
+			_wall_lamps(sink, frame, u, w, h, look, bay)
+		return
 	if cell.y > 0:
 		# An upper door opens onto a small balcony.
 		kit._guard(sink, frame, u - w * 0.5 - 0.35, u + w * 0.5 + 0.35, 0.04, 0.85, look, false)
@@ -65,6 +70,12 @@ static func door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Re
 	if arched and kind == &"hood":
 		kind = &"plain" # The arch is the ornament; a hood would hide it.
 	var lamps: bool = look["lights"]
+	if kind != &"plain":
+		var under := Vector2(u - w * 0.5 - 0.4, u + w * 0.5 + 0.4)
+		if kind == &"porch" or kind == &"portico":
+			under = _porch_span(plan, cell, bay, look)
+		if plan.hung_over(cell, bay["dir"], under.x, under.y):
+			kind = &"plain" # Its roof would come up through the floor above.
 	if kind == &"porch" or kind == &"portico":
 		var span := _porch_span(plan, cell, bay, look)
 		if span.y - span.x >= 1.9:

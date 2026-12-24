@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/exteriors/finish.gdshader" id="1_i1ncc"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/exteriors/textures/canvas_albedo.png" id="2_nui0x"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/exteriors/textures/canvas_normal.png" id="3_b26bc"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_i1ncc")
+shader_parameter/tint = Color(0.9019608, 0.8352941, 0.68235296, 1)
+shader_parameter/fixed_colour = Color(0.9019608, 0.8352941, 0.68235296, 1)
+shader_parameter/albedo_map = ExtResource("2_nui0x")
+shader_parameter/normal_map = ExtResource("3_b26bc")
+shader_parameter/tile_m = Vector2(0.5, 0.5)
+shader_parameter/turn = false
+shader_parameter/roughness_value = 0.95
+shader_parameter/metallic_value = 0.0

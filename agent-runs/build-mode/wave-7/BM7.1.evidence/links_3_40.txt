@@ -1,0 +1,4 @@
+CHECK pass  saved and loaded 0
+CHECK pass  saved and loaded 1
+RESULT links seed 3: 0 faults
+RESULT finished

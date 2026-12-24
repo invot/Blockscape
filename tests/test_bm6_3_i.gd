@@ -4,6 +4,7 @@ extends "res://tests/TestCase.gd"
 
 const BRICK := PathSurfaces.BRICK
 const Gardens := preload("res://systems/zoning/LotGardens.gd")
+const PlatformSite := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformSite.gd")
 
 var _network: RoadNetwork
 var _ribbons: PathRibbons
@@ -635,6 +636,160 @@ func test_damaged_and_empty_rows() -> void:
 	saved["fences"][0]["line"] = PackedFloat32Array([0, 0, NAN, 1])
 	_fences.load_state(saved)
 	check_eq(_fences.get_fences().size(), 0, "a line without a place is no fence")
+	_end()
+
+
+func test_a_line_with_text_costs_only_its_own_fence() -> void:
+	_begin()
+	for z: float in [0.0, 6.0, 12.0]:
+		_fence([Vector2(-9, z), Vector2(9, z)])
+	var saved: Dictionary = bytes_to_var(var_to_bytes(_fences.save_state()))
+	var good := Array(saved["fences"][0]["line"])
+	for bad: Variant in ["far", null, Vector2.ONE, [1.0]]:
+		for at in 4:
+			var line := good.duplicate()
+			line[at] = bad
+			saved["fences"][0]["line"] = line
+			check_eq(_fences.load_state(saved), OK, "%s at %d is loaded" % [bad, at])
+			check_eq(_fences.get_fences().size(), 2, "%s at %d: the later fences are there" % [bad, at])
+	saved["fences"][0]["line"] = good
+	_fences.load_state(saved)
+	check_eq(_fences.get_fences().size(), 3, "a plain list of numbers is a line")
+	_end()
+
+
+## A house of 8 x 6 m with its front at z = 0, two floors, and one attachment. Returns the
+## plan with the world outlines of the attachment: {floors, way}.
+func _house_with(preset: StringName, more := {}) -> Dictionary:
+	var plan := BlockPlan.new()
+	var mass := BlockMass.make(Rect2(Vector2.ZERO, Vector2(8, 6)), 0, 2)
+	mass["id"] = 1
+	plan.masses.append(mass)
+	plan.massed = true
+	plan.rebuild_cells()
+	var session := BlockSession.new()
+	session.plan = plan
+	session.selected = 1
+	check_true(session.request_action(&"add_attachment", {"preset": preset}), "%s is added" % preset)
+	var id := session.selected_attachment
+	for key: String in more:
+		check_true(session.request_action(&"set_attachment", {"id": id, "key": key, "value": more[key]}), "%s = %s" % [key, more[key]])
+	var house := BuildingInstance.new()
+	house.id = &"platform_house"
+	house.blueprint = session.site_blueprint()
+	house.transform = Transform3D(Basis(Vector3.UP, 0.4), Vector3(3, 1, -4))
+	check_true(_registry.add(house), "the house stands")
+	var shape := session.plan.platform(id)
+	var all: Array = PlatformSite.outlines(house.blueprint, house.transform).values()
+	var way := PackedVector2Array()
+	if (shape["access"] as Dictionary).has("area"):
+		way = all.pop_back()
+	return {"house": house, "floors": all, "way": way}
+
+
+static func _middle(outline: PackedVector2Array) -> Vector2:
+	return (outline[0] + outline[2]) * 0.5
+
+
+func test_a_fence_ends_at_a_platform() -> void:
+	_begin()
+	for preset: StringName in [&"deck_raised", &"deck_stepped", &"deck_patio", &"porch_covered", &"porch_wrap"]:
+		var built := _house_with(preset)
+		var house: BuildingInstance = built["house"]
+		var across := house.transform.basis.x
+		var way := Vector2(across.x, across.z)
+		for outline: PackedVector2Array in built["floors"]:
+			var middle := _middle(outline)
+			var said := _tool.refusal(PackedVector2Array([middle - way * 30.0, middle + way * 30.0]))
+			check_true("in the way" in said, "through a %s: %s" % [preset, said])
+		_registry.remove(house.id)
+		check_eq(_tool.refusal(PackedVector2Array([Vector2(-30, 0), Vector2(30, 0)])), "", "gone with the house")
+	_end()
+
+
+func test_a_fence_meets_the_edge_of_a_deck() -> void:
+	_begin()
+	var built := _house_with(&"deck_raised", {"connection": "none"})
+	var house: BuildingInstance = built["house"]
+	# The floor comes in pieces side by side: the whole of it, along the house's own axes.
+	var home := house.transform.affine_inverse()
+	var whole := Rect2()
+	for piece: PackedVector2Array in built["floors"]:
+		for point in piece:
+			var there := home * Vector3(point.x, 1, point.y)
+			whole = Rect2(there.x, there.z, 0, 0) if whole == Rect2() else whole.expand(Vector2(there.x, there.z))
+	var deck := PackedVector2Array()
+	for point: Vector2 in [whole.position, Vector2(whole.end.x, whole.position.y), whole.end, Vector2(whole.position.x, whole.end.y)]:
+		var there := house.transform * Vector3(point.x, 0, point.y)
+		deck.append(Vector2(there.x, there.z))
+	var middle := _middle(deck)
+	var free := 0
+	for i in 4:
+		var edge := (deck[i] + deck[(i + 1) % 4]) * 0.5
+		var out := middle.direction_to(edge)
+		if _registry.query_at(edge + out * 0.5) != null:
+			continue
+		free += 1
+		check_eq(_tool.refusal(PackedVector2Array([edge + out * 8.0, edge])), "", "it ends at the edge")
+		check_true("raised deck is in the way" in _tool.refusal(PackedVector2Array([edge + out * 8.0, edge - out * 0.3])), "0.3 m too far")
+		var along := out.orthogonal()
+		check_eq(_tool.refusal(PackedVector2Array([edge - along * 0.8, edge + along * 0.8])), "", "it runs along the edge")
+		_tool._pointer = edge + out * 0.25
+		check_almost(_tool._snapped(edge + out * 0.25).distance_to(edge), 0.0, 0.02, "the end jumps to the edge")
+	check_eq(free, 3, "three open sides")
+	# Cutting a corner by half a metre falls between the samples of the other rules.
+	var corner := deck[0] if _registry.query_at(deck[0] + middle.direction_to(deck[0]) * 0.3) == null else deck[2]
+	var into := corner.direction_to(middle)
+	var cut := corner + into * 0.3
+	check_true("in the way" in _tool.refusal(PackedVector2Array([cut - into.orthogonal() * 9.0, cut + into.orthogonal() * 9.0])), "across a corner")
+	# The house moves: the remembered outlines move along.
+	house.transform.origin.x += 40.0
+	check_eq(_tool.refusal(PackedVector2Array([middle, middle + Vector2(1, 1)])), "", "the old place is free")
+	_end()
+
+
+func test_steps_stop_a_fence_and_a_high_floor_does_not() -> void:
+	_begin()
+	var built := _house_with(&"balcony_posts", {"connection": "stair"})
+	var steps: PackedVector2Array = built["way"]
+	check_eq(steps.size(), 4, "the balcony has steps")
+	if steps.size() == 4:
+		var side := (steps[1] - steps[0]).normalized()
+		var along := (steps[2] - steps[1]).normalized()
+		if steps[0].distance_to(steps[1]) > steps[1].distance_to(steps[2]):
+			side = along
+		var middle := _middle(steps)
+		check_true("steps of the supported balcony are" in _tool.refusal(PackedVector2Array([middle - side * 1.4, middle + side * 1.4])), "through the steps")
+	_registry.remove(&"platform_house")
+	var plain := _house_with(&"balcony_plain")
+	var over: PackedVector2Array = plain["floors"][0]
+	var spot := _middle(over)
+	var turn := (plain["house"] as BuildingInstance).transform.basis.x
+	var line := PackedVector2Array([spot - Vector2(turn.x, turn.z) * 5.0, spot + Vector2(turn.x, turn.z) * 5.0])
+	check_eq(_tool.refusal(line), "", "a fence passes under a balcony")
+	_end()
+
+
+func test_a_drawn_fence_stops_and_a_saved_one_stays() -> void:
+	_begin()
+	var id := _fence([Vector2(-20, 0), Vector2(20, 0)])
+	var built := _house_with(&"deck_raised")
+	var middle := _middle(built["floors"][0])
+	var turn := (built["house"] as BuildingInstance).transform.basis.x
+	var way := Vector2(turn.x, turn.z)
+	var through := _fence([middle - way * 8.0, middle + way * 8.0])
+	var saved: Dictionary = bytes_to_var(var_to_bytes(_fences.save_state()))
+	_fences.load_state(saved)
+	check_true(_fences.has_fence(id) and _fences.has_fence(through), "fences of an older save stay")
+	check_eq(_fences.save_state(), saved, "unchanged")
+	ToolService.activate_tool(_tool)
+	var steps := CommandStack.get_undo_count()
+	var money := EconomyManager.get_balance_cents()
+	_tool._corners = PackedVector2Array([middle - way * 9.0, middle + way * 9.0])
+	check_true("in the way" in str(_tool._planned()["reason"]), "the preview says why")
+	check_false(_tool.commit(), "it is not built")
+	check_true("raised deck" in str(_notices[-1]["text"]), "the reason is told")
+	check_true(CommandStack.get_undo_count() == steps and EconomyManager.get_balance_cents() == money, "nothing built, nothing charged")
 	_end()
 
 

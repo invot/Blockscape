@@ -50,6 +50,10 @@ static func stroke(network: RoadNetwork, request: Dictionary) -> Dictionary:
 	line = _leave_buildings(line)
 	if line.is_empty():
 		return _no("This path would run through a building. Go around it.")
+	var porches := PathPorches.near(StreetZones.bounds(line["points"]))
+	line = PathPorches.leave(line, porches)
+	if line.has("reason"):
+		return _no(line["reason"], line)
 	var place := PathRules.place(line["points"], line["widths"], zones)
 	if not str(place["reason"]).is_empty():
 		return _no(place["reason"], line)

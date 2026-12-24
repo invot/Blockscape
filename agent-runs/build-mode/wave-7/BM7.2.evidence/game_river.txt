@@ -1,0 +1,17 @@
+CHECK pass  River dug by pointer: 5.87 m down, steepest bank 2.55 m/m, water 0.00
+CHECK pass  Lake dug by pointer: 6.05 m down, steepest bank 2.93 m/m, water 0.00
+CHECK pass  dirt path down the river bank, -1.8 m fall, steepest 2.10 m/m 
+CHECK pass  gravel path down the river bank, -1.5 m fall, steepest 2.28 m/m 
+CHECK pass  stepping path down the river bank, -1.3 m fall, steepest 2.00 m/m 
+CHECK pass  flagstone path down the river bank, -1.7 m fall, steepest 2.51 m/m 
+CHECK pass  brick path down the river bank, -1.5 m fall, steepest 2.30 m/m 
+CHECK pass  concrete path down the river bank, -1.5 m fall, steepest 2.23 m/m 
+CHECK pass  boardwalk path down the river bank, -1.6 m fall, steepest 2.23 m/m 
+CHECK pass  dirt path down the lake bank, -4.3 m fall, steepest 1.40 m/m 
+CHECK pass  gravel path down the lake bank, -1.9 m fall, steepest 2.73 m/m 
+CHECK pass  stepping path down the lake bank, -1.6 m fall, steepest 3.06 m/m 
+CHECK pass  flagstone path down the lake bank, -1.8 m fall, steepest 2.72 m/m 
+CHECK pass  brick path down the lake bank, -1.0 m fall, steepest 1.54 m/m 
+CHECK pass  concrete path down the lake bank, -1.6 m fall, steepest 2.62 m/m 
+CHECK pass  boardwalk path down the lake bank, -2.5 m fall, steepest 1.86 m/m 
+RESULT finished

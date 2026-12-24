@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/exteriors/finish.gdshader" id="1_whgki"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/exteriors/textures/concrete_albedo.png" id="2_pe6d3"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/exteriors/textures/concrete_normal.png" id="3_6kgu0"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_whgki")
+shader_parameter/tint = Color(0.7372549, 0.7254902, 0.69411767, 1)
+shader_parameter/fixed_colour = Color(0.7372549, 0.7254902, 0.69411767, 1)
+shader_parameter/albedo_map = ExtResource("2_pe6d3")
+shader_parameter/normal_map = ExtResource("3_6kgu0")
+shader_parameter/tile_m = Vector2(2, 2)
+shader_parameter/turn = false
+shader_parameter/roughness_value = 0.92
+shader_parameter/metallic_value = 0.0

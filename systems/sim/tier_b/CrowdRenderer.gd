@@ -80,7 +80,7 @@ var _meshes: Array[MultiMesh] = []
 var _bucket_slots: Array[PackedInt32Array] = []
 var _rendered_slots: Array[PackedInt32Array] = []
 var _moving: Array[PackedInt32Array] = []
-var _ground_stamp := Vector2i(-1, -1)
+var _ground_stamp := Vector3i(-1, -1, -1)
 var _ground_ticks := 0
 var _shadow: Array[PackedVector3Array] = []
 ## Uniform scale of every transform this renderer wrote, so a test can prove the
@@ -99,6 +99,8 @@ var _fresh: PackedByteArray = PackedByteArray()
 ## 1 for a slot that moved on the last sample. A walker that stops needs one
 ## last write so INSTANCE_CUSTOM.y reaches 0 and its stride shading fades.
 var _was_moving: PackedByteArray = PackedByteArray()
+## 1 for a slot near a porch, 2 on its floor or steps.
+var _raised: PackedByteArray = PackedByteArray()
 
 var _service: Object = null
 var _camera: Camera3D = null
@@ -134,6 +136,8 @@ func setup(p_max_visible: int = DEFAULT_MAX_VISIBLE) -> void:
 	_bound_id.fill("")
 	_fresh.resize(max_visible)
 	_fresh.fill(0)
+	_raised.resize(max_visible)
+	_raised.fill(0)
 	_was_moving.resize(max_visible)
 	_was_moving.fill(0)
 	_free_bucket_nodes()
@@ -276,8 +280,8 @@ func _bind_pass(table: AgentTable, view_xz: Vector2, budget: int) -> void:
 			var nearest := minf(plan.distance_to(view_xz), visual.distance_to(view_xz))
 			if nearest > RELEASE_RADIUS:
 				_slots.unbind(agent)
-			else:
-				_slots.target[slot] = plan
+			elif _slots.target[slot] != plan:
+				_slots.set_plan(slot, plan)
 			continue
 		if _slots.active_count >= budget:
 			continue
@@ -290,13 +294,16 @@ func _bind_pass(table: AgentTable, view_xz: Vector2, budget: int) -> void:
 		var tint := CrowdMeshBuilder.shirt_color(variant, int(table.rng_state[agent]))
 		var fresh := _slots.bind(agent, plan, variant, speed_mps, tint)
 		if fresh != CrowdProjection.NO_SLOT:
-			_slots.ground_y[fresh] = TerrainService.get_surface_height_at(plan.x, plan.y)
+			var floor_y := _slots.routes.floor_at(plan)
+			_slots.ground_y[fresh] = TerrainService.get_surface_height_at(plan.x, plan.y) if is_nan(floor_y) else floor_y
 			if fresh < _bound_id.size():
 				_bound_id[fresh] = table.id[agent]
 			if fresh < _fresh.size():
 				_fresh[fresh] = 1
 			if fresh < _was_moving.size():
 				_was_moving[fresh] = 0
+			if fresh < _raised.size():
+				_raised[fresh] = 0
 
 	# A scenario can lower its visible budget at runtime (ADR-007); the crowd then
 	# sheds the highest slots until it fits again.
@@ -332,7 +339,7 @@ func _release_dead_slots(table: AgentTable) -> void:
 ## tenth of them per tick.
 func _ground_moved() -> bool:
 	var canvas := TerrainService.get_canvas()
-	var stamp := Vector2i(TerrainService.get_revision(), canvas.relief.revision if canvas != null else 0)
+	var stamp := Vector3i(TerrainService.get_revision(), canvas.relief.revision if canvas != null else 0, _slots.routes.get_floors_revision())
 	if stamp != _ground_stamp:
 		_ground_stamp = stamp
 		_ground_ticks = GROUND_INTERVAL_TICKS
@@ -347,6 +354,7 @@ func _lod_pass(view_xz: Vector2) -> void:
 	var agents := _slots.agent_index
 	var positions := _slots.position
 	var moved := _slots.moved
+	var routes := _slots.routes
 	for slot in _slots.high_water:
 		if agents[slot] == CrowdProjection.NO_AGENT:
 			continue
@@ -377,7 +385,22 @@ func _lod_pass(view_xz: Vector2) -> void:
 			continue
 		var turn := _sample_tick + slot
 		var near := distance < NEAR_GROUND_M
-		if stopped or turn % GROUND_INTERVAL_TICKS == 0 or (moving and near
+		# On porches and their steps every tick counts, and so does the step off them.
+		var due := turn % GROUND_INTERVAL_TICKS == 0
+		if due:
+			_raised[slot] = int(routes.is_near_floor(point)) * maxi(_raised[slot], 1)
+		if _raised[slot] > 0 and (moving or stopped or due):
+			var floor_y := routes.floor_at(point)
+			if not is_nan(floor_y):
+				_raised[slot] = 2
+				if floor_y != _slots.ground_y[slot]:
+					_slots.ground_y[slot] = floor_y
+					if not moving:
+						_fresh[slot] = 1
+				continue
+			due = due or _raised[slot] == 2
+			_raised[slot] = 1
+		if stopped or due or (moving and near
 				and turn % NEAR_GROUND_INTERVAL_TICKS == 0 and canvas.relief.is_stepped(point)):
 			var height := canvas.relief.crowd_height_at(point, near) if moving \
 					else canvas.get_surface_height_at(point.x, point.y)

@@ -1,0 +1,121 @@
+== burial_100_0.02
+BURY 0.02 side 0 dir 0 porch_open covered 0 % cents 307075 []
+BURY 0.02 side 0 dir 0 porch_covered covered 0 % cents 615610 []
+BURY 0.02 side 0 dir 0 porch_wrap covered 0 % cents 2678445 []
+BURY 0.02 side 0 dir 0 deck_patio covered 8 % cents 455000 ["ground_cut/blocking: The lawn is higher than the floor of the patio, and levelling it would reach past the lot line."]
+BURY 0.02 side 0 dir 0 deck_raised covered 0 % cents 561375 []
+BURY 0.02 side 0 dir 0 deck_stepped covered 0 % cents 587430 []
+BURY 0.02 side 2 dir 2 porch_open covered 0 % cents 320410 []
+BURY 0.02 side 2 dir 2 porch_covered covered 0 % cents 620431 []
+BURY 0.02 side 2 dir 2 porch_wrap covered 0 % cents 2693130 []
+BURY 0.02 side 2 dir 2 deck_patio covered 0 % cents 466000 []
+BURY 0.02 side 2 dir 2 deck_raised covered 0 % cents 573572 []
+BURY 0.02 side 2 dir 2 deck_stepped covered 0 % cents 601940 []
+RESULT burial faults 0
+RESULT finished
+== burial_100_0.05
+BURY 0.05 side 0 dir 0 porch_open covered 0 % cents 307075 []
+BURY 0.05 side 0 dir 0 porch_covered covered 0 % cents 615610 []
+BURY 0.05 side 0 dir 0 porch_wrap covered 0 % cents 2678445 []
+BURY 0.05 side 0 dir 0 deck_patio covered 25 % cents 455000 ["ground_cut/blocking: The lawn is higher than the floor of the patio, and levelling it would reach past the lot line."]
+BURY 0.05 side 0 dir 0 deck_raised covered 0 % cents 561375 []
+BURY 0.05 side 0 dir 0 deck_stepped covered 29 % cents 587430 ["ground_cut/blocking: The lawn is higher than the floor of the stepped deck, and levelling it would reach past the lot line."]
+BURY 0.05 side 2 dir 2 porch_open covered 0 % cents 336699 []
+BURY 0.05 side 2 dir 2 porch_covered covered 0 % cents 637616 []
+BURY 0.05 side 2 dir 2 porch_wrap covered 0 % cents 2729899 []
+BURY 0.05 side 2 dir 2 deck_patio covered 0 % cents 491837 []
+BURY 0.05 side 2 dir 2 deck_raised covered 0 % cents 597234 []
+BURY 0.05 side 2 dir 2 deck_stepped covered 0 % cents 627736 []
+RESULT burial faults 0
+RESULT finished
+== burial_100_-0.03
+BURY -0.03 side 0 dir 0 porch_open covered 0 % cents 323137 []
+BURY -0.03 side 0 dir 0 porch_covered covered 0 % cents 632521 []
+BURY -0.03 side 0 dir 0 porch_wrap covered 0 % cents 2703924 []
+BURY -0.03 side 0 dir 0 deck_patio covered 0 % cents 469609 []
+BURY -0.03 side 0 dir 0 deck_raised covered 0 % cents 582599 []
+BURY -0.03 side 0 dir 0 deck_stepped covered 0 % cents 613750 []
+BURY -0.03 side 2 dir 2 porch_open covered 0 % cents 305950 []
+BURY -0.03 side 2 dir 2 porch_covered covered 0 % cents 605485 []
+BURY -0.03 side 2 dir 2 porch_wrap covered 0 % cents 2672820 []
+BURY -0.03 side 2 dir 2 deck_patio covered 0 % cents 455000 []
+BURY -0.03 side 2 dir 2 deck_raised covered 0 % cents 555750 []
+BURY -0.03 side 2 dir 2 deck_stepped covered 0 % cents 587430 []
+RESULT burial faults 0
+RESULT finished
+== exercise_100_0.08
+CHECK pass  the house is picked by clicking its wall
+CHECK pass  Exterior tab is there
+CHECK pass  porch is there
+CHECK pass  Wraparound porch is there
+CHECK pass  wraparound porch drawn
+CHECK pass  the house is picked by clicking its wall
+CHECK pass  Exterior tab is there
+CHECK pass  deck is there
+CHECK pass  Raised deck is there
+CHECK pass  deck drawn
+CHECK pass  it has a way down: stair
+CHECK pass  the house is picked by clicking its wall
+CHECK pass  Exterior tab is there
+CHECK pass  balcony is there
+CHECK pass  Projecting is there
+CHECK pass  balcony by a click
+CHECK pass  Finish is there
+CHECK pass  post is there
+CHECK pass  bx_board_painted is there
+CHECK pass  tint_paint_blue is there
+CHECK pass  2 post bx_board_painted:turn:5585b8
+CHECK pass  Finish is there
+CHECK pass  rail is there
+CHECK pass  bx_metal_painted is there
+CHECK pass  tint_paint_brick is there
+CHECK pass  3 rail bx_metal_painted:9c5a4a
+CHECK pass  Finish is there
+CHECK pass  floor is there
+CHECK pass  bx_deck_concrete is there
+CHECK pass  4 floor bx_deck_concrete
+CHECK pass  side handle of the house
+CHECK pass  the house is wider
+CHECK pass  finishes kept
+CHECK pass  one Ctrl+Z for the resize
+CHECK FAIL  no wall choice Window
+CHECK FAIL  no wall choice Door
+CHECK FAIL  a door at the other bay
+CHECK FAIL  the opening moved
+CHECK pass  back to the start in 10 x Ctrl+Z
+CHECK pass  and forward again
+INFO status { "charge_cents": 5782022, "status": &"ok", "text": "Fits this lot." }
+CHECK pass  Apply is there
+INFO paid 5782022 quoted 5782022
+CHECK pass  applied at the quoted price
+CHECK pass  city undo: 13465404 of 13465404 back
+CHECK pass  city redo
+CHECK pass  saved and loaded
+CHECK pass  the same after loading
+RESULT exercise faults 4
+RESULT finished
+== cases_100_-0.03
+CHECK pass  depth handle
+CHECK pass  past the lot: nothing built, nothing paid
+CHECK pass  no support: nothing built, nothing paid
+CHECK pass  long brackets: nothing built, nothing paid
+CHECK pass  over a door: nothing built, nothing paid
+CHECK pass  porch on the wing, balcony on the house
+CHECK pass  it is lost, not gone or moved
+INFO status { "charge_cents": 2725, "status": &"ok", "text": "Fits this lot." } price of the lost one 0
+CHECK pass  one Ctrl+Z brings it back
+CHECK FAIL  it is lost, not gone or moved
+INFO status { "charge_cents": 218650, "status": &"ok", "text": "Fits this lot." } price of the lost one <null>
+CHECK pass  one Ctrl+Z brings it back
+CHECK pass  a deck of its own
+INFO house with porch, balcony and own deck: button 'Apply changes' disabled false; status { "charge_cents": 1373794, "status": &"ok", "text": "Fits this lot." }
+CHECK pass  house with porch, balcony and own deck: applied for 1373794
+CHECK pass  three stand here
+CHECK pass  moved
+INFO moved: paid 8162, worth 11511431 -> 11552597, ground changed true
+CHECK pass  paid what was said
+CHECK pass  all three came along
+CHECK pass  undone to the cent (0)
+CHECK pass  the copy stands on another slope
+RESULT cases faults 1
+RESULT finished

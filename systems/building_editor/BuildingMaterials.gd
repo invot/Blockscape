@@ -101,7 +101,11 @@ const SLOT_MATERIALS := {
 }
 
 ## The ten style families' own materials (BM2.3), by the ids saved in block plans.
+const Exteriors := preload("res://assets/build-mode/exteriors/exterior_finishes.gd")
 const STYLE_MATERIALS := preload("res://assets/build-mode/styles/style_manifest.gd")
+
+## The district's lawn where it stays in place behind a retaining edge (BM7.1). Not a choice.
+const LAWN := &"lawn_bank"
 
 static var _cache: Dictionary = {}
 static var _style_cache: Dictionary = {}
@@ -111,6 +115,13 @@ static var _style_cache: Dictionary = {}
 ## A family material that is missing or cannot be loaded falls back to the plain one it
 ## names, so a building is never drawn without a surface.
 static func surface(material_id: StringName) -> Material:
+	if material_id == LAWN:
+		return _lawn()
+	if Exteriors.is_key(material_id):
+		if not _style_cache.has(material_id):
+			var exterior: Material = Exteriors.material(material_id)
+			_style_cache[material_id] = exterior if exterior != null else get_material(Exteriors.fallback_id(material_id))
+		return _style_cache[material_id]
 	if not STYLE_MATERIALS.MATERIALS.has(material_id):
 		return get_material(material_id)
 	if not _style_cache.has(material_id):
@@ -120,8 +131,23 @@ static func surface(material_id: StringName) -> Material:
 	return _style_cache[material_id]
 
 
+static func _lawn() -> Material:
+	var lawn := _style_cache.get(LAWN) as ShaderMaterial
+	if lawn == null:
+		lawn = ShaderMaterial.new()
+		lawn.shader = load("res://systems/building_editor/build_mode/bm7_1_b/bank_lawn.gdshader")
+		_style_cache[LAWN] = lawn
+	var colors := TerrainCanvas.biome_colors(GridManager.biome)
+	for parameter: StringName in [&"grass_color", &"dry_grass_color", &"lush_grass_color"]:
+		if lawn.get_shader_parameter(parameter) != colors.get(parameter):
+			lawn.set_shader_parameter(parameter, colors.get(parameter))
+	return lawn
+
+
 ## Average colour of any such id, for swatches.
 static func swatch(material_id: StringName) -> Color:
+	if Exteriors.is_key(material_id):
+		return Exteriors.swatch(material_id)
 	if STYLE_MATERIALS.MATERIALS.has(material_id):
 		return STYLE_MATERIALS.material_info(material_id)["colour"]
 	return ALBEDO.get(material_id, Color(0.6, 0.6, 0.6))

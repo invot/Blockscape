@@ -32,6 +32,7 @@ extends EditorCommand
 ## the price, the funds and the announcements to the transaction (BM3.5 interface 2).
 
 const LinkWorld := preload("res://systems/building_editor/build_mode/bm6_1_b/LinkWorld.gd")
+const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
 const LotRoster := preload("res://systems/building_editor/build_mode/bm3_1_b/LotRoster.gd")
 
 const EDIT_NEW := &"new"
@@ -87,6 +88,7 @@ var _boundary_applied := false
 var _boundary_applied_plan: ParcelBoundaryEdit = null
 var _site_applied := false
 var _grading_token: Variant = null
+var _platform_tokens: Array = [] ## the cut under decks and porches, see PlatformGrade.write()
 var _plan_grading_cents := 0
 var _parcel_before: Dictionary = {}
 ## Per-lot redo guards: this transaction's own lots only, so a touch on an
@@ -340,6 +342,7 @@ func _apply_body() -> bool:
 	_boundary_applied = false
 	_site_applied = false
 	_grading_token = null
+	_platform_tokens = []
 	# One snapshot for the whole synchronous window: no other writer can land
 	# between here and a rollback, so restoring it cannot hide an external edit.
 	_registry_revision_before = registry.get_revision()
@@ -415,7 +418,7 @@ func _prepare_instance() -> bool:
 		LiveLotQuote.KIND_NEW:
 			var value: Variant = request.get("blueprint", null)
 			if value is BuildingBlueprint:
-				_blueprint = value as BuildingBlueprint
+				_blueprint = _settled(value)
 			if _blueprint == null or _blueprint.floors.is_empty():
 				_toast(1, "No design was picked. Pick a design, then try again.")
 				return false
@@ -447,7 +450,7 @@ func _prepare_instance() -> bool:
 			_previous_building_revision = instance.revision
 			var value: Variant = request.get("blueprint", null)
 			if value is BuildingBlueprint:
-				_blueprint = value as BuildingBlueprint
+				_blueprint = _settled(value)
 			if _blueprint == null:
 				_toast(1, "No design was picked. Pick a design, then try again.")
 				return false
@@ -467,13 +470,24 @@ func _prepare_instance() -> bool:
 	return true
 
 
+## The design as the quote priced it: with its decks and porches on the ground there.
+func _settled(asked: BuildingBlueprint) -> BuildingBlueprint:
+	var quoted: Variant = quote.get("settled_blueprint")
+	return quoted if quoted is BuildingBlueprint and quoted.id == asked.id else asked
+
+
 ## Copy the quote's live geometry into this command. The target transform and the
 ## replaced list come from the fresh quote, never from a stale staging value.
 func _store_plan(fresh: Dictionary) -> void:
 	_target_transform = fresh.get("transform", Transform3D.IDENTITY)
 	_target_footprint = fresh.get("footprint", PackedVector2Array())
 	_target_y = float(fresh.get("target_y", _target_transform.origin.y))
-	_plan_grading_cents = int(fresh.get("grading_cents", 0))
+	_plan_grading_cents = int(fresh.get("grading_cents", 0)) - int(fresh.get("platform_cents", 0))
+	var settled: Variant = fresh.get("settled_blueprint")
+	if kind != LiveLotQuote.KIND_RELOCATE and _blueprint != null and settled is BuildingBlueprint and settled.id == _blueprint.id:
+		_blueprint = settled
+		if kind == LiveLotQuote.KIND_NEW and instance != null:
+			instance.blueprint = _blueprint
 	replaced.clear()
 	for entry in fresh.get("replaced", []) as Array:
 		if entry is BuildingInstance:
@@ -563,10 +577,19 @@ func _apply_grading() -> bool:
 	_grading_token = terrain.call("apply_grading", _target_footprint, _target_y)
 	if _grading_token == null and _plan_grading_cents > 0:
 		return false
+	if kind != LiveLotQuote.KIND_RELOCATE:
+		_cut_for_platforms()
 	return true
 
 
+## The ground of the old platforms comes back, that of the new ones is levelled.
+func _cut_for_platforms() -> void:
+	_platform_tokens = PlatformGrade.write(terrain, PlatformGrade.record_of(_previous_blueprint),
+		PlatformGrade.record_of(_blueprint), _target_footprint)
+
+
 func _revert_grading() -> void:
+	PlatformGrade.unwrite(terrain, _platform_tokens)
 	if _grading_token == null:
 		return
 	if terrain != null and terrain.has_method("undo_grading"):
@@ -609,7 +632,8 @@ func _apply_building() -> bool:
 				return false
 			_building_applied = true
 			if not _has_committed:
-				_blueprint = LinkWorld.moved(instance)
+				_blueprint = LinkWorld.moved(instance, quote.get("platform_site", {}))
+			_cut_for_platforms()
 			if not LinkWorld.rebuild(registry, instance, _blueprint):
 				return false
 		_:

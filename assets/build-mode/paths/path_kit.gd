@@ -17,6 +17,11 @@ const PEBBLE_CELL := 0.5
 const PEBBLE_FADE_M := 45.0
 const CHUNK_M := 12.0
 const GRID_M := 4.0             ## sample lookup; wider than any half width plus scatter
+## Ground steeper than this (rise over run: a cliff dug with River or Lake) is too steep for
+## separate pieces and flat slab cells. The way is laid there as one plain, finely cut ribbon.
+const FACE_SLOPE := 0.6
+const FACE_MARGIN := 2          ## samples the plain stretch runs on beyond the steep ground
+const FACE_CELL_M := 0.085
 
 static var _pebbles: Array[ArrayMesh] = []
 
@@ -42,12 +47,18 @@ static func build(id: StringName, points: Variant, half_widths: PackedFloat32Arr
 	if not edges.has(edge):
 		edge = edges[0]
 	var surface := ArrayMesh.new()
+	line["faces"] = [] as Array[Vector2i]
+	if key != &"dirt" and key != &"gravel":
+		line["faces"] = _faces(line)
 	match key:
 		&"dirt", &"gravel":
 			line["loose"] = key
 			_slab(surface, line, finish, options, edge != PathSurfaces.EDGE_CLEAN, false)
 		&"brick", &"concrete":
 			_slab(surface, line, finish, options, false, true)
+			var kerb := 0.0 if edge != PathSurfaces.EDGE_BORDER else (0.012 if key == &"brick" else 0.09)
+			_face(surface, line, "paver" if key == &"brick" else "concrete",
+				Color("5e3127") if key == &"brick" else Color.WHITE, kerb, float(finish["thickness"]), options)
 			if edge == PathSurfaces.EDGE_BORDER:
 				var border := ArrayMesh.new()
 				_border(border, line, key, options)
@@ -57,11 +68,15 @@ static func build(id: StringName, points: Variant, half_widths: PackedFloat32Arr
 			bed["lift"] = float(line["lift"]) - 0.022
 			_slab(surface, bed, finish, options, edge != PathSurfaces.EDGE_CLEAN, false, "bed")
 			_flags(surface, line, seed_value, options, edge == PathSurfaces.EDGE_CLEAN)
+			_face(surface, line, "stone", Color("988e7b"), 0.0, float(finish["thickness"]), options)
 		&"stepping":
 			_stepping(surface, line, seed_value, options)
+			_face(surface, line, "stone", Color("8e897e"), 0.0, float(finish["thickness"]), options,
+				clampf(float(line["half"][0]) * 0.62, 0.19, 0.29) * clampf(float(line["half"][0]) / 0.45, 1.0, 2.6))
 		&"boardwalk":
 			var supports := ArrayMesh.new()
 			_boards(surface, supports, line, seed_value, options)
+			_face(surface, line, "wood", Color("96704a"), 0.05, float(finish["thickness"]), options)
 			_add(node, "Supports", supports)
 			if edge == PathSurfaces.EDGE_BORDER:
 				var rail := ArrayMesh.new()
@@ -221,11 +236,15 @@ static func _slab(mesh: ArrayMesh, line: Dictionary, finish: Dictionary, options
 	var columns := maxi(2, ceili((width + out) * 2.0 / 0.25))
 	var soup := _soup()
 	for i in plan.size() - 1:
+		if _on_face(line, i):
+			continue
 		for c in columns:
 			_cell(soup, line, options, i, Vector2(0.0, 1.0), Vector2(c, c + 1) / columns * 2.0 - Vector2.ONE, out)
 	if sides:
 		var down := float(finish["thickness"])
 		for i in plan.size() - 1:
+			if _on_face(line, i):
+				continue
 			for side: float in [-1.0, 1.0]:
 				var a := plan[i] + (line["right"][i] as Vector2) * side * float(line["half"][i])
 				var b := plan[i + 1] + (line["right"][i + 1] as Vector2) * side * float(line["half"][i + 1])
@@ -237,6 +256,8 @@ static func _slab(mesh: ArrayMesh, line: Dictionary, finish: Dictionary, options
 				var low_b := minf(yb - down, _grade(line, b, i + 1) - SKIRT_M)
 				_wall(soup, a, b, ya, yb, low_a, low_b, side > 0.0, line["arc"][i], line["arc"][i + 1])
 		for end: int in [0, plan.size() - 1]:
+			if _on_face(line, mini(end, plan.size() - 2)):
+				continue
 			var half := float(line["half"][end])
 			var a := plan[end] - (line["right"][end] as Vector2) * half
 			var b := plan[end] + (line["right"][end] as Vector2) * half
@@ -370,6 +391,188 @@ static func _prism(soup: Dictionary, outline: PackedVector2Array, top: Callable,
 			_vertex(soup, v, outward, Vector2(at.dot(dir), v.y), colour.darkened(0.12), Vector2.ZERO, Vector3(dir.x, 0.0, dir.y))
 
 
+## Height of the walked surface at a district point, without the steps between samples.
+static func _surface(line: Dictionary, point: Vector2) -> float:
+	var i: int = _locate(line, point)["i"]
+	if (line["height"] as Callable).is_valid() and (line["level"] as PackedFloat32Array).is_empty():
+		return _top(line, point, i)
+	var plan: PackedVector2Array = line["plan"]
+	var right: Vector2 = line["right"][i]
+	var past := (point - plan[i]).dot(Vector2(right.y, -right.x))
+	var j := clampi(i + (1 if past >= 0.0 else -1), 0, plan.size() - 1)
+	if j == i:
+		return _top(line, point, i)
+	return lerpf(_top(line, point, i), _top(line, point, j), clampf(absf(past) / plan[i].distance_to(plan[j]), 0.0, 1.0))
+
+
+## Fall of the ground per metre around a point, in its steepest direction.
+static func _steepness(line: Dictionary, point: Vector2, i: int) -> float:
+	var x := _top(line, point + Vector2(0.1, 0), i) - _top(line, point - Vector2(0.1, 0), i)
+	var z := _top(line, point + Vector2(0, 0.1), i) - _top(line, point - Vector2(0, 0.1), i)
+	return Vector2(x, z).length() * 5.0
+
+
+## The runs of samples (first, last) too steep for pieces. Empty on any gentler ground.
+static func _faces(line: Dictionary) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not (line["height"] as Callable).is_valid() or not (line["level"] as PackedFloat32Array).is_empty():
+		return out
+	var plan: PackedVector2Array = line["plan"]
+	for i in plan.size():
+		var right: Vector2 = line["right"][i]
+		var half: float = line["half"][i]
+		var steep := false
+		for k in range(-2, 3):
+			if _steepness(line, plan[i] + right * half * k * 0.5, i) > FACE_SLOPE:
+				steep = true
+				break
+		if not steep:
+			continue
+		var run := Vector2i(maxi(i - FACE_MARGIN, 0), mini(i + FACE_MARGIN, plan.size() - 1))
+		if not out.is_empty() and run.x <= out[-1].y + 1:
+			out[-1].y = run.y
+		else:
+			out.append(run)
+	return out
+
+
+static func _on_face(line: Dictionary, i: int) -> bool:
+	for run: Vector2i in line["faces"]:
+		if i >= run.x and i < run.y:
+			return true
+	return false
+
+
+## What is left of a piece outside the plain stretches: cut square where one begins.
+static func _trim(line: Dictionary, outline: PackedVector2Array) -> Array[PackedVector2Array]:
+	var parts: Array[PackedVector2Array] = [outline]
+	var runs: Array[Vector2i] = line["faces"]
+	if runs.is_empty():
+		return parts
+	var places: Array = []
+	for p in outline:
+		places.append(_locate(line, p))
+	for run: Vector2i in runs:
+		var first := 1 << 30
+		var last := -1
+		for at: Dictionary in places:
+			if float(at["side"]) != INF:
+				first = mini(first, int(at["i"]))
+				last = maxi(last, int(at["i"]))
+		if last < run.x or first > run.y:
+			continue
+		var cut: Array[PackedVector2Array] = []
+		for part in parts:
+			for end: int in [run.x, run.y]:
+				var right: Vector2 = line["right"][end]
+				var onward := Vector2(right.y, -right.x) * (1.0 if end == run.x else -1.0)
+				# Nothing lies past an end of the path, so a run that reaches it keeps nothing there.
+				if end == 0 or end == (line["plan"] as PackedVector2Array).size() - 1:
+					continue
+				var left := _clip(part, line["plan"][end], onward)
+				if left.size() >= 3 and _area(left) > 0.0004:
+					cut.append(left)
+		parts = cut
+	return parts
+
+
+## One piece of paving, flat at height `y`, outside the plain stretches.
+static func _lay(soup: Dictionary, line: Dictionary, outline: PackedVector2Array, y: float,
+		down: float, colour: Color, axis: Vector2, bevel := 0.012) -> void:
+	for part in _trim(line, outline):
+		_prism(soup, part, func(_p: Vector2) -> float: return y, down, colour, axis, bevel)
+
+
+## The plain stretches: one closed ribbon following the ground from the flat above the lip to
+## the flat below the foot. `half` overrides the path's own half width (stepping stones).
+static func _face(mesh: ArrayMesh, line: Dictionary, material: String, colour: Color, extra: float,
+		down: float, options: Dictionary, half := 0.0) -> void:
+	var plan: PackedVector2Array = line["plan"]
+	for run: Vector2i in line["faces"]:
+		var soup := _soup()
+		var rows: Array = []
+		var width := 0.0
+		for i in range(run.x, run.y + 1):
+			width = maxf(width, float(line["half"][i]) if half <= 0.0 else half)
+		var columns := maxi(2, ceili((width + extra) * 2.0 / FACE_CELL_M))
+		var length := 0.0
+		var before := Vector3.INF
+		var steps := (run.y - run.x) * 3
+		for n in steps + 1:
+			var i := mini(run.x + n / 3, run.y - 1)
+			var t := float(n - (i - run.x) * 3) / 3.0
+			var right := (line["right"][i] as Vector2).lerp(line["right"][i + 1], t)
+			var centre := (plan[i] as Vector2).lerp(plan[i + 1], t)
+			var reach := (lerpf(line["half"][i], line["half"][i + 1], t) if half <= 0.0 else half) + extra
+			# The clearance grows from nothing at a flush joint with the pieces.
+			var ends := 1.0
+			if run.x > 0:
+				ends = minf(ends, n / 3.0)
+			if run.y < plan.size() - 1:
+				ends = minf(ends, (steps - n) / 3.0)
+			var spine := Vector3(centre.x, _face_y(line, centre, i, t, ends), centre.y)
+			if before != Vector3.INF:
+				length += before.distance_to(spine)
+			before = spine
+			var row: Array = []
+			for c in columns + 1:
+				var side := (float(c) / columns * 2.0 - 1.0) * reach
+				var p := centre + right * side
+				var normal := Vector3(_top(line, p - Vector2(0.05, 0), i) - _top(line, p + Vector2(0.05, 0), i), 0.1,
+					_top(line, p - Vector2(0, 0.05), i) - _top(line, p + Vector2(0, 0.05), i)).normalized()
+				row.append([Vector3(p.x, _face_y(line, p, i, t, ends), p.y), normal, Vector2(side, length), i])
+			rows.append(row)
+		for n in rows.size() - 1:
+			for c in columns:
+				var quad := [rows[n][c], rows[n][c + 1], rows[n + 1][c + 1], rows[n + 1][c]]
+				var middle: Vector3 = (quad[0][0] + quad[2][0]) * 0.5
+				if _covered(options, Vector2(middle.x, middle.z)):
+					continue
+				for k: int in [0, 2, 1, 0, 3, 2]:
+					_vertex(soup, quad[k][0], quad[k][1], quad[k][2], colour, Vector2(1000.0, 0.0))
+			# Sides down to the ground.
+			for c: int in [0, columns]:
+				var a: Vector3 = rows[n][c][0]
+				var b: Vector3 = rows[n + 1][c][0]
+				var i: int = rows[n][c][3]
+				var from: int = (soup["c"] as Array).size()
+				_wall(soup, Vector2(a.x, a.z), Vector2(b.x, b.z), a.y, b.y,
+					minf(a.y - down, _grade(line, Vector2(a.x, a.z), i) - SKIRT_M),
+					minf(b.y - down, _grade(line, Vector2(b.x, b.z), i) - SKIRT_M),
+					c == columns, rows[n][c][2].y, rows[n + 1][c][2].y)
+				# The edge in the colour of the way, a shade darker like a slab's.
+				for k in range(from, (soup["c"] as Array).size()):
+					soup["c"][k] = colour.darkened(0.12)
+		for n: int in [0, rows.size() - 1]:
+			if (n == 0 and run.x == 0) or (n > 0 and run.y == plan.size() - 1):
+				# The end of the path, column by column: the ground may bend across it.
+				var from: int = (soup["c"] as Array).size()
+				for c in columns:
+					var a: Vector3 = rows[n][c][0]
+					var b: Vector3 = rows[n][c + 1][0]
+					var i: int = rows[n][c][3]
+					_wall(soup, Vector2(a.x, a.z), Vector2(b.x, b.z), a.y, b.y,
+						minf(a.y - down, _grade(line, Vector2(a.x, a.z), i) - SKIRT_M),
+						minf(b.y - down, _grade(line, Vector2(b.x, b.z), i) - SKIRT_M),
+						n == 0, rows[n][c][2].x, rows[n][c + 1][2].x)
+				for k in range(from, (soup["c"] as Array).size()):
+					soup["c"][k] = colour.darkened(0.12)
+		_commit(mesh, soup, Finishes.material(material))
+
+
+## Height of the plain ribbon: the walked surface, lifted where the ground bulges between
+## the vertices and on a steep face, where height alone gives little clearance.
+static func _face_y(line: Dictionary, p: Vector2, i: int, t: float, ends: float) -> float:
+	var y := lerpf(_top(line, p, i), _top(line, p, i + 1), t)
+	var here := _top(line, p, i)
+	var bulge := 0.0
+	for d: Vector2 in [Vector2(FACE_CELL_M, 0), Vector2(0, FACE_CELL_M), Vector2.ONE * FACE_CELL_M * 0.7,
+			Vector2(1, -1) * FACE_CELL_M * 0.7]:
+		bulge = maxf(bulge, here - (_top(line, p + d, i) + _top(line, p - d, i)) * 0.5)
+	var lift := bulge + 0.012 * (sqrt(1.0 + pow(_steepness(line, p, i), 2.0)) - 1.0)
+	return y + lift * clampf(ends, 0.0, 1.0)
+
+
 static func _random(seed_value: int, a: int, b: int, c: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, a, b, c])
@@ -455,8 +658,9 @@ static func _flags(mesh: ArrayMesh, line: Dictionary, seed_value: int, options: 
 					cell = _clip(cell, line["plan"][end], outward)
 			if cell.size() < 3 or _area(cell) < 0.012 or _covered(options, here):
 				continue
-			var y := _top(line, here.lerp(centre, 0.3), i) - rng.randf_range(0.0, 0.007)
-			_prism(soup, cell, func(_p: Vector2) -> float: return y, thick,
+			var mid := here.lerp(centre, 0.3)
+			var y := _top(line, mid, i) - rng.randf_range(0.0, 0.007)
+			_lay(soup, line, cell, y, thick,
 				_tone("988e7b", rng, 0.13), Vector2.from_angle(rng.randf() * TAU))
 	_commit(mesh, soup, Finishes.material("stone"))
 
@@ -495,7 +699,7 @@ static func _stepping(mesh: ArrayMesh, line: Dictionary, seed_value: int, option
 			var local := Vector2(cos(angle) * stretch, sin(angle)) * radius * rng.randf_range(0.82, 1.08)
 			outline.append(centre + local.rotated(turn))
 		var y := _top(line, centre, i) - rng.randf_range(0.0, 0.006)
-		_prism(soup, outline, func(_p: Vector2) -> float: return y, thick,
+		_lay(soup, line, outline, y, thick,
 			_tone("8e897e", rng, 0.1), Vector2.from_angle(rng.randf() * TAU), 0.02)
 	_commit(mesh, soup, Finishes.material("stone"))
 
@@ -561,7 +765,7 @@ static func _border(mesh: ArrayMesh, line: Dictionary, id: StringName, options: 
 				continue
 			var rng := _random(17, roundi(centre.x * 20.0), roundi(centre.y * 20.0), 4)
 			var y := _height_at_arc(line, (from + to) * 0.5, centre) + (0.006 if brick else 0.012)
-			_prism(soup, outline, func(_p: Vector2) -> float: return y, thick,
+			_lay(soup, line, outline, y, thick,
 				_tone("834636" if brick else "b0aa9d", rng, 0.1), (outline[3] - outline[0]).normalized(), 0.008)
 	_commit(mesh, soup, Finishes.material("paver"))
 
@@ -584,7 +788,7 @@ static func _boards(deck: ArrayMesh, supports: ArrayMesh, line: Dictionary, seed
 		if _covered(options, centre):
 			continue
 		var y := _height_at_arc(line, (from + to) * 0.5, centre) - rng.randf_range(0.0, 0.005)
-		_prism(soup, board, func(_p: Vector2) -> float: return y, thick,
+		_lay(soup, line, board, y, thick,
 			_tone("96704a", rng, 0.14), (board[3] - board[0]).normalized(), 0.006)
 	_commit(deck, soup, Finishes.material("wood"))
 
@@ -595,7 +799,7 @@ static func _boards(deck: ArrayMesh, supports: ArrayMesh, line: Dictionary, seed
 		var to := length * (n + 1) / spans
 		for side: float in [-1.0, 1.0]:
 			var beam := _strip(line, from, to, Vector2(side, -0.14 * side), Vector2(side, -0.05 * side))
-			if _covered(options, _middle(beam)):
+			if _covered(options, _middle(beam)) or _on_face(line, _index(line, (from + to) * 0.5)):
 				continue
 			var a := beam[0]
 			var along := beam[1] - beam[0]
@@ -627,7 +831,7 @@ static func _toe_boards(mesh: ArrayMesh, line: Dictionary, options: Dictionary) 
 			if _covered(options, centre):
 				continue
 			var y := _height_at_arc(line, (from + to) * 0.5, centre) + 0.06
-			_prism(soup, rail, func(_p: Vector2) -> float: return y, 0.06, Color("7d5a3b"),
+			_lay(soup, line, rail, y, 0.06, Color("7d5a3b"),
 				(rail[1] - rail[0]).normalized(), 0.008)
 	_commit(mesh, soup, Finishes.material("wood"))
 

@@ -84,6 +84,8 @@ var _slot_map_ready := false
 var _group_keys := PackedStringArray() ## curb line ordinal -> key, this build only
 var _tags_by_segment: Dictionary = {} ## StringName -> PackedStringArray, this build only
 var _loose: Dictionary = {} ## point ids of garden paths that lead to no sidewalk, this build
+var _walk_lines: Array[Dictionary] = [] ## this build, see get_walk_lines()
+var _walk_nodes: Dictionary = {}
 var _next_id := 1
 var _edge_count := 0
 var _revision := 0
@@ -106,6 +108,11 @@ func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
 	_tags_by_segment.clear()
 	_edge_count = 0
 	_loose.clear()
+	# New containers: whoever draws people may still read the last ones on a worker.
+	_walk_lines = []
+	_walk_nodes = {}
+	for node in nodes:
+		_walk_nodes[node.id] = Vector3(node.position.x, node.position.z, node.turnaround_m)
 	var gardens: Array[RoadSegment] = []
 	var curbs: Array[Dictionary] = [] ## {ids, points, reach} per sidewalk
 	var live_counts: Dictionary = {} ## curb line key -> samples built this pass
@@ -182,6 +189,9 @@ func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
 			_ids_by_index.append_array(ids)
 			dense += count
 			live_counts[group_key] = count
+			_walk_lines.append({"points": points, "offset": lateral_a if side_index == 0 else lateral_b,
+				"half": segment.get_total_width() * 0.5 if tag == TAG_PATH else float(sides[side_index]["width"]) * 0.5,
+				"segment": segment.id, "tag": tag, "from": segment.start_node_id, "to": segment.end_node_id, "lot": segment.lot_id})
 			if tag != TAG_PATH:
 				curbs.append({"ids": ids, "points": points, "reach": float(sides[side_index]["width"]) * 0.5 + GARDEN_GAP_M})
 			_record_endpoint(endpoints, segment.start_node_id, ids[0], segment.id, tag)
@@ -223,6 +233,18 @@ func get_node_position(point_id: int) -> Vector3:
 	if raw == null:
 		return Vector3.ZERO
 	return _positions[int(raw)]
+
+
+## What WalkNet draws people on (BM6.2b): one row per walkable line of this build, {points,
+## offset and half width of the band, segment, tag, from, to, lot}. For reading only; a rebuild
+## makes new rows and leaves the old ones as they are.
+func get_walk_lines() -> Array[Dictionary]:
+	return _walk_lines
+
+
+## The road nodes of this build: id -> Vector3(x, z, radius of the turning head or 0).
+func get_walk_nodes() -> Dictionary:
+	return _walk_nodes
 
 
 ## The integer A* id for a stable key, or -1 when that key was never built.

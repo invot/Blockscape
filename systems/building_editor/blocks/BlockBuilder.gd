@@ -17,12 +17,15 @@ const ORBIT_DEGREES_PER_PIXEL := 0.25
 const ZOOM_IN := 0.88
 const ZOOM_OUT := 1.14
 ## Gestures that change the building, as opposed to the view.
-const EDIT_MODES: Array[StringName] = [&"draw", &"move", &"resize", &"raise", &"pitch", &"overhang", &"cut", &"paint", &"build"]
+const EDIT_MODES: Array[StringName] = [&"draw", &"move", &"resize", &"raise", &"pitch", &"overhang", &"cut", &"paint", &"build", &"attach", &"platform"]
 ## Drags of a handle or of the part itself.
 const PART_MODES: Array[StringName] = [&"move", &"resize", &"raise", &"pitch", &"overhang"]
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
 const Handles := preload("res://systems/building_editor/build_mode/bm3_1_b/PartHandles.gd")
 const Edits := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeEdits.gd")
+const PlatformHandles := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformHandles.gd")
+const PlatformEarth := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformEarth.gd")
+const PlatformGrade := PlatformEarth.Grade
 const Detached := BlockSession.Detached
 const BuilderGround := preload("res://systems/building_editor/build_mode/bm4_3_b/BuilderGround.gd")
 const GroundPlan := BuilderGround.GroundPlan
@@ -44,7 +47,7 @@ const GUIDE_LINE := Color(0.35, 0.85, 1.0)
 ## How many of the meshes shown last stay in memory, see _shown.
 const KEEP_SHOWN := 8
 const HANDLE_COLORS := {&"top": NEW_LINE, &"floor": NEW_LINE, &"pitch": Color(1.0, 0.62, 0.3), &"eave": Color(1.0, 0.62, 0.3),
-	&"move": Color(0.45, 0.8, 1.0)}
+	&"move": Color(0.45, 0.8, 1.0), &"lift": NEW_LINE, &"access": Color(1.0, 0.62, 0.3)}
 const SHAPE_TOOLS: Array[StringName] = [&"box", &"l", &"u", &"tower"]
 const SOUNDS := {
 	&"add": "res://assets/audio/build/build_place.wav",
@@ -73,6 +76,7 @@ var zoom_scale := 1.0
 var standing: StandingGround = null
 
 var _living := BuilderGround.new()
+var _earth := PlatformEarth.new() ## the ground levelled under decks and porches
 ## The outline of the lot being built on, in plan metres.
 var _lot := PackedVector2Array()
 ## The garden path of the building as it stands, in plan metres.
@@ -128,6 +132,8 @@ var _snap := ScreenSnap.new()
 var _guides: Array[PackedVector2Array] = []
 ## The parts the shown trial moves or makes.
 var _moved: Array[int] = []
+## The attachment the shown trial of the attach tool makes.
+var _aimed := 0
 ## Shell price of the plan and of the shown trial, in cents.
 var _plan_cost := -1
 var _trial_cost := 0
@@ -250,6 +256,7 @@ func close() -> void:
 	EventBus.setting_changed.disconnect(_on_setting_changed)
 	_drag = {}
 	_living.close()
+	_earth.hide()
 	_old_walk = PackedVector2Array()
 	_leave_district()
 	_drop_beside()
@@ -542,6 +549,11 @@ func _show_plan(plan: BlockPlan) -> void:
 	if _shown.size() > KEEP_SHOWN:
 		_shown.pop_front()
 	var at := _content.global_transform if _district != null else Transform3D.IDENTITY
+	# A style card lends its plan without looking at the ground: that stays as it is.
+	var grade: PlatformGrade.Cut = plan.grade if plan.grade != null or not _previewing_style else session.plan.grade
+	_earth.show(grade if _district != null else null)
+	if grade != null:
+		pieces.append_array(grade.lowered())
 	_living.lay(&"open", GroundPlan.outlines(plan, pieces), at)
 	if _district != null and session.lot_parts.active == Detached.MAIN:
 		# The garden already keeps the path of a standing building's own door.
@@ -623,6 +635,13 @@ func frame_building() -> void:
 ## Centre the selected part, or the whole building when nothing is selected.
 func frame_selection() -> void:
 	var mass := session.selected_mass() if session != null else {}
+	var shape := session.plan.platform(session.selected_attachment) if session != null else {}
+	if not shape.is_empty() and not (shape["rects"] as Array).is_empty():
+		var area: Rect2 = shape["rects"][0]
+		for rect: Rect2 in shape["rects"]:
+			area = area.merge(rect)
+		_frame(area, float(shape["y"]) + 1.0, 4.0, 0.0)
+		return
 	if mass.is_empty():
 		frame_building()
 		return
@@ -1052,6 +1071,9 @@ func _press(event: InputEventMouseButton) -> void:
 	if session.tool in SHAPE_TOOLS:
 		_press_shape(event, hit)
 		return
+	if session.tool == &"attach":
+		_press_attach(event, hit)
+		return
 	if session.tool == &"cut":
 		# Another building stands in front: that one is meant, not the wall behind it.
 		var front := _beside_at(event.position, hit)
@@ -1091,7 +1113,7 @@ func _press(event: InputEventMouseButton) -> void:
 
 ## Right-click: take away.
 func _secondary(hit: Dictionary) -> void:
-	if session.tool in SHAPE_TOOLS or session.tool == &"cut":
+	if session.tool in SHAPE_TOOLS or session.tool in [&"cut", &"attach"]:
 		session.request_action(&"set_tool", {"value": &"select"})
 		return
 	if hit["kind"] == &"none":
@@ -1123,6 +1145,14 @@ func _release() -> void:
 			_release_shape(drag)
 		&"cut":
 			_release_cut(drag)
+		&"attach":
+			_release_attach(drag)
+		&"platform":
+			if drag["moved"]:
+				var done := session.commit_attachment(drag.get("trial"), drag["id"], drag["why"])
+				_clear_preview()
+				if done:
+					play(&"add")
 		&"move", &"resize", &"raise", &"pitch", &"overhang":
 			_release_edit(drag)
 		&"empty":
@@ -1174,7 +1204,7 @@ func _on_motion(event: InputEventMouseMotion) -> void:
 			if event.position.distance_to(_drag["press"]) > DRAG_PX:
 				_drag["mode"] = &"orbit"
 			return
-		&"draw", &"cut", &"move", &"resize", &"raise", &"pitch", &"overhang":
+		&"draw", &"cut", &"attach", &"platform", &"move", &"resize", &"raise", &"pitch", &"overhang":
 			_drag["copy"] = event.ctrl_pressed and _drag["mode"] == &"move" and not _drag.has("cut")
 			if not _drag["moved"] and event.position.distance_to(_drag["press"]) <= DRAG_PX:
 				return
@@ -1273,7 +1303,7 @@ func _refresh_ghosts() -> void:
 	var plan := session.plan
 	if session.tool == &"select":
 		if mode == &"" and _hover["kind"] == &"block" and _hover["dir"] < 4 \
-				and _mass_id(_hover) == session.selected:
+				and _mass_id(_hover) == session.selected and _platform_at(_mouse, _hover) == 0:
 			_ghost_face(_hover["cell"], _hover["dir"], PICK_COLOR)
 		return
 	match session.tool:
@@ -1317,6 +1347,18 @@ func _publish_gesture() -> void:
 		sent["floors_delta"] = int(_aim_box["floors"]) - int(was["floors"])
 		if mode == &"move":
 			sent["offset"] = area.position - (was["rect"] as Rect2).position
+	if _aim_box.has("platform"):
+		var shape: Dictionary = _aim_box["platform"]
+		sent["kind"] = &"attach" if mode in [&"", &"attach"] else PlatformHandles.GESTURES.get(_drag["edit"], &"attach_size")
+		if not shape.is_empty():
+			sent["size"] = Vector2(float(shape["to"]) - float(shape["from"]), shape["depth"])
+			sent["lift_m"] = float(shape["row"].get("lift_m", 0.0))
+		# A floor has no storeys, and one being drawn no size to differ from.
+		for key: String in ["floors", "floors_delta", "delta", "offset"]:
+			sent.erase(key)
+		var now := session.plan.platform(_drag["id"]) if mode == &"platform" else {}
+		if not now.is_empty() and not shape.is_empty() and now.has("depth"):
+			sent["delta"] = (sent["size"] as Vector2) - Vector2(float(now["to"]) - float(now["from"]), now["depth"])
 	for key: String in ["pitch", "overhang"]:
 		if _aim_box.has(key):
 			sent[key] = _aim_box[key]
@@ -1554,6 +1596,10 @@ func _release_cut(drag: Dictionary) -> void:
 func _press_select(event: InputEventMouseButton, hit: Dictionary) -> void:
 	var cut := session.cut_box()
 	var handle := _handle_at(event.position, hit)
+	if handle.has("edit"):
+		_drag = {"mode": &"platform", "edit": handle["edit"], "handle": handle, "hit": hit, "at": handle["at"],
+			"press": event.position, "moved": false, "id": session.selected_attachment, "why": []}
+		return
 	if not handle.is_empty():
 		var modes := {&"top": &"raise", &"floor": &"raise", &"pitch": &"pitch", &"eave": &"overhang", &"move": &"move"}
 		_drag = {"mode": modes.get(handle["kind"], &"resize"), "handle": handle, "hit": hit,
@@ -1565,6 +1611,12 @@ func _press_select(event: InputEventMouseButton, hit: Dictionary) -> void:
 	var other := _beside_at(event.position, hit)
 	if other != 0:
 		session.select_structure(other)
+		return
+	var platform := _platform_at(event.position, hit)
+	if platform != 0:
+		var at: Vector3 = PlatformHandles.hit(session.plan, _ray(event.position)[0], _ray(event.position)[1])["point"]
+		session.select_attachment(platform)
+		_drag = {"mode": &"platform", "edit": "move", "hit": hit, "at": at, "press": event.position, "moved": false, "id": platform, "why": []}
 		return
 	var id := _mass_id(hit)
 	if id == 0:
@@ -1586,6 +1638,138 @@ func _press_select(event: InputEventMouseButton, hit: Dictionary) -> void:
 			_drag["pending"] = id
 	elif wall != 0 and wall == session.selected_cut:
 		_drag["cut"] = cut
+
+
+## The deck, porch or balcony under the pointer when it is nearer than `hit`, else 0.
+func _platform_at(screen: Vector2, hit: Dictionary) -> int:
+	if session.plan.attachments.is_empty() or not get_global_rect().has_point(screen):
+		return 0
+	var ray := _ray(screen)
+	var found := PlatformHandles.hit(session.plan, ray[0], ray[1])
+	if found.is_empty() or (hit.get("kind", &"none") == &"block" and ray[0].distance_to(hit["point"]) < float(found["distance"]) - 0.05):
+		return 0
+	return int(found["id"])
+
+
+func _press_attach(event: InputEventMouseButton, hit: Dictionary) -> void:
+	var height := 0.0
+	if hit["kind"] == &"block":
+		height = session.plan.level_base((hit["cell"] as Vector3i).y + (1 if hit["dir"] == DIR_UP else 0))
+	var from: Vector3 = hit["point"]
+	if hit["kind"] == &"ground" or hit["dir"] == DIR_UP:
+		var level: Variant = _pick_ground(event.position, height)
+		from = level if level != null else from
+	_drag = {"mode": &"attach", "hit": hit, "press": event.position, "moved": false, "height": height,
+		"from": Vector2(from.x, from.z), "edit": "", "why": []}
+	_hover = hit
+	_refresh_ghosts()
+
+
+## What the attach tool would make: {hit, rect} with an empty rect for a click.
+func _attach_target() -> Dictionary:
+	var hit: Dictionary = _drag["hit"] if not _drag.is_empty() else _hover
+	if hit.get("kind", &"none") == &"none":
+		return {}
+	if _drag.is_empty() or not _drag["moved"]:
+		var near := hit.duplicate()
+		near["point"] = (hit["point"] as Vector3).snapped(Vector3.ONE * BlockSession.FINE_STEP)
+		return {"hit": near, "rect": Rect2()}
+	var at: Variant = _pick_ground(_mouse, _drag["height"])
+	var from: Vector2 = _drag["from"]
+	var to := from if at == null else Vector2(at.x, at.z)
+	var rect := BlockSession.snap_area(Rect2(from, to - from).abs(), _step(), _step())
+	return {"hit": hit, "rect": rect}
+
+
+func _preview_attach() -> void:
+	var target := _attach_target()
+	if target.is_empty():
+		_clear_preview()
+		return
+	var key := str(session.attachment_tool, target)
+	if key != _preview_key:
+		_preview_key = key
+		_preview_why = []
+		var made: Array[int] = []
+		_show_trial(session.trial_attach(session.attachment_tool, target["hit"], target["rect"], _preview_why, made))
+		_aimed = made[0] if not made.is_empty() else 0
+	var point: Vector3 = target["hit"]["point"]
+	var rect: Rect2 = target["rect"]
+	_aim_platform(_preview, _aimed, rect if rect.has_area() else Rect2(point.x - 0.5, point.z - 0.5, 1.0, 1.0), _preview_why)
+
+
+func _release_attach(drag: Dictionary) -> void:
+	_drag = drag
+	var target := _attach_target()
+	_drag = {}
+	var why: Array = []
+	var made: Array[int] = []
+	var trial := session.trial_attach(session.attachment_tool, target["hit"], target["rect"], why, made) if not target.is_empty() else null
+	var done := session.commit_attachment(trial, made[0] if not made.is_empty() else 0, why)
+	_clear_preview()
+	if done:
+		play(&"add")
+		_after_drop()
+
+
+func _preview_platform() -> void:
+	var at: Vector3 = _drag["at"]
+	var op := {"id": _drag["id"], "edit": _drag["edit"], "step": _step()}
+	match str(_drag["edit"]):
+		"lift":
+			op["metres"] = snappedf(_metres_along(at, Vector3.UP, _drag["press"]), 0.01)
+		"move":
+			var went: Variant = _travelled(at)
+			if went == null:
+				return
+			op["by"] = (went as Vector2).snapped(Vector2.ONE * 0.05)
+			var under := _pick_at(_mouse)
+			if under["kind"] == &"block" and under["dir"] < 4:
+				op["wall"] = {"cell": under["cell"], "dir": under["dir"], "point": (under["point"] as Vector3).snapped(Vector3.ONE * 0.05)}
+		_:
+			var way: Vector2 = _drag["handle"]["out"]
+			op["metres"] = snappedf(_metres_along(at, Vector3(way.x, 0, way.y), _drag["press"]), 0.05)
+	op = PlatformHandles.settled(session.plan.platform(_drag["id"]), op)
+	var key := str(op)
+	if key != _preview_key:
+		_preview_key = key
+		var why: Array = []
+		_drag["trial"] = session.trial_platform(op, why)
+		_drag["why"] = why
+		_show_trial(_drag["trial"])
+	_aim_platform(_preview, _drag["id"], Rect2(at.x - 0.5, at.z - 0.5, 1.0, 1.0), _drag["why"])
+
+
+## What the readout and the outline show of an attachment in the shown trial.
+func _aim_platform(trial: BlockPlan, id: int, instead: Rect2, why: Array) -> void:
+	var shape := trial.platform(id) if trial != null else {}
+	var reason: Array = why.duplicate()
+	if not shape.is_empty():
+		for issue: Dictionary in shape["issues"]:
+			if issue["severity"] == AttachmentRules.BLOCKING:
+				reason.append(issue["reason"])
+		if _lot.size() >= 3 and _district != null:
+			var past := 0.0
+			for outline: PackedVector2Array in shape.get("outlines", []):
+				past = maxf(past, AttachmentRules.past_lot(outline, _lot))
+			if past > AttachmentRules.LOT_TOLERANCE_M:
+				reason.append("The %s reaches %.1f m past the lot line." % [str(shape["label"]).to_lower(), maxf(past, 0.1)])
+	_aim_box = {"rect": shape["rects"][0] if not shape.is_empty() and not (shape["rects"] as Array).is_empty() else instead,
+		"base": 0, "floors": 0, "ok": trial != null, "why": reason, "platform": shape}
+
+
+## The outline of a floor, and of its way down.
+func _platform_outline(shape: Dictionary, color: Color) -> void:
+	_ghost_material(color).no_depth_test = true
+	var thick := clampf(distance * 0.003, 0.04, 0.2)
+	for edge: Dictionary in shape["edges"]:
+		if int(edge["next"]) >= 0:
+			continue
+		var a := PlatformHandles.Layout.edge_point(edge, edge["from"], -0.06)
+		var b := PlatformHandles.Layout.edge_point(edge, edge["to"], -0.06)
+		var middle := (a + b) * 0.5
+		_ghost_box(Vector3(middle.x, PlatformHandles.Layout.tier_y(shape, edge["tier"]) + 0.04, middle.y),
+			Vector3(absf(b.x - a.x) + thick, thick, absf(b.y - a.y) + thick), color)
 
 
 ## The cut-out whose wall or floor a hit is on, or 0.
@@ -1787,6 +1971,13 @@ func _update_preview() -> void:
 		if _drag["moved"]:
 			_preview_edit()
 		return
+	if mode == &"platform":
+		if _drag["moved"]:
+			_preview_platform()
+		return
+	if session.tool == &"attach" and mode in [&"", &"attach"]:
+		_preview_attach()
+		return
 	if not session.tool in SHAPE_TOOLS:
 		_clear_preview()
 		return
@@ -1939,7 +2130,13 @@ func _draw_overlays() -> void:
 		return
 	var plan := session.plan
 	var editing: bool = not _aim_box.is_empty()
-	if editing:
+	if editing and _aim_box.has("platform"):
+		var aimed: Dictionary = _aim_box["platform"]
+		if aimed.is_empty() or (aimed["edges"] as Array).is_empty():
+			_outline(_aim_box["rect"], 0, 0, BAD_LINE)
+		else:
+			_platform_outline(aimed, NEW_LINE if (_aim_box["why"] as Array).is_empty() else BAD_LINE)
+	elif editing:
 		_outline(_aim_box["rect"], _aim_box["base"], _aim_box["floors"], NEW_LINE if _aim_box["ok"] else BAD_LINE)
 	if session.tool != &"select":
 		return
@@ -1948,12 +2145,23 @@ func _draw_overlays() -> void:
 		if bay.y >= 0:
 			_ghost_face(Vector3i(bay.x, bay.y, bay.z), bay.w, Color(SELECT_LINE, 0.3))
 	var hovered := _mass_id(_hover)
+	var platform := _platform_at(_mouse, _hover) if _drag.is_empty() else 0
+	if platform != 0:
+		hovered = 0
+		if platform != session.selected_attachment:
+			_platform_outline(plan.platform(platform), HOVER_LINE)
 	if hovered != 0 and hovered != session.selected and _drag.is_empty():
 		var other := plan.masses[plan.mass_index(hovered)]
 		_outline(BlockMass.area(other), int(other["base"]), int(other["floors"]), HOVER_LINE)
 	if editing:
 		for line in _guides:
 			_guide_line(line)
+	if session.selected_attachment != 0:
+		if not editing:
+			_platform_outline(plan.platform(session.selected_attachment), SELECT_LINE)
+			_handles = PlatformHandles.of_shape(plan, plan.platform(session.selected_attachment))
+			_draw_handles()
+		return
 	var mass := session.selected_mass()
 	if mass.is_empty() or (editing and _drag.get("mode", &"") != &"draw"):
 		return
@@ -1969,6 +2177,10 @@ func _draw_overlays() -> void:
 	else:
 		# Several parts have one thing in common: they can be moved.
 		_handles = [Handles.of_part(session, mass, 0).filter(func(handle: Dictionary) -> bool: return handle["kind"] == &"move")[0]]
+	_draw_handles()
+
+
+func _draw_handles() -> void:
 	_mark_hidden()
 	for handle in _handles:
 		var color: Color = HANDLE_COLORS.get(handle["kind"], SELECT_LINE)
@@ -2077,7 +2289,7 @@ func _escape() -> void:
 		cancel_gesture(&"escape")
 	elif session.tool != &"select":
 		session.request_action(&"set_tool", {"value": &"select"})
-	elif session.selected != 0:
+	elif session.selected != 0 or session.selected_attachment != 0:
 		session.select_mass(0)
 	else:
 		request_close()
@@ -2170,6 +2382,8 @@ func handle_key(event: InputEventKey) -> void:
 			var part := session.selected_mass()
 			if session.tool == &"garden":
 				session.request_action(&"rotate_decor")
+			elif session.selected_attachment != 0:
+				pass # R changes roofs; none is selected.
 			elif part.is_empty():
 				session.request_action(&"cycle_roof")
 			else:

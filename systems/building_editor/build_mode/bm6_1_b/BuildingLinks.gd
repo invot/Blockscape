@@ -9,6 +9,7 @@ extends RefCounted
 ## `at` is where the plan stands: plan metres (x, height above the floor, z) to the world.
 
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
+const PlatformLayout := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformLayout.gd")
 
 const DOORS: Array[String] = ["door", "double", "arch"]
 const CLOSED := "closed"
@@ -108,6 +109,13 @@ static func wall_at(plan: BlockPlan, at: Transform3D, end: Dictionary) -> Dictio
 	var way: Vector2 = end["tangent"]
 	var turned := at.basis.inverse() * Vector3(way.x, 0.0, way.y)
 	way = Vector2(turned.x, turned.z).normalized()
+	# At the edge or the steps of a porch it means the door behind that.
+	var over := _over_platform(plan, point)
+	if not over.is_empty():
+		if over.has("key"):
+			over["rise"] = minf(-local.y, STEPS_MOST)
+			return over
+		point = over["point"]
 	var best: Dictionary = {}
 	var score := INF
 	var shadow := plan.outer_columns()
@@ -144,6 +152,41 @@ static func wall_at(plan: BlockPlan, at: Transform3D, end: Dictionary) -> Dictio
 				score = far
 				best = {"key": Vector4i(cell.x, 0, cell.z, dir), "along": here, "rise": -local.y, "gap": across}
 	return best
+
+
+## A point on, or just in front of, a deck or porch on the ground: {key, along, gap} of the
+## door it has, else {point: where its wall is}. {} when there is none.
+static func _over_platform(plan: BlockPlan, point: Vector2) -> Dictionary:
+	if plan.attachments.is_empty():
+		return {}
+	var best: Dictionary = {}
+	var near := REACH
+	for shape in plan.platforms():
+		if shape["kind"] != AttachmentRules.WALL or int(shape["level"]) > 0:
+			continue
+		for outline: PackedVector2Array in shape.get("outlines", []):
+			var off := 0.0
+			if not Geometry2D.is_point_in_polygon(point, outline):
+				off = INF
+				for i in outline.size():
+					off = minf(off, point.distance_to(Geometry2D.get_closest_point_to_segment(point, outline[i], outline[(i + 1) % outline.size()])))
+			if off <= near:
+				near = off
+				best = shape
+	if best.is_empty():
+		return {}
+	var gap := 1000.0
+	var out: Dictionary = {}
+	for door: Dictionary in best["doors"]:
+		var key: Vector4i = door["key"]
+		var at: Vector2 = door["at"]
+		if at.distance_to(point) < gap and plan.shows_wall(Vector3i(key.x, key.y, key.z), key.w):
+			gap = at.distance_to(point)
+			out = {"key": key, "along": at[key.w % 2], "gap": 0.0}
+	if not out.is_empty():
+		return out
+	var there := PlatformLayout.local(best, point)
+	return {"point": PlatformLayout.area_of(best, clampf(there.x, best["from"], best["to"]), 0.0, 0.0, 0.0).position}
 
 
 # --- what is wanted -----------------------------------------------------------

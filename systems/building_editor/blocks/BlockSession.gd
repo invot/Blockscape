@@ -20,7 +20,9 @@ signal preview_changed(plan: BlockPlan)   ## show this instead of the plan; null
 signal gesture_changed(gesture: Dictionary)   ## the live drag, cheap enough for every motion
 
 ## The toolbar's tools; `build`, `paint` and `details` edit block by block.
-const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details", &"cut"]
+## Metres of ground known round a building while something is dragged over it.
+const LAWN := 8.0
+const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details", &"cut", &"attach"]
 ## Drag sizes a plain click drops, in metres.
 const DROP_SIZE := {&"box": Vector2(8, 6), &"l": Vector2(10, 9), &"u": Vector2(12, 9), &"tower": Vector2(5, 5)}
 const MAX_HISTORY := 120
@@ -40,6 +42,7 @@ const HINTS := {
 	&"paint": "Click or drag over walls to paint them. Click a roof to give that section the chosen roof and colour.",
 	&"details": "Click a wall to change it: window, tall window, arch, porthole, balcony, door, shopfront, plain. Right-click steps back.",
 	&"cut": "Drag along a wall to cut a recess, or over a roof for a courtyard or a setback. Drag the dots of a cut-out to change it. Esc cancels.",
+	&"attach": "Drag out the floor beside a wall, or click for the usual size. Shift gives finer steps. Esc or right-click leaves.",
 	&"garden": "Click the ground to plant. Right-click removes. R turns the next one.",
 }
 
@@ -52,6 +55,11 @@ const Detached := preload("res://systems/building_editor/build_mode/bm3_1_b/Deta
 const Openings := preload("res://systems/building_editor/build_mode/bm6_1_b/OpeningChoices.gd")
 const SessionLinks := preload("res://systems/building_editor/build_mode/bm6_1_b/SessionLinks.gd")
 const LinkWorld := preload("res://systems/building_editor/build_mode/bm6_1_b/LinkWorld.gd")
+const Platforms := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformEdits.gd")
+const PlatformHandles := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformHandles.gd")
+const PlatformSite := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformSite.gd")
+const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
+const GroundPlan := preload("res://systems/building_editor/build_mode/bm4_3_b/GroundPlan.gd")
 const MAX_COPIES := 8
 const PLACES: Array[StringName] = [&"extension", &"accessory"]
 
@@ -63,6 +71,18 @@ var selected := 0
 var also_selected: Array[int] = []
 ## The selected cut-out's id, 0 when none is. Its part is `selected` then.
 var selected_cut := 0
+## A deck, porch or balcony that is selected instead of a part, or 0.
+var selected_attachment := 0
+## The preset the attach tool draws.
+var attachment_tool: StringName = &"porch_covered"
+var _ground_place: Variant = null ## where the plan's ground was taken
+var _lawn: Dictionary = {}        ## ground wider round the building, for a drag that leaves the plan's: {place, area, ground}
+var _ground_area := Rect2()       ## what is known to be level, which leaves no grid
+var _earth: PlatformGrade.Place = null ## the ground round this building without its platforms
+var _earth_key: Array = []
+var _cut: PlatformGrade.Cut = null ## the latest one, so the next move of a drag finds it again
+var _standing_key: Array = []     ## [blueprint that stands, its PlatformGrade.shape_key()]
+var _pad: Array = []              ## [what it was made from, the house's own pad in the world]
 ## The shape and cut tools stay armed after a drop.
 var repeat := false
 ## What a shape tool makes on the ground: one of PLACES.
@@ -196,6 +216,8 @@ func load_blueprint(blueprint: BuildingBlueprint, keep_id: bool = false) -> bool
 		say("That design can't be opened as blocks.", &"error")
 		return false
 	loaded.name = blueprint.name
+	loaded.to_masses()
+	Platforms.adopt(loaded, blueprint)
 	_replace_plan(loaded, blueprint.id if keep_id else &"")
 	return true
 
@@ -222,6 +244,7 @@ func _keep_spot(fresh: BlockPlan) -> void:
 		return
 	var by := (plan.bounds().get_center() - fresh.bounds().get_center()).snapped(Vector2.ONE * BlockMass.STEP)
 	Edits.shift(fresh, _ids_of(fresh), by)
+	fresh.attachments = AttachmentRules.shifted(fresh.attachments, by)
 	for item in fresh.decor:
 		item["x"] = float(item["x"]) + by.x
 		item["z"] = float(item["z"]) + by.y
@@ -313,7 +336,7 @@ func untouched_original() -> BuildingBlueprint:
 ## What only a path made stays behind: a copy elsewhere has other paths.
 func blueprint() -> BuildingBlueprint:
 	var stripped := LinkRules.strip(plan.links)
-	if stripped == plan.links:
+	if stripped == plan.links and plan.attachment_ground.is_empty():
 		return site_blueprint()
 	if design_id == &"":
 		design_id = BlueprintLibrary.fresh_id()
@@ -334,6 +357,8 @@ func _design_dict() -> Dictionary:
 		out["links"] = LinkRules.strip(out["links"])
 		if (out["links"] as Array).is_empty():
 			out.erase("links")
+	# Another place has other ground.
+	out.erase(AttachmentRules.KEY_GROUND)
 	return out
 
 
@@ -414,6 +439,8 @@ func build_status(compiled: BuildingBlueprint) -> Dictionary:
 		reason = "This building was made in the detailed editor, so blocks can't replace it. Save keeps a copy."
 	elif not lot_parts.others.is_empty():
 		reason = _why_not_together()
+	if reason.is_empty() and not plan.attachments.is_empty():
+		reason = Platforms.blocking_reason(plan)
 	return {"ok": reason.is_empty(), "reason": reason}
 
 
@@ -696,7 +723,7 @@ func redo() -> bool:
 
 
 func _entry() -> Dictionary:
-	return {"plan": plan.to_dict(), "design": _design, "site": site, "selected": selected, "cut": selected_cut,
+	return {"plan": plan.to_dict(), "design": _design, "site": site, "selected": selected, "cut": selected_cut, "attachment": selected_attachment,
 		"key": lot_parts.active, "frame": lot_parts.frame, "others": lot_parts.others, "main_site": lot_parts.main_site}
 
 
@@ -712,6 +739,7 @@ func _take(entry: Dictionary) -> void:
 	_design = entry["design"]
 	selected = entry["selected"]
 	selected_cut = entry.get("cut", 0)
+	selected_attachment = entry.get("attachment", 0)
 	if entry["key"] != lot_parts.active:
 		# Another building of the lot: nothing of the one on screen carries over.
 		surface = {}
@@ -738,11 +766,17 @@ func _emit_plan() -> void:
 	if not surface.is_empty() and Choices.surface_info(plan, surface).is_empty():
 		surface = {}
 	_previewing = false
+	if not plan.massed:
+		plan.place_platforms()
+	if selected_attachment != 0 and AttachmentRules.find(plan.attachments, selected_attachment).is_empty():
+		selected_attachment = 0
 	if _links_apply():
 		if _unsettled:
+			_take_ground()
 			linking.relink(plan, _plan_place(), _lot_ids())
 		else:
 			linking.look(plan, _plan_place())
+			_level(plan)
 	_sync_dirty()
 	_settle()
 	plan_changed.emit()
@@ -754,6 +788,92 @@ func _emit_plan() -> void:
 
 func _links_apply() -> bool:
 	return not site.is_empty() and not standalone and plan.massed and not plan.is_empty()
+
+
+## The ground under the decks and porches belongs to the plan: posts and steps then end in
+## the same place in the preview, in the city and after loading.
+func _take_ground() -> void:
+	if _level(plan):
+		_ground_place = _plan_place()
+		return
+	if plan.attachments.is_empty():
+		plan.attachment_ground = {}
+		return
+	var at := _plan_place()
+	var here: bool = _ground_place == null or (_ground_place as Transform3D).is_equal_approx(at)
+	var area := PlatformSite.area_of(plan).grow(PlatformSite.NEAR)
+	var known := _ground_area.encloses(area) if plan.attachment_ground.is_empty() else PlatformSite.covers(plan.attachment_ground, area)
+	if not here or not known or is_same(plan.attachment_ground, _lawn.get("ground")):
+		area = PlatformSite.area_of(plan).grow(PlatformSite.MARGIN)
+		PlatformSite.sample(plan, at)
+		_ground_area = area if plan.attachment_ground.is_empty() else Rect2()
+	_ground_place = at
+
+
+## A trial shows its posts and steps where they will end: on the ground under the pointer too.
+func _ground_trial(trial: BlockPlan) -> void:
+	if not _links_apply() or _level(trial) or trial.attachments.is_empty():
+		return
+	var at := _plan_place()
+	var here: bool = _ground_place != null and (_ground_place as Transform3D).is_equal_approx(at)
+	var area := PlatformSite.area_of(trial).grow(PlatformSite.NEAR)
+	if here and (_ground_area.encloses(area) if trial.attachment_ground.is_empty() else PlatformSite.covers(trial.attachment_ground, area)):
+		return
+	if _lawn.is_empty() or _lawn["place"] != at or not (_lawn["area"] as Rect2).encloses(area):
+		area = area.grow(LAWN)
+		_lawn = {"place": at, "area": area, "ground": PlatformSite.ground_of(area, at)}
+	trial.attachment_ground = _lawn["ground"]
+	trial.place_platforms()
+
+
+## Lay the plan on the ground as Apply would leave it, levelled under its platforms. False
+## when the ground stays as it is: a standing building whose platforms and outline are the
+## same, or nothing to level.
+func _level(on: BlockPlan) -> bool:
+	on.grade = null
+	if not PlatformGrade.can_cut(TerrainService):
+		return false
+	var registry := ServiceLocator.get_service(&"buildings") as BuildingRegistry
+	var standing := registry.get_instance(active_instance()) if registry != null and active_instance() != &"" else null
+	var before := standing.blueprint if standing != null else null
+	var record := PlatformGrade.record_of(before)
+	if on.attachments.is_empty() and record.is_empty():
+		return false
+	var shape := PlatformGrade.shape_key(on)
+	if before != null:
+		if _standing_key.is_empty() or _standing_key[0] != before:
+			_standing_key = [before, PlatformGrade.shape_key(BlockPlan.from_dict(before.blocks))]
+		if _standing_key[1] == shape:
+			# Changed and changed back: it stands where it stood.
+			var stood: Variant = before.blocks.get(AttachmentRules.KEY_GROUND, {})
+			if _cut != null and stood is Dictionary and on.attachment_ground != stood:
+				on.attachment_ground = (stood as Dictionary).duplicate(true)
+				on.place_platforms()
+			return false
+	var at := _plan_place()
+	var pad := [at, shape.slice(1)]
+	if _pad.is_empty() or _pad[0] != pad:
+		var walls := GroundPlan.placed(GroundPlan.walls(on), at)
+		var whole := SiteGeom.union(walls)
+		_pad = [pad, whole[0] if whole.size() == 1 else PackedVector2Array()]
+	var area := PlatformSite.area_of(on).grow(PlatformSite.NEAR)
+	var room := PlatformGrade.room_for(on, area)
+	var key := [pad, TerrainService.get_revision(), RoadService.get_revision(), registry.get_revision() if registry != null else 0, before]
+	if _earth == null or _earth_key != key or not _earth.knows(room):
+		_earth_key = key
+		_earth = PlatformGrade.Place.new(TerrainService, at, room.grow(LAWN), {"footprint": _pad[1], "pad_y": at.origin.y,
+			"record": record, "lot": _lot_polygon(), "ignore": [active_instance()]})
+	if on.attachments.is_empty():
+		on.grade = _earth.cut(on)
+		on.attachment_ground = {}
+		return true
+	on.grade = PlatformGrade.lay(on, _earth, area)
+	_cut = on.grade
+	for issue in PlatformGrade.issues_of(on, on.grade):
+		var issues: Array = on.platform(issue["target"])["issues"]
+		issues.assign(issues.filter(func(other: Dictionary) -> bool: return other["code"] not in [&"ground_above", &"ground_cut"]))
+		issues.append(issue)
+	return true
 
 
 ## Plan metres to the world.
@@ -772,12 +892,21 @@ func _lot_ids() -> Array:
 ## gets its doors where the lot's paths already lead.
 func open_links() -> void:
 	linking.forget()
+	_ground_place = null
+	_ground_area = Rect2()
+	_lawn = {}
+	_earth = null
+	_cut = null
+	_standing_key = []
+	_pad = []
 	if not _links_apply():
 		return
 	if mode == &"edit":
 		linking.open(plan, _plan_place(), _lot_ids())
 		return
 	var clean := not dirty
+	plan.attachment_ground = {}
+	_take_ground()
 	linking.relink(plan, _plan_place(), _lot_ids())
 	if clean:
 		mark_clean()
@@ -944,6 +1073,17 @@ func _add_beside(kind: StringName) -> bool:
 
 ## The lot in this plan's metres, or empty when there is none.
 func _lot_outline() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if site.is_empty():
+		return out
+	var back := Detached.placement(site).affine_inverse()
+	for point in _lot_polygon():
+		var local := back * Vector3(point.x, 0.0, point.y)
+		out.append(Vector2(local.x, local.z))
+	return Geom2D.to_ccw(out) if not out.is_empty() else out
+
+
+func _lot_polygon() -> PackedVector2Array:
 	var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
 	if parcels == null or site.is_empty():
 		return PackedVector2Array()
@@ -952,14 +1092,7 @@ func _lot_outline() -> PackedVector2Array:
 		var registry := ServiceLocator.get_service(&"buildings") as BuildingRegistry
 		var standing := registry.get_instance(instance_id) if registry != null else null
 		lot = parcels.get_parcel(standing.parcel_id) if standing != null else null
-	var out := PackedVector2Array()
-	if lot == null:
-		return out
-	var back := Detached.placement(site).affine_inverse()
-	for point in lot.get_polygon():
-		var local := back * Vector3(point.x, 0.0, point.y)
-		out.append(Vector2(local.x, local.z))
-	return Geom2D.to_ccw(out)
+	return lot.get_polygon() if lot != null else PackedVector2Array()
 
 
 ## The outlines of the lot's other buildings in this plan's metres.
@@ -1035,7 +1168,7 @@ func select_mass(id: int, add: bool = false) -> void:
 		_select_parts(chosen)
 		changed.emit()
 		return
-	if next == selected and also_selected.is_empty() and selected_cut == 0:
+	if next == selected and also_selected.is_empty() and selected_cut == 0 and selected_attachment == 0:
 		return
 	_select_parts([next] as Array[int])
 	changed.emit()
@@ -1045,6 +1178,41 @@ func _select_parts(ids: Array[int]) -> void:
 	selected = ids[0] if not ids.is_empty() else 0
 	also_selected = ids.slice(1)
 	selected_cut = 0
+	selected_attachment = 0
+
+
+## Select a deck, porch or balcony instead of a part; 0 selects nothing.
+func select_attachment(id: int) -> void:
+	var next := id if not AttachmentRules.find(plan.attachments, id).is_empty() else 0
+	if next == selected_attachment:
+		return
+	_select_parts([] as Array[int])
+	selected_attachment = next
+	changed.emit()
+
+
+## The plan with one attachment action done, or null. `made` gets its id.
+func trial_attachment(action: StringName, payload: Dictionary, why: Array = [], made: Array[int] = []) -> BlockPlan:
+	var trial := _trial()
+	return _checked(trial, why) if Platforms.apply(trial, action, payload, selected_attachment, surface, selected, why, made) else null
+
+
+## The plan with a new one drawn over `area`, or dropped where `hit` is when that is empty.
+func trial_attach(preset: StringName, hit: Dictionary, area: Rect2, why: Array = [], made: Array[int] = []) -> BlockPlan:
+	var trial := _trial()
+	return _checked(trial, why) if Platforms.add(trial, preset, hit, area, why, made) else null
+
+
+## The plan with a grab point of one dragged, see PlatformHandles.apply().
+func trial_platform(op: Dictionary, why: Array = []) -> BlockPlan:
+	var trial := _trial()
+	var drag := op.duplicate()
+	drag["shape"] = plan.platform(int(op["id"]))
+	return _checked(trial, why) if PlatformHandles.apply(trial, drag, why) else null
+
+
+func commit_attachment(trial: BlockPlan, id: int, why: Array = []) -> bool:
+	return commit_trial(trial, 0, why, [], -1, id)
 
 
 ## Every part an action moves, copies, mirrors or removes; the first is `selected`.
@@ -1056,7 +1224,8 @@ func selection() -> Array[int]:
 
 ## The whole selection as data, for a gesture that may be taken back.
 func kept_selection() -> Dictionary:
-	return {"part": selected, "also": also_selected.duplicate(), "cut": selected_cut}
+	return {"part": selected, "also": also_selected.duplicate(), "cut": selected_cut,
+		"attachment": selected_attachment}
 
 
 func keep_selection(kept: Dictionary) -> void:
@@ -1065,6 +1234,7 @@ func keep_selection(kept: Dictionary) -> void:
 	selected = kept["part"]
 	also_selected.assign(kept["also"])
 	selected_cut = kept["cut"]
+	selected_attachment = kept.get("attachment", 0)
 	changed.emit()
 
 
@@ -1116,7 +1286,11 @@ func _is_plan(trial: BlockPlan) -> bool:
 
 ## Show what a style action would do, without doing it. clear_preview() takes it back.
 func preview_action(action: StringName, payload: Dictionary = {}) -> bool:
-	var trial := _styled_trial(action, payload) if action in Choices.ACTIONS and not _stroke_open else null
+	var trial: BlockPlan = null
+	if not _stroke_open and action in Choices.ACTIONS:
+		trial = _styled_trial(action, payload)
+	elif not _stroke_open and action in Platforms.PREVIEWS:
+		trial = trial_attachment(action, payload)
 	if trial == null:
 		clear_preview()
 		return false
@@ -1384,12 +1558,13 @@ func _checked(trial: BlockPlan, why: Array) -> BlockPlan:
 	if not trial.is_connected_plan():
 		why.append("The parts have to touch to make one building.")
 		return null
+	_ground_trial(trial)
 	return trial
 
 
 ## Make a trial the real plan, as one undo step. `reason` explains a refusal.
 ## `select` and `cut` say what is selected afterwards; -1 keeps it.
-func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: Array[int] = [], cut: int = -1) -> bool:
+func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: Array[int] = [], cut: int = -1, attachment: int = -1) -> bool:
 	if trial == null:
 		if not reason.is_empty():
 			say(str(reason[0]), &"warning")
@@ -1403,6 +1578,8 @@ func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: 
 		also_selected = also.duplicate()
 	if cut >= 0:
 		selected_cut = cut
+	if attachment >= 0:
+		selected_attachment = attachment
 	_emit_plan()
 	return true
 
@@ -1849,6 +2026,8 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 		return true
 	if action in Openings.ACTIONS:
 		return not _stroke_muted and _opening_action(action, payload)
+	if action in Platforms.ACTIONS:
+		return not _stroke_muted and _attachment_action(action, payload)
 	if action == &"link":
 		return _link_action(int(payload.get("link_id", 0)), StringName(str(payload.get("verb", ""))), payload.get("value"))
 	# The Wave 1 buttons on a building that wears a family choose the same things.
@@ -1873,6 +2052,16 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 			tool = value
 			if not value in [&"build", &"paint", &"details", &"garden"]:
 				plan.to_masses()
+		&"set_attachment_tool":
+			var preset := StringName(str(payload.get("preset", payload.get("value", ""))))
+			if Platforms.Rules.preset(preset).is_empty():
+				return false
+			attachment_tool = preset
+			tool = &"attach"
+			plan.to_masses()
+		&"select_attachment":
+			select_attachment(int(payload.get("value", payload.get("id", 0))))
+			return true
 		&"begin_stroke":
 			# A slider being dragged is one undo step, not hundreds.
 			begin_stroke()
@@ -1932,6 +2121,8 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 					raw = str(raw)
 			return set_mass(selected, {key: raw})
 		&"remove_mass":
+			if selected_attachment != 0:
+				return _attachment_action(&"remove_attachment", {})
 			if selected_cut != 0:
 				return remove_cut(selected_cut)
 			return not selection().is_empty() and remove_parts(selection())
@@ -2064,6 +2255,17 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 	_settle()
 	changed.emit()
 	return true
+
+
+func _attachment_action(action: StringName, payload: Dictionary) -> bool:
+	var why: Array = []
+	var made: Array[int] = []
+	var trial := trial_attachment(action, payload, why, made)
+	# One that is changed by its number, or many at once, leave the selection alone.
+	var about: bool = action in [&"add_attachment", &"remove_attachment"] or int(payload.get("id", selected_attachment)) == selected_attachment
+	if trial == null or payload.has("ids") or not about:
+		return commit_trial(trial, -1, why)
+	return commit_attachment(trial, made[0], why)
 
 
 ## False, with the reason, when `can_do()` does not offer an action.
@@ -2220,6 +2422,8 @@ func get_snapshot() -> Dictionary:
 		"repeat": repeat, "cut_floors": cut_floors, "can": can_do(),
 		"place_as": place_as, "structures": _structure_rows(compiled),
 		"links": link_rows(), "opening": Openings.info(plan, surface),
+		"attachment_presets": Platforms.presets(), "attachment_tool": attachment_tool,
+		"attachments": Platforms.rows(plan, selected_attachment), "attachment": Platforms.info(plan, selected_attachment),
 	}
 
 

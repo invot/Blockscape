@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/exteriors/finish.gdshader" id="1_7wxvi"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/brick_albedo.png" id="2_i5h66"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/brick_mask.png" id="3_my3sf"]
+[ext_resource type="Texture2D" path="res://assets/materials/building_creator/textures/brick_normal.png" id="4_0nn35"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_7wxvi")
+shader_parameter/tint = Color(0.65882355, 0.3137255, 0.23529412, 1)
+shader_parameter/fixed_colour = Color(0.7882353, 0.7529412, 0.69803923, 1)
+shader_parameter/albedo_map = ExtResource("2_i5h66")
+shader_parameter/normal_map = ExtResource("4_0nn35")
+shader_parameter/mask_map = ExtResource("3_my3sf")
+shader_parameter/tile_m = Vector2(1, 1)
+shader_parameter/turn = false
+shader_parameter/roughness_value = 0.95
+shader_parameter/metallic_value = 0.0

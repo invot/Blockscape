@@ -172,6 +172,8 @@ static func can_step_out(plan: BlockPlan, key: Vector4i) -> bool:
 	var cell := cell_of(key)
 	if key.y == 0:
 		return plan.leads_outside(cell, key.w)
+	if not plan.stood_on(cell, key.w).is_empty():
+		return true
 	var step := BlockPlan.DIRS[key.w]
 	var beyond := Vector3i(cell.x + step.x, cell.y - 1, cell.z + step.y)
 	if not plan.has(beyond) or plan.has(beyond + Vector3i.UP) or plan.in_tower(beyond):

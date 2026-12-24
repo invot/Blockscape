@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/exteriors/finish.gdshader" id="1_wuuj3"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/ashlar_albedo.png" id="2_7awl6"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/ashlar_mask.png" id="3_0j75f"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/styles/textures/ashlar_normal.png" id="4_pirsm"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_wuuj3")
+shader_parameter/tint = Color(0.7254902, 0.6784314, 0.59607846, 1)
+shader_parameter/fixed_colour = Color(0.5529412, 0.52156866, 0.47058824, 1)
+shader_parameter/albedo_map = ExtResource("2_7awl6")
+shader_parameter/normal_map = ExtResource("4_pirsm")
+shader_parameter/mask_map = ExtResource("3_0j75f")
+shader_parameter/tile_m = Vector2(2, 2)
+shader_parameter/turn = false
+shader_parameter/roughness_value = 0.9
+shader_parameter/metallic_value = 0.0

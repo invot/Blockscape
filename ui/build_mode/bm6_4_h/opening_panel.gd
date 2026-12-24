@@ -97,7 +97,8 @@ func _show_actions(can: Dictionary) -> void:
 		if not can.has(spec[0]):
 			continue
 		var reason := str(can[spec[0]])
-		if not reason.is_empty() and not (spec[0] == &"lower" and reason.contains("step out")):
+		if not reason.is_empty() and not (spec[0] == &"lower" and reason.contains("step out")) \
+				and not (spec[0] == &"dormer" and reason.contains("style")):
 			continue
 		var button := Button.new()
 		button.name = String(spec[0])

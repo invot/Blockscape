@@ -292,6 +292,14 @@ Rules for the integrator:
 
 ## Resolved
 
+### CR-102 — Attachments: decks, porches and balconies in the block plan
+- **Requested by:** BM7.4 for BM7.1 and BM7.3.
+- **Status:** implemented 2026-12-23, contract v14 (build-mode Wave 7; additive).
+- **Why:** What the player puts on a building needs a stable place, its own finishes and one price, and must outlive the wall it stands on.
+- **Signatures:** core class `AttachmentRules`. Optional keys `attachments`, `attachment_cents`, `attachment_ground` and `attachment_cut` (the ground before and after levelling under the floors, so that it can come back) in `BuildingBlueprint.blocks`, written only when there are attachments. `BuildingCosts.feature_cost()` adds `attachment_cents`. Issue codes `attachment_lost` (advisory, builder only) `attachment_fit` and `ground_cut` (blocking). Details: `agent-runs/build-mode/wave-7/BM7.4.interface.md`.
+- **Fallback:** plans without the keys look and cost as before. An older game keeps the keys, but neither draws nor prices them.
+- **Blast radius:** none.
+
 ### CR-101 — Fences as a saved service
 - **Requested by:** BM6.3 for BM6.1, BM6.4 and `LotGardens`.
 - **Status:** implemented 2026-12-23, contract v13 (build-mode Wave 6; additive).

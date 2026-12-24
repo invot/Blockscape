@@ -120,6 +120,7 @@ static func _shares_edge(a: Rect2, b: Rect2) -> bool:
 static func copy(plan: BlockPlan, ids: Array[int]) -> Array[int]:
 	var out: Array[int] = []
 	var groups: Dictionary = {}
+	var renamed: Dictionary = {}
 	for id in ids:
 		var made: Dictionary = plan.masses[plan.mass_index(id)].duplicate(true)
 		var next := plan.next_mass_id()
@@ -140,7 +141,9 @@ static func copy(plan: BlockPlan, ids: Array[int]) -> Array[int]:
 				var twin: Dictionary = (row as Dictionary).duplicate(true)
 				twin["sid"] = numbers[int(row["sid"])]
 				plan.overrides.append(twin)
+		renamed.merge(numbers)
 		out.append(next)
+	plan.attachments.append_array(AttachmentRules.copied(plan.attachments, renamed, plan.next_mass_id()))
 	return out
 
 
@@ -172,6 +175,7 @@ static func mirror(plan: BlockPlan, ids: Array[int], sideways: bool, about: floa
 		for row: Variant in plan.overrides:
 			if BuildDetail.is_usable(row) and frames.has(int(row["sid"])):
 				_flip_row(row, sideways, frames[int(row["sid"])])
+		BlockPlan.Platforms.mirror(plan.attachments, frames, sideways)
 
 
 static func _flip_row(row: Dictionary, sideways: bool, size: Vector2) -> void:

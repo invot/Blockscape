@@ -8,6 +8,8 @@ extends ToolBase
 ##   Gate    click a fence to open it, or a gate to change it.
 ##   Change  click a fence to give it the chosen style and height, or drag it up or down.
 
+const Platforms := preload("res://systems/interaction/build_mode/bm6_3_i/FencePlatforms.gd")
+
 enum { DRAW, GATE, CHANGE }
 
 const TOOL_ID := &"fence"
@@ -44,6 +46,7 @@ var _picture: MeshInstance3D = null
 var _tints := {}
 var _stale := true
 var _plan := {}
+var _platforms := Platforms.new()
 
 
 func _init() -> void:
@@ -383,7 +386,7 @@ func refusal(line: PackedVector2Array) -> String:
 			inside += total / steps
 			if inside > 0.6: # it may touch a wall it ends at
 				return "A building is in the way. End the fence at its wall."
-	return ""
+	return _platforms.refusal(line, height)
 
 
 # --- snapping ---------------------------------------------------------------
@@ -416,6 +419,7 @@ func _snapped(spot: Vector2) -> Vector2:
 	if buildings != null and buildings.has_method(&"query_aabb"):
 		for house: Object in buildings.call(&"query_aabb", near):
 			outlines.append(house.call(&"get_footprint_world"))
+	outlines.append_array(_platforms.edges(near, height))
 	for outline in outlines:
 		points.append_array(outline)
 	found = _closest(points, spot, reach)
@@ -561,6 +565,7 @@ func _clear_picture() -> void:
 
 
 func _drop() -> void:
+	_platforms.forget()
 	_corners.clear()
 	_stroke.clear()
 	_down = false

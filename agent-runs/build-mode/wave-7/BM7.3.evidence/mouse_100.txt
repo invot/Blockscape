@@ -1,0 +1,154 @@
+exit=0
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+CHECK pass  a house stands
+CHECK pass  the house is picked by clicking its wall
+CHECK pass  Exterior tab is there
+CHECK pass  porch is there
+INFO shot m_entries_100
+CHECK pass  the entries lead the Exterior page
+CHECK pass  Covered porch is there
+CHECK pass  the preset arms the tool
+CHECK pass  Esc leaves the tool
+CHECK pass  the house is picked by clicking its wall
+CHECK pass  Exterior tab is there
+CHECK pass  Covered porch is there
+CHECK pass  Esc takes a drawn floor back
+INFO shot m_draw_100
+CHECK pass  a porch drawn by dragging, its card up
+INFO Covered porch 2.00..7.00 depth 2.00 lift 0.14 access level 5.0 issues []
+CHECK pass  Finish is there
+CHECK pass  Posts is there
+CHECK pass  painted posts is there
+CHECK pass  blue is there
+CHECK pass  posts bx_board_painted:turn:5585b8
+CHECK pass  Rail is there
+CHECK pass  metal rail is there
+CHECK pass  rail tint is there
+CHECK pass  rails bx_metal_painted:9c5a4a
+CHECK pass  Floor is there
+CHECK pass  cedar floor is there
+INFO shot m_porch_card_100
+CHECK pass  the house is picked by clicking its wall
+CHECK pass  Exterior tab is there
+CHECK pass  balcony is there
+CHECK pass  Projecting is there
+CHECK pass  a balcony by a click upstairs
+INFO Projecting balcony 3.75..6.25 depth 1.25 lift 0.00 access <null> <null> issues []
+CHECK pass  Frame is there
+INFO shot m_infill_100
+INFO popup true at (1128, 461) (130, 155) button [P: (1128.0, 440.0), S: (130.0, 21.0)]
+CHECK pass  glass infill
+CHECK pass  Finish is there
+CHECK pass  Floor is there
+CHECK pass  concrete floor is there
+CHECK pass  concrete balcony
+INFO balcony infill finish bx_glass
+CHECK pass  the infill is glass: bx_glass
+INFO shot m_balcony_card_100
+INFO shot close_drawn_porch_100
+INFO shot close_drawn_porchside_100
+INFO shot close_drawn_balcony_100
+INFO shot close_drawn_balconyside_100
+CHECK pass  the house is picked by clicking its wall
+CHECK pass  Exterior tab is there
+CHECK pass  porch is there
+CHECK pass  Open porch is there
+CHECK pass  a second porch drawn
+CHECK pass  Finish is there
+CHECK pass  Copy finish is there
+CHECK pass  Paste finish is there
+CHECK pass  pasted bx_board_painted:turn:5585b8 bx_metal_painted:9c5a4a
+CHECK pass  Ctrl+Z takes the paste back
+CHECK pass  Ctrl+Shift+Z brings it again
+CHECK pass  Reset finish is there
+CHECK pass  reset: automatic again
+CHECK pass  Finish is there
+CHECK pass  Apply to all porches is there
+CHECK pass  both porches alike
+CHECK pass  Remove the second is there
+CHECK pass  removed
+INFO porch grab points ["depth", "start", "end", "move", "lift"]
+INFO shot m_pull_porch_depth_100
+INFO Covered porch 2.00..7.00 depth 5.00 lift 0.14 access level 5.0 issues []
+CHECK pass  porch: pulling depth changes it
+CHECK pass  porch depth: one Ctrl+Z
+CHECK pass  porch depth: Ctrl+Y redoes
+INFO shot m_pull_porch_start_100
+INFO Covered porch 0.00..7.00 depth 2.00 lift 0.14 access level 5.0 issues []
+CHECK pass  porch: pulling start changes it
+CHECK pass  porch start: one Ctrl+Z
+CHECK pass  porch start: Ctrl+Y redoes
+INFO shot m_pull_porch_end_100
+INFO Covered porch 2.00..9.50 depth 2.00 lift 0.14 access level 5.0 issues []
+CHECK pass  porch: pulling end changes it
+CHECK pass  porch end: one Ctrl+Z
+CHECK pass  porch end: Ctrl+Y redoes
+INFO shot m_pull_porch_move_100
+INFO Covered porch 4.50..9.50 depth 2.00 lift 0.14 access level 5.125 issues []
+CHECK pass  porch: pulling move changes it
+CHECK pass  porch move: one Ctrl+Z
+CHECK pass  porch move: Ctrl+Y redoes
+INFO shot m_pull_porch_lift_100
+INFO Covered porch 2.00..7.00 depth 2.00 lift 1.50 access stair 5.0 issues ["The floor is 1.5 m above the door sill, so the door can\'t open."]
+CHECK pass  porch: pulling lift changes it
+CHECK pass  porch lift: one Ctrl+Z
+CHECK pass  porch lift: Ctrl+Y redoes
+CHECK pass  grab point lift
+INFO shot m_steps_lift_100
+INFO Covered porch 2.00..7.00 depth 2.00 lift 1.35 access stair 5.0 issues ["The floor is 1.4 m above the door sill, so the door can\'t open."]
+CHECK pass  porch: pulling lift with steps
+CHECK pass  grab point access
+INFO shot m_steps_access_100
+INFO Covered porch 2.00..7.00 depth 2.00 lift 1.35 access stair 6.375 issues ["The floor is 1.4 m above the door sill, so the door can\'t open."]
+CHECK pass  porch: pulling access with steps
+CHECK pass  steps undone
+INFO balcony grab points ["depth", "start", "end", "move", "lift"]
+INFO shot m_pull_balcony_depth_100
+INFO Projecting balcony 3.75..6.25 depth 4.50 lift 0.00 access <null> <null> issues []
+CHECK pass  balcony: pulling depth changes it
+CHECK pass  balcony depth: one Ctrl+Z
+CHECK pass  balcony depth: Ctrl+Y redoes
+INFO shot m_pull_balcony_start_100
+INFO Projecting balcony 1.50..6.25 depth 1.25 lift 0.00 access <null> <null> issues []
+CHECK pass  balcony: pulling start changes it
+CHECK pass  balcony start: one Ctrl+Z
+CHECK pass  balcony start: Ctrl+Y redoes
+INFO shot m_pull_balcony_end_100
+INFO Projecting balcony 3.75..9.00 depth 1.25 lift 0.00 access <null> <null> issues []
+CHECK pass  balcony: pulling end changes it
+CHECK pass  balcony end: one Ctrl+Z
+CHECK pass  balcony end: Ctrl+Y redoes
+INFO shot m_pull_balcony_move_100
+INFO Projecting balcony 6.50..9.00 depth 1.25 lift 0.00 access <null> <null> issues []
+CHECK pass  balcony: pulling move changes it
+CHECK pass  balcony move: one Ctrl+Z
+CHECK pass  balcony move: Ctrl+Y redoes
+INFO shot m_pull_balcony_lift_100
+INFO Projecting balcony 3.75..6.25 depth 1.25 lift 1.50 access <null> <null> issues ["Nothing leads onto the projecting balcony."]
+CHECK pass  balcony: pulling lift changes it
+CHECK pass  balcony lift: one Ctrl+Z
+CHECK pass  balcony lift: Ctrl+Y redoes
+INFO shot m_past_lot_100
+INFO past the lot: '' depth 8.0
+INFO status Blocked: The covered porch reaches 4.0 m past the lot line.  apply disabled false
+CHECK pass  the builder says it passes the lot line
+CHECK pass  Apply changes while past the line is there
+CHECK pass  nothing is applied
+CHECK pass  nothing charged
+INFO shot m_refused_100
+CHECK pass  Ctrl+Z takes it back inside the lot
+CHECK pass  Apply changes is there
+INFO paid 941410
+CHECK pass  applied
+CHECK pass  saved
+CHECK pass  loaded
+CHECK pass  the same house after loading
+CHECK pass  the builder shows them again
+INFO shot close_loaded_porch_100
+INFO shot close_loaded_porchside_100
+INFO shot close_loaded_balcony_100
+INFO shot close_loaded_balconyside_100
+CHECK pass  Finish is there
+INFO shot m_loaded_100
+RESULT finished

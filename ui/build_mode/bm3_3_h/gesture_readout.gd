@@ -6,6 +6,8 @@ extends PanelContainer
 const HEADINGS := {
 	&"draw": "Drawing", &"move": "Moving", &"resize": "Resizing", &"raise": "Raising",
 	&"pitch": "Roof pitch", &"overhang": "Eaves", &"cut": "Cutting",
+	&"attach": "Drawing", &"attach_size": "Resizing", &"attach_move": "Moving",
+	&"attach_lift": "Raising", &"attach_access": "Moving the steps",
 }
 const COPY_HEADING := "Copying · the original stays"
 ## Gestures that carry any of these are measured here rather than in the status line.
@@ -97,6 +99,8 @@ static func lines(gesture: Dictionary) -> Array[String]:
 					var change := int(gesture["floors_delta"])
 					storeys += " (%s)" % ("±0" if change == 0 else "%+d" % change)
 				out.append(storeys)
+	if gesture.has("lift_m"):
+		out.append("Floor %s m" % signed(float(gesture["lift_m"])))
 	if gesture.has("cost_cents"):
 		var cost := "Shell %s" % HudFormat.format_money_whole(int(gesture["cost_cents"]))
 		var change := int(gesture.get("cost_delta_cents", 0))

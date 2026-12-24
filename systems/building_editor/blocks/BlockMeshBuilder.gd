@@ -15,6 +15,7 @@ const GroundSink := preload("res://systems/building_editor/build_mode/bm4_3_b/Gr
 const Styled := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledMesher.gd")
 const StyledRoofs := preload("res://systems/building_editor/build_mode/bm2_2_b/StyledRoofs.gd")
 
+const Platforms := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformMesher.gd")
 const Openings := preload("res://systems/building_editor/build_mode/bm6_1_b/OpeningMesher.gd")
 
 const OVERHANG := 0.35
@@ -35,6 +36,7 @@ static func build_on_ground(plan: BlockPlan, ground: Array[PackedVector2Array]) 
 	var sink := GroundSink.new()
 	append(plan, sink, Vector2.ZERO)
 	ground.assign(sink.ground)
+	ground.append_array(Platforms.ground_pieces(plan))
 	return sink.commit(BuildingMaterials.all())
 
 
@@ -65,6 +67,7 @@ static func ground_pieces(plan: BlockPlan) -> Array[PackedVector2Array]:
 		_tower(plan, sink, Vector2.ZERO, _worn(plan, mass), door)
 	_wear(plan, {}, own)
 	_decor(plan, sink, Vector2.ZERO)
+	sink.ground.append_array(Platforms.ground_pieces(plan))
 	return sink.ground
 
 
@@ -96,6 +99,7 @@ static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 		_wear(plan, {}, own)
 	else:
 		_roofs(plan, sink, origin)
+	Platforms.append(plan, sink, origin)
 	_decor(plan, sink, origin)
 
 
@@ -181,8 +185,10 @@ static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell
 			var hole := plan.opening_at(cell, dir, detail)
 			var at := float(hole.get("at", width * 0.5))
 			gap = Vector2(at - float(hole["width"]) * 0.5 - 0.1, at + float(hole["width"]) * 0.5 + 0.1)
-			_door(plan, sink, frame, at, hole["width"], hole["height"], cell.y)
-			Openings.approach(sink, frame, at, float(hole["width"]) + 0.55, 0.62, 0.14, plan.access_at(cell, dir), &"stone", trim)
+			var bare := not plan.stood_on(cell, dir).is_empty()
+			_door(plan, sink, frame, at, hole["width"], hole["height"], cell.y, bare)
+			if not bare:
+				Openings.approach(sink, frame, at, float(hole["width"]) + 0.55, 0.62, 0.14, plan.access_at(cell, dir), &"stone", trim)
 		elif detail == &"garden_door":
 			var hole := BlockPlan.opening_for(detail, width, height)
 			if not hole.is_empty():
@@ -252,9 +258,9 @@ static func _detail(
 		&"round":
 			_round_window(plan, sink, frame, u, sill + h * 0.5, w * 0.5, glass)
 		&"balcony":
-			_balcony(plan, sink, frame, u, w, h, width, roll)
+			_balcony(plan, sink, frame, u, w, h, width, roll, not plan.stood_on(cell, dir).is_empty())
 		&"door":
-			_door(plan, sink, frame, u, w, h, cell.y)
+			_door(plan, sink, frame, u, w, h, cell.y, not plan.stood_on(cell, dir).is_empty())
 		&"shop":
 			_shop(plan, sink, frame, width, height, roll)
 
@@ -370,9 +376,11 @@ static func _round_window(plan: BlockPlan, sink: RefCounted, frame: Transform3D,
 
 
 static func _balcony(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: float, w: float, h: float,
-		width: float, roll: int) -> void:
+		width: float, roll: int, bare: bool = false) -> void:
 	var trim := _trim_of(plan)
 	_pane(sink, frame, u, 0.04, w, h, &"glazing", trim, 2, 1)
+	if bare:
+		return # A bigger one stands here.
 	var span := width - 0.24
 	var rail: StringName = &"trim"
 	sink.box(frame, Vector3(u, -0.02, 0.42), Vector3(span, 0.14, 0.86), &"limestone")
@@ -409,7 +417,7 @@ static func add_awning(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u0
 		sink.face(frame, a, b, top - drop - 0.14, top - drop, reach, material)
 
 
-static func _door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: float, w: float, h: float, level: int) -> void:
+static func _door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: float, w: float, h: float, level: int, bare: bool = false) -> void:
 	var trim := _trim_of(plan)
 	sink.face(frame, u - w * 0.5, u + w * 0.5, 0.0, h, 0.025, plan.accent)
 	for side: float in [-1.0, 1.0]:
@@ -421,7 +429,7 @@ static func _door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: floa
 	for i in 2:
 		sink.box(frame, Vector3(u, h * (0.16 + 0.24 * i), 0.035), Vector3(w * 0.62, h * 0.17, 0.025), plan.accent)
 	sink.box(frame, Vector3(u + w * 0.34, h * 0.47, 0.07), Vector3(0.07, 0.07, 0.07), &"bronze")
-	if level == 0:
+	if level == 0 and not bare:
 		sink.box(frame, Vector3(u, 0.07, 0.3), Vector3(w + 0.55, 0.14, 0.62), &"stone")
 		sink.box(frame, Vector3(u, 0.03, 0.72), Vector3(w + 0.25, 0.06, 0.28), &"stone")
 		for side: float in [-1.0, 1.0]:
@@ -432,6 +440,8 @@ static func _door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: floa
 	var lamp := u + w * 0.5 + 0.27
 	sink.box(frame, Vector3(lamp, h * 0.86, 0.1), Vector3(0.13, 0.2, 0.13), &"lamp_glow")
 	sink.box(frame, Vector3(lamp, h * 0.86 + 0.14, 0.1), Vector3(0.19, 0.07, 0.19), &"trim")
+	if bare:
+		return
 	match plan.style:
 		&"cottage":
 			var rise := 0.36

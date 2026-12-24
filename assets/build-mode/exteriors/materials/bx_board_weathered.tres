@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/exteriors/finish.gdshader" id="1_hcqdr"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/exteriors/textures/weathered_albedo.png" id="2_8u57e"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/exteriors/textures/weathered_normal.png" id="3_hf5hn"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_hcqdr")
+shader_parameter/tint = Color(0.5921569, 0.5803922, 0.53333336, 1)
+shader_parameter/fixed_colour = Color(0.5921569, 0.5803922, 0.53333336, 1)
+shader_parameter/albedo_map = ExtResource("2_8u57e")
+shader_parameter/normal_map = ExtResource("3_hf5hn")
+shader_parameter/tile_m = Vector2(1.8, 0.56)
+shader_parameter/turn = false
+shader_parameter/roughness_value = 0.95
+shader_parameter/metallic_value = 0.0

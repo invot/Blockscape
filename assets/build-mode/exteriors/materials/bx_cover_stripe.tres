@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/build-mode/exteriors/finish.gdshader" id="1_5lv4s"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/exteriors/textures/canvas_albedo.png" id="2_2xg3d"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/exteriors/textures/stripe_mask.png" id="3_xn4eq"]
+[ext_resource type="Texture2D" path="res://assets/build-mode/exteriors/textures/canvas_normal.png" id="4_yj2ai"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_5lv4s")
+shader_parameter/tint = Color(0.18431373, 0.49803922, 0.44705883, 1)
+shader_parameter/fixed_colour = Color(0.94509804, 0.9137255, 0.83137256, 1)
+shader_parameter/albedo_map = ExtResource("2_2xg3d")
+shader_parameter/normal_map = ExtResource("4_yj2ai")
+shader_parameter/mask_map = ExtResource("3_xn4eq")
+shader_parameter/tile_m = Vector2(0.8, 0.8)
+shader_parameter/turn = false
+shader_parameter/roughness_value = 0.95
+shader_parameter/metallic_value = 0.0

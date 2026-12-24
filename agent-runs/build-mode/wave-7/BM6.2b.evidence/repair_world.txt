@@ -1,0 +1,9 @@
+gate_world.gd 5 side
+RESULT people crossing platform edges { "porch:door": 15, "porch:steps": 15 }; on a platform 2330 looks, feet below the floor 0
+RESULT side faults 0
+RESULT finished
+gate_world.gd 5
+INFO path through the deck: built false, notice 'This path would run through a deck. End it at the steps, or go around.'
+RESULT people crossing platform edges { "porch:door": 16, "porch:steps": 16 }; on a platform 1461 looks, feet below the floor 0
+RESULT world faults 0
+RESULT finished
