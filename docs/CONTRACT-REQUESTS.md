@@ -292,6 +292,15 @@ Rules for the integrator:
 
 ## Resolved
 
+### CR-105 — Light looks, photo views, bookmarks and build feedback
+- **Requested by:** BM10.5 for BM10.1 to BM10.4.
+- **Status:** implemented 2026-12-24, contract v17 (build-mode Wave 10; additive).
+- **Why:** A preview of evening light or a photo must not move the clock, the money, the camera or a save, and one change must give one sound, whichever lane made it.
+- **Signatures:** ServiceLocator key `&"presentation"` (`PresentationService`, core, created by `ServiceLocator`): looks (`show_look`, `add_stage`), hosts of the camera (`enter_host`, `leave_host` and seven methods of the host), a view that puts everything back (`begin_view`, `end_view`, `capture`), bookmarks in `user://view_bookmarks.cfg`, and `post(event)` / `feedback_posted`. Core classes `BuildFeedback` and `LightLooks`. `GameState.load_state()` ends an open view. The sky shader has `land_light` and `stars`. Details: `agent-runs/build-mode/wave-10/BM10.5.interface.md`.
+- **Fallback:** without the service the city has its daylight, commands their general sound, and there is no view panel.
+- **Blocks:** nothing.
+- **Blast radius:** none. Saves are unchanged.
+
 ### CR-104 — Small details: generated, kept, detached and added
 - **Requested by:** BM9.4 for BM9.1 and BM9.3.
 - **Status:** implemented 2026-12-24, contract v16 (build-mode Wave 9; additive).

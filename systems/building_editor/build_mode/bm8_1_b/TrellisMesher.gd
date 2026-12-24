@@ -10,6 +10,8 @@ const THICK := 0.03
 static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 	for shape in plan.trellises():
 		if shape["status"] != AttachmentRules.LOST:
+			if sink.recording:
+				sink.mark(&"platform", "p%d" % int((shape["row"] as Dictionary)["id"]), shape["frame"])
 			draw(shape, sink, origin)
 
 

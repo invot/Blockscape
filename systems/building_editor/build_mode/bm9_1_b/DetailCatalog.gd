@@ -58,7 +58,7 @@ static func cents_of(id: String) -> int:
 
 ## Whether it stands on something instead of hanging on a wall.
 static func stands(about: Dictionary) -> bool:
-	return about["mount"] in [&"ground", &"roof"]
+	return about.get("mount", &"") in [&"ground", &"roof"]
 
 
 static func sets() -> Array[Dictionary]:

@@ -12,6 +12,9 @@ extends Node
 ##   place    command_committed, command_redone
 ##   undo     command_undone
 ##
+## Build feedback (CR-105): PresentationService.feedback_posted sounds in the material of the
+## change. It replaces the general place or undo sound of a command in the same frame.
+##
 ## Missing or unimported files are a warning, never a crash: a trimmed build runs
 ## silently. Counters increment on every cue regardless of the audio device, which
 ## is what the headless test asserts.
@@ -34,6 +37,12 @@ const CUES := {
 const AMBIENCE_PATH := "res://assets/audio/ambience/ambience_city_day.wav"
 const AMBIENCE_DB := -24.0
 
+const BuildAudio := preload("res://assets/audio/build-mode/build_audio.gd")
+const CueGate := preload("res://assets/build_mode/bm10_3_a/cue_gate.gd")
+const BIRDS := &"birds"
+const AMBIENCE_FADE_SECONDS := 1.5
+const SILENT_DB := -60.0
+
 ## False mutes playback but keeps the counters, so a test can prove the wiring
 ## without an audio device.
 var enabled := true
@@ -42,11 +51,19 @@ var _players: Dictionary = {}
 var _counts: Dictionary = {}
 var _ambience: AudioStreamPlayer = null
 var _warned: Dictionary = {}
+var _voices: Array[AudioStreamPlayer] = []
+var _gate := CueGate.new()
+var _built_at := -1        ## the frame of the latest build sound
+var _general: StringName = &"" ## a place or undo sound waiting for the end of this frame
+var _beds: Dictionary = {} ## bed -> AudioStreamPlayer, in place of the city loop
+var _birds_tween: Tween = null
+var _presentation: PresentationService = null
 
 
 func _ready() -> void:
 	_build()
 	_connect_signals()
+	_build_voices()
 	if String(DisplayServer.get_name()) != "headless":
 		start_ambience()
 
@@ -92,6 +109,95 @@ func _connect_signals() -> void:
 	EventBus.command_undone.connect(_on_command_undone)
 
 
+func _exit_tree() -> void:
+	if _presentation != null and is_instance_valid(_presentation):
+		_presentation.feedback_posted.disconnect(_on_feedback)
+		_presentation.look_changed.disconnect(_on_look_changed)
+	_presentation = null
+
+
+func _build_voices() -> void:
+	for index in BuildAudio.MAX_VOICES:
+		var player := AudioStreamPlayer.new()
+		player.name = "Build_%d" % index
+		player.bus = BuildAudio.BUS
+		add_child(player)
+		_voices.append(player)
+	for bed: StringName in BuildAudio.AMBIENCE:
+		var stream := _load_stream(BuildAudio.DIR + "amb_%s.ogg" % bed)
+		if stream == null:
+			continue
+		var player := AudioStreamPlayer.new()
+		player.name = "Ambience_%s" % bed
+		player.bus = BuildAudio.BUS
+		player.stream = BuildAudio.ambience_stream(bed)
+		player.volume_db = BuildAudio.ambience_db(bed)
+		add_child(player)
+		_beds[bed] = player
+	_presentation = ServiceLocator.get_service(PresentationService.SERVICE_KEY) as PresentationService
+	if _presentation != null:
+		_presentation.feedback_posted.connect(_on_feedback)
+		_presentation.look_changed.connect(_on_look_changed)
+		if _is_dark(_presentation.get_look()) and _beds.has(BIRDS):
+			(_beds[BIRDS] as AudioStreamPlayer).volume_db = SILENT_DB
+
+
+# --- build feedback (CR-105) --------------------------------------------------
+
+
+func _on_feedback(event: Dictionary) -> void:
+	var id := BuildFeedback.cue_id(event)
+	if id.is_empty():
+		return
+	# Even when the gate holds this one back, the change has its sound: no second one.
+	_built_at = Engine.get_process_frames()
+	if not enabled or not is_inside_tree():
+		return
+	var strength := float(event.get("strength", 0.5))
+	if event.get("phase") == &"stroke":
+		strength *= 0.5
+	var shot: Dictionary = _gate.request(BuildAudio.cue_for_material(id), Time.get_ticks_msec(), strength)
+	if shot.is_empty():
+		return
+	for player in _voices:
+		if not player.playing:
+			player.stream = shot["stream"]
+			player.volume_db = shot["volume_db"]
+			player.pitch_scale = shot["pitch_scale"]
+			player.play()
+			return
+
+
+## The general sound of a command, unless its lane gives a better one in this frame.
+func _play_general(cue: StringName) -> void:
+	_counts[cue] = int(_counts[cue]) + 1
+	if _general.is_empty():
+		_settle_general.call_deferred(Engine.get_process_frames())
+	_general = cue
+
+
+func _settle_general(frame: int) -> void:
+	var cue := _general
+	_general = &""
+	if _built_at != frame:
+		_start(cue)
+
+
+static func _is_dark(look: StringName) -> bool:
+	return look == &"evening" or look == &"night"
+
+
+func _on_look_changed(look: StringName) -> void:
+	var birds := _beds.get(BIRDS) as AudioStreamPlayer
+	if birds == null or not is_inside_tree():
+		return
+	if _birds_tween != null:
+		_birds_tween.kill()
+	_birds_tween = create_tween()
+	_birds_tween.tween_property(birds, "volume_db",
+		SILENT_DB if _is_dark(look) else BuildAudio.ambience_db(BIRDS), AMBIENCE_FADE_SECONDS)
+
+
 # --- playback ---------------------------------------------------------------
 
 ## Play one cue and count it. Unknown cues are ignored, not an error.
@@ -99,6 +205,10 @@ func play(cue: StringName) -> void:
 	if not _counts.has(cue):
 		return
 	_counts[cue] = int(_counts[cue]) + 1
+	_start(cue)
+
+
+func _start(cue: StringName) -> void:
 	# A world teardown unregisters overlay providers, which emits overlay_toggled on
 	# the way out. Count the cue, but never call play() on a player already leaving
 	# the tree: that logs "Playback can only happen when a node is inside the scene tree".
@@ -110,6 +220,11 @@ func play(cue: StringName) -> void:
 
 
 func start_ambience() -> void:
+	if not _beds.is_empty():
+		for player: AudioStreamPlayer in _beds.values():
+			if not player.playing:
+				player.play()
+		return
 	if _ambience == null or _ambience.stream == null:
 		return
 	if not _ambience.playing:
@@ -117,11 +232,16 @@ func start_ambience() -> void:
 
 
 func stop_ambience() -> void:
+	for player: AudioStreamPlayer in _beds.values():
+		player.stop()
 	if _ambience != null and _ambience.playing:
 		_ambience.stop()
 
 
 func is_ambience_playing() -> bool:
+	for player: AudioStreamPlayer in _beds.values():
+		if player.playing:
+			return true
 	return _ambience != null and _ambience.playing
 
 
@@ -193,8 +313,8 @@ func _on_insufficient_funds(_required_cents: int, _available_cents: int) -> void
 
 
 func _on_command_committed(_command: EditorCommand) -> void:
-	play(CUE_PLACE)
+	_play_general(CUE_PLACE)
 
 
 func _on_command_undone(_command: EditorCommand) -> void:
-	play(CUE_UNDO)
+	_play_general(CUE_UNDO)

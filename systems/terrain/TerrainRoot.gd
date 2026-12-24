@@ -53,7 +53,11 @@ func _ready() -> void:
 	tool = TerrainTool.new()
 	tool.name = "TerrainBrushTool"
 	tool.set_canvas(canvas)
+	tool.planted.connect(plants.sow)
 	add_child(tool)
+
+	add_child(GroundEvents.new())
+	add_child(GroundPuffs.new())
 
 	# Deferred: the interaction lane is installed after this one in the same frame,
 	# and the brush must not sit armed in a game that has a real toolbar (it made

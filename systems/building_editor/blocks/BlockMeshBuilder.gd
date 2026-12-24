@@ -32,8 +32,12 @@ static func build(plan: BlockPlan, origin: Vector2, materials: Dictionary = {}) 
 
 
 ## The same mesh; `ground` receives what lies on the lawn beside the walls, see GroundSink.
-static func build_on_ground(plan: BlockPlan, ground: Array[PackedVector2Array]) -> ArrayMesh:
+## `keep` gets the collector itself, with its pieces marked.
+static func build_on_ground(plan: BlockPlan, ground: Array[PackedVector2Array], keep: Array = []) -> ArrayMesh:
 	var sink := GroundSink.new()
+	if not keep.is_empty():
+		sink.recording = true
+		keep[0] = sink
 	append(plan, sink, Vector2.ZERO)
 	ground.assign(sink.ground)
 	ground.append_array(Platforms.ground_pieces(plan))
@@ -88,6 +92,9 @@ static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 		else:
 			_cell_walls(plan, sink, origin, cell, door)
 		if cell.y > 0 and not plan.has(cell + Vector3i.DOWN):
+			if sink.recording:
+				var under := plan.rect_of(cell.x, cell.z).position - origin
+				sink.mark(&"under", owner_of(plan.mass_of(cell)), Transform3D(Basis.IDENTITY, Vector3(under.x, plan.level_base(cell.y), under.y)))
 			_underside(plan, sink, origin, cell)
 	for mass in plan.masses:
 		if mass["shape"] == "tower":
@@ -101,6 +108,17 @@ static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 		_roofs(plan, sink, origin)
 	Platforms.append(plan, sink, origin)
 	_decor(plan, sink, origin)
+
+
+## The part a piece belongs to, for sinks that note pieces.
+static func owner_of(mass: Dictionary) -> String:
+	return "m%d" % int(mass.get("id", 0))
+
+
+static func _mark_roof(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dictionary, level: int) -> void:
+	if sink.recording:
+		sink.mark(&"roof", owner_of(mass), Transform3D(Basis.IDENTITY,
+			Vector3(float(mass["x"]) - origin.x, plan.level_base(level + 1), float(mass["z"]) - origin.y)))
 
 
 # --- walls --------------------------------------------------------------------
@@ -170,6 +188,8 @@ static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell
 			continue
 		var frame := wall_frame(plan, origin, cell, dir)
 		var width := face_width(plan, cell, dir)
+		if sink.recording:
+			sink.mark(&"wall", owner_of(plan.mass_of(cell)), frame, plan.wall_material_of(cell, dir))
 		sink.face(frame, 0.0, width, 0.0, height, 0.0, plan.wall_material_of(cell, dir))
 		var detail := plan.detail_at(cell, dir, door)
 		var joined := plan.set_at(cell, dir)
@@ -601,6 +621,8 @@ static func _mass_roofs(plan: BlockPlan, sink: RefCounted, origin: Vector2, own:
 			continue
 		if mass.has("cuts"):
 			_wear(plan, mass, own)
+			if sink.recording:
+				sink.mark(&"floor", owner_of(mass), Transform3D(Basis.IDENTITY, Vector3(float(mass["x"]), -1.0, float(mass["z"]))))
 			_cut_floors(plan, sink, origin, mass)
 		var level := mini(int(mass["base"]) + int(mass["floors"]), BlockPlan.MAX_LEVELS) - 1
 		var span := plan.mass_cells(mass)
@@ -613,6 +635,7 @@ static func _mass_roofs(plan: BlockPlan, sink: RefCounted, origin: Vector2, own:
 		if members.is_empty():
 			continue
 		_wear(plan, mass, own)
+		_mark_roof(plan, sink, origin, mass, level)
 		if plan.is_styled(mass):
 			StyledRoofs.roof(plan, sink, origin, mass, level, members)
 			continue
@@ -1075,6 +1098,8 @@ static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 			var width := a.distance_to(b)
 			var right := Vector3(b.x - a.x, 0.0, b.y - a.y) / width
 			var frame := Transform3D(Basis(right, Vector3.UP, right.cross(Vector3.DOWN)), Vector3(a.x, floor_y, a.y))
+			if sink.recording:
+				sink.mark(&"wall", owner_of(mass), frame, paint)
 			sink.face(frame, 0.0, width, 0.0, height, 0.0, paint)
 			var detail: StringName = &"blank"
 			if facet % 2 == 0:
@@ -1092,6 +1117,7 @@ static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 			if step == levels - 1:
 				sink.box(frame, Vector3(width * 0.5, height - 0.08, 0.05), Vector3(width + 0.06, 0.16, 0.12), trim)
 	var eave := plan.level_base(base + levels)
+	_mark_roof(plan, sink, origin, mass, base + levels - 1)
 	var middle := area.get_center()
 	var kind := StringName(mass["roof"])
 	var colour := StringName(mass["roof_color"])
@@ -1131,6 +1157,8 @@ static func _decor(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 		var at := Vector3(float(item["x"]) - origin.x, 0.0, float(item["z"]) - origin.y)
 		var turn := int(item.get("turn", 0)) * PI * 0.5
 		var frame := Transform3D(Basis(Vector3.UP, turn), at)
+		if sink.recording:
+			sink.mark(&"decor", "d%s,%s" % [item["x"], item["z"]], frame)
 		var roll := absi(hash(Vector2(float(item["x"]), float(item["z"]))))
 		match item["id"]:
 			&"tree":

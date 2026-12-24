@@ -177,3 +177,16 @@ Read this file and RUN-RULES.md, list linked sessions, and compare with wave-N/*
 - 2026-12-24 07:09 Manager suites w9: tree 182/182 123749/0, commit-only 181/181 123687/0. Wave 9 gate FAIL: D1 furniture on sidewalk, D2 on garden paths; repair round 1 to BM9.1 ae36413783afa67a7 (also D3, D4 decided: details give way to player's plants, D5). Then resume BM9.4 acd105be12f894222 and rerun suites.
 - 2026-12-24 07:57 BM9.1 repair round 1 PASS (D1-D5); it changed the method of people.gd/paths.gd, BM9.4 must confirm independently. BM9.4 resumed for gate round 2, manager suites w9b running.
 - 2026-12-24 08:50 Wave 9 ACCEPTED: gate round 2 PASS; manager suites w9b tree 182/182 124328/0, commit-only 181/181 124266/0. D6 (DetailCatalog.gd:61 script error for a missing item) and D5 rest (roses touch 10 of 412 items) go to Wave 10.
+- 2026-12-24 08:51 Wave 9 committed d0514f5, tagged; user edits in user-edits-at-wave-9-commit.
+- 2026-12-24 08:51 Wave 10 launched: BM10.1 a5ea6806b8de0e3d7 (medium), BM10.2 a0e709b6f8f8ed636 (medium), BM10.3 aa524e38993ba4653 (low S), BM10.4 a0fc6e179df6fe418 (medium S), BM10.5 a6a0cde54f0e0df00 (medium, C; stops without .done, resume for the gate). D5 rest + D6 to BM10.1. Usage 5h 65 %, resets 10:50.
+- 2026-12-24 08:52 Granted BM10.2: vertex() of vegetation plant/leaf/bark.gdshader (planting growth).
+- 2026-12-24 08:53 Granted BM10.5: ui/settings/audio_hooks.gd; Wave 0 grant is only Main.gd, WorldDressing.gd, sky_clouds.gdshader (outer_ground.gdshader for the Waterfront trench).
+- 2026-12-24 08:53 Granted BM10.1: LotGardens.gd get_plants()/ROOM only (D5).
+- 2026-12-24 09:06 BM10.5 own part done, gate pending (a6a0cde54f0e0df00); CR-105, v17 at the gate. Granted BM10.3: assets/audio/CREDITS.md. Open: building windows dark in the night look; headlights follow the clock (user's RoadTraffic files).
+- 2026-12-24 09:18 BM10.1 code done; test_perf fails at 150 % (view panel over money panel), sent to BM10.4.
+- 2026-12-24 09:19 BM10.1 PASS (motion 170 ms display only; D5, D6 fixed, 401 automatic items on 30 lots, was 412). Drags still over 16.7 ms: porch p50 20, storey 17.6 (BM11.2). Waiting for BM10.2, BM10.3, BM10.4.
+- 2026-12-24 10:51 BM10.2/3/4 had stopped at the limit; checked (parse 798/0, user files intact, tests delete only their own files), resumed. Granted afterwards after reading: bm4_1_t/CoverMeshes.gd (BM10.2), bm2_2_b/StyledMesher.gd 2 lines (BM10.1). Usage 3 % / weekly 54 %, resets 15:50.
+- 2026-12-24 10:52 BM10.2 PASS (suite 125168/0). User decides: gust_afar in terrain_surface.gdshader (0.0 = old look). Open: 3 lines for dust in the builder's stage (B, BM10.2.interface.md), leaves bright at night. Gate: real mouse drag, loading a save in the window.
+- 2026-12-24 10:59 BM10.3 PASS (53 cues, 3 loops, all synthesized; nobody listened: audition.ogg for the user). Waiting for BM10.4.
+- 2026-12-24 11:02 BM10.4 PASS. BM10.5 a6a0cde54f0e0df00 resumed for the W10 gate; manager suites w10 running (marker wave-10/MANAGER-SUITES.done).
+- 2026-12-24 11:55 Wave 10 ACCEPTED: gate PASS; manager suites tree 187/187 125371/0, commit-only 186/186 125309/0. Small repairs left for Wave 11 (Show for links, F12 in a drag, porch sound, builder dust).

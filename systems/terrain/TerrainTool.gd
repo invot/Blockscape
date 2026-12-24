@@ -6,11 +6,21 @@ extends ToolBase
 ## one undo region for the whole stroke. Esc restores it and pushes nothing.
 
 signal stroke_committed(cost_cents: int)
+## The player has just planted here (world x and z): new plants there may grow in.
+signal planted(area: Rect2)
 
 const TICK_HZ := 30.0
 const TICK_SECONDS := 1.0 / TICK_HZ
 const MAX_TICKS_PER_FRAME := 8
 const STROKES: Array[String] = ["Plant", "Remove"]
+## A held brush reports a change this often, milliseconds.
+const REPORT_MS := 160
+## What a mode moves or plants, as the sounds and the dust know it. Others move soil.
+const MATERIALS := {
+	TerrainBrush.Mode.DESERT: &"sand_soil", TerrainBrush.Mode.BEACH: &"sand_soil", TerrainBrush.Mode.PLAZA: &"flagstone",
+	TerrainBrush.Mode.TRAIL: &"dirt", TerrainBrush.Mode.WOODLAND: &"tree", TerrainBrush.Mode.EVERGREENS: &"tree",
+	TerrainBrush.Mode.ORCHARD: &"tree", TerrainBrush.Mode.FLOWERS: &"flower", TerrainBrush.Mode.CLEARING: &"vegetation",
+}
 
 var brush := TerrainBrush.new()
 
@@ -31,6 +41,7 @@ var _strengths := {false: brush.strength, true: brush.strength}
 var _cut_m3 := 0.0
 var _fill_m3 := 0.0
 var _options: Array[ToolOption] = []
+var _reported_ms := 0
 
 
 func _init() -> void:
@@ -198,7 +209,33 @@ func tick_stroke(tick_seconds: float) -> Dictionary:
 	_cut_m3 += float(result.get("cut_m3", 0.0))
 	_fill_m3 += float(result.get("fill_m3", 0.0))
 	_ticks += 1
+	if int(result.get("pixels_changed", 0)) > 0:
+		if _sows():
+			planted.emit(result["rect"])
+		if Time.get_ticks_msec() - _reported_ms >= REPORT_MS:
+			_reported_ms = Time.get_ticks_msec()
+			_report(&"stroke", 0.3)
 	return result
+
+
+## Painting that adds plants, rather than taking them away.
+func _sows() -> bool:
+	return _plants(brush.mode) and not _clears()
+
+
+## Only the garden brush can take away; `removes` stays set while another mode is chosen.
+func _clears() -> bool:
+	return brush.mode == TerrainBrush.Mode.CLEARING or (brush.removes and brush.mode == TerrainBrush.Mode.FLOWERS)
+
+
+## For dust and sound (BM10.5.interface.md, 4). Nothing depends on it.
+func _report(phase: StringName, strength: float) -> void:
+	var clears := _clears()
+	var at := brush.center
+	GroundEvents.post(&"remove" if clears else &"plant" if _sows() else &"terrain", phase,
+		&"vegetation" if clears else MATERIALS.get(brush.mode, &"soil"),
+		Vector3(at.x, TerrainService.get_height_at(at.x, at.y), at.y), strength, &"terrain",
+		{"reach_m": minf(brush.radius * 0.7, 5.0)})
 
 
 ## Finish the stroke: build one command, charge exactly the previewed cents.
@@ -239,6 +276,10 @@ func commit() -> bool:
 		_clear_stroke()
 		return false
 
+	if _sows():
+		# Committing wrote the same paint once more.
+		planted.emit(canvas.get_pixel_world_rect(command.pixel_rect))
+	_report(&"accepted", clampf(brush.radius / 20.0, 0.25, 1.0))
 	_clear_stroke()
 	stroke_committed.emit(-cost)
 	return true
@@ -255,6 +296,7 @@ func cancel() -> void:
 			canvas.restore_cover(_stroke_rect, _before_cover.get_region(_stroke_rect).get_data())
 	_armed = false
 	_pressed = false
+	_report(&"cancelled", 0.0)
 	_clear_stroke()
 
 

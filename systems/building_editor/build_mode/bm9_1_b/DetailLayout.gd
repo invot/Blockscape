@@ -564,6 +564,29 @@ func _spots(at: Dictionary, about: Dictionary) -> Array[Dictionary]:
 	return out
 
 
+## Farther along the same wall, only for what a garden plant keeps from every place of _spots().
+## Their numbers follow on from those, so what a locked item remembers stays true.
+func _asides(at: Dictionary, about: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not Catalog.stands(about) or at["slot"]["on"] == DetailRules.ON_PART:
+		return out
+	var wall: Dictionary = at["wall"]
+	var box: AABB = about["box"]
+	var bay: Dictionary = at.get("bay", {})
+	var hole: Rect2 = bay.get("hole", Rect2())
+	var close := -box.position.z + 0.16
+	var clear := WINDOW - box.position.z + 0.02 # In front of a low window.
+	if at["role"] == "door_side":
+		var side: float = right_of(wall["face"]) * (-1.0 if int(at["n"]) == 0 else float(at["n"]))
+		for off: float in [close, clear]:
+			for more: float in [1.4, 1.8, 2.2, 2.6, 3.0]:
+				_spot(out, wall, float(at["along"]) + side * (hole.size.x * 0.5 + more + box.size.x * 0.5), NAN, off)
+	elif at["slot"]["on"] == DetailRules.ON_BAY and bay["kind"] != &"door" and not at["role"] in ["pot", "chair", "window_box", "shutter", "wall_light"]:
+		for aside: float in [0.6, -0.6, 0.9, -0.9, 1.2, -1.2]:
+			_spot(out, wall, float(at["along"]) + aside, NAN, clear)
+	return out
+
+
 ## On a part as a whole: the back and the sides, never the front.
 func _part_spots(at: Dictionary, about: Dictionary, back: float) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
@@ -834,19 +857,25 @@ func _entry(id: Variant, about: Dictionary, at: Dictionary, row: Dictionary) -> 
 func _place_in_slot(entry: Dictionary, about: Dictionary, automatic: bool) -> String:
 	var why := "Its place has no room for it now."
 	var spots := _spots(entry["at"], about)
+	var near := spots.size()
+	spots.append_array(_asides(entry["at"], about))
 	var order := range(spots.size())
 	# What was locked beside a path or a lot line stays where it was, not where it would go without them.
 	var first := int((entry["row"] as Dictionary).get("spot", 0))
 	if first > 0 and first < spots.size():
 		order.erase(first)
 		order.push_front(first)
+	var grows := false
 	for nth: int in order:
+		if nth >= near and nth != first and not grows:
+			continue
 		var spot := spots[nth]
 		spot["parts"][0][3] = float(spot["parts"][0][3]) + float((entry["row"] as Dictionary).get("turn_deg", 0.0))
 		why = _fits(spot, about, entry["text"], automatic, [], entry)
 		if why.is_empty():
 			entry["nth"] = nth
 			return ""
+		grows = grows or why == Surroundings.GROWS
 	return why
 
 

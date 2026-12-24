@@ -11,10 +11,16 @@ uniform float painted = 0.0;
 varying vec3 tint;
 varying float variation;
 
+// Fresh planting grows in (PlantGrowth.gd): INSTANCE_CUSTOM.x is the moment a plant is full
+// grown, on the clock below. Without custom data both are 0 and nothing changes.
+uniform float grow_clock = 0.0;
+const float GROW_RATE = 1.0 / 0.55;
+
 void vertex() {
 	variation = fract(sin(dot(MODEL_MATRIX[3].xz, vec2(1.13, 2.89))) * 148.7);
 	tint = pow(COLOR.rgb, vec3(2.2));
 	VERTEX = wind_vertex(VERTEX, MODEL_MATRIX, CUSTOM0, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	VERTEX *= smoothstep(0.0, 1.0, 1.0 - max(INSTANCE_CUSTOM.x - grow_clock, 0.0) * GROW_RATE);
 }
 
 void fragment() {

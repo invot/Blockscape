@@ -36,6 +36,8 @@ static func cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 		var detail := plan.detail_at(cell, dir, door)
 		var opening := plan.opening_at(cell, dir, detail)
 		var wall := plan.wall_material_of(cell, dir)
+		if sink.recording:
+			sink.mark(&"wall", BlockMeshBuilder.owner_of(mass), frame, wall)
 		var bay := {"cell": cell, "dir": dir, "width": width, "height": height, "wall": wall, "detail": detail,
 			"left": run_continues(plan, cell, dir, -1), "right": run_continues(plan, cell, dir, 1),
 			"accent": _own(plan, cell, dir, &"accent", look["accent"])}

@@ -1,0 +1,20 @@
+ONE-SHOTS (32 kHz mono)  cue: variants | length ms | peak dBFS | rms dBFS | centroid Hz | max |corr| between variants | clipped
+brick       4 |  280 |  -6.00 |  -25.8 |   456 | 0.75 | 0
+cancel      3 |  180 |  -6.00 |  -18.8 |   284 | 0.58 | 0
+concrete    4 |  300 |  -6.00 |  -23.5 |   152 | 0.60 | 0
+glass       4 |  400 |  -6.00 |  -23.2 |  2528 | 0.03 | 0
+gravel      4 |  300 |  -6.00 |  -29.3 |  3958 | 0.14 | 0
+metal       4 |  500 |  -6.00 |  -23.7 |   946 | 0.11 | 0
+paint       4 |  338 |  -6.00 |  -20.0 |  1902 | 0.14 | 0
+snap        3 |   50 |  -6.00 |  -20.9 |  1528 | 0.56 | 0
+soil        4 |  260 |  -6.00 |  -21.7 |   168 | 0.50 | 0
+stone       4 |  220 |  -6.00 |  -26.2 |  1006 | 0.61 | 0
+tile        4 |  220 |  -6.00 |  -23.7 |  1567 | 0.22 | 0
+timber      4 |  240 |  -6.00 |  -22.6 |   291 | 0.41 | 0
+undo        3 |  300 |  -6.00 |  -17.8 |   457 | 0.26 | 0
+vegetation  4 |  360 |  -6.00 |  -22.2 |  5084 | 0.08 | 0
+
+LOOPS (decoded Ogg)
+amb_birds.ogg           41.00 s | -21.5 LUFS | true peak -7.9 dBFS | seam step 0.0058 vs p99 step 0.0876 | rms last/first 50 ms -48.1/-47.8 dB | 50 ms rms range -48.6..-12.9 | biggest 50 ms jump 32.0 dB | centroid 3112 Hz
+amb_neighbourhood.ogg   31.00 s | -24.9 LUFS | true peak -8.4 dBFS | seam step 0.0027 vs p99 step 0.0158 | rms last/first 50 ms -25.4/-23.8 dB | 50 ms rms range -28.6..-17.5 | biggest 50 ms jump 6.0 dB | centroid 177 Hz
+amb_wind.ogg            23.00 s | -23.7 LUFS | true peak -8.3 dBFS | seam step 0.0041 vs p99 step 0.0459 | rms last/first 50 ms -21.5/-20.1 dB | 50 ms rms range -29.1..-19.1 | biggest 50 ms jump 2.7 dB | centroid 539 Hz

@@ -7,10 +7,14 @@ var _services: Dictionary = {} ## StringName -> Object
 
 
 ## The wind has no scene of its own: title, district and previews all sample it (CR-098).
+## Neither have the light looks and photo views (CR-105).
 func _ready() -> void:
 	var environment := EnvironmentService.new()
 	add_child(environment)
 	register(EnvironmentService.SERVICE_KEY, environment)
+	var presentation := PresentationService.new()
+	add_child(presentation)
+	register(PresentationService.SERVICE_KEY, presentation)
 
 
 func register(key: StringName, service: Object) -> void:

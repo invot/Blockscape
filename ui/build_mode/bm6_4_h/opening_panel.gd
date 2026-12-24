@@ -3,6 +3,7 @@ extends VBoxContainer
 ## and what can be done with the selected wall bay. It only reads the snapshot.
 
 const Text := preload("res://ui/build_mode/bm6_4_h/link_text.gd")
+const SHOW_DISTANCE := 14.0
 const LinkList := preload("res://ui/build_mode/bm6_4_h/link_list.gd")
 ## BM6.1's `opening.can` keys, in the order offered.
 const WINDOW_ACTIONS := [
@@ -40,7 +41,8 @@ func _init() -> void:
 	links_box = VBoxContainer.new()
 	links_box.name = "OpeningLinks"
 	list = LinkList.new()
-	list.can_show = false
+	list.can_show = false # Set on each refresh, once a builder drives the view.
+	list.framer = show_in_builder
 	list.chosen.connect(func(row: Dictionary, verb: StringName, value: Variant) -> void:
 		request.call(&"link", {"link_id": int(row.get("id", 0)), "verb": verb, "value": value}))
 	links_box.add_child(list)
@@ -49,6 +51,7 @@ func _init() -> void:
 
 
 func refresh(state: Dictionary) -> void:
+	list.can_show = _builder_view() != null # BM10.4: "Show" in the builder.
 	var opening: Dictionary = state.get("opening", {})
 	_show_actions(opening.get("can", {}))
 	var rows: Array = state.get("links", [])
@@ -127,3 +130,23 @@ func _note(parent: Control) -> Label:
 	label.visible = false
 	parent.add_child(label)
 	return label
+
+
+## Turn the builder's camera to a place, through the view it gives the presentation
+## service (CR-105). False when the builder is not the one driving.
+func show_in_builder(point: Vector3) -> bool:
+	var host := _builder_view()
+	if host == null:
+		return false
+	var state: Dictionary = host.call(&"view_state")
+	state["target"] = point
+	state["distance"] = minf(float(state["distance"]), SHOW_DISTANCE)
+	host.call(&"show_view_state", state)
+	return true
+
+
+static func _builder_view() -> Node:
+	var stage := ServiceLocator.get_service(&"presentation") as PresentationService
+	var host: Node = stage.get_host() if stage != null else null
+	# The district's camera is described by its elevation, the builder's by a distance.
+	return host if host != null and (host.call(&"view_state") as Dictionary).has("distance") else null

@@ -230,7 +230,9 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			return false
 		var row := _held
 		_held = {}
-		if not _run(store.change(row, "Prune climber" if mode == PRUNE else "Regrow climber")):
+		if _run(store.change(row, "Prune climber" if mode == PRUNE else "Regrow climber")):
+			_report(&"prune" if mode == PRUNE else &"plant", ground_hit, 0.3)
+		else:
 			view.preview(StringName(str(row["id"])), {})
 		return true
 	var on := _under(ground_hit)
@@ -259,7 +261,8 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			if found.is_empty():
 				_say(NO_PLANT)
 			else:
-				_run(store.remove(found["id"]))
+				if _run(store.remove(found["id"])):
+					_report(&"remove", {"position": _spot(on, (on["uv"] as Vector2).y)}, 0.4)
 		_:
 			var found := _plant_at(on)
 			if found.is_empty():
@@ -289,7 +292,9 @@ func _plant(on: Dictionary) -> void:
 		_say(reason)
 		return
 	_clear_ghost()
-	_run(store.plant(String(species), ClimberRules.host_on(on["surface"], (on["uv"] as Vector2).x), look))
+	if _run(store.plant(String(species), ClimberRules.host_on(on["surface"], (on["uv"] as Vector2).x), look)):
+		var root: Vector3 = _spot(on, 0.0)
+		_report(&"plant", {"position": root}, 0.4)
 
 
 func _refusal(surface: Dictionary) -> String:
@@ -389,6 +394,19 @@ func _drop() -> void:
 	_held = {}
 	_chosen = &""
 	_clear_ghost()
+
+
+## The place on a surface, that far above its foot.
+static func _spot(on: Dictionary, up: float) -> Vector3:
+	var surface: Dictionary = on["surface"]
+	return (surface["origin"] as Vector3) + (surface["along"] as Vector3) * (on["uv"] as Vector2).x + (surface["up"] as Vector3) * up
+
+
+## For dust and sound (BM10.5.interface.md, 4).
+func _report(verb: StringName, hit: Dictionary, strength: float) -> void:
+	var at: Vector3 = hit.get("position", Vector3.INF)
+	if at.is_finite():
+		GroundEvents.post(verb, &"accepted", &"climber", at, strength, &"terrain", {"reach_m": 0.25})
 
 
 func _run(command: ClimberCommand) -> bool:

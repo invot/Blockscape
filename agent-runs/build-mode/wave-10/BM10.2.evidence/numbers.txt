@@ -1,0 +1,32 @@
+RESULT gust before low | brightness steps of 255: p50 2.6 p90 3.9 | mean picture 122.50
+RESULT gust before mid | brightness steps of 255: p50 2.5 p90 2.9 | mean picture 113.84
+RESULT gust before high | brightness steps of 255: p50 2.5 p90 2.9 | mean picture 116.21
+RESULT gust before top | brightness steps of 255: p50 2.0 p90 2.8 | mean picture 118.19
+RESULT gust after low | brightness steps of 255: p50 2.8 p90 4.2 | mean picture 122.57
+RESULT gust after mid | brightness steps of 255: p50 4.5 p90 6.4 | mean picture 113.83
+RESULT gust after high | brightness steps of 255: p50 6.4 p90 7.3 | mean picture 116.20
+RESULT gust after top | brightness steps of 255: p50 6.0 p90 7.0 | mean picture 118.19
+RESULT 300 homes, 4885 climber nodes, 1016 of them hanging
+RESULT frame | without close | p50 5.58 p95 13.88 max 33.69 ms | gpu p50 4.25 p95 6.62 | draws 1415 prims 1764011
+RESULT frame | without district | p50 20.73 p95 24.31 max 30.61 ms | gpu p50 7.87 p95 8.18 | draws 13440 prims 8791233
+RESULT frame | with close | p50 5.47 p95 13.50 max 31.66 ms | gpu p50 4.26 p95 6.55 | draws 1415 prims 1764011
+RESULT frame | with district | p50 20.75 p95 24.50 max 32.81 ms | gpu p50 7.99 p95 10.42 | draws 13440 prims 8791233
+RESULT frame | without close | p50 5.42 p95 13.95 max 33.67 ms | gpu p50 4.31 p95 6.63 | draws 1415 prims 1763922
+RESULT frame | without district | p50 20.57 p95 24.62 max 28.33 ms | gpu p50 7.95 p95 10.15 | draws 13440 prims 8791233
+RESULT frame | with close | p50 5.36 p95 15.07 max 32.93 ms | gpu p50 4.26 p95 6.53 | draws 1415 prims 1764011
+RESULT frame | with district | p50 18.78 p95 23.24 max 28.30 ms | gpu p50 7.98 p95 8.29 | draws 13440 prims 8791233
+RESULT frame | without close | p50 5.55 p95 12.55 max 32.40 ms | gpu p50 4.29 p95 6.54 | draws 1415 prims 1764011
+RESULT frame | without district | p50 19.75 p95 24.74 max 31.75 ms | gpu p50 7.97 p95 8.33 | draws 13439 prims 8791231
+RESULT frame | with close | p50 5.50 p95 13.88 max 33.61 ms | gpu p50 4.24 p95 6.54 | draws 1415 prims 1763817
+RESULT frame | with district | p50 18.82 p95 23.08 max 31.14 ms | gpu p50 7.98 p95 8.33 | draws 13440 prims 8791233
+RESULT stroke as before: p50 13.6 p95 25.0 max 38.3 ms
+RESULT stroke growing: p50 13.1 p95 26.0 max 43.5 ms
+RESULT stroke as before: p50 13.6 p95 24.9 max 35.8 ms
+RESULT stroke growing: p50 15.0 p95 27.2 max 39.6 ms
+RESULT stroke as before: p50 13.2 p95 25.7 max 38.5 ms
+RESULT stroke growing: p50 13.8 p95 25.2 max 40.8 ms
+RESULT half a second of wind moves: left of the border 1.32, right 1.07, vines 4.90, sky 0.03 (mean change of 255)
+RESULT light to golden: 133.7 -> 101.8, largest step 4.1
+RESULT light to night: 106.5 -> 39.0, largest step 8.4
+RESULT light to live: 38.9 -> 136.4, largest step 12.3
+RESULT picture before and after paint, cancel and light: 0.007 (while painting 6.148)

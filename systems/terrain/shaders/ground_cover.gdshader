@@ -34,7 +34,8 @@ void vertex() {
 	VERTEX.xz *= 1.0 + 0.9 * smoothstep(0.0, 1.0, away / fade_range.y);
 	VERTEX *= shown;
 	own = COLOR;
-	ground = meadow_tint(root);
+	// The gust that lightens the soil lightens the blades: no edge where the cover ends.
+	ground = meadow_tint(root) * (1.0 + 0.06 * wind_sheen(root.xz));
 	mood = vec2(0.86 + 0.28 * INSTANCE_CUSTOM.y, INSTANCE_CUSTOM.z);
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.72));
 }

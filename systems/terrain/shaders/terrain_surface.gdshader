@@ -19,6 +19,14 @@ uniform float dirt_slope = 0.94;
 uniform sampler2D cover_map : filter_linear, repeat_disable;
 uniform float map_width = 400.0;
 uniform vec3 brush = vec3(0.0);
+// How much a gust lightens the grass: near, as in ground_cover.gdshader and the builder's
+// lawn, and more from high up, where no blade is left to show it. BM10.2; it was 0.06 at any
+// height, so gust_afar = 0.0 is the look before.
+uniform float gust_near = 0.06;
+uniform float gust_afar = 0.10;
+// The mean of wind_gust(): what is added from high up comes and goes around it, so that the
+// land as a whole is no brighter than it was.
+const float GUST_MEAN = 0.41;
 
 // Paths of earth and gravel are part of the ground (BM5.2). Textures and edge numbers come
 // from lane A's path_finishes.gd; TerrainCanvas hands them over.
@@ -109,7 +117,9 @@ void fragment() {
 		grass *= 1.0 - 0.22 * planted * afar;
 	}
 	// A gust brushes the grass lighter. This is what carries the wind to district height.
-	grass *= 1.0 + 0.06 * wind_sheen(world_position.xz);
+	float gust = wind_sheen(world_position.xz);
+	float calm = GUST_MEAN * wind_flow.z * wind_flow.w;
+	grass *= 1.0 + gust_near * gust + gust_afar * smoothstep(30.0, 150.0, length(VERTEX)) * (gust - calm);
 	vec3 pavement = pavement_color * (0.90 + 0.18 * broad);
 	vec3 dirt = dirt_color * (0.82 + 0.34 * ground_fbm(world_position * 0.35));
 	vec3 rock = rock_color * (0.80 + 0.40 * ground_fbm(world_position * 0.5));

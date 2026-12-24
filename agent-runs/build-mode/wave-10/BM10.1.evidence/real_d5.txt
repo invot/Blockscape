@@ -1,0 +1,6 @@
+INFO as built, 30 houses: 401 items below 2 m, 19 kinds | standing {  } | on a wall {  }
+CHECK pass  as built
+CHECK pass  the measurement sees a shift of 3 m
+CHECK pass  pushed to the street
+RESULT real faults 0
+RESULT finished

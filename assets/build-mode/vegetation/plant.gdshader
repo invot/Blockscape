@@ -13,6 +13,11 @@ uniform float wrap = 0.1;
 uniform float glow = 0.0;
 varying vec3 tint;
 
+// Fresh planting grows in (PlantGrowth.gd): INSTANCE_CUSTOM.x is the moment a plant is full
+// grown, on the clock below. Without custom data both are 0 and nothing changes.
+uniform float grow_clock = 0.0;
+const float GROW_RATE = 1.0 / 0.55;
+
 void vertex() {
 	vec3 place = (MODEL_MATRIX * vec4(VERTEX.x, 0.0, VERTEX.z, 1.0)).xyz;
 	vec2 mask = textureLod(variation_mask, place.xz / 48.0, 0.0).rg;
@@ -22,6 +27,7 @@ void vertex() {
 	tint *= mix(1.0, 0.78 + 0.44 * mask.r, green);
 	tint = mix(tint, vec3(dot(tint, vec3(0.45, 0.6, 0.2))) * vec3(1.12, 0.94, 0.42), green * smoothstep(0.62, 0.95, mask.g) * 0.3);
 	VERTEX = wind_vertex(VERTEX, MODEL_MATRIX, CUSTOM0, MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	VERTEX *= smoothstep(0.0, 1.0, 1.0 - max(INSTANCE_CUSTOM.x - grow_clock, 0.0) * GROW_RATE);
 }
 
 void fragment() {

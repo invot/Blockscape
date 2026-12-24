@@ -1,0 +1,18 @@
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+RESULT porch, motion on: 33 frames, p50 20.2 p95 24.6 max 31.4, began in a motion true
+RESULT storey, motion on: 5 frames, p50 18.0 p95 22.6 max 22.6, began in a motion true
+RESULT porch, motion off: 33 frames, p50 21.0 p95 29.8 max 32.8, began in a motion false
+RESULT storey, motion off: 5 frames, p50 17.6 p95 22.6 max 22.6, began in a motion false
+RESULT porch, motion on: 33 frames, p50 21.2 p95 27.8 max 31.4, began in a motion true
+RESULT storey, motion on: 5 frames, p50 17.6 p95 20.3 max 20.3, began in a motion true
+RESULT porch, motion off: 33 frames, p50 20.9 p95 25.5 max 26.7, began in a motion false
+RESULT storey, motion off: 5 frames, p50 16.4 p95 21.1 max 21.1, began in a motion false
+RESULT porch, motion on: 33 frames, p50 19.5 p95 26.5 max 28.4, began in a motion true
+RESULT storey, motion on: 5 frames, p50 17.2 p95 20.5 max 20.5, began in a motion true
+RESULT porch, motion off: 33 frames, p50 20.9 p95 25.8 max 26.8, began in a motion false
+RESULT storey, motion off: 5 frames, p50 18.5 p95 21.8 max 21.8, began in a motion false
+RESULT dragspeed faults 0
+RESULT finished
+WARNING: 29 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+exit=0

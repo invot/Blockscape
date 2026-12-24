@@ -9,6 +9,11 @@ const GROUND_SHADER := preload("res://scenes/world/outer_ground.gdshader")
 ## The countryside ring runs from just inside the fence to this distance.
 const OUTER_HALF := 3600.0
 const RING_NAME := "OuterGround"
+const BANK_NAME := "Bank"
+## At a waterfront the countryside lies lower than the district. The bank between them ends
+## before the first trees, which stand 6 m out.
+const BANK_WIDTH := 6.0
+const BANK_STEP := 5.0
 ## The colour the far land, the mountain feet and the sky below the horizon share.
 const HAZE_COLOR := Color(0.56, 0.68, 0.76)
 ## The haze is total this far out, inside the ring's own edge.
@@ -86,6 +91,49 @@ static func build_outer_ground(parent: Node3D, inner_half: float, depth: float =
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
+
+
+## A grassy slope from the edge of the district down to a lower ring, on the three land sides.
+## `height_at` is asked for the ground along the edge, so the bank runs out at the shore.
+static func build_bank(ring: MeshInstance3D, half: float, depth: float, height_at: Callable) -> void:
+	if ring == null:
+		return
+	var old := ring.get_node_or_null(BANK_NAME)
+	if old != null:
+		ring.remove_child(old)
+		old.queue_free()
+	if depth > -0.5:
+		return
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var steps := ceili(half * 2.0 / BANK_STEP)
+	# From the south-east corner north, west and south again: [edge point, way out].
+	var line: Array[Array] = []
+	for side: Array in [[Vector2(half, half), Vector2(half, -half), Vector2.RIGHT],
+			[Vector2(half, -half), Vector2(-half, -half), Vector2.UP],
+			[Vector2(-half, -half), Vector2(-half, half), Vector2.LEFT]]:
+		for i in steps + 1:
+			line.append([(side[0] as Vector2).lerp(side[1], float(i) / steps), side[2]])
+	for i in line.size():
+		var edge: Vector2 = line[i][0]
+		var out: Vector2 = line[i][1]
+		var top := maxf(depth, float(height_at.call(edge.x, edge.y)) - 0.02)
+		var normal := Vector3(out.x * (top - depth), BANK_WIDTH, out.y * (top - depth)).normalized()
+		var foot := edge + out * BANK_WIDTH
+		tool.set_normal(normal)
+		tool.add_vertex(Vector3(edge.x, top, edge.y))
+		tool.set_normal(normal)
+		tool.add_vertex(Vector3(foot.x, depth, foot.y))
+		if i > 0:
+			var a := (i - 1) * 2
+			for index: int in [a, a + 2, a + 1, a + 1, a + 2, a + 3]:
+				tool.add_index(index)
+	var bank := MeshInstance3D.new()
+	bank.name = BANK_NAME
+	bank.mesh = tool.commit()
+	bank.material_override = ring.material_override
+	bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.add_child(bank)
 
 
 ## Give the countryside the district's own grass, so the land carries on past the fence.

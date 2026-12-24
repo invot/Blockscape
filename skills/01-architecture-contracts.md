@@ -1,4 +1,10 @@
-# 01 — Architecture & Cross-Lane Contracts (v16, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v17, FROZEN)
+
+> v17 is an additive bump for build-mode Wave 10 (CR-105): the key `&"presentation"`
+> (`PresentationService`, created by `ServiceLocator`: light looks, photo views that put everything
+> back, bookmarks, build feedback) with the core classes `BuildFeedback` and `LightLooks`
+> (`core/build_mode/bm10_5_c/`). `GameState.load_state()` ends an open view. No frozen name, parameter
+> or return type is renamed or removed; saves are unchanged.
 
 > v16 is an additive bump for build-mode Wave 9 (CR-104): the core classes `DetailRules` and `FinishShelf`
 > (`core/build_mode/bm9_4_c/`), the optional keys `detail_rules`, `details` and `detail_cents` in
@@ -547,6 +553,10 @@ Never build an id inline; `HistoryCanvas`-style collisions break save/load.
 | `&"building_links"` | `BuildingLinkService` (lane B, registered by `BuildingRoot`, CR-100) | Build mode W6 |
 | `&"fence_links"` | `FenceField` (lane I, CR-100) | Build mode W6 |
 | `&"fences"` | `FenceField` (lane I, registered by `InteractionController`, CR-101) | Build mode W6 |
+| `&"climbers"` | `ClimberStore` (core, CR-103) | Build mode W8 |
+| `&"climber_view"` | the drawing of climbing plants (lane T, CR-103) | Build mode W8 |
+| `&"lot_gardens"` | `LotGardens` (lane Z, CR-104) | Build mode W9 |
+| `&"presentation"` | `PresentationService` (core, created by `ServiceLocator`, CR-105) | Build mode W10 |
 
 Registration happens in `Main._ready()` (or the service's own `_ready` with `ServiceLocator.register`)
 and **unregistration in `_exit_tree()`**. Tests register fakes under the same keys.

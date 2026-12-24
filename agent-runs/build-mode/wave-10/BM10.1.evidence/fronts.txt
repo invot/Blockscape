@@ -1,0 +1,17 @@
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+WARNING: ServiceLocator: replacing service 'lot_gardens'.
+INFO commercial shop: 6 to 3, lost ["display_rack", "display_rack", "pot_tall"], new []
+INFO commercial cafe: 10 to 7, lost ["planter_box", "pot_tall", "table_square"], new []
+INFO commercial shop: 6 to 7, lost [], new ["display_rack"]
+INFO urban : 31 to 30, lost ["bench"], new []
+INFO commercial cafe: 12 to 8, lost ["pot_tall", "table_square", "table_square", "table_square"], new []
+INFO commercial shop: 6 to 5, lost ["display_rack"], new []
+INFO urban : 31 to 30, lost ["bench"], new []
+INFO commercial cafe: 12 to 7, lost ["planter_box", "planter_box", "pot_tall", "table_square", "table_square", "table_square"], new ["chair_bistro"]
+INFO commercial shop: 5 to 3, lost ["display_rack", "pot_tall"], new []
+INFO urban : 31 to 30, lost ["bench"], new []
+RESULT 30 houses, 10 differ, 0 nearly bare now, items [650, 630]
+RESULT finished
+WARNING: 32 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+exit=0

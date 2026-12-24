@@ -24,6 +24,33 @@ static var _box_normals_open := _box_normals.slice(0, 24) + _box_normals.slice(3
 var _vertices: Dictionary = {} ## material -> PackedVector3Array
 var _normals: Dictionary = {}
 
+## Where the pieces of a building begin (BM10.1), kept only when asked for: motion moves pieces,
+## the mesh itself is the same either way. [{kind, owner, frame, wall, from: {material: corners}}]
+var recording := false
+var marks: Array[Dictionary] = []
+
+
+## What follows is one piece, until the next mark. `frame`: where it stands, +Z out of its wall.
+func mark(kind: StringName, owner: String, frame: Transform3D, wall: StringName = &"") -> void:
+	if not recording:
+		return
+	var from := {}
+	for material: StringName in _vertices:
+		from[material] = _vertices[material].size()
+	marks.append({"kind": kind, "owner": owner, "frame": frame, "wall": wall, "from": from})
+
+
+func corners_of(material: StringName) -> PackedVector3Array:
+	return _vertices.get(material, PackedVector3Array())
+
+
+func normals_of(material: StringName) -> PackedVector3Array:
+	return _normals.get(material, PackedVector3Array())
+
+
+func materials_used() -> Array:
+	return _vertices.keys()
+
 
 func tri(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, material: StringName) -> void:
 	var cross := (b - a).cross(c - a)

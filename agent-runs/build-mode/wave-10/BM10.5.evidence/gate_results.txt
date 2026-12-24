@@ -1,0 +1,484 @@
+== isolation_run.log
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+CHECK pass  saved
+CHECK pass  paused: the save is the same after 50 looks [] (of 22 parts)
+CHECK pass  paused: clock, money, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  district, Esc: the view is over
+CHECK pass  district, Esc: live light, sharp
+CHECK pass  district, Esc: light and lens as before []
+CHECK pass  district, Esc: camera 
+CHECK pass  district, Esc: panels as before []
+CHECK pass  district, Esc: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  district, F9: the view is over
+CHECK pass  district, F9: live light, sharp
+CHECK pass  district, F9: light and lens as before []
+CHECK pass  district, F9: camera 
+CHECK pass  district, F9: panels as before []
+CHECK pass  district, F9: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  district, button: the view is over
+CHECK pass  district, button: live light, sharp
+CHECK pass  district, button: light and lens as before []
+CHECK pass  district, button: camera 
+CHECK pass  district, button: panels as before []
+CHECK pass  district, button: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  hidden
+CHECK pass  district, Esc hidden: the view is over
+CHECK pass  district, Esc hidden: live light, sharp
+CHECK pass  district, Esc hidden: light and lens as before []
+CHECK pass  district, Esc hidden: camera 
+CHECK pass  district, Esc hidden: panels as before []
+CHECK pass  district, Esc hidden: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+INFO said The picture could not be saved: the folder /w/ad-isolation_run/Godot/app_userdata/Blockscape/not_a_folder cannot be made.
+CHECK pass  failed picture: the view goes on
+CHECK pass  district, failed picture: the view is over
+CHECK pass  district, failed picture: live light, sharp
+CHECK pass  district, failed picture: light and lens as before []
+CHECK pass  district, failed picture: camera 
+CHECK pass  district, failed picture: panels as before []
+CHECK pass  district, failed picture: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+INFO focus lost: open true, camera follows the free mouse true
+CHECK pass  district, focus lost: the view is over
+CHECK pass  district, focus lost: live light, sharp
+CHECK pass  district, focus lost: light and lens as before []
+CHECK pass  district, focus lost: camera 
+CHECK pass  district, focus lost: panels as before []
+CHECK pass  district, focus lost: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+INFO after a mode change: open true look night
+CHECK pass  district, mode: the view is over
+CHECK pass  district, mode: live light, sharp
+CHECK pass  district, mode: light and lens as before []
+CHECK pass  district, mode: camera 
+CHECK pass  district, mode: panels as before []
+CHECK pass  district, mode: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+INFO minimised: can draw false, pictures +0, said 'The picture could not be taken. Bring the game window to the front and try again.'
+CHECK pass  no picture of a minimised window
+CHECK pass  district, minimised: the view is over
+CHECK pass  district, minimised: live light, sharp
+CHECK pass  district, minimised: light and lens as before []
+CHECK pass  district, minimised: camera 
+CHECK pass  district, minimised: panels as before []
+CHECK pass  district, minimised: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  loaded under the view
+CHECK pass  district, load: the view is over
+CHECK pass  district, load: live light, sharp
+CHECK pass  district, load: light and lens as before []
+CHECK pass  district, load: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  builder, Esc: the view is over
+CHECK pass  builder, Esc: live light, sharp
+CHECK pass  builder, Esc: light and lens as before []
+CHECK pass  builder, Esc: camera 
+CHECK pass  builder, Esc: panels as before []
+CHECK pass  builder, Esc: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  builder, F9: the view is over
+CHECK pass  builder, F9: live light, sharp
+CHECK pass  builder, F9: light and lens as before []
+CHECK pass  builder, F9: camera 
+CHECK pass  builder, F9: panels as before []
+CHECK pass  builder, F9: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  builder, button: the view is over
+CHECK pass  builder, button: live light, sharp
+CHECK pass  builder, button: light and lens as before []
+CHECK pass  builder, button: camera 
+CHECK pass  builder, button: panels as before []
+CHECK pass  builder, button: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  hidden
+CHECK pass  builder, Esc hidden: the view is over
+CHECK pass  builder, Esc hidden: live light, sharp
+CHECK pass  builder, Esc hidden: light and lens as before []
+CHECK pass  builder, Esc hidden: camera 
+CHECK pass  builder, Esc hidden: panels as before []
+CHECK pass  builder, Esc hidden: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+INFO said The picture could not be saved: the folder /w/ad-isolation_run/Godot/app_userdata/Blockscape/not_a_folder cannot be made.
+CHECK pass  failed picture: the view goes on
+CHECK pass  builder, failed picture: the view is over
+CHECK pass  builder, failed picture: live light, sharp
+CHECK pass  builder, failed picture: light and lens as before []
+CHECK pass  builder, failed picture: camera 
+CHECK pass  builder, failed picture: panels as before []
+CHECK pass  builder, failed picture: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+INFO focus lost: open true, camera follows the free mouse false
+CHECK pass  builder, focus lost: the view is over
+CHECK pass  builder, focus lost: live light, sharp
+CHECK pass  builder, focus lost: light and lens as before []
+CHECK pass  builder, focus lost: camera 
+CHECK pass  builder, focus lost: panels as before []
+CHECK pass  builder, focus lost: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+INFO after a mode change: open true look night
+CHECK pass  builder, mode: the view is over
+CHECK pass  builder, mode: live light, sharp
+CHECK pass  builder, mode: light and lens as before []
+CHECK pass  builder, mode: camera 
+CHECK pass  builder, mode: panels as before []
+CHECK pass  builder, mode: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  open
+CHECK pass  night and blurred
+INFO minimised: can draw false, pictures +0, said 'The picture could not be taken. Bring the game window to the front and try again.'
+CHECK pass  no picture of a minimised window
+CHECK pass  builder, minimised: the view is over
+CHECK pass  builder, minimised: live light, sharp
+CHECK pass  builder, minimised: light and lens as before []
+CHECK pass  builder, minimised: camera 
+CHECK pass  builder, minimised: panels as before []
+CHECK pass  builder, minimised: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  the district drives again
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  builder closed under the view: the view is over
+CHECK pass  builder closed under the view: live light, sharp
+CHECK pass  builder closed under the view: light and lens as before []
+CHECK pass  builder closed under the view: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  the district drives again
+CHECK pass  open
+CHECK pass  night and blurred
+CHECK pass  builder opened under the view: over, live
+CHECK pass  and closed: the view is over
+CHECK pass  and closed: live light, sharp
+CHECK pass  and closed: light and lens as before []
+CHECK pass  and closed: clock, money, play state, mode [10, 10, 0, 80534538, 0, 0, 0]
+CHECK pass  keys belong to the game again
+CHECK pass  loaded, round 0
+CHECK pass  round 0: still running at the same speed
+CHECK pass  loaded, round 1
+CHECK pass  round 1: still running at the same speed
+CHECK pass  loaded, round 2
+CHECK pass  round 2: still running at the same speed
+INFO running: [410, 1210, 3, 80573561, 0, 0, 21]
+INFO two rounds without previews differ in ["sections.parcels", "sections.buildings", "sections.economy", "sections.sim", "sections.sentiment", "sections.budget"]
+CHECK pass  running: ticks, money and people equal with previews: [410, 1210, 3, 80573516, 0, 0, 21], without: [410, 1210, 3, 80573516, 0, 0, 21]
+CHECK pass  running: the save differs in nothing that does not differ without: ["sections.sim", "sections.sentiment"]
+CHECK pass  steps a second without 20.49, with a view 19.99
+CHECK pass  still running
+INFO nodes, orphans, connections, players, hosts, objects: [[3290.0, 25.0, 5, 14, 1, 11217.0], [3290.0, 25.0, 5, 14, 1, 11225.0], [3290.0, 25.0, 5, 14, 1, 11233.0], [3290.0, 25.0, 5, 14, 1, 11241.0]]
+CHECK pass  nothing piles up over 16 rounds
+RESULT isolation faults 0
+RESULT finished
+== isolation2_run.log
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+CHECK pass  saved
+INFO rounds 2 and 4 have previews; facts [[410, 1210, 3, 80583321, 0, 0, 21], [410, 1210, 3, 80583276, 0, 0, 21], [410, 1210, 3, 80583276, 0, 0, 21], [410, 1210, 3, 80583276, 0, 0, 21], [410, 1210, 3, 80583276, 0, 0, 21], [410, 1210, 3, 80583276, 0, 0, 21]]
+INFO rounds [0, 1]: 26 values differ ["/parcels/parcels/2/building_ids: [\"bld_5\"] | []", "/parcels/parcels/6/building_ids: [\"bld_4\"] | []", "/parcels/parcels/8/building_ids: [\"bld_3\"] | []", "/parcels/parcels/9/building_ids: [\"bld_2\"] | []", "/building
+INFO rounds [1, 3]: 16 values differ ["/sentiment/last_id: [\"cit_m\", \"cit_n\", \"cit_o\", \"cit_p\", \"cit_q\", \"cit_r\", \"cit_ | [\"cit_1s\", \"cit_1t\", \"cit_1u\", \"cit_1v\", \"cit_1w\", \"cit_1x\",", "/sim/agents/id: [\"cit_m\", \"cit_n\", \"cit_o\",
+INFO rounds [3, 5]: 16 values differ ["/sentiment/last_id: [\"cit_1s\", \"cit_1t\", \"cit_1u\", \"cit_1v\", \"cit_1w\", \"cit_1x\", | [\"cit_2y\", \"cit_2z\", \"cit_30\", \"cit_31\", \"cit_32\", \"cit_33\",", "/sim/agents/id: [\"cit_1s\", \"cit_1t\", \"cit_1u\
+INFO rounds [1, 2]: 16 values differ ["/sentiment/last_id: [\"cit_m\", \"cit_n\", \"cit_o\", \"cit_p\", \"cit_q\", \"cit_r\", \"cit_ | [\"cit_17\", \"cit_18\", \"cit_19\", \"cit_1a\", \"cit_1b\", \"cit_1c\",", "/sim/agents/id: [\"cit_m\", \"cit_n\", \"cit_o\",
+INFO rounds [3, 4]: 16 values differ ["/sentiment/last_id: [\"cit_1s\", \"cit_1t\", \"cit_1u\", \"cit_1v\", \"cit_1w\", \"cit_1x\", | [\"cit_2d\", \"cit_2e\", \"cit_2f\", \"cit_2g\", \"cit_2h\", \"cit_2i\",", "/sim/agents/id: [\"cit_1s\", \"cit_1t\", \"cit_1u\
+INFO rounds [2, 4]: 16 values differ ["/sentiment/last_id: [\"cit_17\", \"cit_18\", \"cit_19\", \"cit_1a\", \"cit_1b\", \"cit_1c\", | [\"cit_2d\", \"cit_2e\", \"cit_2f\", \"cit_2g\", \"cit_2h\", \"cit_2i\",", "/sim/agents/id: [\"cit_17\", \"cit_18\", \"cit_19\
+INFO 12 x view: objects +0
+INFO 12 x look: objects +0
+INFO 12 x picture: objects +0
+INFO 12 x builder: objects +2764
+INFO 12 x builder and view: objects +12
+INFO focus lost in a right drag, view false: camera still follows false
+INFO focus lost in a right drag, view true: camera still follows false
+RESULT isolation2 faults 0
+RESULT finished
+== feedback_run.log
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+INFO links ["door auto"]
+CHECK pass  the path has a door
+INFO shot gate_links
+CHECK FAIL  Show is there
+CHECK pass  a storey more, by the handle
+INFO storey dragged: told { "builder/raise/snap": 2, "builder/raise/accepted": 1 } | sounds { "snap_2.wav": 1, "snap_1.wav": 1, "timber_4.wav": 1 }
+CHECK pass  storey dragged: told once as accepted (1)
+CHECK pass  storey dragged: 1 building sounds ["timber_4.wav"]
+CHECK pass  storey dragged: nothing late []
+CHECK pass  storey dragged: no copy left
+INFO undone: told { "builder/lower/undone": 1 } | sounds { "undo_2.wav": 1 }
+CHECK pass  undone: told once as undone (1)
+CHECK pass  undone: 1 building sounds ["undo_2.wav"]
+CHECK pass  undone: nothing late []
+CHECK pass  undone: no copy left
+INFO redone: told { "builder/raise/redone": 1 } | sounds { "timber_2.wav": 1 }
+CHECK pass  redone: told once as redone (1)
+CHECK pass  redone: 1 building sounds ["timber_2.wav"]
+CHECK pass  redone: nothing late []
+CHECK pass  redone: no copy left
+INFO drag cancelled: told { "builder/raise/snap": 2, "builder/raise/cancelled": 1 } | sounds { "snap_2.wav": 1, "snap_3.wav": 1 }
+CHECK pass  drag cancelled: told once as cancelled (1)
+CHECK pass  drag cancelled: 0 building sounds []
+CHECK pass  drag cancelled: nothing late []
+CHECK pass  drag cancelled: no copy left
+CHECK pass  cancel leaves the plan
+INFO repainted: told { "builder/paint/accepted": 1 } | sounds { "paint_1.wav": 1 }
+CHECK pass  repainted: told once as accepted (1)
+CHECK pass  repainted: 1 building sounds ["paint_1.wav"]
+CHECK pass  repainted: nothing late []
+CHECK pass  repainted: no copy left
+INFO porch: told { "builder/deck/accepted": 1 } | sounds { "paint_4.wav": 1 }
+CHECK pass  porch: told once as accepted (1)
+CHECK pass  porch: 1 building sounds ["paint_4.wav"]
+CHECK pass  porch: nothing late []
+CHECK pass  porch: no copy left
+INFO porch removed: told { "builder/remove/accepted": 1 } | sounds { "paint_1.wav": 1 }
+CHECK pass  porch removed: told once as accepted (1)
+CHECK pass  porch removed: 1 building sounds ["paint_1.wav"]
+CHECK pass  porch removed: nothing late []
+CHECK pass  porch removed: no copy left
+INFO 24 fast undo and redo: told { "builder/deck/undone": 12, "builder/remove/redone": 12 } | sounds { "undo_3.wav": 3, "paint_3.wav": 1, "undo_2.wav": 2, "paint_2.wav": 2, "paint_1.wav": 2, "undo_1.wav": 1, "paint_4.wav": 1 }
+CHECK pass  each step told once (24)
+CHECK pass  not more sounds than steps
+INFO after the alternation: told { "builder/deck/undone": 12, "builder/remove/redone": 12 } | sounds { "undo_3.wav": 3, "paint_3.wav": 1, "undo_2.wav": 2, "paint_2.wav": 2, "paint_1.wav": 2, "undo_1.wav": 1, "paint_4.wav": 1 }
+CHECK pass  after the alternation: told once as  (0)
+CHECK pass  after the alternation: 12 building sounds ["undo_3.wav", "paint_3.wav", "undo_2.wav", "paint_2.wav", "undo_3.wav", "paint_1.wav", "undo_1.wav", "paint_4.wav", "undo_3.wav", "paint_2.wav", "undo_2.wav", "paint_1.wav"]
+CHECK pass  after the alternation: nothing late []
+CHECK pass  after the alternation: no copy left
+CHECK FAIL  the house drawn afresh looks the same: 37 of 19200 points differ
+CHECK pass  closed in a motion: nothing late, nothing left []
+INFO path by the mouse: told { "path/path/accepted": 1 } | sounds { "ui_click.wav": 1, "brick_3.wav": 1, "ui_cancel.wav": 1 }
+CHECK pass  path by the mouse: told once as accepted (1)
+CHECK pass  path by the mouse: 1 building sounds ["brick_3.wav"]
+CHECK pass  path by the mouse: nothing late []
+INFO path undone: told {  } | sounds { "build_undo.wav": 1 }
+CHECK pass  path undone: told once as  (0)
+CHECK pass  path undone: 1 building sounds ["build_undo.wav"]
+CHECK pass  path undone: nothing late []
+INFO path again: told {  } | sounds { "build_place.wav": 1 }
+CHECK pass  path again: told once as  (0)
+CHECK pass  path again: 1 building sounds ["build_place.wav"]
+CHECK pass  path again: nothing late []
+CHECK pass  what the brush planted grows in
+CHECK pass  the brush planted with the mouse
+CHECK pass  and is full grown
+INFO plant stroke: told { "terrain/plant/stroke": 3, "terrain/plant/accepted": 1 } | sounds { "vegetation_3.wav": 1, "vegetation_1.wav": 1 }
+CHECK pass  the stroke is accepted once, after 3 dabs
+CHECK pass  no more sounds than dabs 2
+INFO shot gate_bed
+CHECK pass  undo is at once
+INFO planting undone: told {  } | sounds { "build_undo.wav": 1 }
+CHECK pass  planting undone: told once as  (0)
+CHECK pass  planting undone: 1 building sounds ["build_undo.wav"]
+CHECK pass  planting undone: nothing late []
+CHECK pass  the paint is back
+INFO brush cancelled: told { "terrain/plant/stroke": 2, "terrain/plant/cancelled": 1 } | sounds { "vegetation_2.wav": 1, "vegetation_4.wav": 1 }
+CHECK pass  Esc takes the stroke back, nothing grows
+CHECK pass  nothing late after Esc []
+CHECK pass  reduced motion is on
+CHECK pass  reduced: planted at once
+CHECK pass  reduced: still heard
+CHECK pass  reduced: no motion in the builder
+CHECK pass  motion is on again
+INFO ambience ["Ambience_wind playing true bus SFX -22 dB", "Ambience_birds playing true bus SFX -20 dB", "Ambience_neighbourhood playing true bus SFX -24 dB"]
+CHECK pass  three beds play on the effects bus
+INFO shot gate_sound_settings
+INFO sliders []
+INFO loud: SFX -36.5, Master -23.8 dB
+INFO sfx asked 0.25 is 0.25: Master peak -13.8 dB, mute false
+CHECK pass  sfx at 0.25: heard
+INFO sfx asked 0.00 is 0.00: Master peak -20.1 dB, mute true
+CHECK FAIL  sfx at 0: silence, beds and cues
+INFO sfx asked 0.80 is 0.80: Master peak -22.7 dB, mute false
+CHECK pass  sfx at 0.80: heard
+INFO master asked 0.00 is 0.00: Master peak -200.0 dB, mute true
+CHECK pass  master at 0: silence, beds and cues
+INFO master asked 0.80 is 0.80: Master peak -18.0 dB, mute false
+CHECK pass  master at 0.80: heard
+CHECK pass  no birds at night (-60 dB)
+CHECK pass  birds again by day (-20 dB)
+CHECK pass  saved with beds
+CHECK pass  loaded
+CHECK pass  a load replays no growth
+CHECK pass  a load is silent: {  } []
+INFO shot gate_loaded
+RESULT feedback faults 3
+RESULT finished
+== feedback2_run.log
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+CHECK pass  Exterior is there
+INFO shot gate_links
+INFO can_show true, places [(-41.2, 0.0, 146.2666)], buttons ["Customize", "Change variant", "Lock", "Disable automatic"]
+CHECK FAIL  Show is there, by the wheel
+INFO after the list is made anew: ["Customize", "Change variant", "Lock", "Disable automatic", "Show"]
+INFO Show: from { "target": (-48.2, 2.0, 141.7666), "yaw": -0.97079637050628, "pitch": 0.4, "distance": 40.0 } to { "target": (-41.2, 0.0, 146.2666), "yaw": -0.97079637050628, "pitch": 0.4, "distance": 14.0 }
+CHECK pass  Show turns the builder's camera
+CHECK pass  and changes nothing
+INFO shot gate_link_shown
+INFO nothing done: 41 of 19200 points differ after six frames
+INFO after undo and redo, redrawn: 31 of 19200 points differ after six frames
+INFO redrawn only: 31 of 19200 points differ after six frames
+INFO after undo and redo, redrawn: 32 of 19200 points differ after six frames
+INFO also playing: Stream on Master
+INFO shot gate_sound_settings
+CHECK pass  two sliders: 2
+INFO the slider says 0.25, before Done the setting is 0.80
+INFO sfx asked 0.25 is 0.25: Master peak -46.4 dB
+CHECK pass  sfx by the slider at 0.25: heard
+INFO the slider says 0.00, before Done the setting is 0.25
+INFO sfx asked 0.00 is 0.00: Master peak -200.0 dB
+CHECK pass  sfx by the slider at 0.00: silent
+INFO the slider says 0.80, before Done the setting is 0.00
+INFO sfx asked 0.80 is 0.80: Master peak -36.5 dB
+CHECK pass  sfx by the slider at 0.80: heard
+INFO the slider says 0.00, before Done the setting is 0.80
+INFO master asked 0.00 is 0.00: Master peak -200.0 dB
+CHECK pass  master by the slider at 0.00: silent
+INFO the slider says 0.80, before Done the setting is 0.00
+INFO master asked 0.80 is 0.80: Master peak -34.6 dB
+CHECK pass  master by the slider at 0.80: heard
+RESULT feedback2 faults 1
+RESULT finished
+== photos_100.log
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+CHECK pass  built, painted and applied
+INFO shot planted_100
+INFO told ["builder/deck/accepted", "path/path/accepted", "terrain/plant/stroke", "terrain/plant/stroke", "terrain/plant/stroke", "terrain/plant/accepted"] ribbons 1
+CHECK pass  a path and a bed by the mouse
+CHECK pass  no picture folder yet
+CHECK pass  F12 makes the folder: Picture saved: /w/ad-photos_100/Godot/app_userdata/Blockscape/screenshots/blockscape_2026-12-24_11-50-09.png
+INFO shot view_100
+CHECK pass  words of the view ["Light", "Morning", "Midday", "Golden hour", "Evening", "Night", "Frame", "Selection", "All", "Saved views", "Depth of field", "Reduced motion", "Hide interface", "Take picture", "Back to live view"] []
+CHECK pass  one new picture for photo_golden_100
+INFO picture blockscape_2026-12-24_11-50-11.png (1600, 900) of a window (1600, 900)
+CHECK pass  one new picture for photo_night_100
+INFO picture blockscape_2026-12-24_11-50-14.png (1600, 900) of a window (1600, 900)
+INFO three quick ones: ["blockscape_2026-12-24_11-50-14_2.png", "blockscape_2026-12-24_11-50-15.png", "blockscape_2026-12-24_11-50-15_2.png"]
+CHECK pass  three quick pictures, three files
+CHECK pass  no older picture is touched
+INFO read-only: The picture could not be saved in /w/ad-photos_100/Godot/app_userdata/Blockscape/screenshots.
+CHECK pass  a read-only folder is told, the view goes on
+CHECK pass  words of the view ["Light", "Morning", "Midday", "Golden hour", "Evening", "Night", "Frame", "Selection", "All", "Saved views", "Depth of field", "Reduced motion", "Hide interface", "Take picture", "Back to live view", "The picture could not be sav
+INFO shot readonly_100
+CHECK pass  and works again
+CHECK pass  clock, money, save as before []
+CHECK pass  camera as before
+CHECK pass  light as before
+INFO shot view_builder_100
+CHECK pass  words of the view ["Light", "Morning", "Midday", "Golden hour", "Evening", "Night", "Frame", "Selection", "All", "Saved views", "Depth of field", "Reduced motion", "Hide interface", "Take picture", "Back to live view"] []
+CHECK pass  one new picture for photo_builder_night_100
+INFO picture blockscape_2026-12-24_11-50-22.png (1600, 900) of a window (1600, 900)
+INFO held: editing true
+INFO F12 in a held drag: still held false, pictures +1, said 'Picture saved: /w/ad-photos_100/Godot/app_userdata/Blockscape/screenshots/blockscape_2026-12-24_11-50-23.png'
+INFO the drag then was lost
+CHECK pass  the builder's panels are back
+RESULT photos faults 0
+RESULT finished
+== photos_150.log
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+CHECK pass  built, painted and applied
+CHECK pass  no picture folder yet
+CHECK pass  F12 makes the folder: Picture saved: /w/ad-photos_150/Godot/app_userdata/Blockscape/screenshots/blockscape_2026-12-24_11-42-35.png
+INFO shot view_150
+CHECK pass  words of the view ["Light", "Morning", "Midday", "Golden hour", "Evening", "Night", "Frame", "Selection", "All", "Saved views", "Depth of field", "Reduced motion", "Hide interface", "Take picture", "Back to live view"] []
+CHECK pass  one new picture for photo_golden_150
+INFO picture blockscape_2026-12-24_11-42-38.png (1280, 720) of a window (1280, 720)
+CHECK pass  one new picture for photo_night_150
+INFO picture blockscape_2026-12-24_11-42-40.png (1280, 720) of a window (1280, 720)
+INFO three quick ones: ["blockscape_2026-12-24_11-42-41.png", "blockscape_2026-12-24_11-42-41_2.png", "blockscape_2026-12-24_11-42-41_3.png"]
+CHECK pass  three quick pictures, three files
+CHECK pass  no older picture is touched
+INFO read-only: The picture could not be saved in /w/ad-photos_150/Godot/app_userdata/Blockscape/screenshots.
+CHECK pass  a read-only folder is told, the view goes on
+CHECK pass  words of the view ["Light", "Morning", "Midday", "Golden hour", "Evening", "Night", "Frame", "Selection", "All", "Saved views", "Depth of field", "Reduced motion", "Hide interface", "Take picture", "Back to live view", "The picture could not be sav
+INFO shot readonly_150
+CHECK pass  and works again
+CHECK pass  clock, money, save as before []
+CHECK pass  camera as before
+CHECK pass  light as before
+INFO shot view_builder_150
+CHECK pass  words of the view ["Light", "Morning", "Midday", "Golden hour", "Evening", "Night", "Frame", "Selection", "All", "Saved views", "Depth of field", "Reduced motion", "Hide interface", "Take picture", "Back to live view"] []
+CHECK pass  one new picture for photo_builder_night_150
+INFO picture blockscape_2026-12-24_11-42-48.png (1280, 720) of a window (1280, 720)
+INFO held: editing true
+INFO F12 in a held drag: still held false, pictures +1, said 'Picture saved: /w/ad-photos_150/Godot/app_userdata/Blockscape/screenshots/blockscape_2026-12-24_11-42-49.png'
+INFO the drag then was lost
+CHECK pass  the builder's panels are back
+RESULT photos faults 0
+RESULT finished
+== stage_run.log
+CHECK pass  sounds are there
+CHECK pass  the builder drives
+INFO top handle at (799.9999, 31.18706) of (1600.0, 900.0), bar to 51.0
+INFO zoomed out: top handle at (800.0001, 333.9018)
+CHECK pass  raised by the handle
+INFO told ["builder/raise/snap", "builder/raise/snap", "builder/raise/snap", "builder/raise/accepted"] sounds ["snap_2.wav", "snap_1.wav", "snap_3.wav", "timber_2.wav"]
+CHECK pass  one building sound
+CHECK pass  no copy left
+INFO shot stage_live
+CHECK pass  F9 opens the view
+INFO shot stage_golden
+INFO shot stage_night
+CHECK FAIL  a picture: Picture saved: /w/ad-stage_run/Godot/app_userdata/Blockscape/screenshots/blockscape_2026-12-24_11-44-36.png
+CHECK pass  light, camera and design as before []
+INFO now at TitleScreen:<Control#912378565814>
+CHECK pass  nothing of the view is left: look live, host <null>
+CHECK pass  the panel is closed
+INFO F9 at the title: open false, says 'The view controls aren't available here.'
+INFO shot stage_title
+RESULT stage faults 1
+RESULT finished
+== old10_design.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+CHECK pass  rows and rules read and written unchanged
+CHECK pass  same price
+CHECK pass  built with the same rows
+INFO rows ["pot_round detached ok", "chair_bistro placed ok", "chair_bistro placed ok", "window_box locked ok", "light_lantern off ok"]
+RESULT old9 faults 0
+RESULT finished
+== old10_p.log
+CHECK pass  loaded
+INFO 1 houses, 89 pieces, balance 14112913, own { "2 pot_round": "detached ok (7.94, 0.0, -2.01)", "3 chair_bistro": "placed ok (1.33, 0.0, -1.84)", "4 chair_bistro": "placed ok (0.81, 0.0, -1.84)", "5 light_lantern": "off ok (0.0, 0.0, 0.0)", "6 window_box": 
+CHECK pass  1 cost nothing to open and apply again
+CHECK pass  saved and loaded
+CHECK pass  the same balance
+CHECK pass  the same plans
+INFO shot old9
+RESULT old9 faults 0
+RESULT finished
+== old10_three.log
+CHECK pass  loaded
+INFO not free: bld_7 charge 4500 price 3747700 now 3752200 plan same false
+INFO not free, climber_cents: 4500 | now 9000
+INFO not free: bld_b charge 4500 price 8971300 now 8975800 plan same false
+INFO not free: bld_j charge 4500 price 3800900 now 3805400 plan same false
+INFO not free: bld_n charge 4500 price 9100100 now 9104600 plan same false
+INFO not free: bld_v charge 4500 price 3747700 now 3752200 plan same false
+INFO not free: bld_z charge 4500 price 9100100 now 9104600 plan same false
+INFO not free: bld_17 charge 4500 price 3747700 now 3752200 plan same false
+INFO not free: bld_1b charge 4500 price 8971300 now 8975800 plan same false
+INFO not free: bld_1j charge 4500 price 3800900 now 3805400 plan same false
+INFO not free: bld_1n charge 4500 price 8971300 now 8975800 plan same false
+INFO 300 houses, 9504 pieces, balance 2000000000, own {  }
+CHECK FAIL  50 cost nothing to open and apply again
+CHECK pass  saved and loaded
+CHECK pass  the same balance
+CHECK pass  the same plans
+RESULT old9 faults 1
+RESULT finished

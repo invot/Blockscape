@@ -66,6 +66,8 @@ const DecorCard := preload("res://ui/build_mode/bm9_3_h/decor_card.gd")
 const DetailCard := preload("res://ui/build_mode/bm9_3_h/detail_card.gd")
 const FinishPicker := preload("res://ui/build_mode/bm9_3_h/finish_picker.gd")
 const Decor := preload("res://assets/build-mode/decoration/decor_library.gd")
+## BM10.4: the View panel.
+const Photo := preload("res://ui/build_mode/bm10_4_h/photo_mode.gd")
 const PANEL_TABS := [[&"shape", "Shape"], [&"style", "Style"], [&"roof", "Roof"], [&"exterior", "Exterior"], [&"finish", "Finish"]]
 const DRAFT_STATES := {
 	&"pending": [Feedback.INFO, "Saving draft"], &"kept": [Feedback.SUCCESS, "Draft saved"],
@@ -236,6 +238,7 @@ func bind_session(session: Object) -> bool:
 	_on_gesture({})
 	Pivots.publish()
 	_show_pivots()
+	Photo.ensure(get_tree() if is_inside_tree() else null)
 	visible = true
 	set_process(true)
 	_refresh()
@@ -243,6 +246,7 @@ func bind_session(session: Object) -> bool:
 
 
 func unbind_session() -> void:
+	_close_view() # Before anything goes: the view puts panels and camera back.
 	if _session != null and is_instance_valid(_session):
 		if _session.is_connected("changed", _refresh):
 			_session.disconnect("changed", _refresh)
@@ -267,6 +271,18 @@ func _process(delta: float) -> void:
 		if _message_time <= 0.0:
 			_message.visible = false
 			_settle_lines()
+
+
+func _open_view() -> void:
+	var view := Photo.ensure(get_tree() if is_inside_tree() else null)
+	if view != null:
+		view.open()
+
+
+func _close_view() -> void:
+	var view := get_tree().root.get_node_or_null(Photo.NODE_NAME) as Photo if is_inside_tree() else null
+	if view != null:
+		view.close()
 
 
 func _on_message(text: String) -> void:
@@ -760,6 +776,9 @@ func _build_top() -> void:
 	_fine_tune = _button("Fine-tune", "Open in the detailed editor",
 		func() -> void: _send(&"advanced"), "ti-pencil")
 	row.add_child(_fine_tune)
+	var view := _button("View", "Light, camera and pictures (F9)", _open_view)
+	view.name = "ViewOpener"
+	row.add_child(view)
 	_primary = _button("Build it", "Enter", func() -> void: _send(&"build"), "ti-hammer")
 	_primary.theme_type_variation = &"PrimaryButton"
 	_tint_icon(_primary, Tokens.PEARL_0, Tokens.PEARL_0)

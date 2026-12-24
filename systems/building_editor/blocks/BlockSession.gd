@@ -172,6 +172,8 @@ var draft_payload: Dictionary = {}
 
 const NO_RECOVERY := {"state": &"none", "text": ""}
 
+## How the latest step came about: accepted, undone or redone. The view takes it with take_step().
+var step: StringName = &""
 var _undo: Array[Dictionary] = []
 var _redo: Array[Dictionary] = []
 var _redo_kept: Array[Dictionary] = []
@@ -725,6 +727,7 @@ func _settle() -> void:
 	else:
 		if _undo.size() > MAX_HISTORY:
 			_undo.pop_front()
+		step = &"accepted"
 		step_made.emit()
 	_redo_kept = []
 
@@ -734,6 +737,7 @@ func undo() -> bool:
 	if _undo.is_empty() or _stroke_open:
 		return false
 	_redo.append(_entry())
+	step = &"undone"
 	_step_to(_undo.pop_back())
 	return true
 
@@ -742,8 +746,16 @@ func redo() -> bool:
 	if _redo.is_empty() or _stroke_open:
 		return false
 	_undo.append(_entry())
+	step = &"redone"
 	_step_to(_redo.pop_back())
 	return true
+
+
+## The latest step, once.
+func take_step() -> StringName:
+	var made := step
+	step = &""
+	return made
 
 
 func _entry() -> Dictionary:

@@ -28,6 +28,9 @@ const LANE_ROOTS := [
 	"res://systems/community/CommunityRoot.tscn",
 ]
 
+## Drawn over the city to work with it; not in a photo (CR-105).
+const MARKS := ["ZoneOverlayMesh", "CommunityOverlay", "GhostPreview", "PlanOverlay", "ShapeHandles", "DimensionLabels"]
+
 const WORLD_BOUNDARY_HALF := 200.0
 const BOUNDARY_HEIGHT := 6.0
 const BOUNDARY_POST_SPACING := 25.0
@@ -38,6 +41,8 @@ const BOUNDARY_POST_SPACING := 25.0
 @onready var blur_chain: Node = %BlurChain
 @onready var boundary: MeshInstance3D = %Boundary
 @onready var camera: RTSCamera3D = %RTSCamera3D
+
+var _marks_hidden: Array = []
 
 
 func _ready() -> void:
@@ -50,6 +55,9 @@ func _ready() -> void:
 	GridManager.district_changed.connect(_refresh_district)
 	_refresh_district()
 	_dress_world()
+	var presentation := _presentation()
+	if presentation != null:
+		presentation.enter_host(self)
 	_install_lane_roots()
 	_install_blur_chain()
 	_install_hud()
@@ -77,6 +85,81 @@ func _dress_world() -> void:
 	var world_environment := get_node_or_null("%WorldEnvironment") as WorldEnvironment
 	if world_environment != null:
 		WorldDressing.apply_sky(world_environment.environment)
+		var presentation := _presentation()
+		if presentation != null:
+			presentation.add_stage(get_node_or_null("%Sun") as DirectionalLight3D, world_environment.environment)
+			_share_haze()
+
+
+func _presentation() -> PresentationService:
+	return ServiceLocator.get_service(PresentationService.SERVICE_KEY) as PresentationService
+
+
+## The land past the fence fades into the horizon, whose colour a light look changes.
+func _share_haze() -> void:
+	var presentation := _presentation()
+	var ring := world.get_node_or_null(WorldDressing.RING_NAME) as MeshInstance3D
+	var world_environment := get_node_or_null("%WorldEnvironment") as WorldEnvironment
+	if presentation != null and ring != null and world_environment != null:
+		presentation.add_haze(world_environment.environment, ring.material_override as ShaderMaterial)
+
+
+# --- photo views (CR-105): this scene drives the district's camera --------------
+
+
+func view_camera() -> Camera3D:
+	return camera
+
+
+func view_state() -> Dictionary:
+	return {
+		"focus": camera.get_focus(), "yaw": camera.get_yaw_degrees(),
+		"pitch": camera.get_pitch_degrees(), "elevation": camera.get_elevation(),
+	}
+
+
+func show_view_state(state: Dictionary) -> void:
+	var focus: Variant = state.get("focus")
+	if focus is Vector3 and (focus as Vector3).is_finite():
+		camera.set_view(focus, float(state.get("yaw", 0.0)), float(state.get("pitch", 60.0)), float(state.get("elevation", 350.0)))
+
+
+func frame_view(selection: bool) -> void:
+	if selection and SelectionService.has_selection():
+		camera.frame(SelectionService.get_selected())
+	else:
+		camera.frame_working_area()
+
+
+func view_focus() -> Vector3:
+	var focus := camera.get_focus()
+	return Vector3(focus.x, TerrainService.get_height_at(focus.x, focus.z), focus.z)
+
+
+## The ground under a pixel of the window, or null over the sky.
+func view_point_at(screen: Vector2) -> Variant:
+	var host := world_viewport.get_parent() as Control
+	var pixel := host.get_global_transform_with_canvas().affine_inverse() * screen
+	pixel *= Vector2(world_viewport.size) / host.size.max(Vector2.ONE)
+	var hit := TerrainService.raycast_ground(camera.project_ray_origin(pixel), camera.project_ray_normal(pixel), 4000.0)
+	return hit.get("position") if bool(hit.get("hit", false)) else null
+
+
+## Hides the fence line and the marks of the tools, and brings back those that were there.
+func set_view_clean(clean: bool) -> void:
+	if not clean:
+		for mark: Variant in _marks_hidden:
+			if is_instance_valid(mark):
+				(mark as Node3D).visible = true
+		_marks_hidden = []
+	elif _marks_hidden.is_empty():
+		var marks: Array[Node] = [boundary]
+		for type: String in MARKS:
+			marks.append_array(world.find_children("*", type, true, false))
+		for mark in marks:
+			if mark is Node3D and (mark as Node3D).visible:
+				(mark as Node3D).visible = false
+				_marks_hidden.append(mark)
 
 
 func _refresh_district() -> void:
@@ -86,7 +169,8 @@ func _refresh_district() -> void:
 	if old != null:
 		world.remove_child(old)
 		old.queue_free()
-	WorldDressing.build_outer_ground(world, GridManager.get_bounds().end.x, -3.0 if GridManager.border == "water" else -0.06)
+	WorldDressing.build_outer_ground(world, GridManager.get_bounds().end.x, _outer_depth())
+	_share_haze()
 	# Deferred: the terrain mounts, or takes the new biome, after this runs.
 	_match_outer_grass.call_deferred()
 	if GridManager.lot_size != Vector2.ZERO:
@@ -96,8 +180,20 @@ func _refresh_district() -> void:
 		camera.set_view(Vector3.ZERO, 0, 60, 350)
 
 
+## The sea needs a bed: there the countryside starts lower.
+func _outer_depth() -> float:
+	return -3.0 if GridManager.border == "water" else -0.06
+
+
 func _match_outer_grass() -> void:
+	# Tests carry out a launch on a Main that never entered the tree.
+	if world == null:
+		return
 	var canvas: TerrainCanvas = TerrainService.get_canvas()
+	WorldDressing.build_bank(
+		world.get_node_or_null(WorldDressing.RING_NAME) as MeshInstance3D,
+		GridManager.get_bounds().end.x, _outer_depth(), TerrainService.get_height_at
+	)
 	if canvas != null:
 		WorldDressing.match_grass(
 			world.get_node_or_null(WorldDressing.RING_NAME) as MeshInstance3D, canvas.get_surface_material()
@@ -148,6 +244,8 @@ func _apply_launch(request: Dictionary) -> void:
 		var parcels := ServiceLocator.get_service(&"parcels")
 		if parcels != null and parcels.has_method("seed_growth_library"):
 			parcels.call("seed_growth_library")
+	# The hills of a new or loaded district are only there now.
+	_match_outer_grass()
 	CommandStack.clear()
 	SaveService.mark_clean()
 

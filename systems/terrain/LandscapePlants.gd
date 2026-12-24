@@ -40,6 +40,7 @@ var _entries: Array[Vector2] = []
 var _check_entries := true
 var _meshes: Dictionary = {}
 var _drawn_range := 0.0
+var _growth := PlantGrowth.new()
 
 
 func _ready() -> void:
@@ -54,6 +55,7 @@ func _ready() -> void:
 	var environment := ServiceLocator.get_service(&"environment") as EnvironmentService
 	if environment != null:
 		environment.settings_changed.connect(_quality_changed)
+		environment.settings_changed.connect(_motion_changed)
 	cover = GroundCover.new()
 	cover.canvas = canvas
 	cover.clearance_changed.connect(_cleared)
@@ -77,6 +79,7 @@ func _reset() -> void:
 			tile.queue_free()
 	_tiles.clear()
 	_dirty.clear()
+	_growth.clear()
 	if _ring != null:
 		_ring.queue_free()
 		_ring = null
@@ -121,15 +124,35 @@ func _replant(area: Rect2) -> void:
 
 
 func _queue_area(area: Rect2) -> void:
+	for key in _tiles_under(area):
+		_growth.touched(key, _dirty.has(key))
+		_dirty[key] = true
+
+
+## The player has just planted here: what is new there grows in. Call it after the change.
+func sow(area: Rect2) -> void:
+	for key in _tiles_under(area):
+		if _dirty.has(key):
+			_growth.sow(key)
+
+
+func is_growing() -> bool:
+	return _growth.is_growing()
+
+
+func _tiles_under(area: Rect2) -> Array[Vector2i]:
 	area = area.grow(CLUSTER_REACH)
+	var out: Array[Vector2i] = []
 	var first := Vector2i((area.position / TILE).floor())
 	var last := Vector2i((area.end / TILE).floor())
 	for z in range(first.y, last.y + 1):
 		for x in range(first.x, last.x + 1):
-			_dirty[Vector2i(x, z)] = true
+			out.append(Vector2i(x, z))
+	return out
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_growth.advance(delta)
 	if _check_entries:
 		_check_entries = false
 		var entries: Array[Vector2] = []
@@ -155,8 +178,9 @@ func _process(_delta: float) -> void:
 			_tiles[key].queue_free()
 		_tiles.erase(key)
 		var batches := _scatter(key)
+		var moments := _growth.moments(key, batches, _may_grow(key))
 		if not batches.is_empty():
-			_tiles[key] = _publish(batches, self)
+			_tiles[key] = _publish(batches, self, float(TILE), moments)
 		remaining -= 1
 		if remaining == 0:
 			break
@@ -389,7 +413,7 @@ func _publish_ring() -> Node3D:
 	return group
 
 
-func _publish(batches: Dictionary, parent: Node3D, cell := float(TILE)) -> Node3D:
+func _publish(batches: Dictionary, parent: Node3D, cell := float(TILE), moments := {}) -> Node3D:
 	var group := Node3D.new()
 	parent.add_child(group)
 	var spread := cell * 0.7
@@ -407,7 +431,8 @@ func _publish(batches: Dictionary, parent: Node3D, cell := float(TILE)) -> Node3
 		var shadowed := int(Plants.info(StringName(species))["shadow"])
 		var from := 0.0
 		for level in levels:
-			var visual := _add(group, Plants.mesh(StringName(species), 0, level), poses, species + ["", "_middle", "_far"][level])
+			var visual := _add(group, Plants.mesh(StringName(species), 0, level), poses,
+				species + ["", "_middle", "_far"][level], moments.get(species, PackedFloat32Array()))
 			visual.visibility_range_begin = from
 			from = spread + (NEAR_RANGE if level == 0 else minf(_detail_range(), FAR_RANGE))
 			# Trees stand to the horizon; smaller plants give way to the ground's own colour.
@@ -420,8 +445,8 @@ func _publish(batches: Dictionary, parent: Node3D, cell := float(TILE)) -> Node3
 	return group
 
 
-func _add(group: Node3D, mesh: Mesh, poses: Array, title: String) -> MultiMeshInstance3D:
-	var visual := _instances(mesh, poses)
+func _add(group: Node3D, mesh: Mesh, poses: Array, title: String, moments := PackedFloat32Array()) -> MultiMeshInstance3D:
+	var visual := _instances(mesh, poses, moments)
 	visual.name = title
 	group.add_child(visual)
 	return visual
@@ -448,13 +473,37 @@ func _quality_changed() -> void:
 		_ring = null
 
 
-func _instances(mesh: Mesh, poses: Array) -> MultiMeshInstance3D:
+## New plants grow where that can be seen and is wanted.
+func _may_grow(key: Vector2i) -> bool:
+	var environment := ServiceLocator.get_service(&"environment") as EnvironmentService
+	if environment == null or environment.is_reduced_motion() or environment.get_quality() == &"low":
+		return false
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null:
+		return true
+	var at := (Vector2(key) + Vector2(0.5, 0.5)) * TILE
+	return camera.global_position.distance_to(Vector3(at.x, canvas.get_height_at(at.x, at.y), at.y)) < PlantGrowth.NEAR_M + TILE * 0.7
+
+
+func _motion_changed() -> void:
+	var environment := ServiceLocator.get_service(&"environment") as EnvironmentService
+	if environment != null and environment.is_reduced_motion():
+		_growth.finish()
+
+
+## `moments`: when each plant is full grown (PlantGrowth), or empty.
+func _instances(mesh: Mesh, poses: Array, moments := PackedFloat32Array()) -> MultiMeshInstance3D:
 	var data := MultiMesh.new()
 	data.transform_format = MultiMesh.TRANSFORM_3D
+	data.use_custom_data = not moments.is_empty()
 	data.mesh = mesh
 	data.instance_count = poses.size()
 	for i in poses.size():
 		data.set_instance_transform(i, poses[i])
+	for i in moments.size():
+		data.set_instance_custom_data(i, Color(moments[i], 0.0, 0.0, 0.0))
+	if not moments.is_empty():
+		_growth.follow(mesh)
 	var visual := MultiMeshInstance3D.new()
 	visual.multimesh = data
 	return visual

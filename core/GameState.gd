@@ -127,6 +127,10 @@ func load_state(state: Dictionary) -> Error:
 	district_uid = str(state.get("district_uid", ""))
 	founded_year = int(state.get("founded_year", 2026))
 	population = maxi(0, int(state.get("population", 0)))
+	# An open photo view belongs to the district that was here before (CR-105).
+	var presentation := ServiceLocator.get_service(PresentationService.SERVICE_KEY) as PresentationService
+	if presentation != null:
+		presentation.district_replaced()
 	# Emit only on a real change, like set_mode(). A Load pressed from Settings
 	# restores the mode the save was written in, and rebuilding the flyout inside
 	# the pressed card's own signal frees the card that is emitting.

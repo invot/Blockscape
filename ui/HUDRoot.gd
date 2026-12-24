@@ -24,6 +24,8 @@ extends Control
 ## BottomBar (minimap + mode column) bottom-left, the catalog area (the drawer) in
 ## the middle, StatusPanel (vitals) bottom-right.
 const Pivots := preload("res://ui/build_mode/bm1_4_h/pivot_preferences.gd")
+## BM10.4: the View panel.
+const Photo := preload("res://ui/build_mode/bm10_4_h/photo_mode.gd")
 const BAR_HEIGHT := Tokens.BOTTOM_PANEL_H
 const TOAST_WIDTH := Tokens.TOAST_WIDTH
 const EDGE := Tokens.REGION_GAP
@@ -182,6 +184,7 @@ func _ready() -> void:
 	_view_panel.overview_requested.connect(_on_overview_requested)
 	_view_panel.overlay_menu_toggled.connect(_on_overlay_menu_toggled)
 	_view_panel.bind_map(get_mini_map())
+	_add_view_opener()
 	_toast_stack.resized.connect(_place_toasts)
 	_tool_strip.increment_requested.connect(_on_increment_requested)
 	_money_panel.action_requested.connect(_on_money_action)
@@ -336,6 +339,37 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _text_field_has_focus() and not is_stroke_armed() and CommandStack.can_redo():
 			CommandStack.redo()
 			get_viewport().set_input_as_handled()
+
+
+## The district's way into the View panel, beside the other camera buttons.
+func _add_view_opener() -> void:
+	Photo.ensure(get_tree())
+	var buttons := _view_panel.get_view_buttons()
+	if buttons.is_empty():
+		return
+	var button := IconButton.new()
+	button.name = "ViewOpener"
+	var row := buttons[0].get_parent()
+	row.add_child(button)
+	button.custom_minimum_size = Vector2(Tokens.TOP_BUTTON, Tokens.TOP_BUTTON)
+	button.setup(&"ti-focus-centered", "View: light, camera and pictures (F9)", 14.0)
+	button.pressed.connect(func() -> void:
+		var view := Photo.ensure(get_tree())
+		if view != null:
+			view.open())
+	row.move_child(button, buttons[-1].get_index() + 1)
+
+
+## With the View opener in it the camera row is a little wider: where it would run
+## under the money panel, its buttons move closer together.
+func _fit_view_row(width: float) -> void:
+	var buttons := _view_panel.get_view_buttons()
+	if buttons.is_empty():
+		return
+	var row := buttons[0].get_parent() as Control
+	row.add_theme_constant_override("separation", Tokens.TOP_GAP)
+	if _view_panel.get_combined_minimum_size().x > width - _money_panel.get_combined_minimum_size().x:
+		row.add_theme_constant_override("separation", ceili(Tokens.TOP_GAP / 2.0))
 
 
 # --- accessors --------------------------------------------------------------
@@ -834,6 +868,7 @@ func layout_for_size(viewport: Vector2) -> void:
 	if _planner_bound() and _planner_hud() != null:
 		_planner_hud().set_catalog_rect(_catalog_rect)
 
+	_fit_view_row(viewport.x)
 	_view_panel.size = _view_panel.get_combined_minimum_size()
 	_view_panel.position = Vector2.ZERO
 

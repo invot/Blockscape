@@ -30,6 +30,8 @@ const PlatformEarth := preload("res://systems/building_editor/build_mode/bm7_1_b
 const PlatformGrade := PlatformEarth.Grade
 const Detached := BlockSession.Detached
 const DetailEdits := BlockSession.Details
+const BuildMotion := preload("res://systems/building_editor/build_mode/bm10_1_b/BuildMotion.gd")
+const PieceDiff := BuildMotion.Diff
 const BuilderGround := preload("res://systems/building_editor/build_mode/bm4_3_b/BuilderGround.gd")
 const GroundPlan := BuilderGround.GroundPlan
 const StandingGround := BuilderGround.Standing
@@ -52,12 +54,8 @@ const KEEP_SHOWN := 8
 const HANDLE_COLORS := {&"top": NEW_LINE, &"floor": NEW_LINE, &"pitch": Color(1.0, 0.62, 0.3), &"eave": Color(1.0, 0.62, 0.3),
 	&"move": Color(0.45, 0.8, 1.0), &"lift": NEW_LINE, &"access": Color(1.0, 0.62, 0.3)}
 const SHAPE_TOOLS: Array[StringName] = [&"box", &"l", &"u", &"tower"]
-const SOUNDS := {
-	&"add": "res://assets/audio/build/build_place.wav",
-	&"remove": "res://assets/audio/build/build_undo.wav",
-	&"tick": "res://assets/audio/ui/ui_click.wav",
-	&"done": "res://assets/audio/ui/ui_confirm.wav",
-}
+## Only for choosing something. What a step sounds like is up to who hears of it, see _tell().
+const SOUNDS := {&"tick": "res://assets/audio/ui/ui_click.wav"}
 
 var session: BlockSession = null
 ## The camera in use: the stage's own, or the district's when building on a lot.
@@ -145,6 +143,13 @@ var _trial_cost := 0
 ## The drawn building as triangles, made when a roof is first pointed at.
 var _roofs: TriangleMesh = null
 var _roofs_of: Mesh = null
+## The finishing motion of the latest step, and the pieces it is compared with (BM10.1).
+var _motion := BuildMotion.new()
+var _built: Dictionary = {}
+## The change was on show before it was made: a drag, a hover or a slider.
+var _was_shown := false
+## A picture is being taken: only the world is on show.
+var _clean := false
 
 
 func _ready() -> void:
@@ -185,6 +190,7 @@ func open(p_session: BlockSession, district: Node3D = null) -> void:
 	visible = true
 	set_process(true)
 	session.plan_changed.connect(_queue_rebuild)
+	session.step_made.connect(_on_step)
 	session.changed.connect(_refresh_ghosts)
 	session.preview_changed.connect(_on_style_preview)
 	session.close_requested.connect(request_close)
@@ -203,6 +209,9 @@ func open(p_session: BlockSession, district: Node3D = null) -> void:
 	_preview = null
 	_preview_key = ""
 	_mouse = Vector2(-1, -1)
+	_built = {}
+	_was_shown = false
+	session.take_step()
 	yaw = 0.6
 	pitch = 0.48
 	if district != null and not session.site.is_empty():
@@ -212,6 +221,9 @@ func open(p_session: BlockSession, district: Node3D = null) -> void:
 	_rebuild()
 	frame_building()
 	_bind_hud()
+	var stage := _presentation()
+	if stage != null:
+		stage.enter_host(self)
 
 
 ## Esc or the HUD's close button. Unfinished work stays behind as a draft, so this only
@@ -236,6 +248,10 @@ func request_close() -> void:
 func close() -> void:
 	if not _open:
 		return
+	var stage := _presentation()
+	if stage != null:
+		stage.leave_host(self)
+	_motion.finish()
 	# A name still being typed is committed while the HUD can hear about it.
 	finish_typing()
 	cancel_gesture(&"escape")
@@ -245,6 +261,8 @@ func close() -> void:
 			session.draft_book.keep(session)
 		session.set_gesture({})
 	_open = false
+	_built = {}
+	set_view_clean(false)
 	visible = false
 	set_process(false)
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("unbind_session"):
@@ -252,6 +270,7 @@ func close() -> void:
 	_hud = null
 	if session != null:
 		session.plan_changed.disconnect(_queue_rebuild)
+		session.step_made.disconnect(_on_step)
 		session.changed.disconnect(_refresh_ghosts)
 		session.preview_changed.disconnect(_on_style_preview)
 		session.close_requested.disconnect(request_close)
@@ -375,6 +394,9 @@ func _build_stage() -> void:
 	_viewport.add_child(_stage_camera)
 	_stage_camera.current = true
 	camera = _stage_camera
+	var stage := _presentation()
+	if stage != null:
+		stage.add_stage(sun, environment)
 
 
 # --- district -----------------------------------------------------------------
@@ -518,6 +540,7 @@ func _world(point: Vector3) -> Vector3:
 
 func _queue_rebuild() -> void:
 	_discard_armed = false
+	_was_shown = _was_shown or _preview != null or _previewing_style or (session.is_stroke_open() and _drag.get("mode", &"") != &"paint")
 	if _rebuild_queued:
 		return
 	_rebuild_queued = true
@@ -527,8 +550,8 @@ func _queue_rebuild() -> void:
 func _rebuild() -> void:
 	_rebuild_queued = false
 	_plan_cost = -1
-	if session == null:
-		return
+	if session == null or not _open:
+		return # The screen was closed since this was asked for.
 	_place_content()
 	if _district != null and session.lot_parts.active == Detached.MAIN:
 		_lot = session._lot_outline()
@@ -538,11 +561,137 @@ func _rebuild() -> void:
 				_old_walk = GroundPlan.walk(BlockPlan.from_dict(standing_plan), _lot)
 	_preview = null
 	_preview_key = ""
-	_show_plan(session.plan)
+	_previewing_style = false
+	var kept: Array = [null]
+	_show_plan(session.plan, kept)
 	_show_aside(null)
 	_show_beside()
+	_finish_step(kept[0])
 	_rebuild_grid()
 	_update_hover()
+
+
+# --- motion and what others hear of a step (BM10.1) ---------------------------
+
+
+static func _presentation() -> PresentationService:
+	return ServiceLocator.get_service(&"presentation") as PresentationService
+
+
+## A slider let go changes nothing more by itself: only now is it a step.
+func _on_step() -> void:
+	if session.step == &"accepted" and _built.has("strokes"):
+		_was_shown = true
+		_queue_rebuild()
+
+
+## The mesh of the plan is final already. Let the pieces of this step come to rest, and tell
+## the others about it. A held slider or brush counts once, when it is let go.
+func _finish_step(sink: RefCounted) -> void:
+	var step := session.take_step()
+	var held := _was_shown and step == &"accepted"
+	_was_shown = false
+	var was := _built
+	var painting: bool = _drag.get("mode", &"") == &"paint"
+	if session.is_stroke_open() and not painting and not was.is_empty():
+		was["strokes"] = int(was.get("strokes", 0)) + 1
+		_tell({"verb": &"move", "material": &"", "share": 0.3}, &"snap")
+		return
+	if sink == null: # Nothing left to draw.
+		sink = BlockMeshBuilder.Sink.new()
+	_built = PieceDiff.record(session.plan, sink, session.lot_parts.active, session._design)
+	_built["keys"] = session.lot_parts.keys()
+	if was.is_empty() or (step == &"" and not session.is_stroke_open()):
+		return
+	if was["design"] != _built["design"]:
+		_tell({"verb": &"add", "material": session.plan.wall_material_of(session.plan.cells.keys()[0]) if not session.plan.is_empty() else &"", "share": 1.0}, step)
+		return
+	if was["key"] != _built["key"]:
+		# Another building of the lot takes the canvas. Only a new one has just been built.
+		if _built["key"] in was["keys"]:
+			_tell({"verb": &"remove" if was["keys"].size() > _built["keys"].size() else &"move", "material": &"", "share": 0.5}, step)
+			return
+		was = {"sink": BlockMeshBuilder.Sink.new(), "parts": {}, "rest": _built["rest"]}
+	var change := PieceDiff.between(was, _built, held)
+	if step == &"" and change["verb"] == &"":
+		return
+	var stage := _presentation()
+	_motion.play(_model, was["sink"], sink, change, stage.motion_seconds(BuildMotion.SECONDS) if stage != null else BuildMotion.SECONDS)
+	_tell(change, step if step != &"" else &"stroke")
+
+
+## A step, for sound and dust. Nothing waits for it.
+func _tell(change: Dictionary, phase: StringName) -> void:
+	var stage := _presentation()
+	if stage == null or not _open:
+		return
+	var box: AABB = change.get("box", AABB())
+	if box == AABB():
+		var bounds := session.plan.bounds()
+		box = AABB(Vector3(bounds.position.x, 0.0, bounds.position.y), Vector3(bounds.size.x, 0.0, bounds.size.y))
+	if _district != null:
+		box = _content.global_transform * box
+	stage.post(BuildFeedback.event(change["verb"] if change["verb"] != &"" else &"change", phase, change["material"], box.get_center(), change["share"], {"source": &"builder", "area": box}))
+
+
+## The held piece reached another step of the grid.
+func _tell_snap() -> void:
+	if not _drag.is_empty() and _drag.get("moved", false):
+		_tell({"verb": _drag["mode"], "material": &"", "share": 0.3, "box": AABB(_drag["hit"]["point"], Vector3.ZERO) if _drag.get("hit", {}).has("point") else AABB()}, &"snap")
+
+
+# --- a view of the world (BM10.5) ---------------------------------------------
+
+
+func view_camera() -> Camera3D:
+	return camera
+
+
+func view_state() -> Dictionary:
+	return {"target": target, "yaw": yaw, "pitch": pitch, "distance": distance}
+
+
+func show_view_state(state: Dictionary) -> void:
+	var at: Variant = state.get("target")
+	if at is Vector3 and (at as Vector3).is_finite():
+		target = at
+	for key: String in ["yaw", "pitch", "distance"]:
+		var value: Variant = state.get(key)
+		if (value is float or value is int) and is_finite(value):
+			set(key, float(value))
+	pitch = clampf(pitch, PITCH_MIN, PITCH_MAX)
+	distance = clampf(distance, DISTANCE_MIN, DISTANCE_MAX)
+	_limit_target()
+	_aim()
+
+
+func frame_view(selection: bool) -> void:
+	if selection:
+		frame_selection()
+	else:
+		frame_building()
+
+
+func view_point_at(screen: Vector2) -> Variant:
+	return _pivot_at(screen)
+
+
+func view_focus() -> Vector3:
+	return target
+
+
+## Hide what is no part of the world. Tool and selection stay.
+func set_view_clean(clean: bool) -> void:
+	if clean == _clean:
+		return
+	if clean:
+		cancel_gesture(&"mode")
+		_clear_preview()
+	_clean = clean
+	_grid.visible = not clean
+	_ghosts.visible = not clean
+	if not clean and _open:
+		_update_hover()
 
 
 ## A style card under the pointer shows its look on the real building.
@@ -571,9 +720,11 @@ func _dress(node: Node3D, plan: BlockPlan) -> void:
 	ClimberView.ensure().dress(node, plan.climbers, plan.surfaces())
 
 
-func _show_plan(plan: BlockPlan) -> void:
+## `kept` receives the pieces the mesh is made of.
+func _show_plan(plan: BlockPlan, kept: Array = []) -> void:
+	_motion.finish()
 	var pieces: Array[PackedVector2Array] = []
-	_model.mesh = null if plan.is_empty() else BlockMeshBuilder.build_on_ground(plan, pieces)
+	_model.mesh = null if plan.is_empty() else BlockMeshBuilder.build_on_ground(plan, pieces, kept)
 	_shown.append(_model.mesh)
 	if _shown.size() > KEEP_SHOWN:
 		_shown.pop_front()
@@ -803,6 +954,7 @@ func _pivot_at(screen: Vector2) -> Variant:
 func _process(delta: float) -> void:
 	if not _open:
 		return
+	_motion.advance(delta)
 	if GameState.play_state == GameState.PlayState.MODAL:
 		cancel_gesture(&"modal")
 		return
@@ -1029,12 +1181,17 @@ func is_editing() -> bool:
 func cancel_gesture(reason: StringName) -> void:
 	if session == null or not has_held_gesture():
 		return
+	var edited := is_editing() or session.is_stroke_open()
 	var drag := _drag
 	_drag = {}
 	session.cancel_stroke()
 	if drag.has("kept"):
 		session.keep_selection(drag["kept"])
+	_built.erase("strokes")
 	_clear_preview()
+	if edited:
+		_motion.finish()
+		_tell({"verb": drag.get("mode", &"move"), "material": &"", "share": 0.0}, &"cancelled")
 	_update_hover()
 	gesture_cancelled.emit(reason)
 
@@ -1157,11 +1314,11 @@ func _press(event: InputEventMouseButton) -> void:
 			_drag = {"mode": &"paint"}
 			_paint(hit)
 		&"details":
-			if hit["kind"] == &"block" and session.cycle_detail(hit["cell"], hit["dir"]):
-				play(&"tick")
+			if hit["kind"] == &"block":
+				session.cycle_detail(hit["cell"], hit["dir"])
 		&"garden":
-			if hit["kind"] == &"ground" and session.add_decor(Vector2(hit["point"].x, hit["point"].z)):
-				play(&"add")
+			if hit["kind"] == &"ground":
+				session.add_decor(Vector2(hit["point"].x, hit["point"].z))
 	_refresh_ghosts()
 
 
@@ -1175,20 +1332,17 @@ func _secondary(hit: Dictionary) -> void:
 	match session.tool:
 		&"select":
 			# Back one window on the selected part; anything else is left alone.
-			if hit["kind"] == &"block" and hit["dir"] < 4 and _mass_id(hit) == session.selected \
-					and session.cycle_face(hit["cell"], hit["dir"], -1):
-				play(&"tick")
+			if hit["kind"] == &"block" and hit["dir"] < 4 and _mass_id(hit) == session.selected:
+				session.cycle_face(hit["cell"], hit["dir"], -1)
 		&"details":
-			if hit["kind"] == &"block" and session.cycle_detail(hit["cell"], hit["dir"], -1):
-				play(&"tick")
+			if hit["kind"] == &"block":
+				session.cycle_detail(hit["cell"], hit["dir"], -1)
 		&"garden":
 			if hit["kind"] == &"ground":
-				var index := session.decor_near(Vector2(hit["point"].x, hit["point"].z))
-				if session.remove_decor(index):
-					play(&"remove")
+				session.remove_decor(session.decor_near(Vector2(hit["point"].x, hit["point"].z)))
 		_:
-			if hit["kind"] == &"block" and session.remove_cells([hit["cell"]]) > 0:
-				play(&"remove")
+			if hit["kind"] == &"block":
+				session.remove_cells([hit["cell"]])
 
 
 func _release() -> void:
@@ -1207,31 +1361,24 @@ func _release() -> void:
 			_release_detail(drag)
 		&"prune":
 			if drag["changed"]:
-				if session.commit_prune(drag["trial"], drag["id"]):
-					play(&"tick")
+				session.commit_prune(drag["trial"], drag["id"])
 		&"platform":
 			if drag["moved"]:
-				var done := session.commit_attachment(drag.get("trial"), drag["id"], drag["why"])
+				session.commit_attachment(drag.get("trial"), drag["id"], drag["why"])
 				_clear_preview()
-				if done:
-					play(&"add")
 		&"move", &"resize", &"raise", &"pitch", &"overhang":
 			_release_edit(drag)
 		&"empty":
 			session.select_mass(0)
 		&"paint":
 			session.end_stroke()
+			if not _rebuild_queued:
+				session.take_step() # Every dab was told already.
 		&"build":
 			var change: Dictionary = drag["change"]
 			if not drag["moved"]:
 				change = {"add": [neighbour(drag["hit"])]}
-			var removing: bool = not (change.get("remove", []) as Array).is_empty()
-			var added: Array = change.get("add", [])
-			var fresh := session.addable(added)
-			if session.apply_change(change) > 0:
-				play(&"remove" if removing else &"add")
-				if not removing:
-					_flash(fresh)
+			session.apply_change(change)
 	_update_hover()
 
 
@@ -1289,8 +1436,8 @@ func _on_motion(event: InputEventMouseMotion) -> void:
 
 
 func _paint(hit: Dictionary) -> void:
-	if hit["kind"] == &"block" and session.paint_at(hit["cell"], DIR_UP if hit["dir"] == DIR_UP else hit["dir"]):
-		play(&"tick")
+	if hit["kind"] == &"block":
+		session.paint_at(hit["cell"], DIR_UP if hit["dir"] == DIR_UP else hit["dir"])
 
 
 ## Turn the drag so far into the blocks it would add or remove.
@@ -1349,6 +1496,8 @@ func _refresh_ghosts() -> void:
 		return
 	for child in _ghosts.get_children():
 		child.queue_free()
+	if _clean:
+		return
 	var mode: StringName = _drag.get("mode", &"")
 	_update_preview()
 	_publish_gesture()
@@ -1468,6 +1617,8 @@ func _show_trial(trial: BlockPlan) -> void:
 	_show_plan(trial if trial != null else session.plan)
 	var compiled := trial.compile(&"draft") if trial != null else null
 	_trial_cost = compiled.calculate_base_cost() if compiled != null else 0
+	if trial != null:
+		_tell_snap()
 
 
 ## The grid of the held drag.
@@ -1523,32 +1674,6 @@ func _ghost_material(color: Color) -> StandardMaterial3D:
 		material.albedo_color = color
 		_ghost_materials[color] = material
 	return _ghost_materials[color]
-
-
-## A short bright pop where blocks landed.
-func _flash(cells: Array) -> void:
-	if cells.is_empty() or cells.size() > 200 or not is_inside_tree():
-		return
-	var plan := session.plan
-	for cell: Vector3i in cells:
-		var rect := plan.rect_of(cell.x, cell.z)
-		var height := plan.level_height(cell.y)
-		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.albedo_color = Color(1, 1, 0.9, 0.55)
-		var instance := MeshInstance3D.new()
-		instance.mesh = _box
-		instance.material_override = material
-		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		instance.position = Vector3(rect.get_center().x, plan.level_base(cell.y) + height * 0.5, rect.get_center().y)
-		var full := Vector3(rect.size.x, height, rect.size.y)
-		instance.scale = full * 0.82
-		_content.add_child(instance)
-		var tween := instance.create_tween().set_parallel(true)
-		tween.tween_property(instance, "scale", full * 1.14, 0.22).set_trans(Tween.TRANS_BACK)
-		tween.tween_property(material, "albedo_color:a", 0.0, 0.22)
-		tween.chain().tween_callback(instance.queue_free)
 
 
 # --- parts --------------------------------------------------------------------
@@ -1626,7 +1751,6 @@ func _release_shape(drag: Dictionary) -> void:
 			done = _drop(target, BlockMass.STEP)
 	_clear_preview()
 	if done:
-		play(&"add")
 		_after_drop()
 
 
@@ -1672,7 +1796,6 @@ func _release_cut(drag: Dictionary) -> void:
 	var done := not target.is_empty() and session.carve(target["rect"], target["base"], target["floors"])
 	_clear_preview()
 	if done:
-		play(&"remove")
 		_after_drop()
 
 
@@ -1817,8 +1940,7 @@ func _release_detail(drag: Dictionary) -> void:
 	var why := _preview_why
 	if trial == null and why.is_empty():
 		why = ["Point at the building or the ground."]
-	if session.commit_detail(trial, made, why):
-		play(&"add")
+	session.commit_detail(trial, made, why)
 	_clear_preview()
 
 
@@ -1893,10 +2015,8 @@ func _release_climber() -> void:
 		session.say("Point at a wall, a trellis or a post.", &"warning")
 		return
 	var trial := session.trial_plant(session.climber_tool, target["key"], target["along"], why, made)
-	var done := session.commit_climber(trial, made[0] if not made.is_empty() else 0, why)
+	session.commit_climber(trial, made[0] if not made.is_empty() else 0, why)
 	_clear_preview()
-	if done:
-		play(&"add")
 
 
 ## One step of a pruning stroke, or the brush over the plant under the pointer.
@@ -2048,7 +2168,6 @@ func _release_attach(drag: Dictionary) -> void:
 	var done := session.commit_attachment(trial, made[0] if not made.is_empty() else 0, why)
 	_clear_preview()
 	if done:
-		play(&"add")
 		_after_drop()
 
 
@@ -2139,10 +2258,8 @@ func _release_edit(drag: Dictionary) -> void:
 		var made: Array[int] = []
 		if bool(drag.get("copy", false)):
 			made.assign(_moved)
-		var done := session.commit_trial(drag["trial"], made[0] if not made.is_empty() else -1, drag["why"], made.slice(1))
+		session.commit_trial(drag["trial"], made[0] if not made.is_empty() else -1, drag["why"], made.slice(1))
 		_clear_preview()
-		if done:
-			play(&"add")
 		return
 	if drag.has("handle"):
 		# Pressed on a dot and let go without dragging: in surface scope that was a click
@@ -2174,12 +2291,10 @@ func _release_edit(drag: Dictionary) -> void:
 	# A second click on the selected part changes what was clicked.
 	var hit: Dictionary = drag["hit"]
 	if hit["dir"] < 4:
-		if session.cycle_face(hit["cell"], hit["dir"]):
-			play(&"tick")
+		session.cycle_face(hit["cell"], hit["dir"])
 	elif hit["dir"] == DIR_UP:
 		var roof := BlockPlan.ROOFS.find(StringName(session.get_snapshot()["selected"]["roof"]))
-		if session.set_mass(session.selected, {"roof": String(BlockPlan.ROOFS[(roof + 1) % BlockPlan.ROOFS.size()])}):
-			play(&"tick")
+		session.set_mass(session.selected, {"roof": String(BlockPlan.ROOFS[(roof + 1) % BlockPlan.ROOFS.size()])})
 
 
 ## Metres one pixel covers along x and z at a plan point.
@@ -2723,17 +2838,15 @@ func handle_key(event: InputEventKey) -> void:
 		# Only history repeats while the keys are held.
 		match code:
 			KEY_Z:
-				if session.request_action(&"redo" if event.shift_pressed else &"undo"):
-					play(&"tick")
+				session.request_action(&"redo" if event.shift_pressed else &"undo")
 			KEY_Y:
-				if session.request_action(&"redo"):
-					play(&"tick")
+				session.request_action(&"redo")
 			KEY_S:
 				if not event.echo:
 					session.request_action(&"save")
 			KEY_D:
-				if not event.echo and session.request_action(&"duplicate_mass"):
-					play(&"add")
+				if not event.echo:
+					session.request_action(&"duplicate_mass")
 		return
 	if event.echo:
 		return
@@ -2762,8 +2875,7 @@ func handle_key(event: InputEventKey) -> void:
 		KEY_G:
 			session.request_action(&"set_tool", {"value": &"garden"})
 		KEY_DELETE, KEY_BACKSPACE:
-			if session.request_action(&"remove_mass"):
-				play(&"remove")
+			session.request_action(&"remove_mass")
 		KEY_R:
 			var part := session.selected_mass()
 			if session.tool == &"garden":

@@ -16,6 +16,7 @@ var _tool := SurfaceTool.new()
 var _rng := RandomNumberGenerator.new()
 var _height := 0.1
 var _lean := 0.05
+var _nod := 0.0
 
 
 static func mesh(species: StringName) -> ArrayMesh:
@@ -63,10 +64,10 @@ func _make(species: StringName) -> ArrayMesh:
 			_wind(0.32, 0.11)
 			_blades(14, 0.09, Vector2(0.18, 0.34), 0.013, 0.55)
 		&"tall":
-			_wind(0.55, 0.20)
+			_wind(0.55, 0.20, 0.03)
 			_blades(11, 0.08, Vector2(0.32, 0.58), 0.012, 0.42)
 		&"seed":
-			_wind(0.68, 0.24)
+			_wind(0.68, 0.24, 0.045)
 			_blades(6, 0.07, Vector2(0.22, 0.42), 0.011, 0.4)
 			for i in 4:
 				_seed_head(i)
@@ -77,12 +78,12 @@ func _make(species: StringName) -> ArrayMesh:
 			for i in 2:
 				_bloom(_spot(0.13), 0.10, 0.013, 5, Color("e9e2dc"), Color("c9b6bd"), 0.4)
 		&"daisy":
-			_wind(0.15, 0.035)
+			_wind(0.15, 0.035, 0.01)
 			_blades(4, 0.08, Vector2(0.04, 0.09), 0.012, 0.6)
 			for i in 3:
 				_bloom(_spot(0.11), _rng.randf_range(0.09, 0.15), 0.024, 8, Color("f4f1e6"), Color("e2b13a"), 0.1)
 		&"bloom_blue", &"bloom_gold", &"bloom_red":
-			_wind(0.36, 0.11)
+			_wind(0.36, 0.11, 0.03)
 			_blades(6, 0.08, Vector2(0.12, 0.26), 0.012, 0.5)
 			var petals := {&"bloom_blue": Color("6f79c4"), &"bloom_gold": Color("e6b93f"), &"bloom_red": Color("cc5644")}
 			for i in 4:
@@ -93,11 +94,11 @@ func _make(species: StringName) -> ArrayMesh:
 				_leaf(i * 2.4, _rng.randf_range(0.09, 0.16), 0.035, 0.22, Color("55703a"))
 			_bloom(Vector3.ZERO, 0.17, 0.026, 8, Color("e8c13c"), Color("c9912a"), 0.1)
 		&"fern":
-			_wind(0.42, 0.06)
+			_wind(0.20, 0.035, 0.014)
 			for i in 8:
 				_frond(i * TAU / 8.0 + _rng.randf_range(-0.25, 0.25), _rng.randf_range(0.30, 0.44))
 		&"shrub":
-			_wind(0.75, 0.05)
+			_wind(0.75, 0.05, 0.012)
 			for i in 90:
 				_twig_leaf()
 		&"pebble":
@@ -110,16 +111,19 @@ func _make(species: StringName) -> ArrayMesh:
 	return _tool.commit()
 
 
-func _wind(height: float, lean: float) -> void:
+## Metres at the tip in a full gust: `lean` downwind, `nod` slowly from side to side, each stem
+## in its own time. Lawn grass has no nod: there the gust itself is what one sees.
+func _wind(height: float, lean: float, nod := 0.0) -> void:
 	_height = height
 	_lean = lean
+	_nod = nod
 
 
 func _vertex(at: Vector3, normal: Vector3, tint: Color, phase: float, flutter := 0.0) -> void:
 	var up := clampf(at.y / _height, 0.0, 1.2)
 	_tool.set_color(tint)
 	_tool.set_normal(normal)
-	_tool.set_custom(0, Color(_lean * up * up, 0.0, flutter * up, phase))
+	_tool.set_custom(0, Color(_lean * up * up, _nod * up * up, flutter * up, phase))
 	_tool.add_vertex(at)
 
 

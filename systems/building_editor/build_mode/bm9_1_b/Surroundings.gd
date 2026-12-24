@@ -17,6 +17,7 @@ const PAST_LOT := &"detail_past_lot"
 const ON_PATH := &"detail_on_path"
 const PAST := "It would reach past the lot line."
 const REMEDY := "Move it closer to the building or remove it."
+const GROWS := "A garden plant grows there."
 const REASONS := {PATH: "A path is there.", STREET: "The sidewalk is there."}
 
 var lot := PackedVector2Array()      ## counter-clockwise, empty without a lot
@@ -66,7 +67,7 @@ static func of(at: Transform3D, line: PackedVector2Array, area: Rect2) -> RefCou
 		for plant: Vector3 in gardens.call(&"get_plants", area):
 			var there := flat * Vector2(plant.x, plant.y)
 			out.plants.append(Vector3(there.x, there.y, plant.z))
-			facts.append(_cm(there))
+			facts.append_array([_cm(there), roundi(plant.z * 100.0)])
 	out.stamp = hash(facts)
 	return out
 
@@ -139,7 +140,7 @@ func refusal(box: AABB, stands: bool, lawn: bool) -> String:
 		for plant in plants:
 			var at := Vector2(plant.x, plant.y)
 			if at.distance_to(at.clamp(rect.position, rect.end)) < plant.z:
-				return "A garden plant grows there."
+				return GROWS
 	return ""
 
 

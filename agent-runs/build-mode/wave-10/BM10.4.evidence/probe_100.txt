@@ -1,0 +1,51 @@
+CHECK pass  a house stands
+CHECK pass  the View button fits the top row
+CHECK pass  ViewOpener is there
+CHECK pass  the View panel alone
+CHECK pass  builder panel fits [P: (12.0, 624.0), S: (1256.0, 84.0)] in (1280.0, 720.0) []
+CHECK pass  Look_golden is there
+CHECK pass  Look_night is there
+CHECK pass  night
+CHECK pass  FrameSelection is there
+CHECK pass  Bookmark1 is there
+CHECK pass  FrameAll is there
+CHECK pass  1 returns to the saved view
+CHECK pass  missing view: Nothing is saved in view 4 yet.
+CHECK pass  depth of field 0.75
+CHECK pass  a click in the world edits nothing
+CHECK pass  a right click removes nothing
+CHECK pass  a right drag still pans
+CHECK pass  editing keys do nothing in the view
+CHECK pass  FrameSelection is there
+CHECK pass  HideInterface is there
+CHECK pass  hidden
+CHECK pass  one new picture: Picture saved: <scratch>/appdata-probe100/Godot/app_userdata/Blockscape/screenshots/blockscape_2026-12-24_09-19-35.png
+CHECK pass  still hidden after the picture
+CHECK pass  a click brings the controls back
+CHECK pass  TakePicture is there
+CHECK pass  Take picture: Picture saved: <scratch>/appdata-probe100/Godot/app_userdata/Blockscape/screenshots/blockscape_2026-12-24_09-19-37.png
+CHECK pass  panel with a message fits [P: (12.0, 605.0), S: (1256.0, 103.0)] in (1280.0, 720.0) []
+CHECK pass  TakePicture is there
+CHECK pass  failed picture: The picture could not be saved: the folder <scratch>/appdata-probe100/Godot/app_userdata/Blockscape/not_a_folder cannot be made.
+CHECK pass  Esc first shows the controls
+CHECK pass  Esc again: back in the builder
+CHECK pass  the same part is selected (1)
+CHECK pass  the camera is where it was
+CHECK pass  live light, sharp
+CHECK pass  the draft is untouched
+CHECK pass  F9 opens
+CHECK pass  F9 closes
+CHECK pass  district View button
+CHECK pass  ViewOpener on screen [P: (510.0, 5.0), S: (44.0, 44.0)]
+CHECK pass  view corner clear of the tool strip
+CHECK pass  ViewOpener is there
+CHECK pass  district panel alone
+CHECK pass  Look_evening is there
+CHECK pass  FrameAll is there
+CHECK pass  district panel fits [P: (12.0, 605.0), S: (1256.0, 103.0)] in (1280.0, 720.0) []
+CHECK pass  HideInterface is there
+CHECK pass  the clock stays paused
+CHECK pass  district HUD back
+CHECK pass  district camera back
+CHECK pass  F12 in play: Picture saved: <scratch>/appdata-probe100/Godot/app_userdata/Blockscape/screenshots/blockscape_2026-12-24_09-19-47.png
+CHECK pass  time and money unchanged [10, 0, 14918757] [10, 0, 14918757]

@@ -1,0 +1,38 @@
+INFO load_plan true
+INFO community lots=14 streets=9 refusal=''
+CHECK pass  1_raise: over after 12 frames
+INFO 1_raise: 4 of 14000 samples still change after the motion
+CHECK pass  2_undo_raise: over after 12 frames
+INFO 2_undo_raise: 4 of 14000 samples still change after the motion
+CHECK pass  3_repaint: over after 12 frames
+INFO 3_repaint: 5 of 14000 samples still change after the motion
+CHECK pass  another window
+CHECK pass  4_windows: over after 12 frames
+INFO 4_windows: 6 of 14000 samples still change after the motion
+CHECK pass  5_roof: over after 12 frames
+INFO 5_roof: 9 of 14000 samples still change after the motion
+CHECK pass  6_wing: over after 12 frames
+INFO 6_wing: 2 of 14000 samples still change after the motion
+CHECK pass  7_wing_removed: over after 12 frames
+INFO 7_wing_removed: 9 of 14000 samples still change after the motion
+CHECK pass  8_porch: over after 12 frames
+INFO 8_porch: 3 of 14000 samples still change after the motion
+INFO heard ["raise accepted bm_lap_mist 0.74", "lower undone bm_lap_mist 0.89", "paint accepted bm_lap_sky 0.25", "window accepted bm_trim_white 0.21", "roof accepted bm_trim_white 0.37", "add accepted bm_lap_sky 0.67", "remove accepted bm_lap_sky 0.77", "deck accepted bx_board_painted:turn 0.55"]
+CHECK pass  a handle on top
+CHECK pass  raised with the mouse
+INFO drag heard ["raise snap  0.30", "raise snap  0.30", "raise accepted bm_lap_sky 0.67"]
+RESULT mesh 7.41 ms
+RESULT mesh with pieces 7.63 ms
+RESULT compare 1.42 ms
+RESULT copies 1.17 ms
+RESULT trial of a drag 10.03 ms
+RESULT whole step 108.45 ms
+RESULT whole step, no motion 109.08 ms
+RESULT frames while moving: 244, p50 4.5 p95 4.8
+CHECK pass  nothing left behind
+CHECK pass  the district has the camera again
+INFO shot 9_city_after
+RESULT motion faults 0
+RESULT finished
+WARNING: 151 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+exit=0

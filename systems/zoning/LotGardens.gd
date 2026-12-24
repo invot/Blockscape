@@ -18,8 +18,9 @@ const LIBRARY := {"oak": &"oak", "maple": &"maple", "copper": &"copper", "blosso
 const REACH := {"oak": 1.6, "maple": 1.6, "copper": 1.6, "blossom": 1.6, "fir": 1.6,
 	"hedge": 0.5, "rose": 0.5, "daisy": 0.5, "mailbox": 0.2, "path": 0.0}
 const PATH_HALF_WIDTH := 0.66
-## For get_plants(): the metres round each kind that belong to it.
-const ROOM := {"oak": 0.4, "maple": 0.4, "copper": 0.4, "blossom": 0.4, "fir": 0.6, "hedge": 0.38, "rose": 0.38, "daisy": 0.2,
+## For get_plants(): the metres round each kind that belong to it. LEAFY: as far as its drawn leaves reach.
+const LEAFY := 0.0
+const ROOM := {"oak": 0.4, "maple": 0.4, "copper": 0.4, "blossom": 0.4, "fir": 0.6, "hedge": LEAFY, "rose": LEAFY, "daisy": 0.2,
 	"mailbox": 0.3, "path": 0.66}
 ## Air between a crown and a wall or the way to the door, metres.
 const CROWN_GAP := 0.3
@@ -66,9 +67,10 @@ func get_plants(area: Rect2) -> PackedVector3Array:
 		if not ROOM.has(batch.kind) or not area.intersects(_area_of(batch), true):
 			continue
 		var room: float = ROOM[batch.kind]
+		var leaves := crown_radius(batch.kind) if room == LEAFY else 0.0
 		for pose: Transform3D in batch.transforms:
 			if area.has_point(Vector2(pose.origin.x, pose.origin.z)):
-				out.append(Vector3(pose.origin.x, pose.origin.z, room))
+				out.append(Vector3(pose.origin.x, pose.origin.z, room + leaves * pose.basis.x.length()))
 	return out
 
 

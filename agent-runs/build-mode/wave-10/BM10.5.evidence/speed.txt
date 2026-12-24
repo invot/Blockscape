@@ -1,0 +1,305 @@
+== round 1 w9 details try 1, samples with another Godot: 0
+RESULT 300 houses
+RESULT sync of all 2258 ms
+RESULT all drawn after 8051 ms, 300 designs, 10219 pieces
+RESULT another sync, nothing changed: 1.21 ms
+RESULT hiding one house: 1.57 ms
+CHECK pass  saved
+CHECK pass  loaded
+RESULT load 12136 ms, first picture after 13613 ms, all details after 17964 ms (189 frames, p50 29.0 p95 38.2)
+CHECK pass  loaded
+RESULT load 12209 ms, first picture after 12572 ms, all details after 12574 ms (0 frames, p50 -1.0 p95 -1.0)
+CHECK pass  loaded
+RESULT load 12424 ms, first picture after 13884 ms, all details after 14045 ms (2 frames, p50 143.9 p95 143.9)
+RESULT pieces after loading 10219
+RESULT news of a path in (12.0, 17.0) m: 0.48 ms, 0 worked out again
+RESULT news of a path in (62.0, 67.0) m: 0.20 ms, 0 worked out again
+RESULT news of a path in (10.0, 10.0) m: 0.17 ms, 0 worked out again
+RESULT road news without another street, everybody's work: 36.02 ms
+RESULT the part of the details in it: 0.09 ms
+RESULT frame | details street | p50 5.68 p95 25.75 max 45.51 ms | gpu p50 3.78 p95 6.92 | draws 1163 prims 1644884
+RESULT frame | details middle | p50 4.17 p95 8.89 max 26.95 ms | gpu p50 3.72 p95 5.23 | draws 1373 prims 1779718
+RESULT frame | details district | p50 9.81 p95 13.15 max 18.62 ms | gpu p50 6.31 p95 6.43 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 3.94 p95 8.29 max 23.85 ms | gpu p50 3.54 p95 5.12 | draws 1145 prims 1574606
+RESULT frame | hidden middle | p50 4.73 p95 21.70 max 29.92 ms | gpu p50 3.85 p95 5.27 | draws 1335 prims 1724083
+RESULT frame | hidden district | p50 9.95 p95 13.64 max 17.47 ms | gpu p50 6.31 p95 6.42 | draws 8953 prims 7049190
+RESULT frame | details street | p50 4.02 p95 7.95 max 23.82 ms | gpu p50 3.60 p95 5.27 | draws 1163 prims 1644690
+RESULT frame | details middle | p50 4.46 p95 9.36 max 35.34 ms | gpu p50 3.76 p95 5.27 | draws 1376 prims 1781572
+RESULT frame | details district | p50 9.86 p95 13.29 max 18.29 ms | gpu p50 6.30 p95 6.43 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 4.03 p95 8.92 max 27.89 ms | gpu p50 3.53 p95 5.23 | draws 1145 prims 1574562
+RESULT frame | hidden middle | p50 4.20 p95 9.33 max 26.33 ms | gpu p50 3.59 p95 5.14 | draws 1335 prims 1724083
+RESULT frame | hidden district | p50 9.92 p95 13.17 max 16.88 ms | gpu p50 6.31 p95 6.43 | draws 8953 prims 7049190
+RESULT frame | details street | p50 4.12 p95 8.66 max 24.50 ms | gpu p50 3.61 p95 5.27 | draws 1163 prims 1644965
+RESULT frame | details middle | p50 4.23 p95 9.13 max 28.49 ms | gpu p50 3.69 p95 5.25 | draws 1376 prims 1781572
+RESULT frame | details district | p50 9.89 p95 13.14 max 18.02 ms | gpu p50 6.31 p95 6.43 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 3.86 p95 8.18 max 24.33 ms | gpu p50 3.53 p95 5.09 | draws 1145 prims 1574606
+RESULT frame | hidden middle | p50 4.58 p95 21.14 max 29.58 ms | gpu p50 3.61 p95 5.13 | draws 1334 prims 1724081
+RESULT frame | hidden district | p50 9.99 p95 13.29 max 17.11 ms | gpu p50 6.31 p95 6.42 | draws 8953 prims 7049190
+RESULT finished
+== round 1 w10 details try 1, samples with another Godot: 0
+RESULT 300 houses
+RESULT sync of all 2376 ms
+RESULT all drawn after 8335 ms, 300 designs, 10219 pieces
+RESULT another sync, nothing changed: 1.65 ms
+RESULT hiding one house: 1.50 ms
+CHECK pass  saved
+CHECK pass  loaded
+RESULT load 12663 ms, first picture after 14269 ms, all details after 19097 ms (196 frames, p50 31.4 p95 41.0)
+CHECK pass  loaded
+RESULT load 12677 ms, first picture after 13053 ms, all details after 13054 ms (0 frames, p50 -1.0 p95 -1.0)
+CHECK pass  loaded
+RESULT load 12655 ms, first picture after 14187 ms, all details after 14356 ms (2 frames, p50 150.9 p95 150.9)
+RESULT pieces after loading 10219
+RESULT news of a path in (12.0, 17.0) m: 0.48 ms, 0 worked out again
+RESULT news of a path in (62.0, 67.0) m: 0.30 ms, 0 worked out again
+RESULT news of a path in (10.0, 10.0) m: 0.17 ms, 0 worked out again
+RESULT road news without another street, everybody's work: 39.86 ms
+RESULT the part of the details in it: 0.10 ms
+RESULT frame | details street | p50 7.13 p95 28.71 max 46.78 ms | gpu p50 4.26 p95 6.17 | draws 1164 prims 1645413
+RESULT frame | details middle | p50 5.28 p95 23.29 max 30.58 ms | gpu p50 4.31 p95 5.94 | draws 1375 prims 1780310
+RESULT frame | details district | p50 11.02 p95 15.67 max 21.78 ms | gpu p50 7.15 p95 7.32 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 4.75 p95 10.57 max 27.32 ms | gpu p50 4.06 p95 5.91 | draws 1147 prims 1575205
+RESULT frame | hidden middle | p50 5.14 p95 22.70 max 32.72 ms | gpu p50 4.14 p95 5.84 | draws 1337 prims 1724407
+RESULT frame | hidden district | p50 11.00 p95 14.86 max 21.85 ms | gpu p50 7.14 p95 7.32 | draws 8955 prims 7049514
+RESULT frame | details street | p50 4.71 p95 10.96 max 30.49 ms | gpu p50 4.11 p95 6.04 | draws 1165 prims 1645572
+RESULT frame | details middle | p50 5.08 p95 23.22 max 40.87 ms | gpu p50 4.22 p95 5.94 | draws 1375 prims 1780310
+RESULT frame | details district | p50 10.96 p95 15.18 max 23.63 ms | gpu p50 7.14 p95 7.33 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 4.57 p95 9.69 max 29.17 ms | gpu p50 4.00 p95 5.80 | draws 1147 prims 1575035
+RESULT frame | hidden middle | p50 5.21 p95 23.31 max 38.98 ms | gpu p50 4.15 p95 5.87 | draws 1337 prims 1724407
+RESULT frame | hidden district | p50 10.85 p95 14.93 max 23.66 ms | gpu p50 7.14 p95 7.40 | draws 8954 prims 7049512
+RESULT frame | details street | p50 4.78 p95 10.43 max 31.69 ms | gpu p50 4.10 p95 6.05 | draws 1165 prims 1645014
+RESULT frame | details middle | p50 5.34 p95 22.49 max 36.31 ms | gpu p50 4.27 p95 5.94 | draws 1375 prims 1780310
+RESULT frame | details district | p50 10.94 p95 15.09 max 19.70 ms | gpu p50 7.14 p95 7.27 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 4.52 p95 9.98 max 36.09 ms | gpu p50 4.01 p95 5.82 | draws 1147 prims 1574930
+RESULT frame | hidden middle | p50 5.25 p95 23.05 max 32.07 ms | gpu p50 4.21 p95 5.82 | draws 1337 prims 1724407
+RESULT frame | hidden district | p50 10.87 p95 14.75 max 22.57 ms | gpu p50 7.14 p95 7.27 | draws 8954 prims 7049512
+RESULT finished
+== round 1 w9 both try 1, samples with another Godot: 0
+RESULT 300 houses
+RESULT sync of all 2957 ms
+RESULT all drawn after 12182 ms, 300 designs, 9504 pieces
+RESULT another sync, nothing changed: 1.13 ms
+RESULT hiding one house: 1.61 ms
+CHECK pass  saved
+CHECK pass  loaded
+RESULT load 13605 ms, first picture after 14028 ms, all details after 23469 ms (284 frames, p50 35.9 p95 47.9)
+CHECK pass  loaded
+RESULT load 13503 ms, first picture after 13881 ms, all details after 13886 ms (0 frames, p50 -1.0 p95 -1.0)
+CHECK pass  loaded
+RESULT load 13530 ms, first picture after 15108 ms, all details after 15276 ms (2 frames, p50 143.1 p95 143.1)
+RESULT pieces after loading 9363
+RESULT news of a path in (12.0, 17.0) m: 1.27 ms, 0 worked out again
+RESULT news of a path in (62.0, 67.0) m: 0.21 ms, 0 worked out again
+RESULT news of a path in (10.0, 10.0) m: 0.36 ms, 0 worked out again
+RESULT road news without another street, everybody's work: 37.12 ms
+RESULT the part of the details in it: 0.10 ms
+RESULT frame | details street | p50 5.37 p95 18.66 max 34.53 ms | gpu p50 3.86 p95 5.81 | draws 1174 prims 1680280
+RESULT frame | details middle | p50 5.67 p95 23.65 max 32.90 ms | gpu p50 3.96 p95 5.49 | draws 1405 prims 1817263
+RESULT frame | details district | p50 12.62 p95 18.01 max 23.74 ms | gpu p50 6.66 p95 6.85 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 5.17 p95 12.98 max 32.47 ms | gpu p50 3.80 p95 5.53 | draws 1156 prims 1615723
+RESULT frame | hidden middle | p50 5.65 p95 25.07 max 32.63 ms | gpu p50 3.91 p95 5.51 | draws 1367 prims 1764400
+RESULT frame | hidden district | p50 13.30 p95 20.47 max 26.16 ms | gpu p50 6.68 p95 6.81 | draws 8953 prims 7049190
+RESULT frame | details street | p50 5.28 p95 12.04 max 31.02 ms | gpu p50 3.90 p95 5.72 | draws 1174 prims 1680086
+RESULT frame | details middle | p50 5.69 p95 23.19 max 44.89 ms | gpu p50 3.98 p95 5.55 | draws 1405 prims 1817263
+RESULT frame | details district | p50 12.37 p95 17.57 max 24.07 ms | gpu p50 6.65 p95 6.81 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 5.07 p95 11.15 max 30.18 ms | gpu p50 3.82 p95 5.59 | draws 1156 prims 1615723
+RESULT frame | hidden middle | p50 5.55 p95 14.33 max 30.57 ms | gpu p50 3.92 p95 5.54 | draws 1367 prims 1764400
+RESULT frame | hidden district | p50 12.41 p95 17.72 max 23.58 ms | gpu p50 6.65 p95 6.85 | draws 8953 prims 7049190
+RESULT frame | details street | p50 5.25 p95 11.15 max 35.72 ms | gpu p50 3.87 p95 5.67 | draws 1174 prims 1680280
+RESULT frame | details middle | p50 5.77 p95 24.68 max 32.33 ms | gpu p50 3.99 p95 5.58 | draws 1405 prims 1817263
+RESULT frame | details district | p50 12.60 p95 17.46 max 22.58 ms | gpu p50 6.68 p95 6.83 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 5.33 p95 13.23 max 28.81 ms | gpu p50 3.82 p95 5.51 | draws 1156 prims 1615824
+RESULT frame | hidden middle | p50 5.82 p95 24.98 max 38.51 ms | gpu p50 3.97 p95 5.56 | draws 1367 prims 1764400
+RESULT frame | hidden district | p50 12.62 p95 16.66 max 25.35 ms | gpu p50 6.66 p95 6.85 | draws 8953 prims 7049190
+RESULT finished
+== round 1 w10 both try 1, samples with another Godot: 0
+RESULT 300 houses
+RESULT sync of all 2955 ms
+RESULT all drawn after 12174 ms, 300 designs, 9504 pieces
+RESULT another sync, nothing changed: 1.11 ms
+RESULT hiding one house: 1.48 ms
+CHECK pass  saved
+CHECK pass  loaded
+RESULT load 13755 ms, first picture after 15360 ms, all details after 23873 ms (289 frames, p50 36.4 p95 47.3)
+CHECK pass  loaded
+RESULT load 13586 ms, first picture after 13965 ms, all details after 13969 ms (0 frames, p50 -1.0 p95 -1.0)
+CHECK pass  loaded
+RESULT load 13556 ms, first picture after 15161 ms, all details after 15343 ms (2 frames, p50 160.6 p95 160.6)
+RESULT pieces after loading 9426
+RESULT news of a path in (12.0, 17.0) m: 1.39 ms, 0 worked out again
+RESULT news of a path in (62.0, 67.0) m: 0.20 ms, 0 worked out again
+RESULT news of a path in (10.0, 10.0) m: 0.17 ms, 0 worked out again
+RESULT road news without another street, everybody's work: 37.40 ms
+RESULT the part of the details in it: 0.16 ms
+RESULT frame | details street | p50 5.50 p95 18.23 max 37.85 ms | gpu p50 3.88 p95 5.78 | draws 1176 prims 1680604
+RESULT frame | details middle | p50 5.60 p95 23.55 max 41.87 ms | gpu p50 4.03 p95 5.52 | draws 1407 prims 1817855
+RESULT frame | details district | p50 12.33 p95 16.91 max 23.88 ms | gpu p50 6.68 p95 6.81 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 5.33 p95 11.97 max 29.57 ms | gpu p50 3.81 p95 5.55 | draws 1158 prims 1616136
+RESULT frame | hidden middle | p50 5.84 p95 24.39 max 35.27 ms | gpu p50 3.90 p95 5.54 | draws 1372 prims 1766578
+RESULT frame | hidden district | p50 12.51 p95 16.81 max 23.90 ms | gpu p50 6.65 p95 6.84 | draws 8955 prims 7049514
+RESULT frame | details street | p50 5.11 p95 14.61 max 28.22 ms | gpu p50 3.88 p95 5.71 | draws 1176 prims 1680685
+RESULT frame | details middle | p50 5.41 p95 16.13 max 37.00 ms | gpu p50 3.97 p95 5.57 | draws 1410 prims 1819709
+RESULT frame | details district | p50 12.68 p95 16.96 max 24.33 ms | gpu p50 6.65 p95 6.83 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 5.09 p95 11.51 max 33.66 ms | gpu p50 3.80 p95 5.61 | draws 1158 prims 1616217
+RESULT frame | hidden middle | p50 5.53 p95 24.53 max 32.88 ms | gpu p50 3.89 p95 5.48 | draws 1372 prims 1766578
+RESULT frame | hidden district | p50 12.67 p95 17.98 max 25.29 ms | gpu p50 6.67 p95 6.84 | draws 8955 prims 7049514
+RESULT frame | details street | p50 5.60 p95 12.63 max 28.66 ms | gpu p50 3.89 p95 5.69 | draws 1176 prims 1680604
+RESULT frame | details middle | p50 5.50 p95 22.91 max 32.86 ms | gpu p50 4.00 p95 5.62 | draws 1407 prims 1817855
+RESULT frame | details district | p50 12.77 p95 16.51 max 24.95 ms | gpu p50 6.66 p95 6.84 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 4.97 p95 11.85 max 35.44 ms | gpu p50 3.75 p95 5.52 | draws 1158 prims 1615898
+RESULT frame | hidden middle | p50 5.53 p95 12.84 max 34.47 ms | gpu p50 3.97 p95 5.53 | draws 1369 prims 1764724
+RESULT frame | hidden district | p50 12.61 p95 17.23 max 23.33 ms | gpu p50 6.66 p95 6.83 | draws 8955 prims 7049514
+RESULT finished
+== round 2 w9 details try 1, samples with another Godot: 0
+RESULT 300 houses
+RESULT sync of all 2760 ms
+RESULT all drawn after 9719 ms, 300 designs, 10219 pieces
+RESULT another sync, nothing changed: 1.03 ms
+RESULT hiding one house: 1.40 ms
+CHECK pass  saved
+CHECK pass  loaded
+RESULT load 15023 ms, first picture after 16786 ms, all details after 22672 ms (213 frames, p50 34.4 p95 45.0)
+CHECK pass  loaded
+RESULT load 14682 ms, first picture after 15107 ms, all details after 15109 ms (0 frames, p50 -1.0 p95 -1.0)
+CHECK pass  loaded
+RESULT load 14234 ms, first picture after 15946 ms, all details after 16118 ms (2 frames, p50 154.4 p95 154.4)
+RESULT pieces after loading 10219
+RESULT news of a path in (12.0, 17.0) m: 0.65 ms, 0 worked out again
+RESULT news of a path in (62.0, 67.0) m: 0.30 ms, 0 worked out again
+RESULT news of a path in (10.0, 10.0) m: 0.27 ms, 0 worked out again
+RESULT road news without another street, everybody's work: 52.49 ms
+RESULT the part of the details in it: 0.14 ms
+RESULT frame | details street | p50 6.74 p95 27.81 max 43.88 ms | gpu p50 3.97 p95 6.01 | draws 1162 prims 1645316
+RESULT frame | details middle | p50 5.30 p95 24.93 max 34.62 ms | gpu p50 3.93 p95 5.42 | draws 1373 prims 1779718
+RESULT frame | details district | p50 11.81 p95 18.11 max 25.33 ms | gpu p50 6.66 p95 7.12 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 4.64 p95 11.23 max 38.10 ms | gpu p50 3.88 p95 5.42 | draws 1145 prims 1574719
+RESULT frame | hidden middle | p50 4.75 p95 14.76 max 42.81 ms | gpu p50 3.86 p95 5.44 | draws 1335 prims 1724083
+RESULT frame | hidden district | p50 10.78 p95 17.54 max 27.86 ms | gpu p50 6.64 p95 6.77 | draws 8953 prims 7049190
+RESULT frame | details street | p50 4.42 p95 10.87 max 34.73 ms | gpu p50 3.85 p95 5.59 | draws 1163 prims 1644884
+RESULT frame | details middle | p50 4.99 p95 23.33 max 37.32 ms | gpu p50 3.90 p95 5.55 | draws 1376 prims 1781572
+RESULT frame | details district | p50 11.16 p95 17.81 max 24.06 ms | gpu p50 6.64 p95 6.87 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 4.90 p95 9.47 max 31.55 ms | gpu p50 3.76 p95 5.38 | draws 1144 prims 1574604
+RESULT frame | hidden middle | p50 5.98 p95 17.46 max 36.41 ms | gpu p50 4.08 p95 5.41 | draws 1338 prims 1725937
+RESULT frame | hidden district | p50 12.53 p95 19.97 max 29.52 ms | gpu p50 6.72 p95 7.29 | draws 8952 prims 7049188
+RESULT frame | details street | p50 4.57 p95 8.82 max 30.70 ms | gpu p50 3.80 p95 5.53 | draws 1163 prims 1644896
+RESULT frame | details middle | p50 4.76 p95 11.84 max 36.63 ms | gpu p50 3.88 p95 5.57 | draws 1373 prims 1779718
+RESULT frame | details district | p50 11.54 p95 16.68 max 22.96 ms | gpu p50 6.67 p95 6.84 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 4.52 p95 12.08 max 32.20 ms | gpu p50 3.77 p95 5.43 | draws 1145 prims 1574606
+RESULT frame | hidden middle | p50 5.05 p95 10.62 max 35.21 ms | gpu p50 3.83 p95 5.41 | draws 1335 prims 1724083
+RESULT frame | hidden district | p50 11.13 p95 16.20 max 23.10 ms | gpu p50 6.66 p95 6.90 | draws 8953 prims 7049190
+RESULT finished
+== round 2 w10 details try 1, samples with another Godot: 0
+RESULT 300 houses
+RESULT sync of all 2522 ms
+RESULT all drawn after 9430 ms, 300 designs, 10219 pieces
+RESULT another sync, nothing changed: 1.27 ms
+RESULT hiding one house: 1.62 ms
+CHECK pass  saved
+CHECK pass  loaded
+RESULT load 13850 ms, first picture after 14241 ms, all details after 20336 ms (198 frames, p50 30.5 p95 40.2)
+CHECK pass  loaded
+RESULT load 12971 ms, first picture after 13344 ms, all details after 13346 ms (0 frames, p50 -1.0 p95 -1.0)
+CHECK pass  loaded
+RESULT load 12885 ms, first picture after 14482 ms, all details after 14703 ms (2 frames, p50 194.7 p95 194.7)
+RESULT pieces after loading 10219
+RESULT news of a path in (12.0, 17.0) m: 0.48 ms, 0 worked out again
+RESULT news of a path in (62.0, 67.0) m: 0.20 ms, 0 worked out again
+RESULT news of a path in (10.0, 10.0) m: 0.18 ms, 0 worked out again
+RESULT road news without another street, everybody's work: 39.35 ms
+RESULT the part of the details in it: 0.09 ms
+RESULT frame | details street | p50 8.41 p95 30.48 max 59.38 ms | gpu p50 4.69 p95 6.99 | draws 1165 prims 1645415
+RESULT frame | details middle | p50 5.37 p95 21.55 max 35.58 ms | gpu p50 4.20 p95 5.87 | draws 1375 prims 1780310
+RESULT frame | details district | p50 10.89 p95 15.64 max 21.89 ms | gpu p50 7.11 p95 7.23 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 4.82 p95 9.40 max 31.64 ms | gpu p50 4.03 p95 5.81 | draws 1147 prims 1575035
+RESULT frame | hidden middle | p50 4.85 p95 9.86 max 32.18 ms | gpu p50 4.06 p95 5.79 | draws 1337 prims 1724407
+RESULT frame | hidden district | p50 10.68 p95 15.54 max 19.91 ms | gpu p50 7.09 p95 7.33 | draws 8955 prims 7049514
+RESULT frame | details street | p50 5.11 p95 10.95 max 29.56 ms | gpu p50 4.08 p95 5.98 | draws 1165 prims 1645208
+RESULT frame | details middle | p50 5.26 p95 23.01 max 30.75 ms | gpu p50 4.19 p95 5.91 | draws 1375 prims 1780310
+RESULT frame | details district | p50 10.68 p95 17.21 max 21.95 ms | gpu p50 7.09 p95 7.24 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 4.71 p95 9.34 max 28.51 ms | gpu p50 4.01 p95 5.79 | draws 1147 prims 1574930
+RESULT frame | hidden middle | p50 5.14 p95 18.10 max 26.69 ms | gpu p50 4.36 p95 5.84 | draws 1337 prims 1724407
+RESULT frame | hidden district | p50 10.60 p95 15.48 max 25.45 ms | gpu p50 7.10 p95 7.23 | draws 8955 prims 7049514
+RESULT frame | details street | p50 4.81 p95 11.54 max 29.58 ms | gpu p50 4.10 p95 5.97 | draws 1165 prims 1645208
+RESULT frame | details middle | p50 5.13 p95 11.65 max 33.83 ms | gpu p50 4.17 p95 5.92 | draws 1375 prims 1780310
+RESULT frame | details district | p50 10.58 p95 16.09 max 22.81 ms | gpu p50 7.09 p95 7.24 | draws 8954 prims 7049512
+RESULT frame | hidden street | p50 4.91 p95 11.54 max 30.78 ms | gpu p50 4.05 p95 5.75 | draws 1147 prims 1575124
+RESULT frame | hidden middle | p50 5.07 p95 23.86 max 37.69 ms | gpu p50 4.04 p95 5.77 | draws 1337 prims 1724407
+RESULT frame | hidden district | p50 10.84 p95 15.68 max 22.42 ms | gpu p50 7.05 p95 7.20 | draws 8946 prims 7013752
+RESULT finished
+== round 2 w9 both try 1, samples with another Godot: 0
+RESULT 300 houses
+RESULT sync of all 2972 ms
+RESULT all drawn after 11771 ms, 300 designs, 9504 pieces
+RESULT another sync, nothing changed: 1.09 ms
+RESULT hiding one house: 1.35 ms
+CHECK pass  saved
+CHECK pass  loaded
+RESULT load 13708 ms, first picture after 14099 ms, all details after 23342 ms (283 frames, p50 35.3 p95 47.3)
+CHECK pass  loaded
+RESULT load 13490 ms, first picture after 13864 ms, all details after 13868 ms (0 frames, p50 -1.0 p95 -1.0)
+CHECK pass  loaded
+RESULT load 13438 ms, first picture after 15071 ms, all details after 15239 ms (2 frames, p50 147.8 p95 147.8)
+RESULT pieces after loading 9363
+RESULT news of a path in (12.0, 17.0) m: 1.23 ms, 0 worked out again
+RESULT news of a path in (62.0, 67.0) m: 0.20 ms, 0 worked out again
+RESULT news of a path in (10.0, 10.0) m: 0.18 ms, 0 worked out again
+RESULT road news without another street, everybody's work: 36.48 ms
+RESULT the part of the details in it: 0.09 ms
+RESULT frame | details street | p50 5.51 p95 17.93 max 44.68 ms | gpu p50 3.67 p95 5.41 | draws 1174 prims 1680336
+RESULT frame | details middle | p50 5.99 p95 22.97 max 38.23 ms | gpu p50 3.79 p95 5.16 | draws 1405 prims 1817263
+RESULT frame | details district | p50 12.12 p95 18.27 max 25.37 ms | gpu p50 6.30 p95 6.47 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 4.90 p95 14.14 max 39.91 ms | gpu p50 3.58 p95 5.20 | draws 1155 prims 1615616
+RESULT frame | hidden middle | p50 5.46 p95 12.82 max 37.69 ms | gpu p50 3.68 p95 5.18 | draws 1367 prims 1764400
+RESULT frame | hidden district | p50 11.99 p95 18.34 max 23.04 ms | gpu p50 6.28 p95 6.43 | draws 8953 prims 7049190
+RESULT frame | details street | p50 4.95 p95 14.75 max 46.31 ms | gpu p50 3.65 p95 5.38 | draws 1174 prims 1680191
+RESULT frame | details middle | p50 5.44 p95 23.44 max 40.03 ms | gpu p50 3.77 p95 5.28 | draws 1408 prims 1819117
+RESULT frame | details district | p50 11.84 p95 19.32 max 25.37 ms | gpu p50 6.28 p95 6.40 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 5.10 p95 11.50 max 32.01 ms | gpu p50 3.57 p95 5.22 | draws 1156 prims 1615574
+RESULT frame | hidden middle | p50 5.34 p95 24.21 max 34.42 ms | gpu p50 3.70 p95 5.16 | draws 1367 prims 1764400
+RESULT frame | hidden district | p50 11.84 p95 17.59 max 24.74 ms | gpu p50 6.29 p95 6.46 | draws 8953 prims 7049190
+RESULT frame | details street | p50 5.01 p95 11.86 max 34.90 ms | gpu p50 3.67 p95 5.40 | draws 1174 prims 1680361
+RESULT frame | details middle | p50 5.24 p95 17.32 max 32.58 ms | gpu p50 3.73 p95 5.78 | draws 1405 prims 1817263
+RESULT frame | details district | p50 11.96 p95 18.26 max 23.98 ms | gpu p50 6.28 p95 6.40 | draws 8953 prims 7049190
+RESULT frame | hidden street | p50 4.88 p95 11.56 max 34.26 ms | gpu p50 3.61 p95 5.22 | draws 1156 prims 1615618
+RESULT frame | hidden middle | p50 5.13 p95 17.19 max 30.82 ms | gpu p50 3.66 p95 5.18 | draws 1370 prims 1766254
+RESULT frame | hidden district | p50 12.47 p95 20.02 max 25.27 ms | gpu p50 6.29 p95 6.47 | draws 8953 prims 7049190
+RESULT finished
+== round 2 w10 both try 1, samples with another Godot: 0
+RESULT 300 houses
+RESULT sync of all 2968 ms
+RESULT all drawn after 12509 ms, 300 designs, 9504 pieces
+RESULT another sync, nothing changed: 1.22 ms
+RESULT hiding one house: 1.39 ms
+CHECK pass  saved
+CHECK pass  loaded
+RESULT load 13724 ms, first picture after 15333 ms, all details after 23284 ms (279 frames, p50 35.2 p95 48.5)
+CHECK pass  loaded
+RESULT load 13733 ms, first picture after 14108 ms, all details after 14112 ms (0 frames, p50 -1.0 p95 -1.0)
+CHECK pass  loaded
+RESULT load 13515 ms, first picture after 15082 ms, all details after 15256 ms (2 frames, p50 150.3 p95 150.3)
+RESULT pieces after loading 9426
+RESULT news of a path in (12.0, 17.0) m: 1.31 ms, 0 worked out again
+RESULT news of a path in (62.0, 67.0) m: 0.38 ms, 0 worked out again
+RESULT news of a path in (10.0, 10.0) m: 0.17 ms, 0 worked out again
+RESULT road news without another street, everybody's work: 37.11 ms
+RESULT the part of the details in it: 0.09 ms
+RESULT frame | details street | p50 5.36 p95 18.57 max 34.94 ms | gpu p50 3.96 p95 5.74 | draws 1176 prims 1680685
+RESULT frame | details middle | p50 5.83 p95 19.32 max 35.09 ms | gpu p50 3.98 p95 5.46 | draws 1407 prims 1817855
+RESULT frame | details district | p50 12.07 p95 17.53 max 24.29 ms | gpu p50 6.66 p95 6.85 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 5.04 p95 10.58 max 32.79 ms | gpu p50 3.86 p95 5.58 | draws 1158 prims 1616297
+RESULT frame | hidden middle | p50 5.35 p95 11.69 max 25.41 ms | gpu p50 3.89 p95 5.52 | draws 1369 prims 1764724
+RESULT frame | hidden district | p50 11.98 p95 19.76 max 24.76 ms | gpu p50 6.66 p95 6.85 | draws 8954 prims 7049512
+RESULT frame | details street | p50 5.28 p95 11.19 max 27.78 ms | gpu p50 3.90 p95 5.69 | draws 1176 prims 1680515
+RESULT frame | details middle | p50 5.72 p95 23.37 max 29.33 ms | gpu p50 4.09 p95 5.60 | draws 1407 prims 1817855
+RESULT frame | details district | p50 11.72 p95 17.24 max 22.50 ms | gpu p50 6.66 p95 6.78 | draws 8954 prims 7049512
+RESULT frame | hidden street | p50 5.26 p95 11.07 max 33.99 ms | gpu p50 3.78 p95 5.54 | draws 1158 prims 1616297
+RESULT frame | hidden middle | p50 5.38 p95 22.30 max 32.49 ms | gpu p50 3.91 p95 5.47 | draws 1369 prims 1764724
+RESULT frame | hidden district | p50 11.75 p95 18.20 max 24.08 ms | gpu p50 6.67 p95 6.81 | draws 8955 prims 7049514
+RESULT frame | details street | p50 5.17 p95 13.70 max 33.24 ms | gpu p50 3.86 p95 5.68 | draws 1176 prims 1680366
+RESULT frame | details middle | p50 5.73 p95 24.68 max 37.10 ms | gpu p50 4.00 p95 5.57 | draws 1407 prims 1817855
+RESULT frame | details district | p50 11.79 p95 18.36 max 24.59 ms | gpu p50 6.66 p95 6.81 | draws 8955 prims 7049514
+RESULT frame | hidden street | p50 5.47 p95 12.62 max 35.22 ms | gpu p50 3.77 p95 5.52 | draws 1158 prims 1616297
+RESULT frame | hidden middle | p50 5.63 p95 22.77 max 36.29 ms | gpu p50 3.90 p95 5.45 | draws 1369 prims 1764724
+RESULT frame | hidden district | p50 12.03 p95 19.47 max 24.50 ms | gpu p50 6.65 p95 6.80 | draws 8955 prims 7049514
+RESULT finished
+FINISHED

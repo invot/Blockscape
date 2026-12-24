@@ -5,7 +5,7 @@ shader_type sky;
 // The ridges rise out of `haze_color`, which also fills everything below the horizon and
 // is what the far countryside fades into (outer_ground.gdshader), so the edge of the
 // land never shows against the sky.
-// No day/night cycle yet; the colours are uniforms so one can be driven later.
+// No day/night cycle; the light looks of PresentationService drive the uniforms.
 
 uniform vec3 zenith_color : source_color = vec3(0.24, 0.47, 0.80);
 uniform vec3 horizon_color : source_color = vec3(0.70, 0.82, 0.93);
@@ -24,6 +24,9 @@ uniform vec3 ridge_far_color : source_color = vec3(0.34, 0.45, 0.66);
 uniform vec3 ridge_mid_color : source_color = vec3(0.27, 0.41, 0.55);
 uniform vec3 ridge_near_color : source_color = vec3(0.22, 0.36, 0.32);
 uniform vec3 snow_color : source_color = vec3(0.94, 0.96, 1.0);
+// Light looks (CR-105): the colour of the light on the ridges, and how bright the stars are.
+uniform vec3 land_light : source_color = vec3(1.0, 1.0, 1.0);
+uniform float stars : hint_range(0.0, 1.0) = 0.0;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -66,7 +69,7 @@ float ridge(vec2 around, float frequency, float offset) {
 // One mountain layer painted over `behind`: it rises out of the haze at its foot.
 vec3 mountain(vec3 behind, vec3 tint, float rise, float crest, float haze) {
 	float cover = 1.0 - smoothstep(crest - 0.0015, crest + 0.0015, rise);
-	vec3 body = mix(haze_color, tint, smoothstep(0.0, 0.022, rise) * (1.0 - haze));
+	vec3 body = mix(haze_color, tint * land_light, smoothstep(0.0, 0.022, rise) * (1.0 - haze));
 	return mix(behind, body, cover);
 }
 
@@ -88,6 +91,18 @@ void sky() {
 		float disc = smoothstep(cos(sun_size * 1.15), cos(sun_size), sun_dot);
 		float halo = pow(max(sun_dot, 0.0), 180.0) * sun_halo + pow(max(sun_dot, 0.0), 12.0) * 0.12;
 		color += sun_color * (halo + disc * 6.0);
+	}
+
+	// One star at most in a cell of the sky dome, small and of differing brightness.
+	if (stars > 0.0 && up > 0.02 && !AT_CUBEMAP_PASS) {
+		vec2 dome = dir.xz / (1.0 + up) * 95.0;
+		vec2 cell = floor(dome);
+		float pick = hash(cell + 3.7);
+		if (pick > 0.86) {
+			vec2 spot = 0.25 + 0.5 * vec2(hash(cell + 11.3), hash(cell + 27.9));
+			float near = 1.0 - smoothstep(0.03, 0.11, distance(fract(dome), spot));
+			color += vec3(0.85, 0.92, 1.0) * near * stars * (0.25 + 0.75 * hash(cell + 41.1)) * smoothstep(0.02, 0.25, up);
+		}
 	}
 
 	// Clouds only above the horizon, faded out toward it so the deck never shows a seam.
@@ -115,7 +130,7 @@ void sky() {
 		// Snow on the tallest far peaks, with a ragged lower line.
 		float snow_line = 0.055 + 0.008 * noise(around * 46.0);
 		float snow = smoothstep(snow_line, snow_line + 0.004, rise) * (1.0 - smoothstep(far_crest - 0.0015, far_crest + 0.0015, rise));
-		color = mix(color, snow_color, snow * 0.75);
+		color = mix(color, snow_color * land_light, snow * 0.75);
 
 		float mid_crest = 0.015 + 0.034 * ridge(around, 4.7, 31.0);
 		color = mountain(color, ridge_mid_color, rise, mid_crest, 0.22);

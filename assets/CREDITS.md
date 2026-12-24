@@ -79,6 +79,13 @@ must also appear in the shipped credits screen (P5.3). Keep it if the music stay
 | 40 decoration items in six collections (pots, planters, shutters, lights, mailboxes, numbers, seating, tables, menus, shop displays, signs, canopies, vents, service details): meshes built in code, one shader, no textures. Flower-head and trailing leaf shapes are reused from the BM8.3 climbers | `assets/build-mode/decoration/` | Original, made in this project by `decor_shapes.gd`. Nothing downloaded | CC0-1.0 (project-generated) | 2026-12-24 | procedural |
 | Decoration viewer and district check | `assets/build_mode/bm9_2_a/` | Authored in this project (BM9.2) | CC0-1.0 (project-generated) | 2026-12-24 | none |
 
+## Build mode BM10.3: building sounds and ambience (ours, no download)
+
+| Item | Path | Source | Licence | Date | Changes |
+|---|---|---|---|---|---|
+| 14 cues (timber, stone, brick, metal, concrete, glass, tile, soil, gravel, vegetation, paint, snap, undo, cancel; 3 or 4 variants each, 16-bit 32 kHz mono WAV), three ambience loops (wind, birds, neighbourhood; Ogg Vorbis) and the cue table | `assets/audio/build-mode/` | Original synthesis, made in this project by `assets/build_mode/bm10_3_a/generate_audio.gd`; no samples, nothing downloaded | CC0-1.0 (project-generated) | 2026-12-24 | loops encoded with ffmpeg libvorbis |
+| Sound generator and cue gate | `assets/build_mode/bm10_3_a/` | Authored in this project (BM10.3) | CC0-1.0 (project-generated) | 2026-12-24 | none |
+
 ## Pending imports (not yet in the tree)
 
 The plan does not require any of these before Wave 5 (`docs/00-STRATEGY.md` §10 Q2).

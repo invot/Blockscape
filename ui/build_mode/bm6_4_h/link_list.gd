@@ -10,6 +10,8 @@ const WIDTH := 250.0
 
 ## Off where "Show" would frame the wrong view (the builder's own stage).
 var can_show := true
+## (point) -> bool, for a view that is not the district's own camera.
+var framer := Callable()
 ## Off on a card that already carries the thing's name.
 var titled := true
 var _signature := ""
@@ -87,6 +89,8 @@ func _add(row: Dictionary, among: bool) -> void:
 
 ## The same framing a notice's "Show me" uses.
 func look_at_point(point: Vector3) -> bool:
+	if framer.is_valid():
+		return framer.call(point)
 	var camera: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera == null or not camera.has_method(&"frame_position"):
 		var refs := WorldRefs.current

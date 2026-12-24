@@ -14,6 +14,9 @@ const FAR_LEAVES := 0.36
 const FAR_SIZE := 1.6
 const FAR_GIRTH := 1.15
 
+## The species material -> its twin for the ends that swing free.
+static var _loose := {}
+
 
 ## The space a plant is packed in: its first panel, always right-handed. A host that moves
 ## only moves the node.
@@ -141,6 +144,24 @@ static func _put(out: Dictionary, slot: Array, pose: Transform3D) -> void:
 # --- nodes -------------------------------------------------------------------------
 
 
+## One twin per shared material, moved by the same wind. A uniform of the material, not of the
+## instance: thousands of nodes would run out of instance uniforms.
+static func loose_material(material: ShaderMaterial) -> ShaderMaterial:
+	if material == null:
+		return null
+	if not _loose.has(material):
+		var twin := material.duplicate() as ShaderMaterial
+		twin.set_shader_parameter(&"hanging", 1.0)
+		_loose[material] = twin
+	var made: ShaderMaterial = _loose[material]
+	if not made.has_meta(&"wind_bound"):
+		var environment := ServiceLocator.get_service(&"environment") as EnvironmentService
+		if environment != null:
+			environment.bind(made)
+			made.set_meta(&"wind_bound", true)
+	return made
+
+
 ## Fill `node` with one MultiMesh per batch.
 static func show(node: Node3D, batches: Dictionary, species: StringName, colour := &"", season := &"summer") -> void:
 	for old in node.get_children():
@@ -166,7 +187,7 @@ static func show(node: Node3D, batches: Dictionary, species: StringName, colour 
 		var visual := MultiMeshInstance3D.new()
 		visual.name = "%s_%d_%d_%d" % [part, level, slot[2], slot[3]]
 		visual.multimesh = data
-		visual.material_override = material
+		visual.material_override = loose_material(material) if part == &"hang" else material
 		visual.visibility_range_begin = (ranges[level] as Vector2).x
 		visual.visibility_range_end = (ranges[level] as Vector2).y
 		if level == 2 or (level == 1 and part != &"leaf"):
