@@ -1,0 +1,80 @@
+Blockscape / Road building / Wave 0 / RB0.4
+V · Trace demand and traffic display
+
+Work at the Blockscape repository root. Execute only this assignment.
+Effort — max / ultra or highest supported for this task, review, follow-ups and retests.
+Only a genuinely trivial mechanical substep may use lower effort. Record the exception.
+Follow AGENTS.md local-first model routing. Effort does not change model permissions.
+Prerequisite — Accepted clean district baseline with the planning pack available. Inspect pending build-mode handoffs before granting writes.
+
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before editing read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md and skills/08-testing-and-verification.md.
+Read docs/road-building/README.md including the run protocol and Wave 0, PLAYBOOK.md,
+SURFACES.md and the relevant examples in FIELD-NOTES.md in the same folder.
+Also read skills/06-simulation-agents.md.
+
+Wave outcome
+Know which parts of the current district can be reused and demonstrate that Godot can display the supplied paint, paving and symbols.
+
+Coordination
+C records the accepted build-mode state first. A supplies the visual sample, R identifies every surface producer, V measures the difference between vehicle decoration and actual route demand. Freeze the comparison fixtures before production work.
+Wait for RB0.1's preflight and agent-runs/road-building/wave-0/WAVE-HANDOFF.md.
+Confirm the recorded baseline and your exclusive file grants. Respect sibling edits.
+Publish examples of agreed records early. Use fixtures while producers work, then rerun
+with real providers. Do not create agents, stage, commit, tag or edit another lane.
+Send any §11 request with caller, proposed addition, fallback and blocker to RB0.1.
+
+Other assignments
+  RB0.1 C · Capture the baseline and contracts
+  RB0.2 A · Prove the standalone art in Godot
+  RB0.3 R · Map every road and path producer
+
+Implementation
+Inspect LaneGraph, TrafficSim, MobilityRoot, SidewalkGraph, MobilityService and the traffic overlay. Compare their answers with visible district traffic using public APIs and evidence supplied by R. Identify where trips actually originate, what survives graph rebuild and whether zero demand is distinguishable from free flow. Prepare a small repeatable demand fixture with a left turn and a downstream constraint.
+
+Write scope
+  tests/acceptance/road_building/rb0_mobility/ and own test only
+  tests/test_rb0_4_v.gd
+  agent-runs/road-building/wave-0/RB0.4.interface.md
+  agent-runs/road-building/wave-0/RB0.4.report.md
+  agent-runs/road-building/wave-0/RB0.4.evidence/
+  agent-runs/road-building/wave-0/RB0.4.done
+  Keep core/, project.godot, shared contract files and sibling reports read-only.
+Directory grants cover only relevant files in this lane and their necessary UID/import
+sidecars. Narrow grants in preflight. Preserve other work. Never change frozen signatures.
+
+Shared constraints
+Use typed GDScript and Godot-native assets. No C#, GDExtension, CSG or JSON saves.
+Use integer cents, Resource persistence, stable IDs and compatible legacy defaults.
+Use approved facades and null-safe service lookup. No direct UI/system imports or
+cross-lane private access. Preserve the existing district. Keep previews free of live
+writes. One gesture is one draft step. Apply is one reversible district transaction.
+
+Acceptance
+Measure predicted speed and delay at zero, light and overloaded demand. Confirm a private path cannot become a motor shortcut. Rebuild once and record what resets. Specify how test traffic can stay separate from the live simulation.
+Add focused, non-vacuous coverage in tests/test_rb0_4_v.gd. Confirm discovery.
+Perform and verify all suggested follow-ups within scope before reporting. For another
+lane's issue, send a reproducer to RB0.1, have the owner fix it this wave and retest.
+Do not defer actionable work to the user or a later wave.
+
+Run in Git Bash from the root. Use scratch saves. Resolve Godot only via scripts/godot.sh.
+  bash scripts/check.sh
+  bash scripts/test.sh rb0_4_v
+  bash scripts/test.sh mobility
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  bash scripts/test.sh contract
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Combined windowed exercise
+Open a saved district, draw and undo a road beside a path, inspect an existing junction, place parking and replay the same starting network. Compare the isolated test swatches to the supplied pieces. Record existing defects separately from regressions.
+Coordinate the window with RB0.1. Verify your contribution in the real game. Save useful
+evidence. Headless checks cannot establish appearance. Record any missing check as NOT RUN.
+
+Report under agent-runs/road-building/wave-0/RB0.4.report.md using skills/10 §4. List revision,
+files, effort, command results and exit codes, nonzero assertions, observed evidence,
+contracts, follow-ups and risks. Use FAIL for a failed or blocked gate.
+Write agent-runs/road-building/wave-0/RB0.4.done last as one line, PASS or FAIL.
+A lane PASS requires your observed acceptance and passing checks. Return the evidence
+to RB0.1 for the integrated gate. Stay available for same-wave repairs. Only RB0.1
+may commit after the combined tests pass, verify the commit and advance to the next wave.

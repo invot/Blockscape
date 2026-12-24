@@ -1,0 +1,14 @@
+id	source	direction	split	fixed_edge	repeat_x	material	mask	transform
+straight	2 Lane.svg	two-way	1+1	both	220	asphalt	alpha	rotate
+add_left	1 to 2 (Add Left Lane) - One-Way.svg	east	1 to 2	lower	0	asphalt	alpha	rotate
+add_right	1 to 2 (Add Right Lane) - One-Way.svg	east	1 to 2	upper	0	asphalt	alpha	rotate
+end_left	2 to 1 (End Left Lane) - One-Way.svg	east	2 to 1	lower	0	asphalt	alpha	rotate
+end_right	2 to 1 (End Right Lane) - One-Way.svg	east	2 to 1	upper	0	asphalt	alpha	rotate
+parking_conversion	2 Lane (Parking) to 3 Lane (No Parking) (Add Right Lane) - One-Way.svg	east	2 to 3	none	0	asphalt	alpha	rotate
+curbside	Parking Lane (Overlay).svg	none	2 bays	both	220	asphalt	alpha	rotate
+sidewalk	Sidewalk.svg	walk	none	both	220	paving	alpha	rotate
+shared_path	Shared Use Path.svg	shared	none	both	220	asphalt	alpha	rotate
+four_way	2×2 Intersection.svg	two-way	1+1 each arm	none	0	asphalt+paving	alpha	rotate
+roundabout	2×1 Roundabout.svg	ring	as drawn	none	0	asphalt+paving	alpha	rotate
+mixed_90	Parking - 90 deg - Mixed row.svg	opens down	none	none	0	asphalt	alpha	rotate
+mixed_45_left	Parking - 45 deg Left - Mixed row.svg	opens down	none	none	0	asphalt	alpha	rotate

@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/acceptance/road_building/rb0/district_smoke.gd" id="1"]
+
+[node name="DistrictSmoke" type="Node3D"]
+script = ExtResource("1")

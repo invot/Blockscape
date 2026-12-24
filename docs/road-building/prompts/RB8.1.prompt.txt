@@ -1,0 +1,96 @@
+Blockscape / Road building / Wave 8 / RB8.1
+C · Keep workshop, records and city saves separate
+
+Work at the Blockscape repository root. Execute only this assignment.
+Effort — max / ultra or highest supported for this task, review, follow-ups and retests.
+Only a genuinely trivial mechanical substep may use lower effort. Record the exception.
+Follow AGENTS.md local-first model routing. Effort does not change model permissions.
+Prerequisite — Wave 7 passed and committed. Verify road-building-wave-7-end at HEAD and read agent-runs/road-building/wave-7/WAVE-GATE.md.
+
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before editing read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md and skills/08-testing-and-verification.md.
+Read docs/road-building/README.md including the run protocol and Wave 8, PLAYBOOK.md,
+SURFACES.md and the relevant examples in FIELD-NOTES.md in the same folder.
+Check relevant owner skills and the latest accepted baseline reports.
+
+Wave outcome
+Enter a free workshop or choose three replayable traffic problems from the existing catalogue. No zoning or unrelated progression gates stand between the player and a road.
+
+Coordination
+C/S owns challenge content and the scenario panel under the P5.1 grant. H owns menu entry and hints outside that panel. V balances each schedule. C verifies completion, recovery and saves through the normal district flow.
+You are the integrator and count as one of 4 assignments. Run the preflight first.
+Verify git status --porcelain, the prerequisite, the engine version via scripts/godot.sh,
+bash scripts/check.sh and bash scripts/test.sh. Require exit 0 and real assertions.
+Tag the verified baseline road-building-wave-8-start without overwriting any existing tag.
+Publish agent-runs/road-building/wave-8/WAVE-HANDOFF.md before releasing siblings.
+List exact exclusive grants, owner order, revision, public data, fixtures and blockers.
+Keep this same session for final integration. Never exceed five parallel agents, including
+yourself, or overlap waves. Use smaller batches if needed. No nested delegation.
+
+Other assignments
+  RB8.2 C/S · Build the workshop and three challenges
+  RB8.3 V · Prove multiple solutions per challenge
+  RB8.4 H · Open directly into road play
+
+Implementation
+Use existing scenario and district modes. Persist workshop state and eligible challenge results in versioned Resource sections. Isolate best plans, resumable drafts and retry state by challenge and content version. Guard a failed load or wrong-version result. Verify free-play continuation preserves the source record. Combine normal menu, accepted road plan and matching measurement before publishing a win.
+
+Write scope
+  core/ for approved GameState and SaveService integration, and tests/acceptance/road_building/rb8/
+  tests/test_rb8_1_c.gd
+  agent-runs/road-building/wave-8/RB8.1.interface.md
+  agent-runs/road-building/wave-8/RB8.1.report.md
+  agent-runs/road-building/wave-8/RB8.1.evidence/
+  agent-runs/road-building/wave-8/RB8.1.done
+  agent-runs/road-building/wave-8/WAVE-HANDOFF.md and WAVE-GATE.md
+  docs/CONTRACT-REQUESTS.md and skills/01-architecture-contracts.md only for serial approved additions
+Directory grants cover only relevant files in this lane and their necessary UID/import
+sidecars. Narrow grants in preflight. Preserve other work. Never change frozen signatures.
+
+Shared constraints
+Use typed GDScript and Godot-native assets. No C#, GDExtension, CSG or JSON saves.
+Use integer cents, Resource persistence, stable IDs and compatible legacy defaults.
+Use approved facades and null-safe service lookup. No direct UI/system imports or
+cross-lane private access. Preserve the existing district. Keep previews free of live
+writes. One gesture is one draft step. Apply is one reversible district transaction.
+
+Acceptance
+Check save/load midway, after victory, after undo and after retry. Start in ordinary sandbox and a legacy scenario, then switch to workshop. Verify no leaked money mode, locked tools, auto-growth or stale medals.
+Add focused, non-vacuous coverage in tests/test_rb8_1_c.gd. Confirm discovery.
+Perform and verify all suggested follow-ups within scope before reporting. For another
+lane's issue, give the owner a reproducer, require a same-wave fix and verify it.
+Do not defer actionable work to the user or a later wave.
+
+Run in Git Bash from the root. Use scratch saves. Resolve Godot only via scripts/godot.sh.
+  bash scripts/check.sh
+  bash scripts/test.sh rb8_1_c
+  bash scripts/test.sh save
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  bash scripts/test.sh contract
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Combined windowed exercise
+Start from the title screen. Build freely and save, enter each challenge, watch its losing baseline, try two different winning strategies, undo, retry and continue in free build. Confirm none of the original scenarios changed.
+Coordinate the windowed run with all owners. Verify the combined result. Save useful
+evidence. Headless checks cannot establish appearance. Record any missing check as NOT RUN.
+
+Report under agent-runs/road-building/wave-8/RB8.1.report.md using skills/10 §4. List revision,
+files, effort, command results and exit codes, nonzero assertions, observed evidence,
+contracts, follow-ups and risks. Use FAIL for a failed or blocked gate.
+
+Final integration — resume this same task after all sibling reports arrive
+Require each lane's PASS, review every changed path, resolve contract requests serially
+and retest actual combined providers. Repeat every sibling's focused and regression
+filters and your own on the combined revision. Rerun check, full suite, architecture,
+contract and the windowed exercise. Review evidence of visible results and exact undo.
+If anything fails, route it to the owner, finish the repair and rerun the whole gate.
+Keep the wave open while blocked. Never label unobserved behavior PASS.
+
+After all checks succeed, write agent-runs/road-building/wave-8/WAVE-GATE.md and your PASS marker.
+Stage only the reviewed wave files including reports and necessary sidecars. Inspect
+git diff --cached --check and git diff --cached. Commit this wave with a meaningful
+subject beginning "road building wave 8: " and tag that commit road-building-wave-8-end.
+Verify HEAD equals the tag and git status --porcelain is clean. Report the commit SHA.
+Immediately advance to RB9.1 through the coordinator after verification.
+Do not push, force tags, sweep unrelated files into the commit or leave a post-commit edit.
