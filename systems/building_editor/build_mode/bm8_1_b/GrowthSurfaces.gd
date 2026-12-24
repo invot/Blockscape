@@ -17,6 +17,7 @@ const Site := preload("res://systems/building_editor/build_mode/bm7_1_b/Platform
 const POST_LEAST := 1.0
 const POST_WIDTH := 0.16
 const EAVES := 0.15
+const DETAIL_REACH := 0.2 ## leaves stand out this far
 const SLATS_UP := 0.32 ## of a pergola, above its eaves
 const SLAT_SPACING := 0.45
 const WALL_NAMES: Array[String] = ["Front wall", "Side wall", "Back wall", "Side wall"]
@@ -188,6 +189,17 @@ static func _wall(out: Array[Dictionary], plan: BlockPlan, frame: Dictionary, di
 	var axis := dir % 2
 	var line := Layout.Rules.wall_line(frame, dir)
 	var start := float(frame["x"] if axis == 0 else frame["z"])
+	for entry in plan.own_details():
+		for box: AABB in entry["boxes"]:
+			# What the player put on this wall or right in front of it. What is generated gives way to plants.
+			var near := (box.position.z if axis == 0 else box.position.x) - line
+			var far := (box.end.z if axis == 0 else box.end.x) - line
+			var from := (box.position.x if axis == 0 else box.position.z) - start
+			var to := (box.end.x if axis == 0 else box.end.z) - start
+			if minf(near * Layout.way_of(dir), far * Layout.way_of(dir)) < DETAIL_REACH and maxf(near * Layout.way_of(dir), far * Layout.way_of(dir)) > 0.0 \
+					and to > 0.0 and from < length and box.end.y > base and box.position.y < base + tall:
+				var rect := Rect2(length - to if dir < 2 else from, box.position.y - base, to - from, box.size.y).grow(0.04)
+				clear.append({"kind": &"detail", "points": Layout.corners_of(rect)})
 	# The ground or floor in front of it, with a step at the ends of each floor.
 	var stops: Array[float] = []
 	for i in maxi(1, ceili(length)) + 1:

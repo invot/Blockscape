@@ -1,0 +1,180 @@
+## real_1.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+INFO as built, 30 houses: 412 items below 2 m, 19 kinds | standing { "display_rack in rose": [2, 0.36, "commercial shop"], "pot_tall in rose": [4, 0.21, "commercial cafe"], "planter_box in rose": [2, 0.35, "commercial cafe"], "chair_bistro in rose": [2, 0.18, "commercial cafe"] } | on a wall {  }
+CHECK FAIL  as built
+INFO control: everything measured 3 m nearer to the street: 412 items below 2 m, 19 kinds | standing { "pot_round in mailbox": [4, 0.1, "victorian "], "pot_round in hedge": [16, 0.31, "cottage "], "planter_box in rose": [14, 0.35, "urban "], "light_bollard past the lot": [7, 1.34, "industrial "], "light_bollard on the sidewalk": [6, 0.84, "industrial "], "pot_tall past the lot": [19, 2.95, "civic office"], "pot_tall on the sidewalk": [14, 0.84, "civic office"], "planter_trough past the lot": [5, 2.33, "civic office"], "planter_trough on the sidewalk": [5, 0.9, "civic office"], "bins in rose": 
+CHECK pass  the measurement sees a shift of 3 m
+INFO pushed by [0.25, 1.75, 4.0, 0.25, 0.0, 0.0, 3.75, 1.75, 2.0, 4.0, 4.0, 0.0, 2.0, 4.0, 2.0, 2.0, 4.0, 4.0, 2.0, 2.0, 4.0, 2.0, 2.0, 4.0, 4.0, 2.0, 2.0, 4.0, 0.0, 0.0]
+INFO pushed to the street: 275 items below 2 m, 16 kinds | standing { "bins in rose": [2, 0.22, "industrial "] } | on a wall { "house_number past the lot": [15, 0.03, "cottage "], "house_number on the sidewalk": [15, 0.03, "cottage "], "shutter_board past the lot": [16, 0.05, "cottage "], "shutter_board on the sidewalk": [16, 0.05, "cottage "], "sign_plaque past the lot": [5, 0.03, "industrial "], "sign_plaque on the sidewalk": [5, 0.03, "industrial "] }
+CHECK FAIL  pushed to the street
+RESULT real faults 2
+RESULT finished
+## pathway_run.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+INFO rows [{ "id": 2, "state": "placed", "item": "table_round", "host": { "kind": "wall", "sid": 1, "face": 0, "storey": 0, "from": "end", "at_m": 4.2, "off_m": 1.45, "up_m": 0.0 }, "turn_deg": 0.0, "finishes": {  }, "cents": 11000 }, { "id": 3, "state": "locked", "item": "pot_tall", "slot": { "role": "door_side", "on": "door", "sid": 1, "face": 0, "storey": 0, "from": "center", "at_m": 0.0, "n": -1 }, "turn_deg": 0.0, "finishes": {  }, "spot": 6, "was": "auto" }]
+CHECK pass  a table of the player's, a locked pot
+INFO the player's { "table_round": (-11.34438, 143.8729), "pot_tall": (-12.27439, 143.673) }
+INFO path 0, on screen ["2 of your details now stand on the path. Move them, or lay the path round."] | notices ["2 of your details now stand on the path. Move them, or lay the path round."]
+INFO path 0: 15 items before, gone ["pot_tall -12.27 140.07", "light_globe -12.79 143.20", "light_globe -12.79 140.94", "table_square -12.12 137.32", "table_square -12.12 139.40", "table_square -12.12 144.45", "table_square -12.12 146.82", "chair_bistro -12.14 138.00", "chair_bistro -12.14 136.64", "chair_bistro -12.14 145.13", "chair_bistro -12.14 147.50", "chair_bistro -12.14 146.14"] new []
+CHECK pass  path 0: the player's table_round is still there
+CHECK pass  path 0: the player's pot_tall is still there
+INFO path 0: 3 items below 2 m, 3 kinds | standing { "table_round on a path": [5, 0.45, "commercial cafe"], "pot_tall on a path": [4, 0.47, "commercial cafe"] } | on a wall {  }
+CHECK pass  path 0 undone: all as before
+CHECK pass  path 0 redone: the same as drawn first
+CHECK pass  path 0 bulldozed (0 left): all as before
+INFO path 1, on screen ["2 of your details now stand on the path. Move them, or lay the path round."] | notices []
+INFO path 1: 15 items before, gone ["pot_tall -12.27 143.67", "pot_tall -12.27 140.07", "light_globe -12.79 143.20", "light_globe -12.79 140.94", "table_square -12.12 137.32", "table_square -12.12 139.40", "chair_bistro -12.14 138.00", "chair_bistro -12.14 136.64"] new ["pot_tall -12.27 141.02", "pot_tall -12.27 137.82", "light_globe -12.79 140.55", "table_square -12.12 137.02", "table_square -12.12 142.07", "chair_bistro -12.14 142.75", "chair_bistro -12.14 143.77"]
+CHECK pass  path 1: the player's table_round is still there
+CHECK FAIL  path 1: the player's pot_tall is still there
+INFO path 1: 14 items below 2 m, 6 kinds | standing {  } | on a wall {  }
+CHECK pass  path 1 undone: all as before
+CHECK pass  path 1 redone: the same as drawn first
+CHECK pass  path 1 bulldozed (0 left): all as before
+RESULT pathway faults 1
+RESULT finished
+## leave_100.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+CHECK pass  a bench on the lawn
+CHECK pass  Apply is there
+INFO while dragging: said []
+INFO dragged: bounds [P: (0.0, 0.0), S: (9.0, 7.0)] to [P: (0.0, -3.0), S: (9.0, 7.0)] | said ["Blocked: The bench reaches 1.4 m past the lot line."] | apply disabled false
+CHECK pass  Apply is there
+INFO the house moved (0.0, 0.0, 0.0), masses [(0.0, -3.0)]
+INFO bench in the city ok {  }
+CHECK pass  in the city the bench is inside the lot: 0.00 m past
+CHECK pass  relocating
+INFO relocate 3.0 m, said []
+INFO relocate 3.0 m: moved 0.00 m, bench 0.00 m past the lot | said ["The bench reaches 1.4 m past the lot line."]
+CHECK pass  the bench is still inside
+CHECK pass  relocating
+INFO relocate 0.5 m, said ["The bench reaches 1.4 m past the lot line."]
+INFO relocate 0.5 m: moved 0.50 m, bench 0.00 m past the lot | said ["The bench reaches 1.4 m past the lot line."]
+CHECK pass  the bench is still inside
+RESULT leave 100 faults 0
+RESULT finished
+## leave_150.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+CHECK pass  a bench on the lawn
+CHECK pass  Apply is there
+INFO while dragging: said []
+INFO dragged: bounds [P: (0.0, 0.0), S: (9.0, 7.0)] to [P: (0.0, -3.0), S: (9.0, 7.0)] | said ["Blocked: The bench reaches 1.4 m past the lot line."] | apply disabled false
+CHECK pass  Apply is there
+INFO the house moved (0.0, 0.0, 0.0), masses [(0.0, -3.0)]
+INFO bench in the city ok {  }
+CHECK pass  in the city the bench is inside the lot: 0.00 m past
+CHECK pass  relocating
+INFO relocate 3.0 m, said []
+INFO relocate 3.0 m: moved 0.00 m, bench 0.00 m past the lot | said ["The bench reaches 1.4 m past the lot line."]
+CHECK pass  the bench is still inside
+CHECK pass  relocating
+INFO relocate 0.5 m, said ["The bench reaches 1.4 m past the lot line."]
+INFO relocate 0.5 m: moved 0.50 m, bench 0.00 m past the lot | said ["The bench reaches 1.4 m past the lot line."]
+CHECK pass  the bench is still inside
+RESULT leave 150 faults 0
+RESULT finished
+## hill_0.08.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+CHECK pass  built, porch true
+INFO 0.08, porch true: 3 on the lawn, the middle of the feet at most 0.01 m off | ["bench -0.02..0.04 at (-7.5, -0.5)", "bench -0.02..0.04 at (-0.5, 7.5)", "bench -0.02..0.04 at (7.5, 0.5)"]
+CHECK pass  0.08, porch true
+RESULT hill faults 0
+RESULT finished
+## hill_0.12.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+CHECK pass  built, porch true
+INFO 0.12, porch true: 3 on the lawn, the middle of the feet at most 0.01 m off | ["bench -0.03..0.05 at (-7.5, -0.5)", "bench -0.03..0.05 at (-0.5, 7.5)", "bench -0.03..0.05 at (7.5, 0.5)"]
+CHECK pass  0.12, porch true
+RESULT hill faults 0
+RESULT finished
+## old9_p.log
+CHECK pass  loaded
+INFO 1 houses, 89 pieces, balance 14112913, own { "2 pot_round": "detached ok (7.94, 0.0, -2.01)", "3 chair_bistro": "placed ok (1.33, 0.0, -1.84)", "4 chair_bistro": "placed ok (0.81, 0.0, -1.84)", "5 light_lantern": "off ok (0.0, 0.0, 0.0)", "6 window_box": "locked ok (0.375, 0.62, -0.24)" }
+CHECK pass  1 cost nothing to open and apply again
+CHECK pass  saved and loaded
+CHECK pass  the same balance
+CHECK pass  the same plans
+RESULT old9 faults 0
+RESULT finished
+## old9_design.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+CHECK pass  rows and rules read and written unchanged
+CHECK pass  same price
+CHECK pass  built with the same rows
+INFO rows ["pot_round detached ok", "chair_bistro placed ok", "chair_bistro placed ok", "window_box locked ok", "light_lantern off ok"]
+RESULT old9 faults 0
+RESULT finished
+## round_100.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+CHECK pass  an undecorated house has no details
+CHECK pass  Decor is there
+CHECK pass  This building is there
+CHECK pass  Automatic details is there
+CHECK pass  switched on: 39 details
+CHECK pass  automatic details are free
+CHECK pass  the slider: 39 to 48
+INFO inside each other []
+CHECK pass  Lock is there
+CHECK pass  Detach is there
+CHECK pass  Remove is there
+CHECK pass  none of the three costs anything
+INFO kept ["3 pot_round", "2 window_box"] removed door/door_light/-1
+CHECK pass  Items is there
+CHECK pass  Bistro chair is there
+CHECK pass  Place it for me is there
+CHECK pass  a chair bought
+CHECK pass  it costs its 7000 cents
+CHECK pass  Copy is there
+CHECK pass  two chairs, twice the price
+CHECK pass  shuffled twice, the rows are as they were
+CHECK pass  Apply changes is there
+CHECK pass  charged what the quote says: 14000 and 14000
+CHECK pass  saved under the contract's keys
+CHECK pass  no other keys []
+CHECK pass  only the player's 5 rows are saved
+CHECK pass  Ctrl+Z in the city gives it all back
+CHECK pass  Ctrl+Shift+Z: the same again
+CHECK pass  Save is there
+CHECK pass  one design in My designs with its details
+CHECK pass  built from it
+CHECK pass  built from it
+CHECK pass  both with the player's rows
+CHECK pass  Remove a chair of the first is there
+CHECK pass  Apply is there
+INFO taking a bought chair away gives back 0 of 7000
+CHECK pass  the other copy is as it was
+CHECK pass  and so is the original
+SCRIPT ERROR: Invalid access to property or key 'mount' on a base object of type 'Dictionary'.
+CHECK pass  a design with an unknown item can be built
+CHECK pass  at its saved price
+CHECK pass  it is listed as missing
+CHECK pass  Decor is there
+CHECK pass  This building is there
+CHECK pass  Apply is not blocked
+CHECK pass  Apply is there
+CHECK pass  repainted, the row kept
+CHECK pass  the same details whatever the order of the library
+RESULT round 100 faults 0
+RESULT finished
+## climb_run.log
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+INFO cottage  Plant_90: [41, 41, 41]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [35, 35, 35]  Plant_94: [0, 0, 0]  Plant_95: [0, 0, 0]  Plant_96: [38, 38, 38]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [48, 48, 48]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [66, 66, 66]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [60, 60, 60]  Plant_106: [0, 0, 0]
+INFO suburban  Plant_90: [32, 32, 32]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [26, 26, 26]  Plant_94: [0, 0, 0]  Plant_95: [0, 0, 0]  Plant_96: [32, 32, 32]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [39, 39, 39]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [293, 293, 293]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [308, 308, 308]  Plant_106: [0, 0, 0]
+INFO craftsman  Plant_90: [38, 38, 38]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [33, 33, 33]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [246, 246, 246]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [83, 83, 83]  Plant_106: [0, 0, 0]
+INFO victorian  Plant_90: [9, 9, 9]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [9, 9, 9]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [9, 9, 9]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [523, 523, 523]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [637, 637, 637]  Plant_106: [0, 0, 0]
+INFO brick  Plant_90: [247, 247, 247]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [270, 270, 270]  Plant_94: [0, 0, 0]  Plant_95: [0, 0, 0]  Plant_96: [193, 193, 193]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [264, 264, 264]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [530, 530, 530]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [603, 603, 603]  Plant_106: [0, 0, 0]
+INFO contemporary  Plant_90: [0, 0, 0]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [0, 0, 0]  Plant_96: [0, 0, 0]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [0, 0, 0]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [175, 175, 175]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [176, 176, 176]  Plant_106: [0, 0, 0]
+INFO urban  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [11, 11, 11]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [11, 11, 11]  Plant_106: [0, 0, 0]
+INFO commercial  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [472, 472, 472]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [25, 25, 25]  Plant_106: [0, 0, 0]
+INFO industrial  Plant_90: [88, 88, 88]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [73, 73, 73]  Plant_94: [0, 0, 0]  Plant_95: [0, 0, 0]  Plant_96: [0, 0, 0]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [106, 106, 106]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [546, 546, 546]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [469, 469, 469]  Plant_106: [0, 0, 0]
+INFO civic  Plant_90: [48, 48, 48]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [42, 42, 42]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [63, 63, 63]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [364, 364, 364]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [391, 391, 391]  Plant_106: [0, 0, 0]
+RESULT leaves { 0: 7772, 1: 7772, 2: 7772, "plants with leaves before": 43 }
+RESULT finished

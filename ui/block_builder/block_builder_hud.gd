@@ -61,6 +61,11 @@ const GARDEN_TOOLS: Array[StringName] = [&"garden", &"climber", &"prune"]
 ## BM7.3: decks, porches and balconies.
 const AttachEntries := preload("res://ui/build_mode/bm7_3_h/attach_entries.gd")
 const AttachPanel := preload("res://ui/build_mode/bm7_3_h/attach_panel.gd")
+## BM9.3: small details, their browser and the Finish tab's picker.
+const DecorCard := preload("res://ui/build_mode/bm9_3_h/decor_card.gd")
+const DetailCard := preload("res://ui/build_mode/bm9_3_h/detail_card.gd")
+const FinishPicker := preload("res://ui/build_mode/bm9_3_h/finish_picker.gd")
+const Decor := preload("res://assets/build-mode/decoration/decor_library.gd")
 const PANEL_TABS := [[&"shape", "Shape"], [&"style", "Style"], [&"roof", "Roof"], [&"exterior", "Exterior"], [&"finish", "Finish"]]
 const DRAFT_STATES := {
 	&"pending": [Feedback.INFO, "Saving draft"], &"kept": [Feedback.SUCCESS, "Draft saved"],
@@ -73,7 +78,7 @@ const GESTURE_NAMES := {
 	&"pitch": "Pitching", &"overhang": "Pulling eaves", &"cut": "Cutting",
 	&"attach": "Drawing", &"attach_size": "Resizing", &"attach_move": "Moving",
 	&"attach_lift": "Raising", &"attach_access": "Moving the steps",
-	&"climber": "Planting", &"prune": "Pruning",
+	&"climber": "Planting", &"prune": "Pruning", &"detail": "Placing", &"detail_move": "Moving",
 }
 ## Below this height the tool rail packs tighter (1280×720 at 150 %).
 const SHORT_SCREEN := 700.0
@@ -166,6 +171,12 @@ var _attach_entries: AttachEntries = null
 var _attach: AttachPanel = null
 var _garden: GardenPanel = null
 var _climber: ClimberCard = null
+var _decor_card: DecorCard = null
+var _detail_card: DetailCard = null
+var _picker: FinishPicker = null
+var _decor_button: Button = null
+## The player asked for the Decor card; it closes when another tool is taken up.
+var _decor_open := false
 var _shelf: PanelContainer = null
 var _shelf_list: VBoxContainer = null
 ## [button, design id] rows still waiting for their picture.
@@ -217,6 +228,7 @@ func bind_session(session: Object) -> bool:
 	if session.has_signal("step_made"):
 		session.connect("step_made", _drop_refusal)
 	_picked = ""
+	_decor_open = false
 	if session.has_signal("gesture_changed"):
 		session.connect("gesture_changed", _on_gesture)
 	_message.visible = false
@@ -341,13 +353,16 @@ func _on_gesture(gesture: Dictionary) -> void:
 		free.x = _attach.get_global_rect().position.x
 	elif _garden.visible or _climber.visible:
 		free.x = (_garden if _garden.visible else _climber).get_global_rect().position.x
+	elif _decor_card.visible or _detail_card.visible:
+		free.x = (_decor_card if _decor_card.visible else _detail_card).get_global_rect().position.x
 	_settle_lines()
 	# The status panel grows upwards with its lines; the readout stays above it.
 	if _status_panel.visible:
 		free.y = _status_panel.get_global_rect().end.y - _status_panel.get_combined_minimum_size().y
 	_readout.show_gesture(_upright(gesture), free, _blocked.get_rect() if _blocked.visible else Rect2())
 	var held := bool(gesture.get("held", false))
-	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel, _openings_card, _attach, _garden, _climber]:
+	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel, _openings_card, _attach, _garden, _climber,
+			_decor_card, _detail_card]:
 		var covering := held and panel.visible and panel.get_global_rect().has_point(at)
 		panel.modulate.a = FADED if covering else 1.0
 
@@ -381,7 +396,15 @@ func _show_info() -> void:
 		parts.append("%s%.1f × %.1f m" % [lead, size.x, size.y])
 	if floors > 0:
 		parts.append("%d floor%s" % [floors, "" if floors == 1 else "s"])
-	var snap := float(_gesture.get("snap_m", _state.get("snap_m", 0.0)))
+	var item: bool = _gesture.get("kind", &"") in [&"detail", &"detail_move"]
+	if item:
+		# A small item has no size to read: where it goes and what it adds.
+		parts = [GESTURE_NAMES[_gesture["kind"]]]
+		if not str(_gesture.get("host_label", "")).is_empty():
+			parts.append(str(_gesture["host_label"]))
+		if int(_gesture.get("cost_cents", 0)) > 0:
+			parts.append(HudFormat.format_money_whole(int(_gesture["cost_cents"])))
+	var snap := 0.0 if item else float(_gesture.get("snap_m", _state.get("snap_m", 0.0)))
 	if snap > 0.0:
 		parts.append("Snap %s m%s" % [String.num(snap, 2), " (Shift)" if snap < 0.5 else ", Shift for finer"])
 	_info.text = "  ·  ".join(parts)
@@ -456,6 +479,7 @@ func _build(snapshot: Dictionary) -> void:
 	_openings_card.add_child(card_box)
 	_build_attach_panel()
 	_build_garden_cards()
+	_build_decor_cards()
 	_paths = PathPalette.new()
 	_paths.chosen.connect(_choose_path)
 	_root.add_child(_paths)
@@ -524,6 +548,9 @@ func _show_garden(state: Dictionary) -> void:
 	_climber.visible = not (state.get("climber", {}) as Dictionary).is_empty() and not open \
 		and state.get("tool") != &"prune"
 	_garden.visible = GardenPanel.offered(state)
+	if _decor_card.visible or _detail_card.visible:
+		_climber.visible = false
+		_garden.visible = false
 	_climber.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
 	_garden.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
 	_climber.refresh(state)
@@ -546,10 +573,83 @@ func _show_attachment(state: Dictionary) -> void:
 	_attach_entries.refresh(state)
 	var mode := AttachPanel.mode_of(state)
 	_attach.visible = mode != &"" and not _inspector.visible and not GARDEN_TOOLS.has(state.get("tool", &"")) \
-		and not _garden.visible and not _climber.visible and not bool(state.get("templates_open", false))
+		and not _garden.visible and not _climber.visible and not _decor_card.visible and not _detail_card.visible \
+		and not bool(state.get("templates_open", false))
 	if _attach.visible:
 		_attach.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
 		_attach.refresh(state)
+
+
+func _build_decor_cards() -> void:
+	_decor_card = DecorCard.new()
+	_detail_card = DetailCard.new()
+	for card: Control in [_decor_card, _detail_card]:
+		card.set("make_button", _button)
+		card.set("request", _request)
+		card.set("preview", _preview)
+		card.set("clear_preview", _clear_preview)
+		card.call("build")
+		_root.add_child(card)
+		card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		card.offset_left = -(PANEL_WIDTH + 12)
+		card.offset_right = -12
+		card.offset_top = PANEL_TOP
+	_decor_card.pictures_wanted.connect(_queue_item_pictures)
+	_root.resized.connect(_fit_decor)
+
+
+func _fit_decor() -> void:
+	for card: Control in [_decor_card, _detail_card]:
+		card.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
+		card.call("fit", _root.size.y - PANEL_TOP - 12.0)
+
+
+## The rail's Decor button. With an item selected it goes back to the browser.
+func _toggle_decor() -> void:
+	var picked: bool = not (_state.get("detail", {}) as Dictionary).is_empty()
+	_decor_open = picked or not _decor_open
+	if _state.get("tool", &"select") != &"select":
+		_send(&"set_tool", &"select")
+	if picked:
+		_send(&"select_detail", 0)
+	_refresh()
+
+
+## A selected detail takes the right side, else the browser while it is asked for
+## or an item is being placed.
+func _show_decor(state: Dictionary) -> void:
+	var tool: StringName = state.get("tool", &"select")
+	var offered := DecorCard.offered(state)
+	_decor_button.visible = offered
+	if not tool in [&"select", &"detail"]:
+		_decor_open = false
+	if tool == &"detail":
+		_decor_open = true
+	var room := _root.size.y - PANEL_TOP - 12.0
+	_detail_card.set_meta("room", room)
+	_decor_card.set_meta("room", room)
+	_detail_card.refresh(state)
+	# Placing keeps the browser up, though the item just placed is selected.
+	if tool == &"detail":
+		_detail_card.visible = false
+	_decor_card.visible = offered and _decor_open and not _detail_card.visible
+	if _decor_card.visible:
+		_decor_card.refresh(state)
+
+
+## Pictures of the items, painted like the shelf's.
+func _queue_item_pictures() -> void:
+	if _session == null:
+		return
+	for key: String in _decor_card.tiles:
+		var tile: Button = _decor_card.tiles[key]
+		var picture := StringName("decor:%s" % tile.get_meta("item"))
+		if _pictures.has(picture):
+			tile.icon = _pictures[picture]
+		else:
+			_unpainted.append([tile, picture])
+	_paint_pictures.call_deferred()
 
 
 ## Every tool stays reachable on a short screen: the rail gives up its air first.
@@ -688,12 +788,20 @@ func _build_tools() -> void:
 		elif id == &"garden":
 			column.add_child(HSeparator.new())
 		var button := _button(spec[1], spec[4] if str(spec[3]).is_empty() else "%s (%s)" % [spec[4], spec[3]],
-			func() -> void: _send(&"set_tool", id), spec[2])
+			func() -> void:
+				_decor_open = false
+				_send(&"set_tool", id), spec[2])
 		button.toggle_mode = true
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.custom_minimum_size = Vector2(116, 34)
 		column.add_child(button)
 		_tool_buttons[id] = button
+	_decor_button = _button("Decor", "Pots, lamps, chairs and other small things", _toggle_decor, "ti-sparkles")
+	_decor_button.name = "DecorTool"
+	_decor_button.toggle_mode = true
+	_decor_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_decor_button.custom_minimum_size = Vector2(116, 34)
+	column.add_child(_decor_button)
 	_paths_button = _button("Paths", "Lay a path; the design is kept as a draft",
 		func() -> void: _toggle_paths(), "ti-vector-bezier-2")
 	_paths_button.toggle_mode = true
@@ -847,6 +955,14 @@ func _build_inspector(snapshot: Dictionary) -> void:
 		if id != &"style" and id != &"shape":
 			_style.build_page(id, page)
 	_style.build_cards(_tabs[&"style"][1])
+	_picker = FinishPicker.new()
+	_picker.make_button = _button
+	_picker.request = _request
+	_picker.preview = _preview
+	_picker.clear_preview = _clear_preview
+	_picker.session = func() -> Object: return _session
+	_picker.build()
+	(_tabs[&"finish"][1] as Control).add_child(_picker)
 	_shape = ShapePanel.new()
 	_shape.make_button = _button
 	_shape.request = _request
@@ -948,6 +1064,8 @@ func _plain_box(tab: StringName) -> VBoxContainer:
 
 
 func _request(action: StringName, payload: Dictionary = {}) -> void:
+	if action == &"choose":
+		FinishPicker.remember(payload)
 	if _session != null:
 		_session.call("request_action", action, payload)
 
@@ -1099,8 +1217,10 @@ func _toggle_gable(face: int) -> void:
 func _show_part(state: Dictionary) -> void:
 	_part = state.get("selected", {})
 	_inspector.visible = not _part.is_empty() and not GARDEN_TOOLS.has(state.get("tool", &"")) \
-		and not _garden.visible and not _climber.visible and not bool(state.get("templates_open", false))
+		and not _garden.visible and not _climber.visible and not _decor_card.visible and not _detail_card.visible \
+		and not bool(state.get("templates_open", false))
 	_show_style(state)
+	_picker.refresh(state)
 	_show_manipulation(state)
 	if _part.is_empty():
 		return
@@ -1151,7 +1271,7 @@ func _show_openings(state: Dictionary) -> void:
 	_openings.refresh(state)
 	_openings_card.visible = not _inspector.visible and not _attach.visible and (_openings.visible or _openings.links_box.visible) \
 		and not GARDEN_TOOLS.has(state.get("tool", &"")) and not _garden.visible and not _climber.visible \
-		and not bool(state.get("templates_open", false))
+		and not _decor_card.visible and not _detail_card.visible and not bool(state.get("templates_open", false))
 	if _openings_card.visible:
 		_openings_card.reset_size()
 	_queue_fit()
@@ -1244,7 +1364,7 @@ func _build_shelf() -> void:
 
 
 func _fill_shelf() -> void:
-	_unpainted = _unpainted.filter(func(row: Array) -> bool: return String(row[1]).begins_with("family:"))
+	_unpainted = _unpainted.filter(func(row: Array) -> bool: return String(row[1]).begins_with("family:") or String(row[1]).begins_with("decor:"))
 	for child in _shelf_list.get_children():
 		_shelf_list.remove_child(child)
 		child.queue_free()
@@ -1314,15 +1434,26 @@ func _paint_pictures() -> void:
 		if not is_instance_valid(row[0]):
 			continue
 		var id: StringName = row[1]
-		var mesh: ArrayMesh = _session.call("family_mesh", StringName(String(id).trim_prefix("family:"))) \
-			if String(id).begins_with("family:") else _session.call("preview_mesh", id)
+		if _pictures.has(id):
+			(row[0] as Button).icon = _pictures[id]
+			continue
+		var item := String(id).begins_with("decor:")
+		var mesh: ArrayMesh
+		if item:
+			mesh = Decor.mesh(StringName(String(id).trim_prefix("decor:")))
+		elif String(id).begins_with("family:"):
+			mesh = _session.call("family_mesh", StringName(String(id).trim_prefix("family:")))
+		else:
+			mesh = _session.call("preview_mesh", id)
 		if mesh == null:
 			continue
 		_studio_model.mesh = mesh
+		_studio_model.material_override = Decor.material(StringName(String(id).trim_prefix("decor:"))) if item else null
 		var box := mesh.get_aabb()
 		var centre := box.get_center()
-		var reach := box.size.length() * 1.45 + 1.0
-		var from := centre + Vector3(0.55, 0.5, -0.68).normalized() * reach
+		# A house shows its front from -Z, an item its own from +Z.
+		var reach := box.size.length() * (1.6 if item else 1.45) + (0.15 if item else 1.0)
+		var from := centre + Vector3(0.55, 0.5, 0.68 if item else -0.68).normalized() * reach
 		_studio_camera.look_at_from_position(from, centre, Vector3.UP)
 		_studio.render_target_update_mode = SubViewport.UPDATE_ONCE
 		await RenderingServer.frame_post_draw
@@ -1415,13 +1546,17 @@ func _refresh() -> void:
 	for id: StringName in _decor_buttons:
 		(_decor_buttons[id] as Button).set_pressed_no_signal(id == state.get("decor"))
 	_decor_row.visible = tool == &"garden"
+	_show_decor(state)
+	_decor_button.set_pressed_no_signal(_decor_card.visible or _detail_card.visible)
+	if _decor_button.button_pressed and tool == &"select":
+		(_tool_buttons[&"select"] as Button).set_pressed_no_signal(false)
 	_show_garden(state)
 	_show_part(state)
 	_show_attachment(state)
 	_show_openings(state)
 	# The status line takes the inspector's room when nothing is selected.
 	_status_panel.offset_right = -(PANEL_WIDTH + 36) if _inspector.visible or _attach.visible or _openings_card.visible \
-		or _garden.visible or _climber.visible else -12.0
+		or _garden.visible or _climber.visible or _decor_card.visible or _detail_card.visible else -12.0
 	var open := bool(state.get("templates_open", false))
 	if open and not _shelf.visible:
 		_fill_shelf()
@@ -1437,7 +1572,9 @@ func _show_cost() -> void:
 	var applied: StringName = _state.get("applied_state", &"new")
 	# What building here will actually charge, grading and all.
 	var charge := int(_state.get("cost_cents", 0) if site.is_empty() else site.get("charge_cents", 0))
-	var dragged := bool(_gesture.get("held", false)) and _gesture.has("cost_cents")
+	# An item being placed carries its own price, not the building's.
+	var dragged: bool = bool(_gesture.get("held", false)) and _gesture.has("cost_cents") \
+		and _gesture.get("kind", &"") != &"detail"
 	var changing := dragged and int(_gesture.get("cost_delta_cents", 0)) != 0
 	var about := ""
 	if changing:

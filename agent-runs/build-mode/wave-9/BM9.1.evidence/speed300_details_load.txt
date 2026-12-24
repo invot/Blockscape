@@ -1,0 +1,3 @@
+RESULT load 13383 ms, first picture after 15140 ms, all details after 20436 ms (200 frames, p50 34.2 p95 42.9)
+RESULT load 13047 ms, first picture after 13461 ms, all details after 13463 ms (0 frames, p50 -1.0 p95 -1.0)
+RESULT load 13038 ms, first picture after 14571 ms, all details after 14573 ms (0 frames, p50 -1.0 p95 -1.0)

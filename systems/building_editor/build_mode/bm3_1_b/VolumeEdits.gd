@@ -146,6 +146,7 @@ static func copy(plan: BlockPlan, ids: Array[int]) -> Array[int]:
 	var all := BlockPlan.Plants.copies(plan, renamed)
 	plan.attachments.append_array(AttachmentRules.copied(plan.attachments, renamed, plan.next_mass_id()))
 	BlockPlan.Plants.add_copies(plan, all)
+	BlockPlan.DetailEdits.add_copies(plan, all)
 	return out
 
 
@@ -183,6 +184,9 @@ static func mirror(plan: BlockPlan, ids: Array[int], sideways: bool, about: floa
 				frames[hung] = Vector2.ZERO
 		BlockPlan.Platforms.mirror(plan.attachments, frames, sideways)
 		BlockPlan.Plants.mirror(plan, frames, sideways)
+		BlockPlan.DetailEdits.mirror(plan, frames, sideways)
+	if ids.size() == plan.masses.size():
+		BlockPlan.DetailEdits.mirror_ground(plan, sideways, about)
 
 
 static func _flip_row(row: Dictionary, sideways: bool, size: Vector2) -> void:

@@ -291,6 +291,8 @@ static func _window(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: fl
 			_pane(sink, frame, u, sill, w, h, glass, trim, 2, 2)
 			sink.box(frame, Vector3(u, sill + h + 0.13, 0.07), Vector3(w + 0.3, 0.14, 0.14), &"limestone" if plan.style == &"townhouse" else trim)
 	sink.box(frame, Vector3(u, sill - 0.07, 0.11), Vector3(w + 0.28, 0.1, 0.22), &"limestone")
+	if not plan.detail_rules.is_empty():
+		return # DetailRules decides about shutters and flower boxes.
 	if plan.style == &"cottage" or plan.style == &"shop":
 		var room := face_room(u, w)
 		if room > 0.3:
@@ -392,7 +394,7 @@ static func _balcony(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: f
 	for i in posts + 1:
 		var at := u - span * 0.5 + 0.03 + (span - 0.06) * i / posts
 		sink.box(frame, Vector3(at, 0.5, 0.83), Vector3(0.035, 0.92, 0.035), rail, true)
-	if roll % 2 == 0:
+	if roll % 2 == 0 and plan.detail_rules.is_empty():
 		var pot := u - span * 0.5 + 0.28
 		sink.box(frame, Vector3(pot, 0.2, 0.62), Vector3(0.24, 0.3, 0.24), &"terracotta", true)
 		sink.blob(frame * Vector3(pot, 0.5, 0.62), Vector3(0.22, 0.24, 0.22), &"leaf")
@@ -432,14 +434,15 @@ static func _door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, u: floa
 	if level == 0 and not bare:
 		sink.box(frame, Vector3(u, 0.07, 0.3), Vector3(w + 0.55, 0.14, 0.62), &"stone")
 		sink.box(frame, Vector3(u, 0.03, 0.72), Vector3(w + 0.25, 0.06, 0.28), &"stone")
-		for side: float in [-1.0, 1.0]:
+		for side: float in ([-1.0, 1.0] if plan.detail_rules.is_empty() else []):
 			var pot := u + side * (w * 0.5 + 0.34)
 			sink.box(frame, Vector3(pot, 0.2, 0.2), Vector3(0.28, 0.38, 0.28), &"terracotta")
 			sink.blob(frame * Vector3(pot, 0.58, 0.22), Vector3(0.2, 0.27, 0.2), &"leaf", side)
-	# A lantern beside the door.
-	var lamp := u + w * 0.5 + 0.27
-	sink.box(frame, Vector3(lamp, h * 0.86, 0.1), Vector3(0.13, 0.2, 0.13), &"lamp_glow")
-	sink.box(frame, Vector3(lamp, h * 0.86 + 0.14, 0.1), Vector3(0.19, 0.07, 0.19), &"trim")
+	if plan.detail_rules.is_empty():
+		# A lantern beside the door.
+		var lamp := u + w * 0.5 + 0.27
+		sink.box(frame, Vector3(lamp, h * 0.86, 0.1), Vector3(0.13, 0.2, 0.13), &"lamp_glow")
+		sink.box(frame, Vector3(lamp, h * 0.86 + 0.14, 0.1), Vector3(0.19, 0.07, 0.19), &"trim")
 	if bare:
 		return
 	match plan.style:

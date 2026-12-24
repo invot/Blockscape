@@ -72,6 +72,13 @@ must also appear in the shipped credits screen (P5.3). Keep it if the music stay
 | Six climbing species (stem, leaf, flower and hanging meshes built in code, one shader) and ten lattice finishes with a timber grain map | `assets/build-mode/climbers/` | Original, made in this project by `climber_shapes.gd` and `assets/build_mode/bm8_3_a/generate_lattice.gd`. Nothing downloaded | CC0-1.0 (project-generated) | 2026-12-24 | procedural |
 | Climber viewer and grain generator | `assets/build_mode/bm8_3_a/` | Authored in this project (BM8.3) | CC0-1.0 (project-generated) | 2026-12-24 | none |
 
+## Build mode BM9.2: decoration items (ours, no download)
+
+| Item | Path | Source | Licence | Date | Changes |
+|---|---|---|---|---|---|
+| 40 decoration items in six collections (pots, planters, shutters, lights, mailboxes, numbers, seating, tables, menus, shop displays, signs, canopies, vents, service details): meshes built in code, one shader, no textures. Flower-head and trailing leaf shapes are reused from the BM8.3 climbers | `assets/build-mode/decoration/` | Original, made in this project by `decor_shapes.gd`. Nothing downloaded | CC0-1.0 (project-generated) | 2026-12-24 | procedural |
+| Decoration viewer and district check | `assets/build_mode/bm9_2_a/` | Authored in this project (BM9.2) | CC0-1.0 (project-generated) | 2026-12-24 | none |
+
 ## Pending imports (not yet in the tree)
 
 The plan does not require any of these before Wave 5 (`docs/00-STRATEGY.md` §10 Q2).

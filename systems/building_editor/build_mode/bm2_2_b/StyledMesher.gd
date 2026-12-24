@@ -204,9 +204,10 @@ static func _window(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole:
 				sink.box(frame, Vector3(u, y, 0.03), Vector3(w + 0.09, 0.05, 0.08), look["frame"])
 	if not full:
 		return
-	if (family == &"cottage" or (family == &"suburban" and bay["dir"] == 0)) and not arched:
+	var slotted: bool = look.get("slotted", false) # DetailRules decides about the small things.
+	if (family == &"cottage" or (family == &"suburban" and bay["dir"] == 0)) and not arched and not slotted:
 		_shutters(sink, frame, hole, bay)
-	if family == &"cottage" and int(cell.y) < 3 and plan.roll_at(cell, bay["dir"], &"box") % 3 == 0:
+	if family == &"cottage" and not slotted and int(cell.y) < 3 and plan.roll_at(cell, bay["dir"], &"box") % 3 == 0:
 		BlockMeshBuilder.add_flower_box(sink, frame, u, hole.position.y - 0.2, w, roll)
 	elif family == &"urban" and hole.position.y < 0.7:
 		add_rail(sink, frame, hole.position.x, hole.end.x, hole.position.y, 0.62, 0.05, look["frame"], 0)
@@ -331,7 +332,7 @@ static func _balcony(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole
 		for side: float in [-1.0, 1.0]:
 			sink.box(frame, Vector3(u + side * (span * 0.5 - 0.16), -0.27, 0.16), Vector3(0.12, 0.32, 0.32), look["trim"])
 	_guard(sink, frame, u - span * 0.5, u + span * 0.5, 0.04, reach, look, modern)
-	if look["extras"] == &"full" and plan.roll_at(bay["cell"], bay["dir"], &"pot") % 2 == 0:
+	if look["extras"] == &"full" and not look.get("slotted", false) and plan.roll_at(bay["cell"], bay["dir"], &"pot") % 2 == 0:
 		var pot := u + span * 0.5 - 0.32
 		sink.box(frame, Vector3(pot, 0.22, reach - 0.35), Vector3(0.28, 0.34, 0.28), &"terracotta")
 		sink.blob(frame * Vector3(pot, 0.56, reach - 0.35), Vector3(0.24, 0.28, 0.24), &"leaf")

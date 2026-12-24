@@ -4,6 +4,10 @@ extends Node3D
 ##
 ## The grass around them belongs to the terrain's GroundCover: it gets the garden paths from
 ## here, and says where a building being drawn needs the garden out of the way (BM4.1).
+## The plants somewhere are others than before. All areas of one change together.
+signal garden_changed(areas: Array[Rect2])
+
+const SERVICE_KEY := &"lot_gardens"
 const Kit := preload("res://scenes/world/GardenKit.gd")
 const Plants := preload("res://assets/build-mode/vegetation/plant_library.gd")
 const BATCH_METRES := 60.0
@@ -14,6 +18,9 @@ const LIBRARY := {"oak": &"oak", "maple": &"maple", "copper": &"copper", "blosso
 const REACH := {"oak": 1.6, "maple": 1.6, "copper": 1.6, "blossom": 1.6, "fir": 1.6,
 	"hedge": 0.5, "rose": 0.5, "daisy": 0.5, "mailbox": 0.2, "path": 0.0}
 const PATH_HALF_WIDTH := 0.66
+## For get_plants(): the metres round each kind that belong to it.
+const ROOM := {"oak": 0.4, "maple": 0.4, "copper": 0.4, "blossom": 0.4, "fir": 0.6, "hedge": 0.38, "rose": 0.38, "daisy": 0.2,
+	"mailbox": 0.3, "path": 0.66}
 ## Air between a crown and a wall or the way to the door, metres.
 const CROWN_GAP := 0.3
 const FRAME_BUDGET_US := 3200
@@ -41,6 +48,67 @@ var _moved: Array[Rect2] = [] ## clearances that changed meanwhile
 var _ribbons := {} ## lot id -> garden paths found in this round
 var _sent := {} ## path owner -> lines the ground cover has
 var _cover: Object
+
+
+func _enter_tree() -> void:
+	ServiceLocator.register(SERVICE_KEY, self)
+
+
+func _exit_tree() -> void:
+	ServiceLocator.unregister(SERVICE_KEY, self)
+
+
+## The plants on show that stand in a part of the world: x, z and the metres round it where
+## nothing else should stand. The slabs of a garden's own walk count as well, fences do not.
+func get_plants(area: Rect2) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for batch: Dictionary in _placed.values():
+		if not ROOM.has(batch.kind) or not area.intersects(_area_of(batch), true):
+			continue
+		var room: float = ROOM[batch.kind]
+		for pose: Transform3D in batch.transforms:
+			if area.has_point(Vector2(pose.origin.x, pose.origin.z)):
+				out.append(Vector3(pose.origin.x, pose.origin.z, room))
+	return out
+
+
+static func _area_of(batch: Dictionary) -> Rect2:
+	if not batch.has("area"):
+		var poses: Array = batch.transforms
+		var area := Rect2(poses[0].origin.x, poses[0].origin.z, 0.0, 0.0)
+		for pose: Transform3D in poses:
+			area = area.expand(Vector2(pose.origin.x, pose.origin.z))
+		batch["area"] = area
+	return batch["area"]
+
+
+## Where the plants of two gardens differ, one area for each batch.
+static func _differences(old: Dictionary, now: Dictionary) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var keys := old.duplicate()
+	keys.merge(now)
+	for key: String in keys:
+		if not ROOM.has(keys[key].kind):
+			continue
+		var before: Array = old[key].transforms if old.has(key) else []
+		var after: Array = now[key].transforms if now.has(key) else []
+		if before == after:
+			continue
+		var there := {}
+		for pose: Transform3D in before:
+			there[pose.origin] = true
+		var changed: Array[Vector3] = []
+		for pose: Transform3D in after:
+			if not there.erase(pose.origin):
+				changed.append(pose.origin)
+		changed.append_array(there.keys())
+		if changed.is_empty():
+			continue
+		var area := Rect2(changed[0].x, changed[0].z, 0.0, 0.0)
+		for point in changed:
+			area = area.expand(Vector2(point.x, point.z))
+		out.append(area)
+	return out
 
 
 func _process(_delta: float) -> void:
@@ -499,6 +567,7 @@ func _build(start: int) -> void:
 
 ## All gardens change in the same frame.
 func _publish() -> void:
+	var news := _differences(_placed, _coming)
 	_drop(_placed)
 	_placed = _coming
 	_coming = {}
@@ -509,6 +578,8 @@ func _publish() -> void:
 		_clearance_changed(_moved.duplicate())
 		_moved.clear()
 	_send_paths()
+	if not news.is_empty():
+		garden_changed.emit(news)
 
 
 func _drop(batches: Dictionary) -> void:

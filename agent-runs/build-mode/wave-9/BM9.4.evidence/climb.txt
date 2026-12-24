@@ -1,0 +1,23 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+INFO cottage  Plant_90: [41, 247, 73]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [35, 231, 52]  Plant_94: [0, 0, 0]  Plant_95: [0, 0, 0]  Plant_96: [38, 10, 10]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [48, 230, 177]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [66, 323, 93]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [60, 345, 94]  Plant_106: [0, 0, 0]
+INFO suburban  Plant_90: [32, 32, 32]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [26, 26, 23]  Plant_94: [0, 0, 0]  Plant_95: [0, 0, 0]  Plant_96: [32, 32, 3]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [39, 39, 39]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [293, 62, 62]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [308, 63, 63]  Plant_106: [0, 0, 0]
+INFO craftsman  Plant_90: [38, 38, 38]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [33, 33, 33]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [246, 246, 246]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [83, 83, 83]  Plant_106: [0, 0, 0]
+INFO victorian  Plant_90: [9, 9, 9]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [9, 9, 9]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [9, 9, 9]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [523, 501, 473]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [637, 606, 602]  Plant_106: [0, 0, 0]
+INFO brick  Plant_90: [247, 50, 50]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [270, 57, 57]  Plant_94: [0, 0, 0]  Plant_95: [0, 0, 0]  Plant_96: [193, 142, 142]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [264, 175, 175]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [530, 460, 443]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [603, 537, 537]  Plant_106: [0, 0, 0]
+INFO contemporary  Plant_90: [0, 0, 0]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [0, 0, 0]  Plant_96: [0, 0, 0]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [0, 0, 0]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [175, 175, 156]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [176, 176, 167]  Plant_106: [0, 0, 0]
+INFO urban  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [11, 11, 11]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [11, 11, 11]  Plant_106: [0, 0, 0]
+INFO commercial  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [472, 469, 469]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [25, 25, 25]  Plant_106: [0, 0, 0]
+INFO industrial  Plant_90: [88, 88, 73]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [73, 62, 56]  Plant_94: [0, 0, 0]  Plant_95: [0, 0, 0]  Plant_96: [0, 0, 0]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [106, 94, 82]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [546, 546, 517]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [469, 469, 461]  Plant_106: [0, 0, 0]
+INFO civic  Plant_90: [48, 48, 48]  Plant_91: [0, 0, 0]  Plant_92: [0, 0, 0]  Plant_93: [42, 42, 42]  Plant_97: [0, 0, 0]  Plant_98: [0, 0, 0]  Plant_99: [63, 63, 63]  Plant_100: [0, 0, 0]  Plant_101: [0, 0, 0]  Plant_102: [364, 80, 80]  Plant_103: [0, 0, 0]  Plant_104: [0, 0, 0]  Plant_105: [391, 80, 80]  Plant_106: [0, 0, 0]
+RESULT leaves { 0: 7772, 1: 7034, 2: 5968, "plants with leaves before": 43, "bare at 100 %": 1 }
+RESULT finished
+WARNING: 32 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+ERROR: Pages in use exist at exit in PagedAllocator: N12VariantPools12BucketMediumE
+   at: ~PagedAllocator (./core/templates/paged_allocator.h:170)

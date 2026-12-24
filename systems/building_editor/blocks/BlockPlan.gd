@@ -29,6 +29,8 @@ const PlatformLayout := preload("res://systems/building_editor/build_mode/bm7_1_
 const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
 const TrellisLayout := preload("res://systems/building_editor/build_mode/bm8_1_b/TrellisLayout.gd")
 const Plants := preload("res://systems/building_editor/build_mode/bm8_1_b/PlantEdits.gd")
+const DetailEdits := preload("res://systems/building_editor/build_mode/bm9_1_b/DetailEdits.gd")
+const DetailLayout := preload("res://systems/building_editor/build_mode/bm9_1_b/DetailLayout.gd")
 ## What to_dict() writes itself; any other key is kept and written back (CR-093).
 const KEYS: Array[String] = [
 	"version", "name", "style", "paint", "accent", "roof", "roof_color", "facade", "use_tag", "xs", "zs",
@@ -36,6 +38,7 @@ const KEYS: Array[String] = [
 	"gen", "next_id", "family", "overrides", "cuts", "carry", "links",
 	AttachmentRules.KEY, AttachmentRules.KEY_CENTS, AttachmentRules.KEY_GROUND,
 	ClimberRules.KEY, ClimberRules.KEY_CENTS,
+	DetailRules.KEY, DetailRules.KEY_RULES, DetailRules.KEY_CENTS,
 	PlatformGrade.KEY, # Belongs to the building that stands, never to a design.
 ]
 
@@ -102,6 +105,9 @@ var links: Array = []
 var attachments: Array = []
 ## Climbing plants (CR-103), see PlantEdits.
 var climbers: Array = []
+## The player's own small details and what is generated besides (CR-104); see DetailRules.
+var detail_rows: Array = []
+var detail_rules: Dictionary = {}
 var attachment_ground: Dictionary = {}
 var grade: PlatformGrade.Cut = null ## what the builder would do to the ground; never saved
 var extra: Dictionary = {}
@@ -121,6 +127,9 @@ var _platform_doors: Dictionary = {} ## face Vector4i -> true: an automatic door
 var _trellises: Variant = null ## these three are worked out when first asked for
 var _surfaces: Variant = null  ## what plants can grow on, see GrowthSurfaces
 var _plants: Variant = null    ## where the plants stand, see PlantEdits
+var _details: DetailLayout = null ## where the small details are
+var _around: DetailLayout.Surroundings = null ## what lies round the place it stands on; never saved
+var _kept_openings: Dictionary = {} ## face Vector4i -> the window a detail of the player's is on
 
 
 # --- masses -------------------------------------------------------------------
@@ -154,6 +163,7 @@ func remove_part(id: int) -> void:
 func _drop_rows_of(gone: Array[int]) -> void:
 	overrides = overrides.filter(func(row: Variant) -> bool:
 		return not BuildDetail.is_usable(row) or not int(row["sid"]) in gone)
+	detail_rows = DetailRules.part_removed(detail_rows, gone)
 
 
 ## Fill a cut-out in again. Its number is used up, like a part's.
@@ -227,6 +237,8 @@ func look_of(mass: Dictionary) -> Dictionary:
 	var id := int(mass["id"])
 	if not _looks.has(id):
 		_looks[id] = Styles.look(self, mass)
+		if not detail_rules.is_empty():
+			_looks[id]["slotted"] = true # The small things are drawn from their slots.
 	return _looks[id]
 
 
@@ -325,6 +337,7 @@ func _place_rows() -> void:
 		if not row.is_empty():
 			_covered[key] = faces.get(key, &"")
 			faces[key] = &"blank" if row.get("state") == BuildDetail.OFF else StringName(str(row["value"]))
+	_place_kept()
 	place_links()
 
 
@@ -385,7 +398,8 @@ func place_platforms() -> void:
 	_trellises = null
 	_surfaces = null
 	_plants = null
-	if (attachments.is_empty() and climbers.is_empty()) or cells.is_empty():
+	_details = null
+	if (attachments.is_empty() and climbers.is_empty() and detail_rows.is_empty() and detail_rules.is_empty()) or cells.is_empty():
 		return
 	_shaper = self
 	if not massed:
@@ -394,7 +408,7 @@ func place_platforms() -> void:
 		parts.xs = xs
 		parts.zs = zs
 		for key: String in ["heights", "ground_height", "story_height", "cells", "faces", "gen", "style", "paint", "roof", "roof_color",
-				"accent", "seed_value", "attachments", "climbers"]:
+				"accent", "seed_value", "attachments", "climbers", "detail_rows", "detail_rules", "use_tag", "decor"]:
 			var value: Variant = get(key)
 			parts.set(key, value.duplicate(true) if value is Array or value is Dictionary else value)
 		parts.attachment_ground = attachment_ground
@@ -471,6 +485,61 @@ func plants() -> Array[Dictionary]:
 	if on._plants == null:
 		on._plants = Plants.locate(on) if not on.climbers.is_empty() else ([] as Array[Dictionary])
 	return on._plants
+
+
+## Every small detail with where it is now, in plan metres; see DetailLayout. Not to be changed.
+func details() -> Array[Dictionary]:
+	return detail_site().entries if not detail_rows.is_empty() or not detail_rules.is_empty() else ([] as Array[Dictionary])
+
+
+## Those the player chose or added. Plants grow round these; the generated ones give way to plants.
+func own_details() -> Array[Dictionary]:
+	return detail_site().own if not detail_rows.is_empty() else ([] as Array[Dictionary])
+
+
+## Tell the plan what lies round it: see Surroundings. Null where that isn't known.
+func look_round(at: DetailLayout.Surroundings) -> void:
+	if is_same(at, _around):
+		return
+	_around = at
+	_details = null
+	if _shaper != null:
+		_shaper._details = null
+
+
+func around() -> DetailLayout.Surroundings:
+	return _around
+
+
+## The same with what it was worked out from: slots, walls and what is in the way.
+func detail_site() -> DetailLayout:
+	var on := _shaper if _shaper != null else self
+	if on._details == null:
+		on._details = DetailLayout.new(on, _around)
+	return on._details
+
+
+func set_details(rows: Array, next: int = 0) -> void:
+	detail_rows = rows
+	next_id = maxi(next_id, next)
+	_place_kept()
+	place_platforms()
+
+
+func set_detail_rules(value: Dictionary) -> void:
+	detail_rules = value
+	_looks.clear()
+	place_platforms()
+
+
+## A window box or shutters the player chose keep their window when the building is shuffled.
+func _place_kept() -> void:
+	_kept_openings.clear()
+	for row: Variant in detail_rows:
+		if DetailRules.is_usable(row) and row.has("opening") and row["state"] in [DetailRules.CUSTOM, DetailRules.LOCKED]:
+			var key := face_of(row["slot"])
+			if key.y >= 0 and StringName(str(row["opening"])) in DETAILS:
+				_kept_openings[key] = StringName(str(row["opening"]))
 
 
 ## What stands right in front of a wall bay, or {}; see PlatformLayout.
@@ -692,12 +761,15 @@ func drop_masses() -> void:
 		Platforms.hold(self)
 	if massed and not climbers.is_empty():
 		Plants.hold(self)
+	if massed and not detail_rows.is_empty():
+		DetailEdits.hold(self)
 	massed = false
 	masses.clear()
 	_owners.clear()
 	_looks.clear()
 	_placed.clear()
 	_covered.clear()
+	_kept_openings.clear()
 	links.clear()
 	place_links()
 
@@ -786,7 +858,10 @@ func to_masses() -> void:
 		Platforms.rebind(self)
 	if not climbers.is_empty():
 		Plants.rebind(self)
-	if not attachments.is_empty() or not climbers.is_empty():
+	if not detail_rows.is_empty():
+		DetailEdits.rebind(self)
+		_place_kept()
+	if not attachments.is_empty() or not climbers.is_empty() or not detail_rows.is_empty():
 		place_platforms()
 
 
@@ -1201,6 +1276,8 @@ func detail_at(cell: Vector3i, dir: int, door: Vector4i) -> StringName:
 		return &"blank"
 	var mass := mass_of(cell)
 	if is_styled(mass):
+		if _kept_openings.has(key) and key != door and look_of(mass)["windows"] == &"auto":
+			return _kept_openings[key]
 		return Styles.detail(self, cell, dir, key == door)
 	var roll := face_hash(cell, dir)
 	var look := style
@@ -1402,6 +1479,8 @@ func compile(id: StringName = &"") -> BuildingBlueprint:
 		blueprint.blocks[AttachmentRules.KEY_CENTS] = attachment_cents()
 	if not climbers.is_empty():
 		blueprint.blocks[ClimberRules.KEY_CENTS] = Plants.cents(self)
+	if not detail_rows.is_empty():
+		blueprint.blocks[DetailRules.KEY_CENTS] = DetailEdits.cents(self)
 	blueprint.rebuild_slabs()
 	return blueprint
 
@@ -1688,7 +1767,7 @@ func to_dict() -> Dictionary:
 		out["family"] = String(family)
 	if next_id > 0 and next_id > BuildDetail.next_part_id(0, _part_ids()):
 		out["next_id"] = next_id
-	elif not attachments.is_empty() or not climbers.is_empty():
+	elif not attachments.is_empty() or not climbers.is_empty() or not detail_rows.is_empty():
 		# Older builds don't count these, so the number is written for them.
 		out["next_id"] = next_mass_id()
 	if not overrides.is_empty():
@@ -1705,6 +1784,10 @@ func to_dict() -> Dictionary:
 			out[AttachmentRules.KEY_GROUND] = attachment_ground.duplicate()
 	if not climbers.is_empty():
 		out[ClimberRules.KEY] = climbers.duplicate(true)
+	if not detail_rows.is_empty():
+		out[DetailRules.KEY] = detail_rows.duplicate(true)
+	if not detail_rules.is_empty():
+		out[DetailRules.KEY_RULES] = detail_rules.duplicate(true)
 	out.merge(extra.duplicate(true))
 	return out
 
@@ -1717,6 +1800,7 @@ func _part_ids() -> Array[int]:
 			out.append_array(Cuts.ids(mass))
 	out.append_array(AttachmentRules.ids(attachments))
 	out.append_array(ClimberRules.ids(climbers))
+	out.append_array(DetailRules.ids(detail_rows))
 	return out
 
 
@@ -1757,7 +1841,12 @@ static func from_dict(data: Dictionary) -> BlockPlan:
 			plan.attachment_ground = (data[AttachmentRules.KEY_GROUND] as Dictionary).duplicate()
 	if data.get(ClimberRules.KEY) is Array:
 		plan.climbers = (data[ClimberRules.KEY] as Array).duplicate(true)
+	if data.get(DetailRules.KEY) is Array:
+		plan.detail_rows = (data[DetailRules.KEY] as Array).duplicate(true)
+	plan.detail_rules = DetailRules.rules_of(data)
 	plan.extra = BuildDetail.unknown_keys(data, KEYS)
+	if plan.detail_rules.is_empty() and data.has(DetailRules.KEY_RULES):
+		plan.extra[DetailRules.KEY_RULES] = data[DetailRules.KEY_RULES] # Of no use here, but not ours to drop.
 	var rows: Array = data.get("cells", [])
 	if rows.size() > MAX_CELLS:
 		return null
@@ -1795,4 +1884,5 @@ func duplicate_plan() -> BlockPlan:
 	var copy := from_dict(to_dict())
 	if attachments.is_empty() and not attachment_ground.is_empty():
 		copy.attachment_ground = attachment_ground.duplicate() # For the first one put on it.
+	copy.look_round(_around)
 	return copy

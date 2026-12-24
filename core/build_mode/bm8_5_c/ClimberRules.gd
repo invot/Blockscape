@@ -25,7 +25,8 @@ const LOST := &"lost"       ## not drawn, not paid for, reported
 
 const CODE_LOST := &"climber_lost"
 ## The rules a new plant grows by. A change that would move leaves of saved plants gets the next number.
-const GEN := 1
+## A row without the key is as old as they get: 1.
+const GEN := 2
 ## One planted root. Growing, pruning and another species or colour are free.
 const ROOT_CENTS := 4_500
 const SNAP_M := 0.01
@@ -38,14 +39,16 @@ const FOOT_M := 0.1
 
 ## What the player can set. `look` holds only what was set; the rest is this default.
 const SETTINGS := {
-	"coverage": {"min": 0.1, "max": 1.0, "step": 0.05, "default": 0.6},
+	"coverage": {"min": 0.1, "max": 1.0, "step": 0.05, "default": 0.8},
 	"height_m": {"min": 0.0, "max": 20.0, "step": 0.1, "default": 0.0}, ## 0 = as high as it gets
 	"spread_m": {"min": 0.0, "max": 20.0, "step": 0.1, "default": 0.0}, ## 0 = as wide as it gets
 	"maturity": {"min": 0.05, "max": 1.0, "step": 0.05, "default": 1.0},
-	"density": {"min": 0.1, "max": 1.0, "step": 0.05, "default": 0.6},
+	"density": {"min": 0.1, "max": 1.0, "step": 0.05, "default": 0.8},
 	"direction": {"min": -1.0, "max": 1.0, "step": 0.05, "default": 0.0}, ## -1 to the start, 0 up, 1 to the end
 	"bloom": {"default": ""}, ## a colour of the species, "" = its own
 }
+## What a setting that was never touched means to plants of older rules, by their `gen`.
+const OLDER := {1: {"coverage": 0.6, "density": 0.6}}
 
 
 # --- rows ---------------------------------------------------------------------
@@ -130,7 +133,16 @@ static func without(rows: Array, id: Variant) -> Array:
 
 static func value_of(row: Dictionary, key: String) -> Variant:
 	var look: Dictionary = row.get("look", {})
-	return look.get(key, (SETTINGS[key] as Dictionary)["default"])
+	var older: Dictionary = OLDER.get(gen_of(row), {})
+	return look.get(key, older.get(key, (SETTINGS[key] as Dictionary)["default"]))
+
+
+## The rules a plant was planted with, 1 for a row that doesn't say. Settings without a
+## plant (`{look}`, what a tool will plant next) follow the newest.
+static func gen_of(row: Dictionary) -> int:
+	if _is_number(row.get("gen")):
+		return int(row["gen"])
+	return 1 if row.has("species") else GEN
 
 
 ## A copy of the row with `species` or settings changed. Values are held to their range; what
@@ -392,7 +404,7 @@ static func _free_root(surface: Dictionary, at: float, length: float) -> float:
 
 ## What ClimberGrowth.grow() takes (BM8.2, section 1).
 static func plant_of(row: Dictionary, spot: Dictionary) -> Dictionary:
-	var out := {"species": str(row["species"]), "seed": int(row["seed"]), "gen": int(row.get("gen", GEN)),
+	var out := {"species": str(row["species"]), "seed": int(row["seed"]), "gen": gen_of(row),
 		"root_m": spot["root_m"], "pruned": []}
 	for key: String in SETTINGS:
 		out[key] = value_of(row, key)

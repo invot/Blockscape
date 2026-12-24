@@ -93,12 +93,13 @@ static func shell_cost(blueprint: Resource) -> int:
 
 
 ## Feature cost resolved by ExteriorAssembly, plus the decks, porches and balconies of a
-## block design (CR-102) and its climbing plants (CR-103). A legacy or hand-built shell has neither.
+## block design (CR-102), its climbing plants (CR-103) and the small
+## items the player added (CR-104). A legacy or hand-built shell has neither.
 static func feature_cost(blueprint: Resource) -> int:
 	if blueprint == null:
 		return 0
 	var blocks: Variant = blueprint.get("blocks")
-	var attached := AttachmentRules.price_of(blocks) + ClimberRules.price_of(blocks) if blocks is Dictionary else 0
+	var attached := AttachmentRules.price_of(blocks) + ClimberRules.price_of(blocks) + DetailRules.price_of(blocks) if blocks is Dictionary else 0
 	var value: Variant = blueprint.get("authoring")
 	if not (value is Dictionary):
 		return attached

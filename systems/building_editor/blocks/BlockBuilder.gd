@@ -17,7 +17,7 @@ const ORBIT_DEGREES_PER_PIXEL := 0.25
 const ZOOM_IN := 0.88
 const ZOOM_OUT := 1.14
 ## Gestures that change the building, as opposed to the view.
-const EDIT_MODES: Array[StringName] = [&"draw", &"move", &"resize", &"raise", &"pitch", &"overhang", &"cut", &"paint", &"build", &"attach", &"platform", &"climber", &"prune"]
+const EDIT_MODES: Array[StringName] = [&"draw", &"move", &"resize", &"raise", &"pitch", &"overhang", &"cut", &"paint", &"build", &"attach", &"platform", &"climber", &"prune", &"detail"]
 ## Drags of a handle or of the part itself.
 const PART_MODES: Array[StringName] = [&"move", &"resize", &"raise", &"pitch", &"overhang"]
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
@@ -25,9 +25,11 @@ const Handles := preload("res://systems/building_editor/build_mode/bm3_1_b/PartH
 const Edits := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeEdits.gd")
 const PlatformHandles := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformHandles.gd")
 const Trellises := preload("res://systems/building_editor/build_mode/bm8_1_b/Trellises.gd")
+const DetailView := preload("res://systems/building_editor/build_mode/bm9_1_b/DetailView.gd")
 const PlatformEarth := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformEarth.gd")
 const PlatformGrade := PlatformEarth.Grade
 const Detached := BlockSession.Detached
+const DetailEdits := BlockSession.Details
 const BuilderGround := preload("res://systems/building_editor/build_mode/bm4_3_b/BuilderGround.gd")
 const GroundPlan := BuilderGround.GroundPlan
 const StandingGround := BuilderGround.Standing
@@ -135,6 +137,8 @@ var _guides: Array[PackedVector2Array] = []
 var _moved: Array[int] = []
 ## The attachment the shown trial of the attach tool makes.
 var _aimed := 0
+## The detail the shown trial places or moves.
+var _aimed_detail: Variant = 0
 ## Shell price of the plan and of the shown trial, in cents.
 var _plan_cost := -1
 var _trial_cost := 0
@@ -469,11 +473,15 @@ func _show_beside() -> void:
 			held = {"node": node, "plan": row["plan"], "shape": node.mesh.generate_triangle_mesh(), "shown": other,
 				"ground": GroundPlan.outlines(other, pieces)}
 			_beside[row["key"]] = held
-			_dress(node, other)
 		var at := Transform3D.IDENTITY
 		if _district != null:
 			at = Detached.placement(session.lot_parts.site_of(row["key"], held["shown"], session.site))
-		(held["node"] as Node3D).global_transform = at
+		if not held.has("at") or held["at"] != at:
+			held["at"] = at
+			(held["node"] as Node3D).global_transform = at
+			if _district != null:
+				(held["shown"] as BlockPlan).look_round(session.surroundings(at))
+			_dress(held["node"], held["shown"])
 		_living.lay(str(row["key"]), held["ground"], at)
 
 
@@ -544,8 +552,20 @@ func _on_style_preview(plan: BlockPlan) -> void:
 		_show_plan(plan if plan != null else session.plan)
 
 
-## Draw the plants of a plan on its mesh.
+## The height of the ground over a point of the plan a node shows. Invalid on the flat stage, and
+## while Apply would change the ground: then the plan knows better.
+func _lawn(node: Node3D, plan: BlockPlan) -> Callable:
+	if _district == null or plan.grade != null:
+		return Callable()
+	var at := node.global_transform
+	return func(point: Vector2) -> float:
+		var there := at * Vector3(point.x, 0.0, point.y)
+		return TerrainService.get_height_at(there.x, there.z) - there.y
+
+
+## Draw the plants and the small details of a plan on its mesh.
 func _dress(node: Node3D, plan: BlockPlan) -> void:
+	DetailView.dress(node, plan, _lawn(node, plan))
 	if plan.climbers.is_empty() and not node.has_node(ClimberView.HOLDER):
 		return
 	ClimberView.ensure().dress(node, plan.climbers, plan.surfaces())
@@ -647,6 +667,11 @@ func frame_selection() -> void:
 	var mass := session.selected_mass() if session != null else {}
 	var shape := session.plan.platform(session.selected_attachment) if session != null else {}
 	var host := _host_of(session.selected_climber) if session != null else {}
+	var detail := session.plan.detail_site().find(session.selected_detail) if session != null and not DetailEdits.is_none(session.selected_detail) else {}
+	if not detail.get("boxes", []).is_empty():
+		var box: AABB = detail["box"]
+		_frame(Rect2(box.position.x, box.position.z, box.size.x, box.size.z), box.get_center().y, box.size.y + 1.0, 0.0)
+		return
 	if not host.is_empty():
 		var size: Vector2 = host["size"]
 		var low: Vector3 = GrowthSurfaces.at(host, Vector2.ZERO)
@@ -1087,6 +1112,10 @@ func _press(event: InputEventMouseButton) -> void:
 		_drag = {"mode": &"climber", "press": event.position, "moved": false}
 		_refresh_ghosts()
 		return
+	if session.tool == &"detail":
+		_drag = {"mode": &"detail", "id": 0, "press": event.position, "moved": false}
+		_refresh_ghosts()
+		return
 	if session.tool == &"prune":
 		_drag = {"mode": &"prune", "press": event.position, "moved": true, "trial": session.begin_prune(), "id": 0, "changed": false}
 		_refresh_ghosts()
@@ -1138,7 +1167,7 @@ func _press(event: InputEventMouseButton) -> void:
 
 ## Right-click: take away.
 func _secondary(hit: Dictionary) -> void:
-	if session.tool in SHAPE_TOOLS or session.tool in [&"cut", &"attach", &"climber", &"prune"]:
+	if session.tool in SHAPE_TOOLS or session.tool in [&"cut", &"attach", &"climber", &"prune", &"detail"]:
 		session.request_action(&"set_tool", {"value": &"select"})
 		return
 	if hit["kind"] == &"none":
@@ -1174,6 +1203,8 @@ func _release() -> void:
 			_release_attach(drag)
 		&"climber":
 			_release_climber()
+		&"detail":
+			_release_detail(drag)
 		&"prune":
 			if drag["changed"]:
 				if session.commit_prune(drag["trial"], drag["id"]):
@@ -1235,7 +1266,7 @@ func _on_motion(event: InputEventMouseMotion) -> void:
 			if event.position.distance_to(_drag["press"]) > DRAG_PX:
 				_drag["mode"] = &"orbit"
 			return
-		&"draw", &"cut", &"attach", &"platform", &"move", &"resize", &"raise", &"pitch", &"overhang", &"climber", &"prune":
+		&"draw", &"cut", &"attach", &"platform", &"move", &"resize", &"raise", &"pitch", &"overhang", &"climber", &"prune", &"detail":
 			_drag["copy"] = event.ctrl_pressed and _drag["mode"] == &"move" and not _drag.has("cut")
 			if not _drag["moved"] and event.position.distance_to(_drag["press"]) <= DRAG_PX:
 				return
@@ -1329,12 +1360,12 @@ func _refresh_ghosts() -> void:
 		_ghost_cells(session.addable(change.get("add", [])), ADD_COLOR)
 		_ghost_cells(change.get("remove", []), REMOVE_COLOR)
 		return
-	if _hover.get("kind", &"none") == &"none" or session.tool in [&"climber", &"prune"]:
+	if _hover.get("kind", &"none") == &"none" or session.tool in [&"climber", &"prune", &"detail"]:
 		return
 	var plan := session.plan
 	if session.tool == &"select":
 		if mode == &"" and _hover["kind"] == &"block" and _hover["dir"] < 4 \
-				and _mass_id(_hover) == session.selected and _platform_at(_mouse, _hover) == 0:
+				and _mass_id(_hover) == session.selected and _platform_at(_mouse, _hover) == 0 and _detail_at(_mouse, _hover).is_empty():
 			_ghost_face(_hover["cell"], _hover["dir"], PICK_COLOR)
 		return
 	match session.tool:
@@ -1378,6 +1409,14 @@ func _publish_gesture() -> void:
 		sent["floors_delta"] = int(_aim_box["floors"]) - int(was["floors"])
 		if mode == &"move":
 			sent["offset"] = area.position - (was["rect"] as Rect2).position
+	if _aim_box.has("detail"):
+		var placing: bool = _drag.get("id", 0) is int and _drag.get("id", 0) == 0
+		sent = {"kind": &"detail" if placing else &"detail_move", "held": mode != &"", "ok": why.is_empty(), "reason": sent["reason"], "at": _mouse,
+			"snap_m": 0.0, "host_label": str(_aim_box["detail"].get("host_label", "")), "guides": []}
+		if placing and why.is_empty():
+			sent["cost_cents"] = DetailEdits.Catalog.cents_of(String(session.detail_tool))
+		session.set_gesture(sent)
+		return
 	if _aim_box.has("surface"):
 		var host: Dictionary = _aim_box["surface"]
 		sent = {"kind": session.tool, "held": mode != &"", "ok": why.is_empty(), "reason": sent["reason"], "at": _mouse, "snap_m": 0.0,
@@ -1637,9 +1676,10 @@ func _release_cut(drag: Dictionary) -> void:
 		_after_drop()
 
 
-func _press_select(event: InputEventMouseButton, hit: Dictionary) -> void:
+## `behind` looks past the selected detail.
+func _press_select(event: InputEventMouseButton, hit: Dictionary, behind: bool = false) -> void:
 	var cut := session.cut_box()
-	var handle := _handle_at(event.position, hit)
+	var handle := _handle_at(event.position, hit) if not behind else {}
 	if handle.has("edit"):
 		_drag = {"mode": &"platform", "edit": handle["edit"], "handle": handle, "hit": hit, "at": handle["at"],
 			"press": event.position, "moved": false, "id": session.selected_attachment, "why": []}
@@ -1655,6 +1695,18 @@ func _press_select(event: InputEventMouseButton, hit: Dictionary) -> void:
 	var other := _beside_at(event.position, hit)
 	if other != 0:
 		session.select_structure(other)
+		return
+	var detail := _detail_at(event.position, hit) if not behind else {}
+	if not detail.is_empty():
+		var was_picked := is_same(detail["id"], session.selected_detail)
+		session.select_detail(detail["id"])
+		var foot: Vector3 = (detail["box"] as AABB).get_center()
+		var aim := _detail_aim(event.position)
+		if int(aim.get("dir", -1)) not in range(4):
+			foot.y = (detail["box"] as AABB).position.y
+		var off: Vector3 = foot - aim["point"] if aim.has("point") else Vector3.ZERO
+		_drag = {"mode": &"detail", "id": detail["id"], "press": event.position, "moved": false, "event": event, "picked": was_picked,
+			"off": off if off.length() < 2.5 else Vector3.ZERO}
 		return
 	var plant := _plant_at(event.position, hit)
 	if plant != 0 and plant != session.selected_climber:
@@ -1699,6 +1751,88 @@ func _platform_at(screen: Vector2, hit: Dictionary) -> int:
 	if found.is_empty() or (hit.get("kind", &"none") == &"block" and ray[0].distance_to(hit["point"]) < float(found["distance"]) - 0.05):
 		return 0
 	return int(found["id"])
+
+
+# --- small details ------------------------------------------------------------
+
+
+## The detail under the pointer when it is nearer than `hit`: {id, point, box, ..} or {}.
+func _detail_at(screen: Vector2, hit: Dictionary) -> Dictionary:
+	if session.plan.details().is_empty() or not get_global_rect().has_point(screen):
+		return {}
+	var ray := _ray(screen)
+	var found := DetailView.hit(session.plan, ray[0], ray[1], _lawn(_model, session.plan))
+	if found.is_empty() or (hit.get("kind", &"none") == &"block" and ray[0].distance_to(hit["point"]) < float(found["distance"]) - 0.1):
+		return {}
+	return found
+
+
+## Where a detail would go under the pointer, for DetailLayout.host_under(): a wall, a roof, a deck or the ground.
+func _detail_aim(screen: Vector2) -> Dictionary:
+	if not get_global_rect().has_point(screen):
+		return {}
+	var ray := _ray(screen)
+	var found := _pick_at(screen)
+	var deck := PlatformHandles.hit(session.plan, ray[0], ray[1]) if not session.plan.attachments.is_empty() else {}
+	if not deck.is_empty() and (found["kind"] == &"none" or float(deck["distance"]) < ray[0].distance_to(found["point"]) + 0.02):
+		return {"point": deck["point"]}
+	if found["kind"] == &"none" or int(found.get("dir", -1)) == DIR_DOWN:
+		return {}
+	return {"point": found["point"], "cell": found["cell"], "dir": found["dir"]} if found["kind"] == &"block" else {"point": found["point"]}
+
+
+func _preview_detail() -> void:
+	var id: Variant = _drag.get("id", 0)
+	var aim := _detail_aim(_mouse)
+	if aim.is_empty():
+		_aim_box = {"rect": Rect2(), "detail": {}, "ok": false, "why": ["Point at the building or the ground."] if not _drag.is_empty() else []}
+		_clear_preview()
+		return
+	aim["point"] = ((aim["point"] as Vector3) + (_drag.get("off", Vector3.ZERO) as Vector3)).snappedf(0.05)
+	var key := "detail %s %s %s %s" % [id, session.detail_tool, session.detail_turn, aim]
+	if key != _preview_key:
+		_preview_key = key
+		_preview_why = []
+		var made: Array = []
+		var turn := session.detail_turn if DetailEdits.is_none(id) else 0.0
+		_preview = session.trial_detail_at(id, String(session.detail_tool), aim, turn, _preview_why, made)
+		_aimed_detail = made[0] if _preview != null and not made.is_empty() else 0
+		_dress(_model, _preview if _preview != null else session.plan)
+	var shown := _preview.detail_site().find(_aimed_detail) if _preview != null else {}
+	_aim_box = {"rect": Rect2(), "detail": shown, "ok": _preview != null, "why": _preview_why, "point": aim["point"]}
+
+
+func _release_detail(drag: Dictionary) -> void:
+	var id: Variant = drag["id"]
+	if not DetailEdits.is_none(id) and not drag["moved"]:
+		if drag["picked"]:
+			# A second click means what is behind it.
+			_press_select(drag["event"], _pick_at(drag["press"]), true)
+			if _drag.get("mode", &"") == &"empty":
+				session.select_mass(0)
+			_drag = {}
+		return
+	var trial := _preview
+	var made: Variant = _aimed_detail
+	var why := _preview_why
+	if trial == null and why.is_empty():
+		why = ["Point at the building or the ground."]
+	if session.commit_detail(trial, made, why):
+		play(&"add")
+	_clear_preview()
+
+
+## The edges of a box.
+func _box_lines(box: AABB, color: Color) -> void:
+	var thick := clampf(distance * 0.0012, 0.012, 0.06)
+	for i in 8:
+		for axis in 3:
+			if i & (1 << axis) == 0:
+				_ghost_line(_corner(box, i), _corner(box, i | (1 << axis)), thick, color)
+
+
+static func _corner(box: AABB, index: int) -> Vector3:
+	return box.position + box.size * Vector3(index & 1, (index >> 1) & 1, (index >> 2) & 1)
 
 
 # --- climbing plants ----------------------------------------------------------
@@ -2196,6 +2330,13 @@ func _update_preview() -> void:
 	if session.tool == &"climber" and mode in [&"", &"climber"]:
 		_preview_climber()
 		return
+	if mode == &"detail" and not DetailEdits.is_none(_drag["id"]):
+		if _drag["moved"]:
+			_preview_detail()
+		return
+	if session.tool == &"detail" and mode in [&"", &"detail"]:
+		_preview_detail()
+		return
 	if session.tool == &"prune" and mode in [&"", &"prune"]:
 		_preview_prune()
 		return
@@ -2357,6 +2498,11 @@ func _draw_overlays() -> void:
 			_outline(_aim_box["rect"], 0, 0, BAD_LINE)
 		else:
 			_platform_outline(aimed, NEW_LINE if (_aim_box["why"] as Array).is_empty() else BAD_LINE)
+	elif editing and _aim_box.has("detail"):
+		for box in DetailView.boxes(_aim_box["detail"], _lawn(_model, _preview)) if _preview != null else ([] as Array[AABB]):
+			_box_lines(box, NEW_LINE)
+		if not _aim_box["ok"] and _aim_box.has("point"):
+			_ghost_box(_aim_box["point"], Vector3.ONE * clampf(distance * 0.012, 0.12, 0.6), BAD_LINE).mesh = _dot
 	elif editing and _aim_box.has("surface"):
 		_draw_growth()
 	elif editing:
@@ -2368,7 +2514,13 @@ func _draw_overlays() -> void:
 		if bay.y >= 0:
 			_ghost_face(Vector3i(bay.x, bay.y, bay.z), bay.w, Color(SELECT_LINE, 0.3))
 	var hovered := _mass_id(_hover)
-	var platform := _platform_at(_mouse, _hover) if _drag.is_empty() else 0
+	var pointed := _detail_at(_mouse, _hover) if _drag.is_empty() else {}
+	var platform := _platform_at(_mouse, _hover) if _drag.is_empty() and pointed.is_empty() else 0
+	if not pointed.is_empty():
+		hovered = 0
+		if not is_same(pointed["id"], session.selected_detail):
+			for box in DetailView.boxes(plan.detail_site().find(pointed["id"]), _lawn(_model, plan)):
+				_box_lines(box, HOVER_LINE)
 	if platform != 0:
 		hovered = 0
 		if platform != session.selected_attachment:
@@ -2379,6 +2531,11 @@ func _draw_overlays() -> void:
 	if editing:
 		for line in _guides:
 			_guide_line(line)
+	if not DetailEdits.is_none(session.selected_detail):
+		if not editing:
+			for box in DetailView.boxes(plan.detail_site().find(session.selected_detail), _lawn(_model, plan)):
+				_box_lines(box, SELECT_LINE)
+		return
 	if session.selected_climber != 0:
 		var host := _host_of(session.selected_climber)
 		if not host.is_empty():
@@ -2518,7 +2675,7 @@ func _escape() -> void:
 		cancel_gesture(&"escape")
 	elif session.tool != &"select":
 		session.request_action(&"set_tool", {"value": &"select"})
-	elif session.selected != 0 or session.selected_attachment != 0 or session.selected_climber != 0:
+	elif session.selected != 0 or session.selected_attachment != 0 or session.selected_climber != 0 or not DetailEdits.is_none(session.selected_detail):
 		session.select_mass(0)
 	else:
 		request_close()
@@ -2611,6 +2768,11 @@ func handle_key(event: InputEventKey) -> void:
 			var part := session.selected_mass()
 			if session.tool == &"garden":
 				session.request_action(&"rotate_decor")
+			elif session.tool == &"detail":
+				session.detail_turn = fposmod(session.detail_turn + 45.0, 360.0)
+				_update_hover()
+			elif not DetailEdits.is_none(session.selected_detail):
+				session.request_action(&"rotate_detail")
 			elif session.selected_attachment != 0 or session.selected_climber != 0:
 				pass # R changes roofs; none is selected.
 			elif part.is_empty():

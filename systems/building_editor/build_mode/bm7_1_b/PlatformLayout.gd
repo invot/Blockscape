@@ -133,7 +133,7 @@ static func _shape(plan: BlockPlan, row: Dictionary, others: Dictionary) -> Dict
 			at = at.clamp(bounds.position + Vector2(width, depth) * 0.5, bounds.end - Vector2(width, depth) * 0.5)
 			out.merge({"status": AttachmentRules.OK, "dir": 0, "level": level, "length": width, "to": width,
 				"line": at.y + depth * 0.5, "start": at.x - width * 0.5}, true)
-			out["base"] = plan.level_base(level) + _roof_top(plan, plan.masses[int(frame["index"])])
+			out["base"] = plan.level_base(level) + roof_top(plan, plan.masses[int(frame["index"])])
 			out["y"] = out["base"] + maxf(lift, 0.05)
 		GROUND:
 			var dir := int(host.get("turn", 0))
@@ -228,7 +228,7 @@ static func local(shape: Dictionary, point: Vector2) -> Vector2:
 	return Vector2(point[axis] - float(shape["start"]), (point[1 - axis] - float(shape["line"])) * way_of(shape["dir"]))
 
 
-static func _roof_top(plan: BlockPlan, mass: Dictionary) -> float:
+static func roof_top(plan: BlockPlan, mass: Dictionary) -> float:
 	var look := plan.look_of(mass)
 	return 0.34 if not look.is_empty() and look["roof"] == &"flat" and look["family"] in [&"contemporary", &"urban"] else 0.03
 

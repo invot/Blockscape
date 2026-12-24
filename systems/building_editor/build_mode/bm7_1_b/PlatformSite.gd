@@ -4,6 +4,7 @@ extends RefCounted
 
 const Layout := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformLayout.gd")
 const Grade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
+const Own := preload("res://systems/building_editor/build_mode/bm9_1_b/OwnDetails.gd")
 const Trellises := preload("res://systems/building_editor/build_mode/bm8_1_b/Trellises.gd")
 ## Metres of ground kept round everything, for steps and the next small move.
 const MARGIN := 4.0
@@ -11,6 +12,9 @@ const NEAR := 1.0
 const PROBES := 6
 const SAME := 0.03
 const LEVEL := 0.015
+const RING_M := 0.25
+const RINGS_M := 20.0
+const TURNS := 32
 
 
 ## Plan metres to the world, as LinkWorld.place().
@@ -185,15 +189,17 @@ static func _outlines(plan: BlockPlan, at: Transform3D) -> Dictionary:
 	return out
 
 
-## What keeps this building's attachments from being built here: past the lot line, or not
-## buildable at all. One issue an attachment and code.
+## What keeps this building's attachments, and the details the player put there, from being built
+## here: past the lot line, or not buildable at all. One issue an attachment or detail and code.
 static func lot_issues(blueprint: BuildingBlueprint, transform: Transform3D, lot: PackedVector2Array) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
+	var out := Own.lot_issues(blueprint, transform, lot)
 	if not has_any(blueprint):
 		return out
 	var plan := BlockPlan.from_dict(blueprint.blocks)
 	if plan == null:
 		return out
+	var theirs := out
+	out = [] as Array[Dictionary]
 	var worst: Dictionary = {}
 	var names: Dictionary = {}
 	var all := _outlines(plan, place(transform, blueprint.footprint_centroid()))
@@ -212,19 +218,20 @@ static func lot_issues(blueprint: BuildingBlueprint, transform: Transform3D, lot
 		out.append(worst[id])
 	for issue in out:
 		lot_issue(issue)
+	out.append_array(theirs)
 	return out
 
 
 ## `at`, or the nearest spot to it from which nothing on the building passes the lot line. The
 ## same when there is none. For a design that is put on a lot, not for one a player placed.
 static func inside_lot(blueprint: BuildingBlueprint, at: Transform3D, lot: PackedVector2Array) -> Transform3D:
-	if not has_any(blueprint) or lot.size() < 3:
+	if not (has_any(blueprint) or Own.has_any(blueprint)) or lot.size() < 3:
 		return at
 	var plan := BlockPlan.from_dict(blueprint.blocks)
 	if plan == null:
 		return at
 	var stood := place(at, blueprint.footprint_centroid())
-	var outlines: Array = _outlines(plan, stood).values()
+	var outlines: Array = _outlines(plan, stood).values() + Own.outlines(plan, stood)
 	if outlines.all(func(outline: PackedVector2Array) -> bool: return AttachmentRules.past_lot(outline, lot) <= AttachmentRules.LOT_TOLERANCE_M):
 		return at
 	var bounds := plan.bounds()
@@ -252,13 +259,41 @@ static func inside_lot(blueprint: BuildingBlueprint, at: Transform3D, lot: Packe
 		if most <= 0.0:
 			break
 		by += back
-	for outline: PackedVector2Array in outlines:
-		var moved := outline.duplicate()
-		for i in moved.size():
-			moved[i] += by
-		if AttachmentRules.past_lot(moved, lot) > AttachmentRules.LOT_TOLERANCE_M:
-			return at
+	var fits := _fits_at(outlines, by, line)
+	if not fits or Geometry2D.convex_hull(line).size() - 1 < line.size():
+		# Its edges are no straight limits where a lot bends inwards, as beside a turning circle.
+		var other := _nearest_fit(outlines, line)
+		if not fits or (other != Vector2.ZERO and other.length() < by.length()):
+			by = other
 	return Transform3D(at.basis, at.origin + Vector3(by.x, 0.0, by.y))
+
+
+static func _fits_at(outlines: Array, by: Vector2, lot: PackedVector2Array) -> bool:
+	for outline: PackedVector2Array in outlines:
+		if AttachmentRules.past_lot(Transform2D(0.0, by) * outline, lot) > AttachmentRules.LOT_TOLERANCE_M:
+			return false
+	return true
+
+
+## The shortest way to a spot where everything is inside, looked for in rings; zero without one.
+static func _nearest_fit(outlines: Array, lot: PackedVector2Array) -> Vector2:
+	var bounds := Rect2(lot[0], Vector2.ZERO)
+	var middle := Vector2.ZERO
+	for point in lot:
+		bounds = bounds.expand(point)
+		middle += point / lot.size()
+	var walls: PackedVector2Array = outlines[-1]
+	var first := (middle - (walls[0] + walls[2]) * 0.5).angle()
+	# What sticks out most rules a spot out soonest.
+	var sorted := outlines.duplicate()
+	sorted.sort_custom(func(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+		return AttachmentRules.past_lot(a, lot) > AttachmentRules.past_lot(b, lot))
+	for ring in range(1, ceili(minf(bounds.size.length(), RINGS_M) / RING_M)):
+		for turn in TURNS:
+			var by := Vector2.from_angle(first + TAU * turn / TURNS) * ring * RING_M
+			if _fits_at(sorted, by, lot):
+				return by
+	return Vector2.ZERO
 
 
 ## Lot issues name their target; the number stays beside it.

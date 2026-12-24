@@ -1,0 +1,9 @@
+RESULT 300 houses
+RESULT sync of all 2544 ms
+RESULT all drawn after 2548 ms, 0 designs, 0 pieces
+RESULT another sync, nothing changed: 0.54 ms
+RESULT hiding one house: 0.22 ms
+RESULT load 12918 ms, first picture after 14445 ms, all details after 14446 ms (0 frames, p50 -1.0 p95 -1.0)
+RESULT load 12751 ms, first picture after 13169 ms, all details after 13170 ms (0 frames, p50 -1.0 p95 -1.0)
+RESULT load 12910 ms, first picture after 14459 ms, all details after 14460 ms (0 frames, p50 -1.0 p95 -1.0)
+RESULT finished

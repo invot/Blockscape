@@ -7,6 +7,7 @@ extends RefCounted
 ## where a place is what BlockPlan.place_of() returns, or a roof as {sid, face 4}.
 
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
+const Matching := preload("res://systems/building_editor/build_mode/bm9_1_b/Matching.gd")
 const ACTIONS: Array[StringName] = [
 	&"set_family", &"choose", &"shuffle", &"lock", &"unlock", &"restore_automatic", &"match_selection",
 ]
@@ -31,6 +32,17 @@ static func apply(plan: BlockPlan, action: StringName, payload: Dictionary, targ
 	match action:
 		&"set_family":
 			return set_family(plan, StringName(str(payload.get("value", ""))), target)
+		&"choose" when payload.get("values") is Dictionary:
+			# Several fields at once, as a saved palette has them.
+			var done := false
+			for name: Variant in payload["values"]:
+				var one := payload.duplicate()
+				one.erase("values")
+				one.merge({"field": name, "value": payload["values"][name]}, true)
+				done = apply(plan, action, one, target) or done
+			return done
+		&"choose" when str(payload.get("scope", "")) == "matching":
+			return accepts(field, payload.get("value")) and Matching.choose(plan, field, payload["value"], payload.get("like"))
 		&"choose":
 			return choose(plan, field, payload.get("value"), str(payload.get("state", BuildDetail.CUSTOM)), target)
 		&"shuffle":

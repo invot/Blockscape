@@ -7,6 +7,7 @@ extends Node
 ##
 ## One ArrayMesh per blueprint signature is shared by every copy of that shell.
 
+const DetailField := preload("res://systems/building_editor/build_mode/bm9_1_b/DetailField.gd")
 const SERVICE_KEY := &"buildings"
 const SAVE_VERSION := 1
 const CELL_SIZE := 20.0
@@ -27,6 +28,7 @@ var _bake: RuntimeBakeDistrict = null
 var _bulk_load := false
 var _hidden: Dictionary = {} ## StringName -> true, drawn by an editor instead
 var _planted: Dictionary = {} ## StringName -> {node, blueprint}: climbing plants on it (CR-103)
+var _details: DetailField = null ## small details of every building that has some (CR-104)
 var _revision := 0
 var _stock_ids: Array[StringName] = []
 
@@ -585,6 +587,9 @@ func _destroy_bake() -> void:
 		if is_instance_valid(held["node"]):
 			(held["node"] as Node3D).free()
 	_planted.clear()
+	if _details != null and is_instance_valid(_details):
+		_details.free()
+	_details = null
 
 
 ## Rebuild the district MultiMesh groups from the live instance list. The bake
@@ -594,6 +599,10 @@ func _sync_bake() -> void:
 	if _bake == null or _bulk_load or not is_instance_valid(_bake):
 		return
 	_sync_plants()
+	if _details == null:
+		_details = DetailField.new()
+		add_child(_details)
+	_details.sync(_instances, _hidden)
 	if _hidden.is_empty():
 		_bake.set_entries(get_all())
 		return

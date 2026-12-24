@@ -56,7 +56,7 @@ static func door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Re
 			sink.box(frame, Vector3(u, h + 0.09, 0.04), Vector3(w + 0.34, 0.18, 0.08), trim)
 	if not plan.stood_on(cell, bay["dir"]).is_empty():
 		# A porch, deck or balcony of the player's own has the floor, the cover and the steps.
-		if look["lights"] and cell.y == 0:
+		if look["lights"] and not look.get("slotted", false) and cell.y == 0:
 			_wall_lamps(sink, frame, u, w, h, look, bay)
 		return
 	if cell.y > 0:
@@ -66,27 +66,17 @@ static func door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Re
 		return
 	var main: bool = Vector4i(cell.x, cell.y, cell.z, bay["dir"]) == front or front.y < 0
 	var way := plan.access_at(cell, bay["dir"])
-	var kind: StringName = look["entrance"] if main else &"hood"
-	if arched and kind == &"hood":
-		kind = &"plain" # The arch is the ornament; a hood would hide it.
-	var lamps: bool = look["lights"]
-	if kind != &"plain":
-		var under := Vector2(u - w * 0.5 - 0.4, u + w * 0.5 + 0.4)
-		if kind == &"porch" or kind == &"portico":
-			under = porch_span(plan, cell, bay, look)
-		if plan.hung_over(cell, bay["dir"], under.x, under.y):
-			kind = &"plain" # Its roof would come up through the floor above.
-	if kind == &"porch" or kind == &"portico":
-		var span := porch_span(plan, cell, bay, look)
-		if span.y - span.x >= 1.9:
-			if kind == &"portico":
-				_portico(sink, frame, u, span, look, plan.level_height(0), lamps, bay)
-				kit.Openings.approach(sink, frame, u, w + 1.2, 2.35, 0.1, way, look["foundation"], trim)
-			else:
-				_porch(kit, sink, frame, u, span, look, plan.level_height(0), lamps, bay)
-				kit.Openings.approach(sink, frame, u, maxf(1.7, w + 0.3), PORCH_DEPTH if family != &"suburban" else 1.35, 0.16, way, look["foundation"], trim)
-			return
-		kind = &"hood"
+	var made := shape_at(plan, cell, bay, look, u, w, main)
+	var kind: StringName = made["kind"]
+	var lamps: bool = look["lights"] and not look.get("slotted", false)
+	if kind == &"portico":
+		_portico(sink, frame, u, made["span"], look, plan.level_height(0), lamps, bay)
+		kit.Openings.approach(sink, frame, u, w + 1.2, 2.35, 0.1, way, look["foundation"], trim)
+		return
+	if kind == &"porch":
+		_porch(kit, sink, frame, u, made["span"], look, plan.level_height(0), lamps, bay)
+		kit.Openings.approach(sink, frame, u, maxf(1.7, w + 0.3), PORCH_DEPTH if family != &"suburban" else 1.35, 0.16, way, look["foundation"], trim)
+		return
 	if way["access"] == &"level":
 		_steps(sink, frame, u, w, look, 0.0)
 	else:
@@ -98,8 +88,28 @@ static func door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Re
 		BlockMeshBuilder.add_awning(plan, sink, frame, u - w * 0.5 - 0.2, u + w * 0.5 + 0.2, h + 0.62, 0.95)
 	if lamps:
 		_wall_lamps(sink, frame, u, w, h, look, bay)
-	if look["extras"] == &"full" and family in [&"cottage", &"brick", &"suburban", &"victorian", &"craftsman"]:
+	if look["extras"] == &"full" and not look.get("slotted", false) and family in [&"cottage", &"brick", &"suburban", &"victorian", &"craftsman"]:
 		_planters(sink, frame, u, w, bay, &"terracotta")
+
+
+## What stands in front of a door on the ground: {kind: plain, hood, porch or portico, span}.
+## `u` and `w` are the middle and width of the door in its bay.
+static func shape_at(plan: BlockPlan, cell: Vector3i, bay: Dictionary, look: Dictionary, u: float, w: float, main: bool) -> Dictionary:
+	var kind: StringName = look["entrance"] if main else &"hood"
+	if kind == &"hood" and plan.entry_at(cell, bay["dir"]) == &"arch":
+		kind = &"plain" # The arch is the ornament; a hood would hide it.
+	if kind == &"plain":
+		return {"kind": kind, "span": Vector2.ZERO}
+	var span := Vector2.ZERO
+	var under := Vector2(u - w * 0.5 - 0.4, u + w * 0.5 + 0.4)
+	if kind == &"porch" or kind == &"portico":
+		span = porch_span(plan, cell, bay, look)
+		under = span
+	if plan.hung_over(cell, bay["dir"], under.x, under.y):
+		kind = &"plain" # Its roof would come up through the floor above.
+	elif kind != &"hood" and span.y - span.x < 1.9:
+		kind = &"hood"
+	return {"kind": kind, "span": span}
 
 
 static func _leaves(kit: GDScript, sink: RefCounted, frame: Transform3D, hole: Rect2, deep: float, look: Dictionary, paint: StringName, double: bool) -> void:
@@ -351,7 +361,7 @@ static func _porch(kit: GDScript, sink: RefCounted, frame: Transform3D, u: float
 		sink.box(lamp, Vector3(0, 0.2, 0), Vector3(0.03, 0.4, 0.03), &"trim", true)
 		sink.box(lamp, Vector3(0, -0.06, 0), Vector3(0.17, 0.22, 0.17), &"lamp_glow", true)
 		sink.box(lamp, Vector3(0, 0.07, 0), Vector3(0.24, 0.05, 0.24), &"trim", true)
-	if look["extras"] == &"full" and to - from > 3.0:
+	if look["extras"] == &"full" and not look.get("slotted", false) and to - from > 3.0:
 		for side: float in [-1.0, 1.0]:
 			var at := u + side * 0.98
 			sink.box(frame, Vector3(at, floor_y + 0.22, 0.34), Vector3(0.3, 0.36, 0.3), &"terracotta")
@@ -484,7 +494,7 @@ static func shop(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Re
 		sink.box(frame, Vector3(u + (i - (letters - 1) * 0.5) * 0.21, sign_y, 0.185), Vector3(0.12, tall, 0.02), &"cream")
 	plan.accent = bay["accent"]
 	BlockMeshBuilder.add_awning(plan, sink, frame, 0.1, width - 0.1, top + 0.14, 1.0)
-	if look["lights"] and width > 1.6:
+	if look["lights"] and not look.get("slotted", false) and width > 1.6:
 		sink.box(frame, Vector3(u, sign_y + 0.5, 0.3), Vector3(0.04, 0.04, 0.5), look["frame"])
 		sink.box(frame, Vector3(u, sign_y + 0.43, 0.55), Vector3(0.26, 0.1, 0.2), look["frame"], true)
 		sink.box(frame, Vector3(u, sign_y + 0.37, 0.55), Vector3(0.18, 0.04, 0.14), &"lamp_glow", true)

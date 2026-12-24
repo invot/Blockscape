@@ -1,0 +1,44 @@
+CHECK pass  a house stands
+CHECK pass  Decor on the rail
+CHECK pass  Decor is there
+CHECK pass  the browser takes the right side
+CHECK pass  This building is there
+CHECK pass  Automatic details is there
+CHECK pass  automatic details on: { "auto": 39, "custom": 0, "locked": 0, "off": 0, "detached": 0, "placed": 0 }
+CHECK pass  Items is there
+CHECK pass  search finds the chairs ["all:chair_bistro", "all:chair_slat"]
+CHECK pass  Bistro chair is there
+CHECK pass  placing armed
+CHECK pass  a chair is placed
+CHECK pass  Esc: the chair's card
+CHECK pass  Copy is there
+CHECK pass  a second chair, no dice
+CHECK pass  the same one
+CHECK pass  a click in the view picks the chair: chair_bistro
+CHECK pass  a drag moves it
+CHECK pass  This building is there
+CHECK pass  an automatic pot or planter
+CHECK pass  its row is there
+CHECK pass  Detach is there
+CHECK pass  detached
+CHECK pass  a detached one is kept already: It is yours already and never changes by itself.
+CHECK pass  a colour is there
+CHECK pass  Lock a window box is there
+CHECK pass  locked
+CHECK pass  Remove waits for Unlock
+CHECK pass  close Decor is there
+CHECK pass  the house's panel
+CHECK pass  Finish is there
+CHECK pass  Sample is there
+CHECK pass  waiting for a click
+CHECK pass  picked up { "wall": "bm_stucco_butter", "accent": "bm_accent_teal" }
+CHECK pass  Favourite is there
+CHECK pass  Save this look is there
+CHECK pass  a palette
+CHECK pass  another wall finish is there
+INFO apply 'Paint the building' matching 'Replace everywhere (1)' true
+CHECK pass  Replace everywhere is there
+CHECK pass  repainted
+CHECK pass  one Ctrl+Z
+CHECK pass  read
+CHECK pass  4 own details unchanged by Shuffle

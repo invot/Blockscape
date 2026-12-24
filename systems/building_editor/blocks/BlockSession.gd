@@ -22,7 +22,7 @@ signal gesture_changed(gesture: Dictionary)   ## the live drag, cheap enough for
 ## The toolbar's tools; `build`, `paint` and `details` edit block by block.
 ## Metres of ground known round a building while something is dragged over it.
 const LAWN := 8.0
-const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details", &"cut", &"attach", &"climber", &"prune"]
+const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details", &"cut", &"attach", &"climber", &"prune", &"detail"]
 ## Drag sizes a plain click drops, in metres.
 const DROP_SIZE := {&"box": Vector2(8, 6), &"l": Vector2(10, 9), &"u": Vector2(12, 9), &"tower": Vector2(5, 5)}
 const MAX_HISTORY := 120
@@ -45,6 +45,7 @@ const HINTS := {
 	&"attach": "Drag out the floor beside a wall, or click for the usual size. Shift gives finer steps. Esc or right-click leaves.",
 	&"climber": "Point at a wall, a trellis or a post and click to plant. The plant grows round doors and windows. Esc or right-click leaves.",
 	&"prune": "Hold and draw over a plant to change it. One stroke is one step. Esc or right-click leaves.",
+	&"detail": "Point at the ground, a deck or a wall and click to put it there. R turns it. Esc or right-click leaves.",
 	&"garden": "Click the ground to plant. Right-click removes. R turns the next one.",
 }
 
@@ -59,6 +60,7 @@ const SessionLinks := preload("res://systems/building_editor/build_mode/bm6_1_b/
 const LinkWorld := preload("res://systems/building_editor/build_mode/bm6_1_b/LinkWorld.gd")
 const Platforms := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformEdits.gd")
 const Plants := preload("res://systems/building_editor/build_mode/bm8_1_b/PlantEdits.gd")
+const Details := preload("res://systems/building_editor/build_mode/bm9_1_b/DetailEdits.gd")
 const PlatformHandles := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformHandles.gd")
 const PlatformSite := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformSite.gd")
 const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
@@ -82,6 +84,13 @@ var attachment_tool: StringName = &"porch_covered"
 var selected_climber := 0
 ## What the climber tool plants, and what the pruning tool does.
 var climber_tool: StringName = &"clematis"
+## The selected small detail: the name of its slot while it is automatic, its number once it
+## has a row, 0 for none. See DetailEdits.
+var selected_detail: Variant = 0
+var _detail_slot: Dictionary = {}
+## What the Detail tool places, and how it is turned.
+var detail_tool: StringName = &"pot_round"
+var detail_turn := 0.0
 var prune_mode: StringName = &"cut"
 var prune_radius := 0.25
 var _ground_place: Variant = null ## where the plan's ground was taken
@@ -91,6 +100,7 @@ var _earth: PlatformGrade.Place = null ## the ground round this building without
 var _earth_key: Array = []
 var _cut: PlatformGrade.Cut = null ## the latest one, so the next move of a drag finds it again
 var _standing_key: Array = []     ## [blueprint that stands, its PlatformGrade.shape_key()]
+var _around: Array = []           ## what lay round this lot's buildings lately, see surroundings()
 var _pad: Array = []              ## [what it was made from, the house's own pad in the world]
 ## The shape and cut tools stay armed after a drop.
 var repeat := false
@@ -210,6 +220,7 @@ func _start_over() -> void:
 	fresh.seed_value = randi() % 997 + 1
 	fresh.rebuild_cells()
 	Choices.set_family(fresh, Styles.DEFAULT, {"scope": &"building", "part": 1, "surface": {}})
+	fresh.set_detail_rules(DetailRules.rules())
 	_keep_spot(fresh)
 	plan = fresh
 	surface = {}
@@ -219,7 +230,8 @@ func _start_over() -> void:
 	_emit_plan()
 
 
-func load_blueprint(blueprint: BuildingBlueprint, keep_id: bool = false) -> bool:
+## `dressed` gives a design that never had them generated details, as a new building has.
+func load_blueprint(blueprint: BuildingBlueprint, keep_id: bool = false, dressed: bool = false) -> bool:
 	var loaded := BlockPlan.from_blueprint(blueprint)
 	if loaded == null:
 		say("That design can't be opened as blocks.", &"error")
@@ -227,6 +239,8 @@ func load_blueprint(blueprint: BuildingBlueprint, keep_id: bool = false) -> bool
 	loaded.name = blueprint.name
 	loaded.to_masses()
 	Platforms.adopt(loaded, blueprint)
+	if dressed and loaded.detail_rules.is_empty() and not blueprint.blocks.has(DetailRules.KEY_RULES):
+		loaded.set_detail_rules(DetailRules.rules())
 	_replace_plan(loaded, blueprint.id if keep_id else &"")
 	return true
 
@@ -254,6 +268,7 @@ func _keep_spot(fresh: BlockPlan) -> void:
 	var by := (plan.bounds().get_center() - fresh.bounds().get_center()).snapped(Vector2.ONE * BlockMass.STEP)
 	Edits.shift(fresh, _ids_of(fresh), by)
 	fresh.attachments = AttachmentRules.shifted(fresh.attachments, by)
+	fresh.detail_rows = DetailRules.shifted(fresh.detail_rows, by)
 	for item in fresh.decor:
 		item["x"] = float(item["x"]) + by.x
 		item["z"] = float(item["z"]) + by.y
@@ -299,7 +314,7 @@ func load_design(id: StringName) -> bool:
 	# A stock or detailed design is copied; the player's own blocks are updated in place.
 	var detailed := blueprint.has_authoring()
 	var mine := FileAccess.file_exists(BlueprintLibrary.user_path(id)) and not detailed
-	if not load_blueprint(blueprint, mine):
+	if not load_blueprint(blueprint, mine, not mine and not detailed):
 		return false
 	if mine:
 		_library_ids[_design] = id
@@ -733,7 +748,7 @@ func redo() -> bool:
 
 func _entry() -> Dictionary:
 	return {"plan": plan.to_dict(), "design": _design, "site": site, "selected": selected, "cut": selected_cut, "attachment": selected_attachment, "climber": selected_climber,
-		"key": lot_parts.active, "frame": lot_parts.frame, "others": lot_parts.others, "main_site": lot_parts.main_site}
+		"detail": [selected_detail, _detail_slot], "key": lot_parts.active, "frame": lot_parts.frame, "others": lot_parts.others, "main_site": lot_parts.main_site}
 
 
 func _step_to(entry: Dictionary) -> void:
@@ -750,6 +765,8 @@ func _take(entry: Dictionary) -> void:
 	selected_cut = entry.get("cut", 0)
 	selected_attachment = entry.get("attachment", 0)
 	selected_climber = entry.get("climber", 0)
+	selected_detail = entry["detail"][0]
+	_detail_slot = entry["detail"][1]
 	if entry["key"] != lot_parts.active:
 		# Another building of the lot: nothing of the one on screen carries over.
 		surface = {}
@@ -766,7 +783,30 @@ func _take(entry: Dictionary) -> void:
 		site = entry["site"]
 
 
+## What lies round a building of this lot. One object for as long as nothing there changes.
+func surroundings(at: Transform3D) -> Details.Layout.Surroundings:
+	var line := _lot_polygon()
+	var bounds := plan.bounds()
+	for point in line:
+		var there := at.affine_inverse() * Vector3(point.x, 0.0, point.y)
+		bounds = bounds.expand(Vector2(there.x, there.z))
+	var area := Details.Layout.Surroundings.flat_of(at) * bounds.grow(LAWN)
+	var now := Details.Layout.Surroundings.of(at, line, area)
+	for known in _around:
+		if known.stamp == now.stamp and known.lot == now.lot:
+			return known
+	_around.append(now)
+	if _around.size() > 8:
+		_around.pop_front()
+	return now
+
+
+func _look_round() -> void:
+	plan.look_round(surroundings(_plan_place()) if not site.is_empty() and not standalone and not plan.is_empty() else null)
+
+
 func _emit_plan() -> void:
+	_look_round()
 	if plan.mass_index(selected) < 0:
 		selected = 0
 	var held := Cuts.find(plan, selected_cut) if selected_cut != 0 else []
@@ -782,6 +822,8 @@ func _emit_plan() -> void:
 		selected_attachment = 0
 	if selected_climber != 0 and ClimberRules.find(plan.climbers, selected_climber).is_empty():
 		selected_climber = 0
+	if not Details.is_none(selected_detail):
+		_note_detail(Details.followed(plan, selected_detail, _detail_slot))
 	if _links_apply():
 		if _unsettled:
 			_take_ground()
@@ -911,6 +953,8 @@ func open_links() -> void:
 	_cut = null
 	_standing_key = []
 	_pad = []
+	_around = []
+	_look_round()
 	if not _links_apply():
 		return
 	if mode == &"edit":
@@ -1180,7 +1224,7 @@ func select_mass(id: int, add: bool = false) -> void:
 		_select_parts(chosen)
 		changed.emit()
 		return
-	if next == selected and also_selected.is_empty() and selected_cut == 0 and selected_attachment == 0 and selected_climber == 0:
+	if next == selected and also_selected.is_empty() and selected_cut == 0 and selected_attachment == 0 and selected_climber == 0 and Details.is_none(selected_detail):
 		return
 	_select_parts([next] as Array[int])
 	changed.emit()
@@ -1192,12 +1236,13 @@ func _select_parts(ids: Array[int]) -> void:
 	selected_cut = 0
 	selected_attachment = 0
 	selected_climber = 0
+	_note_detail(0)
 
 
 ## Select a deck, porch or balcony instead of a part; 0 selects nothing.
 func select_attachment(id: int) -> void:
 	var next := id if not AttachmentRules.find(plan.attachments, id).is_empty() else 0
-	if next == selected_attachment and selected_climber == 0:
+	if next == selected_attachment and selected_climber == 0 and Details.is_none(selected_detail):
 		return
 	_select_parts([] as Array[int])
 	selected_attachment = next
@@ -1207,11 +1252,57 @@ func select_attachment(id: int) -> void:
 ## Select a climbing plant instead of a part; 0 selects nothing.
 func select_climber(id: int) -> void:
 	var next := id if not ClimberRules.find(plan.climbers, id).is_empty() else 0
-	if next == selected_climber:
+	if next == selected_climber and Details.is_none(selected_detail):
 		return
 	_select_parts([] as Array[int])
 	selected_climber = next
 	changed.emit()
+
+
+## Select a small detail by the name of its slot or its number; 0 or "" selects nothing.
+func select_detail(id: Variant) -> void:
+	var entry: Dictionary = plan.detail_site().find(Details.id_of(id))
+	var next: Variant = entry.get("id", 0)
+	if typeof(next) == typeof(selected_detail) and next == selected_detail:
+		return
+	_select_parts([] as Array[int])
+	_note_detail(next)
+	changed.emit()
+
+
+func _note_detail(id: Variant) -> void:
+	selected_detail = id
+	var entry: Dictionary = plan.detail_site().find(id) if not Details.is_none(id) else {}
+	_detail_slot = entry.get("slot", {})
+
+
+## The plan with one action on a detail done, or null. `made` gets the id it has then.
+func trial_detail(action: StringName, payload: Dictionary, why: Array = [], made: Array = []) -> BlockPlan:
+	var trial := _trial()
+	return _checked(trial, why) if Details.apply(trial, action, payload, selected_detail, surface, why, made) else null
+
+
+## The plan with an item put where a pointer is, or a detail moved there; see DetailLayout.host_under().
+func trial_detail_at(id: Variant, item: String, hit: Dictionary, turn: float, why: Array = [], made: Array = []) -> BlockPlan:
+	var trial := _trial()
+	return _checked(trial, why) if Details.put(trial, id, item, hit, turn, why, made) else null
+
+
+func commit_detail(trial: BlockPlan, id: Variant, why: Array = []) -> bool:
+	return commit_trial(trial, 0, why, [], -1, -1, -1, id)
+
+
+## What an action would change, before it is done: {count, labels}, with `ids` for details. Changes nothing.
+func affected(action: StringName, payload: Dictionary = {}) -> Dictionary:
+	var none := {"count": 0, "labels": [] as Array[String], "ids": []}
+	if action in Details.ACTIONS:
+		var trial := trial_detail(action, payload)
+		return Details.difference(plan, trial) if trial != null else none
+	if action != &"choose":
+		return none
+	var trial := _styled_trial(action, payload)
+	var fields: Array = (payload["values"] as Dictionary).keys() if payload.get("values") is Dictionary else [payload.get("field", "")]
+	return none if trial == null else Choices.Matching.difference(plan, trial, fields).merged(none)
 
 
 ## The plan with one plant action done, or null. `made` gets its id.
@@ -1298,7 +1389,7 @@ func selection() -> Array[int]:
 ## The whole selection as data, for a gesture that may be taken back.
 func kept_selection() -> Dictionary:
 	return {"part": selected, "also": also_selected.duplicate(), "cut": selected_cut,
-		"attachment": selected_attachment, "climber": selected_climber}
+		"attachment": selected_attachment, "climber": selected_climber, "detail": selected_detail}
 
 
 func keep_selection(kept: Dictionary) -> void:
@@ -1309,6 +1400,7 @@ func keep_selection(kept: Dictionary) -> void:
 	selected_cut = kept["cut"]
 	selected_attachment = kept.get("attachment", 0)
 	selected_climber = kept.get("climber", 0)
+	_note_detail(kept.get("detail", 0))
 	changed.emit()
 
 
@@ -1367,6 +1459,8 @@ func preview_action(action: StringName, payload: Dictionary = {}) -> bool:
 		trial = trial_attachment(action, payload)
 	elif not _stroke_open and action in Plants.PREVIEWS:
 		trial = trial_climber(action, payload)
+	elif not _stroke_open and action in Details.PREVIEWS:
+		trial = trial_detail(action, payload)
 	if trial == null:
 		clear_preview()
 		return false
@@ -1640,7 +1734,7 @@ func _checked(trial: BlockPlan, why: Array) -> BlockPlan:
 
 ## Make a trial the real plan, as one undo step. `reason` explains a refusal.
 ## `select` and `cut` say what is selected afterwards; -1 keeps it.
-func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: Array[int] = [], cut: int = -1, attachment: int = -1, climber: int = -1) -> bool:
+func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: Array[int] = [], cut: int = -1, attachment: int = -1, climber: int = -1, detail: Variant = null) -> bool:
 	if trial == null:
 		if not reason.is_empty():
 			say(str(reason[0]), &"warning")
@@ -1658,6 +1752,8 @@ func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: 
 		selected_attachment = attachment
 	if climber >= 0:
 		selected_climber = climber
+	if detail != null:
+		_note_detail(detail)
 	_emit_plan()
 	return true
 
@@ -2108,6 +2204,8 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 		return not _stroke_muted and _attachment_action(action, payload)
 	if action in Plants.ACTIONS:
 		return not _stroke_muted and _climber_action(action, payload)
+	if action in Details.ACTIONS:
+		return not _stroke_muted and _detail_action(action, payload)
 	if action == &"link":
 		return _link_action(int(payload.get("link_id", 0)), StringName(str(payload.get("verb", ""))), payload.get("value"))
 	# The Wave 1 buttons on a building that wears a family choose the same things.
@@ -2159,6 +2257,17 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 			plan.to_masses()
 		&"select_climber":
 			select_climber(int(payload.get("value", payload.get("id", 0))))
+			return true
+		&"set_detail_tool":
+			var item := str(payload.get("item", payload.get("value", detail_tool)))
+			if not Details.Catalog.has(item) or Details.Catalog.item(item)["mount"] == &"shutter":
+				return false
+			detail_tool = StringName(item)
+			detail_turn = 0.0
+			tool = &"detail"
+			plan.to_masses()
+		&"select_detail":
+			select_detail(payload.get("value", payload.get("id", 0)))
 			return true
 		&"begin_stroke":
 			# A slider being dragged is one undo step, not hundreds.
@@ -2219,6 +2328,8 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 					raw = str(raw)
 			return set_mass(selected, {key: raw})
 		&"remove_mass":
+			if not Details.is_none(selected_detail):
+				return _detail_action(&"remove_detail", {})
 			if selected_climber != 0:
 				return _climber_action(&"remove_climber", {})
 			if selected_attachment != 0:
@@ -2227,6 +2338,8 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 				return remove_cut(selected_cut)
 			return not selection().is_empty() and remove_parts(selection())
 		&"duplicate_mass":
+			if not Details.is_none(selected_detail):
+				return _detail_action(&"duplicate_detail", {})
 			return _duplicate(clampi(int(payload.get("count", 1)), 1, MAX_COPIES), clampi(int(payload.get("dir", 1)), 0, 3))
 		&"apply_look_to_all":
 			return apply_look_to_all()
@@ -2376,6 +2489,17 @@ func _climber_action(action: StringName, payload: Dictionary) -> bool:
 	if action == &"add_climber" or trial == null or int(payload.get("id", selected_climber)) != selected_climber:
 		return commit_trial(trial, -1, why)
 	return commit_climber(trial, made[0], why)
+
+
+func _detail_action(action: StringName, payload: Dictionary) -> bool:
+	var why: Array = []
+	var made: Array = []
+	var trial := trial_detail(action, payload, why, made)
+	# What concerns the whole building, many at once or another one leaves the selection alone.
+	var mine: bool = action == &"add_detail" or not payload.has("id") or Details.same(plan, payload["id"], selected_detail)
+	if trial == null or made.is_empty() or not mine or payload.has("ids"):
+		return commit_trial(trial, -1, why)
+	return commit_detail(trial, made[0], why)
 
 
 ## False, with the reason, when `can_do()` does not offer an action.
@@ -2536,6 +2660,8 @@ func get_snapshot() -> Dictionary:
 		"attachments": Platforms.rows(plan, selected_attachment), "attachment": Platforms.info(plan, selected_attachment),
 		"climber_species": Plants.species(), "climber_tool": climber_tool, "prune": {"mode": prune_mode, "radius_m": prune_radius},
 		"climbers": Plants.rows(plan, selected_climber), "climber": Plants.info(plan, selected_climber),
+		"detail_rules": Details.rules_info(plan), "details": Details.rows(plan, selected_detail), "detail": Details.info(plan, selected_detail),
+		"detail_items": Details.shop(), "detail_tool": detail_tool,
 	}
 
 

@@ -1,0 +1,73 @@
+INFO load_plan true
+INFO community lots=30 streets=8 refusal=''
+INFO as built, lot 0 | commercial cafe | 15 items low down | bad 8 { "pot_tall past the lot line": 0.28, "table_square past the lot line": 0.48, "chair_bistro past the lot line": 0.2 }
+INFO shot w_built_0
+INFO pushed 0.25 m to the street, lot 0 | commercial cafe | 15 items low down | bad 9 { "light_globe past the lot line": 0.15, "pot_tall past the lot line": 0.52, "table_square past the lot line": 0.72, "chair_bistro past the lot line": 0.45 }
+INFO as built, lot 1 | commercial shop | 5 items low down | bad 0 {  }
+INFO pushed 1.75 m to the street, lot 1 | commercial shop | 5 items low down | bad 10 { "pot_tall on the sidewalk": 0.48, "pot_tall past the lot line": 0.47, "menu_aframe on the sidewalk": 0.83, "menu_aframe past the lot line": 0.83, "display_rack on the sidewalk": 0.53, "display_rack past the lot line": 0.52 }
+INFO shot w_pushed_1
+INFO as built, lot 2 | cottage  | 25 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 2 | cottage  | 25 items low down | bad 18 { "light_lantern on the sidewalk": 0.26, "light_lantern past the lot line": 0.26, "pot_round on the sidewalk": 0.58, "pot_round past the lot line": 0.58, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "shutter_board on the sidewalk": 0.05, "shutter_board past the lot line": 0.05, "window_box on the sidewalk": 0.24, "window_box past the lot line": 0.24 }
+INFO as built, lot 3 | urban  | 9 items low down | bad 3 { "pot_tall past the lot line": 0.12, "planter_box past the lot line": 0.31 }
+INFO pushed 0.25 m to the street, lot 3 | urban  | 9 items low down | bad 3 { "pot_tall past the lot line": 0.37, "planter_box past the lot line": 0.56 }
+INFO as built, lot 4 | civic office | 6 items low down | bad 1 { "planter_trough past the lot line": 0.43 }
+INFO pushed 0.00 m to the street, lot 4 | civic office | 6 items low down | bad 1 { "planter_trough past the lot line": 0.43 }
+INFO as built, lot 5 | industrial  | 8 items low down | bad 0 {  }
+INFO pushed 0.00 m to the street, lot 5 | industrial  | 8 items low down | bad 0 {  }
+INFO as built, lot 6 | victorian  | 25 items low down | bad 0 {  }
+INFO pushed 3.75 m to the street, lot 6 | victorian  | 25 items low down | bad 12 { "pot_round on the sidewalk": 0.33, "pot_round past the lot line": 0.33, "hanging_basket on the sidewalk": 0.25, "hanging_basket past the lot line": 0.25, "planter_box on the sidewalk": 0.42, "planter_box past the lot line": 0.42 }
+INFO as built, lot 7 | commercial cafe | 15 items low down | bad 0 {  }
+INFO pushed 1.75 m to the street, lot 7 | commercial cafe | 15 items low down | bad 28 { "light_globe on the sidewalk": 0.04, "light_globe past the lot line": 0.03, "pot_tall on the sidewalk": 0.48, "pot_tall past the lot line": 0.47, "table_square on the sidewalk": 0.78, "table_square past the lot line": 0.77, "chair_bistro on the sidewalk": 0.63, "chair_bistro past the lot line": 0.62 }
+INFO shot w_pushed_7
+INFO as built, lot 8 | commercial shop | 5 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 8 | commercial shop | 5 items low down | bad 10 { "pot_tall on the sidewalk": 0.72, "pot_tall past the lot line": 0.72, "menu_aframe on the sidewalk": 1.0, "menu_aframe past the lot line": 1.07, "display_rack on the sidewalk": 0.77, "display_rack past the lot line": 0.77 }
+INFO as built, lot 9 | cottage  | 25 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 9 | cottage  | 25 items low down | bad 18 { "light_lantern on the sidewalk": 0.26, "light_lantern past the lot line": 0.26, "pot_round on the sidewalk": 0.58, "pot_round past the lot line": 0.58, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "shutter_board on the sidewalk": 0.05, "shutter_board past the lot line": 0.05, "window_box on the sidewalk": 0.24, "window_box past the lot line": 0.24 }
+INFO as built, lot 10 | urban  | 9 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 10 | urban  | 9 items low down | bad 18 { "light_globe on the sidewalk": 0.28, "light_globe past the lot line": 0.28, "pot_tall on the sidewalk": 0.72, "pot_tall past the lot line": 0.72, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "planter_box on the sidewalk": 0.67, "planter_box past the lot line": 0.67, "bench on the sidewalk": 0.87, "bench past the lot line": 0.87 }
+INFO shot w_pushed_10
+INFO as built, lot 11 | civic office | 6 items low down | bad 2 { "planter_trough on the sidewalk": 0.46, "planter_trough past the lot line": 0.46 }
+INFO shot w_built_11
+INFO pushed 0.00 m to the street, lot 11 | civic office | 6 items low down | bad 2 { "planter_trough on the sidewalk": 0.46, "planter_trough past the lot line": 0.46 }
+INFO as built, lot 12 | industrial  | 8 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 12 | industrial  | 8 items low down | bad 12 { "light_gooseneck on the sidewalk": 0.58, "light_gooseneck past the lot line": 0.58, "light_bollard on the sidewalk": 0.34, "light_bollard past the lot line": 0.34, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "sign_plaque on the sidewalk": 0.03, "sign_plaque past the lot line": 0.03 }
+INFO as built, lot 13 | victorian  | 25 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 13 | victorian  | 25 items low down | bad 18 { "light_lantern on the sidewalk": 0.26, "light_lantern past the lot line": 0.26, "pot_round on the sidewalk": 0.58, "pot_round past the lot line": 0.58, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "hanging_basket on the sidewalk": 0.5, "hanging_basket past the lot line": 0.5, "planter_box on the sidewalk": 0.67, "planter_box past the lot line": 0.67 }
+INFO as built, lot 14 | commercial cafe | 15 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 14 | commercial cafe | 15 items low down | bad 28 { "light_globe on the sidewalk": 0.28, "light_globe past the lot line": 0.28, "pot_tall on the sidewalk": 0.72, "pot_tall past the lot line": 0.72, "table_square on the sidewalk": 1.0, "table_square past the lot line": 1.02, "chair_bistro on the sidewalk": 0.87, "chair_bistro past the lot line": 0.87 }
+INFO as built, lot 15 | commercial shop | 5 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 15 | commercial shop | 5 items low down | bad 10 { "pot_tall on the sidewalk": 0.72, "pot_tall past the lot line": 0.72, "menu_aframe on the sidewalk": 1.0, "menu_aframe past the lot line": 1.08, "display_rack on the sidewalk": 0.77, "display_rack past the lot line": 0.77 }
+INFO as built, lot 16 | cottage  | 25 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 16 | cottage  | 25 items low down | bad 18 { "light_lantern on the sidewalk": 0.26, "light_lantern past the lot line": 0.26, "pot_round on the sidewalk": 0.58, "pot_round past the lot line": 0.58, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "shutter_board on the sidewalk": 0.05, "shutter_board past the lot line": 0.05, "window_box on the sidewalk": 0.24, "window_box past the lot line": 0.24 }
+INFO as built, lot 17 | urban  | 9 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 17 | urban  | 9 items low down | bad 18 { "light_globe on the sidewalk": 0.28, "light_globe past the lot line": 0.28, "pot_tall on the sidewalk": 0.72, "pot_tall past the lot line": 0.72, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "planter_box on the sidewalk": 0.67, "planter_box past the lot line": 0.67, "bench on the sidewalk": 0.87, "bench past the lot line": 0.87 }
+INFO as built, lot 18 | civic office | 6 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 18 | civic office | 6 items low down | bad 12 { "pot_tall on the sidewalk": 0.56, "pot_tall past the lot line": 0.56, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "sign_plaque on the sidewalk": 0.03, "sign_plaque past the lot line": 0.03, "planter_trough on the sidewalk": 0.55, "planter_trough past the lot line": 0.55 }
+INFO as built, lot 19 | industrial  | 8 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 19 | industrial  | 8 items low down | bad 12 { "light_gooseneck on the sidewalk": 0.58, "light_gooseneck past the lot line": 0.58, "light_bollard on the sidewalk": 0.34, "light_bollard past the lot line": 0.34, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "sign_plaque on the sidewalk": 0.03, "sign_plaque past the lot line": 0.03 }
+INFO as built, lot 20 | victorian  | 25 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 20 | victorian  | 25 items low down | bad 18 { "light_lantern on the sidewalk": 0.26, "light_lantern past the lot line": 0.26, "pot_round on the sidewalk": 0.58, "pot_round past the lot line": 0.58, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "hanging_basket on the sidewalk": 0.5, "hanging_basket past the lot line": 0.5, "planter_box on the sidewalk": 0.67, "planter_box past the lot line": 0.67 }
+INFO as built, lot 21 | commercial cafe | 15 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 21 | commercial cafe | 15 items low down | bad 28 { "light_globe on the sidewalk": 0.28, "light_globe past the lot line": 0.28, "pot_tall on the sidewalk": 0.72, "pot_tall past the lot line": 0.72, "table_square on the sidewalk": 1.0, "table_square past the lot line": 1.02, "chair_bistro on the sidewalk": 0.87, "chair_bistro past the lot line": 0.87 }
+INFO as built, lot 22 | commercial shop | 5 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 22 | commercial shop | 5 items low down | bad 10 { "pot_tall on the sidewalk": 0.72, "pot_tall past the lot line": 0.72, "menu_aframe on the sidewalk": 1.0, "menu_aframe past the lot line": 1.08, "display_rack on the sidewalk": 0.77, "display_rack past the lot line": 0.77 }
+INFO as built, lot 23 | cottage  | 25 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 23 | cottage  | 25 items low down | bad 18 { "light_lantern on the sidewalk": 0.26, "light_lantern past the lot line": 0.26, "pot_round on the sidewalk": 0.58, "pot_round past the lot line": 0.58, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "shutter_board on the sidewalk": 0.05, "shutter_board past the lot line": 0.05, "window_box on the sidewalk": 0.24, "window_box past the lot line": 0.24 }
+INFO as built, lot 24 | urban  | 9 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 24 | urban  | 9 items low down | bad 18 { "light_globe on the sidewalk": 0.28, "light_globe past the lot line": 0.28, "pot_tall on the sidewalk": 0.72, "pot_tall past the lot line": 0.72, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "planter_box on the sidewalk": 0.67, "planter_box past the lot line": 0.67, "bench on the sidewalk": 0.87, "bench past the lot line": 0.87 }
+INFO as built, lot 25 | civic office | 6 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 25 | civic office | 6 items low down | bad 12 { "pot_tall on the sidewalk": 0.56, "pot_tall past the lot line": 0.56, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "sign_plaque on the sidewalk": 0.03, "sign_plaque past the lot line": 0.03, "planter_trough on the sidewalk": 0.55, "planter_trough past the lot line": 0.55 }
+INFO as built, lot 26 | industrial  | 8 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 26 | industrial  | 8 items low down | bad 12 { "light_gooseneck on the sidewalk": 0.58, "light_gooseneck past the lot line": 0.58, "light_bollard on the sidewalk": 0.34, "light_bollard past the lot line": 0.34, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "sign_plaque on the sidewalk": 0.03, "sign_plaque past the lot line": 0.03 }
+INFO as built, lot 27 | victorian  | 25 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 27 | victorian  | 25 items low down | bad 18 { "light_lantern on the sidewalk": 0.26, "light_lantern past the lot line": 0.26, "pot_round on the sidewalk": 0.58, "pot_round past the lot line": 0.58, "house_number on the sidewalk": 0.03, "house_number past the lot line": 0.03, "hanging_basket on the sidewalk": 0.5, "hanging_basket past the lot line": 0.5, "planter_box on the sidewalk": 0.67, "planter_box past the lot line": 0.67 }
+INFO as built, lot 28 | commercial cafe | 15 items low down | bad 28 { "light_globe on the sidewalk": 0.08, "light_globe past the lot line": 0.08, "pot_tall on the sidewalk": 0.52, "pot_tall past the lot line": 0.52, "table_square on the sidewalk": 0.82, "table_square past the lot line": 0.82, "chair_bistro on the sidewalk": 0.67, "chair_bistro past the lot line": 0.67 }
+INFO shot w_built_28
+INFO pushed 0.00 m to the street, lot 28 | commercial cafe | 15 items low down | bad 28 { "light_globe on the sidewalk": 0.08, "light_globe past the lot line": 0.08, "pot_tall on the sidewalk": 0.52, "pot_tall past the lot line": 0.52, "table_square on the sidewalk": 0.82, "table_square past the lot line": 0.82, "chair_bistro on the sidewalk": 0.67, "chair_bistro past the lot line": 0.67 }
+INFO as built, lot 29 | commercial shop | 5 items low down | bad 10 { "pot_tall on the sidewalk": 0.52, "pot_tall past the lot line": 0.52, "menu_aframe on the sidewalk": 0.88, "menu_aframe past the lot line": 0.88, "display_rack on the sidewalk": 0.57, "display_rack past the lot line": 0.57 }
+INFO shot w_built_29
+INFO pushed 0.00 m to the street, lot 29 | commercial shop | 5 items low down | bad 10 { "pot_tall on the sidewalk": 0.52, "pot_tall past the lot line": 0.52, "menu_aframe on the sidewalk": 0.88, "menu_aframe past the lot line": 0.88, "display_rack on the sidewalk": 0.57, "display_rack past the lot line": 0.57 }
+CHECK FAIL  as built: 52 items where people walk or past the lot
+CHECK FAIL  pushed to the street: 429
+RESULT people faults 2
+RESULT finished

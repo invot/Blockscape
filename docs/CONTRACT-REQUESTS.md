@@ -292,6 +292,15 @@ Rules for the integrator:
 
 ## Resolved
 
+### CR-104 — Small details: generated, kept, detached and added
+- **Requested by:** BM9.4 for BM9.1 and BM9.3.
+- **Status:** implemented 2026-12-24, contract v16 (build-mode Wave 9; additive).
+- **Why:** The pots, lamps, window boxes and signs generated for a building must come out the same after every load, and what the player kept, moved, removed or added must outlive shuffling, resizing and copying.
+- **Signatures:** core classes `DetailRules` (slots, states, draws, copies, price) and `FinishShelf` (recent and favourite finishes and items, palettes; `user://build_shelf.cfg`, never in a save). Optional keys `detail_rules`, `details` and `detail_cents` in `BuildingBlueprint.blocks`, each written only when needed; `BuildingCosts.feature_cost()` adds `detail_cents`. Issue code `detail_lost` (advisory). `ClimberRules.GEN` is 2: plants of `gen` 1 or without the key read 60 % coverage and density, new ones 80 %; `ClimberRules.gen_of(row)`. Details: `agent-runs/build-mode/wave-9/BM9.4.interface.md` and `BM9.1.interface.md`.
+- **Also, used between lanes:** ServiceLocator key `lot_gardens` (`LotGardens`, lane Z) with `get_plants(area: Rect2) -> PackedVector3Array` (x, z and radius of the generated plants) and signal `garden_changed(areas: Array[Rect2])`, read by `building_details` (lane B). `building_details.get_details(building_id)` gives what stands at a building in the city. `BlockPlan.look_round(...)` tells a plan its place; without it `BlockPlan.details()` answers for open land, not for the lot. Blocking issue code `detail_past_lot` for an item of the player's past the lot line; `detail_on_path` is told and blocks nothing.
+- **Fallback:** saves and plans without the keys look and cost as before. An older game keeps the plan keys, but neither draws nor prices them, and does not draw climbers of `gen` 2. A row whose item is missing is kept at its price and not drawn.
+- **Blast radius:** none.
+
 ### CR-103 — Climbing plants: rows, hosts and saving
 - **Requested by:** BM8.5 for BM8.1, BM8.2 and BM8.4.
 - **Status:** implemented 2026-12-24, contract v15 (build-mode Wave 8; additive).

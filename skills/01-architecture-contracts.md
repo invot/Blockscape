@@ -1,4 +1,9 @@
-# 01 — Architecture & Cross-Lane Contracts (v15, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v16, FROZEN)
+
+> v16 is an additive bump for build-mode Wave 9 (CR-104): the core classes `DetailRules` and `FinishShelf`
+> (`core/build_mode/bm9_4_c/`), the optional keys `detail_rules`, `details` and `detail_cents` in
+> `BuildingBlueprint.blocks`, which `BuildingCosts.feature_cost()` prices, and `ClimberRules.gen_of()` with
+> plant rules 2, and the ServiceLocator key `lot_gardens` (`get_plants()`, `garden_changed`). No frozen name, parameter or return type is renamed or removed; old saves load unchanged.
 
 > v15 is an additive bump for build-mode Wave 8 (CR-103): the core classes `ClimberRules`, `ClimberStore` and
 > `ClimberCommand` (`core/build_mode/bm8_5_c/`), the optional keys `climbers` and `climber_cents` in

@@ -1,0 +1,81 @@
+INFO as built, lot 0 | commercial cafe | 6 items low down | bad 0 {  }
+INFO pushed 0.25 m to the street, lot 0 | commercial cafe | 4 items low down | bad 0 {  }
+INFO as built, lot 1 | commercial shop | 5 items low down | bad 0 {  }
+INFO pushed 1.75 m to the street, lot 1 | commercial shop | 1 items low down | bad 0 {  }
+INFO as built, lot 2 | cottage  | 13 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 2 | cottage  | 7 items low down | bad 0 {  }
+INFO as built, lot 3 | urban  | 8 items low down | bad 0 {  }
+INFO pushed 0.25 m to the street, lot 3 | urban  | 8 items low down | bad 0 {  }
+INFO as built, lot 4 | civic office | 2 items low down | bad 0 {  }
+INFO pushed 0.00 m to the street, lot 4 | civic office | 2 items low down | bad 0 {  }
+INFO as built, lot 5 | industrial  | 8 items low down | bad 0 {  }
+INFO pushed 0.00 m to the street, lot 5 | industrial  | 8 items low down | bad 0 {  }
+INFO as built, lot 6 | victorian  | 15 items low down | bad 0 {  }
+INFO pushed 3.75 m to the street, lot 6 | victorian  | 7 items low down | bad 0 {  }
+INFO as built, lot 7 | commercial cafe | 9 items low down | bad 0 {  }
+INFO pushed 1.75 m to the street, lot 7 | commercial cafe | 1 items low down | bad 0 {  }
+INFO as built, lot 8 | commercial shop | 5 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 8 | commercial shop | 1 items low down | bad 0 {  }
+INFO as built, lot 9 | cottage  | 13 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 9 | cottage  | 7 items low down | bad 0 {  }
+INFO as built, lot 10 | urban  | 11 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 10 | urban  | 2 items low down | bad 0 {  }
+INFO as built, lot 11 | civic office | 2 items low down | bad 0 {  }
+INFO pushed 0.00 m to the street, lot 11 | civic office | 3 items low down | bad 0 {  }
+INFO as built, lot 12 | industrial  | 9 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 12 | industrial  | 4 items low down | bad 0 {  }
+INFO as built, lot 13 | victorian  | 15 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 13 | victorian  | 7 items low down | bad 0 {  }
+INFO as built, lot 14 | commercial cafe | 8 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 14 | commercial cafe | 1 items low down | bad 0 {  }
+INFO as built, lot 15 | commercial shop | 5 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 15 | commercial shop | 1 items low down | bad 0 {  }
+INFO as built, lot 16 | cottage  | 13 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 16 | cottage  | 7 items low down | bad 0 {  }
+INFO as built, lot 17 | urban  | 11 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 17 | urban  | 2 items low down | bad 0 {  }
+INFO as built, lot 18 | civic office | 4 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 18 | civic office | 0 items low down | bad 0 {  }
+INFO as built, lot 19 | industrial  | 9 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 19 | industrial  | 4 items low down | bad 0 {  }
+INFO as built, lot 20 | victorian  | 15 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 20 | victorian  | 7 items low down | bad 0 {  }
+INFO as built, lot 21 | commercial cafe | 7 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 21 | commercial cafe | 1 items low down | bad 0 {  }
+INFO as built, lot 22 | commercial shop | 4 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 22 | commercial shop | 1 items low down | bad 0 {  }
+INFO as built, lot 23 | cottage  | 13 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 23 | cottage  | 7 items low down | bad 0 {  }
+INFO as built, lot 24 | urban  | 11 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 24 | urban  | 2 items low down | bad 0 {  }
+INFO as built, lot 25 | civic office | 4 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 25 | civic office | 0 items low down | bad 0 {  }
+INFO as built, lot 26 | industrial  | 9 items low down | bad 0 {  }
+INFO pushed 2.00 m to the street, lot 26 | industrial  | 4 items low down | bad 0 {  }
+INFO as built, lot 27 | victorian  | 15 items low down | bad 0 {  }
+INFO pushed 4.00 m to the street, lot 27 | victorian  | 7 items low down | bad 0 {  }
+INFO as built, lot 28 | commercial cafe | 1 items low down | bad 0 {  }
+INFO pushed 0.00 m to the street, lot 28 | commercial cafe | 1 items low down | bad 0 {  }
+INFO as built, lot 29 | commercial shop | 1 items low down | bad 0 {  }
+INFO pushed 0.00 m to the street, lot 29 | commercial shop | 1 items low down | bad 0 {  }
+CHECK pass  as built: 0 items where people walk or past the lot
+CHECK pass  pushed to the street: 0
+RESULT people faults 0
+RESULT finished
+INFO before a path | commercial cafe | 13 items low down | bad 0 {  }
+INFO path 0 drawn | commercial cafe | 3 items low down | bad 0 {  }
+CHECK pass  house 0, path 0: 0 items on a path or the sidewalk
+INFO path 1 drawn | commercial cafe | 3 items low down | bad 0 {  }
+CHECK pass  house 0, path 1: 0 items on a path or the sidewalk
+INFO before a path | urban  | 11 items low down | bad 0 {  }
+INFO path 0 drawn | urban  | 5 items low down | bad 0 {  }
+CHECK pass  house 1, path 0: 0 items on a path or the sidewalk
+INFO path 1 drawn | urban  | 5 items low down | bad 0 {  }
+CHECK pass  house 1, path 1: 0 items on a path or the sidewalk
+INFO before a path | cottage  | 13 items low down | bad 0 {  }
+INFO path 0 drawn | cottage  | 11 items low down | bad 0 {  }
+CHECK pass  house 2, path 0: 0 items on a path or the sidewalk
+INFO path 1 drawn | cottage  | 11 items low down | bad 0 {  }
+CHECK pass  house 2, path 1: 0 items on a path or the sidewalk
+RESULT paths faults 0
+RESULT finished

@@ -86,6 +86,7 @@ static func _boxes(plan: BlockPlan, cells: Array[Vector3i], source: Dictionary, 
 		return
 	for row in places:
 		_move(row, frames[int(row["sid"])], made)
+	BlockPlan.DetailEdits.split(plan, frames, func(row: Dictionary, frame: Dictionary) -> void: _move(row, frame, made))
 	# A wall that is gone takes its choices along.
 	plan.overrides = plan.overrides.filter(func(row: Variant) -> bool:
 		return not BuildDetail.is_usable(row) or not int(row["sid"]) in inner)
