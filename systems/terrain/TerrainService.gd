@@ -95,6 +95,17 @@ func get_normal_at(x: float, z: float) -> Vector3:
 	return canvas.get_normal_at(x, z)
 
 
+func road_plan_sample(point: Vector2) -> Dictionary:
+	var canvas := get_canvas()
+	return canvas.plan_sample(point, _revision) if canvas != null else {}
+
+
+func _pick_height(canvas: TerrainCanvas, point: Vector3) -> float:
+	if canvas.plan_overhead:
+		return canvas.get_drawn_height_at(point.x, point.z)
+	return canvas.get_height_at(point.x, point.z)
+
+
 ## Marches the heightmap against the ray, bisecting the crossing. Submerged ground
 ## still hits (skills/02 §5): water is decoration, not collision.
 func raycast_ground(origin: Vector3, direction: Vector3, max_distance: float = 2000.0) -> Dictionary:
@@ -106,7 +117,7 @@ func raycast_ground(origin: Vector3, direction: Vector3, max_distance: float = 2
 
 	var dir := direction.normalized()
 	# Starting below the surface (or inside a hill): the origin is the hit.
-	var start_height := canvas.get_height_at(origin.x, origin.z)
+	var start_height := _pick_height(canvas, origin)
 	if _in_district(origin) and origin.y <= start_height:
 		return {
 			"hit": true,
@@ -121,19 +132,19 @@ func raycast_ground(origin: Vector3, direction: Vector3, max_distance: float = 2
 		var next := minf(distance + MARCH_STEP, max_distance)
 		var point := origin + dir * next
 		if _in_district(point):
-			var height := canvas.get_height_at(point.x, point.z)
+			var height := _pick_height(canvas, point)
 			if point.y <= height:
 				var low := distance
 				var high := next
 				for _i in BISECTION_STEPS:
 					var middle := (low + high) * 0.5
 					var probe := origin + dir * middle
-					if probe.y - canvas.get_height_at(probe.x, probe.z) <= 0.0:
+					if probe.y - _pick_height(canvas, probe) <= 0.0:
 						high = middle
 					else:
 						low = middle
 				var hit := origin + dir * high
-				hit.y = canvas.get_height_at(hit.x, hit.z)
+				hit.y = _pick_height(canvas, hit)
 				return {
 					"hit": true,
 					"position": hit,

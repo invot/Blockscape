@@ -19,6 +19,7 @@ const MAX_CURVE_BULGE_RATIO := 0.6
 const ANGLE_EPSILON := 0.001
 const JACKKNIFE_GUARD_M := 2.0
 const MIN_SEGMENT_LENGTH_M := 2.0
+const DECK_CLEARANCE_M := 4.0
 const PLAN_STEP_M := 0.5
 const MIN_CROSSING_GAP_M := 0.5
 const MAX_JUNCTION_ELEVATION_MISMATCH := 0.5
@@ -33,6 +34,7 @@ var _revision: int = 0
 var _bumps_suspended := false
 ## A dry-run copy (CP2.3) must not wake RoadRoot's mesh rebuild or any other listener.
 var _emits_enabled := true
+var observe_ids := true
 
 
 # --- reads ------------------------------------------------------------------
@@ -586,6 +588,7 @@ func notify_network_changed() -> void:
 func duplicate_for_dry_run() -> RoadNetwork:
 	var copy := RoadNetwork.new()
 	copy.set_emissions_enabled(false)
+	copy.observe_ids = false
 	copy.apply_state(capture_state())
 	return copy
 
@@ -665,11 +668,12 @@ func apply_state(state: Dictionary) -> void:
 			end_node.add_segment(id)
 		_insert_cells(segment)
 
-	for raw_id in _nodes.keys():
-		Ids.observe(raw_id)
-	for raw_id in _segments.keys():
-		Ids.observe(raw_id)
-		Ids.observe(_segments[raw_id].path_id)
+	if observe_ids:
+		for raw_id in _nodes.keys():
+			Ids.observe(raw_id)
+		for raw_id in _segments.keys():
+			Ids.observe(raw_id)
+			Ids.observe(_segments[raw_id].path_id)
 	_recompute_uv_origins()
 	_bump()
 
@@ -1064,10 +1068,14 @@ func _find_crossings(
 					continue
 				if seen.has(raw_id) and absf(float(seen[raw_id]) - along) < MIN_CROSSING_GAP_M:
 					continue
+				var host_y := segment.sample_point(along_other * other_length / maxf(other_cumulative[-1], 0.001)).y
+				var t := flat[i].distance_to(point) / maxf(flat[i].distance_to(flat[i + 1]), 0.001)
+				if segment.is_bridge and host_y - lerpf(draft[i].y, draft[i + 1].y, t) >= DECK_CLEARANCE_M:
+					continue
 				seen[raw_id] = along
 				out.append({
 					"segment_id": raw_id,
-					"d": along,
+					"d": along, "host_y": host_y,
 					"point": point,
 				})
 				found = true

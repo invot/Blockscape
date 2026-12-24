@@ -90,20 +90,34 @@ var _copy: PropCopy = null
 var _copy_tool: ToolBase = null
 var _group_ghost: GhostPreview = null
 var _cue_ghost: GhostPreview = null
+## Road plan view (CR-200): observed from ToolService.road_plan_changed.
+var _road_plan_active := false
+var _road_plan_inspecting := false
 
 
 func _ready() -> void:
 	if not EventBus.ui_mode_changed.is_connected(_on_ui_mode_changed):
 		EventBus.ui_mode_changed.connect(_on_ui_mode_changed)
+	if not ToolService.road_plan_changed.is_connected(_on_road_plan_changed):
+		ToolService.road_plan_changed.connect(_on_road_plan_changed)
 	_group.prop_field = prop_field
 	_group.changed.connect(_on_group_changed)
 	EventBus.selection_changed.connect(_on_selection_changed)
 	EventBus.stack_changed.connect(_on_stack_changed)
+	_sync_road_plan()
 
 
 func _exit_tree() -> void:
 	if EventBus.ui_mode_changed.is_connected(_on_ui_mode_changed):
 		EventBus.ui_mode_changed.disconnect(_on_ui_mode_changed)
+	if ToolService.road_plan_changed.is_connected(_on_road_plan_changed):
+		ToolService.road_plan_changed.disconnect(_on_road_plan_changed)
+	if _road_plan_active:
+		_road_plan_active = false
+		_road_plan_inspecting = false
+		var camera := _camera()
+		if camera != null and camera.has_method(&"apply_road_plan"):
+			camera.call(&"apply_road_plan", false, false)
 	EventBus.selection_changed.disconnect(_on_selection_changed)
 	EventBus.stack_changed.disconnect(_on_stack_changed)
 	_group.changed.disconnect(_on_group_changed)
@@ -117,6 +131,45 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		cancel_gesture(&"focus_lost")
+
+
+# --- road plan view (CR-200) -------------------------------------------------
+
+func is_road_plan_view() -> bool:
+	return _road_plan_active
+
+
+func is_road_plan_inspecting() -> bool:
+	return _road_plan_active and _road_plan_inspecting
+
+
+func _on_road_plan_changed() -> void:
+	_sync_road_plan()
+
+
+## Mirrors the ToolService plan state into the camera. Overhead is the drawing view;
+## inspecting is navigation only and returns to the map without losing the draft.
+func _sync_road_plan() -> void:
+	if not is_inside_tree():
+		return
+	var snapshot := ToolService.road_plan_snapshot()
+	var active := bool(snapshot.get("active", false))
+	var inspecting := active and bool(snapshot.get("inspecting", false))
+	var was_active := _road_plan_active
+	var was_inspecting := _road_plan_inspecting
+	_road_plan_active = active
+	_road_plan_inspecting = inspecting
+	var camera := _camera()
+	if camera != null and camera.has_method(&"apply_road_plan"):
+		camera.call(&"apply_road_plan", active, inspecting)
+	if active and (not was_active or inspecting != was_inspecting):
+		if has_held_gesture():
+			cancel_gesture(&"plan_view")
+		_clear_hover()
+	elif not active and was_active:
+		if has_held_gesture():
+			cancel_gesture(&"plan_exit")
+		_clear_hover()
 
 
 # --- held gestures (CR-092) -------------------------------------------------
@@ -194,6 +247,10 @@ func _process(delta: float) -> void:
 		return
 	if _world_input_blocked():
 		cancel_gesture(&"blocked")
+	# 3D inspection lets the player look around only: no hover, pick or draw.
+	if _road_plan_inspecting:
+		_clear_hover()
+		return
 	if _gui_owns_pointer():
 		_clear_hover()
 		return
@@ -293,6 +350,10 @@ func _handle_right_button(button: InputEventMouseButton) -> void:
 ## Right click with no motion: cancel the live stroke if there is one, otherwise put
 ## the tool away. A live stroke keeps its tool, so the next right click puts it away.
 func _right_click() -> void:
+	if _road_plan_inspecting:
+		ToolService.road_plan_intent(&"inspect")
+		_set_state(DragState.CANCELLED)
+		return
 	var tool := get_active_tool()
 	if _state == DragState.ARMED or _state == DragState.DRAGGING \
 			or (tool != null and tool.is_armed()):
@@ -325,6 +386,23 @@ func _release_at_last_map_point(button: InputEventMouseButton) -> void:
 func _handle_left_button(button: InputEventMouseButton) -> void:
 	_pointer_screen = button.position
 	_left_held = button.pressed
+	if _road_plan_inspecting:
+		if button.pressed:
+			_press_screen = button.position
+			_swallow_left_release = false
+			_pan_armed = true
+			_panning = false
+			_seen_mask |= button.button_mask
+			_set_state(DragState.ARMED)
+			_consume()
+			return
+		if _pan_armed:
+			_pan_armed = false
+			_panning = false
+			_end_camera_drag()
+		_set_state(DragState.COMMITTED)
+		_consume()
+		return
 	var tool := get_active_tool()
 	if button.pressed:
 		_press_screen = button.position
@@ -407,7 +485,7 @@ func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 		_move_select_gesture(motion)
 		_consume()
 		return
-	if _pan_armed and get_active_tool() == null:
+	if _pan_armed and (get_active_tool() == null or _road_plan_inspecting):
 		if not _panning and motion.position.distance_to(_press_screen) >= DRAG_THRESHOLD_PX:
 			_panning = true
 			_pan_camera(_press_screen, motion.position)
@@ -417,6 +495,8 @@ func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 			_pan_camera_by(_event as InputEventMouseMotion)
 			_consume()
 			return
+	if _road_plan_inspecting:
+		return
 	if _state == DragState.ARMED:
 		if motion.position.distance_to(_press_screen) >= DRAG_THRESHOLD_PX:
 			_set_state(DragState.DRAGGING)
@@ -435,6 +515,13 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 	if GameState.play_state == GameState.PlayState.MODAL:
 		return false
 	if _text_input_has_focus():
+		return false
+	if key.pressed and not key.echo and _is_backspace(key):
+		if _road_plan_active:
+			if not _road_plan_inspecting and not has_held_gesture() and _canvas_owns_focus():
+				ToolService.road_plan_intent(&"undo")
+			_consume()
+			return true
 		return false
 	if key.is_action_pressed("ui_cancel"):
 		_escape()
@@ -495,6 +582,8 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 	# Everything else is the active tool's: R/,/. rotate, Enter commits, M/A/P are the
 	# road tool's keyboard fallbacks. A tool answers through handle_pointer (PlaceBuilding,
 	# Parcel) or its own handle_key (Road), so no lane's key map is copied here.
+	if _road_plan_inspecting:
+		return false
 	var tool := get_active_tool()
 	if tool == null:
 		return false
@@ -517,6 +606,11 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 func _escape() -> void:
 	if has_held_gesture():
 		cancel_gesture(&"escape")
+		_consume()
+		return
+	if _road_plan_active and _road_plan_inspecting:
+		ToolService.road_plan_intent(&"inspect")
+		_set_state(DragState.CANCELLED)
 		_consume()
 		return
 	var tool := get_active_tool()
@@ -1312,6 +1406,26 @@ func _text_input_has_focus() -> bool:
 		return false
 	var focus := tree.root.gui_get_focus_owner()
 	return focus is LineEdit or focus is TextEdit
+
+
+func _is_backspace(key: InputEventKey) -> bool:
+	return key.keycode == KEY_BACKSPACE or key.physical_keycode == KEY_BACKSPACE
+
+
+## True when no HUD control owns the keyboard focus: Backspace belongs to the canvas.
+func _canvas_owns_focus() -> bool:
+	if _text_input_has_focus():
+		return false
+	var tree := get_tree()
+	if tree == null:
+		return true
+	var focus := tree.root.gui_get_focus_owner()
+	if focus == null:
+		return true
+	var viewport := get_viewport()
+	if viewport == null:
+		return false
+	return focus == viewport.get_parent()
 
 
 func _title_of(target: Object) -> String:

@@ -1,0 +1,9 @@
+# RB2.5 · Road plan HUD
+
+Lane H mounts `ui/road_building/road_plan_hud.tscn` (`RoadPlanHud`, a full-rect Control, `mouse_filter = IGNORE`) inside `HUDRoot` as `RoadPlanHud`, in the `Z_MODAL_SURFACE` band below `ModalHost`. `HUDRoot.get_road_plan_hud() -> Control` returns it. The HUD hides itself whenever `ToolService.road_plan_snapshot()` is empty or inactive, so other modes are untouched.
+
+It reads only approved seams: `ToolService.road_plan_snapshot()`, `ToolService.road_plan_changed`, `ToolService.road_plan_intent(&"undo"|&"redo"|&"apply"|&"discard"|&"keep"|&"inspect"|&"grade")`, `ToolService.set_option(&"snap"|&"magnets", value)` from the generic options, `EventBus.tool_options_changed`, and `TerrainService.road_plan_sample(point)` for the ground readout at the quote's peak or last pending node. No system or data import, no direct state change, no save fields.
+
+`HUDRoot.layout_for_size(viewport)` calls `RoadPlanHud.dock(viewport, BAR_HEIGHT)`, which docks the panel on the right edge above the bottom panel and clamps it inside the viewport. The dirty exit prompt (`snapshot.exit_pending`) is a full-HUD overlay with Keep editing, Apply plan and Discard; Esc and a modal cancel (`_input`/`_unhandled_input`, `cancel_prompt()`) keep the draft through `road_plan_intent(&"keep")`.
+
+Public test seams: `dock`, `refresh`, `get_panel_rect`, `is_panel_visible`, `is_exit_prompt_open`, `cancel_prompt`, `get_*_button`, `get_total_text`, `get_summary_text`, `get_local_delta_text`, `get_local_detail_text`, `get_reason_text`, `get_scale_text`, `get_north_text`, `get_terrain_readout_text`, `get_texts`, and the pure static view model `RoadPlanHud.build_view(snapshot)`. Snapshot keys used: `active`, `dirty`, `can_undo`, `can_redo`, `cost_cents`, `reason`, `length_m`, `worst_grade_pct`, `items` (last item for the local span), `pending_nodes`, `peak_position` (optional), `grid`, `magnets`, `inspecting`, `grade`, `exit_pending`.

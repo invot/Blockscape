@@ -1136,3 +1136,7 @@ Rules for the integrator:
 - **Data** `BuildingBlueprint.blocks: Dictionary`, empty for Studio designs and older saves; written to `to_dict()` only when non-empty.
 - **LiveLotQuote** optional request key `anchor_transform` for `KIND_REVISION`: where the new outline is centred, so unchanged walls do not move.
 - **BuildingRegistry** `set_hidden(id, hidden)`: rendering only; the builder hides a standing building while it draws the blocks in its place.
+
+### CR-200 — Road plan lifecycle and data (C, R, I, T, H)
+
+- **Status:** resolved (additive v13). ToolService coordinates road drafts for map input, controls, terrain and one district command. Existing tools without begin_road_plan continue unchanged. Outside Roads the snapshot is empty and intents return false. Missing providers block affected operations. No save fields change. See agent-runs/road-building/wave-2/WAVE-HANDOFF.md and tests/test_rb2_*.gd.

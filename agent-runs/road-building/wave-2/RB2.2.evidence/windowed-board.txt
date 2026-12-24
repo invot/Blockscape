@@ -1,0 +1,17 @@
+Windowed RB2 acceptance board (C's tests/acceptance/road_building/rb2/board.tscn), run by lane I on the wave-2 worktree with isolated APPDATA build/app-rb2-i-window:
+
+Godot Engine v4.8.beta3.official.c51ff06e8
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+...
+Quote 390912
+Quote 781824
+...
+RB2 window failures []
+exit 0
+
+The board verifies on activation: camera.projection == PROJECTION_ORTHOGONAL and -camera.basis.z.dot(Vector3.DOWN) > 0.999; in inspect: PROJECTION_PERSPECTIVE with the quote unchanged; on exit: camera.transform.is_equal_approx(saved view) and PROJECTION_PERSPECTIVE. All assertions passed.
+
+Observed capture plan_topdown.png (copy of board plan.png): true top-down orthographic map, streets horizontal (east-west), north up, roads readable.
+Observed dirty_prompt_still_map.png (copy of board exit.png): ToolService.deactivate() with a dirty draft keeps the overhead map while exit_pending is set; the next discard restores the saved perspective view.
+
+Non-failing engine output during the board: RoadPreview.show_draft() logs "The target vector can't be zero" from RoadSegment.get_length() while the drag begins at zero length (RoadMeshBuilder / RoadPreview, lane R). It does not fail the board and is reported to C as a lane R follow-up.

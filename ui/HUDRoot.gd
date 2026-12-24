@@ -61,6 +61,7 @@ const MODAL_SURFACE_NAMES: Array[StringName] = [
 	&"OverlayPicker",
 	&"ScenarioHud",
 	&"MonthlyReportCard",
+	&"RoadPlanHud",
 ]
 const MODAL_SHEET_NAMES: Array[StringName] = [&"ModalHost"]
 const TOAST_NAME := &"ToastStack"
@@ -79,6 +80,9 @@ const ECONOMY_CARD_SCENE := "res://ui/economy/MonthlyReportCard.tscn"
 ## CR-044: the scenario lane's panel, its picker and its completion modal. The scene
 ## is full rect with `mouse_filter = IGNORE`, so it never takes a click from the world.
 const SCENARIO_HUD_SCENE := "res://ui/scenario/ScenarioHud.tscn"
+## RB2.5: the road plan panel and its dirty exit prompt. It hides itself outside a
+## road plan, so mounting it costs nothing in other modes.
+const ROAD_PLAN_HUD_SCENE := "res://ui/road_building/road_plan_hud.tscn"
 
 @onready var _view_panel: ViewPanel = %ViewPanel
 @onready var _tool_strip: ToolStrip = %ToolStrip
@@ -107,8 +111,10 @@ var citizen_card_path := CITIZEN_CARD_SCENE
 ## prove the missing-scene fallback without touching the shipped file.
 var economy_card_path := ECONOMY_CARD_SCENE
 var scenario_hud_path := SCENARIO_HUD_SCENE
+var road_plan_hud_path := ROAD_PLAN_HUD_SCENE
 var _economy_card: Control = null
 var _scenario_hud: Control = null
+var _road_plan_hud: Control = null
 var _overlay_picker: OverlayPicker = null
 var _music: MusicPlayer = null
 ## Display + audio preferences (P5.3); applies on load and owns [display]/[audio]
@@ -226,6 +232,7 @@ func _ready() -> void:
 	_build_scenario_hud()
 	_sync_scenario_guide()
 	_build_economy_card()
+	_build_road_plan_hud()
 	_build_building_creator_host()
 	_build_block_builder_hud()
 	_build_building_pool_host()
@@ -441,6 +448,11 @@ func get_economy_card() -> Control:
 ## The mounted scenario panel (CR-044), or null when the scene is absent.
 func get_scenario_hud() -> Control:
 	return _scenario_hud
+
+
+## RB2.5: the road plan panel (hidden while no road plan is active).
+func get_road_plan_hud() -> Control:
+	return _road_plan_hud
 
 
 ## The Building Creator host (BC1.4), or null when it could not mount.
@@ -890,6 +902,8 @@ func layout_for_size(viewport: Vector2) -> void:
 	)
 
 	_last_viewport = viewport
+	if _road_plan_hud != null and is_instance_valid(_road_plan_hud) and _road_plan_hud.has_method(&"dock"):
+		_road_plan_hud.call(&"dock", viewport, BAR_HEIGHT)
 	_place_toasts()
 
 	if _overlay_picker != null:
@@ -1280,6 +1294,19 @@ func _build_scenario_hud() -> void:
 	# Below the modal shade, so an open sheet always draws on top of the panel.
 	move_child(_scenario_hud, _modal.get_index())
 	_hook_scenario_overlay_layout(_scenario_hud)
+
+
+## RB2.5: mount the road plan panel once. It reads ToolService snapshots and the
+## terrain readout directly, so the HUD only docks it beside the other cards.
+func _build_road_plan_hud() -> void:
+	var panel := _instantiate_control(road_plan_hud_path)
+	if panel == null:
+		return
+	_road_plan_hud = panel
+	_road_plan_hud.name = "RoadPlanHud"
+	add_child(_road_plan_hud)
+	# Below the modal shade, so a sheet always draws on top of the prompt.
+	move_child(_road_plan_hud, _modal.get_index())
 
 
 ## CR-042. The economy lane opens and centres the card itself (the report action and

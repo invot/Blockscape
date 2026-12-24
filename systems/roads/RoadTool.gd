@@ -48,6 +48,14 @@ var library: RoadProfileLibrary = null
 var mode: int = 0
 var bridge_style := 0
 var snap_enabled: bool = true
+var magnets_enabled := true
+var _grid_chosen := false
+var _angle_chosen := false
+const DraftSession = preload("res://systems/roads/RoadDraft.gd")
+var _session: DraftSession
+var _graph: RoadNetwork:
+	get:
+		return _session.graph if _session != null else network
 var angle_step: int = 0
 ## Bridge groundwork (0.4); stored and shown, deliberately inert in 0.1.
 var elevation_step: float = 0.0
@@ -94,6 +102,54 @@ func activate() -> void:
 
 func deactivate() -> void:
 	cancel()
+	_close_session()
+
+
+func begin_road_plan() -> void:
+	cancel()
+	_close_session()
+	if not _grid_chosen:
+		snap_enabled = false
+	if not _angle_chosen:
+		angle_step = 2
+	_session = DraftSession.new(network)
+
+
+func road_plan_snapshot() -> Dictionary:
+	if _session == null:
+		return {}
+	var state := _session.snapshot()
+	state.grid = snap_enabled
+	state.magnets = magnets_enabled
+	return state
+
+
+func road_plan_history(redo: bool) -> bool:
+	if _session == null:
+		return false
+	cancel()
+	if not _session.history(redo):
+		return false
+	_show_plan()
+	return true
+
+
+func road_plan_command() -> EditorCommand:
+	return _session.command() if _session != null else null
+
+
+func _close_session() -> void:
+	if _session != null:
+		if is_instance_valid(preview):
+			preview.clear_plan()
+		_session.graph.free()
+		_session = null
+
+
+func _show_plan() -> void:
+	if is_instance_valid(preview):
+		preview.show_plan(_graph, _session.changed(), _session.sampler())
+
 
 
 ## The options bar stays short (user decision 2026-12-10): the road type and width
@@ -113,7 +169,9 @@ func get_option_specs() -> Array[ToolOption]:
 			labels.append(profile.display_name)
 		specs.append(_option(&"bridge_profile", "Crossing", ToolOption.Kind.SELECT, picked, 0, 0, 0, labels, ""))
 		specs.append(_option(&"bridge_style", "Style", ToolOption.Kind.SELECT, bridge_style, 0, 0, 0, PackedStringArray(BridgeStructure.LABELS), ""))
-	specs.append(_option(&"snap", "Grid + road", ToolOption.Kind.TOGGLE, snap_enabled, 0.0, 1.0, 0.0, PackedStringArray(), ""))
+	specs.append(_option(&"snap", "Grid" if _session != null else "Grid + road", ToolOption.Kind.TOGGLE, snap_enabled, 0.0, 1.0, 0.0, PackedStringArray(), ""))
+	if _session != null:
+		specs.append(_option(&"magnets", "Road magnets", ToolOption.Kind.TOGGLE, magnets_enabled, 0, 1, 0, PackedStringArray(), ""))
 	specs.append(_option(&"angle_step", "Angle", ToolOption.Kind.SELECT, angle_step, 0.0, 0.0, 0.0, PackedStringArray(ANGLE_OPTIONS), "°"))
 	return specs
 
@@ -160,9 +218,13 @@ func set_option(id: StringName, value: Variant) -> void:
 			if next != mode and (mode >= MOVE_END or next >= MOVE_END):
 				cancel()
 			mode = next
+		&"magnets":
+			magnets_enabled = bool(value)
 		&"snap":
+			_grid_chosen = true
 			snap_enabled = bool(value)
 		&"angle_step":
+			_angle_chosen = true
 			angle_step = clampi(_index_of(value, ANGLE_OPTIONS, angle_step), 0, 2)
 		&"elevation_step":
 			elevation_step = clampf(float(value), ELEVATION_MIN, ELEVATION_MAX)
@@ -290,6 +352,7 @@ func commit() -> bool:
 
 func _exit_tree() -> void:
 	_clear_move()
+	_close_session()
 
 
 func _clear_move() -> void:
@@ -318,11 +381,11 @@ func is_armed() -> bool:
 
 func _arm_move(hit: Dictionary) -> bool:
 	var point: Vector3 = hit["position"]
-	var tip := network.find_node_within(Vector2(point.x, point.z), 9.0)
+	var tip := _graph.find_node_within(Vector2(point.x, point.z), 9.0)
 	if tip == null or tip.segment_ids.size() != 1:
 		_notify("Click the loose end of a street to move it.", 1, point)
 		return false
-	_moving = network.get_segment(tip.segment_ids[0])
+	_moving = _graph.get_segment(tip.segment_ids[0])
 	if RoadService.get_network() == network and not RoadService.get_curb_cuts_for_segment(_moving.id).is_empty():
 		_notify("This road has driveways. Disconnect them before moving the road.", 1, point)
 		_moving = null
@@ -333,12 +396,12 @@ func _arm_move(hit: Dictionary) -> bool:
 		return false
 	_moving_tip = tip.id
 	_start_node_id = _moving.get_other_node_id(tip.id)
-	_start = network.get_road_node(_start_node_id).position
+	_start = _graph.get_road_node(_start_node_id).position
 	_end = tip.position
 	_end_node_id = &""
 	_bulge = 0.0
-	_source_revision = network.get_revision()
-	_move_graph = network.duplicate_for_dry_run()
+	_source_revision = _graph.get_revision()
+	_move_graph = _graph.duplicate_for_dry_run()
 	_move_graph.remove_node(tip.id)
 	_armed = true
 	_refresh()
@@ -353,8 +416,8 @@ func _preview_replacement(hit: Dictionary) -> void:
 	if not hit.get("hit", false) or network == null:
 		return
 	var pos: Vector3 = hit["position"]
-	var near := network.nearest_segment(Vector2(pos.x, pos.z), SEGMENT_SNAP_SEARCH_M)
-	var segment := network.get_segment(near.get("segment_id", &""))
+	var near := _graph.nearest_segment(Vector2(pos.x, pos.z), SEGMENT_SNAP_SEARCH_M)
+	var segment := _graph.get_segment(near.get("segment_id", &""))
 	if segment == null or float(near["distance"]) > maxf(3.0, segment.get_total_width() * 0.5):
 		return
 	if draft.get_total_width() > RoadProfile.MAX_STREET_WIDTH + 0.0001:
@@ -370,10 +433,10 @@ func _preview_replacement(hit: Dictionary) -> void:
 	_reason = ""
 	_plan = {
 		"ok": true, "replace_profile": true, "edited_id": segment.id,
-		"source_revision": network.get_revision(), "profile": draft.copy(), "length_m": length,
+		"source_revision": _graph.get_revision(), "profile": draft.copy(), "length_m": length,
 		"charge_cents": maxi(0, draft.get_cost_cents(length) - segment.profile.get_cost_cents(length)),
 	}
-	_apply_clearance(network)
+	_apply_clearance(_graph)
 	if preview != null:
 		preview.show_draft(segment.control_points, draft, _reason.is_empty())
 
@@ -426,8 +489,14 @@ func _commit() -> bool:
 		else:
 			_notify(text, 1)
 		return false
-	var command := RoadCommand.new(network, _plan)
-	if not CommandStack.commit(command):
+	if _session != null:
+		var issue := _session.stage(_plan)
+		if not issue.is_empty():
+			_reason = issue
+			_notify(issue, 1)
+			return false
+		_show_plan()
+	elif not CommandStack.commit(RoadCommand.new(network, _plan)):
 		return false
 	cancel()
 	EventBus.tool_options_changed.emit()
@@ -448,13 +517,13 @@ func _refresh() -> void:
 		if preview != null:
 			preview.clear()
 		return
-	var graph := _move_graph if _moving != null else network
+	var graph := _move_graph if _moving != null else _graph
 	var profile := _moving.profile if _moving != null else draft
 	_plan = graph.plan_placement(_start_node_id, _start, _end, profile, mode == 1, _bulge, _end_node_id)
 	if mode == BRIDGE and _plan.get("ok", false):
 		_shape_bridge()
 	if _moving != null:
-		if _source_revision != network.get_revision():
+		if _source_revision != _graph.get_revision():
 			cancel()
 			_reason = "The road changed. Pick an end point again."
 			return
@@ -462,7 +531,7 @@ func _refresh() -> void:
 		_plan["edited_id"] = _moving.id
 		_plan["moved_node"] = _moving_tip
 		_plan["charge_cents"] = maxi(0, int(_plan.get("charge_cents", 0)) - profile.get_cost_cents(_moving.get_length()))
-	_apply_clearance(network)
+	_apply_clearance(_graph)
 	if bool(_plan.get("ok", false)):
 		_reason = ""
 	else:
@@ -509,11 +578,11 @@ func _preview_entry(hit: Dictionary) -> void:
 		if TerrainService.get_height_at(probe.x, probe.y) < -0.1:
 			_reason = "Choose a dry approach or raise the shoreline first."
 			return
-	if network.find_node_within(edge, draft.get_total_width()) != null:
+	if _graph.find_node_within(edge, draft.get_total_width()) != null:
 		_reason = "Leave space between entrances."
 		return
-	_plan = network.plan_placement(&"", _start, _end, draft)
-	_apply_clearance(network)
+	_plan = _graph.plan_placement(&"", _start, _end, draft)
+	_apply_clearance(_graph)
 	_reason = "" if _plan.get("ok", false) else player_reason(_plan.get("reason", ""))
 	if preview != null:
 		var outside := _start + Vector3(axis.x, 0, axis.y) * 32.0
@@ -528,10 +597,6 @@ func _shape_bridge() -> void:
 	if span < 6.0 or minf(a.y, b.y) < -0.1 or absf(a.y - b.y) > span * 0.25:
 		_plan.ok = false
 		_plan.reason = "Choose two dry banks at similar heights, at least 6 m apart."
-		return
-	if not _plan.crossings.is_empty():
-		_plan.ok = false
-		_plan.reason = "Keep the bridge clear of junctions. Connect roads at the ends."
 		return
 	var points := PackedVector3Array([a])
 	var steps := maxi(16, ceili(span / 1.5))
@@ -559,6 +624,16 @@ func _shape_bridge() -> void:
 	var length := 0.0
 	for i in steps:
 		length += points[i].distance_to(points[i + 1])
+	for crossing in _plan.crossings:
+		var host := _graph.get_segment(crossing.segment_id)
+		var station := clampf(float(crossing.d) / span * steps, 0.0, steps)
+		var index := mini(floori(station), steps - 1)
+		var deck := lerpf(points[index].y, points[index + 1].y, station - index)
+		if deck - float(crossing.host_y) < RoadNetwork.DECK_CLEARANCE_M or host.is_bridge:
+			_plan.ok = false
+			_plan.reason = "Keep the bridge clear of junctions. Connect roads at the ends."
+			return
+	_plan.crossings = []
 	_plan.draft = points
 	_plan.bridge = true
 	_plan.bridge_style = bridge_style
@@ -589,8 +664,8 @@ func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool)
 	var xz := GridManager.clamp_to_bounds(Vector2(hit.x, hit.z))
 	# Shift releases roads, grid and angle. In Curve it bends instead (_on_motion).
 	var free := bool(ground_hit.get("snap_free", false)) and mode != 1
-	if snap_enabled and not free and network != null:
-		var graph := _move_graph if _moving != null else network
+	if (magnets_enabled if _session != null else snap_enabled) and not free and network != null:
+		var graph := _move_graph if _moving != null else _graph
 		var node := graph.find_node_within(xz, NODE_SNAP_M)
 		if node != null:
 			return {"position": node.position, "node_id": node.id}
@@ -612,7 +687,7 @@ func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool)
 func snap_to_road(xz: Vector2) -> Dictionary:
 	if network == null:
 		return {}
-	var graph := _move_graph if _moving != null else network
+	var graph := _move_graph if _moving != null else _graph
 	var near := graph.nearest_segment(xz, SEGMENT_SNAP_SEARCH_M)
 	if near.is_empty():
 		return {}

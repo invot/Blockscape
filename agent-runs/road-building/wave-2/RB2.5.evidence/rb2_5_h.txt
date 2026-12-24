@@ -1,0 +1,6 @@
+test.sh: refreshing the script class cache…
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+test_rb2_5_h.gd                 210 assertions, 0 failures
+tests: 210 assertions, 0 failures
+test.sh: OK

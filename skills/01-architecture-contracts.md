@@ -1,4 +1,4 @@
-# 01 — Architecture & Cross-Lane Contracts (v12, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v13, FROZEN)
 
 > v12 is an additive bump for build-mode Wave 5 (CR-095, CR-096, CR-099): the drawn and the walked
 > height and the cover revision on `TerrainService`, the key `&"path_surfaces"` (`PathRibbons`), the
@@ -858,3 +858,13 @@ Private by design, **no contract**: the `remnant: true` flag on a sub-`min_block
 (`BlockExtractor` → `LotTiler`; public block rows stay `{key, polygon, holes, alley}`), Gate 4's
 coverage-tolerance classifier, and the evaluator's stage cache (`_blocks_cache.graph_key` /
 `graph_base`). A consumer must not read them across the pipeline seam.
+
+## 15. Road plans (CR-200, additive)
+
+ToolService begins planning after activating a tool exposing begin_road_plan() -> void. The tool ends the session on deactivate. Direct standalone activation remains compatible. RoadTool owns the staged graph. Its road_plan_history(redo: bool) -> bool moves one gesture and road_plan_command() -> EditorCommand revalidates revisions, returning null on failure. A successful command carries the negative of the total quote in cents. Grid (snap) and road magnets (magnets) are independent ToolOptions.
+
+ToolService.road_plan_active() -> bool marks local history ownership. ToolService.road_plan_snapshot() -> Dictionary returns {} outside Roads. It copies RoadTool.road_plan_snapshot() fields dirty, can_undo, can_redo, cost_cents (positive total), reason (blocking string), revision, length_m, worst_grade_pct, affected_owners, pending_nodes, items, grid and magnets, adding active, inspecting, grade and exit_pending booleans plus budget validation. Each item contains cost_cents, length_m, worst_grade_pct and affected_owners. Pending node IDs are provisional.
+
+ToolService.road_plan_intent(action: StringName) -> bool accepts undo, redo, apply, discard, keep, inspect, grade and exit. Inspect and grade toggle. Apply or Discard closes the plan and completes a pending switch. ToolService.road_plan_changed() signals lifecycle, exit and display changes. Read the snapshot for gesture changes. GameClock.hold_road_plan(enabled: bool) -> void belongs exclusively to ToolService.
+
+TerrainService.road_plan_sample(point: Vector2) -> Dictionary reads XZ and returns height_m, grade_percent, label, water_level_m, revision, cover_revision and relief_revision, or {} outside the map or without terrain.

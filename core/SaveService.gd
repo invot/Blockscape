@@ -330,6 +330,10 @@ func apply_save(game: SaveGame) -> Error:
 	if not problem.is_empty():
 		EventBus.notice_posted.emit({"text": "Save kept unchanged. " + problem, "severity": 2})
 		return ERR_INVALID_DATA
+	if ToolService.road_plan_active():
+		ToolService.deactivate()
+		if ToolService.road_plan_active():
+			return ERR_BUSY
 	var failures := 0
 
 	# Geometry first: parcels and buildings read the terrain height when they restore
