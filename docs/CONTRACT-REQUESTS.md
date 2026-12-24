@@ -292,6 +292,14 @@ Rules for the integrator:
 
 ## Resolved
 
+### CR-103 — Climbing plants: rows, hosts and saving
+- **Requested by:** BM8.5 for BM8.1, BM8.2 and BM8.4.
+- **Status:** implemented 2026-12-24, contract v15 (build-mode Wave 8; additive).
+- **Why:** A climbing plant needs a stable place on a wall, trellis or fence, has to look the same after a reload, and must outlive the support it grows on.
+- **Signatures:** core classes `ClimberRules` (rows, hosts, places, pruning, price), `ClimberStore` and `ClimberCommand`. Optional keys `climbers` and `climber_cents` in `BuildingBlueprint.blocks`, written only when there are plants; `BuildingCosts.feature_cost()` adds `climber_cents`. Save section and ServiceLocator key `climbers` (plants on fences, version 1), ServiceLocator key `climber_view` (lane T). `SaveService.is_restoring() -> bool`. `AttachmentRules.renamed()`. `FenceField.get_climb_surfaces()`, `get_climb_surfaces_near()` and signal `supports_changed`. Issue code `climber_lost` (advisory). Details: `agent-runs/build-mode/wave-8/BM8.5.interface.md`.
+- **Fallback:** saves and plans without the keys look and cost as before. An older game keeps the plan keys and ignores the section. Without `climber_view` plants are kept and not drawn.
+- **Blast radius:** none.
+
 ### CR-102 — Attachments: decks, porches and balconies in the block plan
 - **Requested by:** BM7.4 for BM7.1 and BM7.3.
 - **Status:** implemented 2026-12-23, contract v14 (build-mode Wave 7; additive).

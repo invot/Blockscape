@@ -10,6 +10,7 @@ signal stroke_committed(cost_cents: int)
 const TICK_HZ := 30.0
 const TICK_SECONDS := 1.0 / TICK_HZ
 const MAX_TICKS_PER_FRAME := 8
+const STROKES: Array[String] = ["Plant", "Remove"]
 
 var brush := TerrainBrush.new()
 
@@ -155,10 +156,13 @@ func begin_stroke(at: Vector2) -> bool:
 	brush.clamp_settings()
 	if brush.mode in [TerrainBrush.Mode.WATER, TerrainBrush.Mode.RIVER, TerrainBrush.Mode.LAKE]:
 		brush.protected_mask = TerrainProtection.water_mask(_canvas)
+	elif brush.is_garden():
+		brush.protected_mask = TerrainProtection.planting_mask(_canvas)
+		brush.ground_cover = ServiceLocator.get_service(GroundCover.SERVICE_KEY) as GroundCover
 	else:
 		brush.protected_mask = TerrainProtection.build_mask(_canvas)
 	brush.begin(_canvas, at)
-	if TerrainProtection.covers(brush.protected_mask, _canvas, at):
+	if not brush.is_garden() and TerrainProtection.covers(brush.protected_mask, _canvas, at):
 		EventBus.notice_posted.emit({
 			"text": "Roads and lots with buildings keep their level. Remove them first to reshape this ground.",
 			"severity": 0,
@@ -327,6 +331,12 @@ func get_option_specs() -> Array[ToolOption]:
 			specs.append(_options[3])
 		TerrainBrush.Mode.BEACH, TerrainBrush.Mode.TRAIL, TerrainBrush.Mode.CLEARING, TerrainBrush.Mode.PLAZA:
 			pass
+		TerrainBrush.Mode.FLOWERS:
+			# Density keeps its place, third in every planting brush.
+			if not brush.removes:
+				_options[2].label = "Density"
+				specs.append(_options[2])
+			specs.append(_options[4])
 		_:
 			_options[2].label = "Density" if _plants(brush.mode) else "Strength"
 			specs.append(_options[2])
@@ -341,6 +351,8 @@ func set_option(id: StringName, value: Variant) -> void:
 	match id:
 		&"mode":
 			var index := TerrainBrush.MODE_LABELS.find(str(value))
+			if index < 0:
+				index = TerrainBrush.OLD_LABELS.get(str(value), -1)
 			if index >= 0 and index != brush.mode:
 				cancel()
 				_radii[brush.mode] = brush.radius
@@ -356,6 +368,9 @@ func set_option(id: StringName, value: Variant) -> void:
 			brush.strength = clampf(float(value), 0.0, 1.0)
 		&"depth":
 			brush.water_depth = clampf(float(value), 0.1, 12.0)
+		&"stroke":
+			cancel()
+			brush.removes = str(value) == STROKES[1] or (value is int and value == 1)
 	_refresh_option_values()
 	_preview(_hover)
 
@@ -383,6 +398,7 @@ func _ensure_options() -> void:
 		_make_option(&"radius", "Radius", ToolOption.Kind.SLIDER, brush.radius, TerrainConfig.MIN_BRUSH_RADIUS, TerrainConfig.MAX_BRUSH_RADIUS, 1.0, PackedStringArray(), "m"),
 		_make_option(&"strength", "Strength", ToolOption.Kind.SLIDER, brush.strength, 0.0, 1.0, 0.05, PackedStringArray(), ""),
 		_make_option(&"depth", "Water depth", ToolOption.Kind.SLIDER, brush.water_depth, 0.5, 6.0, 0.5, PackedStringArray(), "m"),
+		_make_option(&"stroke", "Stroke", ToolOption.Kind.SELECT, STROKES[0], 0.0, 0.0, 0.0, PackedStringArray(STROKES), ""),
 	]
 
 
@@ -423,3 +439,5 @@ func _refresh_option_values() -> void:
 				option.value = brush.strength
 			&"depth":
 				option.value = brush.water_depth
+			&"stroke":
+				option.value = STROKES[int(brush.removes)]

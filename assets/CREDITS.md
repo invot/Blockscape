@@ -65,6 +65,13 @@ must also appear in the shipped credits screen (P5.3). Keep it if the music stay
 | Exterior finishes and kit: manifest, shader, 19 materials, board, composite, concrete, canvas and lattice maps | `assets/build-mode/exteriors/` | Original, made in this project by `assets/build_mode/bm7_2_a/generate_exteriors.gd`; paver, brick, shingle, tile and seam maps reused from BM2.3 and the Building Creator sets. Nothing downloaded | CC0-1.0 (project-generated) | 2026-12-23 | procedural maps |
 | Exterior generator and sheet renderer | `assets/build_mode/bm7_2_a/` | Authored in this project (BM7.2) | CC0-1.0 (project-generated) | 2026-12-23 | none |
 
+## Build mode BM8.3: climbing plants and lattice finishes (ours, no download)
+
+| Item | Path | Source | Licence | Date | Changes |
+|---|---|---|---|---|---|
+| Six climbing species (stem, leaf, flower and hanging meshes built in code, one shader) and ten lattice finishes with a timber grain map | `assets/build-mode/climbers/` | Original, made in this project by `climber_shapes.gd` and `assets/build_mode/bm8_3_a/generate_lattice.gd`. Nothing downloaded | CC0-1.0 (project-generated) | 2026-12-24 | procedural |
+| Climber viewer and grain generator | `assets/build_mode/bm8_3_a/` | Authored in this project (BM8.3) | CC0-1.0 (project-generated) | 2026-12-24 | none |
+
 ## Pending imports (not yet in the tree)
 
 The plan does not require any of these before Wave 5 (`docs/00-STRATEGY.md` §10 Q2).

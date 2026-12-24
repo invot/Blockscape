@@ -1,0 +1,16 @@
+CHECK pass  tile fence:picket
+CHECK pass  tile climber:rose
+CHECK pass  the climber tool: climber
+CHECK pass  a rose on the fence: 1
+CHECK pass  nothing lost yet
+CHECK pass  no row while nothing is lost
+CHECK pass  tile fence:erase
+CHECK pass  the rose lost its fence
+CHECK pass  tile climber_lost_show
+CHECK pass  tile climber_lost_remove
+CHECK pass  removed
+CHECK pass  the row goes, the drawer stays
+CHECK pass  undo brings it back
+CHECK pass  tile flowers
+CHECK pass  mixed planting arms the brush
+RESULT finished

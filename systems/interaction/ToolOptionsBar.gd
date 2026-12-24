@@ -166,6 +166,7 @@ func _build_layout() -> void:
 	_summary.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_summary.pressed.connect(_toggle_options)
 	add_child(_summary)
+	_trim_summary()
 	_panel = PanelContainer.new()
 	_panel.name = "Panel"
 	_panel.theme_type_variation = &"CardPanel"
@@ -237,27 +238,33 @@ func _refresh_summary() -> void:
 	_summary.text = title + price + "\n" + detail
 	_summary.tooltip_text = tool.display_name + " · " + detail + price
 	_summary.add_theme_color_override("font_color", Color("a02836") if _total_red and not get_reason_text().is_empty() else Color("102b48"))
-	_wrap_reason()
-	_fit_reason()
+	_fit_summary()
 	_panel.visible = _expanded
 
 
-func _wrap_reason() -> void:
-	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if not get_reason_text().is_empty() else TextServer.AUTOWRAP_OFF
+## Little air above and below, so that a detail that wraps stays in the slot.
+func _trim_summary() -> void:
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		_summary.remove_theme_stylebox_override(state)
+		var box := _summary.get_theme_stylebox(state).duplicate() as StyleBox
+		box.content_margin_top = 1.0
+		box.content_margin_bottom = 1.0
+		box.content_margin_left = 6.0
+		box.content_margin_right = 6.0
+		_summary.add_theme_stylebox_override(state, box)
 
 
-## A refusal is never cut short: the button grows upwards from its slot until the
-## sentence fits, and is back in the slot when the refusal is over.
-func _fit_reason() -> void:
+## Nothing on the button is cut short: a long line wraps, and the button grows upwards
+## from its slot until all of it fits.
+func _fit_summary() -> void:
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not _summary_home.has_area():
 		return
-	_summary.size = _summary_home.size
-	if not get_reason_text().is_empty():
-		var box := _summary.get_theme_stylebox("normal").get_minimum_size()
-		var tall := _summary.get_theme_font("font").get_multiline_string_size(_summary.text, HORIZONTAL_ALIGNMENT_CENTER,
-			maxf(_summary_home.size.x - box.x, 40.0), _summary.get_theme_font_size("font_size"), -1,
-			TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND).y
-		_summary.size.y = maxf(_summary_home.size.y, ceilf(tall + box.y))
+	var box := _summary.get_theme_stylebox("normal").get_minimum_size()
+	var tall := _summary.get_theme_font("font").get_multiline_string_size(_summary.text, HORIZONTAL_ALIGNMENT_CENTER,
+		maxf(_summary_home.size.x - box.x, 40.0), _summary.get_theme_font_size("font_size"), -1,
+		TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND).y
+	_summary.size = Vector2(_summary_home.size.x, maxf(_summary_home.size.y, ceilf(tall + box.y)))
 	_summary.global_position = _summary_home.position - Vector2(0.0, _summary.size.y - _summary_home.size.y)
 
 
@@ -296,7 +303,6 @@ func _place_on_anchor(host: Control, wanted: Vector2) -> void:
 	_last_anchor = rect
 	var origin := host.get_global_rect().position + rect.position
 	var width := maxf(rect.size.x - DOCK_GAP * 2.0, MIN_WIDTH)
-	_summary.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_summary.size = Vector2(minf(width, 360.0), TARGET)
 	_summary.global_position = Vector2(origin.x + (rect.size.x - _summary.size.x) * 0.5, origin.y + 6)
 	if _flyout != null and _flyout.is_visible_in_tree() and _flyout.has_method("get_tool_summary_slot"):
@@ -308,8 +314,7 @@ func _place_on_anchor(host: Control, wanted: Vector2) -> void:
 			_summary.global_position.y = origin.y - DOCK_GAP - TARGET
 			origin.y -= TARGET + 4
 	_summary_home = Rect2(_summary.global_position, _summary.size)
-	_wrap_reason()
-	_fit_reason()
+	_fit_summary()
 	_panel.size = Vector2(width, wanted.y)
 	_panel.global_position = Vector2(origin.x + DOCK_GAP, maxf(origin.y - DOCK_GAP - wanted.y, 0.0))
 

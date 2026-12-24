@@ -302,7 +302,16 @@ func _work(panel: AttachPanel, row: Dictionary) -> Variant:
 
 func test_every_preset_fills_the_card_and_its_controls_reach_the_session() -> void:
 	var presets: Array = BlockSession.new().get_snapshot()["attachment_presets"]
-	check_eq(presets.size(), 15, "the fifteen presets")
+	# Every preset of both catalogues, decks to trellises, each once.
+	var catalogue: Array = []
+	for script: String in ["res://systems/building_editor/build_mode/bm7_1_b/Platforms.gd",
+			"res://systems/building_editor/build_mode/bm8_1_b/Trellises.gd"]:
+		for row: Dictionary in load(script).get_script_constant_map()["PRESETS"]:
+			catalogue.append(str(row["id"]))
+	var offered: Array = presets.map(func(row: Dictionary) -> String: return str(row["id"]))
+	catalogue.sort()
+	offered.sort()
+	check_eq(offered, catalogue, "every preset of the catalogue is offered")
 	var refused: Array[String] = []
 	var unmoved: Array[String] = []
 	for preset: Dictionary in presets:

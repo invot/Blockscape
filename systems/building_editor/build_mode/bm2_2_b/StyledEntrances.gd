@@ -73,11 +73,11 @@ static func door(plan: BlockPlan, sink: RefCounted, frame: Transform3D, hole: Re
 	if kind != &"plain":
 		var under := Vector2(u - w * 0.5 - 0.4, u + w * 0.5 + 0.4)
 		if kind == &"porch" or kind == &"portico":
-			under = _porch_span(plan, cell, bay, look)
+			under = porch_span(plan, cell, bay, look)
 		if plan.hung_over(cell, bay["dir"], under.x, under.y):
 			kind = &"plain" # Its roof would come up through the floor above.
 	if kind == &"porch" or kind == &"portico":
-		var span := _porch_span(plan, cell, bay, look)
+		var span := porch_span(plan, cell, bay, look)
 		if span.y - span.x >= 1.9:
 			if kind == &"portico":
 				_portico(sink, frame, u, span, look, plan.level_height(0), lamps, bay)
@@ -234,7 +234,7 @@ static func add_pediment(sink: RefCounted, frame: Transform3D, u: float, half: f
 
 
 ## [from, to] of the porch in the door bay's frame: whole bays of the same straight wall.
-static func _porch_span(plan: BlockPlan, cell: Vector3i, bay: Dictionary, look: Dictionary) -> Vector2:
+static func porch_span(plan: BlockPlan, cell: Vector3i, bay: Dictionary, look: Dictionary) -> Vector2:
 	var mass := plan.mass_of(cell)
 	var dir: int = bay["dir"]
 	var kit := _mesher()

@@ -383,7 +383,7 @@ static func placed(plan: BlockPlan, id: int, wanted: Dictionary, hit: Dictionary
 		why.append("A balcony goes on an upper floor. Point at a wall upstairs." if plan.level_count() > 1 else "A balcony needs an upper floor. Add a storey first.")
 		return {}
 	var area := Rect2(point, Vector2.ZERO) if clicked else rect
-	var wall := _wall_for(plan, hit, area, level, CLICK_REACH if clicked else REACH)
+	var wall := wall_for(plan, hit, area, level, CLICK_REACH if clicked else REACH)
 	if wall.is_empty():
 		if wanted["type"] in ["balcony", "loggia"] or wanted.has("storey"):
 			why.append("Start on an upper wall.")
@@ -449,7 +449,7 @@ static func wall_line(frame: Dictionary, dir: int) -> float:
 	return sides[(dir + 2) % 4 if frame.get("cut", false) else dir]
 
 
-static func _wall_for(plan: BlockPlan, hit: Dictionary, area: Rect2, level: int, reach: float) -> Dictionary:
+static func wall_for(plan: BlockPlan, hit: Dictionary, area: Rect2, level: int, reach: float) -> Dictionary:
 	if hit["kind"] == &"block" and int(hit["dir"]) < 4:
 		var cell: Vector3i = hit["cell"]
 		if plan.in_tower(cell):
@@ -636,13 +636,13 @@ static func mirror(rows: Array, sizes: Dictionary, sideways: bool) -> void:
 
 ## Remember where rows on walls and roofs are while the plan has no parts to name.
 static func hold(plan: BlockPlan) -> void:
-	for shape in plan.platforms():
+	for shape in plan.attached():
 		if not shape["kind"] in [AttachmentRules.WALL, AttachmentRules.ROOF] or shape["status"] == AttachmentRules.LOST:
 			continue
 		var roof: bool = shape["kind"] == AttachmentRules.ROOF
 		var at: Vector2 = (shape["rects"][0] as Rect2).get_center() if roof else shape["anchor"]
 		for row: Variant in plan.attachments:
-			if is_mine(row) and int(row["id"]) == int(shape["id"]):
+			if AttachmentRules.is_usable(row) and int(row["id"]) == int(shape["id"]):
 				row["held"] = {"x_m": at.x, "z_m": at.y, "level": int(shape["level"]) - (1 if roof else 0),
 					"face": BlockPlan.DIR_UP if roof else int(shape["dir"])}
 
@@ -650,7 +650,7 @@ static func hold(plan: BlockPlan) -> void:
 ## Find those places again among new parts.
 static func rebind(plan: BlockPlan) -> void:
 	for row: Variant in plan.attachments:
-		if not is_mine(row) or not row.get("held") is Dictionary:
+		if not AttachmentRules.is_usable(row) or not row.get("held") is Dictionary:
 			continue
 		var held: Dictionary = row["held"]
 		row.erase("held")

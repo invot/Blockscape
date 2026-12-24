@@ -27,12 +27,15 @@ const Sets := preload("res://systems/building_editor/build_mode/bm6_1_b/WindowSe
 const Platforms := preload("res://systems/building_editor/build_mode/bm7_1_b/Platforms.gd")
 const PlatformLayout := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformLayout.gd")
 const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
+const TrellisLayout := preload("res://systems/building_editor/build_mode/bm8_1_b/TrellisLayout.gd")
+const Plants := preload("res://systems/building_editor/build_mode/bm8_1_b/PlantEdits.gd")
 ## What to_dict() writes itself; any other key is kept and written back (CR-093).
 const KEYS: Array[String] = [
 	"version", "name", "style", "paint", "accent", "roof", "roof_color", "facade", "use_tag", "xs", "zs",
 	"heights", "ground_height", "story_height", "seed", "cells", "faces", "decor", "masses",
 	"gen", "next_id", "family", "overrides", "cuts", "carry", "links",
 	AttachmentRules.KEY, AttachmentRules.KEY_CENTS, AttachmentRules.KEY_GROUND,
+	ClimberRules.KEY, ClimberRules.KEY_CENTS,
 	PlatformGrade.KEY, # Belongs to the building that stands, never to a design.
 ]
 
@@ -95,8 +98,10 @@ var carry: Dictionary = {}
 ## Openings that are there because a path leads to them (CR-100), see BuildingLinks. They
 ## lie over the automatic details and under everything the player chose.
 var links: Array = []
-## Decks, porches and balconies (CR-102), and the heights of the ground round them.
+## Decks, porches, balconies and trellises (CR-102), and the heights of the ground round them.
 var attachments: Array = []
+## Climbing plants (CR-103), see PlantEdits.
+var climbers: Array = []
 var attachment_ground: Dictionary = {}
 var grade: PlatformGrade.Cut = null ## what the builder would do to the ground; never saved
 var extra: Dictionary = {}
@@ -113,6 +118,9 @@ var _shaped := true          ## false until doors, rails and price are worked ou
 var _shaper: BlockPlan = null ## what they were worked out on: this plan, or its parts
 var _stood: Dictionary = {}  ## face Vector4i -> the shape that stands in front of it
 var _platform_doors: Dictionary = {} ## face Vector4i -> true: an automatic door onto one
+var _trellises: Variant = null ## these three are worked out when first asked for
+var _surfaces: Variant = null  ## what plants can grow on, see GrowthSurfaces
+var _plants: Variant = null    ## where the plants stand, see PlantEdits
 
 
 # --- masses -------------------------------------------------------------------
@@ -374,7 +382,10 @@ func place_platforms() -> void:
 	_shaper = null
 	_stood.clear()
 	_platform_doors.clear()
-	if attachments.is_empty() or cells.is_empty():
+	_trellises = null
+	_surfaces = null
+	_plants = null
+	if (attachments.is_empty() and climbers.is_empty()) or cells.is_empty():
 		return
 	_shaper = self
 	if not massed:
@@ -383,7 +394,7 @@ func place_platforms() -> void:
 		parts.xs = xs
 		parts.zs = zs
 		for key: String in ["heights", "ground_height", "story_height", "cells", "faces", "gen", "style", "paint", "roof", "roof_color",
-				"accent", "seed_value", "attachments"]:
+				"accent", "seed_value", "attachments", "climbers"]:
 			var value: Variant = get(key)
 			parts.set(key, value.duplicate(true) if value is Array or value is Dictionary else value)
 		parts.attachment_ground = attachment_ground
@@ -425,12 +436,41 @@ func platforms() -> Array[Dictionary]:
 	return _shapes
 
 
+## Every trellis, solved; see TrellisLayout.
+func trellises() -> Array[Dictionary]:
+	var on := _shaper if _shaper != null else self
+	if on._trellises == null:
+		on._trellises = TrellisLayout.solve(on) if on.massed else ([] as Array[Dictionary])
+	return on._trellises
+
+
+## Both together, in no particular order.
+func attached() -> Array[Dictionary]:
+	return platforms() + trellises()
+
+
 ## One solved attachment, or {}.
 func platform(id: int) -> Dictionary:
-	for shape in platforms():
+	for shape in attached():
 		if int(shape["id"]) == id:
 			return shape
 	return {}
+
+
+## What plants can grow on, in plan metres. Not to be changed.
+func surfaces() -> Array[Dictionary]:
+	var on := _shaper if _shaper != null else self
+	if on._surfaces == null:
+		on._surfaces = GrowthSurfaces.build(on) if on.massed else ([] as Array[Dictionary])
+	return on._surfaces
+
+
+## Every plant with where it stands now: [{row, spot, grows}].
+func plants() -> Array[Dictionary]:
+	var on := _shaper if _shaper != null else self
+	if on._plants == null:
+		on._plants = Plants.locate(on) if not on.climbers.is_empty() else ([] as Array[Dictionary])
+	return on._plants
 
 
 ## What stands right in front of a wall bay, or {}; see PlatformLayout.
@@ -455,7 +495,7 @@ func hung_over(cell: Vector3i, dir: int, from: float, to: float) -> bool:
 
 func attachment_cents() -> int:
 	var out := 0
-	for shape in platforms():
+	for shape in attached():
 		out += int(shape.get("cents", 0))
 	return out
 
@@ -650,6 +690,8 @@ func face_key(cell: Vector3i, dir: int) -> String:
 func drop_masses() -> void:
 	if massed and not attachments.is_empty():
 		Platforms.hold(self)
+	if massed and not climbers.is_empty():
+		Plants.hold(self)
 	massed = false
 	masses.clear()
 	_owners.clear()
@@ -742,6 +784,9 @@ func to_masses() -> void:
 		rebuild_cells()
 	if not attachments.is_empty():
 		Platforms.rebind(self)
+	if not climbers.is_empty():
+		Plants.rebind(self)
+	if not attachments.is_empty() or not climbers.is_empty():
 		place_platforms()
 
 
@@ -1355,6 +1400,8 @@ func compile(id: StringName = &"") -> BuildingBlueprint:
 	blueprint.blocks = to_dict()
 	if not attachments.is_empty():
 		blueprint.blocks[AttachmentRules.KEY_CENTS] = attachment_cents()
+	if not climbers.is_empty():
+		blueprint.blocks[ClimberRules.KEY_CENTS] = Plants.cents(self)
 	blueprint.rebuild_slabs()
 	return blueprint
 
@@ -1641,7 +1688,7 @@ func to_dict() -> Dictionary:
 		out["family"] = String(family)
 	if next_id > 0 and next_id > BuildDetail.next_part_id(0, _part_ids()):
 		out["next_id"] = next_id
-	elif not attachments.is_empty():
+	elif not attachments.is_empty() or not climbers.is_empty():
 		# Older builds don't count these, so the number is written for them.
 		out["next_id"] = next_mass_id()
 	if not overrides.is_empty():
@@ -1656,6 +1703,8 @@ func to_dict() -> Dictionary:
 		out[AttachmentRules.KEY] = attachments.duplicate(true)
 		if not attachment_ground.is_empty():
 			out[AttachmentRules.KEY_GROUND] = attachment_ground.duplicate()
+	if not climbers.is_empty():
+		out[ClimberRules.KEY] = climbers.duplicate(true)
 	out.merge(extra.duplicate(true))
 	return out
 
@@ -1667,6 +1716,7 @@ func _part_ids() -> Array[int]:
 		if mass.has("cuts"):
 			out.append_array(Cuts.ids(mass))
 	out.append_array(AttachmentRules.ids(attachments))
+	out.append_array(ClimberRules.ids(climbers))
 	return out
 
 
@@ -1705,6 +1755,8 @@ static func from_dict(data: Dictionary) -> BlockPlan:
 		plan.attachments = (data[AttachmentRules.KEY] as Array).duplicate(true)
 		if AttachmentRules.is_ground(data.get(AttachmentRules.KEY_GROUND)):
 			plan.attachment_ground = (data[AttachmentRules.KEY_GROUND] as Dictionary).duplicate()
+	if data.get(ClimberRules.KEY) is Array:
+		plan.climbers = (data[ClimberRules.KEY] as Array).duplicate(true)
 	plan.extra = BuildDetail.unknown_keys(data, KEYS)
 	var rows: Array = data.get("cells", [])
 	if rows.size() > MAX_CELLS:

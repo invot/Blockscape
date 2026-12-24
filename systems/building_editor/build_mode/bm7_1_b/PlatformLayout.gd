@@ -486,7 +486,7 @@ static func face_point(plan: BlockPlan, key: Vector4i, at: float) -> Vector2:
 ## Finish every shape: {doors, access, parts, cents, issues, outlines, posts} are added.
 static func solve(plan: BlockPlan, found: Array[Dictionary]) -> void:
 	var door := plan.auto_door()
-	var fronts := _ground_doors(plan, door)
+	var fronts := ground_doors(plan, door)
 	for shape in found:
 		shape.merge({"parts": [] as Array[Dictionary], "cents": 0, "issues": [] as Array[Dictionary], "access": {}, "doors": [] as Array[Dictionary],
 			"outlines": [] as Array[PackedVector2Array], "posts": [] as Array[Dictionary], "rails": [] as Array[Dictionary], "used": {}, "gaps": []}, true)
@@ -547,7 +547,7 @@ static func _find_doors(plan: BlockPlan, shape: Dictionary, door: Vector4i) -> v
 
 
 ## The free ground in front of every door and shopfront downstairs: [{area, key}].
-static func _ground_doors(plan: BlockPlan, door: Vector4i) -> Array[Dictionary]:
+static func ground_doors(plan: BlockPlan, door: Vector4i) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for cell: Vector3i in plan.cells:
 		if cell.y != 0 or plan.in_tower(cell):
@@ -813,7 +813,7 @@ static func edge_frame(edge: Dictionary, from: float, to: float, inward: float, 
 	return Transform3D(Basis(along, Vector3.UP, out), Vector3(start.x, y, start.y))
 
 
-static func _open_edges(shape: Dictionary) -> Array[Dictionary]:
+static func open_edges(shape: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for edge: Dictionary in shape["edges"]:
 		if not edge["wall"] and int(edge["next"]) < 0:
@@ -872,7 +872,7 @@ static func post_points(shape: Dictionary, mode: String, spacing: float, keep_cl
 	if mode == "none":
 		return out
 	var walls: Array = (shape["edges"] as Array).filter(func(edge: Dictionary) -> bool: return edge["wall"])
-	for edge in _open_edges(shape):
+	for edge in open_edges(shape):
 		var from := float(edge["from"]) + EDGE
 		var to := float(edge["to"]) - EDGE
 		if to - from < 0.05:
@@ -914,7 +914,7 @@ static func _supports(plan: BlockPlan, shape: Dictionary, fronts: Array[Dictiona
 	var hangs: bool = shape["kind"] == WALL
 	var reach := float(shape["depth"])
 	var tallest := 0.0
-	for edge in _open_edges(shape):
+	for edge in open_edges(shape):
 		for part: float in [0.0, 0.5, 1.0]:
 			var y := tier_y(shape, edge["tier"]) - THICK
 			tallest = maxf(tallest, y - below(plan, edge_point(edge, lerpf(edge["from"], edge["to"], part), 0.05), y))
@@ -956,7 +956,7 @@ static func _supports(plan: BlockPlan, shape: Dictionary, fronts: Array[Dictiona
 
 
 static func _check_span(shape: Dictionary, points: Array[Vector2]) -> void:
-	for edge in _open_edges(shape):
+	for edge in open_edges(shape):
 		var along: Array[float] = [edge["from"], edge["to"]]
 		for point in points:
 			if _off_edge(edge, point) < 0.2:
@@ -996,7 +996,7 @@ static func _brackets(shape: Dictionary) -> void:
 
 static func _skirt(plan: BlockPlan, shape: Dictionary, style: String) -> void:
 	var area := 0.0
-	for edge in _open_edges(shape):
+	for edge in open_edges(shape):
 		var top := tier_y(shape, edge["tier"]) - RIM + 0.02
 		var length := float(edge["to"]) - float(edge["from"])
 		var count := maxi(1, ceili(length / 1.0))
@@ -1019,7 +1019,7 @@ static func _skirt(plan: BlockPlan, shape: Dictionary, style: String) -> void:
 
 
 ## The stretches of an edge that may carry a rail or a screen.
-static func _closed_runs(shape: Dictionary, edge: Dictionary) -> Array[Vector2]:
+static func closed_runs(shape: Dictionary, edge: Dictionary) -> Array[Vector2]:
 	var gaps: Array[Vector2] = []
 	var access: Dictionary = shape["access"]
 	if access.has("edge") and access["edge"] == edge:
@@ -1051,9 +1051,9 @@ static func _rails(plan: BlockPlan, shape: Dictionary) -> void:
 	var total := 0.0
 	var posts := 0
 	var highest := 0.0
-	for edge in _open_edges(shape):
+	for edge in open_edges(shape):
 		var y := tier_y(shape, edge["tier"])
-		for run in _closed_runs(shape, edge):
+		for run in closed_runs(shape, edge):
 			if sides == "none" or (sides == "outer" and _is_side(shape, edge)):
 				highest = maxf(highest, y - below(plan, edge_point(edge, (run.x + run.y) * 0.5, -0.4), y))
 				continue
@@ -1263,7 +1263,7 @@ static func _cover(plan: BlockPlan, shape: Dictionary) -> void:
 			var floor_y := tier_y(shape, maxi(0, tier_at(shape, point)))
 			_post(shape, point, floor_y, eaves, floor_y, &"cover")
 			_cost(shape, tall * DetailsSolver.COLUMN_CENTS_PER_M)
-		for edge in _open_edges(shape):
+		for edge in open_edges(shape):
 			_slab(shape, &"trim", edge, edge["from"], edge["to"], -EDGE - 0.06, -EDGE + 0.06, eaves, eaves + 0.18)
 		match cover:
 			"roof":
@@ -1460,12 +1460,12 @@ static func _screens(shape: Dictionary, screen: String, cover: String, tall: flo
 	if screen == "none" or shape["type"] == "awning":
 		return
 	var area := 0.0
-	for edge in _open_edges(shape):
+	for edge in open_edges(shape):
 		var y := tier_y(shape, edge["tier"])
 		if screen == "privacy" and not (edge["dir"] != shape["dir"] and _is_side(shape, edge) or shape["kind"] in [GROUND, ROOF] and edge["dir"] == (int(shape["dir"]) + 2) % 4):
 			continue
 		var top := tall if cover in ["roof", "flat", "pergola"] else (1.9 if screen == "privacy" else tall)
-		for run in _closed_runs(shape, edge):
+		for run in closed_runs(shape, edge):
 			var length := run.y - run.x
 			area += length * top
 			var frame := edge_frame(edge, run.x, run.y, 0.1, y)
@@ -1506,7 +1506,7 @@ static func _check(plan: BlockPlan, shape: Dictionary, door: Vector4i) -> void:
 			break
 	# Doors downstairs that it would cover from above.
 	if int(shape["level"]) > 0 and shape["kind"] == WALL:
-		for front in _ground_doors(plan, door):
+		for front in ground_doors(plan, door):
 			var top := plan.level_base(0) + float(front["top"])
 			var middle: Vector2 = (front["area"] as Rect2).get_center()
 			if y - THICK < top + 0.02 and tier_at(shape, middle) >= 0:
@@ -1529,4 +1529,11 @@ static func _check(plan: BlockPlan, shape: Dictionary, door: Vector4i) -> void:
 				for k in 4:
 					over = maxf(over, ground_at(plan, rect.position + rect.size * Vector2(i, k) / 3.0) - tier_y(shape, piece["tier"]))
 		if over > 0.08:
-			_issue(shape, &"ground_above", AttachmentRules.ADVISORY, "The ground is up to %.1f m higher than the floor." % maxf(over, 0.1), "Raise the floor or move it to the lower side.")
+			_issue(shape, &"ground_above", AttachmentRules.ADVISORY, "The ground is up to %.1f m higher than the floor." % maxf(over, 0.1),
+				"Raise the floor or move it to the lower side." if can_rise(shape, over) else "Move it to the lower side.")
+
+
+## Whether the floor can go up by this much without shutting a door that opens onto it.
+static func can_rise(shape: Dictionary, by: float) -> bool:
+	return not (shape["doors"] as Array).any(func(door: Dictionary) -> bool:
+		return float(shape["y"]) + by - float(door["sill"]) > FLUSH)

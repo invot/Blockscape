@@ -70,6 +70,8 @@ var _provider_migrations: Array[Dictionary] = []
 var _build_drafts := BuildDraftStore.new()
 ## Files this session wrote or opened, so they are known to be readable: path -> true.
 var _readable_paths: Dictionary = {}
+## True while the sections of a save are handed to their providers.
+var _restoring := false
 
 
 func _ready() -> void:
@@ -331,6 +333,7 @@ func apply_save(game: SaveGame) -> Error:
 		EventBus.notice_posted.emit({"text": "Save kept unchanged. " + problem, "severity": 2})
 		return ERR_INVALID_DATA
 	var failures := 0
+	_restoring = true
 
 	# Geometry first: parcels and buildings read the terrain height when they restore
 	# their meshes, and EXPECTED_SECTIONS puts terrain and roads ahead of them.
@@ -376,6 +379,7 @@ func apply_save(game: SaveGame) -> Error:
 			continue
 		push_error("SaveService: provider '%s' failed to load its section (%d)." % [id, result])
 		failures += 1
+	_restoring = false
 
 	if not GameState.has_district_uid():
 		# A save from before district ids: name it after its own content, so opening
@@ -518,6 +522,11 @@ func _advance_autosave(seconds: float) -> void:
 
 
 # --- session state ----------------------------------------------------------
+
+## True while a load is under way: the sections come one after another, so a provider that
+## misses something of another one waits for the end before it calls it gone (CR-103).
+func is_restoring() -> bool:
+	return _restoring
 
 
 ## True when a command has been committed since the last save or load.

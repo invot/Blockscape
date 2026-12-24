@@ -16,11 +16,16 @@ enum Mode {
 const MODE_LABELS: Array[String] = [
 	"Raise", "Lower", "Flatten", "Smooth", "Water",
 	"Cliff", "Rolling hills", "Desert", "Plaza", "Trail", "River", "Lake", "Beach",
-	"Woodland", "Evergreens", "Orchard", "Wildflowers", "Clearing",
+	"Woodland", "Evergreens", "Orchard", "Mixed planting", "Clearing",
 ]
-const DEFAULT_RADII := [10, 10, 10, 10, 10, 15, 32, 30, 10, 2, 9, 27, 13, 22, 20, 16, 12, 10]
+## Names of modes in older actions.
+const OLD_LABELS := {"Wildflowers": Mode.FLOWERS}
+const DEFAULT_RADII := [10, 10, 10, 10, 10, 15, 32, 30, 10, 2, 9, 27, 13, 22, 20, 16, 3, 10]
 ## Stored alpha values reserve five bits for the density within a plant mix.
-enum Mix { NONE, WOODLAND, EVERGREENS, ORCHARD, FLOWERS, SCRUB }
+## FLOWERS is the meadow of older districts; the brush paints GARDEN now (BM8.2).
+enum Mix { NONE, WOODLAND, EVERGREENS, ORCHARD, FLOWERS, SCRUB, GARDEN }
+## Share of the chosen density that one stroke of garden planting adds.
+const GARDEN_GAIN := 0.4
 var _influence := PackedByteArray()
 var _noise := FastNoiseLite.new()
 ## A stalled frame must not move a whole hillside; one tick is at most 0.1 s.
@@ -38,6 +43,9 @@ var target_height: float = 0.0
 ## One byte per heightmap pixel, non-zero where the brush must not move the ground.
 ## Empty means nothing is protected.
 var protected_mask := PackedByteArray()
+## Garden planting: take away instead of adding, and the exact edges of what stands there.
+var removes := false
+var ground_cover: GroundCover = null
 
 
 ## 64-entry falloff table, built once: w = 1 - smoothstep(0, 1, d).
@@ -98,6 +106,19 @@ func is_stamp() -> bool:
 	return mode >= Mode.CLIFF
 
 
+## Modes that work in the garden of a built lot, because they never move the ground.
+func is_garden() -> bool:
+	return mode == Mode.FLOWERS or mode == Mode.CLEARING
+
+
+## Whether something stands on the middle of a pixel. The mask is a pixel wider than walls and
+## kerbs are, and flowers may grow right up to those.
+func _is_taken(canvas: TerrainCanvas, value: int, p: Vector2) -> bool:
+	if value == ProtectionMap.KEEP_CLEAR and (ground_cover == null or ground_cover.stands_on(p)):
+		return true
+	return mode == Mode.FLOWERS and canvas.relief.clears(p, -canvas.get_pixel_spacing() * 0.5, 0.0)
+
+
 ## Stamps take the strongest coverage of the stroke, measured against the original
 ## terrain. Dwelling or doubling back never stacks a second hill or digs a deeper bank.
 func stamp(canvas: TerrainCanvas, heights: PackedFloat32Array, paint: Image) -> Dictionary:
@@ -110,12 +131,13 @@ func stamp(canvas: TerrainCanvas, heights: PackedFloat32Array, paint: Image) -> 
 	var fill := 0.0
 	var changed := 0
 	var painted := false
+	var garden := is_garden()
 	for row in rect.size.y:
 		for col in rect.size.x:
 			var local := Vector2i(col, row)
 			var pixel := rect.position + local
 			var key := pixel.y * canvas.get_resolution() + pixel.x
-			if _influence[key] == 255 or (not protected_mask.is_empty() and protected_mask[key] != 0):
+			if _influence[key] == 255 or (not garden and not protected_mask.is_empty() and protected_mask[key] != 0):
 				continue
 			var p := origin + Vector2(local) * spacing
 			var d := p.distance_to(center) / radius
@@ -133,6 +155,8 @@ func stamp(canvas: TerrainCanvas, heights: PackedFloat32Array, paint: Image) -> 
 					w = 1.0 - smoothstep(0.44 if mode == Mode.RIVER else 0.52, 0.91, edge)
 			var coverage := roundi(255.0 * w)
 			if coverage <= _influence[key]:
+				continue
+			if garden and _is_taken(canvas, protected_mask[key] if not protected_mask.is_empty() else 0, p):
 				continue
 			_influence[key] = coverage
 			var initial := heights[key]
@@ -162,14 +186,16 @@ func stamp(canvas: TerrainCanvas, heights: PackedFloat32Array, paint: Image) -> 
 				Mode.WOODLAND: mix_id = Mix.WOODLAND
 				Mode.EVERGREENS: mix_id = Mix.EVERGREENS
 				Mode.ORCHARD: mix_id = Mix.ORCHARD
-				Mode.FLOWERS: mix_id = Mix.FLOWERS
+				Mode.FLOWERS: mix_id = Mix.GARDEN
 			var i := row * rect.size.x + col
 			var after := clampf(lerpf(initial, goal, w), canvas.get_min_height(), canvas.get_max_height())
 			var delta := after - values[i]
 			values[i] = after
 			cut += maxf(0.0, -delta)
 			fill += maxf(0.0, delta)
-			if mode != Mode.HILLS and mode != Mode.CLIFF:
+			if mode == Mode.FLOWERS:
+				painted = _plant_garden(canvas, pixel, paint.get_pixelv(pixel), w) or painted
+			elif mode != Mode.HILLS and mode != Mode.CLIFF:
 				var old := paint.get_pixelv(pixel)
 				var color := old.lerp(tint, w)
 				color.a = old.a if w < 0.25 else 0.0
@@ -184,6 +210,23 @@ func stamp(canvas: TerrainCanvas, heights: PackedFloat32Array, paint: Image) -> 
 		canvas.paint_changed(rect)
 	return {"rect": canvas.get_pixel_world_rect(rect), "pixel_rect": rect,
 		"cut_m3": cut * spacing * spacing, "fill_m3": fill * spacing * spacing, "pixels_changed": changed}
+
+
+## Each stroke adds to what grew there before it, up to the chosen density and never less.
+## Paint of the ground stays: flowers can grow in a desert.
+func _plant_garden(canvas: TerrainCanvas, pixel: Vector2i, old: Color, w: float) -> bool:
+	var old_mix := old.a8 >> 5
+	var before := (old.a8 & 31) if old_mix in [Mix.GARDEN, Mix.FLOWERS] else 0
+	if w < 0.25 or (removes and before == 0):
+		return false
+	var color := old
+	if removes:
+		color.a8 = 0
+	else:
+		var most := 31.0 * strength
+		color.a8 = Mix.GARDEN * 32 + clampi(maxi(before, mini(before + ceili(most * GARDEN_GAIN * w), roundi(most * w))), 1, 31)
+	canvas.cover.set_pixelv(pixel, color)
+	return true
 
 
 ## Pixel rectangle the disc can touch this tick. The tool captures the undo bytes

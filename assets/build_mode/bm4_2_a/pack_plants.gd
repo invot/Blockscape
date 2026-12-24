@@ -24,7 +24,7 @@ const SOURCES := {
 		"tints": [["2c5230", "86a24c"], ["3d4f2a", "b0a94e"], ["4d6656", "a9bfa4"]]},
 	&"fern": {"model": "fern_1", "size": 0.23, "tint": ["1e422c", "6ba23e"], "fronds": [192, 130]},
 	&"daisy": {"model": "flower_3_group", "size": 0.49, "stems": [230, 130], "petals": [1.0, 1.0]},
-	&"lupine": {"model": "flower_4_group", "size": 0.42, "stems": [180, 180], "petals": [0.6, 0.12]},
+	&"lupine": {"model": "flower_4_group", "size": 0.42, "stems": [180, 180], "petals": [0.3, 0.12]},
 	&"grass": {"model": "grass_common_short", "size": 0.48, "tint": ["344a21", "b9c759"], "blades": [155, 48]},
 }
 const TREES: Array[StringName] = [&"oak", &"maple", &"copper", &"blossom", &"fir", &"pine", &"apple", &"plum"]

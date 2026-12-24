@@ -608,7 +608,9 @@ static func shape_key(plan: BlockPlan) -> Array:
 			var room := plan.rect_of(cell.x, cell.z)
 			bounds = room if size == 0.0 else bounds.merge(room)
 			size += room.get_area()
-	var rows := plan.attachments.map(func(row: Variant) -> Variant:
+	# A trellis never has the ground levelled for it.
+	var rows := plan.attachments.filter(func(row: Variant) -> bool: return not (row is Dictionary and str((row as Dictionary).get("type", "")) == "trellis"))
+	rows = rows.map(func(row: Variant) -> Variant:
 		if not row is Dictionary:
 			return row
 		var bare: Dictionary = (row as Dictionary).duplicate()
@@ -724,14 +726,17 @@ static func issues_of(plan: BlockPlan, done: Cut) -> Array[Dictionary]:
 		if not Shared.is_floor(shape):
 			continue
 		var code := NONE
+		var short := 0.0
 		for piece in Layout.pieces(shape):
 			var room := (piece["rect"] as Rect2).grow(-0.02)
 			var top := Layout.tier_y(shape, piece["tier"]) + place.at.origin.y
 			var count := Vector2i((room.size / 0.3).ceil()).max(Vector2i.ONE)
 			for i in (count.x + 1) * (count.y + 1):
 				var point := room.position + room.size * Vector2(i % (count.x + 1), i / (count.x + 1)) / Vector2(count)
-				if done.drawn_at(point) <= top - 0.005:
+				var over := done.drawn_at(point) - top
+				if over <= -0.005:
 					continue
+				short = maxf(short, over)
 				var low := Vector2i((place.to_pixel * point / place.stride).floor())
 				for corner: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
 					var why: StringName = done.short.get((low + corner) * place.stride, NONE)
@@ -744,9 +749,13 @@ static func issues_of(plan: BlockPlan, done: Cut) -> Array[Dictionary]:
 		if code == NONE:
 			continue
 		var name := str(shape["label"]).to_lower()
+		var rises := Layout.can_rise(shape, short)
+		var remedy := "Raise the floor, make it smaller, or move it." if rises else "Make it smaller or move it."
+		if code == &"pad" and rises:
+			remedy = "Raise the floor."
 		out.append({"code": &"ground_cut", "severity": AttachmentRules.BLOCKING, "target": shape["id"],
 			"reason": "The lawn is higher than the floor of the %s, and levelling it would %s." % [name, REASONS[code]],
-			"remedy": "Raise the floor." if code == &"pad" else "Raise the floor, make it smaller, or move it."})
+			"remedy": remedy})
 	return out
 
 

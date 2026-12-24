@@ -6,6 +6,7 @@ const Rules := preload("res://systems/building_editor/build_mode/bm7_1_b/Platfor
 const Layout := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformLayout.gd")
 const Edits := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeEdits.gd")
 const Cuts := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeCuts.gd")
+const Trellises := preload("res://systems/building_editor/build_mode/bm8_1_b/Trellises.gd")
 
 ## Those that change the plan; selecting and arming the tool are the session's.
 const ACTIONS: Array[StringName] = [
@@ -25,14 +26,24 @@ static func presets() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for preset in Rules.PRESETS:
 		out.append({"id": preset["id"], "type": type_of(preset), "label": preset["label"], "hint": preset["hint"]})
+	for preset in Trellises.PRESETS:
+		out.append({"id": preset["id"], "type": Trellises.TYPE, "label": preset["label"], "hint": preset["hint"]})
 	return out
+
+
+static func has_preset(id: StringName) -> bool:
+	return not Rules.preset(id).is_empty() or not Trellises.preset(id).is_empty()
 
 
 ## Do one action on a trial that is made of parts. `made` gets the id it was about.
 static func apply(plan: BlockPlan, action: StringName, payload: Dictionary, picked: int, near: Dictionary, part: int, why: Array, made: Array[int]) -> bool:
 	var id := int(payload.get("id", picked))
 	if action == &"add_attachment":
-		var wanted := Rules.preset(StringName(str(payload.get("preset", payload.get("value", "")))))
+		var named := StringName(str(payload.get("preset", payload.get("value", ""))))
+		var trellis := Trellises.preset(named)
+		if not trellis.is_empty():
+			return _has_room(plan, why) and _put_in(plan, Trellises.spot_for(plan, plan.next_mass_id(), trellis, near, part, picked, trellis["width"], why), why, made)
+		var wanted := Rules.preset(named)
 		if wanted.is_empty():
 			return false
 		var hit := Rules.best_wall(plan, wanted, near, part, why)
@@ -45,7 +56,8 @@ static func apply(plan: BlockPlan, action: StringName, payload: Dictionary, pick
 		for one: Variant in ids:
 			var target := AttachmentRules.find(plan.attachments, int(one))
 			for slot: Variant in finishes:
-				done = (not target.is_empty() and Rules.set_finish(target, str(slot), str(finishes[slot]))) or done
+				var rules: GDScript = Trellises if Trellises.is_mine(target) else Rules
+				done = (not target.is_empty() and rules.set_finish(target, str(slot), str(finishes[slot]))) or done
 		plan.place_platforms()
 		return done
 	var row := AttachmentRules.find(plan.attachments, id)
@@ -61,9 +73,12 @@ static func apply(plan: BlockPlan, action: StringName, payload: Dictionary, pick
 			if not wear(plan, row, StringName(str(payload.get("value", payload.get("preset", "")))), why):
 				return false
 		&"reset_attachment":
-			row["finishes"] = {}
-			if str(payload.get("what", "")) == "all":
-				row["params"] = {}
+			if Trellises.is_mine(row):
+				Trellises.reset(row, str(payload.get("what", "")) == "all")
+			else:
+				row["finishes"] = {}
+				if str(payload.get("what", "")) == "all":
+					row["params"] = {}
 		&"remove_attachment":
 			remove(plan, row)
 			made.assign([0])
@@ -79,11 +94,11 @@ static func apply(plan: BlockPlan, action: StringName, payload: Dictionary, pick
 
 ## Put a new one where the pointer is: over `rect` in plan metres, or at a click.
 static func add(plan: BlockPlan, preset: StringName, hit: Dictionary, rect: Rect2, why: Array, made: Array[int]) -> bool:
+	var trellis := Trellises.preset(preset)
+	if not trellis.is_empty():
+		return _has_room(plan, why) and _put_in(plan, Trellises.placed(plan, plan.next_mass_id(), trellis, hit, rect, why), why, made)
 	var wanted := Rules.preset(preset)
-	if wanted.is_empty():
-		return false
-	if plan.attachments.size() >= Rules.MOST:
-		why.append(FULL)
+	if wanted.is_empty() or not _has_room(plan, why):
 		return false
 	var id := plan.next_mass_id()
 	var row := Rules.placed(plan, id, wanted, hit, rect, why)
@@ -93,7 +108,28 @@ static func add(plan: BlockPlan, preset: StringName, hit: Dictionary, rect: Rect
 		return false
 	if row["type"] == "loggia" and not _recess(plan, row, why):
 		return false
+	return _put_in(plan, row, why, made)
+
+
+static func _has_room(plan: BlockPlan, why: Array) -> bool:
+	if plan.attachments.size() >= Rules.MOST:
+		why.append(FULL)
+	return plan.attachments.size() < Rules.MOST
+
+
+static func _put_in(plan: BlockPlan, row: Dictionary, why: Array, made: Array[int]) -> bool:
+	if row.is_empty():
+		if why.is_empty():
+			why.append("It can't go there.")
+		return false
 	plan.attachments.append(row)
+	if Trellises.is_mine(row):
+		# A new one that has no place is refused; only one that lost its place later stays.
+		plan.place_platforms()
+		var shape := plan.platform(int(row["id"]))
+		if shape.get("status", AttachmentRules.LOST) == AttachmentRules.LOST:
+			why.append(str(shape.get("why", "")) if not str(shape.get("why", "")).is_empty() else "It can't go there.")
+			return false
 	plan.next_id = maxi(plan.next_id, int(row["id"]) + 1)
 	made.assign([int(row["id"])])
 	plan.rebuild_cells()
@@ -143,7 +179,9 @@ static func set_values(plan: BlockPlan, id: int, values: Dictionary) -> bool:
 		return false
 	var done := false
 	for key: Variant in values:
-		if row["type"] == "loggia" and str(key) in ["width_m", "depth_m"]:
+		if Trellises.is_mine(row):
+			done = Trellises.set_value(row, str(key), values[key]) or done
+		elif row["type"] == "loggia" and str(key) in ["width_m", "depth_m"]:
 			done = _reshape_recess(plan, row, str(key), values[key]) or done
 		else:
 			done = Rules.set_value(plan, row, str(key), values[key]) or done
@@ -175,6 +213,8 @@ static func _reshape_recess(plan: BlockPlan, row: Dictionary, key: String, value
 
 ## Another preset. Between a recess and a balcony that stands out the wall changes along.
 static func wear(plan: BlockPlan, row: Dictionary, preset: StringName, why: Array) -> bool:
+	if Trellises.is_mine(row):
+		return Trellises.wear(row, preset)
 	var next := Rules.preset(preset)
 	if next.is_empty() or type_of(next) != type_of(row):
 		return false
@@ -216,6 +256,8 @@ static func wear(plan: BlockPlan, row: Dictionary, preset: StringName, why: Arra
 ## Along its host and, where nothing holds it there, out from it.
 static func move(plan: BlockPlan, id: int, along: float, out: float) -> bool:
 	var row := AttachmentRules.find(plan.attachments, id)
+	if Trellises.is_mine(row):
+		return Trellises.move(plan, id, along, out)
 	var shape := plan.platform(id)
 	if row.is_empty() or shape.is_empty() or shape["status"] == AttachmentRules.LOST:
 		return false
@@ -263,6 +305,8 @@ static func _move_recess(plan: BlockPlan, row: Dictionary, shape: Dictionary, al
 
 ## A lost one gets the best free wall of what stands now.
 static func _rehost(plan: BlockPlan, row: Dictionary, near: Dictionary, part: int, why: Array) -> bool:
+	if Trellises.is_mine(row):
+		return Trellises.rehost(plan, row, near, part, why)
 	var wanted := Rules.preset_of(row)
 	var hit := Rules.best_wall(plan, wanted, near, part, why)
 	if hit.is_empty():
@@ -293,7 +337,7 @@ static func status_of(shape: Dictionary) -> StringName:
 
 ## Why these can't be built, or "".
 static func blocking_reason(plan: BlockPlan) -> String:
-	for shape in plan.platforms():
+	for shape in plan.attached():
 		for issue: Dictionary in shape["issues"]:
 			if issue["severity"] == AttachmentRules.BLOCKING:
 				return "%s: %s %s" % [shape["label"], issue["reason"], issue["remedy"]]
@@ -302,11 +346,15 @@ static func blocking_reason(plan: BlockPlan) -> String:
 
 static func rows(plan: BlockPlan, picked: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for shape in plan.platforms():
+	for shape in plan.attached():
 		var row: Dictionary = shape["row"]
-		out.append({"id": shape["id"], "type": type_of(row), "preset": Rules.preset_of(row)["id"], "label": shape["label"],
+		out.append({"id": shape["id"], "type": type_of(row), "preset": _preset_id(row), "label": shape["label"],
 			"selected": shape["id"] == picked, "status": status_of(shape), "issues": shape["issues"]})
 	return out
+
+
+static func _preset_id(row: Dictionary) -> StringName:
+	return (Trellises if Trellises.is_mine(row) else Rules).preset_of(row)["id"]
 
 
 static func info(plan: BlockPlan, picked: int) -> Dictionary:
@@ -315,9 +363,14 @@ static func info(plan: BlockPlan, picked: int) -> Dictionary:
 		return {}
 	var row: Dictionary = shape["row"]
 	var matching: Array[int] = []
-	for other in plan.platforms():
+	for other in plan.attached():
 		if type_of(other["row"]) == type_of(row):
 			matching.append(int(other["id"]))
+	if Trellises.is_mine(row):
+		var known := {"id": picked, "type": Trellises.TYPE, "preset": _preset_id(row), "label": shape["label"], "status": status_of(shape),
+			"cost_cents": int(shape["cents"]), "matching": matching, "issues": shape["issues"]}
+		known.merge(Trellises.info(shape))
+		return known
 	var middle: Vector2 = (shape["rects"][0] as Rect2).get_center() if not (shape["rects"] as Array).is_empty() else Vector2.ZERO
 	return {"id": picked, "type": type_of(row), "preset": Rules.preset_of(row)["id"], "label": shape["label"], "status": status_of(shape),
 		"cost_cents": int(shape["cents"]), "area_m2": float(shape.get("area", 0.0)), "lift_m": float(row.get("lift_m", 0.0)),

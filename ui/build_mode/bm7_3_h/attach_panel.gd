@@ -6,6 +6,8 @@ extends PanelContainer
 
 const FinishRows := preload("res://ui/build_mode/bm7_3_h/finish_rows.gd")
 const Feedback := preload("res://ui/build_mode/bm1_4_h/build_feedback.gd")
+const MenuFit := preload("res://ui/build_mode/bm8_4_h/menu_fit.gd")
+const TrellisPlanting := preload("res://ui/build_mode/bm8_4_h/trellis_planting.gd")
 const WIDTH := 260.0
 ## Property groups per tab, in order.
 const TABS := [
@@ -27,6 +29,7 @@ var tabs: Dictionary = {} ## id -> [button, page]
 var rows: Dictionary = {} ## property id -> {"box", "control", "why", "kind", "reading"}
 var finish: FinishRows = null
 var drag_hint: Label = null
+var planting: TrellisPlanting = null
 var actions: HFlowContainer = null
 var scroll: ScrollContainer = null
 var lost: VBoxContainer = null
@@ -74,6 +77,7 @@ func build() -> void:
 	preset_menu.item_selected.connect(func(index: int) -> void:
 		request.call(&"set_attachment_preset", {"value": preset_menu.get_item_metadata(index)}))
 	_head.add_child(preset_menu)
+	MenuFit.attach(preset_menu)
 	issues = VBoxContainer.new()
 	issues.add_theme_constant_override("separation", 4)
 	_head.add_child(issues)
@@ -109,6 +113,11 @@ func build() -> void:
 	finish.clear_preview = clear_preview
 	finish.build()
 	(tabs["finish"][1] as Control).add_child(finish)
+	planting = TrellisPlanting.new()
+	planting.make_button = make_button
+	planting.request = request
+	planting.build()
+	_pages.add_child(planting)
 	lost = VBoxContainer.new()
 	lost.add_theme_constant_override("separation", 6)
 	_pages.add_child(lost)
@@ -141,6 +150,7 @@ func refresh(state: Dictionary) -> void:
 	var mode := mode_of(state)
 	var selected := mode == &"selected"
 	_data = state.get("attachment", {})
+	planting.refresh(state)
 	preset_menu.visible = selected
 	price.visible = selected
 	tab_row.visible = selected
@@ -170,6 +180,8 @@ func refresh(state: Dictionary) -> void:
 	_show_properties(_data.get("properties", []))
 	finish.refresh(_data, state.get("paints", []))
 	show_tab_quietly()
+	drag_hint.text = "Drag its dots in the view: size and height." if str(_data.get("type", "")) == "trellis" \
+		else "Drag its dots in the view: size, height and steps."
 	drag_hint.visible = _tab != "finish"
 	_fit_later()
 
@@ -316,6 +328,7 @@ func _add_property(parent: Control, row: Dictionary) -> void:
 				menu.set_item_metadata(menu.item_count - 1, option["id"])
 			menu.item_selected.connect(func(index: int) -> void: _change(id, menu.get_item_metadata(index)))
 			head.add_child(menu)
+			MenuFit.attach(menu)
 			control = menu
 		"stepper":
 			var step := float(row.get("step", 1.0))

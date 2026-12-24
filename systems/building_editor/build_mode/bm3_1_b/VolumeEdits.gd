@@ -143,7 +143,9 @@ static func copy(plan: BlockPlan, ids: Array[int]) -> Array[int]:
 				plan.overrides.append(twin)
 		renamed.merge(numbers)
 		out.append(next)
+	var all := BlockPlan.Plants.copies(plan, renamed)
 	plan.attachments.append_array(AttachmentRules.copied(plan.attachments, renamed, plan.next_mass_id()))
+	BlockPlan.Plants.add_copies(plan, all)
 	return out
 
 
@@ -175,7 +177,12 @@ static func mirror(plan: BlockPlan, ids: Array[int], sideways: bool, about: floa
 		for row: Variant in plan.overrides:
 			if BuildDetail.is_usable(row) and frames.has(int(row["sid"])):
 				_flip_row(row, sideways, frames[int(row["sid"])])
+		# What hangs on a mirrored porch turns with it.
+		for sid: int in frames.keys():
+			for hung in AttachmentRules.hosted_by(plan.attachments, sid):
+				frames[hung] = Vector2.ZERO
 		BlockPlan.Platforms.mirror(plan.attachments, frames, sideways)
+		BlockPlan.Plants.mirror(plan, frames, sideways)
 
 
 static func _flip_row(row: Dictionary, sideways: bool, size: Vector2) -> void:

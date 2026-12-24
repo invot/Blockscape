@@ -1,4 +1,10 @@
-# 01 — Architecture & Cross-Lane Contracts (v14, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v15, FROZEN)
+
+> v15 is an additive bump for build-mode Wave 8 (CR-103): the core classes `ClimberRules`, `ClimberStore` and
+> `ClimberCommand` (`core/build_mode/bm8_5_c/`), the optional keys `climbers` and `climber_cents` in
+> `BuildingBlueprint.blocks`, the save section and ServiceLocator key `climbers`, the key `climber_view`,
+> `SaveService.is_restoring()`, `AttachmentRules.renamed()` and `FenceField`'s climb surfaces. No frozen name,
+> parameter or return type is renamed or removed; old saves load unchanged.
 
 > v14 is an additive bump for build-mode Wave 7 (CR-102): the core class `AttachmentRules`
 > (`core/build_mode/bm7_4_c/`) and the optional keys `attachments`, `attachment_cents`,

@@ -15,7 +15,7 @@ const TOOLS := [
 	[&"u", "U-shape", "ti-layout-bottombar", "U", "Drag out a U-shaped block"],
 	[&"tower", "Tower", "ti-circle-dot", "O", "Drag out a round tower"],
 	[&"cut", "Cut out", "ti-eraser", "", "Drag on a wall for a recess, on a roof for a courtyard or setback"],
-	[&"garden", "Garden", "ti-tree", "G", "Trees, fences and benches"],
+	[&"garden", "Garden", "ti-tree", "G", "Climbers, trellises, trees and benches"],
 ]
 const WINDOW_NAMES := {
 	&"auto": "Mixed", &"window": "Paned", &"arch": "Arched", &"tall": "Tall",
@@ -53,6 +53,11 @@ const ShapePanel := preload("res://ui/build_mode/bm3_3_h/shape_panel.gd")
 const Readout := preload("res://ui/build_mode/bm3_3_h/gesture_readout.gd")
 const PlacementBar := preload("res://ui/build_mode/bm3_3_h/placement_bar.gd")
 const PathPalette := preload("res://ui/build_mode/bm5_4_h/path_palette.gd")
+const MenuFit := preload("res://ui/build_mode/bm8_4_h/menu_fit.gd")
+## BM8.4: the Garden card and the selected climbing plant.
+const GardenPanel := preload("res://ui/build_mode/bm8_4_h/garden_panel.gd")
+const ClimberCard := preload("res://ui/build_mode/bm8_4_h/climber_card.gd")
+const GARDEN_TOOLS: Array[StringName] = [&"garden", &"climber", &"prune"]
 ## BM7.3: decks, porches and balconies.
 const AttachEntries := preload("res://ui/build_mode/bm7_3_h/attach_entries.gd")
 const AttachPanel := preload("res://ui/build_mode/bm7_3_h/attach_panel.gd")
@@ -68,6 +73,7 @@ const GESTURE_NAMES := {
 	&"pitch": "Pitching", &"overhang": "Pulling eaves", &"cut": "Cutting",
 	&"attach": "Drawing", &"attach_size": "Resizing", &"attach_move": "Moving",
 	&"attach_lift": "Raising", &"attach_access": "Moving the steps",
+	&"climber": "Planting", &"prune": "Pruning",
 }
 ## Below this height the tool rail packs tighter (1280×720 at 150 %).
 const SHORT_SCREEN := 700.0
@@ -158,6 +164,8 @@ var _openings: OpeningPanel = null
 var _openings_card: PanelContainer = null
 var _attach_entries: AttachEntries = null
 var _attach: AttachPanel = null
+var _garden: GardenPanel = null
+var _climber: ClimberCard = null
 var _shelf: PanelContainer = null
 var _shelf_list: VBoxContainer = null
 ## [button, design id] rows still waiting for their picture.
@@ -331,15 +339,28 @@ func _on_gesture(gesture: Dictionary) -> void:
 		free.x = _inspector.get_global_rect().position.x
 	elif _attach.visible:
 		free.x = _attach.get_global_rect().position.x
+	elif _garden.visible or _climber.visible:
+		free.x = (_garden if _garden.visible else _climber).get_global_rect().position.x
 	_settle_lines()
 	# The status panel grows upwards with its lines; the readout stays above it.
 	if _status_panel.visible:
 		free.y = _status_panel.get_global_rect().end.y - _status_panel.get_combined_minimum_size().y
-	_readout.show_gesture(gesture, free, _blocked.get_rect() if _blocked.visible else Rect2())
+	_readout.show_gesture(_upright(gesture), free, _blocked.get_rect() if _blocked.visible else Rect2())
 	var held := bool(gesture.get("held", false))
-	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel, _openings_card, _attach]:
+	for panel: Control in [_top_panel, _tool_panel, _inspector, _status_panel, _openings_card, _attach, _garden, _climber]:
 		var covering := held and panel.visible and panel.get_global_rect().has_point(at)
 		panel.modulate.a = FADED if covering else 1.0
+
+
+## The readout calls a trellis's second size its height: the one being drawn, or
+## the selected one whose dots are being pulled.
+func _upright(gesture: Dictionary) -> Dictionary:
+	if not str(gesture.get("kind", "")).begins_with("attach"):
+		return gesture
+	var state: Dictionary = _state if _session == null else _session.call("get_snapshot")
+	var trellis := GardenPanel.placing_trellis(state) if state.get("tool", &"") == &"attach" \
+		else str((state.get("attachment", {}) as Dictionary).get("type", "")) == "trellis"
+	return gesture.merged({"upright": true}) if trellis else gesture
 
 
 func _show_info() -> void:
@@ -434,6 +455,7 @@ func _build(snapshot: Dictionary) -> void:
 	card_box.add_theme_constant_override("separation", 6)
 	_openings_card.add_child(card_box)
 	_build_attach_panel()
+	_build_garden_cards()
 	_paths = PathPalette.new()
 	_paths.chosen.connect(_choose_path)
 	_root.add_child(_paths)
@@ -471,11 +493,60 @@ func _fit_attach() -> void:
 	_attach.fit(_root.size.y - PANEL_TOP - 12.0)
 
 
+func _build_garden_cards() -> void:
+	_garden = GardenPanel.new()
+	_climber = ClimberCard.new()
+	for card: Control in [_garden, _climber]:
+		card.set("make_button", _button)
+		card.set("request", _request)
+		card.set("preview", _preview)
+		card.set("clear_preview", _clear_preview)
+		card.call("build")
+		_root.add_child(card)
+		card.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		card.offset_left = -(PANEL_WIDTH + 12)
+		card.offset_right = -12
+		card.offset_top = PANEL_TOP
+	_garden.mixed_planting.connect(_choose_planting)
+	_root.resized.connect(_fit_garden)
+
+
+func _fit_garden() -> void:
+	for card: Control in [_garden, _climber]:
+		card.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
+		card.call("fit", _root.size.y - PANEL_TOP - 12.0)
+
+
+## A selected plant takes the right side; otherwise the Garden tools have it.
+func _show_garden(state: Dictionary) -> void:
+	var open := bool(state.get("templates_open", false))
+	_climber.visible = not (state.get("climber", {}) as Dictionary).is_empty() and not open \
+		and state.get("tool") != &"prune"
+	_garden.visible = GardenPanel.offered(state)
+	_climber.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
+	_garden.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
+	_climber.refresh(state)
+	if _garden.visible:
+		_garden.refresh(state)
+
+
+## Flower patches are the district's brush, not part of a design: like a path,
+## close the design (kept as a draft) and arm the same tool Terrain does.
+func _choose_planting() -> void:
+	_send(&"close")
+	if _session != null:
+		return
+	EventBus.action_requested.emit(&"tool:terrain_brush", null)
+	ToolService.set_option(&"mode", "Mixed planting")
+	BuilderPathChoices.say_draft_kept()
+
+
 func _show_attachment(state: Dictionary) -> void:
 	_attach_entries.refresh(state)
 	var mode := AttachPanel.mode_of(state)
-	_attach.visible = mode != &"" and not _inspector.visible and state.get("tool") != &"garden" \
-		and not bool(state.get("templates_open", false))
+	_attach.visible = mode != &"" and not _inspector.visible and not GARDEN_TOOLS.has(state.get("tool", &"")) \
+		and not _garden.visible and not _climber.visible and not bool(state.get("templates_open", false))
 	if _attach.visible:
 		_attach.set_meta("room", _root.size.y - PANEL_TOP - 12.0)
 		_attach.refresh(state)
@@ -984,6 +1055,7 @@ func _menu(parent: Control, key: String, ids: Array, names: Dictionary) -> Optio
 		menu.set_item_metadata(menu.item_count - 1, id)
 	menu.item_selected.connect(func(index: int) -> void: _set_part(key, menu.get_item_metadata(index)))
 	parent.add_child(menu)
+	MenuFit.attach(menu)
 	return menu
 
 
@@ -1026,8 +1098,8 @@ func _toggle_gable(face: int) -> void:
 
 func _show_part(state: Dictionary) -> void:
 	_part = state.get("selected", {})
-	_inspector.visible = not _part.is_empty() and state.get("tool") != &"garden" \
-		and not bool(state.get("templates_open", false))
+	_inspector.visible = not _part.is_empty() and not GARDEN_TOOLS.has(state.get("tool", &"")) \
+		and not _garden.visible and not _climber.visible and not bool(state.get("templates_open", false))
 	_show_style(state)
 	_show_manipulation(state)
 	if _part.is_empty():
@@ -1078,7 +1150,8 @@ func _show_openings(state: Dictionary) -> void:
 		home.move_child(_openings.links_box, -1)
 	_openings.refresh(state)
 	_openings_card.visible = not _inspector.visible and not _attach.visible and (_openings.visible or _openings.links_box.visible) \
-		and state.get("tool") != &"garden" and not bool(state.get("templates_open", false))
+		and not GARDEN_TOOLS.has(state.get("tool", &"")) and not _garden.visible and not _climber.visible \
+		and not bool(state.get("templates_open", false))
 	if _openings_card.visible:
 		_openings_card.reset_size()
 	_queue_fit()
@@ -1342,11 +1415,13 @@ func _refresh() -> void:
 	for id: StringName in _decor_buttons:
 		(_decor_buttons[id] as Button).set_pressed_no_signal(id == state.get("decor"))
 	_decor_row.visible = tool == &"garden"
+	_show_garden(state)
 	_show_part(state)
 	_show_attachment(state)
 	_show_openings(state)
 	# The status line takes the inspector's room when nothing is selected.
-	_status_panel.offset_right = -(PANEL_WIDTH + 36) if _inspector.visible or _attach.visible or _openings_card.visible else -12.0
+	_status_panel.offset_right = -(PANEL_WIDTH + 36) if _inspector.visible or _attach.visible or _openings_card.visible \
+		or _garden.visible or _climber.visible else -12.0
 	var open := bool(state.get("templates_open", false))
 	if open and not _shelf.visible:
 		_fill_shelf()

@@ -95,6 +95,9 @@ static func grow(site: Dictionary) -> Dictionary:
 			species = _under_trees(species, roll, strength)
 		elif mix_id == MIX.FLOWERS and not mown and roll < 0.17 * strength:
 			species = [&"bloom_blue", &"daisy", &"bloom_red", &"bloom_gold", &"tuft"][int(second * 4.99)]
+		elif mix_id == MIX.GARDEN and roll < 0.24 * strength:
+			# One kind to a drift. A denser bed only adds plants.
+			species = [&"bloom_blue", &"daisy", &"bloom_gold", &"bloom_red"][clampi(int((clover.get_noise_2dv(p * 2.2) + second * 0.3) * 4.0 + 1.4), 0, 3)]
 		if sand > 0.0 and second < sand * 1.1:
 			# Dunes keep a few dry clumps and stones, far apart.
 			if roll < 0.022:

@@ -101,7 +101,7 @@ void fragment() {
 	int code = int(texelFetch(cover_map, texel, 0).a * 255.0 + 0.5);
 	float planted = float(code % 32) / 31.0;
 	float afar = smoothstep(90.0, 230.0, length(VERTEX));
-	if (code / 32 == 4) {
+	if (code / 32 == 4 || code / 32 == 6) {
 		float blossom = smoothstep(0.52, 0.72, ground_noise(world_position * vec3(0.9, 0.0, 0.9)));
 		vec3 petals = mix(vec3(0.72, 0.42, 0.06), vec3(0.56, 0.12, 0.08), step(0.5, ground_noise(world_position * vec3(0.35, 0.0, 0.35) + 5.0)));
 		grass = mix(grass, petals, 0.42 * planted * afar * blossom);

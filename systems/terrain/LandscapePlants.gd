@@ -19,12 +19,22 @@ const FAR_RANGE := 130.0
 const PATH_GAP := 0.15
 const PATH_GAP_TREE := 0.5
 const RING_CELL := 128
+## Garden planting (BM8.2): one place in each cell of a finer net, metres.
+const BED := 0.8
+## Kinds that keep together, by neighbourhood: species, size, room to a wall or a path. The
+## last two of a row are the taller ones and come with the denser strokes.
+const BEDS := [
+	[["wildflower", 1.35, 0.25], ["daisy", 1.15, 0.25], ["lupine", 1.1, 0.3], ["rose", 0.7, 0.55]],
+	[["lupine", 1.15, 0.3], ["wildflower", 1.35, 0.25], ["ornamental", 0.9, 0.45], ["shrub", 0.7, 0.55]],
+	[["daisy", 1.2, 0.25], ["wildflower", 1.3, 0.25], ["rose", 0.7, 0.55], ["ornamental", 0.95, 0.45]],
+]
 var canvas: TerrainCanvas
 var _tiles: Dictionary = {}
 var _dirty: Dictionary = {}
 var _mask := PackedByteArray()
 var _revision := []
 var cover: GroundCover
+var climbers: ClimberView
 var _ring: Node3D
 var _entries: Array[Vector2] = []
 var _check_entries := true
@@ -46,7 +56,19 @@ func _ready() -> void:
 		environment.settings_changed.connect(_quality_changed)
 	cover = GroundCover.new()
 	cover.canvas = canvas
+	cover.clearance_changed.connect(_cleared)
+	cover.garden_paths_changed.connect(_cleared)
 	add_child(cover)
+	climbers = ClimberView.new()
+	add_child(climbers)
+	var store := ClimberStore.new()
+	store.name = "ClimberStore"
+	add_child(store)
+	climbers.follow(store)
+	var tool := ClimberTool.new()
+	tool.name = "ClimberTool"
+	tool.setup(store, climbers)
+	add_child(tool)
 
 
 func _reset() -> void:
@@ -70,6 +92,11 @@ func _roads_changed() -> void:
 ## those that are now covered.
 func _construction_changed(areas: Array[Rect2]) -> void:
 	_mask = canvas.protection.planting
+	for area in areas:
+		_replant(area)
+
+
+func _cleared(areas: Array[Rect2]) -> void:
 	for area in areas:
 		_replant(area)
 
@@ -142,6 +169,7 @@ func _scatter(key: Vector2i) -> Dictionary:
 	for z in range(0, TILE, CELL):
 		for x in range(0, TILE, CELL):
 			var site := origin + Vector2(x + 2, z + 2)
+			_garden(batches, key, site - Vector2(2, 2))
 			rng.seed = hash(Vector2i(site))
 			var p := site + Vector2(rng.randf_range(-1.45, 1.45), rng.randf_range(-1.45, 1.45))
 			if not GridManager.is_in_bounds(p):
@@ -149,7 +177,7 @@ func _scatter(key: Vector2i) -> Dictionary:
 			var pixel := Vector2i(canvas.world_to_pixel(p.x, p.y).round())
 			var code := canvas.cover.get_pixelv(pixel).a8
 			var mix_id := code >> 5
-			if mix_id == MIX.NONE or (code & 31) == 0:
+			if mix_id == MIX.NONE or mix_id == MIX.GARDEN or (code & 31) == 0:
 				continue
 			# Remember fully hidden tiles as well. On demolition or a change
 			# in elevation these sites must be considered for planting again.
@@ -202,6 +230,52 @@ func _scatter(key: Vector2i) -> Dictionary:
 			if not species.is_empty():
 				_place(batches, species, Vector3(p.x, h - 0.05, p.y), size, rng)
 	return batches
+
+
+## The beds in one 4 m cell. A place decides once what would grow there and at which density:
+## painting over it again adds plants and never swaps one.
+func _garden(batches: Dictionary, key: Vector2i, corner: Vector2) -> void:
+	# Twenty-five places, so five looks at the paint are enough to pass over empty ground.
+	var found := false
+	for step: Vector2 in [Vector2(2, 2), Vector2(0.5, 0.5), Vector2(3.5, 0.5), Vector2(0.5, 3.5), Vector2(3.5, 3.5)]:
+		found = found or _paint_at(corner + step) >> 5 == MIX.GARDEN
+	if not found:
+		return
+	if not _tiles.has(key):
+		_tiles[key] = null
+	var rng := RandomNumberGenerator.new()
+	for i in 25:
+		rng.seed = hash([Vector2i((corner * 3.0).round()), i, 82])
+		var p := corner + (Vector2(i % 5, i / 5) + Vector2(rng.randf_range(0.12, 0.88), rng.randf_range(0.12, 0.88))) * BED
+		var luck := rng.randf()
+		var pick := rng.randf()
+		var size := rng.randf_range(0.82, 1.16)
+		if not GridManager.is_in_bounds(p):
+			continue
+		var code := _paint_at(p)
+		var density := float(code & 31) / 31.0
+		if code >> 5 != MIX.GARDEN or luck > sqrt(density):
+			continue
+		var h := canvas.get_height_at(p.x, p.y)
+		if h < canvas.get_water_level() - 0.05 or canvas.get_normal_at(p.x, p.y).y < 0.78:
+			continue
+		# Neighbours within a few metres share a row, and later plants are the taller ones.
+		var bed: Array = BEDS[posmod(hash(Vector2i((p / 5.0).floor())), BEDS.size())]
+		var kind: Array = bed[clampi(int(luck * 2.4 + pick * 1.7), 0, 3)]
+		var room: float = kind[2]
+		if canvas.relief.clears(p, room, _path_chance(p)):
+			continue
+		if cover != null:
+			if cover.stands_on(p, room):
+				continue
+		elif TerrainProtection.value_at(_mask, canvas, p) == ProtectionMap.KEEP_CLEAR:
+			continue
+		_place(batches, kind[0], Vector3(p.x, h - 0.04, p.y), float(kind[1]) * size, rng)
+
+
+func _paint_at(p: Vector2) -> int:
+	var last := canvas.get_resolution() - 1
+	return canvas.cover.get_pixelv(Vector2i(canvas.world_to_pixel(p.x, p.y).round()).clamp(Vector2i.ZERO, Vector2i(last, last))).a8
 
 
 ## Which plants stay on a half worn path. From the place alone: the random numbers of the

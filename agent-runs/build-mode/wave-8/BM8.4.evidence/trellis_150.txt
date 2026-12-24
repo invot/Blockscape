@@ -1,0 +1,10 @@
+CHECK pass  a house stands
+CHECK pass  Trellises is there
+CHECK pass  Garden trellis is there
+CHECK pass  a garden trellis drawn by dragging
+INFO pulling height: Resizing | Width 2.5 m (±0) / Height 3.9 m (+2.0) / Gap below ±0 m / Shell § 74,759  (+§ 210)
+CHECK pass  the drag readout says Height
+CHECK pass  Climbers is there
+CHECK pass  Clematis is there
+CHECK pass  clematis planted on the trellis by a click
+RESULT finished

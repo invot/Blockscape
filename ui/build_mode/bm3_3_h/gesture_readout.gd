@@ -8,6 +8,7 @@ const HEADINGS := {
 	&"pitch": "Roof pitch", &"overhang": "Eaves", &"cut": "Cutting",
 	&"attach": "Drawing", &"attach_size": "Resizing", &"attach_move": "Moving",
 	&"attach_lift": "Raising", &"attach_access": "Moving the steps",
+	&"climber": "Planting", &"prune": "Pruning",
 }
 const COPY_HEADING := "Copying · the original stays"
 ## Gestures that carry any of these are measured here rather than in the status line.
@@ -83,9 +84,11 @@ static func lines(gesture: Dictionary) -> Array[String]:
 			var offset: Vector2 = gesture.get("offset", Vector2.ZERO)
 			out.append("Across %s m  ·  Back %s m" % [signed(offset.x), signed(offset.y)])
 		_:
+			# A trellis stands up: its second size is how high it is (BM8.4).
+			var upright := bool(gesture.get("upright", false))
 			if size.x > 0.0 and size.y > 0.0:
 				var width := "Width %.1f m" % size.x
-				var depth := "Depth %.1f m" % size.y
+				var depth := "%s %.1f m" % ["Height" if upright else "Depth", size.y]
 				# A shape being drawn has no size to differ from.
 				if gesture.has("delta") and kind != &"draw":
 					var delta: Vector2 = gesture["delta"]
@@ -100,9 +103,9 @@ static func lines(gesture: Dictionary) -> Array[String]:
 					storeys += " (%s)" % ("±0" if change == 0 else "%+d" % change)
 				out.append(storeys)
 	if gesture.has("lift_m"):
-		out.append("Floor %s m" % signed(float(gesture["lift_m"])))
+		out.append("%s %s m" % ["Gap below" if gesture.get("upright", false) else "Floor", signed(float(gesture["lift_m"]))])
 	if gesture.has("cost_cents"):
-		var cost := "Shell %s" % HudFormat.format_money_whole(int(gesture["cost_cents"]))
+		var cost := "%s %s" % ["Costs" if kind == &"climber" else "Shell", HudFormat.format_money_whole(int(gesture["cost_cents"]))]
 		var change := int(gesture.get("cost_delta_cents", 0))
 		if change != 0:
 			cost += "  (%s%s)" % ["+" if change > 0 else "−", HudFormat.format_money_whole(absi(change))]

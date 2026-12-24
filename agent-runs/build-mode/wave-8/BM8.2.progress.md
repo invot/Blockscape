@@ -1,0 +1,12 @@
+# BM8.2 progress
+- Interface revision 2 published (lost plants for BM8.4; H told by message).
+- DONE in systems/terrain/build_mode/bm8_2_t/: ClimberSurface, ClimberGrowth, ClimberMesher, ClimberView (service climber_view), ClimberTool (district). Mounted in LandscapePlants with ClimberStore.
+- DONE garden brush: Mix.GARDEN (6), mode label Mixed planting, option stroke Plant/Remove (TerrainBrush, TerrainTool, LandscapePlants._garden, CoverPlanter, GroundCover.stands_on).
+- NEXT: tests/test_bm8_2_t.gd (rest), window probes (district: garden + fence tool with real mouse), 300 gardens speed, real GrowthSurfaces of BM8.1, full suite, report, .done.
+- Evidence probes: BM8.2.evidence/probe/run.sh <scratch> walls.gd
+- Climbers glow white in the district: NaN in assets/build-mode/climbers/climber.gdshader (lane A). BM8.3 (a4b2d1e9f7121f409) fixes it and tells me. I do NOT edit that file; probes take `clamped` for an in-memory patch until then. FINAL window check must run on the real file, without `clamped`.
+- District probe garden.gd passes (0 faults); flower beds made denser (BED 0.8). Next: speed with 300 gardens, BM8.1 integration, gates, report.
+- Shader fix is in (BM8.3 done). bm4_1_t failure was mine (Stroke option pushed Density from 3rd place): fixed in TerrainTool.get_option_specs, test untouched. Focused gates green (check, bm8_2_t 133, bm4_1_t, landscape, bm5_2_t, terrain, playability_fixes, bm8_4_h, architecture).
+- Speed (300 houses/beds/climbers, probe speed.gd): climbers and beds not measurable against noise; +1600 district draws are FENCES (BM6.3 lane); district view > 16.7 ms already before.
+- NEXT: BM8.1 builder integration window check (porch trellis etc.), full suite once, report, done, handback.
+- DONE: foliage doubled, porch.gd and garden.gd 0 faults, gates run, report and .done written. Open for others: test_bm7_3_h preset count (BM8.1/BM8.4), fences without draw ranges (BM6.3 lane).

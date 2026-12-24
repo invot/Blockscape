@@ -4,9 +4,12 @@ extends RefCounted
 ## pieces from DetailsMesh.
 
 const Layout := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformLayout.gd")
+const Trellis := preload("res://systems/building_editor/build_mode/bm8_1_b/TrellisMesher.gd")
 const Kit := Layout.Rules.Kit
 const Finishes := Layout.Rules.Finishes
 const Grade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
+## The old lawn lies over the ground and over the tint communities have (CommunityOverlay.FILL_LIFT).
+const BANK_LIFT := 0.032
 ## Styles of rails and skirts whose boards stand.
 const UPRIGHT: Array[StringName] = [&"balusters", &"boards"]
 
@@ -26,6 +29,7 @@ class Relay:
 static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 	for shape in plan.platforms():
 		draw(shape, sink, origin)
+	Trellis.append(plan, sink, origin)
 	_bank(plan, sink, origin)
 
 
@@ -39,7 +43,7 @@ static func _bank(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 		var points := PackedVector3Array()
 		for i in 4:
 			var corner := Vector2(row[0], row[1]) + Grade.CORNERS[i] * Grade.BANK_CELL
-			points.append(Vector3(corner.x, float(row[2 + i]) + 0.012, corner.y) + by)
+			points.append(Vector3(corner.x, float(row[2 + i]) + BANK_LIFT, corner.y) + by)
 		sink.quad(points[0], points[1], points[2], points[3], (points[2] - points[0]).cross(points[1] - points[3]).normalized().abs(), BuildingMaterials.LAWN)
 	for edge in Grade.bank_edges(plan):
 		var a: Vector2 = edge["a"]

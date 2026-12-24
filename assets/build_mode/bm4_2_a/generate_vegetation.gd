@@ -161,7 +161,7 @@ func _clover(w: RefCounted, variant: int, lod: int) -> void:
 		if lod == 1 and i >= 8:
 			continue
 		var heart := at + Vector3.UP * height
-		if lod == 0 or i < 4:
+		if (lod == 0 and i % 3 == 0) or (lod == 1 and i < 4):
 			var thin := Vector3(cos(yaw), 0, sin(yaw)) * 0.004
 			var foot := at + Vector3.DOWN * 0.01
 			var rest := Color(0, 0, 0, weight.a)
@@ -177,7 +177,7 @@ func _clover(w: RefCounted, variant: int, lod: int) -> void:
 			var b: int = w.vertex(heart + (out * 1.1 - side * 0.72) * size, Vector3.UP, tint, weight)
 			var c: int = w.vertex(heart + (out * 1.1 + side * 0.72) * size, Vector3.UP, tint.darkened(0.08), weight)
 			w.tri(a, b, c)
-	for i in [3, 1][variant]:
+	for i in [2, 1][variant]:
 		var at := _disc(0.22) + Vector3.UP * _range(0.085, 0.12)
 		if lod == 0 or i == 0:
 			w.gem(at, Vector3.ONE * 0.021, Color("eee4e4", 0.0) if variant == 0 else Color("d79bb4", 0.0), Color(0.02, 0, 0.003, _rng.randf()))

@@ -180,7 +180,7 @@ func test_every_action() -> void:
 	check_eq(session.selected, 0, "the part is no longer selected")
 	var shown := session.get_snapshot()
 	check_eq((shown["attachments"] as Array).size(), 1, "one row for the HUD")
-	check_eq((shown["attachment_presets"] as Array).size(), 15, "all presets")
+	check_eq((shown["attachment_presets"] as Array).size(), 19, "all presets")
 	var asked := {}
 	for property: Dictionary in shown["attachment"]["properties"]:
 		asked[property["id"]] = property

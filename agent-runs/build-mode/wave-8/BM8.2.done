@@ -1,0 +1,1 @@
+PASS for BM8.2's own scope (check 0, bm8_2_t 133/0, architecture 0, window probes 0 faults). Full suite exit 1: one failure in test_bm7_3_h (15 presets expected, 19 since BM8.1), not from BM8.2.

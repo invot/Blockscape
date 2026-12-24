@@ -22,7 +22,7 @@ signal gesture_changed(gesture: Dictionary)   ## the live drag, cheap enough for
 ## The toolbar's tools; `build`, `paint` and `details` edit block by block.
 ## Metres of ground known round a building while something is dragged over it.
 const LAWN := 8.0
-const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details", &"cut", &"attach"]
+const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details", &"cut", &"attach", &"climber", &"prune"]
 ## Drag sizes a plain click drops, in metres.
 const DROP_SIZE := {&"box": Vector2(8, 6), &"l": Vector2(10, 9), &"u": Vector2(12, 9), &"tower": Vector2(5, 5)}
 const MAX_HISTORY := 120
@@ -43,6 +43,8 @@ const HINTS := {
 	&"details": "Click a wall to change it: window, tall window, arch, porthole, balcony, door, shopfront, plain. Right-click steps back.",
 	&"cut": "Drag along a wall to cut a recess, or over a roof for a courtyard or a setback. Drag the dots of a cut-out to change it. Esc cancels.",
 	&"attach": "Drag out the floor beside a wall, or click for the usual size. Shift gives finer steps. Esc or right-click leaves.",
+	&"climber": "Point at a wall, a trellis or a post and click to plant. The plant grows round doors and windows. Esc or right-click leaves.",
+	&"prune": "Hold and draw over a plant to change it. One stroke is one step. Esc or right-click leaves.",
 	&"garden": "Click the ground to plant. Right-click removes. R turns the next one.",
 }
 
@@ -56,6 +58,7 @@ const Openings := preload("res://systems/building_editor/build_mode/bm6_1_b/Open
 const SessionLinks := preload("res://systems/building_editor/build_mode/bm6_1_b/SessionLinks.gd")
 const LinkWorld := preload("res://systems/building_editor/build_mode/bm6_1_b/LinkWorld.gd")
 const Platforms := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformEdits.gd")
+const Plants := preload("res://systems/building_editor/build_mode/bm8_1_b/PlantEdits.gd")
 const PlatformHandles := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformHandles.gd")
 const PlatformSite := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformSite.gd")
 const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
@@ -75,6 +78,12 @@ var selected_cut := 0
 var selected_attachment := 0
 ## The preset the attach tool draws.
 var attachment_tool: StringName = &"porch_covered"
+## A climbing plant that is selected instead of anything else, or 0.
+var selected_climber := 0
+## What the climber tool plants, and what the pruning tool does.
+var climber_tool: StringName = &"clematis"
+var prune_mode: StringName = &"cut"
+var prune_radius := 0.25
 var _ground_place: Variant = null ## where the plan's ground was taken
 var _lawn: Dictionary = {}        ## ground wider round the building, for a drag that leaves the plan's: {place, area, ground}
 var _ground_area := Rect2()       ## what is known to be level, which leaves no grid
@@ -723,7 +732,7 @@ func redo() -> bool:
 
 
 func _entry() -> Dictionary:
-	return {"plan": plan.to_dict(), "design": _design, "site": site, "selected": selected, "cut": selected_cut, "attachment": selected_attachment,
+	return {"plan": plan.to_dict(), "design": _design, "site": site, "selected": selected, "cut": selected_cut, "attachment": selected_attachment, "climber": selected_climber,
 		"key": lot_parts.active, "frame": lot_parts.frame, "others": lot_parts.others, "main_site": lot_parts.main_site}
 
 
@@ -740,6 +749,7 @@ func _take(entry: Dictionary) -> void:
 	selected = entry["selected"]
 	selected_cut = entry.get("cut", 0)
 	selected_attachment = entry.get("attachment", 0)
+	selected_climber = entry.get("climber", 0)
 	if entry["key"] != lot_parts.active:
 		# Another building of the lot: nothing of the one on screen carries over.
 		surface = {}
@@ -770,6 +780,8 @@ func _emit_plan() -> void:
 		plan.place_platforms()
 	if selected_attachment != 0 and AttachmentRules.find(plan.attachments, selected_attachment).is_empty():
 		selected_attachment = 0
+	if selected_climber != 0 and ClimberRules.find(plan.climbers, selected_climber).is_empty():
+		selected_climber = 0
 	if _links_apply():
 		if _unsettled:
 			_take_ground()
@@ -843,7 +855,7 @@ func _level(on: BlockPlan) -> bool:
 	if before != null:
 		if _standing_key.is_empty() or _standing_key[0] != before:
 			_standing_key = [before, PlatformGrade.shape_key(BlockPlan.from_dict(before.blocks))]
-		if _standing_key[1] == shape:
+		if _standing_key[1] == shape and PlatformSite.knows(before.blocks.get(AttachmentRules.KEY_GROUND, {}), on, before):
 			# Changed and changed back: it stands where it stood.
 			var stood: Variant = before.blocks.get(AttachmentRules.KEY_GROUND, {})
 			if _cut != null and stood is Dictionary and on.attachment_ground != stood:
@@ -1168,7 +1180,7 @@ func select_mass(id: int, add: bool = false) -> void:
 		_select_parts(chosen)
 		changed.emit()
 		return
-	if next == selected and also_selected.is_empty() and selected_cut == 0 and selected_attachment == 0:
+	if next == selected and also_selected.is_empty() and selected_cut == 0 and selected_attachment == 0 and selected_climber == 0:
 		return
 	_select_parts([next] as Array[int])
 	changed.emit()
@@ -1179,16 +1191,77 @@ func _select_parts(ids: Array[int]) -> void:
 	also_selected = ids.slice(1)
 	selected_cut = 0
 	selected_attachment = 0
+	selected_climber = 0
 
 
 ## Select a deck, porch or balcony instead of a part; 0 selects nothing.
 func select_attachment(id: int) -> void:
 	var next := id if not AttachmentRules.find(plan.attachments, id).is_empty() else 0
-	if next == selected_attachment:
+	if next == selected_attachment and selected_climber == 0:
 		return
 	_select_parts([] as Array[int])
 	selected_attachment = next
 	changed.emit()
+
+
+## Select a climbing plant instead of a part; 0 selects nothing.
+func select_climber(id: int) -> void:
+	var next := id if not ClimberRules.find(plan.climbers, id).is_empty() else 0
+	if next == selected_climber:
+		return
+	_select_parts([] as Array[int])
+	selected_climber = next
+	changed.emit()
+
+
+## The plan with one plant action done, or null. `made` gets its id.
+func trial_climber(action: StringName, payload: Dictionary, why: Array = [], made: Array[int] = []) -> BlockPlan:
+	var trial := _trial()
+	return _checked(trial, why) if Plants.apply(trial, action, payload, selected_climber, selected_attachment, surface, why, made) else null
+
+
+## The plan with a plant rooted `along` metres from the left end of the surface with this key.
+func trial_plant(species: StringName, key: String, along: float, why: Array = [], made: Array[int] = []) -> BlockPlan:
+	var trial := _trial()
+	return _checked(trial, why) if Plants.plant(trial, String(species), GrowthSurfaces.find(trial.surfaces(), key), along, why, made) else null
+
+
+## A copy of the plan for a pruning stroke, see prune().
+func begin_prune() -> BlockPlan:
+	return _trial()
+
+
+## Prune one plant of such a copy with the chosen brush. False when nothing changed.
+func prune(trial: BlockPlan, id: int, at: Vector2) -> bool:
+	return Plants.prune(trial, id, at, prune_radius, prune_mode == &"grow")
+
+
+func commit_prune(trial: BlockPlan, id: int) -> bool:
+	trial.place_platforms()
+	var why: Array = []
+	return commit_climber(_checked(trial, why), id, why)
+
+
+func commit_climber(trial: BlockPlan, id: int, why: Array = []) -> bool:
+	return commit_trial(trial, 0, why, [], -1, -1, id)
+
+
+## The player's fences near a place, [[a, b], ..] in plan metres.
+func fences_near(point: Vector3, reach: float) -> Array:
+	var out: Array = []
+	var field := ServiceLocator.get_service(&"fences")
+	if site.is_empty() or field == null or not field.has_method(&"get_fences"):
+		return out
+	var at := _plan_place()
+	var there := at * point
+	var back := at.affine_inverse()
+	for fence: Dictionary in field.call(&"get_fences", Rect2(there.x, there.z, 0.0, 0.0).grow(reach)):
+		var points: PackedVector2Array = fence["points"]
+		for i in points.size() - 1:
+			var a := back * Vector3(points[i].x, 0.0, points[i].y)
+			var b := back * Vector3(points[i + 1].x, 0.0, points[i + 1].y)
+			out.append([Vector2(a.x, a.z), Vector2(b.x, b.z)])
+	return out
 
 
 ## The plan with one attachment action done, or null. `made` gets its id.
@@ -1225,7 +1298,7 @@ func selection() -> Array[int]:
 ## The whole selection as data, for a gesture that may be taken back.
 func kept_selection() -> Dictionary:
 	return {"part": selected, "also": also_selected.duplicate(), "cut": selected_cut,
-		"attachment": selected_attachment}
+		"attachment": selected_attachment, "climber": selected_climber}
 
 
 func keep_selection(kept: Dictionary) -> void:
@@ -1235,6 +1308,7 @@ func keep_selection(kept: Dictionary) -> void:
 	also_selected.assign(kept["also"])
 	selected_cut = kept["cut"]
 	selected_attachment = kept.get("attachment", 0)
+	selected_climber = kept.get("climber", 0)
 	changed.emit()
 
 
@@ -1291,6 +1365,8 @@ func preview_action(action: StringName, payload: Dictionary = {}) -> bool:
 		trial = _styled_trial(action, payload)
 	elif not _stroke_open and action in Platforms.PREVIEWS:
 		trial = trial_attachment(action, payload)
+	elif not _stroke_open and action in Plants.PREVIEWS:
+		trial = trial_climber(action, payload)
 	if trial == null:
 		clear_preview()
 		return false
@@ -1564,7 +1640,7 @@ func _checked(trial: BlockPlan, why: Array) -> BlockPlan:
 
 ## Make a trial the real plan, as one undo step. `reason` explains a refusal.
 ## `select` and `cut` say what is selected afterwards; -1 keeps it.
-func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: Array[int] = [], cut: int = -1, attachment: int = -1) -> bool:
+func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: Array[int] = [], cut: int = -1, attachment: int = -1, climber: int = -1) -> bool:
 	if trial == null:
 		if not reason.is_empty():
 			say(str(reason[0]), &"warning")
@@ -1580,6 +1656,8 @@ func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: 
 		selected_cut = cut
 	if attachment >= 0:
 		selected_attachment = attachment
+	if climber >= 0:
+		selected_climber = climber
 	_emit_plan()
 	return true
 
@@ -2028,6 +2106,8 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 		return not _stroke_muted and _opening_action(action, payload)
 	if action in Platforms.ACTIONS:
 		return not _stroke_muted and _attachment_action(action, payload)
+	if action in Plants.ACTIONS:
+		return not _stroke_muted and _climber_action(action, payload)
 	if action == &"link":
 		return _link_action(int(payload.get("link_id", 0)), StringName(str(payload.get("verb", ""))), payload.get("value"))
 	# The Wave 1 buttons on a building that wears a family choose the same things.
@@ -2054,13 +2134,31 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 				plan.to_masses()
 		&"set_attachment_tool":
 			var preset := StringName(str(payload.get("preset", payload.get("value", ""))))
-			if Platforms.Rules.preset(preset).is_empty():
+			if not Platforms.has_preset(preset):
 				return false
 			attachment_tool = preset
 			tool = &"attach"
 			plan.to_masses()
 		&"select_attachment":
 			select_attachment(int(payload.get("value", payload.get("id", 0))))
+			return true
+		&"set_climber_tool":
+			var species := StringName(str(payload.get("species", payload.get("value", climber_tool))))
+			if not Plants.Library.has(species):
+				return false
+			climber_tool = species
+			tool = &"climber"
+			plan.to_masses()
+		&"set_prune_tool":
+			var wanted := StringName(str(payload.get("mode", prune_mode)))
+			if not wanted in [&"cut", &"grow"]:
+				return false
+			prune_mode = wanted
+			prune_radius = clampf(float(payload.get("radius_m", prune_radius)), 0.05, 2.0)
+			tool = &"prune"
+			plan.to_masses()
+		&"select_climber":
+			select_climber(int(payload.get("value", payload.get("id", 0))))
 			return true
 		&"begin_stroke":
 			# A slider being dragged is one undo step, not hundreds.
@@ -2121,6 +2219,8 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 					raw = str(raw)
 			return set_mass(selected, {key: raw})
 		&"remove_mass":
+			if selected_climber != 0:
+				return _climber_action(&"remove_climber", {})
 			if selected_attachment != 0:
 				return _attachment_action(&"remove_attachment", {})
 			if selected_cut != 0:
@@ -2266,6 +2366,16 @@ func _attachment_action(action: StringName, payload: Dictionary) -> bool:
 	if trial == null or payload.has("ids") or not about:
 		return commit_trial(trial, -1, why)
 	return commit_attachment(trial, made[0], why)
+
+
+func _climber_action(action: StringName, payload: Dictionary) -> bool:
+	var why: Array = []
+	var made: Array[int] = []
+	var trial := trial_climber(action, payload, why, made)
+	# One changed by its number, and one added to what is selected, leave the selection alone.
+	if action == &"add_climber" or trial == null or int(payload.get("id", selected_climber)) != selected_climber:
+		return commit_trial(trial, -1, why)
+	return commit_climber(trial, made[0], why)
 
 
 ## False, with the reason, when `can_do()` does not offer an action.
@@ -2424,6 +2534,8 @@ func get_snapshot() -> Dictionary:
 		"links": link_rows(), "opening": Openings.info(plan, surface),
 		"attachment_presets": Platforms.presets(), "attachment_tool": attachment_tool,
 		"attachments": Platforms.rows(plan, selected_attachment), "attachment": Platforms.info(plan, selected_attachment),
+		"climber_species": Plants.species(), "climber_tool": climber_tool, "prune": {"mode": prune_mode, "radius_m": prune_radius},
+		"climbers": Plants.rows(plan, selected_climber), "climber": Plants.info(plan, selected_climber),
 	}
 
 

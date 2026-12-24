@@ -4,6 +4,7 @@ extends RefCounted
 
 const Layout := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformLayout.gd")
 const Grade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
+const Trellises := preload("res://systems/building_editor/build_mode/bm8_1_b/Trellises.gd")
 ## Metres of ground kept round everything, for steps and the next small move.
 const MARGIN := 4.0
 const NEAR := 1.0
@@ -28,7 +29,20 @@ static func area_of(plan: BlockPlan) -> Rect2:
 	for shape in plan.platforms_placed():
 		for rect: Rect2 in shape["rects"]:
 			out = out.merge(rect)
+	for row: Variant in plan.attachments:
+		# The others hang close to what is in here already.
+		if Trellises.is_mine(row) and row["host"]["kind"] == AttachmentRules.GROUND:
+			out = out.merge(Rect2(float(row["host"]["x_m"]), float(row["host"]["z_m"]), 0.0, 0.0).grow(Trellises.width_of(row) * 0.5))
 	return out
+
+
+## Whether the ground a building stands on says enough for this plan: a trellis may have
+## been put further out than its platforms ever reached.
+static func knows(ground: Variant, plan: BlockPlan, standing: BuildingBlueprint) -> bool:
+	if not Trellises.any_on_ground(plan):
+		return true
+	return ground is Dictionary and covers(ground, area_of(plan)) if ground is Dictionary and not (ground as Dictionary).is_empty() \
+		else plan.attachments == standing.blocks.get(AttachmentRules.KEY, [])
 
 
 static func covers(ground: Dictionary, area: Rect2) -> bool:
@@ -102,7 +116,8 @@ static func graded(blueprint: BuildingBlueprint, transform: Transform3D, around:
 			sample(plan, at)
 			out["blueprint"] = _compiled(plan, blueprint)
 		return out
-	if not bool(around.get("moved", standing == null)) and Grade.shape_key(plan) == Grade.shape_key(BlockPlan.from_dict(standing.blocks)):
+	if not bool(around.get("moved", standing == null)) and Grade.shape_key(plan) == Grade.shape_key(BlockPlan.from_dict(standing.blocks)) \
+			and knows(standing.blocks.get(AttachmentRules.KEY_GROUND, {}), plan, standing):
 		# It keeps the ground it stands on, whatever was built beside it since.
 		var ground: Variant = standing.blocks.get(AttachmentRules.KEY_GROUND, {})
 		if ground is Dictionary and ground != plan.attachment_ground and (ground.is_empty() or AttachmentRules.is_ground(ground)):
@@ -159,7 +174,7 @@ static func _outlines(plan: BlockPlan, at: Transform3D) -> Dictionary:
 	var out: Dictionary = {}
 	if plan == null:
 		return out
-	for shape in plan.platforms():
+	for shape in plan.attached():
 		var polygons: Array = shape.get("outlines", [])
 		for i in polygons.size():
 			var world := PackedVector2Array()
@@ -182,7 +197,7 @@ static func lot_issues(blueprint: BuildingBlueprint, transform: Transform3D, lot
 	var worst: Dictionary = {}
 	var names: Dictionary = {}
 	var all := _outlines(plan, place(transform, blueprint.footprint_centroid()))
-	for shape in plan.platforms():
+	for shape in plan.attached():
 		for i in (shape.get("outlines", []) as Array).size():
 			names["%d:%d" % [shape["id"], i]] = shape["label"]
 		for issue: Dictionary in shape["issues"]:
@@ -198,6 +213,52 @@ static func lot_issues(blueprint: BuildingBlueprint, transform: Transform3D, lot
 	for issue in out:
 		lot_issue(issue)
 	return out
+
+
+## `at`, or the nearest spot to it from which nothing on the building passes the lot line. The
+## same when there is none. For a design that is put on a lot, not for one a player placed.
+static func inside_lot(blueprint: BuildingBlueprint, at: Transform3D, lot: PackedVector2Array) -> Transform3D:
+	if not has_any(blueprint) or lot.size() < 3:
+		return at
+	var plan := BlockPlan.from_dict(blueprint.blocks)
+	if plan == null:
+		return at
+	var stood := place(at, blueprint.footprint_centroid())
+	var outlines: Array = _outlines(plan, stood).values()
+	if outlines.all(func(outline: PackedVector2Array) -> bool: return AttachmentRules.past_lot(outline, lot) <= AttachmentRules.LOT_TOLERANCE_M):
+		return at
+	var bounds := plan.bounds()
+	var walls := PackedVector2Array()
+	for corner in Grade.Layout.corners_of(bounds):
+		var there := stood * Vector3(corner.x, 0.0, corner.y)
+		walls.append(Vector2(there.x, there.z))
+	outlines.append(walls)
+	var line := Geom2D.to_ccw(lot)
+	var by := Vector2.ZERO
+	for turn in 24:
+		var most := 0.0
+		var back := Vector2.ZERO
+		for i in line.size():
+			var way := (line[(i + 1) % line.size()] - line[i]).normalized()
+			var inward := way.orthogonal()
+			if not Geometry2D.is_point_in_polygon((line[i] + line[(i + 1) % line.size()]) * 0.5 + inward * 0.05, line):
+				inward = -inward
+			for outline: PackedVector2Array in outlines:
+				for point in outline:
+					var past := -(point + by - line[i]).dot(inward)
+					if past > most:
+						most = past
+						back = inward * (past + 0.02)
+		if most <= 0.0:
+			break
+		by += back
+	for outline: PackedVector2Array in outlines:
+		var moved := outline.duplicate()
+		for i in moved.size():
+			moved[i] += by
+		if AttachmentRules.past_lot(moved, lot) > AttachmentRules.LOT_TOLERANCE_M:
+			return at
+	return Transform3D(at.basis, at.origin + Vector3(by.x, 0.0, by.y))
 
 
 ## Lot issues name their target; the number stays beside it.

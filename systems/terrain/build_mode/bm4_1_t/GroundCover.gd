@@ -9,6 +9,8 @@ extends Node3D
 
 ## A temporary clearance came, changed or went. Gardens listen to it.
 signal clearance_changed(areas: Array[Rect2])
+## The same for the paths of gardens, which nobody else announces.
+signal garden_paths_changed(areas: Array[Rect2])
 
 const SERVICE_KEY := &"ground_cover"
 const TILE := CoverPlanter.TILE
@@ -241,6 +243,28 @@ func is_cleared(point: Vector2, reach: float) -> bool:
 	return false
 
 
+## Whether anything lies within `reach` metres of a point: buildings, their decks and steps,
+## streets, and what a preview clears. Paths of the district are PathRelief's.
+func stands_on(point: Vector2, reach := 0.0) -> bool:
+	var near := {}
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		near.merge(_shapes_by_tile.get(tile_of(point + corner * reach), {}))
+	for owner_key: StringName in near:
+		if String(owner_key).begins_with("path/path:"):
+			continue
+		for row: Dictionary in _shapes[owner_key]["rows"]:
+			if not (row["rect"] as Rect2).grow(reach).has_point(point):
+				continue
+			if row.has("line"):
+				if ProtectionMap.edge_distance(row["line"], point, false) <= float(row["half"]) + reach:
+					return true
+				continue
+			var outline: PackedVector2Array = row["outline"]
+			if Geometry2D.is_point_in_polygon(point, outline) or (reach > 0.0 and ProtectionMap.edge_distance(outline, point, true) < reach):
+				return true
+	return false
+
+
 static func tile_of(point: Vector2) -> Vector2i:
 	return Vector2i((point / TILE).floor())
 
@@ -265,6 +289,8 @@ func _set_shapes(owner_key: StringName, rows: Array[Dictionary]) -> int:
 		areas.append(rect)
 	if String(owner_key).begins_with("clear/"):
 		clearance_changed.emit(areas)
+	elif String(owner_key).begins_with("path/") and not String(owner_key).begins_with("path/path:"):
+		garden_paths_changed.emit(areas)
 	return _mark(touched, false)
 
 

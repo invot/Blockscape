@@ -1037,6 +1037,20 @@ static func fence_category() -> Dictionary:
 	return {"id": &"fences", "label": "Fences", "icon": &"ti-fence", "items": items}
 
 
+## Climbing plants for fences and garden walls (BM8.4), by BM8.3's ids and names. The
+## climber tool answers the action and offers pruning in its options.
+const CLIMBER_TILES := [
+	[&"ivy", "English ivy"], [&"clematis", "Clematis"], [&"rose", "Climbing rose"],
+	[&"wisteria", "Wisteria"], [&"honeysuckle", "Honeysuckle"], [&"grape", "Grapevine"],
+]
+static func climber_tiles() -> Array:
+	return CLIMBER_TILES.map(func(row: Array) -> Dictionary:
+		var tile := _tile(StringName("climber:" + String(row[0])), row[1], &"ti-tree", {},
+			"Click a fence or garden wall to plant it there")
+		tile["action"] = StringName("%sclimber_pick:%s" % [PROP_PICK_PREFIX, row[0]])
+		return tile)
+
+
 # Terrain (map scale): never gated.
 const BRUSH_PREFIX := "brush:"
 static func terrain_tree(context: Dictionary) -> Array:
@@ -1057,8 +1071,13 @@ static func terrain_tree(context: Dictionary) -> Array:
 	tree_tile.insert(1, _tile(&"woodland", "Woodland", &"ti-tree", {}, "Sweep out a mixed forest of oak, maple and fir", &"brush:Woodland"))
 	tree_tile.insert(2, _tile(&"evergreens", "Evergreens", &"ti-tree", {}, "Paint a grove of tall conifers", &"brush:Evergreens"))
 	tree_tile.insert(3, _tile(&"orchard", "Orchard", &"ti-tree", {}, "Plant flowering trees in rows", &"brush:Orchard"))
-	tree_tile.insert(4, _tile(&"flowers", "Wildflowers", &"ti-tree", {}, "Scatter flowering shrubs and meadow flowers", &"brush:Wildflowers"))
+	tree_tile.insert(4, _tile(&"flowers", "Mixed planting", &"ti-tree", {}, "Brush patches of flowers and shrubs; stroke again to fill them out", &"brush:Mixed planting"))
 	tree_tile.insert(5, _tile(&"clearing", "Clearing", &"ti-eraser", {}, "Restore grass and clear brush planting without moving the ground", &"brush:Clearing"))
+	tree_tile.append_array(climber_tiles())
+	# First, where they are seen; nothing while every plant has its fence.
+	var lost := LostClimberRows.rows()
+	for i in lost.size():
+		tree_tile.insert(i, lost[i])
 	return [
 		{"id": &"shape", "label": "Shape", "icon": &"ti-mountain", "items": [
 			_tile(&"terrain_raise", "Raise", &"ti-plus", {}, "Drag to raise terrain", &"brush:Raise"),

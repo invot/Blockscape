@@ -1,5 +1,6 @@
 class_name BlockLotSite
 extends RefCounted
+const PlatformSite := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformSite.gd")
 ## Where a Block Builder design stands in the district and what building it there
 ## would mean. Everything here only reads the city; BuildingRoot commits.
 
@@ -26,6 +27,13 @@ static func for_lot(blueprint: BuildingBlueprint, lot_id: StringName, registry: 
 	if not staged.is_equal_approx(Transform3D.IDENTITY):
 		at = staged
 	tool.free()
+	var inside := PlatformSite.inside_lot(blueprint, at, parcel.polygon)
+	if inside != at:
+		inside.origin.y = TerrainService.get_height_at(inside.origin.x, inside.origin.z)
+		var there := LiveLotQuote.compute({"kind": LiveLotQuote.KIND_NEW, "blueprint": blueprint, "parcel_id": lot_id, "registry": registry,
+			"anchor": Vector2(inside.origin.x, inside.origin.z), "rotation": inside.basis.get_euler().y, "snap": false, "terrain": TerrainService})
+		if (there.get("blocking", []) as Array).is_empty():
+			at = inside
 	return {"transform": at, "pivot": blueprint.footprint_centroid()}
 
 

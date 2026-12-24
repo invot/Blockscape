@@ -26,6 +26,7 @@ var _display: Node3D = null
 var _bake: RuntimeBakeDistrict = null
 var _bulk_load := false
 var _hidden: Dictionary = {} ## StringName -> true, drawn by an editor instead
+var _planted: Dictionary = {} ## StringName -> {node, blueprint}: climbing plants on it (CR-103)
 var _revision := 0
 var _stock_ids: Array[StringName] = []
 
@@ -580,6 +581,10 @@ func _destroy_bake() -> void:
 	if _bake != null and is_instance_valid(_bake):
 		_bake.free()
 	_bake = null
+	for held: Dictionary in _planted.values():
+		if is_instance_valid(held["node"]):
+			(held["node"] as Node3D).free()
+	_planted.clear()
 
 
 ## Rebuild the district MultiMesh groups from the live instance list. The bake
@@ -588,6 +593,7 @@ func _destroy_bake() -> void:
 func _sync_bake() -> void:
 	if _bake == null or _bulk_load or not is_instance_valid(_bake):
 		return
+	_sync_plants()
 	if _hidden.is_empty():
 		_bake.set_entries(get_all())
 		return
@@ -596,6 +602,39 @@ func _sync_bake() -> void:
 		if not _hidden.has(instance.id):
 			shown.append(instance)
 	_bake.set_entries(shown)
+
+
+## The plants of every building that has some. They move with their building; only another
+## design is laid out again.
+func _sync_plants() -> void:
+	for id: StringName in _planted.keys():
+		var instance: BuildingInstance = _instances.get(id)
+		if instance == null or _hidden.has(id) or not _has_plants(instance):
+			(_planted[id]["node"] as Node3D).free()
+			_planted.erase(id)
+	for id in _order:
+		var instance: BuildingInstance = _instances[id]
+		if _hidden.has(id) or not _has_plants(instance):
+			continue
+		var held: Dictionary = _planted.get(id, {})
+		if held.is_empty():
+			var node := Node3D.new()
+			node.name = "Plants_%s" % String(id).validate_node_name()
+			node.top_level = true
+			add_child(node)
+			held = {"node": node, "blueprint": null}
+			_planted[id] = held
+		(held["node"] as Node3D).global_transform = instance.transform
+		if not is_same(held["blueprint"], instance.blueprint):
+			held["blueprint"] = instance.blueprint
+			ClimberView.ensure().dress(held["node"], instance.blueprint.blocks[ClimberRules.KEY], GrowthSurfaces.rows(instance.blueprint, Transform3D.IDENTITY))
+
+
+static func _has_plants(instance: BuildingInstance) -> bool:
+	if instance.blueprint == null:
+		return false
+	var rows: Variant = instance.blueprint.blocks.get(ClimberRules.KEY)
+	return rows is Array and not (rows as Array).is_empty()
 
 
 ## Stop (or resume) drawing one placed building while an editor draws it itself.

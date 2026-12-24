@@ -8,6 +8,7 @@ extends RefCounted
 const Rules := preload("res://systems/building_editor/build_mode/bm7_1_b/Platforms.gd")
 const Layout := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformLayout.gd")
 const Edits := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformEdits.gd")
+const Trellises := preload("res://systems/building_editor/build_mode/bm8_1_b/Trellises.gd")
 const GAP := 0.35
 const LIFT_STEP := 0.05
 const LIFT_FINE := 0.02
@@ -19,6 +20,8 @@ static func of_shape(plan: BlockPlan, shape: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if shape.is_empty() or shape["status"] == AttachmentRules.LOST:
 		return out
+	if shape["type"] == Trellises.TYPE:
+		return Trellises.handles(shape)
 	var dir: int = shape["dir"]
 	var way := Vector2(BlockPlan.DIRS[dir])
 	var aside := Vector2(absf(way.y), absf(way.x))
@@ -66,6 +69,8 @@ static func _add(out: Array[Dictionary], edit: String, kind: StringName, dir: in
 static func settled(shape: Dictionary, op: Dictionary) -> Dictionary:
 	if shape.is_empty() or shape["status"] == AttachmentRules.LOST:
 		return op
+	if shape["type"] == Trellises.TYPE:
+		return Trellises.settled(shape, op)
 	var out := op.duplicate()
 	var step := float(op["step"])
 	var edit := str(op["edit"])
@@ -106,6 +111,8 @@ static func apply(plan: BlockPlan, op: Dictionary, why: Array) -> bool:
 	var shape: Dictionary = op["shape"] if op.has("shape") else plan.platform(int(op["id"]))
 	if row.is_empty() or shape.is_empty() or shape["status"] == AttachmentRules.LOST:
 		return false
+	if shape["type"] == Trellises.TYPE:
+		return Trellises.drag(plan, op, why)
 	var step := float(op["step"])
 	var metres := float(op.get("metres", 0.0))
 	var edit := str(op["edit"])
@@ -227,6 +234,17 @@ static func hit(plan: BlockPlan, origin: Vector3, direction: Vector3) -> Diction
 			var away := origin.distance_to(at)
 			if best.is_empty() or away < float(best["distance"]):
 				best = {"id": shape["id"], "point": at, "distance": away}
+	for shape in plan.trellises():
+		if shape["status"] == AttachmentRules.LOST:
+			continue
+		var back := (shape["frame"] as Transform3D).affine_inverse()
+		var at: Variant = AABB(Vector3(0, 0, -0.1), Vector3(shape["size"].x, shape["size"].y, 0.14)).intersects_ray(back * origin, back.basis * direction)
+		if at == null:
+			continue
+		var point: Vector3 = (shape["frame"] as Transform3D) * (at as Vector3)
+		var away := origin.distance_to(point)
+		if best.is_empty() or away < float(best["distance"]):
+			best = {"id": shape["id"], "point": point, "distance": away}
 	return best
 
 

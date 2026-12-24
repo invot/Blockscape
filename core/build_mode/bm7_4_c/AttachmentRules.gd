@@ -222,19 +222,28 @@ static func shifted(rows: Array, by: Vector2) -> Array:
 	return out
 
 
-## New rows for the copies of parts, {old sid: new sid}, numbered from `first_id`.
-static func copied(rows: Array, sids: Dictionary, first_id: int) -> Array:
+## The numbers copied() gives to the attachments of copied parts, {old id: new id}. What
+## grows on them is copied with the same names (CR-103).
+static func renamed(rows: Array, sids: Dictionary, first_id: int) -> Dictionary:
 	var wanted: Array[int] = []
 	for sid: int in sids:
 		for id in hosted_by(rows, sid):
 			if not id in wanted:
 				wanted.append(id)
 	wanted.sort()
-	var names := sids.duplicate()
+	var out := {}
 	for i in wanted.size():
-		names[wanted[i]] = first_id + i
+		out[wanted[i]] = first_id + i
+	return out
+
+
+## New rows for the copies of parts, {old sid: new sid}, numbered from `first_id`.
+static func copied(rows: Array, sids: Dictionary, first_id: int) -> Array:
+	var made := renamed(rows, sids, first_id)
+	var names := sids.duplicate()
+	names.merge(made, true)
 	var out: Array = []
-	for id in wanted:
+	for id: int in made:
 		var row := find(rows, id).duplicate(true)
 		row["id"] = names[id]
 		row["host"]["sid"] = names[int(row["host"]["sid"])]

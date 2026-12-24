@@ -9,6 +9,8 @@ extends Node3D
 
 signal fences_changed(area: Rect2, fence_ids: Array)
 signal stroke_accepted(info: Dictionary)
+## These fences look different now or are gone: what grows on them has to be asked again (CR-103).
+signal supports_changed(fence_ids: Array)
 
 const SAVE_KEY := &"fences"
 const SERVICE_KEYS: Array[StringName] = [&"fences", &"fence_links"]
@@ -155,6 +157,22 @@ static func holes_of(record: Dictionary) -> Array[Dictionary]:
 static func ground_at(point: Vector2) -> float:
 	var canvas := TerrainService.get_canvas()
 	return canvas.get_grade_at(point.x, point.y) if canvas != null else TerrainService.get_height_at(point.x, point.y)
+
+
+# --- climbing plants (CR-103) -------------------------------------------------
+
+## Both sides of a fence as something to grow on, [] when there is no such fence.
+func get_climb_surfaces(fence_id: StringName) -> Array[Dictionary]:
+	var record := peek(fence_id)
+	return FenceSupports.surfaces(record, holes_of(record), _blocker(record)) if not record.is_empty() else ([] as Array[Dictionary])
+
+
+## The surfaces around a place, for a pointer or a brush.
+func get_climb_surfaces_near(area: Rect2) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for id in _ids_near(area):
+		out.append_array(get_climb_surfaces(id))
+	return out
 
 
 # --- picking ----------------------------------------------------------------
@@ -629,7 +647,8 @@ func _process(_delta: float) -> void:
 ## Draw everything that changed. The game does it once per frame.
 func draw_now() -> void:
 	_find_cuts()
-	for id: StringName in _dirty:
+	var drawn := _dirty.keys()
+	for id: StringName in drawn:
 		if not _records.has(id):
 			if _nodes.has(id):
 				_nodes[id].queue_free()
@@ -645,6 +664,8 @@ func draw_now() -> void:
 		_cuts[id] = _cuts_of(record)
 		_nodes[id].mesh = FenceMesh.build(record, holes_of(record), _blocker(record))
 	_dirty.clear()
+	if not drawn.is_empty():
+		supports_changed.emit(drawn)
 
 
 func get_mesh(fence_id: StringName) -> Mesh:

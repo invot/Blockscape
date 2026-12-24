@@ -1,0 +1,16 @@
+CHECK pass  tile flowers
+INFO mixed button (168.0, 47.0) text 'Options / Choose a plant, then click to place it.' needs (156.0, 45.0) slot @Label@125:<Label#523029711799>
+CHECK pass  mixed: all the text fits
+CHECK pass  mixed: on screen
+CHECK pass  tile climber:wisteria
+INFO climber button (168.0, 44.0) text 'Options   -§ 45 / Wisteria' needs (78.0, 30.0) slot @Label@125:<Label#523029711799>
+CHECK pass  climber: all the text fits
+CHECK pass  climber: on screen
+CHECK pass  tile terrain_hills
+INFO hills button (168.0, 44.0) text 'Options / Drag to sculpt the land.' needs (127.0, 30.0) slot @Label@125:<Label#523029711799>
+CHECK pass  hills: all the text fits
+CHECK pass  hills: on screen
+CHECK pass  tile flowers
+INFO beside button (168.0, 44.0) text 'Options / Mixed planting · 3.0 m radius' needs (153.0, 30.0) slot @Label@125:<Label#523029711799>
+CHECK pass  beside: all the text fits
+CHECK pass  beside: on screen
