@@ -19,6 +19,12 @@ const PAN_SPEED := 55.0
 const EDGE_MARGIN := 14.0
 const ORBIT_DEGREES_PER_PIXEL := 0.25
 const DRAG_METRES_PER_PIXEL := 0.0016
+## Road plan map (CR-200): a true top-down orthographic view with north (-Z) up.
+const PLAN_ORTHO_HEIGHT := 300.0
+const PLAN_SIZE_FACTOR := 0.75
+const PLAN_MIN_SIZE := 24.0
+const PLAN_MAX_SIZE := 450.0
+const PLAN_PAN_REFERENCE_M := 90.0
 
 ## Edge scroll can be switched off in settings (controls/edge_pan); WASD still works.
 @export var edge_pan_enabled := true
@@ -55,6 +61,12 @@ var _grab_height := NAN
 ## Buttons that real events have shown held. Synthetic events carry no mask.
 var _seen_mask := 0
 var _working_area := Rect2()
+## Road plan view state (CR-200). Saved once on entry and restored exactly on exit.
+var _plan_active := false
+var _plan_inspecting := false
+var _plan_saved: Dictionary = {}
+var _plan_focus := Vector3.ZERO
+var _plan_size := 120.0
 
 
 func _ready() -> void:
@@ -110,6 +122,13 @@ func _on_setting_changed(key: StringName, value: Variant) -> void:
 
 
 func _process(delta: float) -> void:
+	if _plan_active and not _plan_inspecting:
+		if GameState.play_state == GameState.PlayState.MODAL or _district_input_blocked():
+			release_capture()
+		elif not _text_input_has_focus():
+			_poll_plan_pan(delta)
+		_apply_overhead_transform()
+		return
 	# A modal owns the pointer and the keyboard; the world camera must not drift behind it.
 	if GameState.play_state == GameState.PlayState.MODAL:
 		release_capture()
@@ -133,6 +152,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# A modal owns the pointer and the keyboard; camera keys, orbit and drag stand down.
 	if GameState.play_state == GameState.PlayState.MODAL:
 		release_capture()
+		return
+	if _plan_active and not _plan_inspecting:
+		_plan_overhead_input(event)
 		return
 	if event is InputEventMouse and (_orbiting or _dragging):
 		_check_buttons(event as InputEventMouse)
@@ -280,6 +302,9 @@ func _wheel_zoom(factor: float, event: InputEvent) -> void:
 ## Wheel zoom at a world-viewport pixel. Honours `zoom_to_cursor`; over the sky it zooms
 ## at the centre.
 func zoom_by_at(factor: float, screen: Vector2) -> void:
+	if _plan_active and not _plan_inspecting:
+		plan_zoom_at(factor, screen)
+		return
 	var before := _target_elevation
 	zoom_by(factor)
 	if not zoom_to_cursor or is_equal_approx(before, _target_elevation) or not _hold_anchor(screen):
@@ -375,6 +400,9 @@ func _text_input_has_focus() -> bool:
 ## The left-drag pan of the pointer pipeline calls this when no tool is armed.
 ## Without a pointer position this can only approximate; prefer drag_pan_at().
 func drag_pan(relative: Vector2) -> void:
+	if _plan_active and not _plan_inspecting:
+		_plan_pan_pixels(relative)
+		return
 	_release_anchor()
 	_drag_pan(relative)
 
@@ -388,6 +416,9 @@ func _drag_pan(relative: Vector2) -> void:
 ## Drag the map from one world-viewport pixel to another. The ground grabbed first stays
 ## under the pointer at any zoom, window size or UI scale; pan_speed_scale multiplies it.
 func drag_pan_at(from: Vector2, to: Vector2) -> void:
+	if _plan_active and not _plan_inspecting:
+		_plan_pan_pixels(to - from)
+		return
 	if not is_inside_tree():
 		_drag_pan(to - from)
 		return
@@ -451,6 +482,250 @@ func _apply_transform() -> void:
 	global_position = clamp_height(position)
 	if global_position.distance_squared_to(_focus) > 0.000001:
 		look_at(_focus, Vector3.UP)
+
+
+# --- road plan view (CR-200) -------------------------------------------------
+
+## Switches the district camera between the normal view and the road plan view.
+## `active` enters orthographic top-down with north (-Z) up; `inspecting` opens the
+## saved perspective view for 3D navigation only. Leaving restores the saved view.
+func apply_road_plan(active: bool, inspecting: bool) -> void:
+	if not active:
+		if _plan_active:
+			end_road_plan_view()
+		return
+	if not _plan_active:
+		_begin_road_plan_view()
+	if inspecting == _plan_inspecting:
+		return
+	if inspecting:
+		_plan_inspecting = true
+		_enter_inspect_view()
+	else:
+		_plan_inspecting = false
+		_apply_overhead_view()
+
+
+func is_road_plan_view() -> bool:
+	return _plan_active
+
+
+func is_road_plan_inspecting() -> bool:
+	return _plan_active and _plan_inspecting
+
+
+func get_plan_size() -> float:
+	return _plan_size
+
+
+func get_plan_focus() -> Vector3:
+	return Vector3(_plan_focus.x, 0.0, _plan_focus.z)
+
+
+## Cursor-centred zoom for the top-down map. Same factor direction as zoom_by_at().
+func plan_zoom_at(factor: float, screen: Vector2) -> void:
+	if not _plan_active or _plan_inspecting:
+		return
+	var before := _plan_size
+	_plan_size = clampf(_plan_size * factor, PLAN_MIN_SIZE, PLAN_MAX_SIZE)
+	if is_equal_approx(before, _plan_size):
+		return
+	var anchor := _screen_ground_point(screen)
+	size = _plan_size
+	_apply_overhead_transform()
+	if anchor == Vector3.INF or not is_inside_tree():
+		return
+	var moved := unproject_position(anchor)
+	var wpp := _plan_size / _viewport_height()
+	_plan_focus = clamp_focus(Vector3(_plan_focus.x, 0.0, _plan_focus.z)
+		+ Vector3(moved.x - screen.x, 0.0, moved.y - screen.y) * wpp)
+	_apply_overhead_transform()
+
+
+## Restores the projection, transform, limits, focus and zoom saved on entry.
+func end_road_plan_view() -> void:
+	if not _plan_active:
+		return
+	_plan_active = false
+	_plan_inspecting = false
+	release_capture()
+	_release_anchor()
+	if _plan_saved.is_empty():
+		return
+	projection = int(_plan_saved["projection"])
+	fov = float(_plan_saved["fov"])
+	size = float(_plan_saved["size"])
+	near = float(_plan_saved["near"])
+	far = float(_plan_saved["far"])
+	_focus = _plan_saved["focus"]
+	_target_focus = _plan_saved["target_focus"]
+	_yaw = _plan_saved["yaw"]
+	_target_yaw = _plan_saved["target_yaw"]
+	_pitch = _plan_saved["pitch"]
+	_target_pitch = _plan_saved["target_pitch"]
+	_elevation = _plan_saved["elevation"]
+	_target_elevation = _plan_saved["target_elevation"]
+	_apply_transform()
+	var saved_transform: Variant = _plan_saved.get("transform")
+	if saved_transform is Transform3D:
+		if is_inside_tree():
+			global_transform = saved_transform
+		else:
+			transform = saved_transform
+	_plan_saved.clear()
+
+
+func _begin_road_plan_view() -> void:
+	release_capture()
+	_release_anchor()
+	_plan_saved = {
+		"focus": _focus, "target_focus": _target_focus,
+		"yaw": _yaw, "target_yaw": _target_yaw,
+		"pitch": _pitch, "target_pitch": _target_pitch,
+		"elevation": _elevation, "target_elevation": _target_elevation,
+		"projection": projection, "fov": fov, "size": size, "near": near, "far": far,
+		"transform": global_transform if is_inside_tree() else transform,
+	}
+	_plan_active = true
+	_plan_inspecting = false
+	_plan_focus = clamp_focus(Vector3(_focus.x, 0.0, _focus.z))
+	_plan_size = clampf(_elevation * PLAN_SIZE_FACTOR if _elevation > 0.0 else 120.0,
+		PLAN_MIN_SIZE, PLAN_MAX_SIZE)
+	_apply_overhead_view()
+
+
+func _apply_overhead_view() -> void:
+	projection = PROJECTION_ORTHOGONAL
+	near = minf(float(_plan_saved.get("near", near)), 0.5)
+	far = maxf(float(_plan_saved.get("far", far)), PLAN_ORTHO_HEIGHT + 200.0)
+	size = _plan_size
+	_apply_overhead_transform()
+
+
+func _enter_inspect_view() -> void:
+	projection = PROJECTION_PERSPECTIVE
+	fov = float(_plan_saved.get("fov", fov))
+	near = float(_plan_saved.get("near", near))
+	far = float(_plan_saved.get("far", far))
+	_focus = _plan_saved["focus"]
+	_target_focus = _plan_saved["target_focus"]
+	_yaw = _plan_saved["yaw"]
+	_target_yaw = _plan_saved["target_yaw"]
+	_pitch = _plan_saved["pitch"]
+	_target_pitch = _plan_saved["target_pitch"]
+	_elevation = _plan_saved["elevation"]
+	_target_elevation = _plan_saved["target_elevation"]
+	release_capture()
+	_apply_transform()
+
+
+## North (-Z) up, right +X, looking straight down. The perspective basis is not
+## reused, so the map sets its own basis each frame.
+func _apply_overhead_transform() -> void:
+	_focus = clamp_focus(Vector3(_plan_focus.x, 0.0, _plan_focus.z))
+	_target_focus = _focus
+	_yaw = 0.0
+	_target_yaw = 0.0
+	_pitch = 90.0
+	_target_pitch = 90.0
+	_elevation = PLAN_ORTHO_HEIGHT
+	_target_elevation = PLAN_ORTHO_HEIGHT
+	var basis := Basis(Vector3(1.0, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), Vector3(0.0, 1.0, 0.0))
+	var xf := Transform3D(basis, _focus + Vector3.UP * PLAN_ORTHO_HEIGHT)
+	if is_inside_tree():
+		global_transform = xf
+	else:
+		transform = xf
+
+
+func _plan_overhead_input(event: InputEvent) -> void:
+	if event is InputEventMouse and (_orbiting or _dragging):
+		_check_buttons(event as InputEventMouse)
+	if event.is_action_pressed("camera_zoom_in"):
+		if event is InputEventMouse:
+			plan_zoom_at(0.88, (event as InputEventMouse).position)
+		_consume()
+		return
+	if event.is_action_pressed("camera_zoom_out"):
+		if event is InputEventMouse:
+			plan_zoom_at(1.14, (event as InputEventMouse).position)
+		_consume()
+		return
+	if event.is_action_pressed("camera_pan_drag"):
+		_dragging = true
+		_seen_mask = (event as InputEventMouse).button_mask if event is InputEventMouse else 0
+		_consume()
+		return
+	if event.is_action_released("camera_pan_drag"):
+		_dragging = false
+		end_drag()
+		return
+	# The map keeps north up and a stable scale: orbit, yaw and framing stand down.
+	for action in ["camera_orbit", "camera_yaw_left", "camera_yaw_right", "camera_frame"]:
+		if InputMap.has_action(action) and event.is_action_pressed(action):
+			_consume()
+			return
+	if event is InputEventKey and _is_home(event as InputEventKey):
+		_consume()
+		return
+	if event is InputEventMouseMotion and _dragging:
+		var motion := event as InputEventMouseMotion
+		drag_pan_at(motion.position - motion.relative, motion.position)
+		_consume()
+
+
+func _poll_plan_pan(delta: float) -> void:
+	var input := Input.get_vector(
+		"camera_pan_left", "camera_pan_right", "camera_pan_forward", "camera_pan_back"
+	)
+	if edge_pan_enabled and not is_capturing() and _mouse_in_world():
+		var sub := get_viewport() as SubViewport
+		if sub != null:
+			var mouse := sub.get_mouse_position()
+			var extent := Vector2(sub.size)
+			if mouse.x < EDGE_MARGIN:
+				input.x -= 1.0
+			elif mouse.x > extent.x - EDGE_MARGIN:
+				input.x += 1.0
+			if mouse.y < EDGE_MARGIN:
+				input.y -= 1.0
+			elif mouse.y > extent.y - EDGE_MARGIN:
+				input.y += 1.0
+			input = input.limit_length(1.0)
+	if input.is_zero_approx():
+		return
+	var speed := pan_speed * pan_speed_scale * clampf(_plan_size / PLAN_PAN_REFERENCE_M, 0.4, 2.5)
+	_plan_focus = clamp_focus(Vector3(_plan_focus.x, 0.0, _plan_focus.z)
+		+ (Vector3.RIGHT * input.x + Vector3(0.0, 0.0, 1.0) * input.y) * speed * delta)
+
+
+func _plan_pan_pixels(delta: Vector2) -> void:
+	var wpp := _plan_size / _viewport_height()
+	var shift := Vector3(-delta.x, 0.0, -delta.y) * wpp * pan_speed_scale
+	_plan_focus = clamp_focus(Vector3(_plan_focus.x, 0.0, _plan_focus.z) + shift)
+	_apply_overhead_transform()
+
+
+func _screen_ground_point(screen: Vector2) -> Vector3:
+	if not is_inside_tree():
+		return Vector3.INF
+	var origin := project_ray_origin(screen)
+	var direction := project_ray_normal(screen)
+	if absf(direction.y) <= 0.000001:
+		return Vector3.INF
+	var t := -origin.y / direction.y
+	if t < 0.0:
+		return Vector3.INF
+	return origin + direction * t
+
+
+func _viewport_height() -> float:
+	var viewport := get_viewport()
+	if viewport != null:
+		var height := viewport.get_visible_rect().size.y
+		if height > 1.0:
+			return height
+	return 900.0
 
 
 # --- test / lane control surface -------------------------------------------

@@ -1,0 +1,81 @@
+Blockscape / Road building / Wave 1 / RB1.2
+A · Build the texture catalogue and masks
+
+Work at the Blockscape repository root. Execute only this assignment.
+Effort — max / ultra or highest supported for this task, review, follow-ups and retests.
+Only a genuinely trivial mechanical substep may use lower effort. Record the exception.
+Follow AGENTS.md local-first model routing. Effort does not change model permissions.
+Prerequisite — Wave 0 passed and committed. Verify road-building-wave-0-end at HEAD and read agent-runs/road-building/wave-0/WAVE-GATE.md.
+
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before editing read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md and skills/08-testing-and-verification.md.
+Read docs/road-building/README.md including the run protocol and Wave 1, PLAYBOOK.md,
+SURFACES.md and the relevant examples in FIELD-NOTES.md in the same folder.
+Also read skills/09-assets-and-pipeline.md.
+
+Wave outcome
+Replace raised-looking slabs and duplicated procedural paint with continuous, thin SVG-based roads, paths, sidewalks and parking across district and site views.
+
+Coordination
+A publishes a tested recipe table first. R and B consume the same table. T and R agree on contact samples, terrain clearance and edge masks. C tests the combined scene and preserves authored surface semantics.
+Wait for RB1.1's preflight and agent-runs/road-building/wave-1/WAVE-HANDOFF.md.
+Confirm the recorded baseline and your exclusive file grants. Respect sibling edits.
+Publish examples of agreed records early. Use fixtures while producers work, then rerun
+with real providers. Do not create agents, stage, commit, tag or edit another lane.
+Send any §11 request with caller, proposed addition, fallback and blocker to RB1.1.
+
+Other assignments
+  RB1.1 C · Verify a common surface contract
+  RB1.3 R · Lay textured ribbons and curb returns
+  RB1.4 T · Support the thin surface on slopes
+  RB1.5 B · Match site stalls and paths to the street
+
+Implementation
+Prepare production-ready, portable derivatives from Standalone using the proof from RB0.2. Separate repeat strips, single tapers, symbols, sidewalk and junction masks. Include blank and marked travel lanes, both sides and end pieces, shared and site paths, driveway crossings, EV and accessible hatching and all required stall orientations. Publish a deterministic keyed resolver with a compositional SVG fallback, correct color space, mip padding, provenance and repeat settings. Provide visual examples to R and B.
+
+Write scope
+  assets/road_building/ and assets/CREDITS.md
+  tests/test_rb1_2_a.gd
+  agent-runs/road-building/wave-1/RB1.2.interface.md
+  agent-runs/road-building/wave-1/RB1.2.report.md
+  agent-runs/road-building/wave-1/RB1.2.evidence/
+  agent-runs/road-building/wave-1/RB1.2.done
+  Keep core/, project.godot, shared contract files and sibling reports read-only.
+Directory grants cover only relevant files in this lane and their necessary UID/import
+sidecars. Narrow grants in preflight. Preserve other work. Never change frozen signatures.
+
+Shared constraints
+Use typed GDScript and Godot-native assets. No C#, GDExtension, CSG or JSON saves.
+Use integer cents, Resource persistence, stable IDs and compatible legacy defaults.
+Use approved facades and null-safe service lookup. No direct UI/system imports or
+cross-lane private access. Preserve the existing district. Keep previews free of live
+writes. One gesture is one draft step. Apply is one reversible district transaction.
+
+Acceptance
+Check every shipped key, alpha holes, left/right ports, no duplicate basenames, symbols at distance, stable regeneration and loading with absent source art. Categorize unsupported pieces explicitly and ensure all requested surface classes have real coverage.
+Add focused, non-vacuous coverage in tests/test_rb1_2_a.gd. Confirm discovery.
+Perform and verify all suggested follow-ups within scope before reporting. For another
+lane's issue, send a reproducer to RB1.1, have the owner fix it this wave and retest.
+Do not defer actionable work to the user or a later wave.
+
+Run in Git Bash from the root. Use scratch saves. Resolve Godot only via scripts/godot.sh.
+  bash scripts/check.sh
+  bash scripts/test.sh rb1_2_a
+  bash scripts/test.sh assets_credits
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  bash scripts/test.sh contract
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Combined windowed exercise
+Drive the SURFACES.md acceptance board through map-like overhead, oblique and street-height views. Follow a pedestrian path onto a sidewalk, move a driveway, park a car, alter the terrain and undo. Repeat with the original source folder unavailable to the game.
+Coordinate the window with RB1.1. Verify your contribution in the real game. Save useful
+evidence. Headless checks cannot establish appearance. Record any missing check as NOT RUN.
+
+Report under agent-runs/road-building/wave-1/RB1.2.report.md using skills/10 §4. List revision,
+files, effort, command results and exit codes, nonzero assertions, observed evidence,
+contracts, follow-ups and risks. Use FAIL for a failed or blocked gate.
+Write agent-runs/road-building/wave-1/RB1.2.done last as one line, PASS or FAIL.
+A lane PASS requires your observed acceptance and passing checks. Return the evidence
+to RB1.1 for the integrated gate. Stay available for same-wave repairs. Only RB1.1
+may commit after the combined tests pass, verify the commit and advance to the next wave.

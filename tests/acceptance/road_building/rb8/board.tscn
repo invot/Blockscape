@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/acceptance/road_building/rb8/board.gd" id="1_board"]
+
+[node name="Rb8Board" type="Node"]
+script = ExtResource("1_board")

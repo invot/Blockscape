@@ -445,8 +445,6 @@ func _surfaced_row(segment: RoadSegment, surface: StringName, piece: Dictionary,
 				meets[0 if first else 1] = &"wall"
 			if not is_nan(street):
 				target = street - grades[end]
-				if PathSurfaces.is_drawn_by_terrain(surface):
-					target = maxf(target - EARTH_LIP_M, 0.0)
 		if is_nan(target) and level and not cut:
 			target = _deck_end(segment, first, decks[end], grades[end])
 		if not is_nan(target):

@@ -60,6 +60,12 @@ var _cover_revision := 0
 var _material: ShaderMaterial
 var _shadow_elapsed := 0.0
 var _configured := false
+var _plan_material: ShaderMaterial
+var _sample_key: Array = []
+var _sample: Dictionary = {}
+var plan_overhead: bool:
+	get:
+		return _plan_material != null
 
 
 func _init() -> void:
@@ -98,6 +104,7 @@ func _process(delta: float) -> void:
 func configure(p_config: TerrainConfig = null, build_meshes := true) -> void:
 	_drop_jobs()
 	config = (p_config if p_config != null else TerrainConfig.new()).validated()
+	_sample_key.clear()
 	_resolution = config.resolution
 	_heights.resize(_resolution * _resolution)
 	_heights.fill(0.0)
@@ -490,7 +497,7 @@ func _finish_job(key: Vector2i, show_it: bool) -> void:
 	WorkerThreadPool.wait_for_task_completion(work["task"])
 	_jobs.erase(key)
 	var chunk := get_chunk_node(key.x, key.y)
-	if show_it and chunk != null:
+	if show_it and chunk != null and not _dirty_chunks.has(key):
 		chunk.mesh = TerrainMeshBuilder.to_mesh(work["box"][0])
 
 
@@ -606,6 +613,45 @@ func get_max_height() -> float:
 
 func get_water_level() -> float:
 	return config.water_level if config != null else TerrainConfig.WATER_LEVEL
+
+
+func set_plan_material(material: ShaderMaterial) -> void:
+	_plan_material = material
+	for chunk in _chunks:
+		chunk.material_override = material if plan_overhead else get_surface_material()
+
+
+## Both mesh resolutions split from the low XZ corner to the high XZ corner.
+## Use orthogonal edges of that very triangle, never the smoothed lighting normal.
+func plan_sample(point: Vector2, revision: int) -> Dictionary:
+	var half := config.district_size * 0.5
+	if not point.is_finite() or maxf(absf(point.x), absf(point.y)) > half:
+		return {}
+	var key := [point, revision, _revision, _cover_revision, relief.revision, get_water_level()]
+	if _sample_key == key:
+		return _sample.duplicate()
+	var step := get_quad_spacing()
+	var grid := config.mesh_grid
+	if relief.has_loose() and relief.is_refined(relief.quad_of(point)):
+		var factor := PathRelief.cells_per_quad(step)
+		step /= factor
+		grid *= factor
+	var uv := (point + Vector2.ONE * half) / step
+	var cell := uv.floor().min(Vector2.ONE * (grid - 1))
+	var start := cell * step - Vector2.ONE * half
+	var end := start + Vector2.ONE * step
+	var a := get_drawn_height_at(start.x, start.y)
+	var c := get_drawn_height_at(end.x, end.y)
+	var b := get_drawn_height_at(end.x, start.y) if uv.x - cell.x >= uv.y - cell.y else get_drawn_height_at(start.x, end.y)
+	var grade := Vector2(b - a, c - b).length() * 100.0 / step
+	var height := get_drawn_height_at(point.x, point.y)
+	_sample_key = key
+	_sample = {
+		"height_m": height, "grade_percent": grade, "water_level_m": get_water_level(),
+		"label": "%.1f m · %.1f%%" % [height, grade], "revision": revision,
+		"cover_revision": _cover_revision, "relief_revision": relief.revision,
+	}
+	return _sample.duplicate()
 
 
 func get_surface_material() -> ShaderMaterial:
@@ -726,7 +772,9 @@ func load_state(state: Dictionary) -> Error:
 
 	_revision = maxi(1, int(state.get("revision", 0)))
 	_cover_revision += 1
+	relief.follow()
 	relief.refresh()
+	relief.ground_changed(GridManager.get_bounds())
 	_build_chunks()
 	cover_changed.emit(GridManager.get_bounds())
 	heights_changed.emit(GridManager.get_bounds())
@@ -758,7 +806,7 @@ func _build_chunks() -> void:
 				0.0,
 				-config.district_size * 0.5 + float(chunk_z) * chunk_size
 			)
-			chunk.material_override = get_surface_material()
+			chunk.material_override = _plan_material if plan_overhead else get_surface_material()
 			chunk.mesh = TerrainMeshBuilder.build_chunk(self, chunk_x, chunk_z)
 			chunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			chunk.visibility_range_end = VISIBILITY_END
@@ -772,6 +820,7 @@ func _mark_edited(area: Rect2i) -> void:
 	var world_rect := get_pixel_world_rect(area)
 	mark_rect_dirty(world_rect)
 	heights_changed.emit(world_rect)
+	relief.ground_changed(world_rect)
 
 
 ## Paths change the picture of the ground, never its heights: no revision, no signal.

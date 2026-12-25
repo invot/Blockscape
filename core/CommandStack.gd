@@ -154,6 +154,8 @@ func is_group_open() -> bool:
 ## InteractionController applies to a stroke: undoing mid-gesture corrupts its
 ## before/after snapshot.
 func undo() -> bool:
+	if ToolService.road_plan_active():
+		return ToolService.road_plan_intent(&"undo")
 	if is_executing or _announcing or _group != null or _undo.is_empty():
 		return false
 
@@ -171,6 +173,8 @@ func undo() -> bool:
 
 
 func redo() -> bool:
+	if ToolService.road_plan_active():
+		return ToolService.road_plan_intent(&"redo")
 	if is_executing or _announcing or _group != null or _redo.is_empty():
 		return false
 
@@ -190,10 +194,14 @@ func redo() -> bool:
 
 
 func can_undo() -> bool:
+	if ToolService.road_plan_active():
+		return bool(ToolService.road_plan_snapshot().get("can_undo", false))
 	return not _undo.is_empty()
 
 
 func can_redo() -> bool:
+	if ToolService.road_plan_active():
+		return bool(ToolService.road_plan_snapshot().get("can_redo", false))
 	return not _redo.is_empty()
 
 

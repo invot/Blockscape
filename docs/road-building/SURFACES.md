@@ -1,0 +1,52 @@
+# Surface atlas and geometry brief
+
+[Plan](README.md) · [Player tests](PLAYBOOK.md) · [Video notes](FIELD-NOTES.md)
+
+## What is on disk
+
+Source supplied for this project → `C:\Users\invot\OneDrive\Desktop\segments\SVG`. This is an input to asset preparation only. The finished game and its tests must work on a clean machine without OneDrive.
+
+The top directory has **540 SVGs**. Two are `Library.svg` and `textures.svg`. The remaining **538** have matching filenames in `Standalone/`. They are two packaging variants of the same catalogue. In the root files, road paint and asphalt can reference patterns in `textures.svg` with fallback colors. All 538 standalone documents parsed as XML, contained inline patterns and had no `textures.svg#` references in this inspection. That does not prove the engine imports those patterns correctly. Start from Standalone for the reference render and check it against the shared definitions.
+
+There are 152 names starting with `Parking -`, 109 starting with `Site -`, 33 containing `Intersection`, eight containing `Roundabout` and 66 containing ` to `. These are search counts. The last group includes more than conventional lane tapers. Among standalone files, 139 have no `data-l/r/t/b` attributes, two have one, 349 have two, 16 have three and 32 have four. A missing port is normal for individual parking bays. Never infer drivable lanes from the number of attributes.
+
+## Pieces to test first
+
+The dimensions below are SVG units. The observations come from inspecting the XML and rendering a sample of the standalone art outside Godot. The full path names are relative to `Standalone/`.
+
+| Piece | Observed detail | Intended use |
+|---|---|---|
+| `2 Lane.svg` | 220 × 88, fine grain, white edges, two yellow center strokes. | Two-way marked road. Use `2 Lane (Blank).svg` and supplied line layers for profiles with an open center. |
+| `1 to 2 (Add Right Lane) - One-Way.svg` | 220 × 88. Left port `0 44`, right `0 88`. Upper edge stays fixed. | Widen the lower edge in the local forward frame. Pair with `2 to 1 (End Right Lane) - One-Way.svg`. |
+| `1 to 2 (Add Left Lane) - One-Way.svg` | Left port `44 44`, right `0 88`. | The lower edge stays fixed. Test the pair in both travel directions. |
+| `2 to 3 (Add Right Lane).svg` and `2 to 3 (Add Right Lane) (2) - One-Way.svg` | Same port sizes, different paint and traffic meanings. | Separate recipe keys for direction, side, lane split and markings. Do not pick by width alone. |
+| `2 Lane (Parking) to 3 Lane (No Parking) (Add Right Lane) - One-Way.svg` | 220 × 144. Ports `0 144` and `6 132`. The envelope narrows as the travel count grows. | Convert parking only with explicit approval. Check both flanks against this particular piece. Use component strips if only one side changes. |
+| `Sidewalk.svg`, `Sidewalk (Wide).svg` | Warm, lightly speckled paving, 220 × 24 and 220 × 44. | Sidewalk top, small curb face, returns and driveway continuity. |
+| `Shared Use Path.svg`, `Shared Use Path (Blank).svg`, `Shared Use Path (Dashed).svg` | The marked example is 220 × 44 with a yellow center. | Flat walking and shared routes. Mask the lawn out of `Site - Path - Straight.svg` and matching bends when using only their paving. |
+| `Parking Lane (Overlay).svg` | Opaque asphalt, 220 × 28. Dividers at x = 55 and 165. | Use a dedicated strip. Align repeat phase with real bay centers and clip partial bays at ends. |
+| `Parking - 90 deg - Standard.svg`, `Parking - 90 deg - Mixed row.svg`, `Parking - 45 deg Left - Mixed row.svg` | A standard perpendicular stall is 34 × 66. Mixed rows include blue accessibility symbols, green EV icons and striped keep-clear areas. | Preserve angle and handedness, match individual bays to actual types. Use corresponding Right, aisle, infill and crossing pieces. Never flip symbols. |
+| `2×2 Intersection.svg` | 512 × 385. Left and right ports `159 88`, top and bottom `219 88`. White stop bars, zebra crossings and detached sidewalk returns. | A useful aligned four-way reference. Its center and sidewalks cannot be located by halving the image size. |
+| `2×1 Roundabout.svg`, `Mini Roundabout (3 Leg).svg` | The rendered 2×1 example has striped crossings, splitter islands and an opaque median at the center. Mask the island explicitly to expose terrain. | Match arm bearings, island and ring to the routing model. Let the island's ground show through. |
+
+## From a drawing to a road
+
+1. **Inventory and prove import.** A records source-relative name, checksum, viewBox, ports, direction, traffic split, fixed edge, masks, repeat interval, material and permissible transforms for each selected piece. Keep the multiplication sign `×` intact. Catalogue every file as used, alternate, supporting or unrelated. Record provenance and distribution terms in `assets/CREDITS.md`. Follow [the asset ledger rules](../../skills/09-assets-and-pipeline.md) and resolve missing provenance before shipping. No license file was visible in the inspected SVG folder. Preserve the originals. Never introduce runtime file walks or desktop paths.
+2. **Test the renderer.** Compare the samples above with the resolved engine at native scale and oblique distance. Check pattern grain, internal references, transparent pavement edges, holes, dashes, crossing alignment and small glyphs. If a pattern is lost, prepare a reproducible offline bake from these same SVGs, preserve alpha and per-piece masks, commit the reviewed Godot-ready derivatives plus recipe and imports. Do not accept a solid fallback color as a successful texture. Keep separate mip-safe repeat tiles and non-repeating junction, taper and symbol pages. Pad and extrude atlas edges.
+3. **Fit to metres.** A port pair is a transverse start offset and span in that edge's coordinate frame. Validate against the visible boundary. For a uniform 44-unit travel lane at 3.4 m the 220-unit example spans 17 m. Set bay and sidewalk scales independently. Use `RoadProfile.get_bands()` and measured site polygons for actual widths. Pin dashes, stall boundaries and crosswalks to metres. Keep the parking overlay's two dividers aligned to the desired two-bay period.
+4. **Bend once.** Sample the center path by arc length. At station `s`, evaluate the tangent, `right = tangent.cross(Vector3.UP).normalized()`, local edges and grade. Map the along coordinate from `uv_origin_m + s`. For a taper, evaluate both painted boundaries at the same source x, including the SVG's curved edges. Map only their covered y interval onto the matching physical interval. Stretching the whole transparent rectangle into an already tapered ribbon would taper twice. Preserve the opposite curb and directional lane centers. Insert samples at every change in ownership, taper end, stop line, contact and trim. Refuse folds at the inner edge. Keep phase stable after split and undo.
+5. **Keep the surface thin.** Supply continuous support from the terrain bed, shoulder blend and shallow edge closure. The top carries the SVG albedo and markings with restrained roughness, grain and contact shading. Use a single depth-writing surface per patch. Composite paint into the material. Disable the old procedural duplicate. Avoid a second asphalt slab or floating paint. Use the existing 0.15 m curb as the initial maximum ordinary sidewalk rise, blend to flush at crossings, keep path surfaces close to their bed and preserve authored bridge decks. Target ≤ 0.02 m discrepancy between visible tops and sampled contact height, including after a terrain stroke. Verify at eye level before tuning.
+6. **Join once.** Trim incident strips to one junction owner. Use a complete SVG only for matching arm geometry, orientation, markings and sidewalk offsets. For skewed, uneven or custom junctions use the actual union and curb returns, painting the same SVG-derived asphalt, bars, arrows, crossing and paving layers through clipped masks. Separate the sidewalk mask from the carriageway even on a combined tile. Align zebra ends to walkable curb cuts. Let control changes replace markings. Never stretch an entire four-way across a skewed T.
+7. **Cover every producer.** Use the same recipes for the tool ghost, committed network, older saves, bridges, access roads, alleys, bike bands, public and private paths, street bays, site stalls, building preview, placed lots, community-generated streets, scenario layouts and distance variants. For authored gravel, timber or planted routes keep the chosen finish as a material treatment inside the SVG-derived path coverage. Preserve surface IDs, prices and traversal rules. Never repaint all special paths as asphalt.
+
+### Branch ends in plan view and Test traffic
+
+Pin a cross-section at the split. Carry the full added lane along the host up to that line, preserving its offset and tangent. Start the departing curve there. Keep the upstream samples fixed even when fitting a tighter turn. The split marker, first independent curve sample and movement path must agree at every zoom.
+
+* **Continue beside** keeps the arriving strip at full width outside the receiving lane. Trim the inside curb where the strips meet, carry one broken divider along the common edge and move the outside sidewalk around the new pavement. Show parallel arrows. The two strips share only a boundary.
+* **Merge into lane** shares that approach, then uses the matching end transition. Narrow the outer edge to the receiving edge, shorten the divider and point an arrow inward. Preserve the through lane and its paint. Use a single pavement surface through the join. End the branch highlight at the taper tip.
+
+Compare the branch preview, applied surface and traffic view from the same camera. Trace both curbs and the paths of two vehicles. Reject early bends, double paint, an interior sidewalk, a gap at contact or a full-width strip covering the receiving lane.
+
+## Acceptance board
+
+Capture the same fixtures in the map, an oblique district view and a low grazing view. Include a straight-to-S join, every widen/end pair on both sides, a parked car beside a driveway, 45° and 90° stalls, an accessible aisle, a T, a skewed four-way, an offset junction, a ring and a sloped path. Compare preview, committed, restored and reloaded versions. Look for doubled lines, clipped legs, mirrored symbols, floating tires, edge bleed, terrain flicker and visible foundation walls. Test a clean export with the source folder unavailable. The evidence should identify the actual recipe used for each fixture.

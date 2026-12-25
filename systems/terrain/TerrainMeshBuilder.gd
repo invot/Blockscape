@@ -53,7 +53,7 @@ static func collect(canvas: TerrainCanvas, chunk_x: int, chunk_z: int) -> Dictio
 	for row in padded:
 		for column in padded:
 			var world := origin + Vector2(float(column - 1) * step, float(row - 1) * step)
-			lattice[vertex] = canvas.get_height_at(world.x, world.y)
+			lattice[vertex] = canvas.get_height_at(world.x, world.y) + canvas.relief.bed_vertex(Vector2i(chunk_x * quads + column - 1, chunk_z * quads + row - 1))
 			vertex += 1
 
 	var splats := PackedColorArray() # empty: DEFAULT_SPLAT everywhere

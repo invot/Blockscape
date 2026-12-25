@@ -19,6 +19,7 @@ const MAX_CURVE_BULGE_RATIO := 0.6
 const ANGLE_EPSILON := 0.001
 const JACKKNIFE_GUARD_M := 2.0
 const MIN_SEGMENT_LENGTH_M := 2.0
+const DECK_CLEARANCE_M := 4.0
 const PLAN_STEP_M := 0.5
 const MIN_CROSSING_GAP_M := 0.5
 const MAX_JUNCTION_ELEVATION_MISMATCH := 0.5
@@ -33,6 +34,7 @@ var _revision: int = 0
 var _bumps_suspended := false
 ## A dry-run copy (CP2.3) must not wake RoadRoot's mesh rebuild or any other listener.
 var _emits_enabled := true
+var observe_ids := true
 
 
 # --- reads ------------------------------------------------------------------
@@ -269,6 +271,15 @@ func _split_raw(segment: RoadSegment, distance: float) -> Dictionary:
 	var was_markings := segment.lane_markings
 	var first_points := _sample_between(segment, 0.0, distance)
 	var second_points := _sample_between(segment, distance, length)
+	var first_curve: Dictionary = {}
+	var second_curve: Dictionary = {}
+	if segment.is_authored_curve() and first_points.size() >= 2 and second_points.size() >= 2:
+		first_curve = RoadCurve.slice_knots(segment.curve_knots, segment.curve_corners,
+			segment.curve_tangents, segment.control_points, 0.0, distance,
+			first_points[0], first_points[first_points.size() - 1])
+		second_curve = RoadCurve.slice_knots(segment.curve_knots, segment.curve_corners,
+			segment.curve_tangents, segment.control_points, distance, length,
+			second_points[0], second_points[second_points.size() - 1])
 
 	var sample := segment.sample_point(distance)
 	var node := _add_node_raw(Vector3(sample.x, sample.y, sample.z))
@@ -281,7 +292,14 @@ func _split_raw(segment: RoadSegment, distance: float) -> Dictionary:
 	second.speed_limit_kph = was_speed
 	first.lane_markings = was_markings
 	second.lane_markings = was_markings
+	if not first_curve.is_empty():
+		first.set_authored(first_curve["curve_knots"], first_curve["curve_corners"], first_curve["curve_tangents"], true)
+	if not second_curve.is_empty():
+		second.set_authored(second_curve["curve_knots"], second_curve["curve_corners"], second_curve["curve_tangents"], true)
 	PathShape.share(segment, distance, first, second)
+	if not segment.lane_edits.is_empty():
+		first.lane_edits = RoadLaneEdit.remap_for_split(segment.lane_edits, segment.id, first.id, 0.0, distance)
+		second.lane_edits = RoadLaneEdit.remap_for_split(segment.lane_edits, segment.id, second.id, distance, length - distance)
 	return {
 		"ok": true,
 		"reason": NO_REASON,
@@ -304,7 +322,8 @@ func plan_placement(
 	profile: RoadProfile,
 	is_curve: bool = false,
 	curve_bulge: float = 0.0,
-	end_node_id: StringName = &""
+	end_node_id: StringName = &"",
+	curve: Dictionary = {}
 ) -> Dictionary:
 	if profile == null:
 		return _plan_failure("No road profile selected.")
@@ -322,7 +341,31 @@ func plan_placement(
 	if end_node != null:
 		end_position = end_node.position
 
-	var draft := _build_draft(start_position, end_position, is_curve, curve_bulge)
+	var draft := PackedVector3Array()
+	var authored: Dictionary = {}
+	if curve.is_empty():
+		draft = _build_draft(start_position, end_position, is_curve, curve_bulge)
+	else:
+		var knots: PackedVector3Array = curve.get("knots", PackedVector3Array())
+		if knots.size() < 2:
+			return _plan_failure("Road too short (2 m minimum).")
+		knots = knots.duplicate()
+		knots[0] = start_position
+		knots[knots.size() - 1] = end_position
+		var corners: PackedInt32Array = curve.get("corners", PackedInt32Array())
+		var tangents: PackedVector3Array = curve.get("tangents", PackedVector3Array())
+		var knot_problem := RoadCurve.validate_knots(knots)
+		if not knot_problem.is_empty():
+			return _plan_failure(knot_problem)
+		draft = RoadCurve.sample(knots, corners, tangents)
+		var curve_problem := RoadCurve.validate(draft, profile.get_total_width() * 0.5)
+		if not curve_problem.is_empty():
+			return _plan_failure(curve_problem)
+		authored = {
+			"authored": true, "curve_version": RoadCurve.VERSION,
+			"curve_knots": knots, "curve_corners": corners, "curve_tangents": tangents,
+		}
+		is_curve = bool(curve.get("is_curve", true))
 	if draft.size() < 2:
 		return _plan_failure("Road too short (2 m minimum).")
 	var length := _polyline_length(draft)
@@ -344,8 +387,15 @@ func plan_placement(
 			# The new node sits ON the host road, so it takes the host's elevation, not the
 			# terrain height under the click: a branch off a road on a hill otherwise arrives
 			# metres off the host and its junction is refused.
-			draft[0] = Vector3(start_hit.x, _host_height(start_split, draft[0].y), start_hit.y)
-			start_position = draft[0]
+			var start_point := Vector3(start_hit.x, _host_height(start_split, draft[0].y), start_hit.y)
+			start_position = start_point
+			if not authored.is_empty():
+				var start_knots: PackedVector3Array = authored["curve_knots"]
+				start_knots[0] = start_point
+				authored["curve_knots"] = start_knots
+				draft = RoadCurve.sample(start_knots, authored["curve_corners"], authored["curve_tangents"])
+			else:
+				draft[0] = start_point
 	var end_split: Dictionary = {}
 	var end_split_id: StringName = &""
 	if end_node == null:
@@ -354,12 +404,23 @@ func plan_placement(
 			end_split = end_candidate
 			end_split_id = end_split["segment_id"]
 			var end_hit: Vector2 = end_split["point"]
-			draft[draft.size() - 1] = Vector3(end_hit.x, _host_height(end_split, draft[draft.size() - 1].y), end_hit.y)
-			end_position = draft[draft.size() - 1]
+			var end_point := Vector3(end_hit.x, _host_height(end_split, draft[draft.size() - 1].y), end_hit.y)
+			end_position = end_point
+			if not authored.is_empty():
+				var end_knots: PackedVector3Array = authored["curve_knots"]
+				end_knots[end_knots.size() - 1] = end_point
+				authored["curve_knots"] = end_knots
+				draft = RoadCurve.sample(end_knots, authored["curve_corners"], authored["curve_tangents"])
+			else:
+				draft[draft.size() - 1] = end_point
 
 	length = _polyline_length(draft)
 	if length < MIN_SEGMENT_LENGTH_M:
 		return _plan_failure("Road too short (2 m minimum).")
+	if not authored.is_empty():
+		var split_problem := RoadCurve.validate(draft, profile.get_total_width() * 0.5)
+		if not split_problem.is_empty():
+			return _plan_failure(split_problem)
 
 	if start_node == null and not start_split.is_empty():
 		var start_reason := _split_join_reason(start_split, draft[1] - draft[0])
@@ -409,7 +470,7 @@ func plan_placement(
 	breaks.append(length)
 
 	var charge := profile.get_cost_cents(length)
-	return {
+	var result := {
 		"ok": true,
 		"reason": NO_REASON,
 		"profile": profile,
@@ -425,6 +486,55 @@ func plan_placement(
 		"is_curve": is_curve,
 		"start_split": start_split,
 		"end_split": end_split,
+	}
+	if not authored.is_empty():
+		result.merge(authored)
+	return result
+
+
+## One authored-curve edit plan for an existing segment: move a knot, change a corner
+## or straighten. Validates and samples through the same canonical sampler as a preview.
+func plan_curve_edit(
+	segment_id: StringName,
+	knots: PackedVector3Array,
+	corners := PackedInt32Array(),
+	tangents := PackedVector3Array(),
+	is_curve := true
+) -> Dictionary:
+	var segment := get_segment(segment_id)
+	if segment == null:
+		return _plan_failure("No such road segment.")
+	if segment.is_bridge:
+		return _plan_failure("Join a bridge at its ends.")
+	if knots.size() < 2:
+		return _plan_failure("Road too short (2 m minimum).")
+	var start_node := get_road_node(segment.start_node_id)
+	var end_node := get_road_node(segment.end_node_id)
+	if start_node == null or end_node == null:
+		return _plan_failure("No such road segment.")
+	var fixed := knots.duplicate()
+	fixed[0] = start_node.position
+	fixed[fixed.size() - 1] = end_node.position
+	var knot_problem := RoadCurve.validate_knots(fixed)
+	if not knot_problem.is_empty():
+		return _plan_failure(knot_problem)
+	var points := RoadCurve.sample(fixed, corners, tangents)
+	var problem := RoadCurve.validate(points, segment.get_total_width() * 0.5)
+	if not problem.is_empty():
+		return _plan_failure(problem)
+	for point in points:
+		if not GridManager.is_in_bounds(Vector2(point.x, point.z)):
+			return _plan_failure("Outside the district.")
+	var length := _polyline_length(points)
+	if length < MIN_SEGMENT_LENGTH_M:
+		return _plan_failure("Road too short (2 m minimum).")
+	return {
+		"ok": true, "reason": NO_REASON, "curve_edit": true, "edited_id": segment_id,
+		"source_revision": get_revision(), "profile": segment.profile, "draft": points,
+		"length_m": length, "is_curve": is_curve, "authored": true,
+		"curve_version": RoadCurve.VERSION, "curve_knots": fixed,
+		"curve_corners": corners.duplicate(), "curve_tangents": tangents.duplicate(),
+		"charge_cents": 0, "crossings": [], "end_part": true,
 	}
 
 
@@ -455,6 +565,31 @@ func _apply_plan_steps(plan: Dictionary) -> bool:
 			_remove_cells(edited_id)
 			edited.profile = plan["profile"]
 			_insert_cells(edited)
+			return true
+		if plan.get("curve_edit", false):
+			var curve_points: Variant = plan.get("draft")
+			if not (curve_points is PackedVector3Array) or (curve_points as PackedVector3Array).size() < 2:
+				return false
+			var points_edit: PackedVector3Array = (curve_points as PackedVector3Array).duplicate()
+			var start_node_edit := get_road_node(edited.start_node_id)
+			var end_node_edit := get_road_node(edited.end_node_id)
+			if start_node_edit == null or end_node_edit == null:
+				return false
+			points_edit[0] = start_node_edit.position
+			points_edit[points_edit.size() - 1] = end_node_edit.position
+			_remove_cells(edited_id)
+			edited.control_points = points_edit
+			if bool(plan.get("authored", false)) and int(plan.get("curve_version", 0)) == RoadCurve.VERSION:
+				edited.set_authored(
+					plan.get("curve_knots", PackedVector3Array()),
+					plan.get("curve_corners", PackedInt32Array()),
+					plan.get("curve_tangents", PackedVector3Array()), true)
+			else:
+				edited.clear_authored()
+			edited.is_curve = bool(plan.get("is_curve", edited.is_curve))
+			edited.invalidate()
+			_insert_cells(edited)
+			_recompute_uv_origins()
 			return true
 		var moved_id := StringName(plan["moved_node"])
 		var tip := get_road_node(moved_id)
@@ -540,6 +675,21 @@ func _apply_plan_steps(plan: Dictionary) -> bool:
 		segment.is_bridge = bool(plan.get("bridge", false))
 		if segment.is_bridge:
 			segment.bridge_style = BridgeStructure.style_index(plan.get("bridge_style", 0))
+		if bool(plan.get("authored", false)) and int(plan.get("curve_version", 0)) == RoadCurve.VERSION:
+			var knot_slice: Dictionary = {}
+			if chain.size() == 2:
+				knot_slice = plan
+			else:
+				knot_slice = RoadCurve.slice_knots(
+					plan.get("curve_knots", PackedVector3Array()),
+					plan.get("curve_corners", PackedInt32Array()),
+					plan.get("curve_tangents", PackedVector3Array()),
+					draft, from_distance, to_distance, points[0], points[points.size() - 1])
+			if not knot_slice.is_empty():
+				segment.set_authored(
+					knot_slice.get("curve_knots", PackedVector3Array()),
+					knot_slice.get("curve_corners", PackedInt32Array()),
+					knot_slice.get("curve_tangents", PackedVector3Array()), true)
 	_recompute_uv_origins()
 	_bump()
 	return true
@@ -586,6 +736,7 @@ func notify_network_changed() -> void:
 func duplicate_for_dry_run() -> RoadNetwork:
 	var copy := RoadNetwork.new()
 	copy.set_emissions_enabled(false)
+	copy.observe_ids = false
 	copy.apply_state(capture_state())
 	return copy
 
@@ -600,10 +751,12 @@ func capture_state() -> Dictionary:
 		}
 		if node.turnaround_m > 0.0:
 			row["turnaround"] = node.turnaround_m
+		if not node.junction.is_empty():
+			row["junction"] = node.junction.duplicate(true)
 		nodes.append(row)
 	var segments: Array[Dictionary] = []
 	for segment in get_segments():
-		segments.append({
+		var row := {
 			"id": String(segment.id),
 			"a": String(segment.start_node_id),
 			"b": String(segment.end_node_id),
@@ -612,11 +765,19 @@ func capture_state() -> Dictionary:
 			"profile": segment.profile.to_dict() if segment.profile != null else {},
 			"markings": segment.lane_markings,
 			"speed": segment.speed_limit_kph,
-		})
+		}
 		if segment.is_bridge:
-			segments[-1]["bridge"] = true
-			segments[-1]["bridge_style"] = segment.bridge_style
-		PathShape.write(segment, segments[-1])
+			row["bridge"] = true
+			row["bridge_style"] = segment.bridge_style
+		if segment.is_authored_curve():
+			row["curve_version"] = segment.curve_version
+			row["curve_knots"] = segment.curve_knots.duplicate()
+			row["curve_corners"] = segment.curve_corners.duplicate()
+			row["curve_tangents"] = segment.curve_tangents.duplicate()
+		if not segment.lane_edits.is_empty():
+			row["lane_edits"] = segment.lane_edits.duplicate(true)
+		PathShape.write(segment, row)
+		segments.append(row)
 	return {"nodes": nodes, "segments": segments}
 
 
@@ -634,6 +795,8 @@ func apply_state(state: Dictionary) -> void:
 		if pos.size() >= 3:
 			node.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
 		node.turnaround_m = maxf(float(data.get("turnaround", 0.0)), 0.0)
+		if data.get("junction", {}) is Dictionary:
+			node.junction = (data.get("junction", {}) as Dictionary).duplicate(true)
 		_nodes[id] = node
 
 	for raw in state.get("segments", []):
@@ -656,6 +819,24 @@ func apply_state(state: Dictionary) -> void:
 		segment.lane_markings = int(data.get("markings", 1))
 		segment.speed_limit_kph = float(data.get("speed", 50.0))
 		PathShape.read(segment, data)
+		var raw_lane_edits: Variant = data.get("lane_edits")
+		if raw_lane_edits is Array:
+			for raw_row in raw_lane_edits:
+				if raw_row is Dictionary:
+					segment.lane_edits.append((raw_row as Dictionary).duplicate(true))
+		var curve_ver := int(data.get("curve_version", 0))
+		var raw_knots: Variant = data.get("curve_knots")
+		if curve_ver == RoadCurve.VERSION and raw_knots is PackedVector3Array and (raw_knots as PackedVector3Array).size() >= 2:
+			segment.curve_version = RoadCurve.VERSION
+			segment.curve_knots = (raw_knots as PackedVector3Array).duplicate()
+			var raw_corners: Variant = data.get("curve_corners")
+			segment.curve_corners = (raw_corners as PackedInt32Array).duplicate() if raw_corners is PackedInt32Array else PackedInt32Array()
+			var raw_tangents: Variant = data.get("curve_tangents")
+			segment.curve_tangents = (raw_tangents as PackedVector3Array).duplicate() if raw_tangents is PackedVector3Array else PackedVector3Array()
+			if segment.control_points.size() < 2:
+				segment.control_points = RoadCurve.sample(segment.curve_knots, segment.curve_corners, segment.curve_tangents)
+		else:
+			segment.curve_version = 0
 		_segments[id] = segment
 		var start_node := get_road_node(segment.start_node_id)
 		if start_node != null:
@@ -665,11 +846,12 @@ func apply_state(state: Dictionary) -> void:
 			end_node.add_segment(id)
 		_insert_cells(segment)
 
-	for raw_id in _nodes.keys():
-		Ids.observe(raw_id)
-	for raw_id in _segments.keys():
-		Ids.observe(raw_id)
-		Ids.observe(_segments[raw_id].path_id)
+	if observe_ids:
+		for raw_id in _nodes.keys():
+			Ids.observe(raw_id)
+		for raw_id in _segments.keys():
+			Ids.observe(raw_id)
+			Ids.observe(_segments[raw_id].path_id)
 	_recompute_uv_origins()
 	_bump()
 
@@ -1064,10 +1246,14 @@ func _find_crossings(
 					continue
 				if seen.has(raw_id) and absf(float(seen[raw_id]) - along) < MIN_CROSSING_GAP_M:
 					continue
+				var host_y := segment.sample_point(along_other * other_length / maxf(other_cumulative[-1], 0.001)).y
+				var t := flat[i].distance_to(point) / maxf(flat[i].distance_to(flat[i + 1]), 0.001)
+				if segment.is_bridge and host_y - lerpf(draft[i].y, draft[i + 1].y, t) >= DECK_CLEARANCE_M:
+					continue
 				seen[raw_id] = along
 				out.append({
 					"segment_id": raw_id,
-					"d": along,
+					"d": along, "host_y": host_y,
 					"point": point,
 				})
 				found = true

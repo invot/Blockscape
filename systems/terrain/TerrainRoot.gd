@@ -50,6 +50,10 @@ func _ready() -> void:
 		water.water_level = canvas.get_water_level()
 		_canvas_holder().add_child(water)
 
+	var map := preload("res://systems/terrain/RoadPlanMap.gd").new()
+	add_child(map)
+	map.setup(canvas, plants, water)
+
 	tool = TerrainTool.new()
 	tool.name = "TerrainBrushTool"
 	tool.set_canvas(canvas)

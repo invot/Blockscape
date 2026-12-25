@@ -1,0 +1,406 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+ERROR: SaveService.save_slot(''): invalid slot name.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] save_slot (res://core/SaveService.gd:180)
+       [1] test_slots_cannot_escape_the_save_directory (res://tests/test_save.gd:107)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] run_all (res://tests/test_save.gd:28)
+       [4] _run_suite (res://tests/run_tests.gd:76)
+       [5] _initialize (res://tests/run_tests.gd:31)
+ERROR: SaveService.load_slot(''): invalid slot name.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] load_slot (res://core/SaveService.gd:398)
+       [1] test_slots_cannot_escape_the_save_directory (res://tests/test_save.gd:108)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] run_all (res://tests/test_save.gd:28)
+       [4] _run_suite (res://tests/run_tests.gd:76)
+       [5] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService.load_from('user://saves/test_save_slot.res'): save version 3 is newer than this build's 2; refused.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] load_from (res://core/SaveService.gd:294)
+       [1] test_save_version_newer_than_the_build_is_refused (res://tests/test_save.gd:223)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] run_all (res://tests/test_save.gd:28)
+       [4] _run_suite (res://tests/run_tests.gd:76)
+       [5] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_migration_chain_upgrades_a_v1_save (res://tests/test_save.gd:258)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_migration_chain_upgrades_a_v1_save (res://tests/test_save.gd:258)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'state' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_migration_chain_upgrades_a_v1_save (res://tests/test_save.gd:258)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'economy' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_migration_chain_upgrades_a_v1_save (res://tests/test_save.gd:258)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+ERROR: SaveMigration: no upgrade step from save version 0 (target 2).
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] upgrade (res://core/save/SaveMigration.gd:24)
+       [1] test_migration_chain_upgrades_a_v1_save (res://tests/test_save.gd:270)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] run_all (res://tests/test_save.gd:28)
+       [4] _run_suite (res://tests/run_tests.gd:76)
+       [5] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_absent_provider_is_recorded_not_faked (res://tests/test_save.gd:310)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_absent_provider_is_recorded_not_faked (res://tests/test_save.gd:310)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'buildings' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_absent_provider_is_recorded_not_faked (res://tests/test_save.gd:310)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_observes_every_restored_entity_id (res://tests/test_save.gd:347)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_observes_every_restored_entity_id (res://tests/test_save.gd:347)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_leaves_the_command_stack_empty (res://tests/test_save.gd:386)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_leaves_the_command_stack_empty (res://tests/test_save.gd:386)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_a_partial_load_is_not_a_clean_session (res://tests/test_save.gd:409)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_a_partial_load_is_not_a_clean_session (res://tests/test_save.gd:409)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+ERROR: SaveService: provider 'parcels' failed to load its section (30).
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:381)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_a_partial_load_is_not_a_clean_session (res://tests/test_save.gd:409)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_replaces_a_section_the_save_does_not_have (res://tests/test_save.gd:437)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'parcels' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_replaces_a_section_the_save_does_not_have (res://tests/test_save.gd:437)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'buildings' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_replaces_a_section_the_save_does_not_have (res://tests/test_save.gd:437)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'state' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_replaces_a_section_the_save_does_not_have (res://tests/test_save.gd:437)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'economy' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_replaces_a_section_the_save_does_not_have (res://tests/test_save.gd:437)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'clock' is provider version 0, this build's provider is 1; no migrate_state() is registered, passing it through unchanged.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _migrate_provider_section (res://core/SaveService.gd:669)
+       [1] apply_save (res://core/SaveService.gd:373)
+       [2] load_from (res://core/SaveService.gd:307)
+       [3] test_load_replaces_a_section_the_save_does_not_have (res://tests/test_save.gd:437)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] run_all (res://tests/test_save.gd:28)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+       [7] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_clears_a_provider_added_after_the_save (res://tests/test_save.gd:497)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_clears_a_provider_added_after_the_save (res://tests/test_save.gd:497)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'extra_lane' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_load_clears_a_provider_added_after_the_save (res://tests/test_save.gd:497)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_a_section_with_data_and_no_provider_fails_the_load (res://tests/test_save.gd:521)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_a_section_with_data_and_no_provider_fails_the_load (res://tests/test_save.gd:521)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'parcels' has data but no provider; skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:345)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_a_section_with_data_and_no_provider_fails_the_load (res://tests/test_save.gd:521)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+ERROR: SaveService: section 'parcels' was written by provider version 2, but this build's provider is version 1; the save is refused.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _check_provider_versions (res://core/SaveService.gd:608)
+       [1] apply_save (res://core/SaveService.gd:326)
+       [2] load_from (res://core/SaveService.gd:307)
+       [3] test_a_section_newer_than_its_provider_refuses_the_whole_load (res://tests/test_save.gd:554)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] run_all (res://tests/test_save.gd:28)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+       [7] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_an_older_section_passes_through_the_migration_hook (res://tests/test_save.gd:583)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_an_older_section_passes_through_the_migration_hook (res://tests/test_save.gd:583)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'parcels' is provider version 1, this build's provider is 2; no migrate_state() is registered, passing it through unchanged.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _migrate_provider_section (res://core/SaveService.gd:669)
+       [1] apply_save (res://core/SaveService.gd:373)
+       [2] load_from (res://core/SaveService.gd:307)
+       [3] test_an_older_section_passes_through_the_migration_hook (res://tests/test_save.gd:583)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] run_all (res://tests/test_save.gd:28)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+       [7] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_a_provider_can_migrate_its_own_older_section (res://tests/test_save.gd:620)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] test_a_provider_can_migrate_its_own_older_section (res://tests/test_save.gd:620)
+       [3] run_all (res://tests/TestCase.gd:43)
+       [4] run_all (res://tests/test_save.gd:28)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+       [6] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'parcels' migrated from provider version 1 to 2 by its provider.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _migrate_provider_section (res://core/SaveService.gd:658)
+       [1] apply_save (res://core/SaveService.gd:373)
+       [2] load_from (res://core/SaveService.gd:307)
+       [3] test_a_provider_can_migrate_its_own_older_section (res://tests/test_save.gd:620)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] run_all (res://tests/test_save.gd:28)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+       [7] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: section 'roads' is absent from this save; clearing.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:358)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] request_game_action (res://core/SaveService.gd:555)
+       [3] test_settings_game_actions_use_the_service_side (res://tests/test_save.gd:690)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] run_all (res://tests/test_save.gd:28)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+       [7] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService: provider 'roads' did not clear (2).
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] apply_save (res://core/SaveService.gd:361)
+       [1] load_from (res://core/SaveService.gd:307)
+       [2] request_game_action (res://core/SaveService.gd:555)
+       [3] test_settings_game_actions_use_the_service_side (res://tests/test_save.gd:690)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] run_all (res://tests/test_save.gd:28)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+       [7] _initialize (res://tests/run_tests.gd:31)
+WARNING: SaveService.request_game_action('quit_desktop'): the menu scene is P5.x; ignored.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] request_game_action (res://core/SaveService.gd:557)
+       [1] test_settings_game_actions_use_the_service_side (res://tests/test_save.gd:691)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] run_all (res://tests/test_save.gd:28)
+       [4] _run_suite (res://tests/run_tests.gd:76)
+       [5] _initialize (res://tests/run_tests.gd:31)
+test_save.gd                    170 assertions, 0 failures
+tests: 170 assertions, 0 failures
+test.sh: OK

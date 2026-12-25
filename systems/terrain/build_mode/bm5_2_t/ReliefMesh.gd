@@ -78,7 +78,8 @@ static func _fine(plan: Dictionary, sheet: Sheet, quad: Vector2i, grid: int, ste
 	for z in side:
 		for x in side:
 			var at := Vector2((global.x + x - 1) * cell - half, (global.y + z - 1) * cell - half)
-			shapes[z * side + x] = PathRelief.shape(at, recipe[0], recipe[1], recipe[2])
+			var bed := PathRelief.bed_offset(recipe[3], Vector2(x - 1, z - 1) / n)
+			shapes[z * side + x] = PathRelief.shape(at, recipe[0], recipe[1], recipe[2], bed)
 	var start := sheet.positions.size()
 	for z in n + 1:
 		for x in n + 1:

@@ -1,0 +1,80 @@
+Blockscape / Road building / Wave 8 / RB8.3
+V · Prove multiple solutions per challenge
+
+Work at the Blockscape repository root. Execute only this assignment.
+Effort — max / ultra or highest supported for this task, review, follow-ups and retests.
+Only a genuinely trivial mechanical substep may use lower effort. Record the exception.
+Follow AGENTS.md local-first model routing. Effort does not change model permissions.
+Prerequisite — Wave 7 passed and committed. Verify road-building-wave-7-end at HEAD and read agent-runs/road-building/wave-7/WAVE-GATE.md.
+
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before editing read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md and skills/08-testing-and-verification.md.
+Read docs/road-building/README.md including the run protocol and Wave 8, PLAYBOOK.md,
+SURFACES.md and the relevant examples in FIELD-NOTES.md in the same folder.
+Also read skills/06-simulation-agents.md.
+
+Wave outcome
+Enter a free workshop or choose three replayable traffic problems from the existing catalogue. No zoning or unrelated progression gates stand between the player and a road.
+
+Coordination
+C/S owns challenge content and the scenario panel under the P5.1 grant. H owns menu entry and hints outside that panel. V balances each schedule. C verifies completion, recovery and saves through the normal district flow.
+Wait for RB8.1's preflight and agent-runs/road-building/wave-8/WAVE-HANDOFF.md.
+Confirm the recorded baseline and your exclusive file grants. Respect sibling edits.
+Publish examples of agreed records early. Use fixtures while producers work, then rerun
+with real providers. Do not create agents, stage, commit, tag or edit another lane.
+Send any §11 request with caller, proposed addition, fallback and blocker to RB8.1.
+
+Other assignments
+  RB8.1 C · Keep workshop, records and city saves separate
+  RB8.2 C/S · Build the workshop and three challenges
+  RB8.4 H · Open directly into road play
+
+Implementation
+Build repeatable traces for the two solutions in each brief with the real road and signal editing interfaces. Work with C/S on nontrivial fixed demand and budget derived from actual quotes. Confirm that downstream storage and movement capacity determine the outcome. Keep the losing traces, two passing traces and score breakdowns with each fixture. Report the final numbers to C/S for content edits.
+
+Write scope
+  systems/mobility/ and tests/acceptance/road_building/rb8_balance/
+  tests/test_rb8_3_v.gd
+  agent-runs/road-building/wave-8/RB8.3.interface.md
+  agent-runs/road-building/wave-8/RB8.3.report.md
+  agent-runs/road-building/wave-8/RB8.3.evidence/
+  agent-runs/road-building/wave-8/RB8.3.done
+  Keep core/, project.godot, shared contract files and sibling reports read-only.
+Directory grants cover only relevant files in this lane and their necessary UID/import
+sidecars. Narrow grants in preflight. Preserve other work. Never change frozen signatures.
+
+Shared constraints
+Use typed GDScript and Godot-native assets. No C#, GDExtension, CSG or JSON saves.
+Use integer cents, Resource persistence, stable IDs and compatible legacy defaults.
+Use approved facades and null-safe service lookup. No direct UI/system imports or
+cross-lane private access. Preserve the existing district. Keep previews free of live
+writes. One gesture is one draft step. Apply is one reversible district transaction.
+
+Acceptance
+Rerun each strategy at least twice with identical demand. Prove no-op, cosmetic edit, disconnected origin, parking-only removal and a route that pushes the queue to residents cannot cheat the objective. Show the seeded failures and budget margin.
+Add focused, non-vacuous coverage in tests/test_rb8_3_v.gd. Confirm discovery.
+Perform and verify all suggested follow-ups within scope before reporting. For another
+lane's issue, send a reproducer to RB8.1, have the owner fix it this wave and retest.
+Do not defer actionable work to the user or a later wave.
+
+Run in Git Bash from the root. Use scratch saves. Resolve Godot only via scripts/godot.sh.
+  bash scripts/check.sh
+  bash scripts/test.sh rb8_3_v
+  bash scripts/test.sh mobility
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  bash scripts/test.sh contract
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Combined windowed exercise
+Start from the title screen. Build freely and save, enter each challenge, watch its losing baseline, try two different winning strategies, undo, retry and continue in free build. Confirm none of the original scenarios changed.
+Coordinate the window with RB8.1. Verify your contribution in the real game. Save useful
+evidence. Headless checks cannot establish appearance. Record any missing check as NOT RUN.
+
+Report under agent-runs/road-building/wave-8/RB8.3.report.md using skills/10 §4. List revision,
+files, effort, command results and exit codes, nonzero assertions, observed evidence,
+contracts, follow-ups and risks. Use FAIL for a failed or blocked gate.
+Write agent-runs/road-building/wave-8/RB8.3.done last as one line, PASS or FAIL.
+A lane PASS requires your observed acceptance and passing checks. Return the evidence
+to RB8.1 for the integrated gate. Stay available for same-wave repairs. Only RB8.1
+may commit after the combined tests pass, verify the commit and advance to the next wave.

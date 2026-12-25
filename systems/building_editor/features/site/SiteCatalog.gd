@@ -223,6 +223,8 @@ static func _drive_through_controls() -> Array[Dictionary]:
 static func _parking_controls() -> Array[Dictionary]:
 	return [
 		_control(&"angle", "Parking angle", &"select", "90", 0.0, 0.0, 0.0, "°", PARKING_ANGLES),
+		_control(&"hand", "Angled direction", &"select", "left", 0.0, 0.0, 0.0, "", ["left", "right"]),
+		_control(&"ev", "EV stalls", &"stepper", 0, 0.0, 40.0, 1.0, ""),
 		_control(&"stalls", "Stalls", &"stepper", 6, 1.0, 40.0, 1.0, ""),
 		_control(&"accessible", "Accessible stalls", &"stepper", 0, 0.0, 20.0, 1.0, ""),
 		_control(&"stall_width_m", "Stall width", &"slider", 2.7, 2.4, 3.2, 0.05, "m"),

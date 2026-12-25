@@ -100,7 +100,7 @@ func refresh() -> void:
 	visible = true
 	if _title != null:
 		_title.text = tool.display_name
-	var specs := ToolService.get_option_specs()
+	var specs := _with_road_plan_specs(ToolService.get_option_specs())
 	var signature := _signature(specs)
 	if signature != _built_signature:
 		_build_rows(specs)
@@ -741,6 +741,37 @@ func _on_command_changed(_command: EditorCommand) -> void:
 
 
 # --- helpers ----------------------------------------------------------------
+
+## Road plans expose Free draw and Guides as distinct switches beside Grid, Road magnets
+## and Angle (RB3.3). The tool's own specs stay untouched; the extra toggles are added
+## only while a road plan is active and send their value through ToolService.set_option().
+func _with_road_plan_specs(base: Array[ToolOption]) -> Array[ToolOption]:
+	var specs: Array[ToolOption] = []
+	for spec in base:
+		if spec != null:
+			specs.append(spec)
+	var snapshot := ToolService.road_plan_snapshot()
+	if snapshot.is_empty() or not bool(snapshot.get("active", false)):
+		return specs
+	var have := {}
+	for spec in specs:
+		have[spec.id] = true
+	if not have.has(&"free"):
+		specs.append(_road_toggle(&"free", "Free draw", bool(snapshot.get("free", false))))
+	if not have.has(&"guides"):
+		specs.append(_road_toggle(&"guides", "Guides", bool(snapshot.get("guides", false))))
+	return specs
+
+
+func _road_toggle(id: StringName, label: String, value: bool) -> ToolOption:
+	var option := ToolOption.new()
+	option.id = id
+	option.label = label
+	option.kind = ToolOption.Kind.TOGGLE
+	option.value = value
+	option.live_preview = true
+	return option
+
 
 func _push(id: StringName, value: Variant) -> void:
 	if _updating:

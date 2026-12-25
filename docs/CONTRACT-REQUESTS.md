@@ -1187,3 +1187,67 @@ Rules for the integrator:
 - **Data** `BuildingBlueprint.blocks: Dictionary`, empty for Studio designs and older saves; written to `to_dict()` only when non-empty.
 - **LiveLotQuote** optional request key `anchor_transform` for `KIND_REVISION`: where the new outline is centred, so unchanged walls do not move.
 - **BuildingRegistry** `set_hidden(id, hidden)`: rendering only; the builder hides a standing building while it draws the blocks in its place.
+
+### CR-200 — Road plan lifecycle and data (C, R, I, T, H)
+
+- **Status:** resolved (additive v13). ToolService coordinates road drafts for map input, controls, terrain and one district command. Existing tools without begin_road_plan continue unchanged. Outside Roads the snapshot is empty and intents return false. Missing providers block affected operations. No save fields change. See agent-runs/road-building/wave-2/WAVE-HANDOFF.md and tests/test_rb2_*.gd.
+
+### CR-201 — Road plan tool intents and authored curve data (C, R, I, H)
+
+- **Requested by:** lane R (RB3.2).
+- **Status:** resolved (additive v14, road-building Wave 3).
+- **Why:** H needs buttons and a keyboard path for Curve, Straighten, Finish and Cancel without importing systems; I needs curve intents and published authored-curve data for anchors and snap sources.
+- **Signatures:** additive `ToolService.road_plan_tool_intent(action: StringName) -> bool` forwarding to the active tool's `curve_intent()`; `RoadSegment` optional `curve_version`, `curve_knots`, `curve_corners`, `curve_tangents`; additive trailing `curve: Dictionary = {}` on `RoadNetwork.plan_placement`; snapshot keys `guides`, `free`, `snap_source`, `curve`, `can_straighten`, `can_finish`, `bend_grip`, `grips`. Existing signatures and legacy saves unchanged.
+- **Fallback:** none needed; implemented by C and R in this wave. Details: agent-runs/road-building/wave-3/RB3.2.interface.md and tests/test_rb3_*.gd.
+
+### CR-202 — One-way profiles, lane interval data and lane-edit session (R, C, V, I, H)
+
+- **Requested by:** lane R (RB4.2) with C, V, I and H.
+- **Status:** resolved (additive v15, road-building Wave 4).
+- **Why:** the outside plus adds, tapers, branches and merges a lane beside an existing road; traffic needs directed lane successors and the HUD needs a public preview snapshot.
+- **Additive data:** `RoadProfile.one_way` (`0` two-way legacy default, `+1` forward, `-1` backward; written only when nonzero; legacy rows load two-way). `RoadSegment.lane_edits: Array[Dictionary]` (empty by default; rows carry stable `lane_id`, role, segment, side, arrival, host stations, widths and predecessor/successor IDs; saved only when non-empty and remapped across a split).
+- **Additive facade:** `ToolService.road_lane_active()`, `road_lane_snapshot()`, `road_lane_begin(host_id, params)`, `road_lane_update(params)`, `road_lane_intent(action)` (continue, merge, toggle_arrival, flip, left, right, accept, cancel/remove) and `road_lane_commit()`. Outside a lane session the snapshot is empty and intents return false. `LaneEditCommand` is one reversible `EditorCommand` charging exact cents once; `RoadLaneEdit.plan/validate_plan/apply_plan/remap_for_split` is the pure model; `LaneGraph` adds `get_lane_ids()`, `get_lane_links()`, `get_lane_capacity()`, `get_lane_role()`, `get_lane_segment()`, `get_lane_movement_count()`, `get_allowed_movements()` and `find_lane_route()` while keeping aggregate edge queries compatible. `RoadLaneInput` exposes handle collection, 32 logical px hit testing, signed displacement, mode hysteresis and gesture state.
+- **Fallback:** none needed; implemented by R, C, V, I and H in this wave. Details: agent-runs/road-building/wave-4/RB4.*.interface.md and tests/test_rb4_*.gd.
+
+### CR-203 — Live lane input, parking approval, automatic site blocking and traffic lane links (C, R, Z, B, P, V, I, H)
+
+- **Requested by:** lane C (RB5.1) with R, Z, B, P, V, I and H, closing the Wave 4 gaps accepted by Jared.
+- **Status:** resolved (additive v16, road-building Wave 5).
+- **Why:** lane widening must disclose and convert parking with consent, must block occupied, protected, community and entrance conflicts automatically, must run from the live 3D controller and HUD overlay, and traffic must consume lane successors.
+- **Additive facade:** `ToolService.road_lane_intent` accepts `approve_parking`/`use_parking`; snapshot adds `parking_loss`, `parking_lost`, `parking_approval_required`, `parking_conversion`, `affected_sites`; `RoadLaneEdit.plan` accepts `accept_parking_loss`, `entrances` and `community_owned`, screens `ParcelManager` locked/community/occupied lots and `BuildingRegistry` overlaps, and blocks with named reasons. `ToolService.road_lane_handles(project, selected_id)` and `road_lane_changed_serial()` publish live handles and refresh ticks for `RoadLaneOverlay`. `InteractionController` renders/uses live lane handles from the 3D camera and starts/cancels lane gestures; `HUDRoot` mounts `RoadLaneOverlay`. `TrafficSim` consumes lane links via `sync_lane_strips`, `add_lane_trip(from, to, vph)`, `get_lane_flow`, `get_lane_saturation`, `get_lane_links`, `get_lane_delay_s` and `get_lane_trip_count`.
+- **Fallback:** none needed; no frozen signature changed.
+
+### CR-204 — Junction upgrades, phases, crossings and node record (C, R, V, I, H)
+
+- **Requested by:** lane C (RB6.1) with R, V, I and H, road-building Wave 6.
+- **Status:** resolved (additive v17, road-building Wave 6).
+- **Why:** players upgrade a crossing in place (priority, signals, turns, stop line, compact roundabout) as one reversible edit while preserving manual movements and occupied sites.
+- **Additive data:** `RoadNode.junction: Dictionary` (empty by default; saved only when non-empty and restored by `RoadNetwork.capture_state/apply_state`). Record holds version, preset, priority arm, manual turns, phases, crossings, stop line, ring radius, roundabout flag, arm IDs and movement IDs.
+- **Additive facade:** `RoadJunctionEdit.plan(network, node_id, params)`, `validate_plan(network, plan)`, `apply_plan(network, plan)`, `remap_for_topology(node)`; `JunctionEditCommand` is one reversible `EditorCommand` charging exact cents once; `ToolService.road_junction_active()`, `road_junction_snapshot()`, `road_junction_changed_serial()`, `road_junction_begin(node_id, params)`, `road_junction_update(params)`, `road_junction_intent(action, value = null)` and `road_junction_commit()`. `JunctionOverlay` reads only the snapshot and sends intents; `HUDRoot.get_junction_overlay()` mounts it.
+- **Fallback:** none needed; no frozen signature changed.
+
+### CR-205 — Isolated traffic trials, schedules, queue measurement and display samples (C, V, R, H, C/S)
+
+- **Requested by:** lane C (RB7.1) with V, R, H and C/S, road-building Wave 7.
+- **Status:** resolved (additive v18, road-building Wave 7).
+- **Why:** the player must replay a repeatable traffic test against the current layout and a draft without touching live district state, compare queues and spillback, preview lane changes at 1x or fast speed, and restore the session best.
+- **Additive facade:** `TrafficTrial.make_schedule(network, params, live_trips)`, `validate_schedule(state, schedule)`, `simulate(state, schedule, ticks)`, `display_samples(state, schedule, progress_s, speed)` and `state_hash(state)`; `TrafficSim.get_trip_samples()` and `set_junction_records(records)`; `JunctionEditCommand` and `LaneEditCommand` unchanged. `ToolService.road_trial_active()`, `road_trial_snapshot()`, `road_trial_changed_serial()`, `road_trial_begin(params)`, `road_trial_update(params)`, `road_trial_intent(action)` (replay, fast, restore_best, apply, cancel/exit) and `road_trial_display_samples(progress_s, speed = -1.0)`; `road_junction_handles(project, selected_id)` and `road_junction_diagram(project, selected_id)` publish world-space diagram data. `JunctionOverlay.set_world_projection(project)`, `begin_stop_line_drag`, `drag_stop_line`, `end_stop_line_drag`, `get_diagram()`; `TrafficTrialOverlay` reads trial snapshots and samples only; `HUDRoot.get_traffic_trial_overlay()` mounts it. `RoadIntersectionBuilder.plan` reads the roundabout junction record for its pavement radius.
+- **Fallback:** none needed; no frozen signature changed.
+
+### CR-206 — Road workshop, three traffic challenges, automatic site discovery and community lookup (C, C/S, V, H)
+
+- **Requested by:** lane C (RB8.1/RB8.2) with C/S, V and H, road-building Wave 8.
+- **Status:** resolved (additive v19, road-building Wave 8).
+- **Why:** the player needs a free road workshop and repeatable traffic challenges reachable without zoning gates, plus automatic driveway/entrance discovery and community street protection.
+- **Additive data:** four new scenario files `road_workshop.json`, `market_street_turn.json`, `mill_gate.json`, `two_schools_one_hill.json`; the original six files keep their ids, types and checks. Objectives use existing `metric`, `budget`, `count`, `preserve` kinds with traffic metrics.
+- **Additive facade:** `RoadLaneEdit.plan` adds `auto_entrances` (default true), `auto_entrances` result rows and automatic community parcel blocking with a revise-the-community reason; `RoadJunctionEdit.plan` names community parcels automatically; `ScenarioService.is_workshop_id(id)`, `is_workshop()`, `WORKSHOP_IDS` and traffic metric reads `traffic_delay` / `traffic_saturation` from live mobility data.
+- **Fallback:** none needed; no frozen signature changed.
+- **Wave 8 completion (v19):** `ScenarioDef` adds `content_version` and `challenge` (traffic fixture: ticks, seed, delay cap, minimum completion, route pairs, budget). `ScenarioService` adds `get_content_version`, `get_challenge`, `resolve_challenge_pairs`, `save_challenge_draft`, `get_challenge_draft`, `publish_challenge_result`, `get_challenge_record`, `retry_active`, `continue_in_free_build`, `get_last_workshop_source`; its save provider version is 2 and `migrate_state` passes version 1 sections through. Records and drafts are isolated per challenge id and content version; wrong-version entries are discarded on load. `ScenarioHud` adds a Road Workshop button, Retry button, picker labels ("Road workshop —", "Traffic challenge —"), optional dismissible/replayable hint control, and Retry / Edit again / Keep in free build completion actions, all through the scenario owner. Starting roads reuse an existing road node within 0.5 m so multi-road challenge layouts form real junctions.
+
+### CR-207 — Road-building release gate (C, R, V, I, H)
+
+- **Requested by:** release gate Wave 9.
+- **Status:** resolved (release verification, no new frozen signature, v20).
+- **Scope:** no production facade changes. Wave 9 adds release tests `tests/test_rb9_1_c.gd`, `tests/test_rb9_2_r.gd`, `tests/test_rb9_3_v.gd`, `tests/test_rb9_4_i.gd`, `tests/test_rb9_5_h.gd` and windowed board `tests/acceptance/road_building/rb9/`, plus `agent-runs/road-building/RELEASE.md` and Wave 9 reports.
+- **Coverage:** catalog compatibility and six passing traces through real `ScenarioService`; 400-segment geometry rebuild (median 4.27 ms, p95 5.21 ms in this run), curved split upstream samples and full undo; traffic volume conservation, deterministic repeat scores, dynamic reroute, unserved route visibility and trial exit restoration; default Continue beside versus explicit Merge into lane, fresh-branch isolation, ring upgrade and exact undo; first-use wording for entry, hint, win actions and free build.
+- **Fallback:** none needed. Known gaps stay recorded in RELEASE.md and WAVE-GATE.md.

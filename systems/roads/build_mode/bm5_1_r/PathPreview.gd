@@ -12,6 +12,7 @@ const LIFT_M := 0.05
 
 var _drawing := ImmediateMesh.new()
 var _paint: StandardMaterial3D
+var _strip: StandardMaterial3D
 
 
 func _init() -> void:
@@ -40,11 +41,19 @@ func strip(line: PackedVector2Array, widths: PackedFloat32Array, color: Color) -
 	var fine := PathShape.resample(line, widths, 1.0)
 	var points: PackedVector2Array = fine["points"]
 	var full: PackedFloat32Array = fine["widths"]
-	_drawing.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _paint)
+	if _strip == null:
+		_strip = _paint.duplicate() as StandardMaterial3D
+		_strip.albedo_texture = RoadRoot.Recipes.resolve("shared_blank").texture
+		_strip.set_meta(&"recipe_key", "shared_blank")
+	_drawing.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, _strip)
+	var arc := 0.0
 	for i in points.size():
 		var along := points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]
 		var side := along.normalized().orthogonal() * full[i] * 0.5
+		if i > 0:
+			arc += points[i].distance_to(points[i - 1])
 		for spot: Vector2 in [points[i] - side, points[i] + side]:
+			_drawing.surface_set_uv(Vector2(arc / 17.0, 0.0 if spot == points[i] - side else 1.0))
 			_drawing.surface_set_color(color)
 			_drawing.surface_add_vertex(_on_ground(spot))
 	_drawing.surface_end()

@@ -1,0 +1,81 @@
+Blockscape / Road building / Wave 6 / RB6.2
+R · Rebuild the junction without redrawing arms
+
+Work at the Blockscape repository root. Execute only this assignment.
+Effort — max / ultra or highest supported for this task, review, follow-ups and retests.
+Only a genuinely trivial mechanical substep may use lower effort. Record the exception.
+Follow AGENTS.md local-first model routing. Effort does not change model permissions.
+Prerequisite — Wave 5 passed and committed. Verify road-building-wave-5-end at HEAD and read agent-runs/road-building/wave-5/WAVE-GATE.md.
+
+Read skills/10-agent-lanes-and-handoffs.md first and last. Before editing read AGENTS.md,
+skills/01-architecture-contracts.md, skills/00-engine-and-cli.md and skills/08-testing-and-verification.md.
+Read docs/road-building/README.md including the run protocol and Wave 6, PLAYBOOK.md,
+SURFACES.md and the relevant examples in FIELD-NOTES.md in the same folder.
+Also read skills/03-roads-geometry.md.
+
+Wave outcome
+Start from a working automatic crossing. Change priority, assign turns, tune signals, move a stop line or trade a junction for a compact roundabout.
+
+Coordination
+R provides candidate arms, movement IDs and crossings. V validates turn legality and phase conflicts. I and H expose the shared edit. C verifies that changing topology preserves unrelated manually authored movements and occupied sites.
+Wait for RB6.1's preflight and agent-runs/road-building/wave-6/WAVE-HANDOFF.md.
+Confirm the recorded baseline and your exclusive file grants. Respect sibling edits.
+Publish examples of agreed records early. Use fixtures while producers work, then rerun
+with real providers. Do not create agents, stage, commit, tag or edit another lane.
+Send any §11 request with caller, proposed addition, fallback and blocker to RB6.1.
+
+Other assignments
+  RB6.1 C · Make junction upgrades reversible
+  RB6.3 V · Give turn rules real consequences
+  RB6.4 I · Pick and move junction details
+  RB6.5 H · Make turns and phases readable
+
+Implementation
+Extend the existing junction polygon and curb-return builder. Resolve automatic T, four-way and skew approaches. Support priority signs, stop bars, signals, short turn pockets, moved anchors, mini and standard single-lane roundabouts with real entrances, yields, ring direction and exits. Fit within available footprint. Match SVG ports or compose supplied masks. Preserve crossings, honored overrides and bridge distinctions. Recompute only affected trims and quote incremental work.
+
+Write scope
+  systems/roads/, data/RoadNode.gd, data/RoadSegment.gd and data/RoadProfile.gd
+  tests/test_rb6_2_r.gd
+  agent-runs/road-building/wave-6/RB6.2.interface.md
+  agent-runs/road-building/wave-6/RB6.2.report.md
+  agent-runs/road-building/wave-6/RB6.2.evidence/
+  agent-runs/road-building/wave-6/RB6.2.done
+  Keep core/, project.godot, shared contract files and sibling reports read-only.
+Directory grants cover only relevant files in this lane and their necessary UID/import
+sidecars. Narrow grants in preflight. Preserve other work. Never change frozen signatures.
+
+Shared constraints
+Use typed GDScript and Godot-native assets. No C#, GDExtension, CSG or JSON saves.
+Use integer cents, Resource persistence, stable IDs and compatible legacy defaults.
+Use approved facades and null-safe service lookup. No direct UI/system imports or
+cross-lane private access. Preserve the existing district. Keep previews free of live
+writes. One gesture is one draft step. Apply is one reversible district transaction.
+
+Acceptance
+Exercise offsets, broad and narrow legs, wrong-way entry, near-coincident ends, grade separation, five arms, ring too small and a manual sidewalk fix. Validate triangulation, no paint across the island, legal turn endpoints and correct footprint rollback.
+Add focused, non-vacuous coverage in tests/test_rb6_2_r.gd. Confirm discovery.
+Perform and verify all suggested follow-ups within scope before reporting. For another
+lane's issue, send a reproducer to RB6.1, have the owner fix it this wave and retest.
+Do not defer actionable work to the user or a later wave.
+
+Run in Git Bash from the root. Use scratch saves. Resolve Godot only via scripts/godot.sh.
+  bash scripts/check.sh
+  bash scripts/test.sh rb6_2_r
+  bash scripts/test.sh road_math_rings
+  bash scripts/test.sh
+  bash scripts/test.sh architecture
+  bash scripts/test.sh contract
+  "$(bash scripts/godot.sh)" --path . -- --dev
+
+Combined windowed exercise
+Convert a busy four-way to signals, add a protected left turn, move the stop line, inspect a crossing and swap to a roundabout. Try a too-small ring. Compare routing, undo and reload. Repeat on a skew T with an existing turn ban.
+Coordinate the window with RB6.1. Verify your contribution in the real game. Save useful
+evidence. Headless checks cannot establish appearance. Record any missing check as NOT RUN.
+
+Report under agent-runs/road-building/wave-6/RB6.2.report.md using skills/10 §4. List revision,
+files, effort, command results and exit codes, nonzero assertions, observed evidence,
+contracts, follow-ups and risks. Use FAIL for a failed or blocked gate.
+Write agent-runs/road-building/wave-6/RB6.2.done last as one line, PASS or FAIL.
+A lane PASS requires your observed acceptance and passing checks. Return the evidence
+to RB6.1 for the integrated gate. Stay available for same-wave repairs. Only RB6.1
+may commit after the combined tests pass, verify the commit and advance to the next wave.

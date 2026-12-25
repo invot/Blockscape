@@ -18,6 +18,7 @@ var _immediate: ImmediateMesh = null
 var _instance: MeshInstance3D = null
 var _material: StandardMaterial3D = null
 var _frame: MeshInstance3D
+var _surface: MeshInstance3D
 
 
 func _ready() -> void:
@@ -26,6 +27,8 @@ func _ready() -> void:
 
 func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -> void:
 	_ensure()
+	if _surface != null:
+		_surface.hide()
 	if _frame != null:
 		_frame.hide()
 	if _immediate == null:
@@ -33,6 +36,24 @@ func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -
 	_immediate.clear_surfaces()
 	if points.size() < 2 or profile == null:
 		return
+	var root := get_parent() as RoadRoot
+	if root != null:
+		if _surface == null:
+			_surface = MeshInstance3D.new()
+			_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_surface)
+		var span := 0.0
+		for index in range(1, points.size()):
+			span += points[index].distance_to(points[index - 1])
+		if span > 0.05:
+			var segment := RoadSegment.new()
+			segment.profile = profile
+			segment.control_points = points
+			var mesh := RoadMeshBuilder.build(segment, 0.0, 0.0, RoadRoot.ground_sampler())
+			for index in mesh.get_surface_count():
+				mesh.surface_set_material(index, root._material_for(mesh.surface_get_name(index), profile))
+			_surface.mesh = mesh
+			_surface.show()
 	var width := profile.get_total_width()
 	var color := VALID_COLOR if valid else INVALID_COLOR
 	var half := width * 0.5
@@ -43,7 +64,7 @@ func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -
 		for i in points.size():
 			var right := _right_at(points, i)
 			var point: Vector3 = points[i] + right * half * side
-			point.y += LINE_LIFT_M
+			point.y += LINE_LIFT_M + RoadProfile.CURB_RISE
 			if has_previous:
 				_immediate.surface_set_color(color)
 				_immediate.surface_add_vertex(previous)
@@ -51,7 +72,8 @@ func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -
 				_immediate.surface_add_vertex(point)
 			previous = point
 			has_previous = true
-	_add_dashes(points, color)
+	if root == null:
+		_add_dashes(points, color)
 	for center in [points[0], points[-1]]:
 		var previous: Vector3 = center + Vector3.RIGHT * 1.5
 		for i in range(1, 21):
@@ -84,6 +106,8 @@ func show_bridge(points: PackedVector3Array, width: float, style: int) -> void:
 
 
 func clear() -> void:
+	if _surface != null:
+		_surface.hide()
 	if _frame != null:
 		_frame.hide()
 		_frame.mesh = null
@@ -163,3 +187,58 @@ func _ensure() -> void:
 	_instance.mesh = _immediate
 	_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_instance)
+
+var _pending: Node3D
+
+
+func clear_plan() -> void:
+	if is_instance_valid(_pending):
+		_pending.free()
+		_pending = null
+
+
+## Render the staged graph after splitting. A bridge crossing has no shared
+## node, so it receives neither an apron nor a connection marker.
+func show_plan(graph: RoadNetwork, changed: Dictionary, ground: Callable) -> void:
+	clear_plan()
+	var root := get_parent() as RoadRoot
+	if changed.is_empty() or root == null:
+		return
+	_pending = Node3D.new()
+	_pending.name = "PendingRoads"
+	add_child(_pending)
+	var aprons := {}
+	var raises := {}
+	var touched := {}
+	for id in changed:
+		var segment := graph.get_segment(id)
+		touched[segment.start_node_id] = true
+		touched[segment.end_node_id] = true
+	for key in touched:
+		var node := graph.get_road_node(key)
+		var incident := StreetZones.arms(graph, node)
+		if incident.is_empty() or not RoadIntersectionBuilder.needs_slab(node, incident):
+			continue
+		var result := RoadIntersectionBuilder.build(node, incident, ground)
+		if not result.get("ok", false):
+			continue
+		var junction := MeshInstance3D.new()
+		junction.mesh = result.mesh
+		root._apply_junction_materials(junction)
+		_pending.add_child(junction)
+		raises[key] = maxf(float(result.get("surface_y", node.position.y)) - node.position.y, 0.0)
+		if not result.get("fallback", false):
+			aprons[key] = RoadIntersectionBuilder.apron_reach(node, incident)
+	for id in changed:
+		var segment := graph.get_segment(id)
+		var a := segment.start_node_id
+		var b := segment.end_node_id
+		var mesh := RoadMeshBuilder.build_street(graph, segment, [],
+			RoadRoot.trim_at(segment, a, aprons), RoadRoot.trim_at(segment, b, aprons),
+			ground, raises.get(a, 0.0), raises.get(b, 0.0))
+		var span := MeshInstance3D.new()
+		span.name = String(segment.id)
+		span.mesh = mesh
+		for i in mesh.get_surface_count():
+			span.set_surface_override_material(i, root._material_for(mesh.surface_get_name(i), segment.profile))
+		_pending.add_child(span)

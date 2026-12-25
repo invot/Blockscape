@@ -1,13 +1,9 @@
 class_name SitePreview
 extends RefCounted
-## Optional greybox mesh for a Site preview (BC3.4).
-##
-## The preview value is the source of truth; this builder only makes it visible in
-## the Studio. Surfaces follow the existing material ids (skills/05 §8). Winding is
-## corrected locally: MeshSurfaceSet aligns the right-hand cross with the normal,
-## but Godot's front face is the negated cross, so its up-facing pads are culled.
+## Shared Studio, district and runtime site geometry. Keep textured pavement
+## separate from the palette builder because its vertices carry page UVs.
 
-const PAD_LIFT := 0.03
+const Paving := preload("res://systems/building_editor/features/site/SitePaving.gd")
 const GARAGE_HEIGHT_M := 3.0
 const GARAGE_ROOF_LIFT := 0.15
 const SIGN_PLATE_HEIGHT_M := 0.7
@@ -16,6 +12,8 @@ const SIGN_POST_M := 0.1
 
 static func build_mesh(preview: Dictionary) -> ArrayMesh:
 	var surfaces := _Builder.new()
+	var paving := Paving.new()
+	paving.local_space = bool(preview.get("local_space", false))
 	var items: Array = preview.get("items", [])
 	for raw in items:
 		if not (raw is Dictionary):
@@ -23,21 +21,9 @@ static func build_mesh(preview: Dictionary) -> ArrayMesh:
 		var entry: Dictionary = raw
 		var world: Dictionary = entry.get("world", {})
 		var kind := StringName(entry.get("kind", &""))
-		match kind:
-			&"garage":
-				_garage(surfaces, world)
-			&"driveway", &"drive_through":
-				_pad_set(surfaces, world, &"concrete", 0.02)
-			&"parking":
-				_parking(surfaces, world)
-			&"loading":
-				_pad_set(surfaces, world, &"concrete", 0.02)
-			&"accessibility":
-				_pad(surfaces, SiteGeom.as_points(world.get("footprint", [])), &"trim", PAD_LIFT)
-			&"curb_transition":
-				_pad(surfaces, SiteGeom.as_points(world.get("footprint", [])), &"concrete", 0.02)
-			_:
-				pass
+		if kind == &"garage":
+			_garage(surfaces, world)
+		paving.add_item(kind, world)
 		var marker_rows: Array = world.get("markers", [])
 		for raw_marker in marker_rows:
 			if raw_marker is Dictionary:
@@ -45,8 +31,40 @@ static func build_mesh(preview: Dictionary) -> ArrayMesh:
 	var curb: Dictionary = preview.get("curb", {})
 	var apron: Dictionary = curb.get("apron", {})
 	if bool(apron.get("ok", false)):
-		_pad(surfaces, SiteGeom.as_points(apron.get("polygon", [])), &"concrete", 0.01)
-	return surfaces.commit(BuildingMaterials.all())
+		paving.patch(SiteGeom.as_points(apron.get("polygon", [])), "driveway", &"concrete")
+	var mesh := surfaces.commit(BuildingMaterials.all())
+	paving.commit(mesh)
+	return mesh
+
+
+## A cached blueprint is shared. Adjust a private copy only when its lot
+## has elevation differences. Never move the building or its collision shell.
+static func at_grade(source: ArrayMesh, placement: Transform3D) -> ArrayMesh:
+	if source == null or TerrainService.get_canvas() == null:
+		return source
+	var changed := false
+	var rows: Array[Array] = []
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		rows.append(arrays)
+		var mat := source.surface_get_material(surface)
+		if mat == null or not mat.has_meta("recipe_key"):
+			continue
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in points.size():
+			var world := placement * points[i]
+			var delta := Paving.contact(Vector2(world.x, world.z)) - world.y
+			if absf(delta) > 0.001:
+				points[i].y += delta
+				changed = true
+		arrays[Mesh.ARRAY_VERTEX] = points
+	if not changed:
+		return source
+	var result := ArrayMesh.new()
+	for i in rows.size():
+		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rows[i])
+		result.surface_set_material(i, source.surface_get_material(i))
+	return result
 
 
 static func _garage(surfaces: _Builder, world: Dictionary) -> void:
@@ -55,26 +73,6 @@ static func _garage(surfaces: _Builder, world: Dictionary) -> void:
 	var wall_material := _material_id(str(details.get("material", "concrete")))
 	_prism(surfaces, footprint, 0.0, GARAGE_HEIGHT_M, wall_material)
 	_roof(surfaces, footprint, GARAGE_HEIGHT_M + GARAGE_ROOF_LIFT)
-	var apron: PackedVector2Array = details.get("apron", PackedVector2Array())
-	_pad(surfaces, apron, &"concrete", 0.02)
-
-
-static func _parking(surfaces: _Builder, world: Dictionary) -> void:
-	var details: Dictionary = world.get("details", {})
-	var aisle: PackedVector2Array = details.get("aisle", PackedVector2Array())
-	_pad(surfaces, aisle, &"concrete", 0.02)
-	var stall_rows: Array = details.get("stalls", [])
-	for raw in stall_rows:
-		if not (raw is Dictionary):
-			continue
-		var row: Dictionary = raw
-		_pad(surfaces, SiteGeom.as_points(row.get("polygon", [])), &"render", 0.025)
-	var access_rows: Array = details.get("access_aisles", [])
-	for raw in access_rows:
-		if not (raw is Dictionary):
-			continue
-		var row: Dictionary = raw
-		_pad(surfaces, SiteGeom.as_points(row.get("polygon", [])), &"trim", PAD_LIFT)
 
 
 static func _marker(surfaces: _Builder, marker: Dictionary) -> void:
@@ -120,32 +118,6 @@ static func _marker(surfaces: _Builder, marker: Dictionary) -> void:
 				rotation
 			)
 			_prism(surfaces, footprint, position.y, maxf(size.y, 0.05), &"trim")
-
-
-static func _pad_set(surfaces: _Builder, world: Dictionary, material: StringName, lift: float) -> void:
-	var pads: Array = world.get("pads", [])
-	for raw in pads:
-		if raw is PackedVector2Array:
-			_pad(surfaces, raw as PackedVector2Array, material, lift)
-
-
-static func _pad(surfaces: _Builder, polygon: PackedVector2Array, material: StringName, lift: float) -> void:
-	if polygon.size() < 3:
-		return
-	var indices := Geom2D.triangulate(polygon)
-	if indices.is_empty():
-		return
-	for index in range(0, indices.size() - 2, 3):
-		var a := polygon[indices[index]]
-		var b := polygon[indices[index + 1]]
-		var c := polygon[indices[index + 2]]
-		surfaces.add_triangle(
-			Vector3(a.x, lift, a.y),
-			Vector3(b.x, lift, b.y),
-			Vector3(c.x, lift, c.y),
-			Vector3.UP,
-			material
-		)
 
 
 static func _prism(

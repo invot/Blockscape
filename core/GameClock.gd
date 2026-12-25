@@ -28,6 +28,19 @@ var _game_ticks: int = 0 ## game-time ticks; each step adds speed_index
 var _last_nonzero_speed: int = 1
 
 
+var _held_speed := -1
+
+
+func hold_road_plan(enabled: bool) -> void:
+	if enabled and _held_speed < 0:
+		_held_speed = speed_index
+		set_speed(0)
+	elif not enabled and _held_speed >= 0:
+		var previous := _held_speed
+		_held_speed = -1
+		set_speed(previous)
+
+
 func _process(delta: float) -> void:
 	advance(delta)
 
@@ -60,6 +73,8 @@ func _step() -> void:
 
 
 func set_speed(index: int) -> void:
+	if _held_speed >= 0 and index != 0:
+		return
 	var clamped := clampi(index, 0, 3)
 	if clamped == speed_index:
 		return
@@ -147,7 +162,7 @@ func save_state() -> Dictionary:
 	return {
 		"sim_ticks": _sim_ticks,
 		"game_ticks": _game_ticks,
-		"speed_index": speed_index,
+		"speed_index": _held_speed if _held_speed >= 0 else speed_index,
 		"last_nonzero_speed": _last_nonzero_speed,
 	}
 

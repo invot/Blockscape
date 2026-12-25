@@ -25,7 +25,7 @@ signal scenario_completed(scenario_id: StringName)
 signal objectives_changed()
 
 const SERVICE_KEY := &"scenarios"
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const SANDBOX_ID := ScenarioDef.SANDBOX_ID
 ## At most one evaluation per this many milliseconds while the world is live; the
 ## pending flag makes the last change land even if it arrives inside the window.
@@ -71,6 +71,10 @@ var _completed_announced: Dictionary = {} ## StringName -> true
 var _eval_pending := false
 var _last_eval_msec := 0
 var _warned_profiles: Dictionary = {} ## StringName -> true, so a typo warns once
+## Wave 8: workshop/challenge records isolated by scenario id and content version.
+var _challenge_records: Dictionary = {} ## StringName -> {version, best, attempts}
+var _challenge_drafts: Dictionary = {} ## StringName -> {version, plan, summary}
+var _last_workshop_source: StringName = &""
 
 
 func _ready() -> void:
@@ -155,6 +159,7 @@ func start_scenario(scenario_id: StringName) -> bool:
 	_tracker = ScenarioObjectiveTracker.new()
 	_tracker.setup(def.objectives)
 	_configure_sim(def)
+	_seed_challenge_traffic(def)
 	for objective in def.objectives:
 		EventBus.objective_updated.emit(objective.id, 0.0)
 	scenario_started.emit(def.id)
@@ -530,7 +535,10 @@ func _apply_roads(rows: Array) -> int:
 			var xz := Vector2(float((point as Array)[0]), float((point as Array)[1]))
 			var position := Vector3(xz.x, TerrainService.get_height_at(xz.x, xz.y), xz.y)
 			if index == 0 or index == points.size() - 1:
-				var node: Variant = network.call("add_node", position, &"")
+				var shared: Variant = _nearby_node(network, xz)
+				var node: Variant = shared
+				if node == null:
+					node = network.call("add_node", position, &"")
 				if node == null:
 					valid = false
 					break
@@ -557,6 +565,22 @@ func _apply_roads(rows: Array) -> int:
 		Ids.observe(StringName(str(segment_value.get("id"))))
 		applied += 1
 	return applied
+
+
+func _nearby_node(network: Object, xz: Vector2) -> Variant:
+	if network == null or not network.has_method("get_nodes"):
+		return null
+	var best: Variant = null
+	var best_d := 0.5
+	for raw in network.call("get_nodes") as Array:
+		if raw == null:
+			continue
+		var pos: Vector3 = raw.position
+		var d := Vector2(pos.x - xz.x, pos.z - xz.y).length()
+		if d <= best_d:
+			best_d = d
+			best = raw
+	return best
 
 
 func _apply_parcels(rows: Array) -> int:
@@ -774,7 +798,39 @@ func _observe(objective: ScenarioObjective) -> float:
 ## Mean of the metric field over the whole district. NO_DATA (NAN) with no metrics
 ## service or an empty field: a missing overlay must hold an objective, never complete
 ## it, and 0.0 would satisfy every "at most" threshold.
+const WORKSHOP_IDS: Array[StringName] = [&"road_workshop", &"market_street_turn", &"mill_gate", &"two_schools_one_hill"]
+
+
+## Wave 8: traffic challenge ids come from one list; the old six stay unchanged.
+func is_workshop_id(scenario_id: StringName) -> bool:
+	return WORKSHOP_IDS.has(scenario_id)
+
+
+func is_workshop() -> bool:
+	return _active != null and is_workshop_id(_active.id)
+
+
+## Wave 8: traffic metrics read the live mobility graph without touching it.
+func _traffic_metric(metric_id: StringName) -> float:
+	var mobility: Object = ServiceLocator.get_service(&"mobility")
+	if mobility == null or not mobility.has_method("get_traffic") or not mobility.has_method("get_lane_graph"):
+		return NO_DATA
+	var traffic: Variant = mobility.call("get_traffic")
+	var lanes: Variant = mobility.call("get_lane_graph")
+	if traffic == null or lanes == null:
+		return NO_DATA
+	if metric_id == &"traffic_saturation":
+		return float(traffic.call("get_average_saturation"))
+	var total := 0.0
+	var nodes: Array = lanes.call("get_node_ids")
+	for node_id in nodes:
+		total += float(traffic.call("get_intersection_delay", node_id))
+	return total
+
+
 func _metric_mean(metric_id: StringName) -> float:
+	if metric_id == &"traffic_delay" or metric_id == &"traffic_saturation":
+		return _traffic_metric(metric_id)
 	var metrics: Object = ServiceLocator.get_service(&"metrics")
 	if metrics == null or not metrics.has_method("get_field"):
 		return NO_DATA
@@ -918,6 +974,178 @@ func _on_building_changed(_instance_id: StringName) -> void:
 	request_evaluation()
 
 
+# --- Wave 8 workshop and challenge records --------------------------------
+
+
+## Content version of a workshop/challenge definition; 0 for anything unknown.
+func get_content_version(scenario_id: StringName) -> int:
+	_ensure_catalog()
+	var def := _library.get_def(scenario_id)
+	return def.content_version if def != null else 0
+
+
+## Traffic fixture for a challenge, or {} for the workshop and old scenarios.
+func get_challenge(scenario_id: StringName) -> Dictionary:
+	_ensure_catalog()
+	var def := _library.get_def(scenario_id)
+	return def.challenge.duplicate(true) if def != null else {}
+
+
+## Resolve a challenge's coordinate pairs to live road node ids, nearest first.
+func resolve_challenge_pairs(scenario_id: StringName, network: Object) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if network == null or not network.has_method("get_nodes"):
+		return out
+	var nodes: Array = network.call("get_nodes")
+	for raw in get_challenge(scenario_id).get("pairs", []):
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		var from_pos: Variant = row.get("from", null)
+		var to_pos: Variant = row.get("to", null)
+		if not (from_pos is Array) or not (to_pos is Array):
+			continue
+		var from_node := _nearest_node_id(nodes, from_pos)
+		var to_node := _nearest_node_id(nodes, to_pos)
+		if from_node == &"" or to_node == &"" or from_node == to_node:
+			continue
+		var resolved := row.duplicate(true)
+		resolved["from_node"] = from_node
+		resolved["to_node"] = to_node
+		out.append(resolved)
+	return out
+
+
+func _nearest_node_id(nodes: Array, point: Array) -> StringName:
+	if point.size() < 2:
+		return &""
+	var tx := float(point[0])
+	var tz := float(point[1])
+	var best := &""
+	var best_d := INF
+	for raw in nodes:
+		var node: Variant = raw
+		if node == null:
+			continue
+		var pos: Vector3 = node.position
+		var d := Vector2(pos.x - tx, pos.z - tz).length()
+		if d < best_d:
+			best_d = d
+			best = node.id
+	return best
+
+
+## Resumable draft, isolated per challenge id and content version.
+func save_challenge_draft(scenario_id: StringName, plan: Dictionary, summary: Dictionary = {}) -> bool:
+	if not is_workshop_id(scenario_id) or plan.is_empty():
+		return false
+	var version := get_content_version(scenario_id)
+	if version <= 0:
+		return false
+	_challenge_drafts[scenario_id] = {
+		"version": version, "plan": plan.duplicate(true), "summary": summary.duplicate(true),
+	}
+	return true
+
+
+func get_challenge_draft(scenario_id: StringName) -> Dictionary:
+	if not _challenge_drafts.has(scenario_id):
+		return {}
+	var entry: Dictionary = _challenge_drafts[scenario_id]
+	if int(entry.get("version", -1)) != get_content_version(scenario_id):
+		return {}
+	return entry.duplicate(true)
+
+
+## Publish a win only when the plan was accepted and a matching measurement passed.
+func publish_challenge_result(scenario_id: StringName, result: Dictionary) -> bool:
+	if not is_workshop_id(scenario_id):
+		return false
+	if not bool(result.get("plan_accepted", false)):
+		return false
+	if not bool(result.get("measured", false)):
+		return false
+	if str(result.get("demand_id", "")).is_empty():
+		return false
+	var version := get_content_version(scenario_id)
+	if version <= 0 or int(result.get("content_version", -1)) != version:
+		return false
+	var value_value: Variant = result.get("measured_value", null)
+	if not (value_value is float or value_value is int):
+		return false
+	var value := float(value_value)
+	if not is_finite(value):
+		return false
+	var passed := bool(result.get("passed", false))
+	var entry: Dictionary = _challenge_records.get(scenario_id, {})
+	if entry.is_empty() or int(entry.get("version", -1)) != version:
+		entry = {"version": version, "best": {}, "attempts": 0}
+	entry["attempts"] = int(entry.get("attempts", 0)) + 1
+	if passed:
+		var old_best: Dictionary = entry.get("best", {})
+		if old_best.is_empty() or value < float(old_best.get("measured_value", INF)):
+			var best := result.duplicate(true)
+			best["scenario_id"] = String(scenario_id)
+			best["content_version"] = version
+			best["measured_value"] = value
+			entry["best"] = best
+	_challenge_records[scenario_id] = entry
+	return passed
+
+
+func get_challenge_record(scenario_id: StringName) -> Dictionary:
+	if not _challenge_records.has(scenario_id):
+		return {}
+	var entry: Dictionary = _challenge_records[scenario_id]
+	if int(entry.get("version", -1)) != get_content_version(scenario_id):
+		return {}
+	return entry.duplicate(true)
+
+
+## Retry the active challenge without deleting its best record or draft.
+func retry_active() -> bool:
+	if _active == null or not is_workshop_id(_active.id):
+		return false
+	return start_scenario(_active.id)
+
+
+## Continue in free build; the source challenge record stays in the ledger.
+func continue_in_free_build() -> bool:
+	if not is_workshop():
+		return false
+	_last_workshop_source = _active.id
+	return start_sandbox(false, false)
+
+
+func get_last_workshop_source() -> StringName:
+	return _last_workshop_source
+
+
+func _seed_challenge_traffic(def: ScenarioDef) -> void:
+	if def.challenge.is_empty():
+		return
+	var mobility: Object = ServiceLocator.get_service(&"mobility")
+	var network: Object = RoadService.get_network()
+	if mobility == null or network == null:
+		return
+	if mobility.has_method("rebuild_now"):
+		mobility.call("rebuild_now")
+	if not mobility.has_method("get_traffic"):
+		return
+	var traffic: Variant = mobility.call("get_traffic")
+	if traffic == null or not traffic.has_method("add_trip"):
+		return
+	if traffic.has_method("clear_load"):
+		traffic.call("clear_load")
+	for row in resolve_challenge_pairs(def.id, network):
+		traffic.call("add_trip", row.get("from_node"), row.get("to_node"), float(row.get("vph", 0.0)))
+
+
+## Version 1 saves predate the workshop ledger; they load with empty records.
+func migrate_state(_from_version: int, section: Dictionary) -> Dictionary:
+	return section
+
+
 # --- save contract §5b ------------------------------------------------------
 
 
@@ -945,6 +1173,9 @@ func save_state() -> Dictionary:
 		"completed_fired": _completed_fired,
 		"objectives": _tracker.save_state() if _tracker != null else {},
 		"heritage": heritage,
+		"workshop_records": _challenge_records.duplicate(true),
+		"workshop_drafts": _challenge_drafts.duplicate(true),
+		"workshop_source": String(_last_workshop_source),
 	}
 
 
@@ -969,6 +1200,37 @@ func load_state(state: Dictionary) -> Error:
 				"zone": int(row.get("zone", -1)),
 				"polygon": (polygon as PackedVector2Array).duplicate(),
 			}
+
+	_ensure_catalog()
+	_challenge_records.clear()
+	_challenge_drafts.clear()
+	_last_workshop_source = &""
+	var saved_records: Variant = state.get("workshop_records", {})
+	if saved_records is Dictionary:
+		for raw_id in (saved_records as Dictionary).keys():
+			var rid := StringName(str(raw_id))
+			var raw_entry: Variant = (saved_records as Dictionary)[raw_id]
+			if not is_workshop_id(rid) or not (raw_entry is Dictionary):
+				continue
+			var entry: Dictionary = raw_entry
+			if int(entry.get("version", -1)) != get_content_version(rid):
+				continue
+			if not (entry.get("best", {}) is Dictionary):
+				continue
+			_challenge_records[rid] = entry.duplicate(true)
+	var saved_drafts: Variant = state.get("workshop_drafts", {})
+	if saved_drafts is Dictionary:
+		for raw_id in (saved_drafts as Dictionary).keys():
+			var did := StringName(str(raw_id))
+			var raw_draft: Variant = (saved_drafts as Dictionary)[raw_id]
+			if not is_workshop_id(did) or not (raw_draft is Dictionary):
+				continue
+			var draft: Dictionary = raw_draft
+			if int(draft.get("version", -1)) == get_content_version(did):
+				_challenge_drafts[did] = draft.duplicate(true)
+	var saved_source := StringName(str(state.get("workshop_source", "")))
+	if is_workshop_id(saved_source):
+		_last_workshop_source = saved_source
 
 	if not started or scenario_id == &"":
 		_active = null

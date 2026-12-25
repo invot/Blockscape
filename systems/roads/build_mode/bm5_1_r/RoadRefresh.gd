@@ -236,6 +236,8 @@ func _drop_node(id: StringName, cuts: Array[Rect2]) -> void:
 
 func _facts_of_segment(segment: RoadSegment) -> int:
 	return hash([segment.control_points, segment.is_curve, segment.is_bridge, segment.bridge_style,
+		segment.uv_origin_m, segment.lane_markings,
+		_nodes.get(segment.start_node_id, {}).get("print", 0), _nodes.get(segment.end_node_id, {}).get("print", 0),
 		segment.profile.signature() + str(segment.profile.lane_back) if segment.profile != null else "",
 		segment.start_node_id, segment.end_node_id,
 		_root._aprons.get(segment.start_node_id, 0.0), _root._aprons.get(segment.end_node_id, 0.0),

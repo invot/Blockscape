@@ -1,0 +1,3 @@
+# RB1.4 · Ground contact
+
+HEAD a4fca002 equals road-building-wave-0-end. TerrainCanvas.get_grade_at and TerrainService.get_height_at remain raw. The derived coarse lattice samples path_surfaces.surface_height_at only on ordinary street centerlines and junction centers. Flat grade 0 → asphalt 0.09 → bed 0.074. The bed below the adjoining sidewalk is also 0.074. No bridge or submerged fill. The refined gravel approach follows positive offsets onto the sidewalk. Inspect TerrainService.get_drawn_height_at against the visible bed and TerrainService.get_surface_height_at for walking. No contract additions or save fields.

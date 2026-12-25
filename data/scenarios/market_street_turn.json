@@ -1,0 +1,204 @@
+{
+  "id": "market_street_turn",
+  "name": "Market Street Turn",
+  "brief": "A busy market street needs a turn lane, a signal change or a small ring so the morning queue clears.",
+  "stub": false,
+  "seed": 902,
+  "content_version": 1,
+  "terrain": {
+    "preset": "flat"
+  },
+  "budget": {
+    "mode": "fixed",
+    "starting_cents": 40000000
+  },
+  "target_agents": {
+    "visible": 200,
+    "statistical": 800
+  },
+  "constraints": {
+    "no_auto_fill": [
+      "residential",
+      "industrial"
+    ],
+    "hint": "Try a roundabout on the centre junction, or widen Market Street to two lanes each way."
+  },
+  "starting_layouts": {
+    "roads": [
+      {
+        "id": "ms_west",
+        "profile": "street",
+        "points": [
+          [
+            -90,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "ms_east",
+        "profile": "street",
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            90,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "ms_south",
+        "profile": "lane",
+        "points": [
+          [
+            0,
+            -70
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      }
+    ],
+    "parcels": [
+      {
+        "id": "ms_market",
+        "zone": "commercial",
+        "density": 1,
+        "polygon": [
+          [
+            20,
+            -40
+          ],
+          [
+            60,
+            -40
+          ],
+          [
+            60,
+            -12
+          ],
+          [
+            20,
+            -12
+          ]
+        ]
+      },
+      {
+        "id": "ms_homes",
+        "zone": "residential",
+        "density": 1,
+        "polygon": [
+          [
+            -70,
+            -40
+          ],
+          [
+            -30,
+            -40
+          ],
+          [
+            -30,
+            -12
+          ],
+          [
+            -70,
+            -12
+          ]
+        ]
+      }
+    ],
+    "buildings": [
+      {
+        "id": "ms_hall",
+        "use_tag": "commercial",
+        "name": "Market Hall",
+        "center": [
+          40,
+          -26
+        ],
+        "size": [
+          18,
+          10
+        ],
+        "storeys": 2
+      },
+      {
+        "id": "ms_flats",
+        "use_tag": "residential",
+        "name": "Market Flats",
+        "center": [
+          -50,
+          -26
+        ],
+        "size": [
+          16,
+          10
+        ],
+        "storeys": 2
+      }
+    ]
+  },
+  "challenge": {
+    "version": 1,
+    "ticks": 24,
+    "seed": 11,
+    "delay_cap_s": 7.0,
+    "min_completion": 0.95,
+    "pairs": [
+      {
+        "id": "through",
+        "from": [
+          -90,
+          0
+        ],
+        "to": [
+          90,
+          0
+        ],
+        "vph": 1800.0,
+        "vehicle_class": "car"
+      },
+      {
+        "id": "south_to_east",
+        "from": [
+          0,
+          -70
+        ],
+        "to": [
+          90,
+          0
+        ],
+        "vph": 600.0,
+        "vehicle_class": "van"
+      }
+    ],
+    "budget_cents": 40000000
+  },
+  "objectives": [
+    {
+      "id": "market_street_turn_flow",
+      "kind": "metric",
+      "metric": "traffic_delay",
+      "comparison": "min",
+      "threshold": 7.0,
+      "required_days": 0,
+      "label": "Keep measured junction delay at or below 7.0 s"
+    },
+    {
+      "id": "market_street_turn_budget",
+      "kind": "budget",
+      "threshold": 41000000,
+      "required_days": 0,
+      "label": "Stay within the challenge budget"
+    }
+  ]
+}

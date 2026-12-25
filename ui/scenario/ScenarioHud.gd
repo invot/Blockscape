@@ -21,7 +21,7 @@ const SERVICE_KEY := &"scenarios"
 const SANDBOX_ID := &"sandbox"
 const REFRESH_SECONDS := 0.2
 const PANEL_POS := Vector2(12.0, 62.0)
-const PANEL_MIN_WIDTH := 320.0
+const PANEL_MIN_WIDTH := 470.0
 const PICKER_WIDTH := 520.0
 const BRIEF_WIDTH := 520.0
 const INDUSTRIAL_ZONE := 3 ## Mirrors ZoneParcel.Zone.INDUSTRIAL; read duck-typed.
@@ -37,6 +37,12 @@ var _summary: Label = null
 var _rows_box: VBoxContainer = null
 var _row_labels: Array[Label] = []
 var _brief_button: Button = null
+var _workshop_button: Button = null
+var _retry_button: Button = null
+var _hint_button: Button = null
+var _hint_label: Label = null
+var _hint_text := ""
+var _hint_open: Dictionary = {}
 
 var _guide: HBoxContainer
 var _next: Button
@@ -63,6 +69,9 @@ var _brief_constraint_texts: Array[String] = []
 var _completion: Control = null
 var _completion_title: Label = null
 var _completion_body: Label = null
+var _completion_retry_button: Button = null
+var _completion_edit_button: Button = null
+var _completion_keep_button: Button = null
 
 ## Goal rows in display order (closest to done first).
 var _goal_entries: Array[Dictionary] = []
@@ -167,6 +176,15 @@ func refresh() -> void:
 
 	var is_scenario := def_object != null and def_id != "" and def_id != SANDBOX_ID
 	_brief_button.visible = is_scenario
+	var road_entry := false
+	if service.has_method("is_workshop_id"):
+		road_entry = bool(service.call("is_workshop_id", StringName(def_id)))
+	_retry_button.visible = is_scenario and road_entry
+	if _workshop_button != null:
+		var has_workshop := true
+		if service.has_method("has_scenario"):
+			has_workshop = bool(service.call("has_scenario", &"road_workshop"))
+		_workshop_button.visible = has_workshop
 	var wants_brief := false
 	if is_scenario:
 		if _brief_requested_id == StringName(def_id):
@@ -295,6 +313,100 @@ func _unhandled_input(event: InputEvent) -> void:
 ## The Start button: close the brief and give the pause back.
 func dismiss_brief() -> void:
 	_close_brief()
+
+
+func get_hint_button() -> Button:
+	return _hint_button
+
+
+func get_hint_text() -> String:
+	return _hint_text
+
+
+func get_hint_label() -> Label:
+	return _hint_label
+
+
+func is_hint_open() -> bool:
+	return _hint_label != null and _hint_label.visible
+
+
+## Toggle the optional one-step hint for the open challenge brief.
+func toggle_hint() -> void:
+	if _brief_open_for == &"" or _hint_text.strip_edges().is_empty():
+		return
+	var next := not bool(_hint_open.get(_brief_open_for, false))
+	_hint_open[_brief_open_for] = next
+	if _hint_label != null:
+		_hint_label.visible = next
+	if _hint_button != null:
+		_hint_button.text = "Hide hint" if next else "Show hint"
+
+
+func get_retry_button() -> Button:
+	return _retry_button
+
+
+func get_workshop_button() -> Button:
+	return _workshop_button
+
+
+func get_completion_retry_button() -> Button:
+	return _completion_retry_button
+
+
+func get_completion_edit_button() -> Button:
+	return _completion_edit_button
+
+
+func get_completion_keep_button() -> Button:
+	return _completion_keep_button
+
+
+## Restart the active challenge through its owner; records stay in the service.
+func retry_scenario() -> bool:
+	var service := _service()
+	if service == null:
+		return false
+	var ok := false
+	if service.has_method("retry_active"):
+		ok = bool(service.call("retry_active"))
+	else:
+		var def: Variant = service.call("get_active_def") if service.has_method("get_active_def") else null
+		if def != null and service.has_method("start_scenario"):
+			ok = bool(service.call("start_scenario", StringName(str(_def_field(def, &"id", "")))))
+	if ok:
+		_close_completion()
+		_completion_seen = ""
+		_active_signature = ""
+		var fresh: Variant = service.call("get_active_def") if service.has_method("get_active_def") else null
+		_brief_requested_id = StringName(str(_def_field(fresh, &"id", "")))
+		refresh()
+	return ok
+
+
+## Edit again keeps the district and closes the win card.
+func edit_again() -> void:
+	_close_completion()
+	_completion_seen = ""
+
+
+## Continue in free build through the scenario owner; source record stays.
+func keep_in_free_build() -> bool:
+	var service := _service()
+	if service == null:
+		return false
+	var ok := false
+	if service.has_method("continue_in_free_build"):
+		ok = bool(service.call("continue_in_free_build"))
+	elif service.has_method("start_sandbox"):
+		ok = bool(service.call("start_sandbox", false, false))
+	if ok:
+		_close_completion()
+		_completion_seen = ""
+		_active_signature = ""
+		refresh()
+	return ok
 
 
 # --- goals panel getters ----------------------------------------------------
@@ -603,6 +715,7 @@ func start_scenario_from_picker(scenario_id: StringName) -> bool:
 		_picker.visible = false
 		_completion_seen = ""
 		_active_signature = ""
+		_brief_requested_id = scenario_id if scenario_id != SANDBOX_ID else &""
 		refresh()
 	return ok
 
@@ -686,6 +799,7 @@ func _build_panel() -> void:
 
 	var names := VBoxContainer.new()
 	names.add_theme_constant_override("separation", -3)
+	names.custom_minimum_size = Vector2(160.0, 0.0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(names)
@@ -697,6 +811,17 @@ func _build_panel() -> void:
 	actions.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	head.add_child(actions)
 
+	_retry_button = Button.new()
+	_retry_button.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
+	_retry_button.name = "RetryButton"
+	_retry_button.text = "Retry"
+	_retry_button.tooltip_text = "Restart this challenge and keep its best record."
+	_retry_button.focus_mode = Control.FOCUS_NONE
+	_retry_button.theme_type_variation = &"PillButton"
+	_retry_button.visible = false
+	_retry_button.pressed.connect(retry_scenario)
+	actions.add_child(_retry_button)
+
 	_brief_button = Button.new()
 	_brief_button.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
 	_brief_button.name = "BriefButton"
@@ -707,6 +832,17 @@ func _build_panel() -> void:
 	_brief_button.visible = false
 	_brief_button.pressed.connect(open_brief)
 	actions.add_child(_brief_button)
+
+	_workshop_button = Button.new()
+	_workshop_button.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
+	_workshop_button.name = "RoadWorkshopButton"
+	_workshop_button.text = "Road Workshop"
+	_workshop_button.tooltip_text = "Open the free Road Workshop."
+	_workshop_button.focus_mode = Control.FOCUS_NONE
+	_workshop_button.theme_type_variation = &"PillButton"
+	_workshop_button.visible = false
+	_workshop_button.pressed.connect(func() -> void: start_scenario_from_picker(&"road_workshop"))
+	actions.add_child(_workshop_button)
 
 	var choose := Button.new()
 	choose.custom_minimum_size = Vector2.ONE * Tokens.HIT_SIZE
@@ -1186,7 +1322,11 @@ func _rebuild_picker(service: Object) -> void:
 		row.add_theme_constant_override("separation", 8)
 		_picker_list.add_child(row)
 		var label := Label.new()
-		label.text = "%s%s" % [
+		var prefix := ""
+		if service.has_method("is_workshop_id") and bool(service.call("is_workshop_id", scenario_id)):
+			prefix = "Road workshop — " if scenario_id == &"road_workshop" else "Traffic challenge — "
+		label.text = "%s%s%s" % [
+			prefix,
 			str(def.get("name")),
 			" (stub)" if bool(def.get("stub")) else "",
 		]
@@ -1252,6 +1392,17 @@ func _build_brief() -> void:
 	_brief_rules_box.add_theme_constant_override("separation", 2)
 	box.add_child(_brief_rules_box)
 
+	_hint_button = Button.new()
+	_hint_button.name = "HintButton"
+	_hint_button.text = "Show hint"
+	_hint_button.focus_mode = Control.FOCUS_NONE
+	_hint_button.pressed.connect(toggle_hint)
+	box.add_child(_hint_button)
+	_hint_label = _make_label(box, 12, false)
+	_hint_label.name = "HintText"
+	_hint_label.visible = false
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
 	_start_button = Button.new()
 	_start_button.name = "StartButton"
 	_start_button.text = "Start"
@@ -1303,6 +1454,16 @@ func _show_brief(def_object: Object, def_id: String) -> void:
 		rule_label.text = "• %s" % line
 		_brief_constraint_texts.append(line)
 
+	_hint_text = ""
+	if constraints_value is Dictionary:
+		_hint_text = str((constraints_value as Dictionary).get("hint", ""))
+	var has_hint := not _hint_text.strip_edges().is_empty()
+	if _hint_button != null:
+		_hint_button.visible = has_hint
+		_hint_button.text = "Hide hint" if bool(_hint_open.get(StringName(def_id), false)) else "Show hint"
+	if _hint_label != null:
+		_hint_label.text = _hint_text
+		_hint_label.visible = has_hint and bool(_hint_open.get(StringName(def_id), false))
 	_brief_open_for = StringName(def_id)
 	_brief.visible = true
 	_take_pause()
@@ -1371,6 +1532,24 @@ func _build_completion() -> void:
 	_completion_title.text = "Scenario complete"
 	_completion_body = _make_label(box, 13, false)
 
+	_completion_retry_button = Button.new()
+	_completion_retry_button.name = "CompletionRetry"
+	_completion_retry_button.text = "Retry"
+	_completion_retry_button.focus_mode = Control.FOCUS_NONE
+	_completion_retry_button.pressed.connect(retry_scenario)
+	box.add_child(_completion_retry_button)
+	_completion_edit_button = Button.new()
+	_completion_edit_button.name = "CompletionEditAgain"
+	_completion_edit_button.text = "Edit again"
+	_completion_edit_button.focus_mode = Control.FOCUS_NONE
+	_completion_edit_button.pressed.connect(edit_again)
+	box.add_child(_completion_edit_button)
+	_completion_keep_button = Button.new()
+	_completion_keep_button.name = "CompletionKeepFreeBuild"
+	_completion_keep_button.text = "Keep in free build"
+	_completion_keep_button.focus_mode = Control.FOCUS_NONE
+	_completion_keep_button.pressed.connect(keep_in_free_build)
+	box.add_child(_completion_keep_button)
 	var continue_button := Button.new()
 	continue_button.text = "Continue"
 	continue_button.focus_mode = Control.FOCUS_NONE

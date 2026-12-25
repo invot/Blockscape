@@ -1,0 +1,8 @@
+CR-200. InteractionController observes ToolService.road_plan_changed and reads road_plan_snapshot. Active and inspecting=false selects orthographic world camera, north (-Z) up. Inspect allows navigation only. Backspace sends undo when canvas owns focus. No HUD conversion. Use WorldViewport camera.unproject_position(node) and viewport-local input.
+
+Lane I surface (RB2.2, additive; no frozen signature changed):
+
+- `RTSCamera3D.apply_road_plan(active: bool, inspecting: bool) -> void` — enter, inspect toggle or leave the plan view. Entry saves projection, transform, focus, yaw, pitch, elevation, fov, ortho size, near/far and capture state; leaving restores them exactly.
+- `RTSCamera3D.is_road_plan_view() -> bool`, `is_road_plan_inspecting() -> bool`, `get_plan_size() -> float`, `get_plan_focus() -> Vector3`, `plan_zoom_at(factor: float, screen: Vector2) -> void`, `end_road_plan_view() -> void`.
+- `InteractionController.is_road_plan_view() -> bool`, `is_road_plan_inspecting() -> bool`.
+- Map view: true `PROJECTION_ORTHOGONAL`, basis right `+X`, screen-up `-Z`, forward `-Y`, camera 300 m above the clamped focus. Wheel zoom is cursor-centred and clamped 24..450 m; WASD, edge pan and right drag pan clamped to district + 40 m. Orbit, yaw and framing stand down in the map. Inspect restores the saved perspective view for navigation only (left/right drag pan, wheel, orbit), never forwards pointer or tool keys, and returns to the same top-down focus and size. Esc cancels a held pan first, then returns to the map; Backspace undoes the draft stroke only when the map is active, no gesture is held and no HUD/text control owns keyboard focus.

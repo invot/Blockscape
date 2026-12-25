@@ -31,6 +31,17 @@ var path_id: StringName = &""
 var lot_id: StringName = &""
 var widths := PackedFloat32Array()
 var handles := PackedInt32Array()
+## Authored curve data (Wave 3, additive). curve_version 0 is a legacy sampled polyline;
+## version 1 evaluates the cubic Hermite curve through curve_knots, with optional
+## tangent breaks at curve_corners and plan-tangent overrides in curve_tangents.
+## control_points stays the canonical derived polyline used by render, crossing and cost.
+var curve_version: int = 0
+var curve_knots := PackedVector3Array()
+var curve_corners := PackedInt32Array()
+var curve_tangents := PackedVector3Array()
+## Wave 4 (RB4.2, additive): lane add/taper/branch/merge interval rows. Empty on
+## legacy roads, which keep their two-way cross-section and old save keys.
+var lane_edits: Array[Dictionary] = []
 ## Arc length where this segment's v coordinate starts. The network sets it from a
 ## graph traversal so tiling does not restart at every joint (skills/03 §3).
 var uv_origin_m: float = 0.0
@@ -79,6 +90,38 @@ func get_sidewalk_width() -> float:
 	if profile == null:
 		return 0.0
 	return profile.get_sidewalk_width()
+
+
+func is_authored_curve() -> bool:
+	return curve_version == RoadCurve.VERSION and curve_knots.size() >= 2
+
+
+## Store authored curve data. Unless `keep_points` is true, resample control_points now.
+func set_authored(knots: PackedVector3Array, corners := PackedInt32Array(),
+		tangents := PackedVector3Array(), keep_points := false) -> void:
+	curve_version = RoadCurve.VERSION
+	curve_knots = knots.duplicate()
+	curve_corners = corners.duplicate()
+	curve_tangents = tangents.duplicate()
+	if keep_points and control_points.size() >= 2:
+		if control_points[0] != curve_knots[0]:
+			control_points[0] = curve_knots[0]
+		if control_points[control_points.size() - 1] != curve_knots[curve_knots.size() - 1]:
+			control_points[control_points.size() - 1] = curve_knots[curve_knots.size() - 1]
+	else:
+		control_points = RoadCurve.sample(curve_knots, curve_corners, curve_tangents)
+	invalidate()
+
+
+func clear_authored() -> void:
+	curve_version = 0
+	curve_knots = PackedVector3Array()
+	curve_corners = PackedInt32Array()
+	curve_tangents = PackedVector3Array()
+
+
+func get_curve_anchors() -> Array[Dictionary]:
+	return RoadCurve.anchors(self)
 
 
 ## Drop the baked curve and every derived cache. Called when control points or the

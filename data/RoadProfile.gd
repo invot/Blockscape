@@ -19,7 +19,7 @@ enum Surface { ASPHALT, SIDEWALK, MARKINGS }
 
 const CURB_RISE := 0.15
 const MEDIAN_RISE := 0.20
-const PAINT_LIFT := 0.02
+const PAINT_LIFT := 0.0
 const PARALLEL_PARKING_WIDTH := 2.4
 const ANGLED_PARKING_WIDTH := 4.8
 const LANE_COUNT_MIN := 1
@@ -58,6 +58,9 @@ const MEDIAN_CENTS_PER_M2 := 300
 ## Wave 5, which keeps its look, height and price.
 @export var surface: StringName = &""
 @export var edge: StringName = &""
+## Wave 4 (RB4.2): 0 keeps the legacy two-way cross-section; +1 is forward-only
+## (lane_back becomes 0) and -1 is backward-only (lane_fwd becomes 0).
+@export var one_way: int = 0
 
 
 static func parking_span(parking: Parking) -> float:
@@ -157,7 +160,7 @@ func get_asphalt_span() -> PackedFloat32Array:
 	return out
 
 
-## Solid paint drawn as geometry: edge lines, the centre pair when there is no
+## Coplanar source intervals for material paint: edge lines, the centre pair when there is no
 ## median, and a painted median fill. Dashed lane dividers are the shader's job
 ## (get_divider_offsets), which is what keeps per-lane geometry out of the mesh.
 func get_marking_bands() -> Array[Dictionary]:
@@ -173,9 +176,10 @@ func get_marking_bands() -> Array[Dictionary]:
 	if hi - lo >= 1.0:
 		out.append({"a": lo + 0.10, "b": lo + 0.22, "lift": PAINT_LIFT})
 		out.append({"a": hi - 0.22, "b": hi - 0.10, "lift": PAINT_LIFT})
-	if median_type == Median.NONE and maxi(lane_fwd, lane_back) > 1 and hi - lo >= 1.2:
-		out.append({"a": -0.23, "b": -0.13, "lift": PAINT_LIFT})
-		out.append({"a": 0.13, "b": 0.23, "lift": PAINT_LIFT})
+	if median_type == Median.NONE and lane_fwd > 0 and lane_back > 0 and maxi(lane_fwd, lane_back) > 1 and hi - lo >= 1.2:
+		var center := lo + parking_span(parking_l) + lane_back * lane_width
+		out.append({"a": center - 0.23, "b": center - 0.13, "lift": PAINT_LIFT})
+		out.append({"a": center + 0.13, "b": center + 0.23, "lift": PAINT_LIFT})
 	elif median_type == Median.PAINTED:
 		for band in get_bands():
 			if band["kind"] == &"median":
@@ -210,6 +214,7 @@ func sanitise() -> void:
 	if is_path():
 		lane_fwd = 0
 		lane_back = 0
+		one_way = 0
 		parking_l = Parking.NONE
 		parking_r = Parking.NONE
 		median_type = Median.NONE
@@ -221,8 +226,16 @@ func sanitise() -> void:
 			sidewalk_r = 1.0
 		return
 
-	lane_fwd = clampi(lane_fwd, LANE_COUNT_MIN, LANE_COUNT_MAX)
-	lane_back = clampi(lane_back, LANE_COUNT_MIN, LANE_COUNT_MAX)
+	one_way = clampi(one_way, -1, 1)
+	if one_way > 0:
+		lane_fwd = clampi(lane_fwd, LANE_COUNT_MIN, LANE_COUNT_MAX)
+		lane_back = 0
+	elif one_way < 0:
+		lane_fwd = 0
+		lane_back = clampi(lane_back, LANE_COUNT_MIN, LANE_COUNT_MAX)
+	else:
+		lane_fwd = clampi(lane_fwd, LANE_COUNT_MIN, LANE_COUNT_MAX)
+		lane_back = clampi(lane_back, LANE_COUNT_MIN, LANE_COUNT_MAX)
 	lane_width = clampf(lane_width, LANE_WIDTH_MIN, LANE_WIDTH_MAX)
 	sidewalk_l = clampf(sidewalk_l, SIDEWALK_MIN, SIDEWALK_MAX)
 	sidewalk_r = clampf(sidewalk_r, SIDEWALK_MIN, SIDEWALK_MAX)
@@ -278,7 +291,7 @@ func signature() -> String:
 		int(parking_l),
 		int(parking_r),
 		int(median_type),
-		lane_back + lane_fwd,
+		lane_back * 10 + lane_fwd + one_way * 100,
 	] + finish
 
 
@@ -300,6 +313,7 @@ func copy() -> RoadProfile:
 	out.cost_per_meter_cents = cost_per_meter_cents
 	out.surface = surface
 	out.edge = edge
+	out.one_way = one_way
 	return out
 
 
@@ -323,6 +337,8 @@ func to_dict() -> Dictionary:
 		out["surface"] = String(surface)
 	if not edge.is_empty():
 		out["edge"] = String(edge)
+	if one_way != 0:
+		out["one_way"] = one_way
 	return out
 
 
@@ -343,6 +359,7 @@ static func from_dict(data: Dictionary) -> RoadProfile:
 	out.cost_per_meter_cents = int(data.get("cost", 0))
 	out.surface = StringName(str(data.get("surface", "")))
 	out.edge = StringName(str(data.get("edge", "")))
+	out.one_way = int(data.get("one_way", 0))
 	out.sanitise()
 	if out.cost_per_meter_cents <= 0:
 		out.recompute_cost()

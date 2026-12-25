@@ -343,7 +343,9 @@ static func _parking(item: Dictionary, value: Dictionary) -> Dictionary:
 	var aisle := maxf(float(controls.get("aisle_m", 6.0)), 1.0)
 	var advance := stall_width / maxf(sin(alpha), 0.2)
 	var access_advance := ACCESS_AISLE_M / maxf(sin(alpha), 0.2)
-	var depth_direction := Vector2(cos(alpha), sin(alpha)) * stall_depth
+	var electric := clampi(int(controls.get("ev", 0)), 0, stalls)
+	var hand := -1.0 if str(controls.get("hand", "left")) == "right" else 1.0
+	var depth_direction := Vector2(hand * cos(alpha), sin(alpha)) * stall_depth
 	var total_width := 0.0
 	for index in stalls:
 		total_width += advance
@@ -370,6 +372,7 @@ static func _parking(item: Dictionary, value: Dictionary) -> Dictionary:
 		var stall_row := {
 			"index": index,
 			"accessible": is_accessible,
+			"ev": index >= stalls - electric,
 			"polygon": polygon,
 			"front": PackedVector2Array([_point(value, front_a), _point(value, front_b)]),
 			"centre": _point(value, (front_a + back_a + back_b + front_b) * 0.25),

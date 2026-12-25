@@ -61,7 +61,7 @@ func test_every_tuned_scenario_starts_with_its_buildings_and_can_grow() -> void:
 			var near := _network.nearest_segment(centre, 500.0)
 			check_true(float(near.get("distance", INF)) <= 33.0,
 				"%s: lot %s is close enough to a road to build on" % [def.id, lot.id])
-	check_eq(tuned, 3, "all three tuned scenarios were checked")
+	check_eq(tuned, 7, "the three original and four road workshop scenarios were checked")
 	_end()
 
 

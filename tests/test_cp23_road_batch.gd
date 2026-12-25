@@ -474,6 +474,8 @@ func test_picker_entry_builds_a_marking_free_alley() -> void:
 		tool.handle_pointer(InputEventMouseMotion.new(), _hit(110.0, 80.0))
 		tool.handle_pointer(_button(false), _hit(110.0, 80.0))
 		var net := root.get_node("%RoadNetwork") as RoadNetwork
+		check_eq(net.get_segment_count(), 0, "the drawn alley waits in the road plan")
+		check_true(ToolService.road_plan_intent(&"apply"), "the road plan applies")
 		check_eq(net.get_segment_count(), 1, "the drawn alley is one segment")
 		if net.get_segment_count() > 0:
 			var segment := net.get_segments()[0]

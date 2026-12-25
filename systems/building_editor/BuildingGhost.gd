@@ -14,6 +14,8 @@ const RIM_STRENGTH := 2.8
 const RIM_ALPHA := 0.55
 
 var _body: MeshInstance3D = null
+var _site_source: ArrayMesh
+var _site: MeshInstance3D
 var _outline: MeshInstance3D = null
 var _body_material: ShaderMaterial = null
 var _outline_material: StandardMaterial3D = null
@@ -73,6 +75,18 @@ func set_blueprint(blueprint: BuildingBlueprint) -> void:
 			_body.mesh = _registry.get_mesh_for(blueprint)
 		else:
 			_body.mesh = BuildingShellBuilder.build_mesh(blueprint)
+	_site_source = ExteriorAssembly.site_mesh_for(blueprint)
+	if _site_source != null:
+		# Keep glyphs legible outside the shell tint only on authored sites.
+		if _site == null:
+			_site = MeshInstance3D.new()
+			_site.name = "Site"
+			_site.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_site)
+		_site.mesh = _site_source
+	elif _site != null:
+		_site.free()
+		_site = null
 	if _outline != null:
 		_outline.mesh = BuildingShellBuilder.build_footprint_lines(blueprint) if blueprint != null else null
 	visible = blueprint != null
@@ -89,6 +103,8 @@ func update(placement: Dictionary) -> void:
 		_outline_material.albedo_color = VALID_COLOR if valid else INVALID_COLOR
 	var xform: Transform3D = placement.get("transform", Transform3D.IDENTITY)
 	transform = xform
+	if _site_source != null:
+		_site.mesh = SitePreview.at_grade(_site_source, xform)
 
 
 func clear() -> void:
