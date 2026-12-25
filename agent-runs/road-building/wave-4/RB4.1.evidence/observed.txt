@@ -1,0 +1,4 @@
+rb4_1_c: 72 assertions, 0 failures, exit 0
+windowed board: exit 0, RB4 window failures []
+architecture: 1107 assertions, 0 failures
+contract: 718 assertions, 0 failures

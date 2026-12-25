@@ -39,6 +39,9 @@ var curve_version: int = 0
 var curve_knots := PackedVector3Array()
 var curve_corners := PackedInt32Array()
 var curve_tangents := PackedVector3Array()
+## Wave 4 (RB4.2, additive): lane add/taper/branch/merge interval rows. Empty on
+## legacy roads, which keep their two-way cross-section and old save keys.
+var lane_edits: Array[Dictionary] = []
 ## Arc length where this segment's v coordinate starts. The network sets it from a
 ## graph traversal so tiling does not restart at every joint (skills/03 §3).
 var uv_origin_m: float = 0.0

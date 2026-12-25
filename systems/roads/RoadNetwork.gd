@@ -297,6 +297,9 @@ func _split_raw(segment: RoadSegment, distance: float) -> Dictionary:
 	if not second_curve.is_empty():
 		second.set_authored(second_curve["curve_knots"], second_curve["curve_corners"], second_curve["curve_tangents"], true)
 	PathShape.share(segment, distance, first, second)
+	if not segment.lane_edits.is_empty():
+		first.lane_edits = RoadLaneEdit.remap_for_split(segment.lane_edits, segment.id, first.id, 0.0, distance)
+		second.lane_edits = RoadLaneEdit.remap_for_split(segment.lane_edits, segment.id, second.id, distance, length - distance)
 	return {
 		"ok": true,
 		"reason": NO_REASON,
@@ -769,6 +772,8 @@ func capture_state() -> Dictionary:
 			row["curve_knots"] = segment.curve_knots.duplicate()
 			row["curve_corners"] = segment.curve_corners.duplicate()
 			row["curve_tangents"] = segment.curve_tangents.duplicate()
+		if not segment.lane_edits.is_empty():
+			row["lane_edits"] = segment.lane_edits.duplicate(true)
 		PathShape.write(segment, row)
 		segments.append(row)
 	return {"nodes": nodes, "segments": segments}
@@ -810,6 +815,11 @@ func apply_state(state: Dictionary) -> void:
 		segment.lane_markings = int(data.get("markings", 1))
 		segment.speed_limit_kph = float(data.get("speed", 50.0))
 		PathShape.read(segment, data)
+		var raw_lane_edits: Variant = data.get("lane_edits")
+		if raw_lane_edits is Array:
+			for raw_row in raw_lane_edits:
+				if raw_row is Dictionary:
+					segment.lane_edits.append((raw_row as Dictionary).duplicate(true))
 		var curve_ver := int(data.get("curve_version", 0))
 		var raw_knots: Variant = data.get("curve_knots")
 		if curve_ver == RoadCurve.VERSION and raw_knots is PackedVector3Array and (raw_knots as PackedVector3Array).size() >= 2:

@@ -1,0 +1,3 @@
+# RB4.5 H interface
+
+`RoadLaneOverlay` (Control): `set_selected(segment_id)`, `set_handles(handles)`, `set_focus_handle(id)`, `trigger_add_lane()`, `refresh()`, `set_ui_scale(scale)`, `set_view_transform(origin, pixels_per_m)`, `bind_camera(camera)`, `project_xz(xz)`, signal `closed`. Labels: Add lane, Continue beside, Merge into lane, Flip side, Remove lane, Accept lane, Cancel. Draws the fixed edge, ghost strip, entry taper, split marker/nose, outgoing branch, two forward arrows + broken divider for Continue beside, one inward arrow + closing taper for Merge, displaced-bay hatching, and text warning prefix `!`.

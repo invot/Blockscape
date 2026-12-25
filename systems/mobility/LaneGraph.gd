@@ -42,6 +42,7 @@ const DIR_FORWARD := 1
 const DIR_BACKWARD := -1
 const JUNCTION_MIN_DEGREE := 3
 const KEY_SEPARATOR := "|"
+const MIN_POCKET_PARALLEL_M := 5.0
 
 var _edges: Dictionary = {} ## StringName -> Dictionary
 var _out_by_node: Dictionary = {} ## StringName -> Array[StringName]
@@ -74,6 +75,14 @@ var _previous := PackedInt32Array()
 var _closed := PackedByteArray()
 var _seen := PackedByteArray()
 var _heap := EdgeHeap.new()
+## Wave 4 RB4.3: explicit directed lane strips from RoadSegment.lane_edits. These
+## supplement the aggregate segment edges above; segments without lane edits leave
+## every legacy query unchanged.
+var _lane_links: Dictionary = {} ## StringName lane_id -> Array[StringName] successors
+var _lane_capacity: Dictionary = {} ## StringName lane_id -> capacity vph
+var _lane_segment: Dictionary = {} ## StringName lane_id -> StringName segment
+var _lane_ids: Array[StringName] = []
+var _lane_role: Dictionary = {} ## StringName lane_id -> String role
 
 
 ## Capacity of one direction with `lanes` lanes. Public so a test can state the
@@ -107,6 +116,11 @@ func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
 	_node_junction.clear()
 	_out_indices.clear()
 	_profile_index.clear()
+	_lane_links.clear()
+	_lane_capacity.clear()
+	_lane_segment.clear()
+	_lane_ids.clear()
+	_lane_role.clear()
 	for raw in nodes:
 		var node: RoadNode = raw
 		if node == null:
@@ -178,7 +192,61 @@ func build(nodes: Array[RoadNode], segments: Array[RoadSegment]) -> void:
 			last_index = index
 			last_segment = segment.id
 			last_direction = int(direction)
+	_build_lane_strips(segments)
 	_revision += 1
+
+
+func _build_lane_strips(segments: Array[RoadSegment]) -> void:
+	for raw in segments:
+		var segment: RoadSegment = raw
+		if segment == null or segment.profile == null or segment.profile.is_path():
+			continue
+		if segment.lane_edits.is_empty():
+			continue
+		for raw_row in segment.lane_edits:
+			if not raw_row is Dictionary:
+				continue
+			var row: Dictionary = raw_row
+			var lane_id := StringName(str(row.get("lane_id", "")))
+			if lane_id.is_empty():
+				continue
+			if not _lane_capacity.has(lane_id):
+				_lane_ids.append(lane_id)
+				_lane_links[lane_id] = []
+				_lane_segment[lane_id] = StringName(str(row.get("segment_id", segment.id)))
+				_lane_role[lane_id] = str(row.get("role", "full"))
+			var role := str(row.get("role", "full"))
+			var capacity := LANE_CAPACITY_VPH
+			if role == "merge":
+				var span := maxf(float(row.get("to_m", 0.0)) - float(row.get("from_m", 0.0)), 0.0)
+				var room_factor := clampf(span / (MIN_POCKET_PARALLEL_M + 17.0), 0.25, 1.0)
+				var width_from := float(row.get("width_from", 1.0))
+				var width_to := float(row.get("width_to", 0.0))
+				var shape_factor := clampf((width_from + width_to) * 0.5 / maxf(width_from, 0.01), 0.25, 1.0)
+				capacity = LANE_CAPACITY_VPH * minf(room_factor, shape_factor)
+			_lane_capacity[lane_id] = float(_lane_capacity.get(lane_id, capacity)) if role != "merge" else minf(float(_lane_capacity.get(lane_id, capacity)), capacity)
+			var successor := StringName(str(row.get("successor_lane_id", "")))
+			if not successor.is_empty():
+				_append_lane_link(lane_id, successor)
+			var predecessor := StringName(str(row.get("predecessor_lane_id", "")))
+			if not predecessor.is_empty():
+				_append_lane_link(predecessor, lane_id)
+
+
+func _append_lane_link(from_lane: StringName, to_lane: StringName) -> void:
+	if from_lane.is_empty() or to_lane.is_empty() or from_lane == to_lane:
+		return
+	if not _lane_links.has(from_lane):
+		_lane_ids.append(from_lane)
+		_lane_links[from_lane] = []
+		_lane_capacity[from_lane] = LANE_CAPACITY_VPH
+	if not _lane_links.has(to_lane):
+		_lane_ids.append(to_lane)
+		_lane_links[to_lane] = []
+		_lane_capacity[to_lane] = LANE_CAPACITY_VPH
+	var links: Array = _lane_links[from_lane]
+	if not links.has(to_lane):
+		links.append(to_lane)
 
 
 # --- reads ------------------------------------------------------------------
@@ -372,6 +440,85 @@ func find_route(
 				_seen[next] = 1
 				_previous[next] = best
 				heap.push(cost + _estimate(next, goal, max_speed), next)
+	return out
+
+
+# --- Wave 4 lane-strip reads (RB4.3, additive) -------------------------------
+
+func get_lane_ids() -> Array[StringName]:
+	return _lane_ids.duplicate()
+
+
+func get_lane_links(lane_id: StringName) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for raw in _lane_links.get(lane_id, []):
+		out.append(StringName(str(raw)))
+	return out
+
+
+func get_lane_capacity(lane_id: StringName) -> float:
+	return float(_lane_capacity.get(lane_id, 0.0))
+
+
+func get_lane_role(lane_id: StringName) -> String:
+	return str(_lane_role.get(lane_id, ""))
+
+
+func get_lane_segment(lane_id: StringName) -> StringName:
+	return StringName(str(_lane_segment.get(lane_id, "")))
+
+
+func get_lane_movement_count(lane_id: StringName) -> int:
+	return get_lane_links(lane_id).size()
+
+
+## Explicit allowed movements out of a directed segment edge: default exits plus
+## any lane links whose predecessor belongs to that segment edge's lane strips.
+func get_allowed_movements(segment_id: StringName, direction: int) -> Array[StringName]:
+	var out: Array[StringName] = []
+	var key := edge_key(segment_id, int(direction))
+	if not _edges.has(key):
+		return out
+	var to_node := StringName(str((_edges[key] as Dictionary).get("to_node", "")))
+	for raw in get_out_edges(to_node):
+		var next := StringName(str(raw))
+		if is_u_turn_allowed(key, next):
+			out.append(next)
+	for lane_id in _lane_ids:
+		if get_lane_segment(lane_id) != segment_id:
+			continue
+		for successor in get_lane_links(lane_id):
+			if not out.has(successor):
+				out.append(successor)
+	return out
+
+
+## BFS over allowed lane transitions. Empty means the destination is unreachable.
+func find_lane_route(from_lane: StringName, to_lane: StringName) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if from_lane.is_empty() or to_lane.is_empty():
+		return out
+	if not _lane_links.has(from_lane) and not _lane_links.has(to_lane):
+		return out
+	if from_lane == to_lane:
+		return [from_lane]
+	var queue: Array[StringName] = [from_lane]
+	var previous: Dictionary = {from_lane: &""}
+	var head := 0
+	while head < queue.size():
+		var current := queue[head]
+		head += 1
+		for next in get_lane_links(current):
+			if previous.has(next):
+				continue
+			previous[next] = current
+			if next == to_lane:
+				var node := next
+				while not node.is_empty():
+					out.push_front(node)
+					node = StringName(str(previous.get(node, "")))
+				return out
+			queue.append(next)
 	return out
 
 

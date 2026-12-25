@@ -5,6 +5,13 @@ extends Node
 signal road_plan_changed
 
 var _planning := false
+## Wave 4 RB4.1/CR-202: lane-add session. One gesture stages one plan; accept commits
+## one LaneEditCommand. Outside a road plan or without a network the snapshot is
+## empty and intents return false. H and I read this public snapshot only.
+var _lane_host: StringName = &""
+var _lane_requested: Dictionary = {}
+var _lane_plan: Dictionary = {}
+var _lane_reason: String = ""
 var _inspecting := false
 var _grade := false
 var _exit_pending := false
@@ -197,3 +204,131 @@ func _finish_plan() -> void:
 	_suspended.clear()
 	GameClock.hold_road_plan(false)
 	road_plan_changed.emit()
+
+
+## --- Wave 4 lane edits (CR-202, additive) ----------------------------------
+
+func road_lane_active() -> bool:
+	return not _lane_host.is_empty() and not _lane_plan.is_empty()
+
+
+func road_lane_snapshot() -> Dictionary:
+	if _lane_host.is_empty():
+		return {}
+	var out := _lane_plan.duplicate(true)
+	var reason := _lane_reason
+	if reason.is_empty():
+		reason = str(_lane_plan.get("reason", ""))
+	var price := int(_lane_plan.get("price_cents", 0))
+	if reason.is_empty() and not EconomyManager.can_afford(price):
+		reason = "Not enough money for this lane edit."
+	var arrival := str(_lane_plan.get("arrival", "continue"))
+	out.merge({
+		"active": true, "host_id": _lane_host, "selected_id": _lane_host,
+		"requested": _lane_requested.duplicate(true),
+		"reason": reason, "blocked_reason": str(_lane_plan.get("blocked_reason", "")),
+		"can_apply": reason.is_empty() and bool(_lane_plan.get("ok", false)),
+		"arrival_label": "Merge into lane" if arrival == "merge" else "Continue beside",
+		"side_label": "Right side" if int(_lane_plan.get("side", 1)) > 0 else "Left side",
+		"side": int(_lane_plan.get("side", 1)),
+		"arrival": arrival,
+		"target_successor_id": _lane_plan.get("target_successor_id", &""),
+		"continue_lane_id": _lane_plan.get("continue_lane_id", &""),
+		"branch_lane_id": _lane_plan.get("branch_lane_id", &""),
+	}, true)
+	return out
+
+
+func road_lane_begin(host_id: StringName, params: Dictionary = {}) -> Dictionary:
+	_lane_host = host_id
+	_lane_requested = params.duplicate(true)
+	_lane_plan = {}
+	_lane_reason = ""
+	_replan_lane()
+	road_plan_changed.emit()
+	return road_lane_snapshot()
+
+
+func road_lane_update(params: Dictionary) -> Dictionary:
+	if _lane_host.is_empty():
+		return {}
+	for key in params.keys():
+		_lane_requested[key] = params[key]
+	_replan_lane()
+	road_plan_changed.emit()
+	return road_lane_snapshot()
+
+
+func _replan_lane() -> void:
+	if _lane_host.is_empty():
+		return
+	var network := RoadService.get_network()
+	var candidate := RoadLaneEdit.plan(network, _lane_host, _lane_requested)
+	if bool(candidate.get("ok", false)):
+		_lane_plan = candidate
+		_lane_reason = ""
+		return
+	# Keep the last valid split, side and mode; report the blocking reason.
+	_lane_reason = str(candidate.get("reason", "Cannot plan this lane edit."))
+	if _lane_plan.is_empty():
+		_lane_plan = candidate
+
+
+func road_lane_intent(action: StringName) -> bool:
+	if _lane_host.is_empty():
+		return false
+	match action:
+		&"continue", &"follow":
+			_lane_requested["arrival"] = RoadLaneEdit.ARRIVAL_CONTINUE
+		&"merge":
+			_lane_requested["arrival"] = RoadLaneEdit.ARRIVAL_MERGE
+		&"toggle_arrival", &"arrival":
+			var current := str(_lane_plan.get("arrival", "continue"))
+			_lane_requested["arrival"] = RoadLaneEdit.ARRIVAL_MERGE if current == RoadLaneEdit.ARRIVAL_CONTINUE else RoadLaneEdit.ARRIVAL_CONTINUE
+		&"flip", &"flip_side":
+			var side := int(_lane_requested.get("side", _lane_plan.get("side", 1)))
+			_lane_requested["side"] = -side if side != 0 else 1
+		&"left", &"side_left":
+			_lane_requested["side"] = -1
+		&"right", &"side_right":
+			_lane_requested["side"] = 1
+		&"remove", &"cancel", &"discard":
+			_lane_host = &""
+			_lane_requested = {}
+			_lane_plan = {}
+			_lane_reason = ""
+			road_plan_changed.emit()
+			return true
+		&"accept", &"apply":
+			return road_lane_commit()
+		_:
+			return false
+	_replan_lane()
+	road_plan_changed.emit()
+	return true
+
+
+func road_lane_commit() -> bool:
+	if _lane_host.is_empty() or _lane_plan.is_empty():
+		return false
+	if not _lane_reason.is_empty():
+		return false
+	var network := RoadService.get_network()
+	var command := LaneEditCommand.new(network, _lane_plan)
+	var problem := command.validate()
+	if not problem.is_empty():
+		_lane_reason = problem
+		road_plan_changed.emit()
+		return false
+	if not EconomyManager.can_afford(command.get_charge_cents()):
+		_lane_reason = "Not enough money for this lane edit."
+		road_plan_changed.emit()
+		return false
+	if not CommandStack.commit(command):
+		return false
+	_lane_host = &""
+	_lane_requested = {}
+	_lane_plan = {}
+	_lane_reason = ""
+	road_plan_changed.emit()
+	return true
