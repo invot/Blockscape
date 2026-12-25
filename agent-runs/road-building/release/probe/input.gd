@@ -1,0 +1,101 @@
+extends "release_base.gd"
+## Release closure: real pointer and keyboard replay through the road plan at the window
+## size given (SIZE=1280x720 or 1920x1080). Clicks, drags, Esc, Ctrl+Z/Y, mode keys, Tab.
+
+func run() -> void:
+	await begin()
+	var size_text := "%dx%d" % [get_tree().root.size.x, get_tree().root.size.y]
+	print("INFO window %s visible %s scale %.2f" % [size_text, get_tree().root.get_visible_rect().size, get_tree().root.content_scale_factor])
+
+	# Keyboard-only: the mode keys and Tab reach the game before any pointer work.
+	await key(KEY_2)
+	await frames(15)
+	check(GameState.mode == GameState.Mode.BUILD, "key 2 enters Build mode")
+	await key(KEY_1)
+	await frames(15)
+	check(GameState.mode == GameState.Mode.LANDSCAPE, "key 1 returns to Terrain mode")
+	var mode_now := GameState.mode
+	await key(KEY_TAB)
+	await frames(15)
+	check(GameState.mode != mode_now, "Tab cycles the mode")
+	await key(KEY_1)
+	await frames(20)
+	check(GameState.mode == GameState.Mode.LANDSCAPE, "key 1 returns to Terrain again")
+
+	# Real pointer: draw one straight street in the road plan.
+	await aim(Vector2(22, 0), 0.0, 60.0, 190.0)
+	check(await open_roads(), "Roads opens by pointer")
+	check(await tap_type(), "a road type is chosen by pointer")
+	await panel("Got it")
+	await frames(10)
+	check(ToolService.road_plan_active(), "the road plan opens by pointer")
+	await go(Vector2(-41, 1))
+	await frames(6)
+	check(road.preview.view().is_start_shown(), "the start marker follows the pointer")
+	check(await draw_street(Vector2(-40, 0), Vector2(40, 0)), "a straight street by two real clicks")
+	var plan := ToolService.road_plan_snapshot()
+	check(int(plan.get("items", []).size()) == 1 and int(plan.get("cost_cents", 0)) > 0, "the plan holds one street with a price")
+	check_plan_layout("%s plan" % size_text)
+	await picture("plan")
+	var before_state := net.capture_state()
+	var before_money := EconomyManager.get_balance_cents()
+	var quote := int(plan["cost_cents"])
+	check(await panel("Apply"), "Apply by pointer")
+	await frames(30)
+	var built_state := net.capture_state()
+	check(built_state != before_state, "the district has the new street")
+	check(before_money - EconomyManager.get_balance_cents() == quote, "the price shown is paid: %d cents" % quote)
+
+	# Keyboard undo and redo of the built plan.
+	await key(KEY_Z, true)
+	await frames(15)
+	check(net.capture_state() == before_state and EconomyManager.get_balance_cents() == before_money, "Ctrl+Z puts the district back exactly")
+	await key(KEY_Y, true)
+	await frames(15)
+	check(net.capture_state() == built_state and EconomyManager.get_balance_cents() == before_money - quote, "Ctrl+Y redoes the same street and charge")
+
+	# Real pointer drag of the road end in Move mode: live preview, world untouched.
+	await aim(Vector2(22, 0), 0.0, 60.0, 190.0)
+	await open_roads()
+	await frames(10)
+	check(await tap("Move"), "the Move tile answers the pointer")
+	await go(Vector2(20, 18))
+	await go(Vector2(40, 0))
+	press(Vector2(40, 0), true)
+	await frames(3)
+	await go(Vector2(52, 5), true)
+	await frames(3)
+	press(Vector2(52, 5), false)
+	await frames(8)
+	check(bool(ToolService.road_plan_snapshot().get("dirty", false)), "the drag is one plan step")
+	check(net.capture_state() == built_state, "the drag has not built yet")
+	check(road._graph.find_node_within(Vector2(52, 0), 0.1) != null, "the end lands at the clean angle")
+	check(await panel("Undo"), "Undo by pointer takes the drag back")
+	check(int(ToolService.road_plan_snapshot().get("items", []).size()) == 0, "the plan is empty after undoing the drag")
+
+	# A click holds the end; Esc drops it and keeps the tool.
+	await go(Vector2(40, 0))
+	await tick(Vector2(40, 0))
+	check(road.is_armed(), "a click holds the road end")
+	await key(KEY_ESCAPE)
+	await frames(10)
+	check(not road.is_armed() and ToolService.get_active_tool() == road, "Esc drops it and keeps the tool")
+
+	# Click, move, click moves the end; Apply; one keyboard undo puts it all back.
+	await tick(Vector2(40, 0))
+	await tick(Vector2(52, 5))
+	await frames(10)
+	var moved := ToolService.road_plan_snapshot()
+	check(int(moved.get("items", []).size()) == 1, "click, move, click stages the move")
+	var money_before_move := EconomyManager.get_balance_cents()
+	var quote2 := int(moved.get("cost_cents", 0))
+	check(await panel("Apply"), "Apply the moved end by pointer")
+	await frames(30)
+	check(net.capture_state() != built_state, "the move is built")
+	check(money_before_move - EconomyManager.get_balance_cents() == quote2, "the second plan charges its quote: %d cents" % quote2)
+	await key(KEY_Z, true)
+	await frames(15)
+	check(net.capture_state() == built_state and EconomyManager.get_balance_cents() == money_before_move, "one Ctrl+Z puts the whole second plan back")
+	await aim(Vector2(22, 0), 0.0, 60.0, 190.0)
+	await drawn(3)
+	await picture("built")
