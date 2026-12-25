@@ -42,6 +42,8 @@ var _lane_capacity: Dictionary = {}
 var _lane_flow: Dictionary = {}
 var _lane_saturation: Dictionary = {}
 var _lane_trips: Array[Dictionary] = []
+## Wave 7: authored junction records drive queue delay (signals, priority, rings).
+var _junction_records: Dictionary = {}
 var _speed: Dictionary = {} ## StringName edge key -> m/s
 var _saturation: Dictionary = {} ## StringName edge key -> v/c
 var _intersection_delay: Dictionary = {} ## StringName road node -> seconds
@@ -160,6 +162,22 @@ func clear_load() -> void:
 
 func get_trip_count() -> int:
 	return _trips.size()
+
+
+## Wave 7 RB7.5: read-only trip samples for the traffic test schedule.
+func get_trip_samples() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for raw in _trips:
+		var trip: Dictionary = raw
+		out.append({"from": StringName(str(trip.get("from", ""))), "to": StringName(str(trip.get("to", ""))), "vph": float(trip.get("vph", 0.0)), "vehicle_class": "car", "free_flow_s": 0.0})
+	return out
+
+
+## Wave 7: junction records from RoadNode.junction change node delay factors.
+func set_junction_records(records: Dictionary) -> void:
+	_junction_records = records.duplicate(true)
+	if _lanes != null:
+		_recompute()
 
 
 ## One 10 Hz step: move each edge's volume toward its target, then recompute.
@@ -390,6 +408,35 @@ func _recompute() -> void:
 		for key in _lanes.get_in_edges(node_id):
 			var saturation := float(_saturation.get(key, 0.0))
 			delay += JUNCTION_DELAY_BASE_S * (saturation + 0.5 * saturation * saturation)
+		var record: Dictionary = _junction_records.get(node_id, {}) if _junction_records.get(node_id, {}) is Dictionary else {}
+		if not record.is_empty():
+			delay *= _junction_delay_factor(record)
 		if delay > 0.0:
 			_intersection_delay[node_id] = delay
 	_revision += 1
+
+
+## Wave 7: record consequences. Signals scale by the main green share, rings cut
+## crossing delay, priority gives a small reduction on the main approach.
+func _junction_delay_factor(record: Dictionary) -> float:
+	var preset := str(record.get("preset", "auto"))
+	if preset == "roundabout":
+		return 0.55
+	if preset == "priority":
+		return 0.85
+	if preset == "signal":
+		var phases: Array = record.get("phases", []) if record.get("phases", []) is Array else []
+		if phases.is_empty():
+			return 1.0
+		var total := 0.0
+		var longest := 0.0
+		for raw in phases:
+			if raw is Dictionary:
+				var duration := maxf(float((raw as Dictionary).get("duration_s", 0.0)), 1.0)
+				total += duration
+				longest = maxf(longest, duration)
+		if total <= 0.0:
+			return 1.0
+		var share := clampf(longest / total, 0.2, 1.0)
+		return 1.0 / (share * share)
+	return 1.0

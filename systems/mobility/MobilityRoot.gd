@@ -145,6 +145,11 @@ func _rebuild() -> void:
 	_sidewalk.build(nodes, segments)
 	_lanes.build(nodes, segments)
 	_traffic.setup(_lanes)
+	var records: Dictionary = {}
+	for node in nodes:
+		if node != null and not node.junction.is_empty():
+			records[node.id] = node.junction.duplicate(true)
+	_traffic.set_junction_records(records)
 	_overlay.setup(_traffic, segments)
 	_last_rebuild_usec = Time.get_ticks_usec() - started
 	if _service != null:

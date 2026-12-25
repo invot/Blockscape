@@ -31,6 +31,9 @@ var _play_index: int = 0
 var _serial: int = -1
 var _focus_index: int = 0
 var _focus_ring: Array[String] = []
+var _project: Callable = Callable()
+var _diagram: Dictionary = {}
+var _drag_arm: StringName = &""
 
 
 func _ready() -> void:
@@ -140,6 +143,8 @@ func refresh() -> void:
 		accept_button.disabled = not bool(_snapshot.get("can_apply", false))
 	var title_node: String = str(_snapshot.get("node_id", ""))
 	_title.text = "Junction %s - %s" % [title_node, preset.capitalize()]
+	_update_diagram()
+	queue_redraw()
 
 
 func _refresh_turns() -> void:
@@ -284,3 +289,115 @@ func _on_action(action: String) -> void:
 			ToolService.road_junction_intent(&"cancel")
 			refresh()
 			closed.emit()
+
+
+## --- Wave 7: world-space junction diagram and stop-line drag ----------------
+func set_world_projection(project: Callable) -> void:
+	_project = project
+	_update_diagram()
+	queue_redraw()
+
+
+func _update_diagram() -> void:
+	if _snapshot.is_empty() or not _project.is_valid():
+		_diagram = {}
+		return
+	_diagram = ToolService.road_junction_diagram(_project, StringName(str(_snapshot.get("node_id", ""))))
+
+
+func get_diagram() -> Dictionary:
+	return _diagram.duplicate(true)
+
+
+func _draw() -> void:
+	if _diagram.is_empty():
+		return
+	var font := ThemeDB.fallback_font
+	var node_screen: Vector2 = _diagram.get("node_screen", Vector2.ZERO)
+	var priority := str(_diagram.get("priority_arm", ""))
+	var preset := str(_diagram.get("preset", "auto"))
+	var ring := bool(_diagram.get("roundabout", false))
+	if ring:
+		draw_arc(node_screen, 46.0, 0.0, TAU, 32, COLOUR_ACTIVE, 2.0)
+	for raw in _diagram.get("arms", []):
+		var arm: Dictionary = raw
+		var is_main := str(arm.get("id", "")) == priority
+		draw_line(node_screen, arm.get("screen", node_screen) as Vector2, COLOUR_ACTIVE if is_main else COLOUR_DIM, 3.0 if is_main else 1.5)
+		var label_pos: Vector2 = (arm.get("screen", node_screen) as Vector2) + Vector2(6, -6)
+		draw_string(font, label_pos, ("MAIN " if is_main else "yield ") + str(arm.get("id", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, COLOUR_ACTIVE if is_main else COLOUR_DIM)
+	for raw in _diagram.get("handles", []):
+		var handle: Dictionary = raw
+		if str(handle.get("kind", "")) == "stop_line":
+			var spot: Vector2 = handle.get("screen", node_screen)
+			draw_line(spot + Vector2(-10, 0), spot + Vector2(10, 0), COLOUR_WARN, 3.0)
+			draw_circle(spot, 4.0, COLOUR_WARN)
+	draw_string(font, node_screen + Vector2(-24, -54), "%s stop line %.0f m" % [preset, float(_diagram.get("stop_line_m", 0.0))], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, COLOUR_TEXT)
+
+
+func begin_stop_line_drag(screen: Vector2, radius: float = 48.0) -> bool:
+	if not _project.is_valid() or _snapshot.is_empty():
+		return false
+	var handles := ToolService.road_junction_handles(_project, StringName(str(_snapshot.get("node_id", ""))))
+	var best_distance := radius
+	var best_arm: StringName = &""
+	for raw in handles:
+		var handle: Dictionary = raw
+		if str(handle.get("kind", "")) != "stop_line":
+			continue
+		var spot: Vector2 = handle.get("screen", Vector2.ZERO)
+		var distance := spot.distance_to(screen)
+		if distance <= best_distance:
+			best_distance = distance
+			best_arm = StringName(str(handle.get("arm_id", "")))
+	if best_arm.is_empty():
+		return false
+	_drag_arm = best_arm
+	return true
+
+
+func drag_stop_line(screen: Vector2) -> bool:
+	if _drag_arm.is_empty() or not _project.is_valid():
+		return false
+	var handles := ToolService.road_junction_handles(_project, StringName(str(_snapshot.get("node_id", ""))))
+	for raw in handles:
+		var handle: Dictionary = raw
+		if str(handle.get("kind", "")) != "stop_line" or StringName(str(handle.get("arm_id", ""))) != _drag_arm:
+			continue
+		var node_screen: Vector2 = handle.get("node_screen", Vector2.ZERO)
+		var direction: Vector2 = handle.get("arm_direction", Vector2.RIGHT)
+		var half := float(handle.get("hub_half_m", 3.4))
+		var world_center: Vector3 = (_diagram.get("handles", [])[0] as Dictionary).get("world", Vector3.ZERO) if not (_diagram.get("handles", []) as Array).is_empty() else Vector3.ZERO
+		var probe_world := world_center + Vector3(direction.x, 0.0, direction.y) * 10.0
+		var axis: Vector2 = (_project.call(probe_world) as Vector2) - node_screen
+		if axis.length() < 0.001:
+			return false
+		var along_px := (screen - node_screen).dot(axis.normalized())
+		var metres := along_px / axis.length() * 10.0
+		var station := clampf(metres - half, 1.0, 12.0)
+		ToolService.road_junction_update({"stop_line_m": station})
+		refresh()
+		return true
+	return false
+
+
+func end_stop_line_drag() -> void:
+	_drag_arm = &""
+
+
+func is_dragging_stop_line() -> bool:
+	return not _drag_arm.is_empty()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var button: InputEventMouseButton = event
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			if button.pressed and begin_stop_line_drag(button.position):
+				accept_event()
+			elif not button.pressed and is_dragging_stop_line():
+				end_stop_line_drag()
+				accept_event()
+	elif event is InputEventMouseMotion and is_dragging_stop_line():
+		var motion: InputEventMouseMotion = event
+		drag_stop_line(motion.position)
+		accept_event()

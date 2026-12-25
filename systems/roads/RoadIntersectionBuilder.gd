@@ -112,7 +112,10 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 		# Never past the far end: a short arm's apron would poke out beyond the road it meets.
 		parts.append(end_rect(segment, node.id, center, curb_half(segment.profile),
 			minf(reach, segment.get_length()), 0.5))
-	parts.append(disc_polygon(center, maxf(middle_radius(node, incident), turnaround_curb(node, incident)), DISC_SEGMENTS))
+	var disc_radius := maxf(middle_radius(node, incident), turnaround_curb(node, incident))
+	if node.junction != null and bool(node.junction.get("roundabout", false)):
+		disc_radius = maxf(disc_radius, float(node.junction.get("ring_radius_m", 9.0)) + max_width * 0.5)
+	parts.append(disc_polygon(center, disc_radius, DISC_SEGMENTS))
 	var union := union_of(parts)
 	if union.size() < 3:
 		fail["reason"] = "Junction union produced no pavement."

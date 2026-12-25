@@ -18,6 +18,18 @@ var _junction_requested: Dictionary = {}
 var _junction_plan: Dictionary = {}
 var _junction_reason: String = ""
 var _junction_serial: int = 0
+var _trial_active: bool = false
+var _trial_params: Dictionary = {}
+var _trial_schedule: Dictionary = {}
+var _trial_run: Dictionary = {}
+var _trial_baseline: Dictionary = {}
+var _trial_candidate: Dictionary = {}
+var _trial_candidate_state: Dictionary = {}
+var _trial_draft_kind: String = "none"
+var _trial_draft_owner: Dictionary = {}
+var _trial_serial: int = 0
+var _trial_speed: float = 1.0
+var _trial_best: Dictionary = {}
 var _inspecting := false
 var _grade := false
 var _exit_pending := false
@@ -542,3 +554,281 @@ func road_junction_commit() -> bool:
 	_junction_serial += 1
 	road_plan_changed.emit()
 	return true
+
+
+## --- Wave 7 traffic tests (CR-205, additive) --------------------------------
+func road_trial_active() -> bool:
+	return _trial_active
+
+
+func road_trial_changed_serial() -> int:
+	return _trial_serial
+
+
+func _trial_live_trips() -> Array:
+	var mobility: Object = ServiceLocator.get_service(&"mobility")
+	if mobility != null and mobility.has_method("get_traffic"):
+		var traffic: Variant = mobility.call("get_traffic")
+		if traffic != null and traffic.has_method("get_trip_samples"):
+			return traffic.call("get_trip_samples")
+	return []
+
+
+func _trial_draft_state(base_state: Dictionary) -> Dictionary:
+	if _trial_params.get("candidate_state", null) is Dictionary:
+		return {"state": (_trial_params["candidate_state"] as Dictionary).duplicate(true), "kind": "state", "owner": {}}
+	if _lane_host != &"" and not _lane_plan.is_empty() and bool(_lane_plan.get("ok", false)) and not bool(_lane_plan.get("blocked", false)):
+		var lane_copy := RoadNetwork.new()
+		lane_copy.apply_state(base_state.duplicate(true))
+		var applied := RoadLaneEdit.apply_plan(lane_copy, _lane_plan)
+		var state := lane_copy.capture_state() if bool(applied.get("ok", false)) else base_state.duplicate(true)
+		lane_copy.free()
+		return {"state": state, "kind": "lane", "owner": {"host_id": _lane_host, "params": _lane_requested.duplicate(true)}}
+	if _junction_node != &"" and not _junction_plan.is_empty() and bool(_junction_plan.get("ok", false)) and not bool(_junction_plan.get("blocked", false)):
+		var junction_copy := RoadNetwork.new()
+		junction_copy.apply_state(base_state.duplicate(true))
+		var japplied := RoadJunctionEdit.apply_plan(junction_copy, _junction_plan)
+		var jstate := junction_copy.capture_state() if bool(japplied.get("ok", false)) else base_state.duplicate(true)
+		junction_copy.free()
+		return {"state": jstate, "kind": "junction", "owner": {"node_id": _junction_node, "params": _junction_requested.duplicate(true)}}
+	return {"state": base_state.duplicate(true), "kind": "none", "owner": {}}
+
+
+func _recompute_trial() -> void:
+	_trial_run = {}
+	var network := RoadService.get_network()
+	if network == null:
+		return
+	var state := network.capture_state()
+	var ticks := maxi(1, int(_trial_params.get("ticks", TrafficTrial.DEFAULT_TICKS)))
+	_trial_schedule = TrafficTrial.make_schedule(network, _trial_params, _trial_live_trips())
+	var check := TrafficTrial.validate_schedule(state, _trial_schedule)
+	_trial_baseline = TrafficTrial.simulate(state, _trial_schedule, ticks)
+	var draft := _trial_draft_state(state)
+	_trial_draft_kind = str(draft.get("kind", "none"))
+	_trial_draft_owner = draft.get("owner", {}) if draft.get("owner", {}) is Dictionary else {}
+	_trial_candidate_state = draft.get("state", state) if draft.get("state", state) is Dictionary else state
+	_trial_candidate = TrafficTrial.simulate(_trial_candidate_state, _trial_schedule, ticks)
+	var baseline_summary: Dictionary = _trial_baseline.get("summary", {})
+	var candidate_summary: Dictionary = _trial_candidate.get("summary", {})
+	var baseline_score := int(baseline_summary.get("score_cents", 0))
+	var candidate_score := int(candidate_summary.get("score_cents", 0))
+	var improved := candidate_score < baseline_score
+	_trial_run = {
+		"schedule": _trial_schedule, "valid": bool(check.get("ok", false)),
+		"missing": (check.get("missing", []) as Array).duplicate(),
+		"baseline": _trial_baseline, "candidate": _trial_candidate,
+		"delta_delay_s": float(candidate_summary.get("total_delay_s", 0.0)) - float(baseline_summary.get("total_delay_s", 0.0)),
+		"delta_queue_m": float((candidate_summary.get("worst_queue", {}) as Dictionary).get("queue_m", 0.0)) - float((baseline_summary.get("worst_queue", {}) as Dictionary).get("queue_m", 0.0)),
+		"improved": improved,
+		"graph_hash": str(baseline_summary.get("graph_hash", "")),
+		"draft_id": TrafficTrial.state_hash(_trial_candidate_state),
+		"draft_request_id": str(_trial_draft_owner.get("params", {})).sha256_text(),
+		"draft_kind": _trial_draft_kind,
+		"draft_owner": _trial_draft_owner.duplicate(true),
+	}
+	if improved and (_trial_best.is_empty() or candidate_score < int(_trial_best.get("score_cents", 1073741824))):
+		_trial_best = {
+			"score_cents": candidate_score, "summary": candidate_summary.duplicate(true),
+			"state": _trial_candidate_state.duplicate(true), "kind": _trial_draft_kind,
+			"owner": _trial_draft_owner.duplicate(true),
+			"draft_id": TrafficTrial.state_hash(_trial_candidate_state),
+		}
+
+
+func road_trial_snapshot() -> Dictionary:
+	if not _trial_active or _trial_run.is_empty():
+		return {}
+	var network := RoadService.get_network()
+	var live_state := network.capture_state() if network != null else {}
+	var current_hash := TrafficTrial.state_hash(live_state) if network != null else ""
+	var draft := _trial_draft_state(live_state) if network != null else {}
+	var current_draft_id := TrafficTrial.state_hash(draft.get("state", {}) if draft.get("state", {}) is Dictionary else {})
+	var stored_hash := str(_trial_run.get("graph_hash", ""))
+	var stored_draft := str(_trial_run.get("draft_id", ""))
+	var stored_request := str(_trial_run.get("draft_request_id", ""))
+	var owner_now: Dictionary = draft.get("owner", {}) if draft.get("owner", {}) is Dictionary else {}
+	var request_now := str(owner_now.get("params", {})).sha256_text()
+	var stale := current_hash != stored_hash or current_draft_id != stored_draft or (str(draft.get("kind", "none")) != "state" and request_now != stored_request)
+	var reason := ""
+	if not bool(_trial_run.get("valid", false)):
+		reason = "The schedule has no route through the current graph."
+	elif stale:
+		reason = "The district or draft changed. Replay the test."
+	var out := _trial_run.duplicate(true)
+	var baseline: Dictionary = _trial_run.get("baseline", {})
+	var candidate: Dictionary = _trial_run.get("candidate", {})
+	out.merge({
+		"active": true, "serial": _trial_serial, "playback_speed": _trial_speed,
+		"baseline_summary": baseline.get("summary", {}), "candidate_summary": candidate.get("summary", {}),
+		"baseline_queues": baseline.get("queues", []), "candidate_queues": candidate.get("queues", []),
+		"stale": stale, "reason": reason,
+		"can_apply": not stale and bool(_trial_run.get("valid", false)) and str(_trial_run.get("draft_kind", "none")) != "none",
+		"best": _trial_best.duplicate(true), "has_best": not _trial_best.is_empty(),
+	}, true)
+	return out
+
+
+func road_trial_begin(params: Dictionary = {}) -> Dictionary:
+	if RoadService.get_network() == null:
+		return {}
+	_trial_active = true
+	_trial_params = params.duplicate(true)
+	_recompute_trial()
+	_trial_serial += 1
+	road_plan_changed.emit()
+	return road_trial_snapshot()
+
+
+func road_trial_update(params: Dictionary) -> Dictionary:
+	if not _trial_active:
+		return {}
+	for key in params.keys():
+		_trial_params[key] = params[key]
+	_recompute_trial()
+	_trial_serial += 1
+	road_plan_changed.emit()
+	return road_trial_snapshot()
+
+
+func road_trial_intent(action: StringName) -> bool:
+	if not _trial_active:
+		return false
+	match action:
+		&"replay":
+			_recompute_trial()
+		&"fast", &"speed":
+			_trial_speed = 8.0 if _trial_speed < 8.0 else 1.0
+		&"restore_best":
+			if _trial_best.is_empty():
+				return false
+			var kind := str(_trial_best.get("kind", "none"))
+			var owner: Dictionary = _trial_best.get("owner", {}) if _trial_best.get("owner", {}) is Dictionary else {}
+			if kind == "lane" and owner.has("host_id"):
+				road_lane_begin(StringName(str(owner["host_id"])), owner.get("params", {}) if owner.get("params", {}) is Dictionary else {})
+			elif kind == "junction" and owner.has("node_id"):
+				road_junction_begin(StringName(str(owner["node_id"])), owner.get("params", {}) if owner.get("params", {}) is Dictionary else {})
+			else:
+				_trial_params["candidate_state"] = (_trial_best["state"] as Dictionary).duplicate(true)
+				_trial_params["use_best_snapshot"] = true
+			_recompute_trial()
+		&"apply":
+			var snap := road_trial_snapshot()
+			if snap.is_empty() or bool(snap.get("stale", true)):
+				return false
+			var kind_now := str(_trial_run.get("draft_kind", "none"))
+			if kind_now == "lane":
+				return road_lane_commit()
+			if kind_now == "junction":
+				return road_junction_commit()
+			return false
+		&"cancel", &"exit", &"close":
+			_trial_active = false
+			_trial_params = {}
+			_trial_schedule = {}
+			_trial_run = {}
+			_trial_baseline = {}
+			_trial_candidate = {}
+			_trial_candidate_state = {}
+			_trial_draft_kind = "none"
+			_trial_draft_owner = {}
+			_trial_best = {}
+			_trial_speed = 1.0
+			_trial_serial += 1
+			road_plan_changed.emit()
+			return true
+		_:
+			return false
+	_trial_serial += 1
+	road_plan_changed.emit()
+	return true
+
+
+## Wave 7 RB7.3: deterministic vehicle samples for the measured traffic overlay.
+func road_trial_display_samples(progress_s: float, speed: float = -1.0) -> Array[Dictionary]:
+	if not _trial_active or _trial_schedule.is_empty():
+		return []
+	var use_speed := _trial_speed if speed < 0.0 else speed
+	return TrafficTrial.display_samples(_trial_candidate_state, _trial_schedule, progress_s, use_speed)
+
+
+## --- Wave 6/7: junction diagram handles for the live 3D overlay ---------------
+func road_junction_handles(project: Callable, selected_id: StringName = &"") -> Array[Dictionary]:
+	var network := RoadService.get_network()
+	var node_id := selected_id
+	if node_id.is_empty() and not _junction_node.is_empty():
+		node_id = _junction_node
+	if network == null or node_id.is_empty():
+		return []
+	var node := network.get_road_node(node_id)
+	if node == null or node.segment_ids.size() < 2:
+		return []
+	var out: Array[Dictionary] = []
+	var stop_line := 4.0
+	if node.junction.get("stop_line_m", null) != null:
+		stop_line = float(node.junction.get("stop_line_m", 4.0))
+	if not _junction_plan.is_empty() and not _junction_node.is_empty():
+		stop_line = float(_junction_plan.get("stop_line_m", stop_line))
+	var center_world := node.position
+	var center_screen: Vector2 = project.call(center_world)
+	out.append({"kind": "node", "screen": center_screen, "world": center_world})
+	for raw_id in node.segment_ids:
+		var segment := network.get_segment(raw_id)
+		if segment == null:
+			continue
+		var other := network.get_road_node(segment.get_other_node_id(node_id))
+		if other == null:
+			continue
+		var direction := Vector2(other.position.x - node.position.x, other.position.z - node.position.z)
+		if direction.length() < 0.001:
+			continue
+		direction = direction.normalized()
+		var half := segment.profile.get_total_width() * 0.5 if segment.profile != null else 3.4
+		var stop_world := node.position + Vector3(direction.x, 0.0, direction.y) * (half + stop_line)
+		out.append({
+			"kind": "stop_line", "arm_id": segment.id, "station_m": stop_line,
+			"world": stop_world, "screen": project.call(stop_world),
+			"node_screen": center_screen, "arm_direction": direction, "hub_half_m": half,
+		})
+	return out
+
+
+func road_junction_diagram(project: Callable, selected_id: StringName = &"") -> Dictionary:
+	var network := RoadService.get_network()
+	var node_id := selected_id
+	if node_id.is_empty() and not _junction_node.is_empty():
+		node_id = _junction_node
+	if network == null or node_id.is_empty():
+		return {}
+	var node := network.get_road_node(node_id)
+	if node == null or node.segment_ids.size() < 2:
+		return {}
+	var params: Dictionary = node.junction.duplicate(true)
+	if node_id == _junction_node and not _junction_plan.is_empty():
+		params = _junction_requested.duplicate(true)
+	var plan_data := RoadJunctionEdit.plan(network, node_id, params)
+	var handles := road_junction_handles(project, node_id)
+	var stop_line := float(plan_data.get("stop_line_m", 4.0))
+	var arms: Array[Dictionary] = []
+	for raw_id in node.segment_ids:
+		var segment := network.get_segment(raw_id)
+		if segment == null:
+			continue
+		var other := network.get_road_node(segment.get_other_node_id(node_id))
+		if other == null:
+			continue
+		var half := segment.profile.get_total_width() * 0.5 if segment.profile != null else 3.4
+		var dir := other.position - node.position
+		if dir.length() < 0.001:
+			continue
+		var reach := minf(dir.length(), maxf(14.0, half + stop_line + 8.0))
+		var world := node.position + dir.normalized() * reach
+		arms.append({"id": segment.id, "screen": project.call(world), "world": world, "distance_m": reach})
+	return {
+		"node_id": node_id, "node_screen": project.call(node.position), "arms": arms,
+		"stop_line_m": stop_line, "handles": handles, "preset": str(plan_data.get("preset", "auto")),
+		"priority_arm": str(plan_data.get("priority_arm", "")),
+		"phases": (plan_data.get("phases", []) as Array).duplicate(true),
+		"movements": (plan_data.get("movements", []) as Array).duplicate(true),
+		"roundabout": bool(plan_data.get("roundabout", false)),
+	}
