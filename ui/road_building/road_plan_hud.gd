@@ -519,7 +519,7 @@ static func build_view(snapshot: Dictionary, options: Array = []) -> Dictionary:
 		"spans": spans_text(spans),
 		"span_count": spans,
 		"whole_total": HudFormat.format_money_whole(cost),
-		"whole_summary": "%s m · %.1f%% grade" % [_metres(length_m), grade],
+		"whole_summary": ("Added lane" if spans == 1 else "%s m · %.1f%% grade · added lane" % [_metres(length_m), grade]) if str(local.get("kind", "")) == "lane" else "%s m · %.1f%% grade" % [_metres(length_m), grade],
 		"local_delta": local_delta_text(local_cost),
 		"local_detail": local_detail_text(local, local_length, local_grade, owners.size(), dirty),
 		"reason": reason,
@@ -734,6 +734,8 @@ static func local_detail_text(
 	if not dirty or local.is_empty():
 		return "No change yet."
 	var touches := "no road touched" if owners <= 0 else ("touches 1 road" if owners == 1 else "touches %d roads" % owners)
+	if str(local.get("kind", "")) == "lane":
+		return "Added lane beside the road · %s" % touches
 	return "%s m · %.1f%% grade · %s" % [_metres(length_m), grade, touches]
 
 

@@ -364,7 +364,28 @@ func test_controls_use_pearl_glass_buttons_and_minimum_hit_size() -> void:
 	CommandStack.clear()
 
 
-# --- UX1.3 fix: warning icon is a distinct glyph ----------------------------
+# --- Warning card layout and severity icon ---------------------------------
+
+
+func test_wrapped_warning_keeps_top_controls_clear_of_rounded_corners() -> void:
+	var stack := _make_stack()
+	var card := stack.push_notice({
+		"text": "The road changed while this road was being placed. Try again.",
+		"severity": 1,
+		"focus": Vector3.ZERO,
+	})
+	card.merge_repeat()
+	var corners := card.get_corner_radii()
+	check_true(
+		corners.x <= minf(ToastCard.MARGIN_LEFT, ToastCard.MARGIN_V),
+		"warning icon clears the top-left curve"
+	)
+	check_true(
+		corners.y <= minf(ToastCard.MARGIN_RIGHT, ToastCard.MARGIN_V),
+		"dismiss button clears the top-right curve"
+	)
+	check_true(card.get_combined_minimum_size().x <= Tokens.TOAST_WIDTH, "the enlarged icon fits the column")
+	_free_stack(stack)
 
 
 func test_warning_icon_differs_from_info_and_error() -> void:
@@ -399,6 +420,14 @@ func test_warning_icon_differs_from_info_and_error() -> void:
 	if info_card != null and warning_card != null and error_card != null:
 		check_eq(info_card.get_icon_rect().texture, info_tex, "an info card renders the info icon")
 		check_eq(warning_card.get_icon_rect().texture, warning_tex, "a warning card renders the warning icon")
+		var icon := warning_card.get_icon_rect()
+		var backing := icon.get_node_or_null("WarningBacking") as Panel
+		check_true(backing != null and backing.visible, "the warning icon has a visible backing")
+		if backing != null:
+			var bg := (backing.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
+			var ink: Color = (icon.material as ShaderMaterial).get_shader_parameter("tint")
+			var contrast := (bg.srgb_to_linear().get_luminance() + 0.05) / (ink.srgb_to_linear().get_luminance() + 0.05)
+			check_true(bg.a == 1.0 and contrast >= 4.5, "the warning stays legible over terrain")
 		check_eq(error_card.get_icon_rect().texture, error_tex, "an error card renders the error icon")
 		check_true(
 			warning_card.get_icon_rect().texture != info_card.get_icon_rect().texture,

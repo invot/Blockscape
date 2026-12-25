@@ -54,6 +54,11 @@ func validate() -> String:
 	var check := network.duplicate_for_dry_run()
 	for i in range(1, steps.size()):
 		var step: Dictionary = steps[i].plan
+		if step.has("lane_plan"):
+			# CR-212: an accepted lane edit carries no clearance question of its own;
+			# RoadLaneEdit.plan already screened parcels, buildings and entrances.
+			check.apply_state(steps[i].state)
+			continue
 		var blocked := RoadNodeMove.problem(step, check) if step.has("rows") else RoadClearance.plan_problem(step, check)
 		if not blocked.is_empty():
 			check.free()

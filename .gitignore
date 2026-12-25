@@ -20,3 +20,6 @@ desktop.ini
 
 # Screenshots and captures produced by the visual smoke tests
 /shots/
+
+# Godot user data redirected into run folders (paths exceed Windows limits)
+agent-runs/**/Godot/

@@ -89,11 +89,23 @@ func clip_mesh(mesh: ArrayMesh, names: Array, own: Array[StringName]) -> ArrayMe
 				arrays = cut["arrays"]
 				if arrays.is_empty():
 					continue
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		# CR-212: a lane-edited surface carries CUSTOM0 as four floats per vertex.
+		# Re-add it with the same custom format, or the custom stream is rejected and
+		# the surface shifts its material onto the next one.
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, _custom_flags(arrays))
 		var made := out.get_surface_count() - 1
 		out.surface_set_name(made, surface_name)
 		out.surface_set_material(made, mesh.surface_get_material(index))
 	return out if changed else mesh
+
+
+func _custom_flags(arrays: Array) -> int:
+	if arrays.size() <= Mesh.ARRAY_CUSTOM0:
+		return 0
+	var raw: Variant = arrays[Mesh.ARRAY_CUSTOM0]
+	if raw is PackedFloat32Array and not (raw as PackedFloat32Array).is_empty():
+		return Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	return 0
 
 
 ## {} when nothing touches the surface, else {"arrays": Array} (empty: all of it went).
@@ -109,10 +121,14 @@ func _clip_arrays(arrays: Array, own: Array[StringName]) -> Dictionary:
 	var normals: Variant = arrays[Mesh.ARRAY_NORMAL]
 	var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
 	var uv2s: Variant = arrays[Mesh.ARRAY_TEX_UV2]
+	var raw_customs: Variant = arrays[Mesh.ARRAY_CUSTOM0] if arrays.size() > Mesh.ARRAY_CUSTOM0 else null
+	var has_customs := raw_customs is PackedFloat32Array and (raw_customs as PackedFloat32Array).size() == vertices.size() * 4
+	var customs := PackedFloat32Array(raw_customs) if has_customs else PackedFloat32Array()
 	var out_vertices := PackedVector3Array()
 	var out_normals := PackedVector3Array()
 	var out_uvs := PackedVector2Array()
 	var out_uv2s := PackedVector2Array()
+	var out_customs := PackedFloat32Array()
 	var touched := false
 	for start in range(0, order.size() - 2, 3):
 		var corners := PackedInt32Array([order[start], order[start + 1], order[start + 2]])
@@ -138,6 +154,10 @@ func _clip_arrays(arrays: Array, own: Array[StringName]) -> Dictionary:
 				if uv2s != null and not (uv2s as PackedVector2Array).is_empty():
 					var v: PackedVector2Array = uv2s
 					out_uv2s.append(v[corners[0]] * weight.x + v[corners[1]] * weight.y + v[corners[2]] * weight.z)
+				if has_customs:
+					for channel in 4:
+						out_customs.append(customs[corners[0] * 4 + channel] * weight.x
+							+ customs[corners[1] * 4 + channel] * weight.y + customs[corners[2] * 4 + channel] * weight.z)
 	if not touched:
 		return {}
 	if out_vertices.is_empty():
@@ -151,6 +171,8 @@ func _clip_arrays(arrays: Array, own: Array[StringName]) -> Dictionary:
 		out[Mesh.ARRAY_TEX_UV] = out_uvs
 	if out_uv2s.size() == out_vertices.size():
 		out[Mesh.ARRAY_TEX_UV2] = out_uv2s
+	if has_customs and out_customs.size() == out_vertices.size() * 4:
+		out[Mesh.ARRAY_CUSTOM0] = out_customs
 	var indices := PackedInt32Array()
 	indices.resize(out_vertices.size())
 	for i in indices.size():

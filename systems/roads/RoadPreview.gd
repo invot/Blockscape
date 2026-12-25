@@ -253,5 +253,5 @@ func show_plan(graph: RoadNetwork, changed: Dictionary, ground: Callable, lift :
 		span.name = String(segment.id)
 		span.mesh = mesh
 		for i in mesh.get_surface_count():
-			span.set_surface_override_material(i, root._material_for(mesh.surface_get_name(i), segment.profile))
+			span.set_surface_override_material(i, root._material_for(mesh.surface_get_name(i), segment.profile, segment.lane_edits))
 		_pending.add_child(span)

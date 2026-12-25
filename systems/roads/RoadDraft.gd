@@ -61,6 +61,8 @@ func stage(input: Dictionary) -> String:
 	var reason := Transaction.issue(source, stamp)
 	if not reason.is_empty():
 		return reason
+	if input.has("lane_plan"):
+		return _stage_lane(input)
 	var plan := input.duplicate(true)
 	plan.profile = input.profile.copy()
 	var prior := frames[cursor]
@@ -125,6 +127,56 @@ func stage(input: Dictionary) -> String:
 			quote.affected_owners.append(owner)
 	_grade(frame)
 	_measure(frame)
+	frame.state = graph.capture_state()
+	graph.apply_state(frame.state)
+	frames.resize(cursor + 1)
+	frames.append(frame)
+	cursor += 1
+	revision += 1
+	return ""
+
+
+## Stage one accepted lane edit (CR-212) as a plan step: the lane rows go onto the
+## draft graph, the quote carries their price and Undo restores the frame before it.
+func _stage_lane(input: Dictionary) -> String:
+	var lane_plan: Dictionary = input.get("lane_plan", {}) if input.get("lane_plan", {}) is Dictionary else {}
+	var problem := RoadLaneEdit.validate_plan(source, lane_plan)
+	if not problem.is_empty():
+		return problem
+	var rows: Array = lane_plan.get("lanes", [])
+	if rows.is_empty():
+		return "This lane edit has nothing to build."
+	var prior := frames[cursor]
+	var affected: Array = []
+	for raw in rows:
+		if not (raw is Dictionary):
+			continue
+		var id := StringName(str((raw as Dictionary).get("segment_id", "")))
+		if graph.get_segment(id) == null:
+			return "A road in this lane edit is no longer in this plan."
+		if not affected.has(id):
+			affected.append(id)
+	var frame := {"plan": {"lane_plan": lane_plan.duplicate(true)}, "owners": prior.owners.duplicate(),
+		"strokes": {}, "changed": {}, "patch": {}, "heights": PackedFloat32Array(),
+		"quote": prior.quote.duplicate(true)}
+	for id: StringName in affected:
+		var owner := StringName(prior.owners.get(id, id))
+		frame.owners[id] = owner
+		frame.changed[id] = true
+		if not (frame.quote.affected_owners as Array).has(owner):
+			frame.quote.affected_owners.append(owner)
+	for raw in rows:
+		if not (raw is Dictionary):
+			continue
+		var row: Dictionary = raw
+		var segment := graph.get_segment(StringName(str(row.get("segment_id", ""))))
+		if segment != null:
+			segment.lane_edits.append(row.duplicate(true))
+	var price := maxi(0, int(lane_plan.get("price_cents", lane_plan.get("cost_cents", 0))))
+	var quote: Dictionary = frame.quote
+	quote.items.append({"kind": "lane", "length_m": 0.0, "cost_cents": price,
+		"affected_owners": affected.duplicate(), "worst_grade_pct": 0.0, "ground": false})
+	quote.cost_cents += price
 	frame.state = graph.capture_state()
 	graph.apply_state(frame.state)
 	frames.resize(cursor + 1)

@@ -1,0 +1,234 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+ERROR: Can't create shader cache folder, no shader caching will happen: user://
+   at: RendererCompositorRD (servers/rendering/renderer_rd/renderer_compositor_rd.cpp:338)
+
+CHECK pass  Road Workshop: Scenarios button by click
+CHECK pass  Road Workshop: the picker opens
+INFO toast Goal complete: Keep measured junction delay at or below 100.0 s.
+CHECK pass  Road Workshop: Start in the picker by click
+CHECK pass  Road Workshop: the brief opens
+CHECK pass  Road Workshop: the scenario becomes active
+CHECK pass  Road Workshop: brief Start closes the brief
+CHECK pass  Road Workshop: HUD shows the scenario title
+CHECK pass  Road Workshop: goal rows are shown (2)
+INFO scenario Road Workshop title=Road Workshop summary=1 / 2 goals complete
+INFO scenario Road Workshop goals=["Keep measured junction delay at or below 100.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Road Workshop rows=[{ "id": &"road_workshop_flow", "label": "Keep measured junction delay at or below 100.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"road_workshop_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.98360655737705, "completed": false, "known": true }]
+INFO shot run_scenario_road_workshop_start
+CHECK pass  mode 4 by click
+CHECK pass  Road Workshop: the road tool opens a plan
+INFO Road Workshop lane handle (1052.632, 396.3158) shown 6
+CHECK pass  Road Workshop: a lane plus shows beside the street
+CHECK pass  Road Workshop: the lane plus opens the lane panel
+INFO Road Workshop lane Use 6 parking spaces bays 6 price 23562
+INFO shot run_scenario_road_workshop_lane_panel
+CHECK pass  Road Workshop: approve parking conversion by click
+CHECK pass  Road Workshop: Traffic test tile scrolls into view during the lane draft
+CHECK pass  Road Workshop: Traffic test opens with the lane draft
+CHECK pass  Road Workshop: Start test on the lane draft by click
+CHECK pass  Road Workshop: the lane-draft trial runs
+CHECK pass  Road Workshop: the trial measures the live lane draft (lane)
+CHECK pass  Road Workshop: Compare shows before, after and change
+CHECK pass  Road Workshop: trial text has no raw ids
+INFO Road Workshop compare=Before: mean speed 50 km/h · total delay 0.9 s · worst queue 5 m
+After: mean speed 50 km/h · total delay 0.9 s · worst queue 5 m
+Change: delay +0.0 s · worst queue +0 m — No change queues=Custom (southbound) — queue 5 m, spillback 0 m, demand | Custom (eastbound) — queue 4 m, spillback 0 m, demand | Custom (eastbound) — queue 4 m, spillback 0 m, demand
+INFO shot run_scenario_road_workshop_lane_trial
+CHECK pass  Road Workshop: Stop test by click
+CHECK pass  Road Workshop: Close the trial panel by click
+CHECK pass  Road Workshop: the lane draft survives closing the trial
+CHECK pass  Road Workshop: Accept lane by click
+CHECK pass  Road Workshop: the lane is staged in the plan
+CHECK pass  Road Workshop: Apply builds the lane
+CHECK pass  Road Workshop: the lane is charged once (23562)
+INFO shot run_scenario_road_workshop_lane_built
+INFO shot run_scenario_road_workshop_lane_built_close
+CHECK pass  mode 4 by click
+CHECK pass  the Upgrade junction tile scrolls into view
+CHECK pass  road_workshop: Upgrade junction opens the picker
+CHECK pass  road_workshop: the centre junction has 3 arms
+CHECK pass  road_workshop: Signal preset by click
+CHECK pass  road_workshop: the panel switches to Signal
+INFO road_workshop junction reason Crossing West arm + North arm has no sidewalk access.
+INFO crossings found 2 rows 6 cross 2 scroll_h 426.0 panel (467.0, 606.0)
+INFO crossing button [Crossing West arm + North arm: On · no sidewalk] vis=true rect=[P: (24.0, 459.0), S: (467.0, 23.0)]
+INFO crossing button [Crossing East arm + North arm: On · no sidewalk] vis=true rect=[P: (24.0, 486.0), S: (467.0, 23.0)]
+INFO crossing toggle Crossing West arm + North arm: On · no sidewalk
+INFO crossing toggle Crossing East arm + North arm: On · no sidewalk
+INFO road_workshop crossings turned off 2
+CHECK pass  road_workshop: price uses the currency sign (Cost: § 760)
+INFO shot run_scenario_road_workshop_panel
+CHECK pass  road_workshop: Apply upgrade by click
+CHECK pass  road_workshop: Signal is written on the junction
+CHECK pass  road_workshop: the upgrade is charged
+INFO shot run_scenario_road_workshop_upgrade_far
+INFO shot run_scenario_road_workshop_upgrade_close
+INFO shot run_scenario_road_workshop_upgrade_top
+CHECK pass  mode 4 by click
+CHECK pass  road_workshop: Traffic test tile scrolls into view
+CHECK pass  road_workshop: Traffic test tile opens the panel
+CHECK pass  road_workshop: Start test by click
+CHECK pass  road_workshop: the trial runs
+CHECK pass  road_workshop: the plain trial has no draft (none)
+CHECK pass  road_workshop: Compare shows before, after and change
+CHECK pass  road_workshop: trial text has no raw ids
+INFO trial road_workshop compare=Before: mean speed 50 km/h · total delay 2.6 s · worst queue 5 m
+After: mean speed 50 km/h · total delay 2.6 s · worst queue 5 m
+Change: delay +0.0 s · worst queue +0 m — No change queues=Custom (southbound) — queue 5 m, spillback 0 m, demand | Custom (eastbound) — queue 4 m, spillback 0 m, waiting at traffic signals | Custom (eastbound) — queue 4 m, spillback 0 m, demand
+INFO shot run_scenario_road_workshop_trial
+CHECK pass  road_workshop: Stop test by click
+CHECK pass  road_workshop: Close the trial panel by click
+CHECK pass  road_workshop: Stop and Close end the trial
+INFO scenario Road Workshop title=Road Workshop summary=1 / 2 goals complete
+INFO scenario Road Workshop goals=["Keep measured junction delay at or below 100.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Road Workshop rows=[{ "id": &"road_workshop_flow", "label": "Keep measured junction delay at or below 100.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"road_workshop_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.98360655737705, "completed": false, "known": true }]
+CHECK pass  Market Street Turn: Scenarios button by click
+CHECK pass  Market Street Turn: the picker opens
+INFO toast Goal complete: Keep measured junction delay at or below 7.0 s.
+CHECK pass  Market Street Turn: Start in the picker by click
+CHECK pass  Market Street Turn: the brief opens
+CHECK pass  Market Street Turn: the scenario becomes active
+CHECK pass  Market Street Turn: brief Start closes the brief
+CHECK pass  Market Street Turn: HUD shows the scenario title
+CHECK pass  Market Street Turn: goal rows are shown (2)
+INFO scenario Market Street Turn title=Market Street Turn summary=1 / 2 goals complete
+INFO scenario Market Street Turn goals=["Keep measured junction delay at or below 7.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Market Street Turn rows=[{ "id": &"market_street_turn_flow", "label": "Keep measured junction delay at or below 7.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"market_street_turn_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.97560975609756, "completed": false, "known": true }]
+INFO shot run_scenario_market_street_start
+CHECK pass  mode 4 by click
+CHECK pass  market_street_turn: Traffic test tile scrolls into view
+CHECK pass  market_street_turn: Traffic test tile opens the panel
+CHECK pass  market_street_turn: Start test by click
+CHECK pass  market_street_turn: the trial runs
+CHECK pass  market_street_turn: the plain trial has no draft (none)
+CHECK pass  market_street_turn: Compare shows before, after and change
+CHECK pass  market_street_turn: trial text has no raw ids
+INFO trial market_street_turn compare=Before: mean speed 50 km/h · total delay 0.9 s · worst queue 5 m
+After: mean speed 50 km/h · total delay 0.9 s · worst queue 5 m
+Change: delay +0.0 s · worst queue +0 m — No change queues=Custom (southbound) — queue 5 m, spillback 0 m, demand | Custom (eastbound) — queue 4 m, spillback 0 m, demand | Custom (eastbound) — queue 4 m, spillback 0 m, demand
+INFO shot run_scenario_market_street_turn_trial
+CHECK pass  market_street_turn: Stop test by click
+CHECK pass  market_street_turn: Close the trial panel by click
+CHECK pass  market_street_turn: Stop and Close end the trial
+CHECK pass  mode 4 by click
+CHECK pass  the Upgrade junction tile scrolls into view
+CHECK pass  market_street_turn: Upgrade junction opens the picker
+CHECK pass  market_street_turn: the centre junction has 3 arms
+CHECK pass  market_street_turn: Roundabout preset by click
+CHECK pass  market_street_turn: the panel switches to Roundabout
+INFO market_street_turn junction reason Crossing West arm + North arm has no sidewalk access.
+INFO crossings found 2 rows 6 cross 2 scroll_h 426.0 panel (467.0, 606.0)
+INFO crossing button [Crossing West arm + North arm: On · no sidewalk] vis=true rect=[P: (24.0, 459.0), S: (467.0, 23.0)]
+INFO crossing button [Crossing East arm + North arm: On · no sidewalk] vis=true rect=[P: (24.0, 486.0), S: (467.0, 23.0)]
+INFO crossing toggle Crossing West arm + North arm: On · no sidewalk
+INFO crossing toggle Crossing East arm + North arm: On · no sidewalk
+INFO market_street_turn crossings turned off 2
+CHECK pass  market_street_turn: price uses the currency sign (Cost: § 2,400)
+INFO shot run_scenario_market_street_turn_panel
+CHECK pass  market_street_turn: Apply upgrade by click
+CHECK pass  market_street_turn: Roundabout is written on the junction
+CHECK pass  market_street_turn: the upgrade is charged
+INFO shot run_scenario_market_street_turn_upgrade_far
+INFO shot run_scenario_market_street_turn_upgrade_close
+INFO shot run_scenario_market_street_turn_upgrade_top
+INFO scenario Market Street Turn title=Market Street Turn summary=1 / 2 goals complete
+INFO scenario Market Street Turn goals=["Keep measured junction delay at or below 7.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Market Street Turn rows=[{ "id": &"market_street_turn_flow", "label": "Keep measured junction delay at or below 7.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"market_street_turn_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.97560975609756, "completed": false, "known": true }]
+INFO scenario Market Street Turn after evaluation title=Market Street Turn summary=1 / 2 goals complete
+INFO scenario Market Street Turn after evaluation goals=["Keep measured junction delay at or below 7.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Market Street Turn after evaluation rows=[{ "id": &"market_street_turn_flow", "label": "Keep measured junction delay at or below 7.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"market_street_turn_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.97560975609756, "completed": false, "known": true }]
+CHECK pass  mode 4 by click
+CHECK pass  market_street_turn: Traffic test tile scrolls into view
+CHECK pass  market_street_turn: Traffic test tile opens the panel
+CHECK pass  market_street_turn: Start test by click
+CHECK pass  market_street_turn: the trial runs
+CHECK pass  market_street_turn: the plain trial has no draft (none)
+CHECK pass  market_street_turn: Compare shows before, after and change
+CHECK pass  market_street_turn: trial text has no raw ids
+INFO trial market_street_turn compare=Before: mean speed 50 km/h · total delay 0.5 s · worst queue 5 m
+After: mean speed 50 km/h · total delay 0.5 s · worst queue 5 m
+Change: delay +0.0 s · worst queue +0 m — No change queues=Custom (southbound) — queue 5 m, spillback 0 m, demand | Custom (eastbound) — queue 4 m, spillback 0 m, waiting at the roundabout | Custom (eastbound) — queue 4 m, spillback 0 m, demand
+INFO shot run_scenario_market_street_turn_trial
+CHECK pass  market_street_turn: Stop test by click
+CHECK pass  market_street_turn: Close the trial panel by click
+CHECK pass  market_street_turn: Stop and Close end the trial
+INFO scenario Market Street Turn end title=Market Street Turn summary=1 / 2 goals complete
+INFO scenario Market Street Turn end goals=["Keep measured junction delay at or below 7.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Market Street Turn end rows=[{ "id": &"market_street_turn_flow", "label": "Keep measured junction delay at or below 7.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"market_street_turn_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.97560975609756, "completed": false, "known": true }]
+CHECK pass  Two Schools, One Hill: Scenarios button by click
+CHECK pass  Two Schools, One Hill: the picker opens
+INFO toast Goal complete: Keep measured junction delay at or below 9.0 s.
+CHECK pass  Two Schools, One Hill: Start in the picker by click
+CHECK pass  Two Schools, One Hill: the brief opens
+CHECK pass  Two Schools, One Hill: the scenario becomes active
+CHECK pass  Two Schools, One Hill: brief Start closes the brief
+CHECK pass  Two Schools, One Hill: HUD shows the scenario title
+CHECK pass  Two Schools, One Hill: goal rows are shown (2)
+INFO scenario Two Schools, One Hill title=Two Schools, One Hill summary=1 / 2 goals complete
+INFO scenario Two Schools, One Hill goals=["Keep measured junction delay at or below 9.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Two Schools, One Hill rows=[{ "id": &"two_schools_one_hill_flow", "label": "Keep measured junction delay at or below 9.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"two_schools_one_hill_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.97560975609756, "completed": false, "known": true }]
+INFO shot run_scenario_two_schools_start
+CHECK pass  mode 4 by click
+CHECK pass  two_schools_one_hill: Traffic test tile scrolls into view
+CHECK pass  two_schools_one_hill: Traffic test tile opens the panel
+CHECK pass  two_schools_one_hill: Start test by click
+CHECK pass  two_schools_one_hill: the trial runs
+CHECK pass  two_schools_one_hill: the plain trial has no draft (none)
+CHECK pass  two_schools_one_hill: Compare shows before, after and change
+CHECK pass  two_schools_one_hill: trial text has no raw ids
+INFO trial two_schools_one_hill compare=Before: mean speed 50 km/h · total delay 0.7 s · worst queue 5 m
+After: mean speed 50 km/h · total delay 0.7 s · worst queue 5 m
+Change: delay +0.0 s · worst queue +0 m — No change queues=Custom (southbound) — queue 5 m, spillback 0 m, demand | Custom (eastbound) — queue 4 m, spillback 0 m, demand | Custom (eastbound) — queue 4 m, spillback 0 m, demand
+INFO shot run_scenario_two_schools_one_hill_trial
+CHECK pass  two_schools_one_hill: Stop test by click
+CHECK pass  two_schools_one_hill: Close the trial panel by click
+CHECK pass  two_schools_one_hill: Stop and Close end the trial
+CHECK pass  mode 4 by click
+CHECK pass  the Upgrade junction tile scrolls into view
+CHECK pass  two_schools_one_hill: Upgrade junction opens the picker
+CHECK pass  two_schools_one_hill: the centre junction has 3 arms
+CHECK pass  two_schools_one_hill: Priority preset by click
+CHECK pass  two_schools_one_hill: the panel switches to Priority
+INFO two_schools_one_hill junction reason Crossing West arm + South arm has no sidewalk access.
+INFO crossings found 2 rows 6 cross 2 scroll_h 426.0 panel (467.0, 606.0)
+INFO crossing button [Crossing West arm + South arm: On · no sidewalk] vis=true rect=[P: (24.0, 459.0), S: (467.0, 23.0)]
+INFO crossing button [Crossing East arm + South arm: On · no sidewalk] vis=true rect=[P: (24.0, 486.0), S: (467.0, 23.0)]
+INFO crossing toggle Crossing West arm + South arm: On · no sidewalk
+INFO crossing toggle Crossing East arm + South arm: On · no sidewalk
+INFO two_schools_one_hill crossings turned off 2
+CHECK pass  two_schools_one_hill: price uses the currency sign (Cost: § 180)
+INFO shot run_scenario_two_schools_one_hill_panel
+CHECK pass  two_schools_one_hill: Apply upgrade by click
+CHECK pass  two_schools_one_hill: Priority is written on the junction
+CHECK pass  two_schools_one_hill: the upgrade is charged
+INFO shot run_scenario_two_schools_one_hill_upgrade_far
+INFO shot run_scenario_two_schools_one_hill_upgrade_close
+INFO shot run_scenario_two_schools_one_hill_upgrade_top
+INFO scenario Two Schools, One Hill title=Two Schools, One Hill summary=1 / 2 goals complete
+INFO scenario Two Schools, One Hill goals=["Keep measured junction delay at or below 9.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Two Schools, One Hill rows=[{ "id": &"two_schools_one_hill_flow", "label": "Keep measured junction delay at or below 9.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"two_schools_one_hill_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.97560975609756, "completed": false, "known": true }]
+INFO scenario Two Schools, One Hill after evaluation title=Two Schools, One Hill summary=1 / 2 goals complete
+INFO scenario Two Schools, One Hill after evaluation goals=["Keep measured junction delay at or below 9.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Two Schools, One Hill after evaluation rows=[{ "id": &"two_schools_one_hill_flow", "label": "Keep measured junction delay at or below 9.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"two_schools_one_hill_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.97560975609756, "completed": false, "known": true }]
+CHECK pass  mode 4 by click
+CHECK pass  two_schools_one_hill: Traffic test tile scrolls into view
+CHECK pass  two_schools_one_hill: Traffic test tile opens the panel
+CHECK pass  two_schools_one_hill: Start test by click
+CHECK pass  two_schools_one_hill: the trial runs
+CHECK pass  two_schools_one_hill: the plain trial has no draft (none)
+CHECK pass  two_schools_one_hill: Compare shows before, after and change
+CHECK pass  two_schools_one_hill: trial text has no raw ids
+INFO trial two_schools_one_hill compare=Before: mean speed 50 km/h · total delay 0.6 s · worst queue 5 m
+After: mean speed 50 km/h · total delay 0.6 s · worst queue 5 m
+Change: delay +0.0 s · worst queue +0 m — No change queues=Custom (southbound) — queue 5 m, spillback 0 m, waiting at the priority junction | Custom (eastbound) — queue 4 m, spillback 0 m, waiting at the priority junction | Custom (eastbound) — queue 4 m, spillback 0 m, demand
+INFO shot run_scenario_two_schools_one_hill_trial
+CHECK pass  two_schools_one_hill: Stop test by click
+CHECK pass  two_schools_one_hill: Close the trial panel by click
+CHECK pass  two_schools_one_hill: Stop and Close end the trial
+INFO scenario Two Schools, One Hill end title=Two Schools, One Hill summary=1 / 2 goals complete
+INFO scenario Two Schools, One Hill end goals=["Keep measured junction delay at or below 9.0 s — 100%", "Stay within the challenge budget — 98%"]
+INFO scenario Two Schools, One Hill end rows=[{ "id": &"two_schools_one_hill_flow", "label": "Keep measured junction delay at or below 9.0 s", "kind": 0, "progress": 1.0, "completed": true, "known": true }, { "id": &"two_schools_one_hill_budget", "label": "Stay within the challenge budget", "kind": 1, "progress": 0.97560975609756, "completed": false, "known": true }]
+CHECK pass  the scenario run finishes on the last scenario
+RESULT scenarios complete
+RESULT finished

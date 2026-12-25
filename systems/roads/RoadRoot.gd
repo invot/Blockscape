@@ -55,6 +55,7 @@ var _shader: Shader = null
 var _asphalt_cache: Dictionary = {}
 var _sidewalk_material: StandardMaterial3D = null
 var _junction_material: Material = null
+var _upgrade_material: StandardMaterial3D = null
 var _bridge_material: StandardMaterial3D
 var _planks: ShaderMaterial
 var _walkway_material: StandardMaterial3D = null
@@ -335,7 +336,7 @@ func _build_segment(
 	instance.mesh = mesh
 	for index in mesh.get_surface_count():
 		var surface_name := mesh.surface_get_name(index)
-		var material := _material_for(surface_name, segment.profile)
+		var material := _material_for(surface_name, segment.profile, segment.lane_edits)
 		if segment.lane_markings == 0 and surface_name in [RoadMeshBuilder.SURFACE_ASPHALT, RoadMeshBuilder.SURFACE_MARKINGS]:
 			material = _ensure_junction()
 		if segment.is_bridge and surface_name == RoadMeshBuilder.SURFACE_SIDEWALK and BridgeStructure.is_wood(segment.bridge_style):
@@ -515,10 +516,13 @@ func _build_junction(node: RoadNode, ground: Callable = Callable()) -> Dictionar
 
 func _apply_junction_materials(instance: MeshInstance3D) -> void:
 	for index in instance.mesh.get_surface_count():
-		if instance.mesh.surface_get_name(index) == RoadIntersectionBuilder.SURFACE_SIDEWALK:
-			instance.set_surface_override_material(index, _ensure_sidewalk())
-		else:
-			instance.set_surface_override_material(index, _ensure_junction())
+		match instance.mesh.surface_get_name(index):
+			RoadIntersectionBuilder.SURFACE_SIDEWALK:
+				instance.set_surface_override_material(index, _ensure_sidewalk())
+			RoadIntersectionBuilder.SURFACE_UPGRADE:
+				instance.set_surface_override_material(index, _ensure_upgrade())
+			_:
+				instance.set_surface_override_material(index, _ensure_junction())
 
 
 ## Straight exits terminate perpendicular to the border. The starting avenue
@@ -566,7 +570,7 @@ func _build_continuation(segment: RoadSegment, point: Vector3, ground: Callable)
 	meshes.add_child(instance)
 
 
-func _material_for(surface_name: String, profile: RoadProfile) -> Material:
+func _material_for(surface_name: String, profile: RoadProfile, lane_edits: Array = []) -> Material:
 	if surface_name == RoadMeshBuilder.SURFACE_BRIDGE:
 		if _bridge_material == null:
 			_bridge_material = StandardMaterial3D.new()
@@ -580,20 +584,29 @@ func _material_for(surface_name: String, profile: RoadProfile) -> Material:
 		if profile != null and profile.kind == RoadProfile.Kind.BIKE:
 			return _ensure_bike()
 		return _ensure_sidewalk()
-	return _asphalt_material(profile)
+	if lane_edits.is_empty():
+		return _asphalt_material(profile)
+	var lane_metrics := RoadMeshBuilder.lane_metrics(profile, lane_edits)
+	if not bool(lane_metrics.get("draws", false)):
+		return _asphalt_material(profile)
+	var lane_key := "lane|%.4f|%.4f" % [float(lane_metrics["widen_r"]), float(lane_metrics["widen_l"])]
+	return _asphalt_material(profile, lane_key, float(lane_metrics["wide_total"]))
 
 
-func _asphalt_material(profile: RoadProfile) -> Material:
+func _asphalt_material(profile: RoadProfile, lane_key: String = "", wide_total: float = 0.0) -> Material:
 	if _shader == null:
 		if ResourceLoader.exists(SHADER_PATH):
 			_shader = load(SHADER_PATH) as Shader
 		if _shader == null:
 			return _ensure_junction()
 	var key := profile.signature() + "|" + str(profile.lane_back)
+	if not lane_key.is_empty():
+		key += "|" + lane_key
 	if _asphalt_cache.has(key):
 		return _asphalt_cache[key]
 	var material := _new_asphalt_shader()
-	material.set_shader_parameter("road_width", profile.get_total_width())
+	var laned := not lane_key.is_empty()
+	material.set_shader_parameter("road_width", wide_total if laned else profile.get_total_width())
 	var asphalt := profile.get_asphalt_span()
 	if profile.kind == RoadProfile.Kind.STREET and asphalt.size() == 2:
 		var left := asphalt[0] + RoadProfile.parking_span(profile.parking_l)
@@ -610,6 +623,12 @@ func _asphalt_material(profile: RoadProfile) -> Material:
 	material.set_shader_parameter("solid_count", solid.size())
 	solid.resize(6)
 	material.set_shader_parameter("solid_m", solid)
+	if laned:
+		material.set_shader_parameter("lane_edits", 1)
+		material.set_shader_parameter("zebra_width", profile.get_total_width())
+		if asphalt.size() == 2 and asphalt[1] - asphalt[0] >= 1.0:
+			material.set_shader_parameter("edge_solid_left", 0)
+			material.set_shader_parameter("edge_solid_right", 1)
 	var dividers := profile.get_divider_offsets()
 	var packed := PackedFloat32Array()
 	packed.resize(8)
@@ -715,6 +734,17 @@ func _ensure_junction() -> Material:
 			flat.roughness = 0.93
 			_junction_material = flat
 	return _junction_material
+
+
+## CR-212: junction upgrade paint and signal heads use vertex colours.
+func _ensure_upgrade() -> StandardMaterial3D:
+	if _upgrade_material == null:
+		_upgrade_material = StandardMaterial3D.new()
+		_upgrade_material.vertex_color_use_as_albedo = true
+		_upgrade_material.vertex_color_is_srgb = true
+		_upgrade_material.roughness = 0.7
+		_upgrade_material.metallic_specular = 0.2
+	return _upgrade_material
 
 
 ## Windowed smoke layout: a 90° corner and a 135° fork plus a path ribbon, because

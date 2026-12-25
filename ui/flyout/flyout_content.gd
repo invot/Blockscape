@@ -1065,6 +1065,8 @@ static func terrain_tree(context: Dictionary) -> Array:
 		_tile(&"path_entry", "Path entry", &"ti-arrows-horizontal", {}, "Click near the border to bring in a footpath", &"launch:path_entry"),
 		_tile(&"road_bridge", "Road bridge", &"ti-road", {}, "Choose any road and bridge style in Options, then drag between banks", &"launch:road_bridge"),
 		_tile(&"path_bridge", "Footbridge", &"ti-arrows-horizontal", {}, "Choose a footpath or bike path and bridge style in Options", &"launch:path_bridge"),
+		_tile(&"road_junction", "Upgrade junction", &"ti-arrows-split", {}, "Pick a junction to add signals, priority or a roundabout", &"launch:road_junction"),
+		_tile(&"road_trial", "Traffic test", &"ti-traffic-cone", {}, "Run a sample traffic test, compare before and after, then stop it", &"launch:road_trial"),
 	])
 	roads.append_array(variants)
 	var tree_tile: Array = prop_rows().filter(func(row: Dictionary) -> bool: return bool(row.get("plant", false)))

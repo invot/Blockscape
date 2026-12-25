@@ -26,7 +26,7 @@ The dimensions below are SVG units. The observations come from inspecting the XM
 | `Parking Lane (Overlay).svg` | Opaque asphalt, 220 × 28. Dividers at x = 55 and 165. | Use a dedicated strip. Align repeat phase with real bay centers and clip partial bays at ends. |
 | `Parking - 90 deg - Standard.svg`, `Parking - 90 deg - Mixed row.svg`, `Parking - 45 deg Left - Mixed row.svg` | A standard perpendicular stall is 34 × 66. Mixed rows include blue accessibility symbols, green EV icons and striped keep-clear areas. | Preserve angle and handedness, match individual bays to actual types. Use corresponding Right, aisle, infill and crossing pieces. Never flip symbols. |
 | `2×2 Intersection.svg` | 512 × 385. Left and right ports `159 88`, top and bottom `219 88`. White stop bars, zebra crossings and detached sidewalk returns. | A useful aligned four-way reference. Its center and sidewalks cannot be located by halving the image size. |
-| `2×1 Roundabout.svg`, `Mini Roundabout (3 Leg).svg` | The rendered 2×1 example has striped crossings, splitter islands and an opaque median at the center. Mask the island explicitly to expose terrain. | Match arm bearings, island and ring to the routing model. Let the island's ground show through. |
+| `2×1 Roundabout.svg`, `Mini Roundabout (3 Leg).svg` | The rendered 2×1 example has striped crossings, splitter islands and a transparent center. | Match arm bearings, island and ring to the routing model. Let the island's ground show through. |
 
 ## From a drawing to a road
 

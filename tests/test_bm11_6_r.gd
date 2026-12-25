@@ -489,10 +489,10 @@ func test_a_lane_plus_and_a_node_share_a_place() -> void:
 	check_true(controller.is_road_plan_view(), "the controller sees the plan")
 	_tool.set_option(&"mode", "Straight")
 	var beside := Vector2(50, 5.5)
+	check_true(RoadTool.lanes_are_drawn, "added lanes are drawn by default")
 	_mouse(controller, camera, beside)
-	check_true(RoadLaneInput.shown.is_empty(), "no plus while added lanes are not drawn")
-	check_true(_view().is_start_shown(), "the marker is there instead")
-	RoadTool.lanes_are_drawn = true
+	check_eq(RoadLaneInput.shown.size(), 6, "the road at the pointer shows its own")
+	check_false(_view().is_start_shown(), "no start marker where a plus takes the click")
 	_mouse(controller, camera, Vector2(30, 60))
 	check_eq(RoadLaneInput.shown.size(), 0, "no plus on open ground")
 	_mouse(controller, camera, beside)
@@ -521,7 +521,6 @@ func test_a_lane_plus_and_a_node_share_a_place() -> void:
 	check_eq(RoadLaneInput.shown.size(), 0, "no lanes beside a plan that isn't built")
 	ToolService.road_plan_intent(&"discard")
 	ToolService.deactivate()
-	RoadTool.lanes_are_drawn = false
 	RoadLaneInput.shown = []
 	viewport.get_parent().remove_child(viewport)
 	viewport.free()

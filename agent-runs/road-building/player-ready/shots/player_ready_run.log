@@ -1,0 +1,124 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+ERROR: Can't create shader cache folder, no shader caching will happen: user://
+   at: RendererCompositorRD (servers/rendering/renderer_rd/renderer_compositor_rd.cpp:338)
+
+CHECK pass  mode 4 by click
+CHECK pass  road plan open for the street layout
+INFO shot run_01_plan_layout
+INFO layout items 2 reason 
+CHECK pass  layout Apply by click
+CHECK pass  the T junction exists: 3 arms
+INFO shot run_02_roads_built
+INFO shot run_02b_street_plain_close
+CHECK pass  a fresh road plan is open for the lane
+INFO lane handle at (995.7895, 490.4211) shown 6
+CHECK pass  a lane plus shows beside the street
+CHECK pass  the lane plus opens the lane panel
+INFO lane Use 4 parking spaces side 1 bays 4 price 11286
+INFO shot run_03_lane_panel
+CHECK pass  approve parking conversion by click
+CHECK pass  the lane can be accepted: 
+CHECK pass  Accept lane by click
+CHECK pass  the lane is staged in the road plan (not built yet)
+CHECK pass  nothing is built before plan Apply
+CHECK pass  the plan lists the added lane item
+INFO plan texts ["Road plan", "1 street planned", "N ↑", "100 px = 15.8 m", "Map view", "✎", "Snap: Free draw", "Click the ground to start the next road, or Apply the plan.", "Flat 0–3%", "Steep 3–8%", "Very steep 8%+", "Contours 1 m · 5 m", "Ground here", "—", "Free", "Grid", "Road", "Guides", "Angle: Free", "Inspect in 3D", "Grade", "Whole plan", "§ 112", "Added lane", "Latest span", "+§ 112", "Added lane beside the road · touches 1 road", "Bend radius — · Span —", "Curve (C)", "Straighten (S)", "Finish (Enter)", "Undo", "Redo", "Discard plan", "Apply plan"]
+CHECK pass  nothing is charged before plan Apply
+INFO shot run_04_lane_staged
+CHECK pass  plan Undo by click
+CHECK pass  plan Undo takes the lane step back
+INFO shot run_05_lane_undone
+CHECK pass  plan Redo by click
+CHECK pass  plan Redo brings the lane back
+CHECK pass  plan Apply by click
+CHECK pass  Apply builds the lane on the district road
+CHECK pass  the lane is charged once: 11286
+INFO shot run_06_lane_built
+INFO shot run_06b_lane_built_close
+CHECK pass  the district changed with the built lane
+CHECK pass  district Undo reverts and refunds the lane
+INFO shot run_07_lane_undone_district
+CHECK pass  district Redo restores the lane and charge
+INFO shot run_08_lane_after_redo
+CHECK pass  the Upgrade junction tile scrolls into view
+CHECK pass  Upgrade junction tile opens the map picker
+INFO shot run_09_junction_pick
+CHECK pass  centre junction is still there
+CHECK pass  the picker marks the centre junction
+CHECK pass  clicking the marker opens the junction upgrade panel
+CHECK pass  Signal preset by click
+CHECK pass  the panel switches to Signal
+INFO shot run_10_junction_signal_panel
+CHECK pass  junction panel shows readable names, no raw ids
+INFO junction cost Cost: § 760
+CHECK pass  junction price uses the currency sign
+CHECK pass  Apply upgrade by click
+CHECK pass  the signal upgrade is written on the junction
+CHECK pass  the upgrade is charged
+INFO shot run_11_junction_signal_built
+INFO shot run_12_junction_signal_close
+INFO shot run_12b_junction_signal_top
+CHECK pass  mode 4 by click
+CHECK pass  the Upgrade junction tile scrolls into view
+CHECK pass  picker reopens on the upgraded junction
+CHECK pass  Priority preset by click
+CHECK pass  Apply priority upgrade by click
+CHECK pass  priority is written on the junction
+INFO shot run_13_junction_priority_close
+INFO shot run_13b_junction_priority_top
+CHECK pass  mode 4 by click
+CHECK pass  the Upgrade junction tile scrolls into view
+CHECK pass  picker opens again for the trial draft
+CHECK pass  Signal preset chosen as a draft
+CHECK pass  draft signal is planned
+CHECK pass  mode 4 by click
+CHECK pass  the Traffic test tile scrolls into view
+CHECK pass  Traffic test tile opens the trial panel
+INFO shot run_14_trial_idle
+CHECK pass  Start test by click
+CHECK pass  Start calls road_trial_begin
+CHECK pass  the trial measures the junction draft
+CHECK pass  Compare shows before, after and change
+INFO compare Before: mean speed 50 km/h · total delay 0.7 s · worst queue 5 m
+After: mean speed 50 km/h · total delay 0.7 s · worst queue 5 m
+Change: delay +0.0 s · worst queue +0 m — No change
+CHECK pass  queue lines are listed
+INFO queues Residential (compact) (eastbound) — queue 5 m, spillback 0 m, waiting at the priority junction
+Residential (compact) (eastbound) — queue 4 m, spillback 0 m, demand
+Residential (compact) (southbound) — queue 4 m, spillback 0 m, demand
+Custom (eastbound) — queue 2 m, spillback 0 m, demand
+CHECK pass  trial panel text never prints a raw id
+INFO shot run_15_trial_running
+CHECK pass  Compare toggle by click
+CHECK pass  Compare hides its lines when toggled off
+INFO shot run_16_trial_compare_off
+CHECK pass  Compare toggle again by click
+CHECK pass  Compare shows its lines again
+CHECK pass  Fast by click
+CHECK pass  Fast switches playback to 8x
+INFO shot run_17_trial_fast
+CHECK pass  Replay by click
+INFO replay progress 1.46666666666667 serial 3 before 2
+CHECK pass  Replay restarts the measured run
+CHECK pass  Stop test by click
+CHECK pass  Stop ends the trial
+CHECK pass  the panel stays open after Stop
+CHECK pass  Stop clears the markers
+INFO shot run_18_trial_stopped
+CHECK pass  Close by click
+CHECK pass  Close puts the trial panel away
+CHECK pass  Cancel the junction draft by click
+CHECK pass  the junction draft is closed
+CHECK pass  mode 4 by click
+CHECK pass  the Traffic test tile is reachable again
+CHECK pass  Start a plain trial by click
+CHECK pass  the plain trial measures the current district
+INFO shot run_19_trial_plain
+CHECK pass  Stop the plain trial by click
+CHECK pass  Close the plain trial panel
+CHECK pass  the built district saves and loads
+CHECK pass  reload keeps the built lane rows
+CHECK pass  reload keeps the junction upgrade record
+RESULT player_ready complete
+RESULT finished

@@ -9,7 +9,7 @@ extends GlassPanel
 ##
 ## Controls: a close × on every card, Undo when notice.undo is true and
 ## CommandStack.can_undo(), and Show me when notice.focus is a Vector3. Buttons use
-## the pearl-glass PillButton style and meet MIN_HIT (Tokens.TOP_BUTTON, 28 px).
+## the pearl-glass PillButton style and meet MIN_HIT.
 
 signal dismissed(card: ToastCard)
 signal undo_requested(card: ToastCard)
@@ -29,13 +29,16 @@ const ICON_TINT := preload("res://ui/theme/shaders/icon_tint.gdshader")
 ## The HUD's minimum button hit size: Tokens.TOP_BUTTON, the top-strip buttons.
 const MIN_HIT := float(Tokens.HIT_SIZE)
 const ICON_SIZE := 16.0
-const MARGIN_LEFT := 10.0
-const MARGIN_RIGHT := 8.0
-const MARGIN_V := 6.0
+const WARNING_ICON_SIZE := 24.0
+const WARNING_INK := Color("593600")
+const CARD_RADIUS := 6
+const MARGIN_LEFT := 12.0
+const MARGIN_RIGHT := 12.0
+const MARGIN_V := 8.0
 const ROW_GAP := 8.0
 const CONTENT_GAP := 4.0
-## Horizontal chrome around the message: margins, icon, gaps and close button.
-const LABEL_CHROME := MARGIN_LEFT + ICON_SIZE + ROW_GAP + ROW_GAP + MIN_HIT + MARGIN_RIGHT
+## Fixed space around the message, excluding the variable-width severity icon.
+const LABEL_CHROME := MARGIN_LEFT + ROW_GAP + ROW_GAP + MIN_HIT + MARGIN_RIGHT
 
 var severity := 0
 ## Stack clock (seconds) of this card's last creation or merge.
@@ -54,6 +57,7 @@ var _focus := Vector3.ZERO
 var _label: Label = null
 var _count_label: Label = null
 var _icon: TextureRect = null
+var _warning_backing: Panel = null
 var _icon_material: ShaderMaterial = null
 var _content: VBoxContainer = null
 var _actions: HBoxContainer = null
@@ -69,7 +73,8 @@ var _label_wraps := false
 
 func _ready() -> void:
 	super._ready()
-	set_corner_radius(Tokens.R_PILL)
+	# Keep the curve inside the padding even when the message wraps.
+	set_corner_radius(CARD_RADIUS)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
 	# IconButton._ready() resets its minimum size to 30; keep the card's hit size.
@@ -253,12 +258,23 @@ func _build() -> void:
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon.custom_minimum_size = Vector2(ICON_SIZE, ICON_SIZE)
 	_icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_icon_material = ShaderMaterial.new()
 	_icon_material.shader = ICON_TINT
 	_icon.material = _icon_material
 	row.add_child(_icon)
+
+	# Keep the warning legible over both grass and roads behind the glass.
+	_warning_backing = Panel.new()
+	_warning_backing.name = "WarningBacking"
+	_warning_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_warning_backing.show_behind_parent = true
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = Tokens.GOLD_100
+	backing.set_corner_radius_all(CARD_RADIUS)
+	_warning_backing.add_theme_stylebox_override("panel", backing)
+	_icon.add_child(_warning_backing)
+	_warning_backing.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	_content = VBoxContainer.new()
 	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -336,7 +352,10 @@ func _apply() -> void:
 	_label.text = _message
 	_label.tooltip_text = _message
 	_icon.texture = Icons.get_icon(TONE_ICONS[severity])
-	_icon_material.set_shader_parameter("tint", TONE_COLORS[severity])
+	var warning := severity == 1
+	_warning_backing.visible = warning
+	_icon.custom_minimum_size = Vector2.ONE * (WARNING_ICON_SIZE if warning else ICON_SIZE)
+	_icon_material.set_shader_parameter("tint", WARNING_INK if warning else TONE_COLORS[severity])
 	_apply_count()
 	refresh_actions()
 	_layout_label()
@@ -379,7 +398,8 @@ func _refresh_hover_from_pointer() -> void:
 
 ## Short messages stay a compact one-line card; long ones wrap inside the cap.
 func _layout_label() -> void:
-	var max_label := maxf(_max_width - LABEL_CHROME, 1.0)
+	var chrome := LABEL_CHROME + _icon.custom_minimum_size.x
+	var max_label := maxf(_max_width - chrome, 1.0)
 	var font := _label.get_theme_font("font")
 	if font == null:
 		font = ThemeDB.fallback_font
@@ -402,14 +422,13 @@ func _layout_label() -> void:
 		_label_wraps = false
 	_label_width = label_width
 	_label.custom_minimum_size = Vector2(0.0, label_height)
-	var width := label_width + count_width + LABEL_CHROME
+	var width := label_width + count_width + chrome
 	custom_minimum_size.x = ceilf(minf(width, _max_width))
 	_measured_height = _measure_height(label_height)
 
 
 ## Card height from the measured parts: margins, the message row and the action
-## row when it is shown. Matches the settled layout (one-line, 40 px; one-line
-## with an action row, 59 px).
+## row when it is shown.
 func _measure_height(p_wrapped_label_height: float) -> float:
 	if _label == null:
 		return 0.0
@@ -421,5 +440,5 @@ func _measure_height(p_wrapped_label_height: float) -> float:
 	var content_height := message_height
 	if _actions != null and _actions.visible:
 		content_height += CONTENT_GAP + MIN_HIT
-	var row_height := maxf(maxf(content_height, ICON_SIZE), MIN_HIT)
+	var row_height := maxf(maxf(content_height, _icon.custom_minimum_size.y), MIN_HIT)
 	return ceilf(row_height + float(MARGIN_V) * 2.0)

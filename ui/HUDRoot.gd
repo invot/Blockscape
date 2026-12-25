@@ -1913,6 +1913,12 @@ func _on_action_requested(action_id: StringName, _target: Object) -> void:
 			_request_quit_to_menu()
 		&"quit_desktop":
 			_request_quit_to_desktop()
+		&"road_junction":
+			if _junction_overlay != null:
+				_junction_overlay.begin_pick()
+		&"road_trial":
+			if _traffic_trial_overlay != null:
+				_traffic_trial_overlay.open_panel()
 
 
 func _on_modal_closed(modal_id: StringName) -> void:

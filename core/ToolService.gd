@@ -344,6 +344,22 @@ func road_lane_commit() -> bool:
 		return false
 	if not _lane_reason.is_empty():
 		return false
+	# CR-212: while a road plan is open the accepted lane is one step of that plan.
+	# Its Apply builds and charges it with the rest; the plan's Undo takes it back.
+	if _planning and is_instance_valid(_active) and _active.has_method("stage_lane_plan"):
+		var issue := str(_active.call("stage_lane_plan", _lane_plan))
+		if not issue.is_empty():
+			_lane_reason = issue
+			_lane_serial += 1
+			road_plan_changed.emit()
+			return false
+		_lane_host = &""
+		_lane_requested = {}
+		_lane_plan = {}
+		_lane_reason = ""
+		_lane_serial += 1
+		road_plan_changed.emit()
+		return true
 	var network := RoadService.get_network()
 	var command := LaneEditCommand.new(network, _lane_plan)
 	var problem := command.validate()

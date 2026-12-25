@@ -242,8 +242,11 @@ func refresh() -> void:
 	if not _snapshot.is_empty():
 		host_id = StringName(str(_snapshot.get("host_id", host_id)))
 	var active := not _snapshot.is_empty()
+	# CR-212: the Add lane inspector only stays up while a road plan is open (or a
+	# lane session is live). A closed plan must not leave its panel over the next tool.
+	var planning := bool(ToolService.road_plan_snapshot().get("active", false))
 	if _panel != null:
-		_panel.visible = active or not host_id.is_empty()
+		_panel.visible = active or (not host_id.is_empty() and planning)
 	if _add_button != null:
 		_add_button.visible = not host_id.is_empty() and not active
 	for button in [_continue_button, _merge_button, _flip_button, _parking_button, _remove_button, _accept_button, _cancel_button]:
@@ -268,8 +271,8 @@ func refresh() -> void:
 	_arrival_label.text = "Arrival: %s" % arrival_label
 	_side_label.text = "Side: %s" % str(_snapshot.get("side_label", "Right side"))
 	var split_m := float(_snapshot.get("split_m", -1.0))
-	var target := str(_snapshot.get("target_id", ""))
-	var target_successor := str(_snapshot.get("target_successor_id", ""))
+	var target_id := StringName(str(_snapshot.get("target_id", "")))
+	var host := StringName(str(_snapshot.get("host_id", host_id)))
 	var detail := "From %.0f m to %.0f m · entry %.0f m · taper %.0f m" % [
 		float(_snapshot.get("start_m", 0.0)), float(_snapshot.get("end_m", 0.0)),
 		float(_snapshot.get("taper_in_m", 0.0)), float(_snapshot.get("taper_out_m", 0.0)),
@@ -277,9 +280,9 @@ func refresh() -> void:
 	if split_m >= 0.0:
 		detail += " · split %.0f m" % split_m
 	if arrival == "merge":
-		detail += " · into %s (%s)" % [target, target_successor]
-	elif not target.is_empty():
-		detail += " · joins the next road"
+		detail += " · into the existing lane" if target_id == host else " · into the next street"
+	elif not target_id.is_empty():
+		detail += " · joins the next stretch" if target_id != host else " · joins beside this street"
 	_detail_label.text = detail
 	var price := int(_snapshot.get("price_cents", 0))
 	_cost_label.text = "Cost: %s" % EconomyManager.format_cents(price)
@@ -366,12 +369,16 @@ func _draw_lane_preview() -> void:
 				draw_rect(box, Color(colour, 0.25), true)
 				for k in 3:
 					draw_line(box.position + Vector2(k * 5.0, 0), box.position + Vector2(k * 5.0 + 5.0, 10), colour, 1.5)
-	var target_text := "→ %s" % str(_snapshot.get("target_id", ""))
+	# Readable names only: never print a road id on the map or in the panel.
+	var target_id := StringName(str(_snapshot.get("target_id", "")))
+	var host := StringName(str(_snapshot.get("host_id", host_id)))
+	var target_text := ""
 	if arrival == "merge":
-		target_text = "↘ merge into %s" % str(_snapshot.get("target_successor_id", ""))
-	elif not str(_snapshot.get("target_id", "")).is_empty():
-		target_text = "→ beside %s" % str(_snapshot.get("target_id", ""))
-	draw_string(ThemeDB.fallback_font, Vector2(18, 78), target_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, COLOUR_FIXED)
+		target_text = "↘ merge into the existing lane" if target_id == host else "↘ merge into the next street"
+	elif not target_id.is_empty():
+		target_text = "→ beside the next stretch" if target_id != host else "→ beside this street"
+	if not target_text.is_empty():
+		draw_string(ThemeDB.fallback_font, Vector2(18, 78), target_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, COLOUR_FIXED)
 
 
 func _draw_arrows(samples: Array, arrival: String, colour: Color) -> void:

@@ -42,6 +42,13 @@ uniform float zebra_fill = 0.5;
 uniform float zebra_edge_m = 0.35;
 // Bare road between the apron edge and the first stripe (the band's junction-side end).
 uniform float zebra_gap_m = 0.6;
+// Added lanes (CR-212). `lane_edits` is 1 only on a lane-edited segment's material;
+// CUSTOM0 is then (widen_right, widen_left, added_right, added_left) in metres at
+// each mesh vertex. `zebra_width` keeps crossings at the street's own width.
+uniform int lane_edits = 0;
+uniform float zebra_width = 0.0;
+uniform int edge_solid_left = -1;
+uniform int edge_solid_right = -1;
 
 instance uniform float cross_start_from_m = -1.0;
 instance uniform float cross_start_to_m = -1.0;
@@ -50,6 +57,7 @@ instance uniform float cross_end_to_m = -1.0;
 
 varying vec3 v_world;
 varying float v_up;
+varying vec4 v_lane;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -84,6 +92,7 @@ float covered(float at, float from_m, float to_m, float size) {
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_up = abs(NORMAL.y);
+	v_lane = CUSTOM0;
 	// World-aligned tangent frame for the XZ-projected normal map (same as Godot's
 	// triplanar top face). Curb risers fall back to their geometric normal.
 	TANGENT = vec3(1.0, 0.0, 0.0);
@@ -93,6 +102,18 @@ void vertex() {
 void fragment() {
 	float lateral = (UV2.x - 0.5) * road_width;
 	float along = UV2.y;
+	float widen_r = 0.0;
+	float widen_l = 0.0;
+	float lane_r = 0.0;
+	float lane_l = 0.0;
+	if (lane_edits != 0) {
+		widen_r = v_lane.x;
+		widen_l = v_lane.y;
+		lane_r = v_lane.z;
+		lane_l = v_lane.w;
+	}
+	float edge_lo = asphalt_edges.x - widen_l;
+	float edge_hi = asphalt_edges.y + widen_r;
 
 	vec2 tex_uv = v_world.xz / asphalt_tile_m;
 	if (v_up < 0.5) {
@@ -110,13 +131,34 @@ void fragment() {
 		float left = lateral - travel_edges.x;
 		float right = travel_edges.y - lateral;
 		float inset = min(left, right);
+		if (lane_edits != 0) {
+			inset = min(lateral - (travel_edges.x - lane_l), (travel_edges.y + lane_r) - lateral);
+		}
 		float travel = smoothstep(-footprint, footprint, inset);
 		// Twin wheel paths make the width of each lane legible without
 		// introducing a painted centreline on residential streets.
 		float across = left < float(back_lanes) * lane_width_m ? left : right;
 		float track = abs(mod(across, lane_width_m) - lane_width_m * 0.5);
 		float wear = 1.0 - smoothstep(0.04, 0.54, abs(track - 0.75));
-		float curb = min(lateral - asphalt_edges.x, asphalt_edges.y - lateral);
+		if (lane_edits != 0) {
+			// The added strip grows outward from the existing travel edge; its own
+			// wheel paths sit in the lane, while the existing lanes keep theirs.
+			if (lane_r > 0.05) {
+				float in_r = step(travel_edges.y - 0.01, lateral) * step(lateral, travel_edges.y + lane_r + 0.01);
+				float across_r = (travel_edges.y + lane_r) - lateral;
+				float track_r = abs(mod(across_r, lane_width_m) - lane_width_m * 0.5);
+				float wear_r = 1.0 - smoothstep(0.04, 0.54, abs(track_r - 0.75));
+				wear = mix(wear, max(wear, wear_r), in_r);
+			}
+			if (lane_l > 0.05) {
+				float in_l = step(travel_edges.x - lane_l - 0.01, lateral) * step(lateral, travel_edges.x + 0.01);
+				float across_l = lateral - (travel_edges.x - lane_l);
+				float track_l = abs(mod(across_l, lane_width_m) - lane_width_m * 0.5);
+				float wear_l = 1.0 - smoothstep(0.04, 0.54, abs(track_l - 0.75));
+				wear = mix(wear, max(wear, wear_l), in_l);
+			}
+		}
+		float curb = min(lateral - edge_lo, edge_hi - lateral);
 		float gutter = 1.0 - smoothstep(0.10, 0.44, curb);
 		base *= mix(vec3(0.69, 0.72, 0.76), vec3(1.12 - wear * 0.19), travel);
 		base *= 1.0 - 0.26 * gutter;
@@ -135,7 +177,27 @@ void fragment() {
 		if (i >= solid_count) {
 			break;
 		}
+		if (lane_edits != 0 && ((i == edge_solid_right && lane_r > 0.02) || (i == edge_solid_left && lane_l > 0.02))) {
+			continue;
+		}
 		solid = max(solid, covered(lateral, solid_m[i].x, solid_m[i].y, footprint));
+	}
+	if (lane_edits != 0) {
+		// A broken divider between the old lane and the added one, and the solid edge
+		// line that follows the moved kerb.
+		float dash = step(fract(along / dash_period_m), dash_fill);
+		if (lane_r > 0.35) {
+			paint = max(paint, covered(lateral, travel_edges.y - 0.06, travel_edges.y + 0.06, footprint) * dash);
+		}
+		if (lane_l > 0.35) {
+			paint = max(paint, covered(lateral, travel_edges.x - 0.06, travel_edges.x + 0.06, footprint) * dash);
+		}
+		if (lane_r > 0.02) {
+			solid = max(solid, covered(lateral, edge_hi - 0.22, edge_hi - 0.10, footprint));
+		}
+		if (lane_l > 0.02) {
+			solid = max(solid, covered(lateral, edge_lo + 0.10, edge_lo + 0.22, footprint));
+		}
 	}
 	if (UV.x < -0.5) {
 		float beside = max(travel_edges.x - lateral, lateral - travel_edges.y);
@@ -156,7 +218,7 @@ void fragment() {
 		solid = 0.0;
 	}
 	if (cross > 0.0) {
-		float half_w = road_width * 0.5 - zebra_edge_m;
+		float half_w = (zebra_width > 0.0 ? zebra_width : road_width) * 0.5 - zebra_edge_m;
 		float inside = step(abs(lateral), half_w);
 		float stripe = step(fract((lateral + half_w) / zebra_period_m), zebra_fill);
 		// A crosswalk replaces the lane dashes it crosses.

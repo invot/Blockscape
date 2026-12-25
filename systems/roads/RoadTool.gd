@@ -188,6 +188,19 @@ func road_plan_command() -> EditorCommand:
 	return _session.command() if _session != null else null
 
 
+## Stage one accepted lane edit into the open road plan (CR-212). Apply builds it
+## with the rest of the plan; the plan's Undo button takes it back step by step.
+func stage_lane_plan(lane_plan: Dictionary) -> String:
+	if _session == null:
+		return "The road plan is not open."
+	cancel()
+	var issue := _session.stage({"lane_plan": lane_plan})
+	if not issue.is_empty():
+		return issue
+	_show_plan()
+	return ""
+
+
 func _close_session() -> void:
 	if _session != null:
 		if is_instance_valid(preview):
@@ -228,8 +241,8 @@ func _freshen_plan() -> void:
 	_show_nodes()
 
 
-## Off until an added lane is drawn on its road: so far it is only stored, charged and driven on.
-static var lanes_are_drawn := false
+## Added lanes are drawn on their road (CR-212): the plus handles open the lane panel.
+static var lanes_are_drawn := true
 
 
 ## The lane handles rest while a road is begun, and where a click on a road means something else.

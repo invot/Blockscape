@@ -40,6 +40,13 @@ const BEND_STEP_M := 1.0
 
 const SURFACE_ASPHALT := "asphalt"
 const SURFACE_SIDEWALK := "sidewalk"
+const SURFACE_UPGRADE := "junction_upgrade"
+## Colours of junction upgrade paint and signals (CR-212).
+const UPGRADE_PAINT := Color(0.88, 0.88, 0.84, 1.0)
+const UPGRADE_POLE := Color(0.16, 0.17, 0.19, 1.0)
+const UPGRADE_RED := Color(0.88, 0.16, 0.13, 1.0)
+const UPGRADE_AMBER := Color(0.94, 0.66, 0.14, 1.0)
+const UPGRADE_GREEN := Color(0.16, 0.82, 0.34, 1.0)
 
 
 ## A surfaced path (BM5.1) ends at the sidewalk. The street beside it needs no junction and
@@ -184,6 +191,7 @@ static func build(node: RoadNode, incident: Array, ground: Callable = Callable()
 		built["mesh"] = _bent_mesh(built["mesh"], head)
 		ring = _bent(ring.vertices, ring.indices, ring.normals, head)
 	var mesh: ArrayMesh = built["mesh"]
+	_add_upgrade(mesh, node, incident, y)
 	_add_surface(mesh, ring, SURFACE_SIDEWALK)
 	built["ok"] = true
 	built["reason"] = ""
@@ -573,6 +581,106 @@ static func mesh_from(pavement: PackedVector2Array, y: float) -> Dictionary:
 	asphalt.indices = indices
 	_add_surface(mesh, asphalt, SURFACE_ASPHALT)
 	return {"mesh": mesh, "fallback": fallback}
+
+
+## Draws an authored junction upgrade on the slab (CR-212): stop bars where traffic
+## must stop at `stop_line_m`, yield triangles on yielding arms, a priority diamond on
+## the main road, three-colour signal heads on poles, and a ring line for a roundabout.
+## Automatic junctions and nodes without a record add nothing, so the default look is
+## unchanged.
+static func _add_upgrade(mesh: ArrayMesh, node: RoadNode, incident: Array, surface_y: float) -> void:
+	if mesh == null or node == null or node.junction.is_empty():
+		return
+	var preset := str(node.junction.get("preset", "auto"))
+	if preset not in ["priority", "signal", "roundabout"]:
+		return
+	var surface := MeshSurface.new()
+	var paint_y := surface_y - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M + 0.02
+	var stop_line := clampf(float(node.junction.get("stop_line_m", 4.0)), 1.0, 12.0)
+	var priority := str(node.junction.get("priority_arm", ""))
+	var center := Vector3(node.position.x, paint_y, node.position.z)
+	if preset == "roundabout":
+		var radius := clampf(float(node.junction.get("ring_radius_m", 9.0)), 6.0, 18.0)
+		var steps := 40
+		for k in steps:
+			var a0 := TAU * float(k) / float(steps)
+			var a1 := TAU * float(k + 1) / float(steps)
+			var r0 := radius - 0.16
+			var r1 := radius + 0.16
+			var p0 := center + Vector3(cos(a0) * r0, 0.0, sin(a0) * r0)
+			var p1 := center + Vector3(cos(a0) * r1, 0.0, sin(a0) * r1)
+			var p2 := center + Vector3(cos(a1) * r1, 0.0, sin(a1) * r1)
+			var p3 := center + Vector3(cos(a1) * r0, 0.0, sin(a1) * r0)
+			surface.add_quad_colored([p0, p1, p2, p3], Vector3.UP, UPGRADE_PAINT)
+	for raw in incident:
+		var segment := raw as RoadSegment
+		if segment == null or segment.profile == null:
+			continue
+		var other_pos := segment.get_end_position() if segment.start_node_id == node.id else segment.get_start_position()
+		var flat := Vector3(other_pos.x - node.position.x, 0.0, other_pos.z - node.position.z)
+		if flat.length() < 0.05:
+			continue
+		var dir := flat.normalized()
+		var right := dir.cross(Vector3.UP).normalized()
+		var half := segment.profile.get_total_width() * 0.5
+		var asphalt := segment.profile.get_asphalt_span()
+		var lane_mark_half := half - 0.4
+		if asphalt.size() == 2:
+			lane_mark_half = maxf(0.5, (asphalt[1] - asphalt[0]) * 0.5 - 0.25)
+		var stop_dist := half + stop_line
+		var is_main := str(segment.id) == priority
+		var stops := preset == "signal" or (preset == "priority" and not is_main)
+		if stops:
+			var c := center + dir * stop_dist
+			var back := dir * 0.20
+			surface.add_quad_colored([
+				c - right * lane_mark_half - back, c + right * lane_mark_half - back,
+				c + right * lane_mark_half + back, c - right * lane_mark_half + back,
+			], Vector3.UP, UPGRADE_PAINT)
+		if preset == "roundabout" or (preset == "priority" and not is_main):
+			# Give-way triangle, apex toward the approaching driver.
+			var base := center + dir * (stop_dist + (0.75 if preset == "priority" else 0.25))
+			var apex := base + dir * 1.7
+			surface.add_triangle_colored(base - right * 0.55, base + right * 0.55, apex, Vector3.UP, UPGRADE_PAINT)
+		if preset == "priority" and is_main:
+			# Priority diamond on the main road.
+			var c2 := center + dir * (stop_dist + 1.6)
+			var tip := c2 + dir * 1.15
+			var tail := c2 - dir * 1.15
+			var side_a := c2 + right * 0.5
+			var side_b := c2 - right * 0.5
+			surface.add_triangle_colored(tip, side_a, side_b, Vector3.UP, UPGRADE_PAINT)
+			surface.add_triangle_colored(tail, side_b, side_a, Vector3.UP, UPGRADE_PAINT)
+		if preset == "signal":
+			var driver_right := (-dir).cross(Vector3.UP).normalized()
+			var base_center := center + dir * (stop_dist + 0.7) + driver_right * (half + 0.35)
+			_add_signal_pole(surface, base_center)
+	if not surface.is_empty():
+		_add_surface(mesh, surface, SURFACE_UPGRADE)
+
+
+static func _add_signal_pole(surface: MeshSurface, base: Vector3) -> void:
+	_add_colored_box(surface, base + Vector3.UP * 2.0, Vector3(0.14, 4.0, 0.14), UPGRADE_POLE)
+	_add_colored_box(surface, base + Vector3.UP * 4.28, Vector3(0.34, 0.32, 0.34), UPGRADE_RED)
+	_add_colored_box(surface, base + Vector3.UP * 3.90, Vector3(0.34, 0.32, 0.34), UPGRADE_AMBER)
+	_add_colored_box(surface, base + Vector3.UP * 3.52, Vector3(0.34, 0.32, 0.34), UPGRADE_GREEN)
+
+
+static func _add_colored_box(surface: MeshSurface, center: Vector3, size: Vector3, color: Color) -> void:
+	var h := size * 0.5
+	var x0 := center.x - h.x
+	var x1 := center.x + h.x
+	var y0 := center.y - h.y
+	var y1 := center.y + h.y
+	var z0 := center.z - h.z
+	var z1 := center.z + h.z
+	# top, bottom, four sides; each quad is wound against its normal by add_quad_colored.
+	surface.add_quad_colored([Vector3(x0, y1, z0), Vector3(x1, y1, z0), Vector3(x1, y1, z1), Vector3(x0, y1, z1)], Vector3.UP, color)
+	surface.add_quad_colored([Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y0, z0), Vector3(x0, y0, z0)], Vector3.DOWN, color)
+	surface.add_quad_colored([Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y1, z0), Vector3(x0, y1, z0)], Vector3.FORWARD, color)
+	surface.add_quad_colored([Vector3(x1, y0, z1), Vector3(x0, y0, z1), Vector3(x0, y1, z1), Vector3(x1, y1, z1)], Vector3.BACK, color)
+	surface.add_quad_colored([Vector3(x0, y0, z1), Vector3(x0, y0, z0), Vector3(x0, y1, z0), Vector3(x0, y1, z1)], Vector3.LEFT, color)
+	surface.add_quad_colored([Vector3(x1, y0, z0), Vector3(x1, y0, z1), Vector3(x1, y1, z1), Vector3(x1, y1, z0)], Vector3.RIGHT, color)
 
 
 ## A rectangle covering one segment end, extended `back` past the node and `reach`

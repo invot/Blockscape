@@ -187,7 +187,7 @@ func _run_now(with_traffic: bool) -> void:
 
 
 func _facts_of_node(node: RoadNode) -> int:
-	var facts := [node.position, node.turnaround_m, GridManager.border, GridManager.get_bounds()]
+	var facts := [node.position, node.turnaround_m, node.junction, GridManager.border, GridManager.get_bounds()]
 	for segment in StreetZones.arms(_root.network, node):
 		facts.append_array([segment.id, segment.control_points, segment.start_node_id == node.id, segment.is_curve,
 			segment.is_bridge, segment.profile.signature() if segment.profile != null else ""])
@@ -293,7 +293,7 @@ func _drop_node(id: StringName, cuts: Array[Rect2]) -> void:
 
 func _facts_of_segment(segment: RoadSegment) -> int:
 	return hash([segment.control_points, segment.is_curve, segment.is_bridge, segment.bridge_style,
-		segment.uv_origin_m, segment.lane_markings,
+		segment.uv_origin_m, segment.lane_markings, segment.lane_edits,
 		_nodes.get(segment.start_node_id, {}).get("print", 0), _nodes.get(segment.end_node_id, {}).get("print", 0),
 		segment.profile.signature() + str(segment.profile.lane_back) if segment.profile != null else "",
 		segment.start_node_id, segment.end_node_id,
@@ -320,8 +320,18 @@ func _ground_of_segment(segment: RoadSegment, ground: Callable) -> int:
 		var at := start + length * i / (count - 1)
 		positions.append(segment.sample_point(at))
 		rights.append(segment.sample_tangent(at).cross(Vector3.UP).normalized())
-	var drops := RoadMeshBuilder.drape(positions, rights, segment.get_total_width(), ground)
+	var drops := RoadMeshBuilder.drape(positions, rights, _drape_width(segment), ground)
 	return hash([positions, drops])
+
+
+## Added lanes widen the section, so the ground under them counts too (CR-212).
+func _drape_width(segment: RoadSegment) -> float:
+	if segment.profile == null:
+		return 0.0
+	if segment.lane_edits.is_empty():
+		return segment.get_total_width()
+	var metrics := RoadMeshBuilder.lane_metrics(segment.profile, segment.lane_edits)
+	return float(metrics.get("wide_total", segment.get_total_width()))
 
 
 func _mark_asphalt(segment: RoadSegment, cuts: Array[Rect2]) -> void:
