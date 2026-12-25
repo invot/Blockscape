@@ -221,7 +221,7 @@ func _mount_asset(asset: RuntimeAsset, transforms: Array) -> void:
 		else:
 			add_child(node)
 		groups.append(node)
-		var caster: ArrayMesh = mesh.get_meta(ShadowMesh.META, null)
+		var caster: ArrayMesh = mesh.get_meta(ShadowMesh.META) as ArrayMesh if mesh.has_meta(ShadowMesh.META) else null
 		if caster != null:
 			var shadow := _make_multimesh(caster, transforms)
 			shadow.name = "Shadow_%s_%s" % [short, String(group_id)]
