@@ -14,12 +14,18 @@ var _sidewalk: SidewalkGraph = null
 var _lanes: LaneGraph = null
 var _traffic: TrafficSim = null
 var _rebuild_usec := 0
+var _walks: WalkQuery = null
+var _refresh := Callable() ## brings the graphs up to date if an edit is still waiting
 
 
 func setup(sidewalk: SidewalkGraph, lanes: LaneGraph, traffic: TrafficSim) -> void:
 	_sidewalk = sidewalk
 	_lanes = lanes
 	_traffic = traffic
+
+
+func set_refresh(refresh: Callable) -> void:
+	_refresh = refresh
 
 
 func is_ready() -> bool:
@@ -40,6 +46,25 @@ func get_sidewalk_path(from_xz: Vector2, to_xz: Vector2) -> PackedVector3Array:
 ## Length of that walk in metres. 0.0 when there is no path.
 func get_route_length(from_xz: Vector2, to_xz: Vector2) -> float:
 	return SidewalkGraph.polyline_length(get_sidewalk_path(from_xz, to_xz))
+
+
+## The way people really take between two places, through doors, down the steps of porches,
+## along garden paths and through gates (BM11.5). get_sidewalk_path() measures along the street
+## network only and knows none of these. A dictionary:
+##   "reachable": bool
+##   "blocked": &"" | &"start" (no way out of there) | &"destination" (no way in) | &"no_way"
+##              (nothing to walk on near one of them, or two networks that do not meet)
+##   "points": PackedVector3Array, on the ground and on floors; to a closed destination it ends
+##             outside, else it is empty when blocked
+##   "metres": float, its length
+## It follows every edit, undo and load by itself. The first question after a change works the
+## network out anew and waits for it: for a click or a report, not for every frame.
+func get_walk_route(from_xz: Vector2, to_xz: Vector2) -> Dictionary:
+	if _refresh.is_valid():
+		_refresh.call()
+	if _walks == null:
+		_walks = WalkQuery.new()
+	return _walks.ask(from_xz, to_xz)
 
 
 ## Speed of a road segment in m/s, the slower direction. 0.0 for an unknown

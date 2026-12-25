@@ -39,7 +39,7 @@ static func build(id: StringName) -> ArrayMesh:
 		return mesh
 	var job := {"surfaces": {}}
 	match StringName(entry.get("kind", &"wood")):
-		&"bench":
+		&"bench", &"wood":
 			_bench(job, entry)
 		&"metal":
 			_bin(job, entry)

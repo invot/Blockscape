@@ -12,6 +12,7 @@ extends PlanEditModule
 ##     comes within 30 m of an existing road (one per 40 m), and bike/walk entries near path
 ##     rows when the world snapshot has them;
 ##   * click the perimeter to add an entry of the selected mode (Road, Bike, Walk);
+##   * click an entry to select it: the selection card shows it with its Delete;
 ##   * drag an entry along the perimeter;
 ##   * Del removes the selected entry.
 ##
@@ -21,6 +22,12 @@ extends PlanEditModule
 const MODULE_ID := &"access_edit"
 const STEP := &"access"
 
+## Pick reach on the screen; the metres are the reach without a camera, and the least.
+const MARK_PICK_PX := 14.0
+const LINE_PICK_PX := 12.0
+## A press that moves less than this is a click, not a drag.
+const DRAG_START_PX := 5.0
+const DRAG_START_M := 0.05
 const GHOST_PICK_M := 2.0
 const ENTRY_PICK_M := 1.5
 const PERIMETER_PICK_M := 2.0
@@ -40,6 +47,7 @@ var _selected_id: StringName = &""
 var _hover: Dictionary = {}
 var _world: Dictionary = {}
 var _last_reason: String = ""
+var _pointer := Vector2.INF
 
 
 func get_module_id() -> StringName:
@@ -79,9 +87,62 @@ func get_last_refusal() -> String:
 
 
 func get_selection() -> Dictionary:
-	if _selected_id == &"":
+	var row := _entry(_selected_id)
+	if row.is_empty():
 		return {}
-	return {"kind": &"entry", "key": _selected_id}
+	var link := EntrySuggest.link_preview(_entry_point(row), _link_context())
+	var rows: Array = [{"label": "Connects to", "value": "a road beside it" if StringName(str(link.get("kind", &""))) != &"" else "nothing yet"}]
+	if _entries().size() == 1:
+		rows.append({"label": "Last one", "value": "a community needs one", "tone": 3})
+	return {
+		"kind": &"entry", "kind_label": "", "key": _selected_id,
+		"label": _title(int(row.get("mode", 0))), "rows": rows,
+		"actions": get_context_actions(_selected_id),
+	}
+
+
+static func _title(mode: int) -> String:
+	return "%s access point" % MODE_NAMES[clampi(mode, 0, MODE_NAMES.size() - 1)].capitalize()
+
+
+func _entry(id: StringName) -> Dictionary:
+	if id != &"":
+		for raw in _entries():
+			if raw is Dictionary and StringName(str((raw as Dictionary).get("id", &""))) == id:
+				return raw
+	return {}
+
+
+func get_context_actions(key: StringName) -> Array[Dictionary]:
+	if _entry(key).is_empty():
+		return []
+	return [{"id": &"delete", "label": "Delete (Del)", "hint": "Remove this access point. Undo brings it back."}]
+
+
+## The access points as handles of one size at every zoom. Real ones are round and white, the
+## selected one is large and gold with arrows, a suggestion is a small blue diamond.
+func get_shape_view() -> Dictionary:
+	var handles: Array[Dictionary] = []
+	var hovered := StringName(str(_hover.get("key", &"")))
+	for ghost in _suggestions:
+		handles.append({"kind": &"bend", "point": ghost.get("point", Vector2.ZERO), "hot": hovered == _ghost_key(ghost)})
+	for raw in _entries():
+		if not raw is Dictionary or _entry_point(raw) == Vector2.INF:
+			continue
+		var id := StringName(str((raw as Dictionary).get("id", &"")))
+		var selected := id == _selected_id
+		handles.append({
+			"kind": &"move" if selected else &"corner", "point": _entry_point(raw),
+			"selected": selected, "hot": not selected and hovered == StringName("entry_%s" % id),
+		})
+	return {
+		"handles": handles, "pointer": _pointer,
+		"hint": str(_hover.get("cursor_hint", "")) if hovered != &"" and _drag.is_empty() else "",
+	}
+
+
+static func _ghost_key(ghost: Dictionary) -> StringName:
+	return StringName("ghost_%d_%d" % [int(ghost.get("edge_index", 0)), int(round(float(ghost.get("t", 0.0)) * 1000.0))])
 
 
 func get_suggestions() -> Array[Dictionary]:
@@ -103,9 +164,10 @@ func cancel() -> void:
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	if ctx == null:
 		return false
-	var point := plan_point(ground_hit)
 	if event is InputEventKey:
 		return _handle_key(event as InputEventKey)
+	var point := plan_point(ground_hit)
+	_pointer = point
 	if not _drag.is_empty():
 		return _drag_pointer(event, point)
 	if event is InputEventMouseMotion:
@@ -116,7 +178,9 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	var button: InputEventMouseButton = event
 	if button.button_index != MOUSE_BUTTON_LEFT or not button.pressed:
 		return false
-	return _press(point)
+	var taken := _press(point)
+	_update_hover(point)
+	return taken
 
 
 ## World-space ground hit to plan space `(x, z)`.
@@ -129,27 +193,31 @@ static func plan_point(ground_hit: Dictionary) -> Vector2:
 
 
 func _press(point: Vector2) -> bool:
-	var ghost := _nearest_suggestion(point)
-	if not ghost.is_empty():
-		return _accept(ghost)
+	_last_reason = ""
 	var entry := _nearest_entry(point)
 	if not entry.is_empty():
 		_selected_id = StringName(str(entry.get("id", &"")))
-		_drag = {"row": (entry as Dictionary).duplicate(true), "moved": false}
+		_drag = {"row": (entry as Dictionary).duplicate(true), "moved": false, "from": point}
 		return true
+	_selected_id = &""
+	var ghost := _nearest_suggestion(point)
+	if not ghost.is_empty():
+		return _accept(ghost)
 	var edges := _edges()
 	if edges.size() < 3:
 		_last_reason = "Close the area first."
 		return true
 	var found := ArcEdgeMath.point_to_param(edges, point)
-	if int(found.get("edge_index", -1)) < 0 or float(found.get("distance", INF)) > PERIMETER_PICK_M:
-		_last_reason = "Click the perimeter to add an entry."
+	if int(found.get("edge_index", -1)) < 0 or float(found.get("distance", INF)) > _reach(point, LINE_PICK_PX, PERIMETER_PICK_M):
+		_last_reason = "Click the boundary to add an access point."
 		return false
 	return _add_entry(int(found["edge_index"]), float(found.get("t", 0.0)))
 
 
 func _drag_pointer(event: InputEvent, point: Vector2) -> bool:
 	if event is InputEventMouseMotion:
+		if not bool(_drag["moved"]) and point.distance_to(_drag["from"]) < pick_radius(point, DRAG_START_PX, DRAG_START_M):
+			return true
 		var moved := _drag_candidate(point)
 		if moved.is_empty():
 			return true
@@ -161,6 +229,10 @@ func _drag_pointer(event: InputEvent, point: Vector2) -> bool:
 	var button: InputEventMouseButton = event
 	if button.button_index != MOUSE_BUTTON_LEFT or button.pressed:
 		return false
+	if not bool(_drag["moved"]):
+		_drag = {} # a click selects and changes nothing
+		_update_hover(point)
+		return true
 	# The candidate is computed from the live gesture state, so `_drag` is cleared after it.
 	var moved := _drag_candidate(point)
 	_drag = {}
@@ -201,10 +273,10 @@ func _handle_key(key: InputEventKey) -> bool:
 		return false
 	var target := _selected_id
 	if target == &"":
-		var found := _nearest_entry(controller_cursor())
+		var found := _nearest_entry(_pointer) if _pointer.is_finite() else {}
 		target = StringName(str(found.get("id", &"")))
 	if target == &"":
-		_last_reason = "Select an entry to delete."
+		_last_reason = "Click an access point first, then press Del."
 		return true
 	return _delete_entry(target)
 
@@ -220,7 +292,11 @@ func _delete_entry(target: StringName) -> bool:
 			continue
 		rows.append((entry as Dictionary).duplicate(true))
 	_selected_id = &""
-	return _apply({"kind": &"set_entries", "entries": rows}, LABEL_DELETE)
+	var gone := _apply({"kind": &"set_entries", "entries": rows}, LABEL_DELETE)
+	_hover = _idle_hover()
+	if gone and rows.is_empty():
+		_last_reason = "A community needs at least one access point. Click the boundary to add one."
+	return gone
 
 
 # --- edits ------------------------------------------------------------------
@@ -307,7 +383,7 @@ func _entry_point(row: Dictionary) -> Vector2:
 
 
 func _nearest_entry(point: Vector2) -> Dictionary:
-	var best := ENTRY_PICK_M
+	var best := _reach(point, MARK_PICK_PX, ENTRY_PICK_M)
 	var out: Dictionary = {}
 	for raw in _entries():
 		if not (raw is Dictionary):
@@ -324,7 +400,7 @@ func _nearest_entry(point: Vector2) -> Dictionary:
 
 
 func _nearest_suggestion(point: Vector2) -> Dictionary:
-	var best := GHOST_PICK_M
+	var best := _reach(point, MARK_PICK_PX, GHOST_PICK_M)
 	var out: Dictionary = {}
 	for ghost in _suggestions:
 		var at: Vector2 = ghost.get("point", Vector2.ZERO)
@@ -336,7 +412,11 @@ func _nearest_suggestion(point: Vector2) -> Dictionary:
 
 
 func controller_cursor() -> Vector2:
-	return _hover.get("pointer", Vector2.ZERO)
+	return _pointer if _pointer.is_finite() else Vector2.ZERO
+
+
+func _reach(point: Vector2, pixels: float, metres: float) -> float:
+	return maxf(pick_radius(point, pixels, metres), metres)
 
 
 # --- hover ------------------------------------------------------------------
@@ -346,33 +426,24 @@ func _update_hover(point: Vector2) -> void:
 	var hover := _idle_hover()
 	var ghost := _nearest_suggestion(point)
 	var entry := _nearest_entry(point)
-	if not ghost.is_empty():
-		var mode_name := MODE_NAMES[clampi(int(ghost.get("mode", 0)), 0, MODE_NAMES.size() - 1)]
-		var link := StringName(str(ghost.get("external_id", &"")))
-		hover = _hover_row(
-			"ghost_%d_%d" % [int(ghost.get("edge_index", 0)), int(round(float(ghost.get("t", 0.0)) * 1000.0))],
-			&"entry_suggestion", &"accept",
-			"Click to accept this %s entry%s" % [
-				mode_name,
-				(" (T onto %s)" % link) if link != &"" else "",
-			]
-		)
-	elif not entry.is_empty():
-		var link := EntrySuggest.link_preview(_entry_point(entry), _link_context())
+	if not entry.is_empty():
 		hover = _hover_row(
 			"entry_%s" % str(entry.get("id", &"")), &"entry", &"drag_entry",
-			"%s · Drag along the perimeter · Del removes it" % str(link.get("label", ""))
+			"%s\n%s" % [_title(int(entry.get("mode", 0))), "Drag to move · Del removes it"
+				if StringName(str(entry.get("id", &""))) == _selected_id else "Click to select · Drag to move"]
 		)
+	elif not ghost.is_empty():
+		hover = _hover_row(String(_ghost_key(ghost)), &"entry_suggestion", &"accept",
+			"Suggested %s\nClick to add it" % _title(int(ghost.get("mode", 0))).to_lower())
 	else:
 		var edges := _edges()
 		if edges.size() >= 3:
 			var found := ArcEdgeMath.point_to_param(edges, point)
-			if float(found.get("distance", INF)) <= PERIMETER_PICK_M:
+			if float(found.get("distance", INF)) <= _reach(point, LINE_PICK_PX, PERIMETER_PICK_M):
 				hover = _hover_row(
 					"perimeter", &"perimeter", &"add_entry",
-					"Click to add a %s entry" % MODE_NAMES[clampi(_mode, 0, MODE_NAMES.size() - 1)]
+					"Click to add a %s" % _title(_mode).to_lower()
 				)
-	hover["pointer"] = point
 	if not _last_reason.is_empty():
 		hover["cursor_hint"] = _last_reason
 	_hover = hover
@@ -397,7 +468,7 @@ func _idle_hover() -> Dictionary:
 		"key": &"",
 		"kind": &"",
 		"handle": &"add_entry",
-		"cursor_hint": "Click the perimeter to add an entry",
+		"cursor_hint": "Click the boundary to add an access point",
 		"guides": [],
 	}
 
@@ -443,7 +514,7 @@ func handle_context_action(action: StringName, key: StringName) -> bool:
 	if target == &"":
 		target = _selected_id
 	if target == &"":
-		_last_reason = "Select an entry to delete."
+		_last_reason = "Click an access point first, then press Del."
 		return false
 	return _delete_entry(target)
 

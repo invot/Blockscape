@@ -339,14 +339,8 @@ static func dimension_items(result: Dictionary, hover: Dictionary) -> Array[Dict
 		return out
 	var key := StringName(str(hover.get("key", &"")))
 	var graph := _dict(result.get("street_graph", {}))
+	# A street node shows its streets and no numbers (BM11.6).
 	if kind == &"node":
-		for raw in _rows(graph.get("edges", [])):
-			var edge: Dictionary = raw
-			if StringName(str(edge.get("a", &""))) != key and StringName(str(edge.get("b", &""))) != key:
-				continue
-			var row := _street_label(edge)
-			if not row.is_empty():
-				out.append(row)
 		return out
 	if kind == &"edge" or kind == &"handle" or kind == &"arc_handle":
 		var edge := _edge_by_key(graph, key)

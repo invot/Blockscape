@@ -24,7 +24,7 @@ func _init() -> void:
 
 
 func show_rows(rows: Array) -> void:
-	var signature := str([titled, rows])
+	var signature := str([titled, can_show, rows])
 	if signature == _signature:
 		return
 	_signature = signature

@@ -12,9 +12,11 @@ const DOOR := [0.3, 0.35, 0.0]
 const WINDOW := [0.2, 0.3, 0.2]
 
 
-static func of_wall(plan: BlockPlan, frame: Dictionary, dir: int) -> Array[Dictionary]:
+## `along`: the floors() of this wall and `door`: the plan's front door, when they are known.
+static func of_wall(plan: BlockPlan, frame: Dictionary, dir: int, along: Variant = null, door: Vector4i = BlockPlan.NO_FACE) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var door := plan.auto_door()
+	if door == BlockPlan.NO_FACE:
+		door = plan.auto_door()
 	for level in range(int(frame["base"]), int(frame["base"]) + int(frame["floors"])):
 		var base := plan.level_base(level)
 		var tall := plan.level_height(level)
@@ -32,7 +34,7 @@ static func of_wall(plan: BlockPlan, frame: Dictionary, dir: int) -> Array[Dicti
 			_opening(out, plan, cell, dir, bay, base, tall, door)
 		if covered.x >= 0.0:
 			out.append({"kind": &"covered", "rect": Rect2(covered.x, base, covered.y - covered.x, tall)})
-	for floor in floors(plan, frame, dir):
+	for floor: Dictionary in along if along != null else floors(plan, frame, dir):
 		out.append({"kind": &"floor", "rect": Rect2(floor["from"], float(floor["y"]) - 0.35, float(floor["to"]) - float(floor["from"]), 0.38), "level": floor["level"]})
 		if floor.has("cover"):
 			out.append({"kind": &"covered", "rect": Rect2(floor["from"], float(floor["cover"]) - 0.1, float(floor["to"]) - float(floor["from"]), 0.9)})
@@ -90,17 +92,26 @@ static func _opening(out: Array[Dictionary], plan: BlockPlan, cell: Vector3i, di
 	out.append({"kind": kind, "rect": Rect2(from, base + maxf(hole.position.y, 0.0), hole.size.x, hole.end.y - maxf(hole.position.y, 0.0))})
 
 
+## The floors there are, each with its pieces: [[shape, pieces]].
+static func parts_of(plan: BlockPlan) -> Array:
+	var out: Array = []
+	for shape in plan.platforms():
+		if shape["status"] != AttachmentRules.LOST and shape["type"] != "awning":
+			out.append([shape, Layout.pieces(shape)])
+	return out
+
+
 ## Decks, porches and balconies along a wall: [{id, from, to, y, level, cover?}].
-static func floors(plan: BlockPlan, frame: Dictionary, dir: int) -> Array[Dictionary]:
+## `parts`: parts_of() the plan, when it is known.
+static func floors(plan: BlockPlan, frame: Dictionary, dir: int, parts: Variant = null) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var axis := dir % 2
 	var line := Layout.Rules.wall_line(frame, dir) + Layout.way_of(dir) * 0.15
 	var start := float(frame["x"] if axis == 0 else frame["z"])
 	var length := BlockPlan.side_length(frame, dir)
-	for shape in plan.platforms():
-		if shape["status"] == AttachmentRules.LOST or shape["type"] == "awning":
-			continue
-		for piece in Layout.pieces(shape):
+	for part: Array in parts if parts != null else parts_of(plan):
+		var shape: Dictionary = part[0]
+		for piece: Dictionary in part[1]:
 			var rect: Rect2 = piece["rect"]
 			if line < rect.position[1 - axis] or line > rect.end[1 - axis]:
 				continue

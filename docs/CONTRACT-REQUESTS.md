@@ -1251,3 +1251,35 @@ Rules for the integrator:
 - **Scope:** no production facade changes. Wave 9 adds release tests `tests/test_rb9_1_c.gd`, `tests/test_rb9_2_r.gd`, `tests/test_rb9_3_v.gd`, `tests/test_rb9_4_i.gd`, `tests/test_rb9_5_h.gd` and windowed board `tests/acceptance/road_building/rb9/`, plus `agent-runs/road-building/RELEASE.md` and Wave 9 reports.
 - **Coverage:** catalog compatibility and six passing traces through real `ScenarioService`; 400-segment geometry rebuild (median 4.27 ms, p95 5.21 ms in this run), curved split upstream samples and full undo; traffic volume conservation, deterministic repeat scores, dynamic reroute, unserved route visibility and trial exit restoration; default Continue beside versus explicit Merge into lane, fresh-branch isolation, ring upgrade and exact undo; first-use wording for entry, hint, win actions and free build.
 - **Fallback:** none needed. Known gaps stay recorded in RELEASE.md and WAVE-GATE.md.
+
+### CR-208 — The way people really take (V)
+
+- **Requested by:** lane V (BM11.5), build-mode Wave 11.
+- **Status:** resolved (additive v21).
+- **Why:** `get_sidewalk_path()` measures along the street network and cannot say whether a door, porch, fence or gate shuts somebody in.
+- **Signatures:** `MobilityService.get_walk_route(from_xz: Vector2, to_xz: Vector2) -> Dictionary` with `reachable`, `blocked` (`&""`, `&"start"`, `&"destination"`, `&"no_way"`), `points` and `metres`.
+- **Fallback:** none needed; `get_sidewalk_path()` and the simulation are unchanged. Details: agent-runs/build-mode/wave-11/BM11.5.interface.md.
+
+### CR-209 — Bulldozer kinds, marks and reasons; planner hover and Delete (I, H, C)
+
+- **Requested by:** lane I (BM11.7), build-mode Wave 11.
+- **Status:** resolved (additive v21).
+- **Why:** what is marked must be what goes, each kind must be choosable alone, and an access point needs its own card and Delete.
+- **Signatures:** optional last parameter `without := {}` of `RoadClearance.removal_problem()`; `GhostPreview.show_removal(targets)` / `get_removal()`; `RemovalHighlight`, `RemovalRules.problem()` / `sort_out()`, `RemovableCommunity`; `DemolishTool` kind `communities`, `get_removal_targets()`; optional tool hooks `get_chip_options()` and `get_pointer_note()`; `InteractionController.get_note_anchor()`; `CommunityPlannerSession.is_drag_live() -> bool`; `CommunityRoot.resting_hover(hover)`; selection keys `kind_label` and action `hint`.
+- **Fallback:** none needed. A back street within 6 m of a lot counts as its street, as before. Details: agent-runs/build-mode/wave-11/BM11.7.interface.md.
+
+### CR-210 — Moving joined road nodes, in the road plan and in the planner (R, C, I, H)
+
+- **Requested by:** lane R (BM11.6), build-mode Wave 11.
+- **Status:** resolved (additive v21).
+- **Why:** a player moves an end or a junction with a live picture of the road, at clean angles, as part of the draft.
+- **Signatures:** `RoadPreview.view()`, `show_plan(graph, changed, ground, lift := 0.0)`; `RoadAngles` (`OPTIONS`, `STEPS`, `chosen`, `snap()`); `RoadNodeMove` (`locked()`, `is_loose()`, `anchors()`, `plan()`, `is_needed()`, `problem()`, `apply()`, `outlines()`, `lane_problem()`); `MoveNodeCommand`; `RoadMoveMeshes`; plan key `rows`; `road_plan_snapshot()` key `moves_nodes`; `RoadTool.get_view_key()`, `offers_lanes()`, `lanes_are_drawn` (false: lane handles are switched off); `RoadLaneInput.shown`; `RoadLaneOverlay.set_projection()` in place of `bind_camera()`, which had no caller; `StreetEditModule.get_shape_view()` keys `streets`, `guides`, handle kind `fixed`.
+- **Fallback:** none needed; other plans run as before. Details: agent-runs/build-mode/wave-11/BM11.6.interface.md.
+
+### CR-211 — Cheaper previews, the earlier road look, one drawer rebuild (B, R, T, V, H)
+
+- **Requested by:** lanes B (BM11.2), R (BM11.8) and C (BM11.1), build-mode Wave 11.
+- **Status:** resolved (additive v21).
+- **Why:** drags must stay fluent, and the user chose the look the roads had before the road pack.
+- **Signatures:** `BlockPlan.compile_preview()` (price and outline only, never saved or placed); optional `book` of `BlockMeshBuilder.build_on_ground()` (`PieceBook`); `RoadMeshBuilder.parking_slots()`, `parking_runs()`, `goes_on()`, `BAY_LENGTH_M` in place of `BAY_M`, optional `floors` of `drape()`; `SlabJoin.ease_ends()`, `keep_line()`, `on_street()`; optional `network` of `StreetHeights.joint_raise()`. The mesh surface "markings" is only the strip beside parked cars. `HUDRoot` rebuilds the drawer once per change, at the start of the next frame.
+- **Fallback:** none needed; the save format is unchanged. Details: agent-runs/build-mode/wave-11/BM11.2.interface.md and BM11.8.interface.md.

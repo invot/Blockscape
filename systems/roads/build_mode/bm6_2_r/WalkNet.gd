@@ -7,6 +7,9 @@ extends RefCounted
 ## was given, and one job at a time holds it.
 
 enum { CURB, CROSSING, PATH }
+## What became of a walk: it leads there; the start is shut in behind rails or fences without a
+## way out; the goal is, and the walk ends outside; there is no way between the two.
+enum { OPEN, SHUT_IN, SHUT_OUT, NO_WAY }
 
 const CELL_M := 8.0
 const WALL_CELL_M := 16.0
@@ -23,8 +26,15 @@ const LAWN_COST := 3.0
 ## Garden paths are no short cut for strangers.
 const GARDEN_WEIGHT := 5.0
 const NO_PATH_COST := 1000.0
+const SHUT_COST := 100000.0
 const LOT_FENCE_AREA_M2 := 30.0
 const MOST_CORNERS := 70
+const AROUND_M := 40.0
+## Before a place counts as shut in, the search goes this far.
+const LAST_CORNERS := 400
+const LAST_AROUND_M := 100.0
+## Those who find a place shut wait up to this far before it, not all on one spot.
+const WAIT_APART_M := 6.0
 const TEMP := 1 << 30
 
 var _star := AStar2D.new()
@@ -43,6 +53,8 @@ var _lots: Array[Dictionary] = []
 var _lots_at := {}
 var _gates := PackedVector2Array() ## middles of the openings in the players' fences
 var _posts := PackedVector2Array() ## places beside the ends of those fences
+var _rails := PackedVector2Array() ## of the platforms people walk over, as pairs
+var _public := {} ## parts of the network with a sidewalk
 var _known := {} ## place -> its ways out, for the places people live and work at
 
 
@@ -111,6 +123,12 @@ func build(lines: Array, nodes: Dictionary, houses: Array, fences: Array, lots: 
 		if a >= 0 and b >= 0:
 			_way(a, b, CROSSING, &"")
 	_add_paths(paths, nodes, streets, standing)
+	for kind: int in [CURB, PATH]:
+		for way in _from.size():
+			if _kind[way] == kind and _lot[way].is_empty():
+				_public[_root(_from[way])] = true
+		if not _public.is_empty():
+			break # park paths count only where there is no street
 
 
 static func _flat(points: PackedVector3Array) -> PackedVector2Array:
@@ -255,7 +273,7 @@ static func _trim(flat: PackedVector2Array, start: float, end: float) -> PackedV
 
 
 ## Paths end at the sidewalk they reach, though the network leads them to the middle of the
-## street. A path that a wall or a standing fence lies across is cut there.
+## street. A path that a wall, a rail or a standing fence lies across is cut there.
 func _add_paths(paths: Array[Dictionary], nodes: Dictionary, streets: Dictionary, standing: PackedVector2Array) -> void:
 	var ends := {} # node -> how many path ends
 	for line in paths:
@@ -291,9 +309,11 @@ func _add_paths(paths: Array[Dictionary], nodes: Dictionary, streets: Dictionary
 					if curb >= 0:
 						_way(hubs[id], curb, PATH, line["lot"])
 		var closed: Array[PackedVector2Array] = []
-		for i in range(0, standing.size(), 2):
-			closed.append(PackedVector2Array([standing[i], standing[i + 1]]))
 		var box := _bounds(flat).grow(1.0)
+		for pairs: PackedVector2Array in [standing, _rails]:
+			for i in range(0, pairs.size(), 2):
+				if box.intersects(Rect2(pairs[i], Vector2.ZERO).expand(pairs[i + 1]).grow(0.01)):
+					closed.append(PackedVector2Array([pairs[i], pairs[i + 1]]))
 		for index in _near_box(_houses_at, box):
 			var outline: PackedVector2Array = _houses[index]["outline"]
 			# An old path may end inside its house; that is its way in.
@@ -385,9 +405,20 @@ func _add_line(flat: PackedVector2Array, room: float, kind: int, lot: StringName
 		ids.append(join if join >= 0 else _point(flat[i], room, weight))
 		if i == 0:
 			continue
-		if not closed.any(func(wall: PackedVector2Array) -> bool:
-				return Geometry2D.segment_intersects_segment(flat[i - 1], flat[i], wall[0], wall[1]) != null):
+		var length := flat[i - 1].distance_to(flat[i])
+		var cut := Vector2(INF, -INF) # from the first to the last thing across this piece
+		for wall in closed:
+			var hit: Variant = Geometry2D.segment_intersects_segment(flat[i - 1], flat[i], wall[0], wall[1])
+			if hit != null:
+				var far := flat[i - 1].distance_to(hit)
+				cut = Vector2(minf(cut.x, far), maxf(cut.y, far))
+		if cut.x == INF:
 			_way(ids[i - 1], ids[i], kind, lot)
+			continue
+		if cut.x > ROOM_M * 2.0:
+			_way(ids[i - 1], _point(flat[i - 1].move_toward(flat[i], cut.x - ROOM_M), room, weight), kind, lot)
+		if cut.y < length - ROOM_M * 2.0:
+			_way(_point(flat[i - 1].move_toward(flat[i], cut.y + ROOM_M), room, weight), ids[i], kind, lot)
 	return ids
 
 
@@ -489,6 +520,7 @@ func _standing(record: Dictionary) -> PackedVector2Array:
 ## A deck is walked onto by its steps, or over an edge that has no rail and no drop.
 func _add_porch(porch: Dictionary) -> void:
 	var rails: PackedVector2Array = porch["rails"]
+	_rails.append_array(rails)
 	for i in range(0, rails.size(), 2):
 		_wall(rails[i], rails[i + 1])
 	for piece: Dictionary in porch["floors"]:
@@ -642,6 +674,8 @@ static func _doors_of(house: Dictionary) -> Array:
 func _reach(start: PackedVector2Array, lot: StringName) -> Array[Dictionary]:
 	var from := start[-1]
 	var found: Array[Dictionary] = []
+	var own: Array[Dictionary] = [] # garden paths that lead to no sidewalk
+	var goals: Array[Dictionary] = []
 	for radius: float in [16.0, 40.0, 90.0]:
 		found.clear()
 		for way: int in _ways_near(from, radius):
@@ -653,19 +687,30 @@ func _reach(start: PackedVector2Array, lot: StringName) -> Array[Dictionary]:
 				found.append({"way": way, "at": at, "far": far, "garden": far < 2.0 and not _lot[way].is_empty()})
 		found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["far"] < b["far"])
 		var out := _open_ways(start, found)
-		if not out.is_empty():
+		if out.any(_is_public):
 			return out
-		if not found.is_empty():
-			var around := _around(start, found.slice(0, 12))
+		own = out
+		goals = found.filter(_is_public)
+		if not goals.is_empty():
+			var around := _around(start, goals.slice(0, 12), AROUND_M, MOST_CORNERS)
 			if not around.is_empty():
-				return [around]
-	# Shut in on all sides: straight on, as people always walked.
-	if found.is_empty():
-		return []
-	var row := found[0]
-	row["legs"] = start
-	row["lawn"] = float(row["far"]) * LAWN_COST + NO_PATH_COST
-	return [row]
+				own.append(around)
+				return own
+	if goals.is_empty():
+		return own
+	var last := _around(start, goals.slice(0, 40), LAST_AROUND_M, LAST_CORNERS)
+	if last.is_empty():
+		# Shut in on all sides. Nobody walks through a rail or a fence.
+		last = goals[0]
+		last["shut"] = true
+		last["legs"] = start
+		last["lawn"] = float(last["far"]) * LAWN_COST + SHUT_COST
+	own.append(last)
+	return own
+
+
+func _is_public(row: Dictionary) -> bool:
+	return _public.has(_root(_from[row["way"]]))
 
 
 ## The nearest way that can be walked to straight, for each part of the network.
@@ -689,10 +734,10 @@ func _open_ways(start: PackedVector2Array, found: Array[Dictionary]) -> Array[Di
 
 
 ## Around the corners of houses and fences and through gates to the first way that is free.
-func _around(start: PackedVector2Array, goals: Array[Dictionary]) -> Dictionary:
+func _around(start: PackedVector2Array, goals: Array[Dictionary], reach: float, most: int) -> Dictionary:
 	var from := start[-1]
 	var spots := PackedVector2Array([from])
-	var box := Rect2(from, Vector2.ZERO).grow(40.0)
+	var box := Rect2(from, Vector2.ZERO).grow(reach)
 	var corners := PackedVector2Array()
 	for index in _near_box(_houses_at, box):
 		for ring in Geometry2D.offset_polygon(_houses[index]["outline"], ROOM_M, Geometry2D.JOIN_MITER):
@@ -702,7 +747,7 @@ func _around(start: PackedVector2Array, goals: Array[Dictionary]) -> Dictionary:
 	var near: Array = Array(corners).filter(func(spot: Vector2) -> bool:
 		return box.has_point(spot) and _row_at(_houses_at, _houses, spot).is_empty())
 	near.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(from) < b.distance_squared_to(from))
-	spots.append_array(PackedVector2Array(near.slice(0, MOST_CORNERS)))
+	spots.append_array(PackedVector2Array(near.slice(0, most)))
 	var gone := PackedFloat32Array()
 	var before := PackedInt32Array()
 	gone.resize(spots.size())
@@ -774,9 +819,12 @@ func _ways_from(place: Vector2) -> Array[Dictionary]:
 		if at.distance_to(place) < least and is_clear(place, at):
 			least = at.distance_to(place)
 			best = {"legs": PackedVector2Array([place]), "way": way, "at": at, "lawn": 0.0, "on": true}
-	if not best.is_empty():
-		return [best]
-	return _ways_out(place)
+	if best.is_empty():
+		return _ways_out(place)
+	var out: Array[Dictionary] = [best]
+	if not _is_public(best): # a garden path that leads nowhere
+		out.append_array(_ways_out(place).filter(_is_public))
+	return out
 
 
 func _over_a_street(from: Vector2, to: Vector2) -> bool:
@@ -790,12 +838,18 @@ func _over_a_street(from: Vector2, to: Vector2) -> bool:
 ## The walk from one place to another, both included, or an empty line when there is none.
 ## `side` (0 to 1): how far to the right of the middle this person keeps. `rest`: `from` is a
 ## place he stayed at, not one he is passing.
+## From a place that is shut in it is `from` alone; to one that is shut it ends outside.
 func route(from: Vector2, to: Vector2, side: float, rest: bool) -> PackedVector2Array:
+	return trip(from, to, side, rest)["walk"]
+
+
+## The same as {walk, state}.
+func trip(from: Vector2, to: Vector2, side: float, rest: bool) -> Dictionary:
 	if from.distance_to(to) < NEAR_M and is_clear(from, to) and not _over_a_street(from, to):
-		return PackedVector2Array([from, to])
+		return {"walk": PackedVector2Array([from, to]), "state": OPEN}
 	var goals := _ways_of(to)
 	if goals.is_empty():
-		return PackedVector2Array()
+		return {"walk": PackedVector2Array(), "state": NO_WAY}
 	var starts := _ways_of(from) if rest else _ways_from(from)
 	var best := INF
 	var ids := PackedInt64Array()
@@ -824,7 +878,10 @@ func route(from: Vector2, to: Vector2, side: float, rest: bool) -> PackedVector2
 		if first == TEMP:
 			_star.remove_point(TEMP)
 	if ends.is_empty():
-		return PackedVector2Array()
+		return {"walk": PackedVector2Array(), "state": NO_WAY}
+	if ends[0].has("shut"):
+		return {"walk": PackedVector2Array([from]), "state": SHUT_IN}
+	var shut: bool = ends[1].has("shut")
 	var line: PackedVector2Array = (ends[0]["legs"] as PackedVector2Array).duplicate()
 	var rooms := PackedFloat32Array()
 	rooms.resize(line.size())
@@ -837,11 +894,24 @@ func route(from: Vector2, to: Vector2, side: float, rest: bool) -> PackedVector2
 			continue
 		line.append(_star.get_point_position(id))
 		rooms.append(_room[id])
-	var home: PackedVector2Array = (ends[1]["legs"] as PackedVector2Array).duplicate()
-	home.reverse()
-	line.append_array(home)
+	if shut:
+		if line.size() < 2:
+			line.append(ends[1]["at"])
+		var far := PathShape.lengths(line)[-1]
+		if side > 0.0 and far <= WAIT_APART_M:
+			return {"walk": PackedVector2Array([from]), "state": SHUT_OUT} # he waits here already
+		# Neighbouring agents have nearly the same side: take them far apart.
+		var back := minf(fposmod(side * 72.7, 1.0) * WAIT_APART_M, far * 0.5)
+		while line.size() > 2 and back >= line[-1].distance_to(line[-2]):
+			back -= line[-1].distance_to(line[-2])
+			line.resize(line.size() - 1)
+		line[-1] = line[-1].move_toward(line[-2], back)
+	else:
+		var home: PackedVector2Array = (ends[1]["legs"] as PackedVector2Array).duplicate()
+		home.reverse()
+		line.append_array(home)
 	rooms.resize(line.size())
-	return _keep_right(_straighten(line, rooms), rooms, side)
+	return {"walk": _keep_right(_straighten(line, rooms), rooms, side), "state": SHUT_OUT if shut else OPEN}
 
 
 ## The same walk beside the middle of the way, so that people do not go in single file and

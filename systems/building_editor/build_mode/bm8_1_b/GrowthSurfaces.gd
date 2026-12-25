@@ -116,6 +116,8 @@ static func nearest(from: Array, point: Vector3, reach: float) -> Dictionary:
 ## Only for BlockPlan.surfaces(), which keeps them. `plan` is made of parts.
 static func build(plan: BlockPlan) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var door := plan.auto_door()
+	var parts := Marks.parts_of(plan)
 	for mass in plan.masses:
 		if mass["shape"] == "tower":
 			continue
@@ -125,7 +127,7 @@ static func build(plan: BlockPlan) -> Array[Dictionary]:
 				frames.append(plan.frame_of(id))
 		for frame in frames:
 			for dir in 4:
-				_wall(out, plan, frame, dir)
+				_wall(out, plan, frame, dir, door, parts)
 	for shape in plan.trellises():
 		if shape["status"] != AttachmentRules.LOST:
 			_trellis(out, shape)
@@ -164,21 +166,21 @@ static func _text(points: PackedVector2Array) -> PackedInt32Array:
 	return out
 
 
-static func _wall(out: Array[Dictionary], plan: BlockPlan, frame: Dictionary, dir: int) -> void:
+static func _wall(out: Array[Dictionary], plan: BlockPlan, frame: Dictionary, dir: int, door: Vector4i, parts: Array) -> void:
 	var length := BlockPlan.side_length(frame, dir)
 	var level := int(frame["base"])
 	var base := plan.level_base(level)
 	var tall := plan.level_base(level + int(frame["floors"])) - base - EAVES
 	if length < 0.3 or tall < 0.5:
 		return
-	var marks := Marks.of_wall(plan, frame, dir)
+	var floors := Marks.floors(plan, frame, dir, parts)
+	var marks := Marks.of_wall(plan, frame, dir, floors, door)
 	var hidden := 0.0
 	for mark in marks:
 		if mark["kind"] == &"covered":
 			hidden += (mark["rect"] as Rect2).get_area()
 	if hidden > length * tall * 0.98:
 		return
-	var floors := Marks.floors(plan, frame, dir)
 	var clear: Array[Dictionary] = []
 	for mark in marks:
 		var rect: Rect2 = mark["rect"]

@@ -62,6 +62,12 @@ const GROUND_INTERVAL_TICKS := 10
 ## Close up a kerb or the side of a path must not be waded through: every 20 cm.
 const NEAR_GROUND_INTERVAL_TICKS := 3
 const NEAR_GROUND_M := 15.0
+## After an edit the ground is slow to ask, for it is worked out anew: those who are due and
+## find no time left in this tick wait in line for the next one.
+const MEASURE_USEC := 1500
+## Who stands still is measured again where the ground changed, and this far around.
+const CHANGE_MARGIN_M := 1.0
+const MOST_AREAS := 16
 const MAX_CROWD_SPEED := 2.0
 ## While the game is paused no tick comes: the crowd is bound and bucketed again each time
 ## the camera has gone this far, or it would vanish at the end of the old ranges.
@@ -82,6 +88,11 @@ var _rendered_slots: Array[PackedInt32Array] = []
 var _moving: Array[PackedInt32Array] = []
 var _ground_stamp := Vector3i(-1, -1, -1)
 var _ground_ticks := 0
+var _ground: TerrainCanvas
+var _changes: Array[Rect2] = [] ## reported since the last look
+var _touched_ground: Array[Rect2] = [] ## where those who stand have to follow; [] is everywhere
+var _line := PackedInt32Array() ## slots waiting to be measured
+var _in_line := PackedByteArray()
 var _shadow: Array[PackedVector3Array] = []
 ## Uniform scale of every transform this renderer wrote, so a test can prove the
 ## parked basis is a real basis and not a zero-scale instance (P4.2.check.md O7).
@@ -124,6 +135,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if EventBus.sim_tick.is_connected(_on_sim_tick):
 		EventBus.sim_tick.disconnect(_on_sim_tick)
+	_watch_ground(null)
 
 
 ## Build the 12 MultiMeshInstance3D nodes for `p_max_visible` simultaneous
@@ -140,6 +152,9 @@ func setup(p_max_visible: int = DEFAULT_MAX_VISIBLE) -> void:
 	_raised.fill(0)
 	_was_moving.resize(max_visible)
 	_was_moving.fill(0)
+	_line.clear()
+	_in_line.resize(max_visible)
+	_in_line.fill(0)
 	_free_bucket_nodes()
 	_build_bucket_nodes()
 	_ready_for_use = true
@@ -339,12 +354,54 @@ func _release_dead_slots(table: AgentTable) -> void:
 ## tenth of them per tick.
 func _ground_moved() -> bool:
 	var canvas := TerrainService.get_canvas()
+	if canvas != _ground:
+		_watch_ground(canvas)
 	var stamp := Vector3i(TerrainService.get_revision(), canvas.relief.revision if canvas != null else 0, _slots.routes.get_floors_revision())
 	if stamp != _ground_stamp:
+		# A change nobody gave a place for counts everywhere.
+		var everywhere := _changes.is_empty() and (stamp.x != _ground_stamp.x or stamp.y != _ground_stamp.y)
+		if _ground_ticks <= 0:
+			_touched_ground = [Rect2()] # nowhere
+		if everywhere or _touched_ground.is_empty() or _touched_ground.size() + _changes.size() > MOST_AREAS:
+			_touched_ground = []
+		else:
+			_touched_ground.append_array(_changes)
+		_changes = []
 		_ground_stamp = stamp
 		_ground_ticks = GROUND_INTERVAL_TICKS
-	_ground_ticks -= 1
+	_ground_ticks = maxi(_ground_ticks - 1, -1)
 	return _ground_ticks >= 0
+
+
+func _watch_ground(canvas: TerrainCanvas) -> void:
+	if is_instance_valid(_ground):
+		_ground.heights_changed.disconnect(_ground_changed_at)
+		_ground.relief.changed.disconnect(_paths_changed_at)
+	_ground = canvas
+	_ground_stamp = Vector3i(-1, -1, -1)
+	_changes = []
+	if canvas != null:
+		canvas.heights_changed.connect(_ground_changed_at)
+		canvas.relief.changed.connect(_paths_changed_at)
+
+
+func _ground_changed_at(rect: Rect2) -> void:
+	if _changes.size() <= MOST_AREAS: # more count as everywhere
+		_changes.append(rect.grow(CHANGE_MARGIN_M))
+
+
+func _paths_changed_at(areas: Array[Rect2]) -> void:
+	for area in areas:
+		_ground_changed_at(area)
+
+
+func _is_touched(point: Vector2) -> bool:
+	if _touched_ground.is_empty():
+		return true
+	for area in _touched_ground:
+		if area.has_point(point):
+			return true
+	return false
 
 
 func _lod_pass(view_xz: Vector2) -> void:
@@ -389,6 +446,7 @@ func _lod_pass(view_xz: Vector2) -> void:
 		var due := turn % GROUND_INTERVAL_TICKS == 0
 		if due:
 			_raised[slot] = int(routes.is_near_floor(point)) * maxi(_raised[slot], 1)
+		var came_down := false
 		if _raised[slot] > 0 and (moving or stopped or due):
 			var floor_y := routes.floor_at(point)
 			if not is_nan(floor_y):
@@ -398,16 +456,40 @@ func _lod_pass(view_xz: Vector2) -> void:
 					if not moving:
 						_fresh[slot] = 1
 				continue
-			due = due or _raised[slot] == 2
+			came_down = _raised[slot] == 2
+			due = due or came_down
 			_raised[slot] = 1
+		if not (moving or stopped or came_down) and not _is_touched(point):
+			continue
 		if stopped or due or (moving and near
 				and turn % NEAR_GROUND_INTERVAL_TICKS == 0 and canvas.relief.is_stepped(point)):
-			var height := canvas.relief.crowd_height_at(point, near) if moving \
-					else canvas.get_surface_height_at(point.x, point.y)
-			if height != _slots.ground_y[slot]:
-				_slots.ground_y[slot] = height
-				if not moving and slot < _fresh.size():
-					_fresh[slot] = 1 # write it once although it stands
+			if _in_line[slot] == 0:
+				_in_line[slot] = 1
+				_line.append(slot)
+	if canvas != null and not _line.is_empty():
+		_measure(canvas, view_xz)
+
+
+## First come, first served, as many as there is time for, and always one.
+func _measure(canvas: TerrainCanvas, view_xz: Vector2) -> void:
+	var until := Time.get_ticks_usec() + MEASURE_USEC
+	var done := 0
+	for slot in _line:
+		done += 1
+		_in_line[slot] = 0
+		if _slots.agent_index[slot] == CrowdProjection.NO_AGENT or _raised[slot] == 2:
+			continue
+		var point := _slots.position[slot]
+		var moving := _slots.moved[slot] > 0.0
+		var height := canvas.relief.crowd_height_at(point, point.distance_to(view_xz) < NEAR_GROUND_M) if moving \
+				else canvas.get_surface_height_at(point.x, point.y)
+		if height != _slots.ground_y[slot]:
+			_slots.ground_y[slot] = height
+			if not moving:
+				_fresh[slot] = 1 # write it once although it stands
+		if Time.get_ticks_usec() > until:
+			break
+	_line = _line.slice(done)
 
 
 func _pack_pass() -> void:

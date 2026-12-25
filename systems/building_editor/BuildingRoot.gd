@@ -69,6 +69,7 @@ var _placing: Dictionary = {}
 ## Advisory codes the player has been shown for the pending "Apply changes".
 var _apply_warning_revision := -1
 var _site_status_queued := false
+var _answered_facts := 0 ## what the lot's last answer with a step was about
 
 
 func _ready() -> void:
@@ -269,7 +270,7 @@ func _new_session() -> BlockSession:
 	session.build_requested.connect(func() -> void: _on_builder_build(held.get_ref()))
 	session.save_requested.connect(func() -> void: _on_builder_save(held.get_ref()))
 	session.advanced_requested.connect(func() -> void: _on_builder_advanced(held.get_ref()))
-	session.plan_changed.connect(func() -> void: _queue_site_status(held.get_ref()))
+	session.plan_changed.connect(func() -> void: _on_plan_changed(held.get_ref()))
 	session.step_made.connect(func() -> void: _queue_draft(held.get_ref()))
 	session.replacing.connect(func() -> void: _drafts.set_aside(held.get_ref()))
 	session.discard_requested.connect(func(id: StringName) -> void: _on_discard(held.get_ref(), id))
@@ -294,7 +295,7 @@ func _ensure_builder() -> BlockBuilder:
 func _on_builder_closed() -> void:
 	_set_district_input_blocked(false)
 	var session := _builder.session
-	if session != null and session.mode == &"edit" and session.dirty:
+	if session != null and session.mode == &"edit" and session.dirty and not BuilderPathChoices.leaving_for_tool:
 		EventBus.toast.emit(0, "Your changes are kept but not applied. Edit this building again to go on.")
 
 
@@ -439,10 +440,31 @@ func _site_on_lot(session: BlockSession) -> void:
 		session.site_provider = Callable()
 
 
+## The lot's answer goes out with the step itself, so the HUD is laid out once for both. At the
+## end of the frame it is asked again only if the action went on after its step.
+func _on_plan_changed(session: BlockSession) -> void:
+	_refresh_site_status(session)
+	_answered_facts = _site_facts(session)
+	_queue_site_status(session)
+
+
 func _queue_site_status(session: BlockSession) -> void:
 	if not _site_status_queued and not session.site.is_empty():
 		_site_status_queued = true
-		_refresh_site_status.call_deferred(session)
+		_look_again.call_deferred(session)
+
+
+func _look_again(session: BlockSession) -> void:
+	_site_status_queued = false
+	if _site_facts(session) != _answered_facts:
+		_refresh_site_status(session)
+
+
+## What the answer depends on and an action can still change after its step.
+func _site_facts(session: BlockSession) -> int:
+	var lot := session.lot_parts
+	return hash([session.get_instance_id(), session.plan.get_instance_id(), session.mode, session.dirty, session.standalone,
+		session.instance_id, session.lot_id, session.site, lot.active, lot.others, lot.main_site, lot.sites, lot.instances, registry.get_revision()])
 
 
 ## The running price and whether the lot takes it, for the builder's HUD.

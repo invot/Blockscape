@@ -287,7 +287,7 @@ func _build_access(snapshot: Dictionary) -> void:
 	_suggestion_label = _label("", Tokens.FS_MICRO)
 	_suggestion_label.name = "SuggestionCount"
 	_lead.add_child(_suggestion_label)
-	_accept_button = _text_button("Accept all", "Accept every suggested entry")
+	_accept_button = _text_button("Accept all", "Add every suggested access point")
 	_accept_button.name = "AcceptAll"
 	_accept_button.pressed.connect(_on_accept_all)
 	_lead.add_child(_accept_button)
@@ -373,7 +373,7 @@ func _apply_access(snapshot: Dictionary) -> void:
 			card.set_pressed_no_signal(_active_mode == mode)
 	var count := _suggestions(snapshot).size()
 	if _suggestion_label != null:
-		_suggestion_label.text = "%d suggested %s" % [count, "entry" if count == 1 else "entries"]
+		_suggestion_label.text = "%d suggested access %s" % [count, "point" if count == 1 else "points"]
 		_suggestion_label.add_theme_color_override(
 			"font_color", Tokens.TEXT_900 if count > 0 else Tokens.TEXT_500
 		)

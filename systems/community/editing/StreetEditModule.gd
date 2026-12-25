@@ -8,7 +8,8 @@ extends PlanEditModule
 ## started from).
 ##
 ## Pick priority is nodes, then edge mid handles, then edges. A press starts one of:
-##   * a node drag      -> `move_node`, projected by `AngleGuard.project()` to the 45 degree
+##   * a node drag, or a click on a node, a move and a second click -> `move_node`, on the
+##                         clean angles of its streets (RoadAngles) and projected by `AngleGuard.project()` to the 45 degree
 ##                         envelope; the guarded position is what `get_hover()["amber"]` reports.
 ##   * a mid-handle drag -> `set_edge_curve`, bulge clamped to 0.6 x chord and to the class's
 ##                         centreline radius (`AngleGuard.max_bulge_for_radius`).
@@ -78,6 +79,12 @@ var _draw_profile: StringName = &"street"
 var _last_refusal := ""
 ## CP5.2: Shift on the last pointer event suspends the magnetism.
 var _shift := false
+## A clicked node follows the pointer until the next click.
+var _carry := false
+var _anchors: Array = []
+var _lines: Array = []
+## The streets at the held node as they were: `{points, half_width, far}`.
+var _held: Array[Dictionary] = []
 
 
 func get_module_id() -> StringName:
@@ -141,6 +148,8 @@ static func plan_point(ground_hit: Dictionary) -> Vector2:
 
 
 func press_at(point: Vector2) -> bool:
+	if _carry:
+		return _put_down(point)
 	var hit := pick_at(point)
 	_press_point = point
 	_moved = false
@@ -155,7 +164,11 @@ func press_at(point: Vector2) -> bool:
 	if kind == &"node":
 		_mode = Mode.NODE
 		_action_key = StringName(str(hit.get("key", &"")))
-		_action_origin = _node_position(_node_map(graph()), _action_key)
+		if _is_entry(_action_key):
+			_mode = Mode.NONE
+			_pending = false
+			return _refuse(ENTRY_TEXT)
+		_take(_action_key)
 		return true
 	if kind == &"handle":
 		_mode = Mode.CURVE
@@ -182,23 +195,25 @@ func move_to(point: Vector2) -> bool:
 	if not _pending or _mode == Mode.NONE:
 		_hover = pick_at(point)
 		return false
+	if _mode == Mode.NODE:
+		if _node_by_key(graph(), _action_key).is_empty():
+			cancel()
+			return true
+		if point.distance_to(_press_point) > DRAG_START_M:
+			_moved = true
+		if not _moved:
+			return true
+		_live_pos = _node_target(point)
+		_live_angle = AngleGuard.incident_angle(_live_pos, _neighbour_points(_action_key))
+		_hover = {"kind": &"node", "key": _action_key, "handle": &"node"}
+		ctx.preview_edit({"kind": &"move_node", "key": _action_key, "pos": _live_pos})
+		return true
 	if point.distance_to(_press_point) > DRAG_START_M:
 		_moved = true
 		# CP5.2: a live drag aims through the plan's own lines (1.5 m magnetism, Shift
 		# suspends). The angle guard below still owns the 45 degree envelope.
 		point = snapped_drag_point(point, _shift)["point"] as Vector2
 	match _mode:
-		Mode.NODE:
-			if not _moved:
-				return true
-			var neighbours := _neighbour_points(_action_key)
-			var projected := AngleGuard.project(_action_origin, neighbours, point)
-			_live_pos = projected["pos"]
-			_live_clamped = bool(projected["clamped"])
-			_live_angle = AngleGuard.incident_angle(_live_pos, neighbours)
-			_hover = {"kind": &"node", "key": _action_key, "handle": &"node"}
-			ctx.preview_edit({"kind": &"move_node", "key": _action_key, "pos": _live_pos})
-			return true
 		Mode.CURVE:
 			if not _moved:
 				return true
@@ -220,8 +235,12 @@ func move_to(point: Vector2) -> bool:
 
 
 func release_at(point: Vector2) -> bool:
-	if not _pending:
+	if not _pending or _carry:
 		return false
+	if _mode == Mode.NODE and not _moved:
+		_selection = pick_at(point)
+		_carry = true
+		return true
 	_pending = false
 	var mode := _mode
 	_mode = Mode.NONE
@@ -231,14 +250,12 @@ func release_at(point: Vector2) -> bool:
 		_selection = hit if hit_kind != &"" else {}
 		_draw_start = {}
 		return true
-	point = snapped_drag_point(point, _shift)["point"] as Vector2
+	if mode != Mode.NODE:
+		point = snapped_drag_point(point, _shift)["point"] as Vector2
 	var ok := false
 	match mode:
 		Mode.NODE:
-			var neighbours := _neighbour_points(_action_key)
-			var projected := AngleGuard.project(_action_origin, neighbours, point)
-			var pos: Vector2 = projected["pos"]
-			_live_clamped = bool(projected["clamped"])
+			var pos := _node_target(point)
 			if pos.distance_to(_action_origin) > 0.01:
 				ok = _apply(
 					{"kind": &"move_node", "key": _action_key, "pos": pos}, "Move street node"
@@ -257,6 +274,7 @@ func release_at(point: Vector2) -> bool:
 	_draw_record = {}
 	_live_clamped = false
 	_live_angle = 180.0
+	_let_go()
 	# A gesture that committed nothing must close the session's live preview, or the plan is
 	# left with an open gesture that blocks undo and swallows the next edit's history entry.
 	if not ok and (mode == Mode.NODE or mode == Mode.CURVE or mode == Mode.DRAW):
@@ -265,6 +283,7 @@ func release_at(point: Vector2) -> bool:
 
 
 func cancel() -> void:
+	_let_go()
 	_pending = false
 	_moved = false
 	_mode = Mode.NONE
@@ -276,6 +295,128 @@ func cancel() -> void:
 	_cancel_preview()
 
 
+# --- a node in hand (BM11.6) ----------------------------------------------------------------
+
+
+const ENTRY_TEXT := "This end belongs to an access point. Move it in Access."
+const LIMIT_TEXT := "It stops here: streets need 45° between them."
+
+
+func _is_entry(key: StringName) -> bool:
+	return StringName(str(_node_by_key(graph(), key).get("kind", &""))) == &"entry"
+
+
+## Remember the streets that follow the node and the angles they may run at.
+func _take(key: StringName) -> void:
+	_let_go()
+	var built := _as_graph()
+	_action_origin = built.node_pos(key)
+	_live_pos = _action_origin
+	for edge_key in built.incident(key):
+		var edge: Dictionary = built.edges[edge_key]
+		var far := StringName(str(edge.get("b", &""))) if StringName(str(edge.get("a", &""))) == key else StringName(str(edge.get("a", &"")))
+		_held.append({"points": edge.get("points", PackedVector2Array()), "half_width": float(edge.get("half_width", 6.0)), "far": built.node_pos(far)})
+		if bool(edge.get("is_curve", false)):
+			continue
+		var roads: Array = []
+		for other in built.incident(far):
+			var way := built.outward_direction(other, far)
+			if other != edge_key and not way.is_zero_approx():
+				roads.append(way)
+		_anchors.append({"pos": built.node_pos(far), "roads": roads})
+
+
+func _let_go() -> void:
+	_carry = false
+	_anchors = []
+	_lines = []
+	_held = []
+
+
+## The second click of click, move, click.
+func _put_down(point: Vector2) -> bool:
+	_carry = false
+	if point.distance_to(_press_point) > DRAG_START_M:
+		_moved = true
+	if not _moved:
+		cancel()
+		return true
+	release_at(point)
+	return true
+
+
+## Where the held node goes for a pointer at `point`: a clean angle, else the plan's own
+## lines, and never inside the 45 degree envelope.
+func _node_target(point: Vector2) -> Vector2:
+	var clean := RoadAngles.snap(point, _anchors, 0.0 if _shift else RoadAngles.STEPS[RoadAngles.chosen])
+	_lines = clean["lines"]
+	point = clean["point"] if not _lines.is_empty() else snapped_drag_point(point, _shift)["point"]
+	var projected := AngleGuard.project(_action_origin, _neighbour_points(_action_key), point)
+	_live_clamped = bool(projected["clamped"])
+	if _live_clamped:
+		_lines = []
+	return projected["pos"]
+
+
+## The nodes that can move, the one under the pointer and the one in hand; while it moves,
+## its streets where they would run and where they leave.
+func get_shape_view() -> Dictionary:
+	var holding := _pending and _mode == Mode.NODE
+	var moving := holding and _moved
+	var handles: Array = []
+	var over := StringName(str(_hover.get("key", &""))) if StringName(str(_hover.get("kind", &""))) == &"node" else &""
+	var hint := ""
+	var pointer := Vector2.INF
+	for raw in _rows(graph().get("nodes", [])):
+		var node: Dictionary = raw
+		var key := StringName(str(node.get("key", &"")))
+		var held := holding and key == _action_key
+		var at: Vector2 = _live_pos if held else node.get("pos", Vector2.ZERO)
+		var fixed := StringName(str(node.get("kind", &""))) == &"entry"
+		handles.append({
+			"kind": &"fixed" if fixed else &"corner", "point": at,
+			"hot": held or key == over and not holding,
+			"selected": StringName(str(_selection.get("key", &""))) == key,
+		})
+		if fixed and key == over and not holding:
+			hint = ENTRY_TEXT
+			pointer = at
+	if handles.is_empty():
+		return {}
+	var streets: Array = []
+	if moving:
+		for row in _held:
+			streets.append({"points": row["points"], "half_width": row["half_width"], "leaving": true})
+		for row in _held:
+			streets.append({"points": _follow(row), "half_width": row["half_width"]})
+		if _live_clamped:
+			# The node waits at the last place it may take, and that is where it is let go.
+			hint = LIMIT_TEXT
+			pointer = _live_pos
+	return {
+		"handles": handles, "streets": streets, "guides": _lines if moving else [],
+		"hint": hint, "pointer": pointer, "valid": hint != ENTRY_TEXT,
+	}
+
+
+## A street turned and stretched about its far end, as the pipeline rebuilds it.
+func _follow(row: Dictionary) -> PackedVector2Array:
+	var far: Vector2 = row["far"]
+	var was := _action_origin - far
+	var now := _live_pos - far
+	var out := PackedVector2Array()
+	for point: Vector2 in row["points"]:
+		out.append(far + (point - far).rotated(was.angle_to(now)) * now.length() / maxf(was.length(), 0.001))
+	return out
+
+
+func step_back() -> bool:
+	if not _carry:
+		return false
+	cancel()
+	return true
+
+
 # --- picking --------------------------------------------------------------------------------
 
 
@@ -285,7 +426,7 @@ func pick_at(point: Vector2) -> Dictionary:
 	var data := graph()
 	var nodes := _node_map(data)
 	var best_node: StringName = &""
-	var best_node_distance := NODE_PICK_M
+	var best_node_distance := maxf(NODE_PICK_M, pick_radius(point, ShapeHandles.CORNER_PX + 4.0, NODE_PICK_M))
 	for key in nodes.keys():
 		var node: Dictionary = nodes[key]
 		var pos: Variant = node.get("pos", Vector2.ZERO)
@@ -433,6 +574,8 @@ func get_context_actions(key: StringName) -> Array[Dictionary]:
 ## Route one context action. `delete` refuses with the blocking `streets_disconnected` reason
 ## from `StreetOverrides` before anything is released.
 func request_context_action(action: StringName, key: StringName) -> bool:
+	if _carry:
+		cancel()
 	match action:
 		&"delete":
 			return apply_delete(key)

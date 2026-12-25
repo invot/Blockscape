@@ -1,0 +1,1 @@
+PASS: Wave 11 gate, no blocking fault; two small repairs after the freeze (RoadTool.gd, HUDRoot.gd), full suite not rerun since. See WAVE-GATE.md

@@ -354,6 +354,9 @@ func set_region_bytes(pixel_rect: Rect2i, bytes: PackedByteArray) -> void:
 		push_error("TerrainCanvas.set_region_bytes(): region image is empty.")
 		return
 	_sync_image()
+	# A stroke that is committed writes what already stands there: nothing to tell anyone.
+	if _image.get_region(area).get_data() == bytes:
+		return
 	_image.blit_rect(region, Rect2i(Vector2i.ZERO, area.size), area.position)
 	_heights = _image.get_data().to_float32_array()
 	_image_dirty = false
@@ -706,7 +709,7 @@ func paint_changed(area: Rect2i) -> void:
 
 
 func restore_cover(area: Rect2i, bytes: PackedByteArray) -> void:
-	if bytes.is_empty():
+	if bytes.is_empty() or cover.get_region(area).get_data() == bytes:
 		return
 	var patch := Image.create_from_data(area.size.x, area.size.y, false, Image.FORMAT_RGBA8, bytes)
 	cover.blit_rect(patch, Rect2i(Vector2i.ZERO, area.size), area.position)

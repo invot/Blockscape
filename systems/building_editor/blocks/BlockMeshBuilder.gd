@@ -18,6 +18,7 @@ const StyledRoofs := preload("res://systems/building_editor/build_mode/bm2_2_b/S
 const Platforms := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformMesher.gd")
 const Openings := preload("res://systems/building_editor/build_mode/bm6_1_b/OpeningMesher.gd")
 
+const ShadowMesh := preload("res://systems/building_editor/build_mode/bm11_2_b/ShadowMesh.gd")
 const OVERHANG := 0.35
 const PITCH := 0.78
 const MAX_RISE := 3.4
@@ -28,13 +29,17 @@ const PARAPET_HEIGHT := 0.55
 static func build(plan: BlockPlan, origin: Vector2, materials: Dictionary = {}) -> ArrayMesh:
 	var sink := Sink.new()
 	append(plan, sink, origin)
-	return sink.commit(materials if not materials.is_empty() else BuildingMaterials.all())
+	var mesh := sink.commit(materials if not materials.is_empty() else BuildingMaterials.all())
+	ShadowMesh.note(sink, mesh)
+	return mesh
 
 
 ## The same mesh; `ground` receives what lies on the lawn beside the walls, see GroundSink.
-## `keep` gets the collector itself, with its pieces marked.
-static func build_on_ground(plan: BlockPlan, ground: Array[PackedVector2Array], keep: Array = []) -> ArrayMesh:
+## `keep` gets the collector itself, with its pieces marked. `book` (PieceBook) lends the pieces
+## that are as they were; the mesh is the same with or without it.
+static func build_on_ground(plan: BlockPlan, ground: Array[PackedVector2Array], keep: Array = [], book: RefCounted = null) -> ArrayMesh:
 	var sink := GroundSink.new()
+	sink.book = book
 	if not keep.is_empty():
 		sink.recording = true
 		keep[0] = sink
@@ -83,11 +88,15 @@ static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 	keys.sort()
 	# Each block is drawn in its own mass's look; the plan's is put back afterwards.
 	var own := [plan.style, plan.accent]
+	var worn: Variant = null
 	for cell: Vector3i in keys:
 		if plan.in_tower(cell):
 			continue
-		_wear(plan, plan.mass_of(cell), own)
-		if plan.is_styled(plan.mass_of(cell)):
+		var mass := plan.mass_of(cell)
+		if worn == null or not is_same(worn, mass):
+			_wear(plan, mass, own)
+			worn = mass
+		if plan.is_styled(mass):
 			Styled.cell_walls(plan, sink, origin, cell, door)
 		else:
 			_cell_walls(plan, sink, origin, cell, door)
@@ -190,9 +199,17 @@ static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell
 		var width := face_width(plan, cell, dir)
 		if sink.recording:
 			sink.mark(&"wall", owner_of(plan.mass_of(cell)), frame, plan.wall_material_of(cell, dir))
-		sink.face(frame, 0.0, width, 0.0, height, 0.0, plan.wall_material_of(cell, dir))
 		var detail := plan.detail_at(cell, dir, door)
 		var joined := plan.set_at(cell, dir)
+		var key := []
+		if sink.book != null and joined.is_empty() and not detail in [&"door", &"garden_door"]:
+			# Everything the rest of this bay reads.
+			key = [&"old", frame.origin, dir, cell.y, width, height, detail, plan.wall_material_of(cell, dir), paint, trim, plan.style, plan.accent,
+				plan.face_hash(cell, dir), plan.has(cell + Vector3i.UP), plan.has(cell + Vector3i.DOWN) and plan.exposed(cell + Vector3i.DOWN, dir),
+				plan.exposed(cell, (dir + 1) % 4), plan.stood_on(cell, dir).is_empty(), plan.detail_rules.is_empty()]
+			if sink.book.take(sink, key):
+				continue
+		sink.face(frame, 0.0, width, 0.0, height, 0.0, plan.wall_material_of(cell, dir))
 		var link := plan.link_at(cell, dir)
 		var gap := Vector2.ZERO # what the plinth leaves open, when it isn't the usual door
 		if not joined.is_empty():
@@ -238,6 +255,8 @@ static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell
 		if plan.exposed(cell, next) and plan.style != &"modern":
 			var quoin: StringName = &"limestone" if paint == &"paint_brick" or String(paint).begins_with("brick|") else trim
 			sink.box(frame, Vector3(width - 0.02, height * 0.5, 0.0), Vector3(0.16, height, 0.16), quoin, true)
+		if not key.is_empty():
+			sink.book.done(sink, key)
 
 
 ## A set of joined windows on a part in an old look, drawn once for all its bays.
@@ -1159,6 +1178,9 @@ static func _decor(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 		var frame := Transform3D(Basis(Vector3.UP, turn), at)
 		if sink.recording:
 			sink.mark(&"decor", "d%s,%s" % [item["x"], item["z"]], frame)
+		var key := [&"decor", item["id"], float(item["x"]), float(item["z"]), turn, origin]
+		if sink.book != null and sink.book.take(sink, key):
+			continue
 		var roll := absi(hash(Vector2(float(item["x"]), float(item["z"]))))
 		match item["id"]:
 			&"tree":
@@ -1195,3 +1217,5 @@ static func _decor(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 					sink.box(frame, Vector3(0, 0.38 + 0.32 * k, 0), Vector3(2.0, 0.07, 0.05), &"paint_white", true)
 				for k in 9:
 					sink.box(frame, Vector3(-0.96 + 0.24 * k, 0.45, 0.03), Vector3(0.09, 0.9, 0.04), &"paint_white", true)
+		if sink.book != null:
+			sink.book.done(sink, key)

@@ -6,6 +6,10 @@ extends RefCounted
 ## For each piece it keeps a print of everything its mesh is made from. The ground counts by
 ## its height under the piece, not by the rectangle of an edit, so building on a lot leaves
 ## the street beside it alone.
+##
+## While the terrain brush is held (BM11.6) the ground changes every frame: then the streets
+## follow a few times a second, and the traffic once, after the stroke. What is left to do is
+## kept, so the last run ends where a run for every edit would.
 
 ## An edited rectangle this near a piece makes it look at its ground again.
 const GROUND_MARGIN_M := 1.5
@@ -13,6 +17,9 @@ const GROUND_MARGIN_M := 1.5
 const LEVEL_STEP_M := 0.05
 ## Cutting a street elsewhere moves the start of this one's texture by rounding only.
 const UV_SLACK_M := 0.02
+## Pause between two runs in a stroke, and at least this many times what the last one took.
+const STROKE_PAUSE_MS := 250
+const STROKE_REST := 10
 
 var _root: RoadRoot
 var _nodes := {} ## id -> {print, ground, rect, reach, raise, instance, mask, arms}
@@ -20,6 +27,11 @@ var _segments := {} ## id -> {print, ground, rect, mask, street}
 ## Pieces built in the last run, for tests and the probe.
 var last_nodes := 0
 var last_segments := 0
+## Held back during a stroke: changed ground, curbs to cut again, and the traffic.
+var _waiting: Array[Rect2] = []
+var _curbs := {}
+var _traffic_waits := false
+var _next_ms := 0
 
 
 func _init(root: RoadRoot) -> void:
@@ -30,10 +42,53 @@ func _init(root: RoadRoot) -> void:
 func clear() -> void:
 	_nodes.clear()
 	_segments.clear()
+	_waiting.clear()
+	_curbs.clear()
 
 
 ## `areas`: where the ground changed. The network is compared by itself.
 func run(areas: Array[Rect2] = []) -> void:
+	_waiting.append_array(areas)
+	if not areas.is_empty() and _is_stroke_live():
+		if not _is_watching():
+			_root.get_tree().process_frame.connect(_on_frame)
+			_next_ms = Time.get_ticks_msec() + STROKE_PAUSE_MS
+		_curbs.merge(_root._curb_dirty)
+		_root._curb_dirty.clear()
+		return
+	_run_now(true)
+
+
+func _is_stroke_live() -> bool:
+	var tool := ToolService.get_active_tool()
+	return _root.is_inside_tree() and tool != null and tool.tool_id == &"terrain_brush" and tool.is_armed()
+
+
+func _is_watching() -> bool:
+	return _root.is_inside_tree() and _root.get_tree().process_frame.is_connected(_on_frame)
+
+
+func _on_frame() -> void:
+	var live := _is_stroke_live()
+	if live and (_waiting.is_empty() or Time.get_ticks_msec() < _next_ms):
+		return
+	if not live:
+		(Engine.get_main_loop() as SceneTree).process_frame.disconnect(_on_frame)
+		if not _root.is_inside_tree():
+			return
+	var began := Time.get_ticks_msec()
+	_root._rebuilding = true
+	_run_now(not live)
+	_root._rebuilding = false
+	_root._queue_curb_rebuild()
+	_next_ms = Time.get_ticks_msec() + maxi(STROKE_PAUSE_MS, (Time.get_ticks_msec() - began) * STROKE_REST)
+
+
+func _run_now(with_traffic: bool) -> void:
+	var areas := _waiting
+	_waiting = []
+	_root._curb_dirty.merge(_curbs)
+	_curbs = {}
 	var network := _root.network
 	var ground := RoadRoot.ground_sampler()
 	var dirty_nodes := {}
@@ -121,7 +176,9 @@ func run(areas: Array[Rect2] = []) -> void:
 	_root._curb_signatures = curbs
 	last_nodes = dirty_nodes.size()
 	last_segments = dirty_segments.size()
-	if streets_changed:
+	_traffic_waits = _traffic_waits or streets_changed
+	if _traffic_waits and with_traffic:
+		_traffic_waits = false
 		_root._traffic.junction_raises = _root._raises
 		_root._traffic.rebuild(network, _root._aprons)
 
@@ -240,6 +297,8 @@ func _facts_of_segment(segment: RoadSegment) -> int:
 		_nodes.get(segment.start_node_id, {}).get("print", 0), _nodes.get(segment.end_node_id, {}).get("print", 0),
 		segment.profile.signature() + str(segment.profile.lane_back) if segment.profile != null else "",
 		segment.start_node_id, segment.end_node_id,
+		# A row of bays goes on over a joint only while nothing else hangs on that node.
+		_root.network.get_road_node(segment.start_node_id).segment_ids.size(), _root.network.get_road_node(segment.end_node_id).segment_ids.size(),
 		_root._aprons.get(segment.start_node_id, 0.0), _root._aprons.get(segment.end_node_id, 0.0),
 		_root._raises.get(segment.start_node_id, 0.0), _root._raises.get(segment.end_node_id, 0.0),
 		_root._street_arms(segment.start_node_id), _root._street_arms(segment.end_node_id)])

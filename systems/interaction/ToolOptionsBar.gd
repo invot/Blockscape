@@ -9,6 +9,9 @@ extends Control
 ## command charges from, so the total the player reads is the number the command will
 ## take. `affordable == false` tints the total with the HUD's bad red.
 ##
+## A tool with `get_chip_options()` shows those SELECT options as buttons, one click each,
+## and its bar is open from the start (BM11.7).
+##
 ## The scene lives in ui/ (lane I owns that file); the script stays in systems/ so no
 ## lane-bound script lands in the HUD lane's folder.
 ##
@@ -36,6 +39,7 @@ const ANCHOR_METHOD := &"get_tool_bar_anchor"
 const BAD := Color("d1495b")
 const GOOD := Color("2f9e63")
 const TARGET := 44
+const CHIP_GAP := 4.0
 var _summary: Button
 var _summary_home := Rect2() ## its slot, before a refusal makes it taller
 var _expanded := false
@@ -231,7 +235,8 @@ func _refresh_summary() -> void:
 	var title := "Hide options" if _expanded else "Options"
 	if _controls.is_empty():
 		title = "Hide details" if _expanded else "Details"
-	if _flyout != null and _flyout.visible and _flyout.has_method("get_tool_summary_slot"):
+	# The drawer's hint is about its own tiles, not about a tool from the strip.
+	if _flyout != null and _flyout.visible and _flyout.has_method("get_tool_summary_slot") and _chip_ids(tool).is_empty():
 		var hint := _flyout.call("get_tool_summary_slot") as Label
 		if hint != null and not hint.text.is_empty() and _total_cents == 0 and get_reason_text().is_empty():
 			detail = hint.text.get_slice("\n", 0)
@@ -287,6 +292,7 @@ func _place() -> void:
 	var width := minf(maxf(_natural_width(), MIN_WIDTH), maxf(area.size.x - EDGE * 2.0, MIN_WIDTH))
 	# A wrap changes the flow's height a sort later; minimum_size_changed places
 	# the bar again then (_build_layout).
+	_fit_chips(width)
 	var height := wanted.y
 	_panel.size = Vector2(width, height)
 	_panel.global_position = Vector2(area.position.x + EDGE, _dock_top(area, height))
@@ -315,6 +321,8 @@ func _place_on_anchor(host: Control, wanted: Vector2) -> void:
 			origin.y -= TARGET + 4
 	_summary_home = Rect2(_summary.global_position, _summary.size)
 	_fit_summary()
+	_fit_chips(width)
+	wanted.y = _panel.get_combined_minimum_size().y
 	_panel.size = Vector2(width, wanted.y)
 	_panel.global_position = Vector2(origin.x + DOCK_GAP, maxf(origin.y - DOCK_GAP - wanted.y, 0.0))
 
@@ -391,8 +399,16 @@ func _build_rows(specs: Array[ToolOption]) -> void:
 			child.queue_free()
 	_option_rows.clear()
 	_controls.clear()
-	for spec in specs:
+	var chips := _chip_ids(ToolService.get_active_tool())
+	for spec in _in_chip_order(specs, chips):
 		if spec == null:
+			continue
+		if chips.has(spec.id):
+			var group := _build_chips(spec)
+			_row.add_child(group)
+			_row.move_child(group, _cost_box.get_index())
+			_option_rows.append(group)
+			_controls[spec.id] = group
 			continue
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
@@ -416,6 +432,56 @@ func _build_rows(specs: Array[ToolOption]) -> void:
 		_row.move_child(row, _cost_box.get_index())
 		_option_rows.append(row)
 		_controls[spec.id] = control
+
+
+func _chip_ids(tool: ToolBase) -> Array[StringName]:
+	var out: Array[StringName] = []
+	if tool != null and is_instance_valid(tool) and tool.has_method(&"get_chip_options"):
+		out.assign(tool.call(&"get_chip_options"))
+	return out
+
+
+## The chip options first, in the order the tool names them.
+static func _in_chip_order(specs: Array[ToolOption], chips: Array[StringName]) -> Array[ToolOption]:
+	var out: Array[ToolOption] = []
+	for id in chips:
+		out.append_array(specs.filter(func(spec: ToolOption) -> bool: return spec != null and spec.id == id))
+	out.append_array(specs.filter(func(spec: ToolOption) -> bool: return not out.has(spec)))
+	return out
+
+
+## On one line where the bar has room for it, else on several.
+func _fit_chips(width: float) -> void:
+	for box: Control in _option_rows:
+		if box is HFlowContainer:
+			var line := 0.0
+			for chip in box.get_children():
+				line += (chip as Control).get_combined_minimum_size().x + CHIP_GAP
+			box.custom_minimum_size.x = minf(line, width - _panel_chrome())
+
+
+func _panel_chrome() -> float:
+	return _panel.get_combined_minimum_size().x - _row.get_combined_minimum_size().x
+
+
+## Every choice of a SELECT option side by side, the current one pressed.
+func _build_chips(spec: ToolOption) -> Control:
+	var box := HFlowContainer.new()
+	box.name = "Chips_%s" % spec.id
+	box.add_theme_constant_override("h_separation", int(CHIP_GAP))
+	box.add_theme_constant_override("v_separation", 4)
+	var group := ButtonGroup.new()
+	for index in spec.options.size():
+		var chip := Button.new()
+		chip.text = spec.options[index]
+		chip.toggle_mode = true
+		chip.button_group = group
+		chip.theme_type_variation = &"PillButton"
+		chip.custom_minimum_size = Vector2(TARGET, 32)
+		chip.button_pressed = index == _selected_index(spec)
+		chip.pressed.connect(func() -> void: _push(spec.id, index))
+		box.add_child(chip)
+	return box
 
 
 func _build_control(spec: ToolOption) -> Control:
@@ -571,6 +637,8 @@ func _apply_values(specs: Array[ToolOption]) -> void:
 				if slider != null:
 					slider.set_value_no_signal(clampf(float(spec.value), spec.min_value, spec.max_value))
 			ToolOption.Kind.SELECT:
+				if control is HFlowContainer:
+					(control.get_child(_selected_index(spec)) as Button).set_pressed_no_signal(true)
 				var picker := control as OptionButton
 				if picker != null:
 					picker.selected = _selected_index(spec)
@@ -728,7 +796,7 @@ func _disconnect_bus() -> void:
 
 
 func _on_tool_changed(_tool_id: StringName) -> void:
-	_expanded = false
+	_expanded = not _chip_ids(ToolService.get_active_tool()).is_empty()
 	refresh()
 
 

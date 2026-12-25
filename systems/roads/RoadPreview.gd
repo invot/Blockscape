@@ -19,10 +19,21 @@ var _instance: MeshInstance3D = null
 var _material: StandardMaterial3D = null
 var _frame: MeshInstance3D
 var _surface: MeshInstance3D
+var _view: RoadMoveView = null
 
 
 func _ready() -> void:
 	_ensure()
+
+
+## The start marker, the nodes and a road being moved (BM11.6).
+func view() -> RoadMoveView:
+	if _view == null:
+		_view = RoadMoveView.new()
+		_view.name = "MoveView"
+		_view.set_root(get_parent() as RoadRoot)
+		add_child(_view)
+	return _view
 
 
 func show_draft(points: PackedVector3Array, profile: RoadProfile, valid: bool) -> void:
@@ -199,13 +210,15 @@ func clear_plan() -> void:
 
 ## Render the staged graph after splitting. A bridge crossing has no shared
 ## node, so it receives neither an apron nor a connection marker.
-func show_plan(graph: RoadNetwork, changed: Dictionary, ground: Callable) -> void:
+## `lift` raises it over the pavements of roads that leave with the plan.
+func show_plan(graph: RoadNetwork, changed: Dictionary, ground: Callable, lift := 0.0) -> void:
 	clear_plan()
 	var root := get_parent() as RoadRoot
 	if changed.is_empty() or root == null:
 		return
 	_pending = Node3D.new()
 	_pending.name = "PendingRoads"
+	_pending.position.y = lift
 	add_child(_pending)
 	var aprons := {}
 	var raises := {}

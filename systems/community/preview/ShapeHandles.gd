@@ -14,6 +14,7 @@ extends Node3D
 const REFERENCE_HEIGHT := 900.0
 const LINE_PX := 4.0
 const CORNER_PX := 8.0
+const FIXED_PX := 5.0
 const BEND_PX := 7.0
 const MOVE_PX := 15.0
 const RESIZE_PX := 9.0
@@ -34,6 +35,10 @@ const BAD_FILL := Color(1.0, 0.36, 0.30, 0.20)
 const FACE := Color(1.0, 1.0, 1.0, 1.0)
 const INK := Color(0.05, 0.20, 0.42, 1.0)
 const HOT := Color(1.0, 0.80, 0.20, 1.0)
+const FIXED := Color(0.62, 0.65, 0.70, 1.0)
+## A street on its way to a new place, and the stretch it leaves.
+const STREET := Color(0.24, 0.24, 0.26, 0.92)
+const LEAVING := Color(0.94, 0.96, 1.0, 0.55)
 const FINISH := Color(0.30, 0.85, 0.45, 1.0)
 const FINISH_FILL := Color(0.30, 0.85, 0.45, 0.30)
 
@@ -44,6 +49,8 @@ var _camera: Camera3D = null
 var _vertices := PackedVector3Array()
 var _colors := PackedColorArray()
 var _fingerprint := 0
+## A disc of radius 1 as triangles; placing it is one native call.
+static var _unit_disc := PackedVector3Array()
 
 
 func _init() -> void:
@@ -110,6 +117,10 @@ func draw(view: Dictionary, camera: Camera3D) -> void:
 		if bool(view.get("fill", false)):
 			_fill(outline, FILL if valid else BAD_FILL)
 		_line(outline, line, true)
+	for row in view.get("streets", []):
+		_street(row)
+	for pair in view.get("guides", []):
+		_dashes(pair[0], pair[1], HOT)
 	if view.has("ghost"):
 		_disc(view["ghost"], CORNER_PX, HOT, INK)
 	for row in view.get("handles", []):
@@ -166,6 +177,8 @@ func _handle(row: Dictionary) -> void:
 			var along: Vector2 = row.get("dir", Vector2.RIGHT)
 			_glyph(at, _lozenge(along, (BEND_PX + RIM_PX) * grow), INK)
 			_glyph(at, _lozenge(along, BEND_PX * grow), HOT if hot else LINE.lightened(0.45))
+		&"fixed":
+			_disc(at, FIXED_PX * grow, HOT if hot else FIXED, INK)
 		&"move":
 			_disc(at, MOVE_PX * grow, face, INK)
 			for quarter in 4:
@@ -216,14 +229,46 @@ static func _arrow(angle: float, reach: float) -> PackedVector2Array:
 
 
 func _disc(at: Vector2, radius_px: float, face: Color, rim: Color) -> void:
-	var outer := PackedVector2Array()
-	var inner := PackedVector2Array()
-	for index in 24:
-		var direction := Vector2.from_angle(TAU * index / 24.0)
-		outer.append(direction * (radius_px + RIM_PX))
-		inner.append(direction * radius_px)
-	_glyph(at, outer, rim)
-	_glyph(at, inner, face)
+	if _unit_disc.is_empty():
+		for index in 24:
+			var a := Vector2.from_angle(TAU * index / 24.0)
+			var b := Vector2.from_angle(TAU * (index + 1) / 24.0)
+			_unit_disc.append_array([Vector3.ZERO, Vector3(a.x, 0.0, a.y), Vector3(b.x, 0.0, b.y)])
+	var scale_m := metres_per_pixel(_camera, at)
+	var centre := _ground(at)
+	for ring: Array in [[radius_px + RIM_PX, rim], [radius_px, face]]:
+		var colors := PackedColorArray()
+		colors.resize(_unit_disc.size())
+		colors.fill(ring[1])
+		_vertices.append_array(Transform3D(Basis.from_scale(Vector3.ONE * float(ring[0]) * scale_m), centre) * _unit_disc)
+		_colors.append_array(colors)
+
+
+## `{points, half_width, leaving}`: a street at its real width, its edges blue, or broken
+## where it leaves.
+func _street(row: Dictionary) -> void:
+	var leaving := bool(row.get("leaving", false))
+	var half := float(row["half_width"])
+	var points := Geom2D.resample_polyline(row["points"], DRAPE_M)
+	var rim := LINE_PX * metres_per_pixel(_camera, points[points.size() / 2])
+	var sides: Array[Array] = []
+	for index in points.size():
+		var way := points[maxi(index - 1, 0)].direction_to(points[mini(index + 1, points.size() - 1)]).orthogonal()
+		var out := Vector3(way.x, 0.0, way.y) * rim
+		var left := _ground(points[index] + way * half)
+		var right := _ground(points[index] - way * half)
+		sides.append([left + out, left, right, right - out])
+	for index in points.size() - 1:
+		for band in 3:
+			if leaving and band != 1 and index % 2 == 1:
+				continue
+			var color := (LEAVING if leaving else STREET) if band == 1 else FACE if leaving else LINE
+			var a: Vector3 = sides[index][band]
+			var b: Vector3 = sides[index][band + 1]
+			var c: Vector3 = sides[index + 1][band + 1]
+			var d: Vector3 = sides[index + 1][band]
+			_vertices.append_array([a, b, c, a, c, d])
+			_colors.append_array([color, color, color, color, color, color])
 
 
 ## A flat glyph in pixels around `at`, level with the ground under its middle.

@@ -39,6 +39,7 @@ func _ready() -> void:
 	_service.name = "MobilityService"
 	add_child(_service)
 	_service.setup(_sidewalk, _lanes, _traffic)
+	_service.set_refresh(_rebuild_waiting)
 	ServiceLocator.register(SERVICE_KEY, _service)
 	_claim_overlay_id()
 	EventBus.road_network_changed.connect(_on_roads_changed)
@@ -124,6 +125,13 @@ func _on_roads_changed() -> void:
 
 
 func _rebuild_deferred() -> void:
+	_rebuild_waiting()
+
+
+## The rebuild a road edit asked for, if nobody did it yet.
+func _rebuild_waiting() -> void:
+	if not _rebuild_queued:
+		return
 	_rebuild_queued = false
 	_rebuild()
 

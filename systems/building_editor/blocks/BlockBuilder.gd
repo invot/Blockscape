@@ -35,7 +35,10 @@ const PieceDiff := BuildMotion.Diff
 const BuilderGround := preload("res://systems/building_editor/build_mode/bm4_3_b/BuilderGround.gd")
 const GroundPlan := BuilderGround.GroundPlan
 const StandingGround := BuilderGround.Standing
+const PieceBook := preload("res://systems/building_editor/build_mode/bm11_2_b/PieceBook.gd")
 const DIR_UP := 4
+## Pixels of the canvas under the HUD's top bar, with room for a handle.
+const TOP_BAR := 92.0
 const DIR_DOWN := 5
 const PITCH_MIN := 0.08
 const PITCH_MAX := 1.45
@@ -144,6 +147,8 @@ var _trial_cost := 0
 var _roofs: TriangleMesh = null
 var _roofs_of: Mesh = null
 ## The finishing motion of the latest step, and the pieces it is compared with (BM10.1).
+var _trial_past := 0.0 ## metres the walls of the shown trial stand past the lot line
+var _book := PieceBook.new() ## pieces of the last previews, for the next one
 var _motion := BuildMotion.new()
 var _built: Dictionary = {}
 ## The change was on show before it was made: a drag, a hover or a slider.
@@ -285,6 +290,7 @@ func close() -> void:
 	_leave_district()
 	_drop_beside()
 	_shown.clear()
+	_book = PieceBook.new()
 	GameClock.set_speed(_speed_before)
 	_set_district_hud_visible(true)
 	closed.emit()
@@ -374,6 +380,11 @@ func _build_stage() -> void:
 		ground.material_override = grass
 	_viewport.add_child(ground)
 	_stage_ground = ground
+	# Dust of what is built here (BM10.2); the city's own leaves the builder out.
+	var puffs := GroundPuffs.new()
+	puffs.sources_never = []
+	puffs.sources_only = [&"builder"]
+	_viewport.add_child(puffs)
 
 	_content = Node3D.new()
 	_content.name = "BlockContent"
@@ -724,7 +735,7 @@ func _dress(node: Node3D, plan: BlockPlan) -> void:
 func _show_plan(plan: BlockPlan, kept: Array = []) -> void:
 	_motion.finish()
 	var pieces: Array[PackedVector2Array] = []
-	_model.mesh = null if plan.is_empty() else BlockMeshBuilder.build_on_ground(plan, pieces, kept)
+	_model.mesh = null if plan.is_empty() else BlockMeshBuilder.build_on_ground(plan, pieces, kept, _book)
 	_shown.append(_model.mesh)
 	if _shown.size() > KEEP_SHOWN:
 		_shown.pop_front()
@@ -748,7 +759,7 @@ func _show_plan(plan: BlockPlan, kept: Array = []) -> void:
 ## The detached building being aimed at, or null.
 func _show_aside(plan: BlockPlan) -> void:
 	var pieces: Array[PackedVector2Array] = []
-	_aside.mesh = null if plan == null else BlockMeshBuilder.build_on_ground(plan, pieces)
+	_aside.mesh = null if plan == null else BlockMeshBuilder.build_on_ground(plan, pieces, [], _book)
 	_living.lay(&"aside", GroundPlan.outlines(plan, pieces), _content.global_transform if _district != null else Transform3D.IDENTITY)
 
 
@@ -811,6 +822,17 @@ func frame_building() -> void:
 	var height := plan.level_base(maxi(1, plan.level_count())) + 2.0
 	# Aim a little low so the building sits clear of the bottom palette.
 	_frame(bounds, height * 0.2, height, 48.0)
+	if _district != null or plan.is_empty() or not camera.is_inside_tree():
+		return
+	# The handle that adds a storey floats over the roof; keep it clear of the top bar.
+	var top := 0.0
+	for mass in plan.masses:
+		for handle in Handles.of_part(session, mass, 0):
+			top = maxf(top, (handle["at"] as Vector3).y)
+	var peak := Vector3(target.x, top, target.z)
+	while distance < DISTANCE_MAX and camera.unproject_position(peak).y < TOP_BAR * _stretch().y:
+		distance = minf(distance * 1.04, DISTANCE_MAX)
+		_aim()
 
 
 ## Centre the selected part, or the whole building when nothing is selected.
@@ -1586,6 +1608,11 @@ func _publish_gesture() -> void:
 		var now := session.plan.platform(_drag["id"]) if mode == &"platform" else {}
 		if not now.is_empty() and not shape.is_empty() and now.has("depth"):
 			sent["delta"] = (sent["size"] as Vector2) - _platform_size(now)
+		sent["ok"] = sent["ok"] and why.is_empty()
+	if sent["ok"] and _preview != null and _trial_past > AttachmentRules.LOT_TOLERANCE_M:
+		# Apply will refuse it: say so while it is held, not when it is let go.
+		sent["ok"] = false
+		sent["reason"] = "The building reaches %.1f m past the lot line." % maxf(_trial_past, 0.1)
 	for key: String in ["pitch", "overhang"]:
 		if _aim_box.has(key):
 			sent[key] = _aim_box[key]
@@ -1606,7 +1633,7 @@ static func _platform_size(shape: Dictionary) -> Vector2:
 
 func _cost_now() -> int:
 	if _plan_cost < 0:
-		var compiled := session.plan.compile(&"draft")
+		var compiled := session.plan.compile_preview()
 		_plan_cost = compiled.calculate_base_cost() if compiled != null else 0
 	return _plan_cost
 
@@ -1614,9 +1641,12 @@ func _cost_now() -> int:
 ## Put a trial on screen in place of the plan; null shows the plan.
 func _show_trial(trial: BlockPlan) -> void:
 	_preview = trial
-	_show_plan(trial if trial != null else session.plan)
-	var compiled := trial.compile(&"draft") if trial != null else null
+	if trial != null or not _rebuild_queued: # Else the plan is drawn at the end of this frame, with its pieces.
+		_show_plan(trial if trial != null else session.plan)
+	var compiled := trial.compile_preview() if trial != null else null
 	_trial_cost = compiled.calculate_base_cost() if compiled != null else 0
+	_trial_past = AttachmentRules.past_lot(compiled.compute_footprint_polygon(), _lot) \
+		if compiled != null and _district != null and session.lot_parts.active == Detached.MAIN else 0.0
 	if trial != null:
 		_tell_snap()
 

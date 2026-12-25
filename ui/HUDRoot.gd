@@ -64,6 +64,8 @@ const MODAL_SURFACE_NAMES: Array[StringName] = [
 	&"ScenarioHud",
 	&"MonthlyReportCard",
 	&"RoadPlanHud",
+	&"RoadLaneOverlay",
+	&"JunctionOverlay",
 ]
 const MODAL_SHEET_NAMES: Array[StringName] = [&"ModalHost"]
 const TOAST_NAME := &"ToastStack"
@@ -363,7 +365,7 @@ func _add_view_opener() -> void:
 	var row := buttons[0].get_parent()
 	row.add_child(button)
 	button.custom_minimum_size = Vector2(Tokens.TOP_BUTTON, Tokens.TOP_BUTTON)
-	button.setup(&"ti-focus-centered", "View: light, camera and pictures (F9)", 14.0)
+	button.setup(&"ti-window", "View: light, camera and pictures (F9)", 14.0)
 	button.pressed.connect(func() -> void:
 		var view := Photo.ensure(get_tree())
 		if view != null:
@@ -937,6 +939,10 @@ func layout_for_size(viewport: Vector2) -> void:
 	var strip_y := 0.0
 	if lo > hi:
 		strip_y = maxf(_view_panel.size.y, money_size.y) + EDGE
+		# Beside the scenario card, which would hide Select and Bulldoze.
+		var card := _scenario_hud.get_node_or_null(^"ScenarioPanel") as Control if _scenario_hud != null else null
+		if card != null and card.is_visible_in_tree():
+			strip_x = clampf(maxf(strip_x, card.position.x + card.size.x + EDGE), 0.0, maxf(viewport.x - strip_size.x, 0.0))
 	else:
 		strip_x = clampf(strip_x, lo, hi)
 	_tool_strip.position = Vector2(strip_x, strip_y)
@@ -1289,11 +1295,13 @@ func _hide_citizen_card() -> void:
 ## a SubViewport with its own resolution, so the camera point is rescaled to the
 ## root viewport before it is used as a 2D position.
 func _screen_anchor_for(target: Object) -> Vector2:
+	var world := InspectorCard.world_anchor_for(target)
+	return Vector2.INF if world == Vector3.INF else _world_to_hud(world)
+
+
+func _world_to_hud(world: Vector3) -> Vector2:
 	var refs := WorldRefs.current
 	if refs == null or not is_instance_valid(refs) or refs.camera == null:
-		return Vector2.INF
-	var world := InspectorCard.world_anchor_for(target)
-	if world == Vector3.INF:
 		return Vector2.INF
 	var projected := refs.camera.unproject_position(world)
 	if refs.world_viewport == null:
@@ -1361,14 +1369,17 @@ func _build_road_plan_hud() -> void:
 	_road_lane_overlay = RoadLaneOverlay.new()
 	_road_lane_overlay.name = "RoadLaneOverlay"
 	add_child(_road_lane_overlay)
+	_road_lane_overlay.set_projection(_world_to_hud)
 	move_child(_road_lane_overlay, _modal.get_index())
 	_junction_overlay = JunctionOverlay.new()
 	_junction_overlay.name = "JunctionOverlay"
 	add_child(_junction_overlay)
+	_junction_overlay.set_world_projection(_world_to_hud)
 	move_child(_junction_overlay, _modal.get_index())
 	_traffic_trial_overlay = TrafficTrialOverlay.new()
 	_traffic_trial_overlay.name = "TrafficTrialOverlay"
 	add_child(_traffic_trial_overlay)
+	_traffic_trial_overlay.set_projection(_world_to_hud)
 	move_child(_traffic_trial_overlay, _modal.get_index())
 
 
@@ -1681,7 +1692,7 @@ func _on_flyout_action(action_id: StringName) -> void:
 	# when a scenario refused, because the drawer highlights whatever was clicked.
 	if planner_text.begins_with(FlyoutContent.AUTO_FILL_PREFIX):
 		EventBus.action_requested.emit(action_id, null)
-		_refresh_flyout_deferred()
+		_refresh_flyout.call_deferred()
 		return
 	# Lot editing stays in Community mode even when launched from Build.
 	# Leave the tools open so the player can switch from stamping to adjusting.
@@ -2159,20 +2170,30 @@ func _on_config_applied(config_id: StringName, values: Dictionary) -> void:
 # --- live content -----------------------------------------------------------
 
 func _on_world_changed() -> void:
-	_refresh_flyout()
-
-
-var _lot_refresh_pending := false
+	_refresh_after_change()
 
 
 func _on_world_changed_id(_id: StringName) -> void:
-	# A drag can place an entire row. Rebuild the palette once for the batch.
-	if GridManager.lot_size != Vector2.ZERO and _flyout.get_active_tab_id() == &"lots":
-		if not _lot_refresh_pending:
-			_lot_refresh_pending = true
-			_finish_lot_refresh.call_deferred()
+	_refresh_after_change()
+
+
+var _change_refresh_pending := false
+## What the drawer shows besides its catalog tree: [communities, paths].
+var _drawer_facts: Array = []
+
+
+## One edit announces its lot, building and road one after another, a row of lots or a load
+## announces hundreds. Looking at the catalog takes about 20 ms in a large district and a
+## rebuild 120 ms, so it happens once, and not in the frame that already draws the edit.
+func _refresh_after_change() -> void:
+	if _change_refresh_pending:
 		return
-	_refresh_flyout()
+	_change_refresh_pending = true
+	if is_inside_tree():
+		if not get_tree().process_frame.is_connected(_finish_lot_refresh):
+			get_tree().process_frame.connect(_finish_lot_refresh, CONNECT_ONE_SHOT)
+	else:
+		_finish_lot_refresh.call_deferred()
 
 
 ## UX4.1: a removed building must not leave its inspector card on screen. Clear the
@@ -2191,9 +2212,35 @@ func _on_roads_changed_selection() -> void:
 
 
 func _finish_lot_refresh() -> void:
-	_lot_refresh_pending = false
-	if _flyout.get_active_tab_id() == &"lots":
-		_refresh_flyout()
+	if not is_inside_tree():
+		_change_refresh_pending = false
+		return
+	# A tile must not vanish between press and release, nor a list while it is open.
+	if _drawer_in_use():
+		if not get_tree().process_frame.is_connected(_finish_lot_refresh):
+			get_tree().process_frame.connect(_finish_lot_refresh, CONNECT_ONE_SHOT)
+		return
+	_change_refresh_pending = false
+	var facts := [WorldRead.community_count(), BuilderPathChoices.path_count()]
+	var same := facts == _drawer_facts
+	_drawer_facts = facts
+	if _flyout == null or not _flyout.is_open():
+		return
+	if same and FlyoutContent.tree_for_mode(GameState.get_mode_name()) == _flyout.get_catalog_tree():
+		return
+	_refresh_flyout()
+
+
+func _drawer_in_use() -> bool:
+	if _flyout == null or not _flyout.is_open():
+		return false
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) \
+			and _flyout.get_global_rect().has_point(_flyout.get_global_mouse_position()):
+		return true
+	for list: OptionButton in _flyout.find_children("*", "OptionButton", true, false):
+		if list.get_popup().visible:
+			return true
+	return false
 
 
 ## The Community and Build drawers count zoned communities; the parcels service
@@ -2207,18 +2254,70 @@ func _watch_communities() -> void:
 
 
 func _refresh_flyout_deferred() -> void:
-	_refresh_flyout.call_deferred()
+	_refresh_after_change()
 
 
 func _refresh_flyout() -> void:
 	if _flyout == null or not _flyout.is_open():
 		return
 	# A world signal must not yank the player back to the first tab, or clear the
-	# search they are filtering with, mid-task.
+	# search they are filtering with, mid-task. The same goes for the page and the focus.
 	var tab_id := _flyout.get_active_tab_id()
-	var query := _flyout.get_search_text()
+	var field: LineEdit = _flyout.get_search_field().get_line_edit()
+	var typed := field.text
+	var caret := field.caret_column
+	var page := _drawer_page()
+	var trail := _drawer_focus()
 	_flyout.open_with(GameState.get_mode_name())
 	if tab_id != &"":
 		_flyout.select_tab(tab_id)
-	if not query.is_empty():
-		_flyout.set_search_query(query)
+	if not typed.is_empty():
+		_flyout.set_search_query(typed)
+		field.caret_column = caret
+	if _flyout.get_active_tab_id() != tab_id:
+		return
+	var row := _drawer_tiles()
+	if row != null and page > 0:
+		row.step(page)
+	_focus_drawer(trail)
+
+
+func _drawer_tiles() -> ScrollRow:
+	var rows := _flyout.find_children("*", "ScrollRow", true, false)
+	return rows[0] as ScrollRow if not rows.is_empty() else null
+
+
+func _drawer_page() -> int:
+	var row := _drawer_tiles()
+	return row.get_snap_index() if row != null else 0
+
+
+## The focused control as child positions below the drawer, and what it said; [] = elsewhere.
+func _drawer_focus() -> Array:
+	var node: Node = get_viewport().gui_get_focus_owner()
+	if node == null or not _flyout.is_ancestor_of(node):
+		return []
+	var said: Variant = _spoken(node)
+	var trail: Array[int] = []
+	while node != _flyout:
+		trail.push_front(node.get_index(true))
+		node = node.get_parent()
+	return [trail, said]
+
+
+func _focus_drawer(kept: Array) -> void:
+	if kept.is_empty():
+		return
+	var node: Node = _flyout
+	for index: int in kept[0]:
+		if index >= node.get_child_count(true):
+			return
+		node = node.get_child(index, true)
+	# Another control now stands there: better no focus than Enter on the wrong tile.
+	if node is Control and _spoken(node) == kept[1] and not (node as Control).has_focus():
+		(node as Control).grab_focus()
+
+
+static func _spoken(node: Node) -> Variant:
+	var id: Variant = node.get(&"id")
+	return id if id != null else [node.get_class(), node.get(&"text"), node.get(&"tooltip_text")]

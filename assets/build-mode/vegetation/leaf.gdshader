@@ -29,7 +29,19 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.32;
 	vec3 color = mix(tint * (0.83 + variation * 0.28 + mask.g * 0.18), mask.rgb * tint, painted);
 	ALBEDO = color;
-	EMISSION = color * 0.09 * (1.0 - painted);
 	SPECULAR = 0.5 * (1.0 - painted); // the canopy keeps its soft sky sheen
 	ROUGHNESS = mix(0.9, 0.1, painted); // only the light wrap reads it
+}
+
+// The engine's own wrapped light, and a share of the sun that reaches every leaf, in the
+// shade too. It used to be a fixed glow, which shone at night (BM11.3). SUN is the energy of
+// the daylight the plants were tuned in.
+const float SUN = 1.15;
+
+void light() {
+	float wide = 1.0 + ROUGHNESS;
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * max(dot(NORMAL, LIGHT) + ROUGHNESS, 0.0) / (wide * wide);
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += LIGHT_COLOR / PI * 0.09 * (1.0 - painted) / SUN;
+	}
 }

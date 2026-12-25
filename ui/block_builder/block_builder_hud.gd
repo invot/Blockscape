@@ -383,6 +383,11 @@ func _on_gesture(gesture: Dictionary) -> void:
 		panel.modulate.a = FADED if covering else 1.0
 
 
+func _keep_readout_clear() -> void:
+	if _readout != null and _readout.visible:
+		_on_gesture(_gesture)
+
+
 ## The readout calls a trellis's second size its height: the one being drawn, or
 ## the selected one whose dots are being pulled.
 func _upright(gesture: Dictionary) -> Dictionary:
@@ -460,7 +465,7 @@ func _choose_path(action: StringName) -> void:
 	if not refusal.is_empty():
 		_on_message(refusal)
 		return
-	_send(&"close")
+	_close_for_tool()
 	if _session != null:
 		return
 	if BuilderPathChoices.send(action):
@@ -577,12 +582,18 @@ func _show_garden(state: Dictionary) -> void:
 ## Flower patches are the district's brush, not part of a design: like a path,
 ## close the design (kept as a draft) and arm the same tool Terrain does.
 func _choose_planting() -> void:
-	_send(&"close")
+	_close_for_tool()
 	if _session != null:
 		return
 	EventBus.action_requested.emit(&"tool:terrain_brush", null)
 	ToolService.set_option(&"mode", "Mixed planting")
 	BuilderPathChoices.say_draft_kept()
+
+
+func _close_for_tool() -> void:
+	BuilderPathChoices.leaving_for_tool = true
+	_send(&"close")
+	BuilderPathChoices.leaving_for_tool = false
 
 
 func _show_attachment(state: Dictionary) -> void:
@@ -852,6 +863,8 @@ func _build_bottom(snapshot: Dictionary) -> void:
 	_status_panel = _panel(Control.PRESET_BOTTOM_WIDE, 12)
 	_status_panel.offset_left = 160
 	_status_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# A line that arrives while the pointer rests grows the panel under the readout.
+	_status_panel.resized.connect(_keep_readout_clear, CONNECT_DEFERRED)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 2)
 	_status_panel.add_child(column)
@@ -1344,6 +1357,10 @@ func _swatch(color: Color, tip: String, pressed: Callable) -> Button:
 
 
 func _style_swatch(button: Button, chosen: bool) -> void:
+	# Four style boxes a button cost more than the whole step of a held drag (BM11.2).
+	if button.has_meta("chosen") and button.get_meta("chosen") == chosen:
+		return
+	button.set_meta("chosen", chosen)
 	var box := StyleBoxFlat.new()
 	box.bg_color = button.get_meta("color")
 	box.set_corner_radius_all(13)

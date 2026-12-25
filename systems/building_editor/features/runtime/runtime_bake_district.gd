@@ -9,6 +9,8 @@ extends Node3D
 ##
 ##   Group_<n>_<group>   the whole group mesh, N building transforms
 ##   Batch_<n>           one component prototype, N × M component transforms
+##   Shadow_<n>_<group>  the shadow of a group whose mesh brings one (BM11.2): solid surfaces
+##                       cast together, and the group itself casts none
 ##
 ## Draw calls then scale with the number of distinct designs, not with the number of
 ## buildings. Collision stays per building (a physics body cannot be instanced) but
@@ -16,6 +18,8 @@ extends Node3D
 ##
 ## Registry hookup is deliberately not here: BuildingRegistry stays the owner of
 ## placement. The integrator hands this node the registry's instances.
+
+const ShadowMesh := preload("res://systems/building_editor/build_mode/bm11_2_b/ShadowMesh.gd")
 
 var cache: RuntimeBakeCache = null
 var bake_options: Dictionary = {}
@@ -163,7 +167,7 @@ func _still_fits(mount: Dictionary, wanted: Dictionary) -> bool:
 
 func _unmount(key: String) -> void:
 	var mount: Dictionary = _mounts[key]
-	for kind: String in ["groups", "batches", "occluders"]:
+	for kind: String in ["groups", "batches", "shadows", "occluders"]:
 		for node: Node in mount[kind]:
 			node.get_parent().remove_child(node)
 			node.free()
@@ -185,6 +189,7 @@ func _collect_nodes(keys: Array) -> void:
 func _mount_asset(asset: RuntimeAsset, transforms: Array) -> void:
 	var groups: Array[MultiMeshInstance3D] = []
 	var batches: Array[MultiMeshInstance3D] = []
+	var shadows: Array[MultiMeshInstance3D] = []
 	var occluders: Array[Node3D] = []
 	var short := asset.key.left(12).validate_node_name()
 	var detail_cull := float(asset.options.get("detail_cull", RuntimeBake.DEFAULT_DETAIL_CULL))
@@ -216,6 +221,15 @@ func _mount_asset(asset: RuntimeAsset, transforms: Array) -> void:
 		else:
 			add_child(node)
 		groups.append(node)
+		var caster: ArrayMesh = mesh.get_meta(ShadowMesh.META, null)
+		if caster != null:
+			var shadow := _make_multimesh(caster, transforms)
+			shadow.name = "Shadow_%s_%s" % [short, String(group_id)]
+			shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			shadow.visibility_range_end = node.visibility_range_end
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.get_parent().add_child(shadow)
+			shadows.append(shadow)
 	for batch in asset.batches:
 		# One MultiMesh holds every copy's copies: building transform × part transform.
 		var expanded: Array = []
@@ -236,7 +250,7 @@ func _mount_asset(asset: RuntimeAsset, transforms: Array) -> void:
 	if occluders_enabled:
 		occluders = _mount_occluders(asset, transforms)
 	_mounts[asset.key] = {"asset": asset, "transforms": transforms, "occluded": occluders_enabled,
-		"groups": groups, "batches": batches, "occluders": occluders, "triangles": asset.expanded_triangle_count()}
+		"groups": groups, "batches": batches, "shadows": shadows, "occluders": occluders, "triangles": asset.expanded_triangle_count()}
 
 
 func _make_multimesh(mesh: ArrayMesh, transforms: Array) -> MultiMeshInstance3D:

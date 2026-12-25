@@ -10,10 +10,14 @@ const EDGE := 0.1
 const SEAM := 0.01
 ## Room between the top of a fence and a floor above it.
 const ROOM := 0.1
+## From the rim to the middle of the post of a fence that ends there.
+const POST := 0.08
 const FLOOR_M := 0.3
-const KEPT := 64
+const KEPT := 512
 
 var _houses: Dictionary = {} ## building id -> {blueprint, transform, rows}
+var _standing: Dictionary = {} ## house with attachments -> [blueprint, transform, revision, area]
+var _seen := [0, -1] ## the registry and its revision when `_standing` was made
 
 
 func forget() -> void:
@@ -29,6 +33,67 @@ func refusal(line: PackedVector2Array, height: float) -> String:
 				if FenceShape.length(part) > SEAM and _is_low(row, middle, height):
 					return row["reason"]
 	return ""
+
+
+## (point) -> bool: a low floor, steps or a ramp lie there. One that came later interrupts a
+## fence as a house does. Invalid when nothing is near (BM11.4).
+func blocks(near: Rect2, height: float) -> Callable:
+	var rows := _near(near)
+	if rows.is_empty():
+		return Callable()
+	return func(point: Vector2) -> bool:
+		for row in rows:
+			if not (row["bounds"] as Rect2).has_point(point) or not _is_low(row, point, height):
+				continue
+			for area: PackedVector2Array in row["areas"]:
+				if Geometry2D.is_point_in_polygon(point, area):
+					return true
+		return false
+
+
+## The openings a fence gets there, shaped like FenceField.holes_of(): it ends right at the rim.
+func holes(line: PackedVector2Array, height: float) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var rows := _near(FenceShape.bounds(line))
+	var from := 0.0
+	for i in range(1, line.size()):
+		for row in rows:
+			for area: PackedVector2Array in row["areas"]:
+				for part: PackedVector2Array in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([line[i - 1], line[i]]), area):
+					var ends := Vector2(line[i - 1].distance_to(part[0]), line[i - 1].distance_to(part[-1]))
+					if absf(ends.x - ends.y) > SEAM and _is_low(row, (part[0] + part[-1]) * 0.5, height):
+						var span := FenceShape.clip(line, from + minf(ends.x, ends.y) - EDGE - POST, from + maxf(ends.x, ends.y) + EDGE + POST)
+						out.append({"from_m": span.x, "to_m": span.y, "form": &"gap"})
+		from += line[i - 1].distance_to(line[i])
+	return out
+
+
+## Where attachments came, went, moved or changed since the last call. Costs nothing while the
+## registry's revision stays the same.
+func changes() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var registry := ServiceLocator.get_service(&"buildings") as BuildingRegistry
+	var now := [registry.get_instance_id(), registry.get_revision()] if registry != null else [0, -1]
+	if now == _seen:
+		return out
+	_seen = now
+	var found: Dictionary = {}
+	for house in (registry.get_all() if registry != null else ([] as Array[BuildingInstance])):
+		if not PlatformSite.has_any(house.blueprint):
+			continue
+		var was: Array = _standing.get(house.id, [])
+		if not was.is_empty() and is_same(was[0], house.blueprint) and was[1] == house.transform and was[2] == house.revision:
+			found[house.id] = was
+			continue
+		found[house.id] = [house.blueprint, house.transform, house.revision, house.get_aabb().grow(REACH)]
+		out.append(found[house.id][3])
+		if not was.is_empty():
+			out.append(was[3])
+	for id: StringName in _standing:
+		if not found.has(id):
+			out.append(_standing[id][3])
+	_standing = found
+	return out
 
 
 ## The outlines a fence of this height can end at.

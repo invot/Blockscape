@@ -43,6 +43,8 @@ const BOUNDARY_POST_SPACING := 25.0
 @onready var camera: RTSCamera3D = %RTSCamera3D
 
 var _marks_hidden: Array = []
+var _marks_off := false
+var _view_clean := false
 
 
 func _ready() -> void:
@@ -58,6 +60,7 @@ func _ready() -> void:
 	var presentation := _presentation()
 	if presentation != null:
 		presentation.enter_host(self)
+		presentation.look_changed.connect(_on_look_changed)
 	_install_lane_roots()
 	_install_blur_chain()
 	_install_hud()
@@ -145,21 +148,38 @@ func view_point_at(screen: Vector2) -> Variant:
 	return hit.get("position") if bool(hit.get("hit", false)) else null
 
 
-## Hides the fence line and the marks of the tools, and brings back those that were there.
+## A picture shows neither the fence line nor the marks of the tools.
 func set_view_clean(clean: bool) -> void:
-	if not clean:
+	_view_clean = clean
+	_sync_marks()
+
+
+func _on_look_changed(_look: StringName) -> void:
+	_sync_marks()
+
+
+## The marks are drawn without light, so in a previewed evening or night they would glow, and
+## nothing can be built there: every look but the live one shows what its picture will show.
+## Brings back only the marks that were there.
+func _sync_marks() -> void:
+	var presentation := _presentation()
+	var off := _view_clean or (presentation != null and not presentation.is_live())
+	if off == _marks_off:
+		return
+	_marks_off = off
+	if not off:
 		for mark: Variant in _marks_hidden:
 			if is_instance_valid(mark):
 				(mark as Node3D).visible = true
 		_marks_hidden = []
-	elif _marks_hidden.is_empty():
-		var marks: Array[Node] = [boundary]
-		for type: String in MARKS:
-			marks.append_array(world.find_children("*", type, true, false))
-		for mark in marks:
-			if mark is Node3D and (mark as Node3D).visible:
-				(mark as Node3D).visible = false
-				_marks_hidden.append(mark)
+		return
+	var marks: Array[Node] = [boundary]
+	for type: String in MARKS:
+		marks.append_array(world.find_children("*", type, true, false))
+	for mark in marks:
+		if mark is Node3D and (mark as Node3D).visible:
+			(mark as Node3D).visible = false
+			_marks_hidden.append(mark)
 
 
 func _refresh_district() -> void:

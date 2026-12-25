@@ -34,6 +34,7 @@ var _line_material: StandardMaterial3D = null
 var _guide_material: StandardMaterial3D = null
 var _showing := false
 var _valid := true
+var _removal: RemovalHighlight = null
 
 
 func _ready() -> void:
@@ -80,6 +81,7 @@ func show_polygon(points: PackedVector2Array, valid: bool = true, flat_y: float 
 	if points.size() < 3:
 		clear()
 		return
+	_drop_removal()
 	_valid = valid
 	_showing = true
 	var mesh := ArrayMesh.new()
@@ -123,6 +125,7 @@ func show_cues(
 	if edges.is_empty() and ribbons.is_empty():
 		clear()
 		return
+	_drop_removal()
 	_valid = valid
 	_showing = true
 	var cues := ArrayMesh.new()
@@ -182,10 +185,34 @@ func show_rect(rect: Rect2, valid: bool = true) -> void:
 	)
 
 
+## The things a removal takes, marked as themselves instead of as an outline (BM11.7).
+func show_removal(targets: Array[Object]) -> void:
+	if _removal == null:
+		_removal = RemovalHighlight.new()
+		add_child(_removal)
+	if not _removal.show_targets(targets):
+		clear()
+		return
+	self.mesh = null
+	_valid = false
+	_showing = true
+	visible = true
+
+
+func get_removal() -> RemovalHighlight:
+	return _removal
+
+
+func _drop_removal() -> void:
+	if _removal != null:
+		_removal.clear()
+
+
 func clear() -> void:
 	_showing = false
 	self.mesh = null
 	visible = false
+	_drop_removal()
 
 
 func is_showing() -> bool:

@@ -1,0 +1,30 @@
+INFO none: reachable false, blocked 'start', 0 m
+INFO none: reachable false, blocked 'destination', 100 m
+RESULT porch with way down 'none': through the rail 0, arrived 0 of 16, still in the house 8
+INFO they wait around (38.19984, 9.464675), 9.2 m from the middle of the house; feet at 0.26, ground 0.26
+INFO stair: reachable true, blocked '', 109 m
+INFO stair: reachable true, blocked '', 109 m
+RESULT porch with way down 'stair': through the rail 0, arrived 16 of 16, still in the house 0
+RESULT finished
+
+people.gd live, shared tree, before the last change (spread of those who wait):
+CHECK pass  a house with a door
+RESULT the game's own crowd, highest speed: 105 people, 8796 looks at walkers, faults {  }, longest step beyond the pace 0.0000 m
+CHECK pass  paused, camera moved: 0 people moved
+CHECK pass  a fence with one gate
+RESULT the second one passes 0.23 m from the middle of the gate
+CHECK pass  erased while paused: nobody moved
+CHECK pass  16 of 16 are where they were sent
+RESULT sent people: 1503 looks at walkers, faults {  }, longest step beyond the pace 0.0000 m
+RESULT and back: 3010 looks at walkers, faults {  }, longest step beyond the pace 0.0000 m
+RESULT finished
+
+census.gd:
+RESULT campus_housing_renewal: 5 lots, 3 houses, answers { &"": 5 }, first question 24.9 ms, the others 0.43 ms each
+RESULT campus_housing_renewal: people drawn 6, most who waited at once 2
+RESULT district: 370 lots, 300 houses, answers { &"": 370 }, first question 38.1 ms, the others 1.11 ms each
+RESULT district: people drawn 200, most who waited at once 0
+RESULT high_density_business_core: 4 lots, 1 houses, answers { &"": 4 }, first question 20.3 ms, the others 0.45 ms each
+RESULT high_density_business_core: people drawn 5, most who waited at once 2
+RESULT quiet_residential_haven: 4 lots, 2 houses, answers { &"": 4 }, first question 26.6 ms, the others 0.28 ms each
+RESULT quiet_residential_haven: people drawn 5, most who waited at once 2

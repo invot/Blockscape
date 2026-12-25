@@ -128,7 +128,22 @@ func _sync_overlay_hover() -> void:
 		return
 	if session == null or not session.is_active():
 		return
-	sync_hover_once(session.get_hover())
+	var hover := session.get_hover()
+	sync_hover_once(hover if session.is_drag_live() else resting_hover(hover))
+
+
+## The hover of a pointer that holds nothing: what it is over, without the place and the
+## lines that make the overlay draw dashed alignment guides across the plan. Lot brushes
+## keep theirs, they show the lot that a click places.
+static func resting_hover(hover: Dictionary) -> Dictionary:
+	if StringName(str(hover.get("kind", &""))) in [&"brush", &"freeform"]:
+		return hover
+	var out := hover.duplicate()
+	for key: String in ["point", "position", "pointer"]:
+		out.erase(key)
+	if out.get("guides") is Array:
+		out["guides"] = (out["guides"] as Array).filter(func(row: Variant) -> bool: return not row is PackedVector2Array)
+	return out
 
 
 ## Forward one hover to the overlay unless it is identical to the last one. Returns true when

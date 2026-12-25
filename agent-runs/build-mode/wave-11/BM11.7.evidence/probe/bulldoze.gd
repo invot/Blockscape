@@ -1,0 +1,38 @@
+extends "ui.gd"
+## The bulldozer from the strip: its options and its highlight over each kind of thing.
+
+func run() -> void:
+	await begin()
+	await town()
+	await mode(GameState.Mode.BUILD)
+	await strip(&"demolish")
+	await aim(Vector2(-5, 15), 25.0, 45.0, 30.0)
+	await go(Vector2(-14, 20))
+	await picture("d_prop")
+	await go(Vector2(2, 20))
+	await picture("d_tree")
+	await go(Vector2(-12, 10))
+	await picture("d_fence")
+	await go(Vector2(0, 10))
+	await picture("d_gate")
+	var house := houses[0]
+	var home := Vector2(house.transform.origin.x, house.transform.origin.z)
+	await aim(home, 25.0, 45.0, 45.0)
+	await point_px(to_screen(house.transform.origin + Vector3(0, house.blueprint.total_height() * 0.6, 0)))
+	await picture("d_house")
+	await go(lots()[0].get_centroid())
+	await picture("d_lot")
+	var street: RoadSegment = RoadService.get_segment(RoadService.nearest_segment(home, 60.0)["segment_id"])
+	var mid := street.sample_point(street.get_length() * 0.4)
+	await go(Vector2(mid.x, mid.z))
+	await picture("d_road")
+	await aim(Vector2(0, 100), 20.0, 55.0, 220.0)
+	await go(Vector2(mid.x, mid.z))
+	await picture("d_road_far")
+	await point_px(to_screen(house.transform.origin + Vector3(0, 3, 0)))
+	await picture("d_house_far")
+	for b in main.find_children("ToolSettings", "Button", true, false):
+		print("INFO options button ", b.text, " ", b.get_global_rect(), " visible ", b.is_visible_in_tree())
+		await click(b.get_global_rect().get_center())
+	await frames(10)
+	await picture("d_options")

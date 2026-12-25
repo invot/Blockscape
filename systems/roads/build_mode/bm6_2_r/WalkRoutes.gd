@@ -59,7 +59,8 @@ func ask(slot: int, ticket: int, from: Vector2, to: Vector2, side: float, rest: 
 	_asks.append([slot, ticket, from, to, side, rest])
 
 
-## Up to `most` finished walks: [slot, ticket, walk]. An empty walk means there is no way.
+## Up to `most` finished walks: [slot, ticket, walk, WalkNet.OPEN and so on]. An empty walk
+## means there is no way.
 func take(most: int) -> Array[Array]:
 	if _answers.size() <= most:
 		var all := _answers
@@ -101,7 +102,7 @@ func finish() -> void:
 ## The last street is gone: whoever still waits for a walk goes straight.
 func _close() -> void:
 	for row in _asks:
-		_answers.append([row[0], row[1], PackedVector2Array()])
+		_answers.append([row[0], row[1], PackedVector2Array(), WalkNet.NO_WAY])
 	_asks.clear()
 	if _net != null and _task < 0:
 		_net = null
@@ -277,4 +278,5 @@ static func _work(job: Dictionary) -> void:
 		net.build(job["lines"], job["nodes"], job["houses"], job["fences"], job["lots"])
 	var answers: Array[Array] = job["answers"]
 	for row: Array in job["asks"]:
-		answers.append([row[0], row[1], net.route(row[2], row[3], row[4], row[5])])
+		var trip := net.trip(row[2], row[3], row[4], row[5])
+		answers.append([row[0], row[1], trip["walk"], trip["state"]])

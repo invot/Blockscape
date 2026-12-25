@@ -68,6 +68,11 @@ func stage(input: Dictionary) -> String:
 	var affected := {}
 	var hosts: Array = plan.get("crossings", []).duplicate()
 	hosts.append_array([plan.get("start_split", {}), plan.get("end_split", {}), {"segment_id": edited}])
+	# A shared node takes several roads along (BM11.6).
+	var carried := {}
+	for road: RoadSegment in plan.get("rows", []):
+		carried[road.id] = true
+		hosts.append({"segment_id": road.id})
 	for host in hosts:
 		var id := StringName(host.get("segment_id", &""))
 		var owner := StringName(prior.owners.get(id, id))
@@ -90,7 +95,7 @@ func stage(input: Dictionary) -> String:
 	# Same synchronous, emission-free Ids sandbox as the community batch planner.
 	var saved := Ids.snapshot()
 	Ids.restore(prior.ids)
-	var ok := graph.apply_plan(plan)
+	var ok := RoadNodeMove.apply(graph, plan) if plan.has("rows") else graph.apply_plan(plan)
 	frame.ids = Ids.snapshot()
 	Ids.restore(saved)
 	if not ok:
@@ -99,7 +104,9 @@ func stage(input: Dictionary) -> String:
 	for segment in graph.get_segments():
 		var id := segment.id
 		var original := StringName(origins.get(segment.profile, edited))
-		if id == edited or segment.profile == plan.profile:
+		if carried.has(id):
+			frame.strokes[id] = cursor
+		elif id == edited or segment.profile == plan.profile:
 			original = edited
 			frame.strokes[id] = cursor
 		elif prior.strokes.has(original):
@@ -110,7 +117,7 @@ func stage(input: Dictionary) -> String:
 	var quote: Dictionary = frame.quote
 	quote.items.append({"length_m": plan.length_m, "cost_cents": plan.charge_cents,
 		"affected_owners": affected.keys(), "worst_grade_pct": 0.0,
-		"ground": not RoadCommand.new(graph, plan)._grading_site().is_empty()})
+		"ground": _on_ground(plan)})
 	quote.length_m += plan.length_m
 	quote.cost_cents += plan.charge_cents
 	for owner in affected:
@@ -125,6 +132,13 @@ func stage(input: Dictionary) -> String:
 	cursor += 1
 	revision += 1
 	return ""
+
+
+func _on_ground(plan: Dictionary) -> bool:
+	var roads: Array = [plan]
+	if plan.has("rows"):
+		roads = plan.rows.map(func(road: RoadSegment) -> Dictionary: return {"profile": road.profile, "draft": road.control_points})
+	return roads.all(func(road: Dictionary) -> bool: return not RoadCommand.new(graph, road)._grading_site().is_empty())
 
 
 ## Grade the final connected runs together, holding the original streets fixed.

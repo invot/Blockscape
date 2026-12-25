@@ -15,7 +15,8 @@ extends RefCounted
 ## Ways (BM6.2b): once the plan has come to rest at its destination, WalkRoutes finds the walk
 ## there along garden paths, sidewalks and crossings; until it answers the person waits, or
 ## goes on to the next turn of the walk he is on. Where there is no way he walks straight to
-## the plan. When the district changes, every walk is asked for again from where the person is,
+## the plan. Whoever is shut in behind a rail or a fence stays where he is, and a place that is
+## shut is walked to as far as one gets; both set off as soon as a way opens. When the district changes, every walk is asked for again from where the person is,
 ## and the old one is kept until then. Only `position` moves, never more than a step a tick.
 
 const NO_AGENT := -1
@@ -290,6 +291,9 @@ func _ask(slot: int) -> void:
 
 
 func _set_off(slot: int, walk: PackedVector2Array) -> void:
+	if walk.size() == 1:
+		_stand(slot)
+		return
 	if walk.size() < 2:
 		_mode[slot] = STRAIGHT
 		_walk[slot] = PackedVector2Array()
@@ -311,6 +315,12 @@ func _set_off(slot: int, walk: PackedVector2Array) -> void:
 	aim[slot] = walk[leg + 1]
 
 
+func _stand(slot: int) -> void:
+	_mode[slot] = WAITING
+	_walk[slot] = PackedVector2Array()
+	aim[slot] = position[slot]
+
+
 ## At a turn: the next stretch, or false at the end and where he has to wait.
 func _turn(slot: int) -> bool:
 	if _mode[slot] != WALKING:
@@ -319,6 +329,9 @@ func _turn(slot: int) -> bool:
 		return false # he is called elsewhere and waits here for the way
 	var next := _next[slot] + 1
 	if next >= _walk[slot].size():
+		if position[slot].distance_squared_to(target[slot]) > 0.01:
+			_stand(slot) # shut
+			return false
 		_mode[slot] = STRAIGHT
 		aim[slot] = target[slot]
 		return false

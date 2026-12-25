@@ -13,6 +13,9 @@ const TOUCH_M := 0.5
 const FRONTAGE_REACH_M := 6.0
 ## ...for at least this many metres.
 const MIN_FRONTAGE_M := 3.0
+## Room for rounding when far things are left out, and points of a road looked at together.
+const SLACK_M := 0.1
+const RUN := 8
 
 
 ## A RoadNetwork plan: a new road, a moved end or a changed road type.
@@ -66,37 +69,43 @@ static func corridor_problem(points: PackedVector2Array, total_width: float) -> 
 
 
 ## Refuse to take `segment` away when an occupied lot would be left without a street.
-## `replacement` is the line that takes its place, for a moved road.
+## `replacement` is the line that takes its place, for a moved road. `without` has the ids
+## of buildings and roads as keys that count as gone already (a bulldozer marquee).
 static func removal_problem(
-	network: RoadNetwork, segment: RoadSegment, replacement := PackedVector2Array()
+	network: RoadNetwork, segment: RoadSegment, replacement := PackedVector2Array(), without := {}
 ) -> String:
 	var registry := ServiceLocator.get_service(&"buildings") as BuildingRegistry
 	var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
 	if network == null or segment == null or registry == null or parcels == null or segment.is_private():
 		return ""
-	var gone := segment.get_plan_polyline()
 	var half := segment.get_total_width() * 0.5
+	var gone := _street(segment.get_plan_polyline(), half)
 	# Only lots and streets near the one being taken away can matter. A large district
-	# has hundreds of both, and a moved road asks on every mouse movement.
+	# has hundreds of both, and the bulldozer and a moved road ask while the mouse moves.
 	var reach := maxf(BuildingLotPolicy.DEFAULT_ACCESS_DISTANCE_M, half + FRONTAGE_REACH_M)
-	var near := _bounds(gone).grow(reach)
+	var near := (gone["bounds"] as Rect2).grow(reach)
 	var wider := near.grow(BuildingLotPolicy.DEFAULT_ACCESS_DISTANCE_M * 2.0)
 	var others: Array[Dictionary] = []
 	for other in network.get_segments():
-		if other != segment and not other.is_private() and wider.intersects(_bounds(other.get_plan_polyline()).grow(1.0)):
-			others.append({"line": other.get_plan_polyline(), "half": other.get_total_width() * 0.5})
+		if other == segment or without.has(other.id) or other.is_private():
+			continue
+		var street := _street(other.get_plan_polyline(), other.get_total_width() * 0.5)
+		if wider.intersects((street["bounds"] as Rect2).grow(1.0)):
+			others.append(street)
 	if replacement.size() >= 2:
-		others.append({"line": replacement, "half": segment.get_total_width() * 0.5})
+		others.append(_street(replacement, half))
 	var stranded := 0
 	for lot in parcels.get_parcels():
+		if lot.building_ids.is_empty() or not near.intersects(_bounds(lot.polygon)):
+			continue
 		var homes: Array[BuildingInstance] = []
 		for id in lot.building_ids:
 			var home := registry.get_instance(id)
-			if home != null:
+			if home != null and not without.has(id):
 				homes.append(home)
-		if homes.is_empty() or not near.intersects(_bounds(lot.get_polygon())):
+		if homes.is_empty():
 			continue
-		if _loses_frontage(lot.get_polygon(), gone, half, others) or _loses_access(homes, gone, others):
+		if _loses_frontage(lot.polygon, gone, others) or _loses_access(homes, gone, others):
 			stranded += 1
 	if stranded == 0:
 		return ""
@@ -106,30 +115,29 @@ static func removal_problem(
 
 
 static func _loses_frontage(
-	lot: PackedVector2Array, gone: PackedVector2Array, half: float, others: Array[Dictionary]
+	lot: PackedVector2Array, gone: Dictionary, others: Array[Dictionary]
 ) -> bool:
-	if _frontage_m(lot, gone, half, true) < MIN_FRONTAGE_M:
+	if not _fronts(lot, gone, true):
 		return false
 	for other in others:
 		# Past a road's end is not alongside it, or the next block of a split street
 		# would count as frontage for the block being removed.
-		if _frontage_m(lot, other["line"], other["half"], false) >= MIN_FRONTAGE_M:
+		if _fronts(lot, other, false):
 			return false
 	return true
 
 
 ## The placement rule's access distance, for a building set well back from the lot line.
 static func _loses_access(
-	homes: Array[BuildingInstance], gone: PackedVector2Array, others: Array[Dictionary]
+	homes: Array[BuildingInstance], gone: Dictionary, others: Array[Dictionary]
 ) -> bool:
-	var reach := BuildingLotPolicy.DEFAULT_ACCESS_DISTANCE_M
 	for home in homes:
 		var outline := home.get_footprint_world()
-		if _distance(outline, gone) > reach:
+		if not _reaches(outline, gone):
 			continue
 		var served := false
 		for other in others:
-			if _distance(outline, other["line"]) <= reach:
+			if _reaches(outline, other):
 				served = true
 				break
 		if not served:
@@ -137,44 +145,80 @@ static func _loses_access(
 	return false
 
 
-## Metres of the lot outline that run within reach of the road.
-static func _frontage_m(
-	lot: PackedVector2Array, road: PackedVector2Array, half: float, count_ends: bool
-) -> int:
+## Whether MIN_FRONTAGE_M of the lot outline run within reach of the road.
+static func _fronts(lot: PackedVector2Array, street: Dictionary, count_ends: bool) -> bool:
+	var road: PackedVector2Array = street["line"]
 	if road.size() < 2:
-		return 0
-	var reach := half + FRONTAGE_REACH_M
+		return false
+	var reach := float(street["half"]) + FRONTAGE_REACH_M
+	var close := _bounds(lot).grow(reach + SLACK_M)
+	if not close.intersects(street["bounds"], true):
+		return false
 	var metres := 0
 	for index in lot.size():
 		var a := lot[index]
 		var b := lot[(index + 1) % lot.size()]
+		var pieces := _pieces_near(street, Rect2(a, Vector2.ZERO).expand(b).grow(reach + SLACK_M))
+		if pieces.is_empty():
+			continue
 		var steps := maxi(1, int(ceil(a.distance_to(b))))
 		for step in steps:
 			var point := a.lerp(b, (step + 0.5) / float(steps))
-			var nearest := _nearest(point, road)
+			var nearest := _nearest(point, road, pieces)
 			if point.distance_to(nearest) > reach:
 				continue
 			if count_ends or (nearest.distance_to(road[0]) > 0.05
 					and nearest.distance_to(road[road.size() - 1]) > 0.05):
 				metres += 1
-	return metres
+				if metres >= MIN_FRONTAGE_M:
+					return true
+	return false
 
 
-static func _nearest(point: Vector2, line: PackedVector2Array) -> Vector2:
-	var best := line[0]
-	for index in line.size() - 1:
+static func _reaches(outline: PackedVector2Array, street: Dictionary) -> bool:
+	var reach := BuildingLotPolicy.DEFAULT_ACCESS_DISTANCE_M
+	var road: PackedVector2Array = street["line"]
+	var close := _bounds(outline).grow(reach + SLACK_M)
+	if road.size() < 2 or not close.intersects(street["bounds"], true):
+		return false
+	var pieces := _pieces_near(street, close)
+	if pieces.is_empty():
+		return false
+	for point in outline:
+		if point.distance_to(_nearest(point, road, pieces)) <= reach:
+			return true
+	return false
+
+
+## A road for the questions above. The bounds of its runs are worked out when first needed.
+static func _street(line: PackedVector2Array, half: float) -> Dictionary:
+	return {"line": line, "half": half, "bounds": _bounds(line), "runs": [] as Array[Rect2]}
+
+
+## The first points of the line's pieces that come near `area`. A road is sampled every
+## few metres, and only what is within reach can answer.
+static func _pieces_near(street: Dictionary, area: Rect2) -> PackedInt32Array:
+	var line: PackedVector2Array = street["line"]
+	var runs: Array[Rect2] = street["runs"]
+	if runs.is_empty():
+		for from in range(0, line.size() - 1, RUN):
+			runs.append(_bounds(line.slice(from, from + RUN + 1)))
+	var out := PackedInt32Array()
+	for run in runs.size():
+		if not area.intersects(runs[run], true):
+			continue
+		for index in range(run * RUN, mini((run + 1) * RUN, line.size() - 1)):
+			if area.intersects(Rect2(line[index], Vector2.ZERO).expand(line[index + 1]), true):
+				out.append(index)
+	return out
+
+
+static func _nearest(point: Vector2, line: PackedVector2Array, pieces: PackedInt32Array) -> Vector2:
+	var best := line[pieces[0]]
+	for index in pieces:
 		var candidate := Geometry2D.get_closest_point_to_segment(point, line[index], line[index + 1])
 		if point.distance_squared_to(candidate) < point.distance_squared_to(best):
 			best = candidate
-	return best
-
-
-static func _distance(outline: PackedVector2Array, line: PackedVector2Array) -> float:
-	var best := INF
-	if line.size() < 2:
-		return best
-	for point in outline:
-		best = minf(best, point.distance_to(_nearest(point, line)))
 	return best
 
 

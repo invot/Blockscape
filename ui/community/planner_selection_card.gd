@@ -88,7 +88,9 @@ func setup(selection: Dictionary) -> void:
 		return
 	_signature = signature
 	_title.text = str(selection.get("label", _key))
-	_kind.text = str(selection.get("kind", "")).replace("_", " ").capitalize()
+	# A title that already says what it is needs no second line for it.
+	_kind.text = str(selection.get("kind_label", str(selection.get("kind", "")).replace("_", " ").capitalize()))
+	_kind.visible = not _kind.text.is_empty()
 	_clear()
 	var rows: Variant = selection.get("rows", [])
 	if rows is Array:
@@ -177,7 +179,7 @@ func _add_action(entry: Dictionary) -> void:
 	button.theme_type_variation = &"PillButton"
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
-	button.tooltip_text = "Send %s for this selection" % action
+	button.tooltip_text = str(entry.get("hint", button.text))
 	button.pressed.connect(_on_action.bind(action))
 	_actions.add_child(button)
 	_buttons[action] = button

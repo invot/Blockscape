@@ -53,7 +53,8 @@ func validate() -> String:
 			return "Disconnect the driveway before editing its road."
 	var check := network.duplicate_for_dry_run()
 	for i in range(1, steps.size()):
-		var blocked := RoadClearance.plan_problem(steps[i].plan, check)
+		var step: Dictionary = steps[i].plan
+		var blocked := RoadNodeMove.problem(step, check) if step.has("rows") else RoadClearance.plan_problem(step, check)
 		if not blocked.is_empty():
 			check.free()
 			return blocked

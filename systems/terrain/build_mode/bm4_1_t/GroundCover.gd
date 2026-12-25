@@ -75,6 +75,7 @@ class Tile:
 	var shapes: Array[Dictionary] = []
 	var result: Dictionary = {} ## species -> buffer
 	var result_ranks: Dictionary = {} ## species -> rank of every plant, ascending
+	var shown: Dictionary = {} ## the result that is drawn; a worker may be making the next one
 	var visuals: Array[MultiMeshInstance3D] = []
 	var ranks: Array[PackedFloat32Array] = []
 	var far := false ## drawn with the light meshes
@@ -647,19 +648,14 @@ func _show(tile: Tile) -> void:
 		visual.queue_free()
 	tile.visuals.clear()
 	tile.ranks.clear()
-	tile.far = false
 	if not tile.grown:
 		tile.heights = _height_span(tile)
+	tile.far = _is_far(tile)
+	tile.shown = tile.result
 	for species: StringName in tile.result:
 		var buffer: PackedFloat32Array = tile.result[species]
-		var data := MultiMesh.new()
-		data.transform_format = MultiMesh.TRANSFORM_3D
-		data.use_custom_data = true
-		data.mesh = CoverMeshes.mesh(species)
-		data.instance_count = buffer.size() / CoverPlanter.STRIDE
-		data.buffer = buffer
 		var visual := MultiMeshInstance3D.new()
-		visual.multimesh = data
+		visual.multimesh = _batch(species, buffer, tile.far)
 		visual.material_override = _slow if species in SLOW_SWAY else _fast
 		visual.set_meta(&"species", species)
 		_set_shadow(visual)
@@ -676,6 +672,22 @@ func _show(tile: Tile) -> void:
 		for visual in tile.visuals:
 			visual.set_instance_shader_parameter(&"grown", minf(tile.age / GROW_SECONDS, 1.0))
 	_thin_out(tile)
+
+
+## The mesh goes in before the plants. Given to a batch that has its plants already, it makes
+## the renderer read them all back from the graphics card, which costs 5 ms and more.
+static func _batch(species: StringName, buffer: PackedFloat32Array, far: bool) -> MultiMesh:
+	var data := MultiMesh.new()
+	data.transform_format = MultiMesh.TRANSFORM_3D
+	data.use_custom_data = true
+	data.mesh = CoverMeshes.far_mesh(species) if far else CoverMeshes.mesh(species)
+	data.instance_count = buffer.size() / CoverPlanter.STRIDE
+	data.buffer = buffer
+	return data
+
+
+func _is_far(tile: Tile) -> bool:
+	return _eye != Vector3.INF and _distance(tile.key, _eye) - STRIDE_M > CoverMeshes.FAR
 
 
 func _height_span(tile: Tile) -> Vector2:
@@ -697,10 +709,10 @@ func _thin_out(tile: Tile) -> void:
 	var limit := kept(away, _range(), float(_level["cover_density"])) * 1.10
 	for i in tile.visuals.size():
 		var count := tile.ranks[i].bsearch(limit)
+		var species: StringName = tile.visuals[i].get_meta(&"species")
+		if tile.far != far and species in CoverMeshes.WITH_FAR:
+			tile.visuals[i].multimesh = _batch(species, tile.shown[species], far)
 		var data := tile.visuals[i].multimesh
-		if tile.far != far:
-			var species: StringName = tile.visuals[i].get_meta(&"species")
-			data.mesh = CoverMeshes.far_mesh(species) if far else CoverMeshes.mesh(species)
 		if data.visible_instance_count != count:
 			data.visible_instance_count = count
 			tile.visuals[i].visible = count > 0

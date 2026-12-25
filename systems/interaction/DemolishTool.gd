@@ -32,11 +32,16 @@ const TOOL_ID := &"demolish"
 const DEMOLISH_ACTION := &"demolish"
 const MODE_OPTIONS := ["Drag", "Marquee"]
 const ROAD_PICK_RADIUS_M := 40.0
-const ROAD_HIGHLIGHT_STEP_M := 2.0
 const MAX_MARQUEE_TARGETS := 64
+## A whole planned community: only when this kind is chosen by itself, and only by two
+## separate clicks on it (BM11.7).
+const COMMUNITIES := &"communities"
+const SECOND_CLICK_MSEC := 600
+## A marquee looks at what it holds this often.
+const MARQUEE_MSEC := 80
 ## What the tool may remove: everything, or one kind of thing and nothing beside it.
-const WHATS: Array[StringName] = [&"all", &"plants", &"props", &"fences", &"paths", &"roads", &"buildings", &"lots"]
-const WHAT_LABELS: Array[String] = ["Everything", "Plants", "Props", "Fences", "Paths", "Roads", "Buildings", "Lots"]
+const WHATS: Array[StringName] = [&"all", &"plants", &"props", &"fences", &"paths", &"roads", &"buildings", &"lots", COMMUNITIES]
+const WHAT_LABELS: Array[String] = ["Everything", "Plants", "Props", "Fences", "Paths", "Roads", "Buildings", "Zoned lots", "Communities"]
 ## After a removal the pointer has to travel this far before a drag takes what stood behind.
 const DRAG_REST_PX := 12.0
 ## A quick drag is looked at every so many pixels, and closer where they span many metres.
@@ -82,6 +87,16 @@ var _last_removed := Vector2.INF ## screen place of the last removal of this dra
 var _swept := Vector2.INF ## screen place up to which this drag has looked
 var _swept_view := Transform3D() ## the camera then
 var _swept_ground := Vector3.INF
+var _problem := "" ## why the hovered thing has to stay
+var _problem_key := ""
+var _problem_world := PackedInt64Array() ## the world the answer was given for
+var _held: Array[Object] = [] ## what the marquee takes now
+var _held_problems: Array[String] = []
+var _held_at := -MARQUEE_MSEC
+var _held_stale := false
+var _community: RemovableCommunity = null
+var _community_armed := false
+var _community_at := 0
 
 
 func _init(p_ghost: GhostPreview = null) -> void:
@@ -94,9 +109,13 @@ func _init(p_ghost: GhostPreview = null) -> void:
 func _ready() -> void:
 	if not EventBus.command_committed.is_connected(_on_command_committed):
 		EventBus.command_committed.connect(_on_command_committed)
+	if not EventBus.command_undone.is_connected(_on_command_undone):
+		EventBus.command_undone.connect(_on_command_undone)
 
 
 func _exit_tree() -> void:
+	if EventBus.command_undone.is_connected(_on_command_undone):
+		EventBus.command_undone.disconnect(_on_command_undone)
 	if EventBus.command_committed.is_connected(_on_command_committed):
 		EventBus.command_committed.disconnect(_on_command_committed)
 
@@ -107,6 +126,9 @@ func activate() -> void:
 	_close_gesture_group()
 	_dragging = false
 	_marquee = PackedVector2Array()
+	_held_at = -MARQUEE_MSEC
+	_community_armed = false
+	_community = null
 	_gesture = null
 	_set_hovered(null)
 
@@ -116,6 +138,9 @@ func deactivate() -> void:
 	_close_gesture_group()
 	_dragging = false
 	_marquee = PackedVector2Array()
+	_held_at = -MARQUEE_MSEC
+	_community_armed = false
+	_community = null
 	_gesture = null
 	_set_hovered(null)
 
@@ -126,17 +151,44 @@ func cancel() -> void:
 	_close_gesture_group()
 	_dragging = false
 	_marquee = PackedVector2Array()
+	_held_at = -MARQUEE_MSEC
+	_community_armed = false
+	_community = null
 	_gesture = null
 	_set_hovered(null)
 
 
 func is_armed() -> bool:
-	return _dragging
+	return _dragging or _community_armed
 
 
 ## Only Marquee mode has a rectangle to draw; a Drag-mode stroke is a line.
 func wants_marquee_rect() -> bool:
-	return mode == Mode.MARQUEE
+	return mode == Mode.MARQUEE and what != COMMUNITIES
+
+
+## Options the bar shows as buttons, at once, instead of behind a menu.
+func get_chip_options() -> Array[StringName]:
+	return [&"what", &"gesture"]
+
+
+## What a click takes now; a marquee takes many. Exactly these are marked.
+func get_removal_targets() -> Array[Object]:
+	if _marquee.size() >= 3:
+		return _held
+	var out: Array[Object] = []
+	if _hovered != null and _problem.is_empty():
+		out.append(_hovered)
+	return out
+
+
+## Words beside the pointer: why the thing under it stays, or what a second click does.
+func get_pointer_note() -> String:
+	if _marquee.size() >= 3 or _hovered == null:
+		return ""
+	if _community_armed:
+		return "Click again to remove %s." % (_hovered as RemovableCommunity).summary()
+	return _problem
 
 
 func get_hovered() -> Object:
@@ -152,7 +204,8 @@ func get_option_specs() -> Array[ToolOption]:
 	option.value = mode
 	option.options = PackedStringArray(MODE_OPTIONS)
 	option.live_preview = true
-	specs.append(option)
+	if what != COMMUNITIES: # which goes by clicks alone
+		specs.append(option)
 	var scope := ToolOption.new()
 	scope.id = &"what"
 	scope.label = "Remove"
@@ -183,6 +236,18 @@ func set_option(id: StringName, value: Variant) -> void:
 
 
 func get_cost_preview() -> Dictionary:
+	if _marquee.size() >= 3:
+		return _marquee_preview()
+	if _hovered != null and not _problem.is_empty():
+		return {
+			"items": [{"label": _title_of(_hovered), "cents": 0}],
+			"total_cents": 0, "affordable": true, "valid": false, "reason": _problem,
+		}
+	if _hovered is RemovableCommunity:
+		return {
+			"items": [{"label": "Bulldoze %s" % (_hovered as RemovableCommunity).summary(), "cents": 0}],
+			"total_cents": 0, "affordable": true,
+		}
 	if _hovered == null:
 		return {
 			"items": [{"label": "Nothing to remove here" if what == &"all" else "No %s here" % WHAT_LABELS[WHATS.find(what)].to_lower(), "cents": 0}],
@@ -193,10 +258,9 @@ func get_cost_preview() -> Dictionary:
 		var parcel := _hovered as ZoneParcel
 		return {
 			"items": [
-				{"label": "Erase %s · %.0f m²" % [parcel.get_inspect_title(), parcel.get_area()], "cents": 0},
-				{"label": "Lot fee refunded by the lot tool", "cents": 0},
+				{"label": "Erase %s · %.0f m²" % [parcel.get_inspect_title(), parcel.get_area()], "cents": _lot_refund(parcel)},
 			],
-			"total_cents": 0,
+			"total_cents": _lot_refund(parcel),
 			"affordable": true,
 		}
 	return {
@@ -206,7 +270,26 @@ func get_cost_preview() -> Dictionary:
 	}
 
 
+func _marquee_preview() -> Dictionary:
+	var refund := 0
+	for target in _held:
+		refund += _lot_refund(target as ZoneParcel)
+	var text := "Nothing to remove here"
+	if not _held.is_empty():
+		text = "Bulldoze %s" % (_title_of(_held[0]) if _held.size() == 1 else "%d things" % _held.size())
+	if not _held_problems.is_empty():
+		text += " · %d %s" % [_held_problems.size(), "stays" if _held_problems.size() == 1 else "stay"]
+	return {"items": [{"label": text, "cents": refund}], "total_cents": refund, "affordable": true}
+
+
+## The fee that ZoneCommand.erase pays back.
+static func _lot_refund(lot: ZoneParcel) -> int:
+	return ZoneCommand.quote_fee_cents(int(lot.zone), lot.get_area()) if lot != null else 0
+
+
 func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
+	if what == COMMUNITIES:
+		return _community_pointer(event, ground_hit)
 	if event is InputEventMouseMotion and _dragging and mode == Mode.DRAG:
 		_sweep(ground_hit)
 	else:
@@ -221,6 +304,7 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			_open_gesture_group()
 			_dragging = true
 			_marquee = PackedVector2Array()
+			_held_at = -MARQUEE_MSEC
 			_gesture = null
 			_refused = null
 			_last_removed = Vector2.INF
@@ -249,6 +333,27 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 	return false
 
 
+## The first click marks a community, the second one on it removes it. A double click is one.
+func _community_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
+	_set_hovered(_pick_from(ground_hit))
+	var button := event as InputEventMouseButton
+	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
+		return false
+	if not button.pressed or _hovered == null:
+		return true
+	var now := Time.get_ticks_msec()
+	if not _problem.is_empty():
+		EventBus.notice_posted.emit({"text": _problem, "severity": 1})
+	elif not _community_armed:
+		_community_armed = true
+		_community_at = now
+	elif not button.double_click and now - _community_at >= SECOND_CLICK_MSEC:
+		_community_armed = false
+		demolish(_hovered)
+		_set_hovered(_pick_from(ground_hit))
+	return true
+
+
 ## The drag is over `target`: remove it, unless it stood behind what was just removed.
 func _drag_over(target: Object, screen: Vector2, ground_hit: Dictionary) -> bool:
 	if target == null or target == _refused:
@@ -258,6 +363,10 @@ func _drag_over(target: Object, screen: Vector2, ground_hit: Dictionary) -> bool
 	if target is FenceHandle and (target as FenceHandle).fence_id == _last_fence:
 		rested = true
 	if not rested:
+		return false
+	# What stays is passed over in silence; the pointer's note says why.
+	if not RemovalRules.problem(target).is_empty():
+		_refused = target
 		return false
 	_demolish_under_drag(target)
 	_last_removed = screen if ground_hit.has("screen") else Vector2.INF
@@ -304,18 +413,39 @@ func break_sweep() -> void:
 ## The controller draws the marquee and hands the polygon here before the release, so
 ## the tool can clear an area with one gesture on the owning lanes.
 func set_marquee_polygon(polygon: PackedVector2Array) -> void:
-	if mode != Mode.MARQUEE:
+	if not wants_marquee_rect():
 		return
 	_marquee = polygon.duplicate()
+	_held_stale = true
+	_refresh_held()
 	_draw_highlight()
+
+
+## The pointer may stop right after a look that was put off.
+func _process(_delta: float) -> void:
+	if _held_stale and _marquee.size() >= 3 and _refresh_held():
+		_draw_highlight()
+
+
+func _refresh_held() -> bool:
+	if Time.get_ticks_msec() - _held_at < MARQUEE_MSEC:
+		return false
+	_held = targets_in_polygon(_marquee)
+	_held_at = Time.get_ticks_msec()
+	_held_stale = false
+	return true
 
 
 # --- picking ----------------------------------------------------------------
 
 ## Whether the chosen kind includes `target`.
 func allows(target: Object) -> bool:
-	if target == null or what == &"all":
-		return target != null
+	if target == null:
+		return false
+	if what == COMMUNITIES or target is RemovableCommunity:
+		return what == COMMUNITIES and target is RemovableCommunity
+	if what == &"all":
+		return true
 	if target is PropHandle:
 		var plant: bool = PropCatalog.find((target as PropHandle).entry_id).get("kind", &"") == &"tree"
 		return what == (&"plants" if plant else &"props")
@@ -368,6 +498,8 @@ func pick(xz: Vector2) -> Object:
 	if picker.is_valid():
 		var found: Object = picker.call(xz)
 		return found if allows(found) else null
+	if what == COMMUNITIES:
+		return _community_at_point(xz)
 	var buildings: Object = ServiceLocator.get_service(&"buildings")
 	if what in [&"all", &"buildings"] and buildings != null and buildings.has_method(&"query_at"):
 		var building: Object = buildings.call(&"query_at", xz)
@@ -390,6 +522,15 @@ func pick(xz: Vector2) -> Object:
 		if parcel != null:
 			return parcel
 	return null
+
+
+## One object as long as the pointer stays in the same community: reading it takes the plan
+## apart.
+func _community_at_point(xz: Vector2) -> RemovableCommunity:
+	if _community != null and Geom2D.point_in_polygon(xz, _community.polygon) and _community.is_live():
+		return _community
+	_community = RemovableCommunity.at(xz)
+	return _community
 
 
 ## Remember a target its owner kept, so the drag does not ask again on every motion
@@ -447,7 +588,10 @@ func demolish(target: Object) -> bool:
 		return true
 	_direct_pending = true
 	_direct_info = info
-	EventBus.action_requested.emit(DEMOLISH_ACTION, target)
+	if target is RemovableCommunity:
+		EventBus.action_requested.emit(StringName(RemovableCommunity.DELETE_ACTION % (target as RemovableCommunity).id), null)
+	else:
+		EventBus.action_requested.emit(DEMOLISH_ACTION, target)
 	_direct_pending = false
 	return true
 
@@ -467,6 +611,8 @@ func demolish_in_polygon(polygon: PackedVector2Array) -> int:
 		EventBus.toast.emit(1, "Bulldoze stops at %d things; %d more stayed in place." % [
 			MAX_MARQUEE_TARGETS, _last_clipped,
 		])
+	if targets.is_empty() and not _held_problems.is_empty():
+		EventBus.notice_posted.emit({"text": _held_problems[0], "severity": 1})
 	for target in targets:
 		demolish(target)
 	_close_gesture_group()
@@ -474,9 +620,11 @@ func demolish_in_polygon(polygon: PackedVector2Array) -> int:
 	return targets.size()
 
 
+## What the marquee removes: the chosen kinds inside it, without what has to stay.
 func targets_in_polygon(polygon: PackedVector2Array) -> Array[Object]:
 	var out: Array[Object] = []
-	if polygon.size() < 3:
+	_held_problems = []
+	if polygon.size() < 3 or what == COMMUNITIES:
 		return out
 	var seen: Dictionary = {}
 	var buildings: Object = ServiceLocator.get_service(&"buildings")
@@ -512,10 +660,10 @@ func targets_in_polygon(polygon: PackedVector2Array) -> Array[Object]:
 	if _fences() != null:
 		out.append_array(_fences().handles_in_polygon(polygon))
 	out = out.filter(allows)
-	_last_clipped = maxi(out.size() - MAX_MARQUEE_TARGETS, 0)
-	if _last_clipped > 0:
-		out.resize(MAX_MARQUEE_TARGETS)
-	return out
+	var sorted := RemovalRules.sort_out(out, MAX_MARQUEE_TARGETS)
+	_last_clipped = sorted["clipped"]
+	_held_problems = sorted["stay"]
+	return sorted["take"]
 
 
 # --- internals --------------------------------------------------------------
@@ -593,6 +741,7 @@ func _close_gesture_group() -> void:
 ## Every commit lands here synchronously. A closing gesture group reports its member
 ## count (one undo entry for the whole drag or marquee); the gesture posts one notice.
 func _on_command_committed(cmd: EditorCommand) -> void:
+	_on_command_undone(cmd)
 	if _direct_pending:
 		_direct_pending = false
 		var info := _direct_info
@@ -608,6 +757,13 @@ func _on_command_committed(cmd: EditorCommand) -> void:
 	var candidates: Array = _gesture_candidates.duplicate()
 	_gesture_candidates.clear()
 	_post_removed_notice(count, candidates)
+
+
+## The world changed: what was read from it is old.
+func _on_command_undone(_cmd: EditorCommand) -> void:
+	_community = null
+	_community_armed = false
+	_problem_key = ""
 
 
 func _member_count(cmd: EditorCommand) -> int:
@@ -697,81 +853,42 @@ func _only_road_at(xz: Vector2) -> RoadSegment:
 
 
 func _set_hovered(target: Object) -> void:
+	if _community_armed and (not target is RemovableCommunity or (target as RemovableCommunity).id != (_hovered as RemovableCommunity).id):
+		_community_armed = false
 	_hovered = target
+	_ask_problem()
 	_draw_highlight()
+
+
+func _ask_problem() -> void:
+	var key := RemovalHighlight.key_of(_hovered) if _hovered != null else ""
+	var world := _world_revisions()
+	if not key.is_empty() and key == _problem_key and world == _problem_world:
+		return
+	_problem = RemovalRules.problem(_hovered) if _hovered != null else ""
+	_problem_key = key
+	_problem_world = world
+
+
+## Houses come and go by themselves while the pointer rests; nothing else changes an answer.
+static func _world_revisions() -> PackedInt64Array:
+	var out := PackedInt64Array()
+	for service: StringName in [&"buildings", &"parcels", &"fences"]:
+		var owner := ServiceLocator.get_service(service)
+		out.append(int(owner.call("get_revision")) if owner != null and owner.has_method("get_revision") else 0)
+	var network := RoadService.get_network()
+	out.append(network.get_revision() if network != null else 0)
+	return out
 
 
 func _draw_highlight() -> void:
 	if ghost == null or not is_instance_valid(ghost):
 		return
-	if _marquee.size() >= 3:
-		ghost.show_polygon(_marquee, false)
-		return
-	if _hovered == null:
+	var targets := get_removal_targets()
+	if targets.is_empty():
 		ghost.clear()
-		return
-	var polygon := _polygon_for(_hovered)
-	if polygon.size() < 3:
-		ghost.clear()
-		return
-	ghost.show_polygon(polygon, false)
-
-
-## Plan outline of whatever is about to be removed, for the shared ghost.
-func _polygon_for(target: Object) -> PackedVector2Array:
-	if target is BuildingInstance:
-		return (target as BuildingInstance).get_footprint_world()
-	if target is ZoneParcel:
-		return (target as ZoneParcel).get_polygon()
-	if target is PropHandle:
-		var prop := target as PropHandle
-		return PropCatalog.footprint_polygon(prop.entry_id, Vector2(prop.position.x, prop.position.z))
-	if target is FenceHandle:
-		return _fence_polygon(target as FenceHandle)
-	if target is RoadSegment:
-		return _road_polygon(target as RoadSegment)
-	return PackedVector2Array()
-
-
-## The one section, or the gate, that a click takes.
-func _fence_polygon(handle: FenceHandle) -> PackedVector2Array:
-	if not handle.is_live():
-		return PackedVector2Array()
-	var record := handle.field.peek(handle.fence_id)
-	var span := FenceField.section_at(record, handle.at_m)
-	for hole in FenceField.holes_of(record):
-		if hole["id"] == handle.link_id:
-			span = Vector2(hole["from_m"], hole["to_m"])
-	var a := FenceShape.at(record["points"], span.x)
-	var b := FenceShape.at(record["points"], span.y)
-	var side := a.direction_to(b).orthogonal() * 0.35
-	return PackedVector2Array([a - side, b - side, b + side, a + side])
-
-
-func _road_polygon(segment: RoadSegment) -> PackedVector2Array:
-	if segment == null or segment.profile == null:
-		return PackedVector2Array()
-	var length := segment.get_length()
-	if length <= 0.01:
-		return PackedVector2Array()
-	var half := segment.profile.get_total_width() * 0.5
-	var count := maxi(2, int(ceil(length / ROAD_HIGHLIGHT_STEP_M)) + 1)
-	var left := PackedVector2Array()
-	var right := PackedVector2Array()
-	for i in count:
-		var distance := length * float(i) / float(count - 1)
-		var point := segment.sample_point(distance)
-		var side := segment.sample_tangent(distance).cross(Vector3.UP)
-		if side.length_squared() <= 0.000001:
-			side = Vector3.RIGHT
-		side = side.normalized() * half
-		left.append(Vector2(point.x - side.x, point.z - side.z))
-		right.append(Vector2(point.x + side.x, point.z + side.z))
-	var out := PackedVector2Array()
-	out.append_array(left)
-	for i in range(right.size() - 1, -1, -1):
-		out.append(right[i])
-	return out
+	else:
+		ghost.show_removal(targets)
 
 
 ## The service that still holds `target` (duck-typed: lane I imports no other lane's

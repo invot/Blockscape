@@ -17,6 +17,9 @@ var ui_scale: float = 1.0
 var _snapshot: Dictionary = {}
 var _panel: PanelContainer = null
 var _title: Label = null
+const PANEL_TOP := 60.0
+
+var _turns_scroll: ScrollContainer = null
 var _main_label: Label = null
 var _yield_label: Label = null
 var _phase_strip: HBoxContainer = null
@@ -39,6 +42,7 @@ var _drag_arm: StringName = &""
 func _ready() -> void:
 	set_process(true)
 	_build()
+	get_viewport().size_changed.connect(_place)
 	refresh()
 
 
@@ -47,12 +51,29 @@ func _process(_delta: float) -> void:
 	if serial != _serial:
 		_serial = serial
 		refresh()
+	elif not _snapshot.is_empty() and _project.is_valid(): # The map moves under it.
+		_update_diagram()
+		queue_redraw()
+
+
+## On the left (the road plan holds the right), over the sandbox card while a
+## junction is edited, and above the drawer.
+func _place() -> void:
+	if _panel == null or not is_inside_tree() or not visible:
+		return
+	var room := get_viewport().get_visible_rect().size
+	var turns := _turns_scroll.get_child(0) as Control
+	_turns_scroll.custom_minimum_size.y = 0.0
+	var fixed := _panel.get_combined_minimum_size().y
+	var free := room.y - PANEL_TOP - Tokens.BOTTOM_PANEL_H - (Tokens.HIT_SIZE + 16.0) - fixed # The layers button.
+	_turns_scroll.custom_minimum_size.y = minf(turns.get_combined_minimum_size().y, maxf(free, Tokens.HIT_SIZE))
+	_panel.size = Vector2.ZERO
+	_panel.position = Vector2(24.0, PANEL_TOP)
 
 
 func _build() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "JunctionPanel"
-	_panel.position = Vector2(24, 96)
 	_panel.custom_minimum_size = Vector2(460, 0)
 	add_child(_panel)
 	var column := VBoxContainer.new()
@@ -80,9 +101,16 @@ func _build() -> void:
 	_yield_label = Label.new()
 	_yield_label.name = "YieldLabel"
 	column.add_child(_yield_label)
+	# The turns grow with the arms of the junction, so they are what scrolls.
+	_turns_scroll = ScrollContainer.new()
+	_turns_scroll.name = "JunctionTurnsScroll"
+	_turns_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_turns_scroll.follow_focus = true
+	column.add_child(_turns_scroll)
 	var turns := VBoxContainer.new()
 	turns.name = "JunctionTurns"
-	column.add_child(turns)
+	turns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_turns_scroll.add_child(turns)
 	_phase_strip = HBoxContainer.new()
 	_phase_strip.name = "PhaseStrip"
 	column.add_child(_phase_strip)
@@ -145,6 +173,7 @@ func refresh() -> void:
 	_title.text = "Junction %s - %s" % [title_node, preset.capitalize()]
 	_update_diagram()
 	queue_redraw()
+	_place.call_deferred()
 
 
 func _refresh_turns() -> void:

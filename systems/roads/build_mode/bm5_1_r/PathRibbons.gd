@@ -17,6 +17,8 @@ const SHORTEST_RAMP_M := 0.6
 const CROSSING_RAMP_M := 0.5
 ## A deck keeps this far off the highest ground under its boards.
 const DECK_CLEAR_M := 0.1
+## Nobody walks under a floor lower than this, and no path is laid there.
+const HEADROOM_M := 2.2
 const DECK_SMOOTH := 3 ## samples to each side
 ## The free end of a boardwalk: one low step, no ledge.
 const DECK_END_M := 0.06
@@ -37,6 +39,7 @@ var _revision := 0
 var _pieces := {}
 var _homes := [0, 0] ## the registry and its revision the pieces were last compared with
 var _streets := {} ## segment id -> {print, rect}
+var _decks := {} ## building id -> the floors of its decks and porches, see _floors_of()
 var _heads := {} ## node id -> print: a turning circle changes without its street
 
 
@@ -249,6 +252,8 @@ func _update(areas: Array[Rect2], streets: bool, went: Array[Rect2] = []) -> voi
 	_registry = ServiceLocator.get_service(&"buildings")
 	var now := _homes_now()
 	var buildings := now != _homes
+	if _decks.size() > PathDoors.MOST_KNOWN:
+		_decks.clear() # houses that are gone
 	_homes = now
 	var order: Array[RoadSegment] = []
 	for id: StringName in _pieces:
@@ -334,6 +339,9 @@ func _covered_print(area: Rect2) -> int:
 	if _registry != null and _registry.has_method(&"query_aabb"):
 		for home: BuildingInstance in _registry.call(&"query_aabb", area):
 			facts.append_array([home.id, home.transform, home.revision])
+		for home: BuildingInstance in _registry.call(&"query_aabb", area.grow(PathDoors.PORCH_M)):
+			if not _floors_of(home, area).is_empty():
+				facts.append_array([home.id, home.transform, home.revision])
 	return hash(facts)
 
 
@@ -374,17 +382,48 @@ func _rows_of(segment: RoadSegment, revision: int, area: Rect2) -> Array[Diction
 	var length := PathShape.lengths(points)[-1]
 	var zones := StreetZones.of(_network).near(area)
 	var walls: Array[PackedVector2Array] = []
+	var floors: Array[PackedVector2Array] = []
 	if _registry != null and _registry.has_method(&"query_aabb"):
 		for home: BuildingInstance in _registry.call(&"query_aabb", area):
 			walls.append(home.get_footprint_world())
+		for home: BuildingInstance in _registry.call(&"query_aabb", area.grow(PathDoors.PORCH_M)):
+			floors.append_array(_floors_of(home, area))
 	var covered: Array[Vector2] = []
-	if not zones.is_empty() or not walls.is_empty():
+	if not zones.is_empty() or not walls.is_empty() or not floors.is_empty():
 		covered = StreetZones.stretches(points, func(point: Vector2) -> bool:
-			return StreetZones.covers(zones, point) or _inside(walls, point))
+			return StreetZones.covers(zones, point) or _inside(walls, point) or _inside(floors, point))
+	if not floors.is_empty():
+		# A path that ends at the steps touches them; that is no interruption.
+		covered = covered.filter(func(part: Vector2) -> bool: return part.y - part.x > 0.05)
 	var others := _others(segment, surface, area)
 	for run in PathRules.outside(covered, length, SHORTEST_ROW_M):
 		var piece := PathShape.slice(points, widths, PackedInt32Array(), run.x, run.y)
 		out.append(_surfaced_row(segment, surface, piece, run, length, others, walls, revision))
+	return out
+
+
+## The floors and steps of a house's decks and porches that lie over `area` close to the ground.
+## Built after a path, they interrupt it as the house does; a high balcony does not (BM11.4).
+func _floors_of(home: BuildingInstance, area: Rect2) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	var porches := PathDoors.porches(home)
+	if porches.is_empty():
+		return out
+	var known: Dictionary = _decks.get(home.id, {})
+	if known.is_empty() or not is_same(known["porches"], porches):
+		known = {"porches": porches, "area": Rect2(), "floors": []}
+		for porch: Dictionary in porches:
+			for piece: Dictionary in porch["floors"]:
+				var rect := StreetZones.bounds(piece["outline"])
+				known["area"] = rect if (known["floors"] as Array).is_empty() else (known["area"] as Rect2).merge(rect)
+				# The ground floor's level counts anywhere; above it only what is too low to pass.
+				(known["floors"] as Array).append([rect, piece["outline"], -INF if int(porch["level"]) == 0 else float(piece.get("y_end", piece["y"]))])
+		_decks[home.id] = known
+	if not (known["area"] as Rect2).intersects(area):
+		return out
+	for floor: Array in known["floors"]:
+		if (floor[0] as Rect2).intersects(area) and float(floor[2]) < grade_at((floor[0] as Rect2).get_center()) + HEADROOM_M:
+			out.append(floor[1])
 	return out
 
 

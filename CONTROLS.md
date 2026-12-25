@@ -25,6 +25,26 @@ between the pointer and the centre, for the builder and the district alike.
 
 The Block Builder uses the same mouse buttons, wheel, `F` and `Home`.
 
+## View and pictures
+
+`F9`, or **View** in the view panel top left, shows the district or the builder in another light:
+Live view, Morning, Midday, Golden hour, Evening or Night. It is for looking only. The clock, the
+money and the save stay as they are, and closing puts the light and the camera back. While it is
+open nothing can be built.
+
+| Input | Action |
+|---|---|
+| `H` | Hide the interface. `H`, `Esc` or a left click brings it back |
+| `F` / `Home` | Frame the selection / everything |
+| `1` to `5` | Go to a saved view |
+| `Ctrl+1` to `Ctrl+5` | Save the view there. Right click on its button removes it |
+| Left click on the world | Choose what stays sharp when the focus slider is above 0 |
+| `F12` | Take a picture |
+| `Esc` or `F9` | Close and go back to the live view |
+
+The camera moves as usual. Pictures are new files in `user://screenshots`, on Windows
+`%APPDATA%/Godot/app_userdata/Blockscape/screenshots`; none is ever replaced.
+
 ## Modes
 
 | Input | Action |
@@ -149,7 +169,8 @@ list grouped Camera, Modes, Editing, Planner and Studio.
 | `R` | Rotate the building ghost +45°. Building placement only. |
 | `,` / `.` | Rotate the building ghost −15° / +15°. Building placement only. |
 | `Space` | Pause or resume the game clock |
-| `F12` | Save a screenshot to `user://shots/` (developer builds only) |
+| `F9` | Open or close the View panel: light, framing, saved views and pictures |
+| `F12` | Take a picture without the interface, at any time. A new PNG in `user://screenshots` |
 
 If the window loses focus or a dialog opens during a drag, the drag is undone and nothing is built
 or charged. Roads and outlines drawn click by click keep their points.
@@ -230,9 +251,27 @@ and a selected run shows its two ends.
 
 ## Roads (Terrain > Roads)
 
-Pick a thumbnail (road type and width), then press on the map, drag, and release to lay the
-segment. A click, move, click also works. The ends snap to existing roads: onto a junction
-node, or onto any point of a road you release over, which makes a T junction.
+Pick a thumbnail (road type and width). The view turns into a map and the **Road plan** panel
+opens. Click where the road starts (a marker shows the spot), click again for each bend, `Enter`
+finishes. The ends snap to existing roads: onto a junction, or onto any point of a road, which
+makes a T junction. All of it is a draft: **Apply plan** builds and charges it as one step,
+**Discard plan** drops it.
+
+| Input | Action |
+|---|---|
+| **Move**, then drag a white dot | Move a road's end or a junction; its roads follow. Clicking the dot, moving and clicking again does the same |
+| `Esc` or right click while moving | Drop it, nothing changes |
+| **Angle** in the panel | Turn in steps of 45° or 90°, or Free. `Shift` frees it while held |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | One step back / forward in the plan; after Apply, the whole plan at once |
+
+Moved dots stay part of the draft until **Apply plan**.
+
+## Bulldoze
+
+Choose what it takes in the bar above the catalog: **Everything**, Plants, Props, Fences, Paths,
+Roads, Buildings, Zoned lots or Communities. What goes is marked in red before you click, with its
+refund. **Marquee** takes all of that kind in a rectangle. A whole community needs a second click.
+A street stays while a building would lose its only access; the bar says so.
 
 ## Communities
 
@@ -284,10 +323,11 @@ Planner keys apply only while the planner tool is active. They never shadow the 
 |---|---|
 | Left click | Place a point, an entry or a lot. Select the item under the cursor |
 | Left drag on a handle | Move a vertex, node, lot line or entry. Bulge or slide an edge's arc handle |
+| Click a street node, move, click (Streets step) | Move it without holding the button. `Esc` or right click drops it. It uses the Angle chosen in Roads |
 | Left drag on empty plan ground (Streets step) | Draw a new street from the nearest node or street |
 | Double-click, `Enter`, or click the first corner | Finish the boundary |
 | `Backspace`, `Esc`, `Ctrl+Z` or right click | Remove the last corner while drawing |
-| `Del` | Delete the selected planner item (planner-local. The global demolish does not fire) |
+| `Del` | Delete the selected planner item, an access point for example; its card has a **Delete** button too (planner-local. The global demolish does not fire) |
 | `Shift` held | Suspend snapping |
 | `Ctrl` held | Constrain to 0, 45 or 90 degrees relative to the previous edge or the street |
 | `[` / `]` | Lot brush narrower / wider by one snap step |

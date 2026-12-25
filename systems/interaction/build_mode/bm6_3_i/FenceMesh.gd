@@ -8,6 +8,8 @@ const ARCH_CLEAR_M := 2.05
 const GROUND_M := 0.35 ## how far a wall reaches into the ground
 const LEAF_SWING := 1.25 ## radians: gates stand open, a path leads through them
 
+static var _order := PackedInt32Array()
+
 var _slots := {}
 var _kind: StringName
 var _height := 1.0
@@ -18,10 +20,15 @@ var _points: PackedVector2Array
 ## `holes`: Array of {"from_m", "to_m", "form"}, sorted. `blocked(point) -> bool` leaves out
 ## the sections where a street or a house stands. `detail` false draws sections as slabs.
 static func build(record: Dictionary, holes: Array, blocked := Callable(), detail := true) -> ArrayMesh:
+	return to_mesh(StringName(record["kind"]), parts(record, holes, blocked, detail))
+
+
+## The same as plain geometry, for FenceBatches: slot -> [corners, normals], four corners to a face.
+static func parts(record: Dictionary, holes: Array, blocked := Callable(), detail := true) -> Dictionary:
 	return new()._build(record, holes, blocked, detail)
 
 
-func _build(record: Dictionary, holes: Array, blocked: Callable, detail: bool) -> ArrayMesh:
+func _build(record: Dictionary, holes: Array, blocked: Callable, detail: bool) -> Dictionary:
 	_kind = StringName(record["kind"])
 	_height = float(record["height_m"])
 	_points = record["points"]
@@ -57,7 +64,7 @@ func _build(record: Dictionary, holes: Array, blocked: Callable, detail: bool) -
 	for key: int in standing:
 		if not (closed and key == last and standing.has(0)):
 			_post(float(standing[key]), 0.0, 1.0)
-	return _commit()
+	return _slots
 
 
 # --- parts ------------------------------------------------------------------
@@ -265,24 +272,42 @@ func _face(slot: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, middle:
 		b = d
 		d = swap
 	if not _slots.has(slot):
-		_slots[slot] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+		_slots[slot] = [PackedVector3Array(), PackedVector3Array()]
 	var store: Array = _slots[slot]
-	var first: int = store[0].size()
 	store[0].append_array(PackedVector3Array([a, b, c, d]))
 	store[1].append_array(PackedVector3Array([normal, normal, normal, normal]))
-	store[2].append_array(PackedInt32Array([first, first + 1, first + 2, first, first + 2, first + 3]))
 
 
-func _commit() -> ArrayMesh:
+static func to_mesh(kind: StringName, slots: Dictionary) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for slot: String in ["body", "post", "cap", "leaf"]:
-		if not _slots.has(slot):
-			continue
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = _slots[slot][0]
-		arrays[Mesh.ARRAY_NORMAL] = _slots[slot][1]
-		arrays[Mesh.ARRAY_INDEX] = _slots[slot][2]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, FenceCatalog.material(_kind, slot))
+		if slots.has(slot):
+			add_surface(mesh, slots[slot], FenceCatalog.material(kind, slot))
 	return mesh
+
+
+static func add_surface(mesh: ArrayMesh, store: Array, material: Material) -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = store[0]
+	arrays[Mesh.ARRAY_NORMAL] = store[1]
+	arrays[Mesh.ARRAY_INDEX] = _indices((store[0] as PackedVector3Array).size() / 4)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+
+
+## Two triangles for each four corners. The list only ever grows and is shared.
+static func _indices(faces: int) -> PackedInt32Array:
+	var known := _order.size() / 6
+	if known < faces:
+		_order.resize(faces * 6)
+		for face in range(known, faces):
+			var first := face * 4
+			var at := face * 6
+			_order[at] = first
+			_order[at + 1] = first + 1
+			_order[at + 2] = first + 2
+			_order[at + 3] = first
+			_order[at + 4] = first + 2
+			_order[at + 5] = first + 3
+	return _order if _order.size() == faces * 6 else _order.slice(0, faces * 6)

@@ -29,6 +29,9 @@ const THUMB := 56
 
 static var _swatches: Dictionary = {}
 static var _draft_said := false
+## True while the builder closes to hand over to a tool: the notice below already
+## says the design is kept, so the builder's own "not applied" one stays quiet.
+static var leaving_for_tool := false
 
 
 static func is_path_action(action: StringName) -> bool:

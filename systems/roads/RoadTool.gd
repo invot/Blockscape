@@ -7,12 +7,13 @@ extends ToolBase
 ## Gesture. Straight: click, move, click. Curve: click, move to the far end, then hold
 ## SHIFT and move sideways to bend the cubic, then click to place. Shift-drag is the
 ## "drag normal" of skills/03 §7 without inventing a ToolOption the table forbids.
+## Move: press on a marked road end or junction and drag, or click it, move and click.
 ##
 ## The tool never mutates the graph and never charges. It asks the network for a plan
 ## (plan_placement) and gives that same plan to RoadCommand, so the cost preview and
 ## the charge are literally one function with two consumers.
 
-const MODE_OPTIONS := ["Straight", "Curve", "Move end", "Replace", "Bridge", "Map entry", "Through"]
+const MODE_OPTIONS := ["Straight", "Curve", "Move", "Replace", "Bridge", "Map entry", "Through"]
 const BRIDGE := 4
 const ENTRY := 5
 const ENTRY_RANGE := 24.0
@@ -27,6 +28,11 @@ var _moving: RoadSegment
 var _moving_tip: StringName
 var _source_revision: int
 var _press_position: Vector3
+## A junction or the end of a curve being moved (BM11.6); _moving is the loose straight end.
+var _node_move: RoadNodeMove
+var _anchors: Array = []
+var _lines: Array = []
+var _needed := false
 const ANGLE_OPTIONS := ["45", "90", "Free"]
 const ANGLE_VALUES := [45.0, 90.0, 0.0]
 const PARKING_OPTIONS := ["None", "Parallel", "Angled"]
@@ -44,6 +50,7 @@ const DRAG_COMMIT_M := 2.0
 ## on a centreline when the pointer is over that road's carriageway.
 const NODE_SNAP_M := 5.0
 const SEGMENT_SNAP_SEARCH_M := 16.0
+const MOVE_REACH_M := 9.0
 
 var network: RoadNetwork = null
 var preview: RoadPreview = null
@@ -86,12 +93,16 @@ var _reason := ""
 ## True between the press that armed the tool and its release (the drag gesture).
 var _press_armed := false
 var _warned_no_network := false
+var _active := false
+var _locks := {} ## node id -> why it is fixed, for the state in _locks_at
+var _locks_at: Array = []
 
 
 func _init() -> void:
 	tool_id = &"road"
 	display_name = "Roads"
 	icon_name = &"ti-road"
+	RoadAngles.chosen = angle_step
 	draft = RoadProfileLibrary.builtin_profiles()[0]
 
 
@@ -111,10 +122,13 @@ func setup(p_network: RoadNetwork, p_preview: RoadPreview, p_library: RoadProfil
 # --- ToolBase ---------------------------------------------------------------
 
 func activate() -> void:
+	_active = true
 	_refresh()
+	_show_nodes()
 
 
 func deactivate() -> void:
+	_active = false
 	cancel()
 	_close_session()
 
@@ -124,9 +138,15 @@ func begin_road_plan() -> void:
 	_close_session()
 	if not _grid_chosen:
 		snap_enabled = false
-	if not _angle_chosen:
-		angle_step = 2
 	_session = DraftSession.new(network)
+	_default_angle()
+	_show_nodes()
+
+
+## Until the player picks an angle, roads are drawn freely and moved at clean angles.
+func _default_angle() -> void:
+	if _session != null and not _angle_chosen:
+		angle_step = 0 if mode == MOVE_END else 2
 
 
 func road_plan_snapshot() -> Dictionary:
@@ -138,6 +158,7 @@ func road_plan_snapshot() -> Dictionary:
 	state.guides = guides_enabled
 	state.free = force_free
 	state.snap_source = _last_snap
+	state.moves_nodes = mode == MOVE_END
 	var shows_curve := _has_curve_preview()
 	if not shows_curve:
 		for raw_id in _session.changed():
@@ -171,14 +192,73 @@ func _close_session() -> void:
 	if _session != null:
 		if is_instance_valid(preview):
 			preview.clear_plan()
+			preview.view().show_leaving([], [])
 		_session.graph.free()
 		_session = null
 
 
 func _show_plan() -> void:
-	if is_instance_valid(preview):
-		preview.show_plan(_graph, _session.changed(), _session.sampler())
+	if not is_instance_valid(preview):
+		return
+	var was: Array = []
+	for road in network.get_segments():
+		var now := _graph.get_segment(road.id)
+		if now == null or not PathShape.flat(now.control_points) == PathShape.flat(road.control_points):
+			was.append(road)
+	preview.show_plan(_graph, _session.changed(), _session.sampler(), 0.0 if was.is_empty() else RoadMoveMeshes.LIFT_M)
+	preview.view().show_leaving(was, _session.changed().keys().map(func(id: StringName) -> RoadSegment: return _graph.get_segment(id)))
 
+
+## The marks leave with the pointer. InteractionController sends it again when the camera or
+## `get_view_key()` changes under a resting one.
+func _process(_delta: float) -> void:
+	if _active and preview != null and is_inside_tree() and _pointer_on_interface():
+		_leave_map()
+	if not _armed and _anchor_edit.is_empty():
+		_freshen_plan()
+
+
+## A plan with nothing in it has nothing to lose when the district changes: it starts afresh.
+func _freshen_plan() -> void:
+	if _session == null or _session.frames.size() > 1 or RoadService.get_network() != network \
+			or DraftSession.Transaction.issue(network, _session.stamp).is_empty():
+		return
+	_close_session()
+	_session = DraftSession.new(network)
+	_show_nodes()
+
+
+## Off until an added lane is drawn on its road: so far it is only stored, charged and driven on.
+static var lanes_are_drawn := false
+
+
+## The lane handles rest while a road is begun, and where a click on a road means something else.
+func offers_lanes() -> bool:
+	return lanes_are_drawn and not _armed and mode not in [MOVE_END, REPLACE, ENTRY] and (_session == null or _session.cursor == 0)
+
+
+## Changes when the marks under a resting pointer may be out of date. Empty: leave them.
+func get_view_key() -> Array:
+	return [] if network == null or _armed and not _is_moving() else [mode, _graph.get_revision()]
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_MOUSE_EXIT:
+		_leave_map()
+
+
+## The same question InteractionController asks before a tool hears of the pointer.
+func _pointer_on_interface() -> bool:
+	var over := get_tree().root.gui_get_hovered_control()
+	var host := get_viewport().get_parent() as Control
+	return over != null and host != null and over != host
+
+
+func _leave_map() -> void:
+	if preview == null or _armed:
+		return
+	preview.view().hide_start()
+	preview.view().show_text("", Vector3.ZERO)
 
 
 ## The options bar stays short (user decision 2026-12-10): the road type and width
@@ -247,6 +327,10 @@ func set_option(id: StringName, value: Variant) -> void:
 			if next != mode and (mode >= MOVE_END or next >= MOVE_END):
 				cancel()
 			mode = next
+			_default_angle()
+			if preview != null and not _armed:
+				preview.view().clear()
+				_show_nodes()
 		&"magnets":
 			magnets_enabled = bool(value)
 		&"guides":
@@ -259,6 +343,7 @@ func set_option(id: StringName, value: Variant) -> void:
 		&"angle_step":
 			_angle_chosen = true
 			angle_step = clampi(_index_of(value, ANGLE_OPTIONS, angle_step), 0, 2)
+			RoadAngles.chosen = angle_step
 		&"elevation_step":
 			elevation_step = clampf(float(value), ELEVATION_MIN, ELEVATION_MAX)
 		&"profile":
@@ -333,7 +418,13 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 			# Press, drag, release: a release far enough from the start places the
 			# segment. A release in place leaves the tool armed, so click, move,
 			# click still works.
-			if _armed and _press_armed and _press_position.distance_to(_end) >= DRAG_COMMIT_M:
+			if _armed and _press_armed and _is_moving() and ground_hit.get("hit", false):
+				_on_motion(InputEventMouseMotion.new(), ground_hit)
+				if _press_armed and _far_enough(ground_hit):
+					_press_armed = false
+					_commit()
+					return true
+			elif _armed and _press_armed and _press_position.distance_to(_end) >= DRAG_COMMIT_M:
 				_press_armed = false
 				_commit()
 				return true
@@ -386,7 +477,7 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 				_on_motion(InputEventMouseMotion.new(), ground_hit)
 			return _commit()
 		var armed := _arm_move(ground_hit) if mode == MOVE_END else _arm(ground_hit)
-		_press_position = _end
+		_press_position = ground_hit["position"] if armed and mode == MOVE_END else _end
 		_press_armed = armed
 		return armed
 	return false
@@ -419,8 +510,8 @@ func handle_key(event: InputEventKey) -> bool:
 
 ## Same numbers the command will charge: plan_placement() is the one function.
 func get_cost_preview() -> Dictionary:
-	var profile := _moving.profile if _moving != null else draft
-	var valid := bool(_plan.get("ok", false))
+	var profile: RoadProfile = _plan.get("profile", draft) if _is_moving() else draft
+	var valid := bool(_plan.get("ok", false)) or _is_unbegun()
 	var length := float(_plan.get("length_m", 0.0)) if valid else 0.0
 	var charge := int(_plan.get("charge_cents", 0)) if valid else 0
 	return {
@@ -431,8 +522,13 @@ func get_cost_preview() -> Dictionary:
 		"total_cents": -charge,
 		"affordable": EconomyManager.can_afford(charge),
 		"valid": valid,
-		"reason": _reason,
+		"reason": "" if _is_unbegun() else _reason,
 	}
+
+
+## Only the first click is down: there is no road yet, and so nothing to refuse.
+func _is_unbegun() -> bool:
+	return _armed and not _is_moving() and _start.distance_to(_end) < RoadNetwork.MIN_SEGMENT_LENGTH_M
 
 
 func commit() -> bool:
@@ -449,6 +545,15 @@ func _clear_move() -> void:
 		_move_graph.free()
 		_move_graph = null
 	_moving = null
+	if _node_move != null:
+		_node_move.close()
+		_node_move = null
+	_anchors = []
+	_lines = []
+
+
+func _is_moving() -> bool:
+	return _moving != null or _node_move != null
 
 
 func cancel() -> void:
@@ -465,6 +570,8 @@ func cancel() -> void:
 	_reason = ""
 	if preview != null:
 		preview.clear()
+		preview.view().clear()
+		_show_nodes()
 
 
 func is_armed() -> bool:
@@ -548,7 +655,7 @@ func get_bend_grip() -> Dictionary:
 ## continuation rings. Rows: {kind, role, position, index, editable}.
 func get_curve_grips() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if not _armed:
+	if not _armed or _is_moving():
 		return out
 	if bool(_plan.get("authored", false)) and _plan.get("curve_knots") is PackedVector3Array:
 		var knots: PackedVector3Array = _plan["curve_knots"]
@@ -573,6 +680,8 @@ func pick_anchor(ground_hit: Dictionary, radius_m: float = 2.5) -> Dictionary:
 	if not ground_hit.get("hit", false) or network == null:
 		return {}
 	var point: Vector3 = ground_hit.get("position", Vector3.ZERO)
+	if mode == MOVE_END and _node_at(point) != null:
+		return {}
 	return get_anchor_near(Vector2(point.x, point.z), radius_m)
 
 
@@ -821,33 +930,85 @@ func _arrival_tangent(node_id: StringName, approach: Vector3) -> Vector3:
 ## Cursor tooltip source for P2.1's toolbar; the toast is the visible refusal today.
 # --- gesture ----------------------------------------------------------------
 
+## The node a press at `at` would take: the one its mark lights up for.
+func _node_at(at: Vector3) -> RoadNode:
+	var node := _graph.find_node_within(Vector2(at.x, at.z), MOVE_REACH_M)
+	return node if node != null and _is_road_node(node) else null
+
+
+## Front walks belong to their lots and show no marks.
+func _is_road_node(node: RoadNode) -> bool:
+	return node.segment_ids.any(func(id: StringName) -> bool:
+		var segment := _graph.get_segment(id)
+		return segment != null and not segment.is_private())
+
+
+## Why a node is fixed. Asked once for every node and state of the district.
+func _locked(node: RoadNode) -> String:
+	var parcels := ServiceLocator.get_service(&"parcels")
+	var now := [_graph, _graph.get_revision(), RoadService.get_curb_revision(),
+		parcels.call(&"get_revision") if parcels != null and parcels.has_method(&"get_revision") else 0]
+	if now != _locks_at:
+		_locks_at = now
+		_locks.clear()
+	if not _locks.has(node.id):
+		_locks[node.id] = RoadNodeMove.locked(_graph, node, RoadService.get_network() == network,
+			_session.frames[_session.cursor].owners if _session != null else {})
+	return _locks[node.id]
+
+
 func _arm_move(hit: Dictionary) -> bool:
 	var point: Vector3 = hit["position"]
-	var tip := _graph.find_node_within(Vector2(point.x, point.z), 9.0)
-	if tip == null or tip.segment_ids.size() != 1:
-		_notify("Click the loose end of a street to move it.", 1, point)
+	var node := _node_at(point)
+	if node == null:
+		_notify("Press on a marked road end or junction to move it.", 1, point)
 		return false
-	_moving = _graph.get_segment(tip.segment_ids[0])
-	if RoadService.get_network() == network and not RoadService.get_curb_cuts_for_segment(_moving.id).is_empty():
-		_notify("This road has driveways. Disconnect them before moving the road.", 1, point)
-		_moving = null
+	var why := _locked(node)
+	if not why.is_empty():
+		_notify(why, 1, point)
 		return false
-	if _moving.is_curve or _moving.is_bridge:
-		_notify("Only straight ground roads can move. Redraw this span to change its ends.", 1, point)
-		_moving = null
-		return false
-	_moving_tip = tip.id
-	_start_node_id = _moving.get_other_node_id(tip.id)
-	_start = _graph.get_road_node(_start_node_id).position
-	_end = tip.position
+	_moving_tip = node.id
+	_end = node.position
 	_end_node_id = &""
 	_bulge = 0.0
 	_source_revision = _graph.get_revision()
-	_move_graph = _graph.duplicate_for_dry_run()
-	_move_graph.remove_node(tip.id)
+	_anchors = RoadNodeMove.anchors(_graph, node)
+	if RoadNodeMove.is_loose(_graph, node):
+		_moving = _graph.get_segment(node.segment_ids[0])
+		_needed = RoadNodeMove.is_needed(_moving)
+		_start_node_id = _moving.get_other_node_id(node.id)
+		_start = _graph.get_road_node(_start_node_id).position
+		_move_graph = _graph.duplicate_for_dry_run()
+		_move_graph.remove_node(node.id)
+	else:
+		_node_move = RoadNodeMove.new(_graph, node)
 	_armed = true
 	_refresh()
 	return true
+
+
+func _far_enough(hit: Dictionary) -> bool:
+	return _press_position.distance_to(hit["position"]) >= DRAG_COMMIT_M
+
+
+## Every node that can move, the one under the pointer lit, and why a fixed one is fixed.
+func _show_nodes(at: Variant = null) -> void:
+	if mode != MOVE_END or network == null or preview == null or not (_active or at != null):
+		return
+	var over := _node_at(at) if at is Vector3 and not _armed else null
+	var why := _locked(over) if over != null else ""
+	var rows: Array = []
+	for node in _graph.get_nodes():
+		if not _is_road_node(node) or _armed and node.id == _moving_tip:
+			continue
+		var fixed := not _locked(node).is_empty()
+		var mark := RoadMoveView.Mark.FIXED if fixed else RoadMoveView.Mark.OVER if node == over else RoadMoveView.Mark.FREE
+		rows.append([node.position, mark])
+	if _armed:
+		rows.append([_end, RoadMoveView.Mark.HELD])
+	preview.view().show_nodes(rows)
+	if not _armed:
+		preview.view().show_text(why, over.position if over != null else Vector3.ZERO)
 
 
 func _preview_replacement(hit: Dictionary) -> void:
@@ -889,7 +1050,12 @@ func _arm(ground_hit: Dictionary) -> bool:
 		var hit_value: Variant = ground_hit.get("position", null)
 		_notify("That tool isn't available in this game.", 1, hit_value if hit_value is Vector3 else null)
 		return false
-	var resolved := _resolve_point(ground_hit, Vector3.ZERO, false)
+	var resolved := _start_spot(ground_hit)
+	if resolved.has("reason"):
+		_notify(resolved["reason"], 1, resolved["position"])
+		return false
+	if preview != null:
+		preview.view().hide_start()
 	_start = resolved["position"]
 	_start_node_id = resolved["node_id"]
 	_end = _start
@@ -906,12 +1072,86 @@ func _arm(ground_hit: Dictionary) -> bool:
 	return true
 
 
+## Where a road would start: what a click takes and what the marker shows (BM11.6).
+## `{position, node_id, kind, along}`, with a `reason` where none can start.
+func _start_spot(hit: Dictionary) -> Dictionary:
+	var spot := _resolve_point(hit, Vector3.ZERO, false)
+	var at := Vector2(spot["position"].x, spot["position"].z)
+	spot["kind"] = RoadMoveView.Start.GROUND
+	spot["along"] = Vector2.RIGHT
+	if not StringName(spot["node_id"]).is_empty():
+		spot["kind"] = RoadMoveView.Start.NODE
+		return spot
+	# plan_placement() joins a road this close even with Shift held.
+	var near := _graph.nearest_segment(at, 0.6)
+	var road := _graph.get_segment(near.get("segment_id", &""))
+	if road != null:
+		var point: Vector2 = near["point"]
+		# So near its end no road is split: take the end, or two of them lie on one spot.
+		var end := _graph.find_node_within(point, RoadNetwork.JACKKNIFE_GUARD_M)
+		if end != null:
+			spot["position"] = end.position
+			spot["node_id"] = end.id
+			spot["kind"] = RoadMoveView.Start.NODE
+			return spot
+		if road.is_bridge:
+			spot["reason"] = "Roads join a bridge at its ends. Start there."
+		spot["position"] = Vector3(point.x, spot["position"].y, point.y)
+		spot["kind"] = RoadMoveView.Start.ROAD
+		spot["along"] = _direction_at(road, point)
+		return spot
+	var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
+	var homes := ServiceLocator.get_service(&"buildings") as BuildingRegistry
+	if homes != null and homes.query_at(at) != null:
+		spot["reason"] = "A road can't start in a building. Pick a point outside."
+	elif parcels != null and parcels.parcel_at(at) != null:
+		spot["reason"] = "A road can't start on a lot. Pick a point outside."
+	elif snap_enabled and GridManager.grid_enabled and not force_free and not (bool(hit.get("snap_free", false)) and mode != 1):
+		spot["kind"] = RoadMoveView.Start.GRID
+	return spot
+
+
+static func _direction_at(road: RoadSegment, point: Vector2) -> Vector2:
+	var line := road.get_plan_polyline()
+	var best := INF
+	var out := Vector2.RIGHT
+	for i in line.size() - 1:
+		var off := Geometry2D.get_closest_point_to_segment(point, line[i], line[i + 1]).distance_to(point)
+		if off < best:
+			best = off
+			out = line[i].direction_to(line[i + 1])
+	return out
+
+
+func _show_start(hit: Dictionary) -> void:
+	if preview == null or network == null:
+		return
+	var at: Vector3 = hit.get("position", Vector3.ZERO)
+	if not hit.get("hit", false) or not GridManager.is_in_bounds(Vector2(at.x, at.z)):
+		preview.view().hide_start()
+		return
+	var spot := _start_spot(hit)
+	if spot.has("reason"):
+		preview.view().hide_start()
+	else:
+		preview.view().show_start(spot["position"], spot["kind"], draft.get_total_width(), spot["along"])
+
+
 func _on_motion(motion: InputEventMouseMotion, ground_hit: Dictionary) -> bool:
 	if mode == REPLACE:
 		_preview_replacement(ground_hit)
 		return true
-	if not _armed or not ground_hit.get("hit", false):
+	if not _armed:
+		if mode == MOVE_END:
+			_show_nodes(ground_hit["position"] if ground_hit.get("hit", false) else Vector3.INF)
+		elif mode != ENTRY:
+			_show_start(ground_hit)
 		return false
+	if not ground_hit.get("hit", false):
+		return false
+	# A click with a shaky hand takes the node and moves nothing.
+	if _is_moving() and _press_armed and not _far_enough(ground_hit):
+		return true
 	var resolved := _resolve_point(ground_hit, _start, true)
 	if mode == 1 and motion.shift_pressed:
 		var point: Vector3 = resolved["position"]
@@ -937,6 +1177,9 @@ func _commit() -> bool:
 		else:
 			_notify(text, 1)
 		return false
+	if _is_moving() and _end.distance_to(_graph.get_road_node(_moving_tip).position) < 0.05:
+		cancel()
+		return true
 	if _session != null:
 		var issue := _session.stage(_plan)
 		if not issue.is_empty():
@@ -944,8 +1187,10 @@ func _commit() -> bool:
 			_notify(issue, 1)
 			return false
 		_show_plan()
-	elif not CommandStack.commit(LinkedEdit.wrap(RoadCommand.new(network, _plan))):
-		return false
+	else:
+		var command: EditorCommand = MoveNodeCommand.new(network, _plan) if _node_move != null else RoadCommand.new(network, _plan)
+		if not CommandStack.commit(LinkedEdit.wrap(command)):
+			return false
 	cancel()
 	EventBus.tool_options_changed.emit()
 	return true
@@ -966,6 +1211,9 @@ func _refresh() -> void:
 		_reason = ""
 		if preview != null:
 			preview.clear()
+		return
+	if _node_move != null:
+		_refresh_node_move()
 		return
 	var graph := _move_graph if _moving != null else _graph
 	var profile := _moving.profile if _moving != null else draft
@@ -994,6 +1242,10 @@ func _refresh() -> void:
 		_plan["edited_id"] = _moving.id
 		_plan["moved_node"] = _moving_tip
 		_plan["charge_cents"] = maxi(0, int(_plan.get("charge_cents", 0)) - profile.get_cost_cents(_moving.get_length()))
+		var lanes := RoadNodeMove.lane_problem(_moving, float(_plan.get("length_m", 0.0)))
+		if _plan.get("ok", false) and not lanes.is_empty():
+			_plan["ok"] = false
+			_plan["reason"] = lanes
 	_apply_clearance(_graph)
 	if bool(_plan.get("ok", false)):
 		_reason = ""
@@ -1005,9 +1257,35 @@ func _refresh() -> void:
 			points = _plan["draft"]
 		if points.size() < 2:
 			points = PackedVector3Array([_start, _end])
-		preview.show_draft(points, profile, _reason.is_empty())
+		if _moving != null:
+			var road := RoadSegment.new()
+			road.control_points = points
+			road.profile = profile
+			road.start_node_id = _start_node_id
+			road.end_node_id = _moving_tip
+			_show_move([road], [_moving], not _end_node_id.is_empty() or not (_plan.get("end_split", {}) as Dictionary).is_empty())
+			return
+		preview.show_draft(points, profile, _reason.is_empty() or _is_unbegun())
 		if mode == BRIDGE and _plan.get("ok", false):
 			preview.show_bridge(points, profile.get_total_width(), bridge_style)
+
+
+func _refresh_node_move() -> void:
+	if _node_move.revision != _graph.get_revision():
+		cancel()
+		_reason = player_reason("The road changed")
+		return
+	_plan = _node_move.plan(_end)
+	_reason = _plan["reason"]
+	if preview != null:
+		_show_move(_plan["rows"], _node_move.get_segments())
+
+
+func _show_move(now: Array, was: Array, joins := false) -> void:
+	var view := preview.view()
+	view.show_move(now, was, _end, _reason.is_empty(), _lines, joins)
+	_show_nodes(_end)
+	view.show_text(_reason, _end)
 
 
 ## A short in-bounds stub is the only editable part. Its perpendicular end on
@@ -1109,7 +1387,11 @@ func _shape_bridge() -> void:
 func _apply_clearance(graph: RoadNetwork) -> void:
 	if not bool(_plan.get("ok", false)):
 		return
-	var blocked := RoadClearance.plan_problem(_plan, graph)
+	var blocked := ""
+	if _moving != null and not _needed and _plan["draft"] is PackedVector3Array:
+		blocked = RoadClearance.corridor_problem(PathShape.flat(_plan["draft"]), _moving.get_total_width())
+	else:
+		blocked = RoadClearance.plan_problem(_plan, graph)
 	if blocked.is_empty():
 		return
 	_plan["ok"] = false
@@ -1134,6 +1416,8 @@ func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool)
 		var hinted := StringName(ground_hit.get("snap_source", &""))
 		if not hinted.is_empty():
 			_last_snap = hinted
+	if _is_moving():
+		return _resolve_move(xz, free)
 	if (magnets_enabled if _session != null else snap_enabled) and not free and network != null:
 		var graph := _move_graph if _moving != null else _graph
 		var node := graph.find_node_within(xz, NODE_SNAP_M)
@@ -1156,6 +1440,40 @@ func _resolve_point(ground_hit: Dictionary, reference: Vector3, use_angle: bool)
 			_last_snap = &"angle"
 		point = shaped
 	return {"position": point, "node_id": &""}
+
+
+## A moved node: a road or a road end it may join, else the grid, and then the clean angles
+## of the roads that follow it.
+func _resolve_move(xz: Vector2, free: bool) -> Dictionary:
+	_lines = []
+	var step := 0.0 if free else RoadAngles.STEPS[angle_step]
+	if _moving != null and not free and (magnets_enabled if _session != null else snap_enabled):
+		var node := _move_graph.find_node_within(xz, NODE_SNAP_M)
+		if node != null:
+			_last_snap = &"node"
+			return {"position": node.position, "node_id": node.id}
+		var on_road := snap_to_road(xz)
+		if not on_road.is_empty():
+			_last_snap = &"road"
+			var host := _move_graph.get_segment(_move_graph.nearest_segment(xz, SEGMENT_SNAP_SEARCH_M)["segment_id"])
+			var spot: Vector3 = on_road["position"]
+			var fit: Variant = null
+			if not _anchors.is_empty():
+				fit = RoadAngles.on_line(Vector2(spot.x, spot.z), _anchors[0], host.get_plan_polyline(), step, NODE_SNAP_M)
+			if fit != null:
+				on_road["position"] = Vector3(fit.x, TerrainService.get_height_at(fit.x, fit.y), fit.y)
+				_lines = [[_anchors[0]["pos"], fit]]
+			return on_road
+	if snap_enabled and not free:
+		xz = GridManager.snap_position(xz)
+		_last_snap = &"grid"
+	var clean := RoadAngles.snap(xz, _anchors, step)
+	if GridManager.is_in_bounds(clean["point"]):
+		xz = clean["point"]
+		_lines = clean["lines"]
+		if not _lines.is_empty():
+			_last_snap = &"angle"
+	return {"position": Vector3(xz.x, TerrainService.get_height_at(xz.x, xz.y), xz.y), "node_id": &""}
 
 
 ## The nearest point on an existing road's centreline when `xz` is over that road

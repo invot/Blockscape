@@ -32,7 +32,14 @@ static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 			var rects: Array = shape["rects"]
 			var spot: Vector2 = (rects[0] as Rect2).position if not rects.is_empty() else Vector2.ZERO
 			sink.mark(&"platform", "p%d" % int(shape["id"]), Transform3D(Basis.IDENTITY, Vector3(spot.x, 0.0, spot.y)))
-		draw(shape, sink, origin)
+		if sink.book == null:
+			draw(shape, sink, origin)
+			continue
+		# A solved platform says all there is to draw.
+		var key := [&"platform", shape, origin]
+		if not sink.book.take(sink, key):
+			draw(shape, sink, origin)
+			sink.book.done(sink, key)
 	Trellis.append(plan, sink, origin)
 	if sink.recording:
 		sink.mark(&"ground", "bank", Transform3D.IDENTITY)

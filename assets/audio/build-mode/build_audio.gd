@@ -42,6 +42,8 @@ const PLANTS: Array[StringName] = [&"lawn", &"tuft", &"clover", &"lawn_daisy", &
 
 ## First match wins: a word found in a material, finish, surface or item id.
 const WORDS := [
+	# Painted boards and metal are still boards and metal; a repaint posts its own cue.
+	["board_painted", &"timber"], ["metal_painted", &"metal"],
 	["paint", &"paint"],
 	["glass", &"glass"], ["window", &"glass"],
 	["gravel", &"gravel"],

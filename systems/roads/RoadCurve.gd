@@ -323,7 +323,7 @@ static func move_anchor(segment: RoadSegment, anchor_index: int, position: Vecto
 		return {"ok": false, "reason": "This grip is no longer on the road."}
 	var row: Dictionary = rows[anchor_index]
 	if not bool(row.get("editable", false)):
-		return {"ok": false, "reason": "Ends are moved with the Move end tool."}
+		return {"ok": false, "reason": "Ends are moved with the Move tool."}
 	if not position.is_finite():
 		return {"ok": false, "reason": "That point is not on the map."}
 	var half := segment.get_total_width() * 0.5
@@ -347,7 +347,7 @@ static func move_anchor(segment: RoadSegment, anchor_index: int, position: Vecto
 	var original := segment.control_points
 	var pi := int(row["point_index"])
 	if pi <= 0 or pi >= original.size() - 1:
-		return {"ok": false, "reason": "Ends are moved with the Move end tool."}
+		return {"ok": false, "reason": "Ends are moved with the Move tool."}
 	if not segment.widths.is_empty() or not segment.handles.is_empty() or not segment.path_id.is_empty():
 		# Paths with per-point widths or handles keep their point count: move just the grip.
 		var moved := original.duplicate()

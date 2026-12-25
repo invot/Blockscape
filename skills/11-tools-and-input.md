@@ -158,7 +158,20 @@ will charge — computed by the same function, not a parallel one.
 | `Space` | pause / resume |
 | `F` | frame selection |
 | `Home` | frame working area; in the Block Builder, the building |
-| `F12` | screenshot to `user://shots/` (dev builds only) |
+| `F9` | open / close the View panel (`ui/build_mode/bm10_4_h/photo_mode.gd`, CR-105); while a gesture is held it asks to finish it first |
+| `F12` | picture without the interface, a new PNG in `user://screenshots`. The View panel answers it before the old developer shot |
+
+`F12` and `H` are refused while a drag is held (`has_held_gesture()`).
+
+Roads **Move** (BM11.6): drag a node, or click, move, click. `Esc` / right click drops it. `RoadAngles.chosen` (45, 90, Free) serves the
+Roads tool and the planner's Streets step; `Shift` frees it. A moved node is a draft row until Apply. In the planner a held node keeps
+`is_gesture_open()` true without a button down.
+
+Bulldozer (BM11.7): one kind at a time or everything (`DemolishTool` option `what`, last value `communities`). `get_removal_targets()` is
+both what is marked and what goes. A community goes on the second click. The planner's access point has its own card with Delete (`Del`).
+
+While the View panel is open it takes every key: `H` hides the interface, `F` / `Home` frame, `1`-`5` go to a
+saved view, `Ctrl+1`-`Ctrl+5` save one, `Esc` closes. Held camera keys keep working.
 
 `Ctrl+Z` is disabled while a stroke is live (`ToolService.get_active_tool()` has an armed drag, or
 `has_held_gesture()`) — undoing mid-stroke corrupts the command's before/after snapshot.

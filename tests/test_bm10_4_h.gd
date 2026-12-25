@@ -321,3 +321,52 @@ func test_show_turns_the_builders_camera_and_only_the_builders() -> void:
 	stage.leave_host(host)
 	host.free()
 	panel.free()
+
+
+func test_no_picture_and_no_hiding_under_a_held_drag_in_an_open_view() -> void:
+	var rig := _rig("held")
+	var photo: PhotoMode = rig["photo"]
+	var host: FakeHost = rig["host"]
+	check_true(photo.open(), "opens")
+	host.held = true
+	var result: Dictionary = await photo.take_picture()
+	check_false(result["ok"], "no picture")
+	check_eq(result["reason"], "Finish or cancel the drag first.", "and why")
+	photo.set_interface_hidden(true)
+	check_false(photo.is_interface_hidden(), "the interface stays")
+	check_false(host.clean, "the builder was never told to let go")
+	_drop(rig)
+
+
+func test_reopening_after_a_message_keeps_no_empty_row() -> void:
+	var rig := _rig("strip")
+	var photo: PhotoMode = rig["photo"]
+	photo.open()
+	photo.go_to_view(3)
+	var line := photo.find_child("Status", true, false) as Label
+	check_true(line.visible, "the message has a row")
+	photo.close()
+	photo.open()
+	check_false(line.visible, "an emptied message keeps none")
+	_drop(rig)
+
+
+func test_show_is_offered_once_the_builder_has_taken_the_view() -> void:
+	var stage := ServiceLocator.get_service(&"presentation") as PresentationService
+	var panel: VBoxContainer = load("res://ui/build_mode/bm6_4_h/opening_panel.gd").new()
+	_root().add_child(panel)
+	var rows := [{"id": 1, "kind": "door", "state": "offer", "name": "Back door", "position": Vector3(1, 0, 2)}]
+	# The order BlockBuilder.open() has: the HUD is filled, then the view entered.
+	panel.refresh({"links": rows})
+	var host := FakeHost.new()
+	host.state = {"target": Vector3.ZERO, "distance": 40.0}
+	_root().add_child(host)
+	stage.enter_host(host)
+	# The runner waits for no frame, so the deferred look is taken here.
+	panel._offer_show(rows)
+	check_true(panel.list.can_show, "offered")
+	check_true(panel.links_box.find_child("show", true, false) != null, "with its button")
+	stage.leave_host(host)
+	host.free()
+	panel.links_box.free()
+	panel.free()

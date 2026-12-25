@@ -24,12 +24,16 @@ const MERGE_M := 0.5
 ## A path that crosses at less than about 25 degrees gets a plain opening.
 const SLANT := 0.42
 const CELL_M := 24.0
+const Batches := preload("res://systems/interaction/build_mode/bm6_3_i/FenceBatches.gd")
+const FencePlatforms := preload("res://systems/interaction/build_mode/bm6_3_i/FencePlatforms.gd")
 
 var _records := {} ## StringName -> Dictionary
-var _nodes := {} ## StringName -> MeshInstance3D
+var _batches := Batches.new() ## what is drawn
 var _areas := {} ## fence id -> Rect2 around its line
 var _grid := {} ## Vector2i -> Array of the fence ids whose area reaches into that cell
 var _dirty := {} ## fences to draw again
+var _platforms := FencePlatforms.new() ## decks that were built over a fence
+var _feet := {} ## fence id -> the ground it was drawn on
 var _cuts := {} ## fence id -> which of its sections stand on a street or in a house
 var _map: ProtectionMap = null ## tells where streets and houses changed
 var _look := false ## something may have changed around the fences
@@ -37,6 +41,11 @@ var _sources_then := {} ## the map's sources when I was told so
 var _near := {} ## fences beside a real change, to check again
 var _all_near := false
 var _revision := 0
+
+
+func _init() -> void:
+	_batches.name = "FenceBatches"
+	add_child(_batches)
 
 
 func setup() -> void:
@@ -164,7 +173,7 @@ static func ground_at(point: Vector2) -> float:
 ## Both sides of a fence as something to grow on, [] when there is no such fence.
 func get_climb_surfaces(fence_id: StringName) -> Array[Dictionary]:
 	var record := peek(fence_id)
-	return FenceSupports.surfaces(record, holes_of(record), _blocker(record)) if not record.is_empty() else ([] as Array[Dictionary])
+	return FenceSupports.surfaces(record, _drawn_holes(record), _blocker(record)) if not record.is_empty() else ([] as Array[Dictionary])
 
 
 ## The surfaces around a place, for a pointer or a brush.
@@ -650,31 +659,52 @@ func draw_now() -> void:
 	var drawn := _dirty.keys()
 	for id: StringName in drawn:
 		if not _records.has(id):
-			if _nodes.has(id):
-				_nodes[id].queue_free()
-				_nodes.erase(id)
+			_batches.drop(id)
 			_cuts.erase(id)
+			_feet.erase(id)
 			continue
-		if not _nodes.has(id):
-			var node := MeshInstance3D.new()
-			node.name = String(id)
-			add_child(node)
-			_nodes[id] = node
 		var record: Dictionary = _records[id]
 		_cuts[id] = _cuts_of(record)
-		_nodes[id].mesh = FenceMesh.build(record, holes_of(record), _blocker(record))
+		var holes := _drawn_holes(record)
+		_feet[id] = _feet_of(record)
+		_batches.put(id, record["kind"], record["points"][0], FenceMesh.parts(record, holes, _blocker(record)))
 	_dirty.clear()
+	_batches.flush()
 	if not drawn.is_empty():
 		supports_changed.emit(drawn)
 
 
+## One fence as it is drawn now, as a mesh of its own. Built when asked.
 func get_mesh(fence_id: StringName) -> Mesh:
-	return (_nodes[fence_id] as MeshInstance3D).mesh if _nodes.has(fence_id) else null
+	return _batches.mesh_of(fence_id)
 
 
+## A stroke tells the square around the brush, but under most of its fences nothing moves:
+## built lots keep their ground.
 func _on_terrain_edited(rect: Rect2) -> void:
 	for id in _ids_near(rect.grow(1.0)):
-		_dirty[id] = true
+		if _feet.get(id) != _feet_of(_records[id]):
+			_dirty[id] = true
+
+
+## The ground under everything FenceMesh stands on it: posts, corners and the ends of openings.
+func _feet_of(record: Dictionary) -> PackedFloat32Array:
+	var points: PackedVector2Array = record["points"]
+	var out := PackedFloat32Array()
+	for distance in FenceShape.posts(points):
+		out.append(ground_at(FenceShape.at(points, distance)))
+	for hole in _drawn_holes(record):
+		out.append(ground_at(FenceShape.at(points, float(hole["from_m"]))))
+		out.append(ground_at(FenceShape.at(points, float(hole["to_m"]))))
+	return out
+
+
+## The openings of a record, and where a deck was built over it. For the picture and what grows
+## on it only: gates, prices and the eraser go by the record.
+func _drawn_holes(record: Dictionary) -> Array[Dictionary]:
+	var out := holes_of(record)
+	out.append_array(_platforms.holes(record["points"], float(record["height_m"])))
+	return out
 
 
 func _surroundings_changed() -> void:
@@ -721,6 +751,7 @@ func _find_cuts() -> void:
 		if _map != null and is_same(_map.get_sources(), _sources_then):
 			_map.update()
 		_sources_then = {}
+	_streets_or_houses_changed(_platforms.changes())
 	if _all_near:
 		_all_near = false
 		for id: StringName in _records:
@@ -738,10 +769,10 @@ func _cuts_of(record: Dictionary) -> int:
 	var facts := PackedByteArray()
 	for i in range(1, stops.size()):
 		facts.append(int(blocked.call(FenceShape.at(points, (stops[i - 1] + stops[i]) * 0.5))))
-	return hash(facts)
+	return hash([facts, _platforms.holes(points, float(record["height_m"]))])
 
 
-## (point) -> bool: a street, a junction or a house stands there.
+## (point) -> bool: a street, a junction, a house or its low deck stands there.
 func _blocker(record: Dictionary) -> Callable:
 	var streets: Array[Dictionary] = []
 	if _map != null:
@@ -749,7 +780,10 @@ func _blocker(record: Dictionary) -> Callable:
 			if row["kind"] != &"path":
 				streets.append(row)
 	var buildings: Object = ServiceLocator.get_service(&"buildings")
+	var decks := _platforms.blocks(_area_of(record), float(record["height_m"]))
 	return func(point: Vector2) -> bool:
+		if decks.is_valid() and decks.call(point):
+			return true
 		if not streets.is_empty() and ProtectionMap.on_paving(streets, point):
 			return true
 		return buildings != null and buildings.has_method(&"query_at") and buildings.call(&"query_at", point) != null

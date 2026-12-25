@@ -147,7 +147,7 @@ func test_view_model_hides_outside_and_formats_local_and_whole() -> void:
 	check_eq(idle["spans"], "No changes", "clean plan says so")
 	check_false(bool(idle["apply_enabled"]), "clean plan cannot be applied")
 	check_true(bool(idle["discard_enabled"]), "Discard still exits the tool")
-	check_eq(idle["local_detail"], "No change yet. Draw a road to quote it.", "empty local readout")
+	check_eq(idle["local_detail"], "No change yet.", "empty local readout")
 	check_eq(idle["local_delta"], "§ 0", "empty local delta")
 
 	check_eq(RoadPlanHud.spans_text(0), "No changes", "zero spans")

@@ -28,7 +28,15 @@ const BEDS := [
 	[["lupine", 1.15, 0.3], ["wildflower", 1.35, 0.25], ["ornamental", 0.9, 0.45], ["shrub", 0.7, 0.55]],
 	[["daisy", 1.2, 0.25], ["wildflower", 1.3, 0.25], ["rose", 0.7, 0.55], ["ornamental", 0.95, 0.45]],
 ]
+## Time for planting tiles in one frame, and from how many waiting tiles on (a load, another
+## quality) it is six at a time instead.
+const FRAME_BUDGET_US := 3500
+const MANY := 12
 var canvas: TerrainCanvas
+## The painted cover and what turns a place into one of its pixels, for one tile's planting.
+var _paint := PackedByteArray()
+var _side := 0
+var _width := 1.0
 var _tiles: Dictionary = {}
 var _dirty: Dictionary = {}
 var _mask := PackedByteArray()
@@ -172,6 +180,8 @@ func _process(delta: float) -> void:
 	if _dirty.is_empty():
 		return
 	var remaining := 6
+	var start := Time.get_ticks_usec()
+	var many := _dirty.size() > MANY
 	for key: Vector2i in _dirty.keys():
 		_dirty.erase(key)
 		if _tiles.get(key) != null:
@@ -182,7 +192,7 @@ func _process(delta: float) -> void:
 		if not batches.is_empty():
 			_tiles[key] = _publish(batches, self, float(TILE), moments)
 		remaining -= 1
-		if remaining == 0:
+		if remaining == 0 or (not many and Time.get_ticks_usec() - start > FRAME_BUDGET_US):
 			break
 
 
@@ -190,6 +200,7 @@ func _scatter(key: Vector2i) -> Dictionary:
 	var batches := {}
 	var rng := RandomNumberGenerator.new()
 	var origin := Vector2(key * TILE)
+	_read_paint()
 	for z in range(0, TILE, CELL):
 		for x in range(0, TILE, CELL):
 			var site := origin + Vector2(x + 2, z + 2)
@@ -198,8 +209,7 @@ func _scatter(key: Vector2i) -> Dictionary:
 			var p := site + Vector2(rng.randf_range(-1.45, 1.45), rng.randf_range(-1.45, 1.45))
 			if not GridManager.is_in_bounds(p):
 				continue
-			var pixel := Vector2i(canvas.world_to_pixel(p.x, p.y).round())
-			var code := canvas.cover.get_pixelv(pixel).a8
+			var code := _paint_at(p)
 			var mix_id := code >> 5
 			if mix_id == MIX.NONE or mix_id == MIX.GARDEN or (code & 31) == 0:
 				continue
@@ -211,7 +221,7 @@ func _scatter(key: Vector2i) -> Dictionary:
 				p = site
 				if not GridManager.is_in_bounds(p):
 					continue
-				code = canvas.cover.get_pixelv(Vector2i(canvas.world_to_pixel(p.x, p.y).round())).a8
+				code = _paint_at(p)
 				if code >> 5 != MIX.ORCHARD:
 					continue
 			var covered := TerrainProtection.value_at(_mask, canvas, p)
@@ -297,9 +307,18 @@ func _garden(batches: Dictionary, key: Vector2i, corner: Vector2) -> void:
 		_place(batches, kind[0], Vector3(p.x, h - 0.04, p.y), float(kind[1]) * size, rng)
 
 
+func _read_paint() -> void:
+	_paint = canvas.cover.get_data()
+	_side = canvas.get_resolution()
+	_width = canvas.config.district_size
+
+
+## The plant mix and density painted at a place. As TerrainCanvas.world_to_pixel() has it.
 func _paint_at(p: Vector2) -> int:
-	var last := canvas.get_resolution() - 1
-	return canvas.cover.get_pixelv(Vector2i(canvas.world_to_pixel(p.x, p.y).round()).clamp(Vector2i.ZERO, Vector2i(last, last))).a8
+	var last := _side - 1
+	var x := clampi(roundi((p.x + _width * 0.5) / _width * last), 0, last)
+	var y := clampi(roundi((p.y + _width * 0.5) / _width * last), 0, last)
+	return _paint[(y * _side + x) * 4 + 3]
 
 
 ## Which plants stay on a half worn path. From the place alone: the random numbers of the
@@ -317,8 +336,7 @@ func _understory(batches: Dictionary, p: Vector2, mix_id: int, size: float, rng:
 		var q := p + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.35, CLUSTER_REACH)
 		if not GridManager.is_in_bounds(q):
 			continue
-		var pixel := Vector2i(canvas.world_to_pixel(q.x, q.y).round())
-		if canvas.cover.get_pixelv(pixel).a8 >> 5 != mix_id:
+		if _paint_at(q) >> 5 != mix_id:
 			continue
 		var y := canvas.get_height_at(q.x, q.y)
 		if y < canvas.get_water_level() - 0.05 or canvas.get_normal_at(q.x, q.y).y < 0.78:

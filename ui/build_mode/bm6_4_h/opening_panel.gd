@@ -63,6 +63,9 @@ func refresh(state: Dictionary) -> void:
 		var urgent := rows.filter(_needs_player)
 		shown = urgent + rows.filter(func(row: Dictionary) -> bool: return not _needs_player(row))
 	list.show_rows(shown.slice(0, LINKS_SHOWN))
+	# The builder binds its HUD before it takes the view, so look again after.
+	if not list.can_show:
+		_offer_show.call_deferred(shown.slice(0, LINKS_SHOWN))
 	var left := shown.size() - LINKS_SHOWN
 	_more.visible = left > 0
 	_more.text = "%d more: click that wall to see it" % left
@@ -70,6 +73,13 @@ func refresh(state: Dictionary) -> void:
 	visible = actions.visible or _why.visible
 	about.visible = about.visible and visible
 	links_box.visible = list.visible
+
+
+func _offer_show(rows: Array) -> void:
+	if list.can_show or _builder_view() == null:
+		return
+	list.can_show = true
+	list.show_rows(rows)
 
 
 ## "Front, floor 1: 3 windows joined": what the buttons act on. A linked opening

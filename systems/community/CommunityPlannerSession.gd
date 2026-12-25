@@ -112,7 +112,7 @@ const STEP_OPTION_ALIASES := {
 
 const STEP_HINTS := {
 	&"area": "Click the map to place corners. Three corners make a shape.",
-	&"access": "Click the boundary to add an entrance. Choose Streets when ready.",
+	&"access": "Click the boundary to add an access point, or click one to select it. Choose Streets when ready.",
 	&"streets": "Pick a pattern, then drag a node or draw an extra street.",
 	&"lots": "Drag a lot line, or place a lot on a frontage.",
 	&"gaps_alleys": "Open a gap between lots or turn on a rear alley.",
@@ -323,7 +323,7 @@ func get_planner_snapshot() -> Dictionary:
 		"step": step,
 		"steps": steps,
 		"tool_mode": &"community_planner",
-		"selection": selection.duplicate(true),
+		"selection": _selection_view(),
 		"params": _params_view(),
 		"param_specs": _param_specs(),
 		# Authoritative step surface (CP3.6): the active module's options, the access
@@ -1193,10 +1193,31 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 ## Placing or removing a corner changes the step hint, the undo button and the step gate.
 func _with_draft_updates(call_module: Callable) -> bool:
 	var before := _draft_count()
+	var selected: Variant = _module_selection().get("key", &"")
 	var consumed := bool(call_module.call())
-	if _draft_count() != before:
+	if _draft_count() != before or _module_selection().get("key", &"") != selected:
 		planner_state_changed.emit()
 	return consumed
+
+
+## True while a corner is being placed or something is being dragged. A resting pointer is
+## no drag, so nothing has to help it line up (BM11.7).
+func is_drag_live() -> bool:
+	return _active_module != null and _active_module.is_gesture_open()
+
+
+## What the player clicked in the active step, when that step describes it for the
+## selection card: a Dictionary with a `label`. {} otherwise.
+func _module_selection() -> Dictionary:
+	if _active_module == null or not _active_module.has_method("get_selection"):
+		return {}
+	var value: Variant = _active_module.call("get_selection")
+	return value if value is Dictionary and (value as Dictionary).has("label") else {}
+
+
+func _selection_view() -> Dictionary:
+	var own := _module_selection()
+	return (selection if own.is_empty() else own).duplicate(true)
 
 
 func _draft_count() -> int:
@@ -2400,7 +2421,7 @@ func _context_actions_view() -> Array:
 	var out: Array = []
 	if _active_module == null:
 		return out
-	var key := StringName(str(selection.get("key", &"")))
+	var key := StringName(str(_selection_view().get("key", &"")))
 	for row in _active_module.get_context_actions(key):
 		if row is Dictionary:
 			out.append((row as Dictionary).duplicate(true))

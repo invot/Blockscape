@@ -36,7 +36,19 @@ void fragment() {
 		NORMAL = -NORMAL;
 	}
 	ALBEDO = tint;
-	EMISSION = tint * glow;
 	SPECULAR = 0.5 * smoothstep(0.3, 0.8, wrap); // sky sheen on crowns only
 	ROUGHNESS = wrap; // only the light wrap reads it
+}
+
+// The engine's own wrapped light, and a share of the sun that reaches every leaf, in the
+// shade too. It used to be a fixed glow, which shone at night (BM11.3). SUN is the energy of
+// the daylight the plants were tuned in.
+const float SUN = 1.15;
+
+void light() {
+	float wide = 1.0 + ROUGHNESS;
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * ATTENUATION * max(dot(NORMAL, LIGHT) + ROUGHNESS, 0.0) / (wide * wide);
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += LIGHT_COLOR / PI * glow / SUN;
+	}
 }

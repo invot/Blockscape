@@ -17,6 +17,8 @@ const EDGE := Tokens.REGION_GAP
 const PROMPT_WIDTH := 420.0
 const PROMPT_PAD := 18
 const TOP_INSET := 48.0
+## Kept free under the panel: the notice history button sits in that corner.
+const CORNER_BUTTON := Tokens.HIT_SIZE + 8.0
 const POLL_SECONDS := 0.1
 const BAD_INK := Color("a02836")
 const TOGGLE_HEIGHT := 34.0
@@ -24,6 +26,7 @@ const TOGGLE_HEIGHT := 34.0
 const SHORT_SPAN_M := 6.0
 const MIN_SPAN_M := 2.0
 
+var _scroll: ScrollContainer = null
 var _panel: PanelContainer = null
 var _dirty_chip: Label = null
 var _north: Label = null
@@ -249,7 +252,7 @@ func refresh() -> void:
 		else "No terrain sample yet."
 	)
 	_scale.text = scale_label(float(view["ortho_size"]), _viewport_height())
-	_prompt_body.text = "%s drawn. Keep editing, Apply the plan, or Discard it." % str(view["spans"])
+	_prompt_body.text = "%s. Keep editing, Apply the plan, or Discard it." % str(view["spans"])
 	_set_prompt(bool(view["exit_pending"]))
 	_request_dock()
 
@@ -263,9 +266,21 @@ func dock(viewport: Vector2, bottom_inset: float = Tokens.BOTTOM_PANEL_H) -> voi
 	var area := _viewport_area()
 	if area.x <= 0.0 or area.y <= 0.0:
 		return
-	var rect := dock_rect(area, _panel.get_combined_minimum_size(), _bottom_inset, _grip_screen())
+	var bottom := _bottom_inset + CORNER_BUTTON
+	_fit_scroll(area.y - TOP_INSET - bottom - EDGE)
+	var rect := dock_rect(area, _panel.get_combined_minimum_size(), bottom, _grip_screen())
 	_panel.size = rect.size
 	_panel.position = rect.position
+
+
+## As tall as its rows, or as much of `room` as the fixed rows leave. Set only on a
+## change: each change queues another dock.
+func _fit_scroll(room: float) -> void:
+	var fixed := _panel.get_combined_minimum_size().y - _scroll.get_combined_minimum_size().y
+	var rows := (_scroll.get_child(0) as Control).get_combined_minimum_size().y
+	var height := floorf(clampf(rows, 0.0, maxf(room - fixed, 0.0)))
+	if not is_equal_approx(height, _scroll.custom_minimum_size.y):
+		_scroll.custom_minimum_size.y = height
 
 
 func get_panel() -> PanelContainer:
@@ -529,6 +544,8 @@ static func snap_text(source: Variant) -> String:
 			return "Snap: Tangent guide"
 		&"grid":
 			return "Snap: Grid"
+		&"angle":
+			return "Snap: Clean angle"
 		&"road", &"segment", &"centreline":
 			return "Snap: Road centre"
 		&"grip":
@@ -591,6 +608,8 @@ static func hint_text(snapshot: Dictionary) -> String:
 		return "Can't place this yet: %s" % reason
 	var pending: Array = snapshot.get("pending_nodes", []) if snapshot.get("pending_nodes", []) is Array else []
 	var items: Array = snapshot.get("items", []) if snapshot.get("items", []) is Array else []
+	if bool(snapshot.get("moves_nodes", false)):
+		return "Drag a white dot, or click it and click its new place." if items.is_empty() else "Drag the next white dot, or Apply the plan."
 	if not pending.is_empty():
 		if bool(snapshot.get("can_straighten", false)):
 			return "Drag the middle dot to bend, or press Straighten (S). Enter finishes."
@@ -713,7 +732,7 @@ static func local_detail_text(
 	local: Dictionary, length_m: float, grade: float, owners: int, dirty: bool
 ) -> String:
 	if not dirty or local.is_empty():
-		return "No change yet. Draw a road to quote it."
+		return "No change yet."
 	var touches := "no road touched" if owners <= 0 else ("touches 1 road" if owners == 1 else "touches %d roads" % owners)
 	return "%s m · %.1f%% grade · %s" % [_metres(length_m), grade, touches]
 
@@ -982,7 +1001,7 @@ func _build_panel() -> void:
 	local_col.add_child(_local_delta)
 
 	# Latest span detail: length, grade and touched roads, under the totals.
-	_local_detail = _label("No change yet. Draw a road to quote it.", Tokens.FS_MICRO, Tokens.TEXT_500)
+	_local_detail = _label("No change yet.", Tokens.FS_MICRO, Tokens.TEXT_500)
 	_local_detail.name = "LocalDetail"
 	_local_detail.tooltip_text = "Length, worst grade and existing roads touched by the latest span."
 	box.add_child(_local_detail)
@@ -1060,6 +1079,25 @@ func _build_panel() -> void:
 	_apply_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_apply_button.pressed.connect(_on_apply_pressed)
 	actions.add_child(_apply_button)
+
+	# A low window (150 %) scrolls what is between the title and the reason, so the
+	# totals never push Apply off the screen or over the drawer.
+	var middle := VBoxContainer.new()
+	middle.name = "PlanMiddle"
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	middle.add_theme_constant_override("separation", 6)
+	middle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for child: Node in box.get_children().slice(1, _reason.get_index()):
+		box.remove_child(child)
+		middle.add_child(child)
+	_scroll = ScrollContainer.new()
+	_scroll.name = "PlanScroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_scroll.add_child(middle)
+	box.add_child(_scroll)
+	box.move_child(_scroll, 1)
+	middle.minimum_size_changed.connect(_queue_dock, CONNECT_DEFERRED)
 
 
 func _build_prompt() -> void:
@@ -1157,6 +1195,9 @@ func _action_button(text: String, tip: String, variation: StringName) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.theme_type_variation = variation
+	if variation == &"PillButton":
+		# The theme has no focus colour for pills; the white default is invisible on them.
+		button.add_theme_color_override("font_focus_color", Tokens.TEXT_900)
 	button.focus_mode = Control.FOCUS_ALL
 	button.custom_minimum_size.y = Tokens.HIT_SIZE
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

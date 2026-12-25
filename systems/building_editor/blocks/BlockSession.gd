@@ -178,6 +178,7 @@ var _undo: Array[Dictionary] = []
 var _redo: Array[Dictionary] = []
 var _redo_kept: Array[Dictionary] = []
 var _unsettled := false
+var _emitting := false ## listeners of plan_changed are running, `changed` follows
 var _stroke_open := false
 var _stroke_saved := false
 ## A slider's stroke was taken back while it is still held: it changes nothing more.
@@ -661,7 +662,8 @@ func set_site_status(status: Dictionary) -> void:
 	if status == site_status:
 		return
 	site_status = status
-	changed.emit()
+	if not _emitting: # Else it goes out with the step.
+		changed.emit()
 
 
 # --- history ------------------------------------------------------------------
@@ -845,7 +847,9 @@ func _emit_plan() -> void:
 			_level(plan)
 	_sync_dirty()
 	_settle()
+	_emitting = true
 	plan_changed.emit()
+	_emitting = false
 	changed.emit()
 
 

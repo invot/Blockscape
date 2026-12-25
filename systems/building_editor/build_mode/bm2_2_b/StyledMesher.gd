@@ -28,6 +28,7 @@ static func cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 	var mass := plan.mass_of(cell)
 	var look := plan.look_of(mass)
 	var height := plan.level_height(cell.y)
+	var number: int = sink.book.number_of(look) if sink.book != null else 0
 	for dir in 4:
 		if not plan.shows_wall(cell, dir):
 			continue
@@ -42,6 +43,13 @@ static func cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 			"left": run_continues(plan, cell, dir, -1), "right": run_continues(plan, cell, dir, 1),
 			"accent": _own(plan, cell, dir, &"accent", look["accent"])}
 		var joined := plan.set_at(cell, dir)
+		var key := []
+		if number != 0 and joined.is_empty() and not detail in [&"door", &"garden_door", &"shop"]:
+			# Everything the rest of this bay reads.
+			key = [&"bay", frame.origin, dir, cell.y, width, height, detail, opening, wall, number, bay["left"], bay["right"], bay["accent"],
+				plan.has(cell + Vector3i.UP), plan.exposed(cell, (dir + 1) % 4), plan.stood_on(cell, dir).is_empty(), plan.roll_inputs(cell, dir)]
+			if sink.book.take(sink, key):
+				continue
 		if not joined.is_empty():
 			if detail == &"garden_door":
 				var cut := Openings.Sets.slice(joined, width)
@@ -72,6 +80,8 @@ static func cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 					_window(plan, sink, frame, hole, look, bay, detail == &"arch")
 		_bands(plan, sink, frame, look, bay)
 		_corner(plan, sink, frame, look, bay)
+		if not key.is_empty():
+			sink.book.done(sink, key)
 
 
 static func _own(plan: BlockPlan, cell: Vector3i, dir: int, field: StringName, fallback: StringName) -> StringName:

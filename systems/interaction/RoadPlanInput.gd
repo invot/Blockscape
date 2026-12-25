@@ -262,7 +262,7 @@ static func metres_per_pixel(camera: Camera3D, at: Vector3) -> float:
 		return plan_camera.get_plan_size() / maxf(height, 1.0)
 	var a := camera.unproject_position(at)
 	var b := camera.unproject_position(at + Vector3.RIGHT)
-	return maxf(a.distance_to(b), 0.0001)
+	return 1.0 / maxf(a.distance_to(b), 0.0001)
 
 
 func _best_node(

@@ -28,6 +28,8 @@ signal group_changed(count: int)
 signal road_plan_snap_changed(record: Dictionary)
 
 const HOVER_HZ := 30.0
+## From the middle of the widest road to its lane handles.
+const LANE_REACH_M := 14.0
 const DRAG_THRESHOLD_PX := 4.0
 ## Right button: a press starts a candidate; past this travel it is a pan, else a click.
 const RIGHT_DRAG_THRESHOLD_PX := 6.0
@@ -111,6 +113,7 @@ var _road_input := RoadPlanInput.new()
 var _road_snap_record: Dictionary = {}
 var _last_map_screen := Vector2.INF
 var _road_grip_dragging := false
+var _road_view_seen: Array = []
 var _road_grip_tool: ToolBase = null
 var _road_anchor_dragging := false
 var _road_anchor_tool: ToolBase = null
@@ -251,6 +254,7 @@ func _sync_road_plan() -> void:
 	if camera != null and camera.has_method(&"apply_road_plan"):
 		camera.call(&"apply_road_plan", active, inspecting)
 	if active != was_active or inspecting != was_inspecting:
+		_road_view_seen = []
 		_road_input.reset()
 		_road_snap_record = {}
 		_last_map_screen = Vector2.INF
@@ -347,9 +351,12 @@ func _process(delta: float) -> void:
 	if _road_plan_inspecting:
 		_clear_hover()
 		return
+	if not RoadLaneInput.shown.is_empty() and (not _road_plan_active or _gui_owns_pointer()):
+		_show_lane_handles(_pointer_screen)
 	if _gui_owns_pointer():
 		_clear_hover()
 		return
+	_resend_road_pointer()
 	_hover_accum += delta
 	if _hover_accum < 1.0 / HOVER_HZ:
 		return
@@ -821,10 +828,40 @@ func _resolve_road_plan_hit(tool: ToolBase, event: InputEvent, hit: Dictionary) 
 	if snapshot.is_empty() or not bool(snapshot.get("active", false)):
 		return hit
 	var mouse := event as InputEventMouse
+	if bool(snapshot.get("moves_nodes", false)):
+		# The tool joins roads itself; the magnets here would hold a node to its own old place.
+		snapshot["magnets"] = false
+		snapshot["guides"] = false
 	var result := _road_input.resolve(tool, hit, snapshot, mouse, camera, mouse.position)
 	_publish_road_snap(result.get("record", {}))
 	var resolved: Variant = result.get("hit", hit)
-	return resolved if resolved is Dictionary else hit
+	var out: Dictionary = resolved if resolved is Dictionary else hit
+	if event is InputEventMouseMotion and not tool.is_armed() and _road_press_taken(tool, mouse.position, hit):
+		out = out.duplicate()
+		out["hit"] = false
+	return out
+
+
+## A resting pointer points at another place once the map moves or zooms, or the plan changes.
+func _resend_road_pointer() -> void:
+	var tool := get_active_tool()
+	var camera := _camera()
+	if not _road_plan_active or camera == null or not _pointer_seen or tool == null or not tool.has_method(&"get_view_key"):
+		return
+	var key: Array = tool.call(&"get_view_key")
+	var now := [camera.global_transform, camera.size, key]
+	if key.is_empty() or now == _road_view_seen:
+		return
+	var first := _road_view_seen.is_empty()
+	_road_view_seen = now
+	if first or _camera_is_capturing():
+		return
+	var motion := InputEventMouseMotion.new()
+	motion.position = _pointer_screen
+	motion.global_position = _pointer_screen
+	motion.shift_pressed = Input.is_key_pressed(KEY_SHIFT)
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT if _left_held else 0
+	_dispatch_tool(tool, motion, _tool_hit(tool, motion, _ground_hit(_pointer_screen)))
 
 
 func _adopt_road_plan_source() -> void:
@@ -835,6 +872,11 @@ func _adopt_road_plan_source() -> void:
 		return
 	var source := StringName(snapshot.get("snap_source", &""))
 	if source.is_empty():
+		return
+	if bool(snapshot.get("moves_nodes", false)):
+		var own := _road_snap_record.duplicate(true)
+		own.merge({"source": source, "kind": source}, true)
+		_publish_road_snap(own)
 		return
 	var updated := _road_input.adopt_tool_source(source)
 	if not updated.is_empty():
@@ -1028,6 +1070,11 @@ func is_dragging_marquee() -> bool:
 	if tool == null or not tool.has_method(&"wants_marquee_rect"):
 		return false
 	return bool(tool.call(&"wants_marquee_rect"))
+
+
+## Where words about the hovered thing belong, in screen pixels. INF over a HUD panel.
+func get_note_anchor() -> Vector2:
+	return Vector2.INF if _gui_owns_pointer() or not _pointer_seen else _pointer_screen
 
 
 ## The live drag rectangle in screen pixels, from the press to the pointer.
@@ -1745,6 +1792,64 @@ func _lane_nearest_station(segment: RoadSegment, xz: Vector2) -> float:
 	return best_s
 
 
+## The lane handle a press at `screen` takes: one of those on screen, unless the pointer is
+## nearer to the middle of a road, where a road would start.
+func _lane_handle_at(screen: Vector2) -> Dictionary:
+	_show_lane_handles(screen)
+	var hit := RoadLaneInput.hit_test(_lane_handles, screen, 0)
+	if not bool(hit["hit"]):
+		return {}
+	var ground := _ground_hit(screen)
+	if not ToolService.road_lane_active() and bool(ground.get("hit", false)):
+		var at: Vector3 = ground["position"]
+		var reach := float(hit["distance_px"]) * RoadPlanInput.metres_per_pixel(_camera(), at)
+		if not RoadService.get_network().nearest_segment(Vector2(at.x, at.z), reach).is_empty():
+			return {}
+	return hit["handle"]
+
+
+## Offer the handles of the lane's road, the selected road or the one at the pointer, and only
+## while roads are planned. The overlay draws `RoadLaneInput.shown`, so what is seen is what
+## takes a click.
+func _show_lane_handles(screen: Vector2) -> void:
+	_lane_handles = _lane_handles_near(screen)
+	RoadLaneInput.shown = _lane_handles
+
+
+func _lane_handles_near(screen: Vector2) -> Array[Dictionary]:
+	var none: Array[Dictionary] = []
+	var camera := _camera()
+	var network := RoadService.get_network()
+	var tool := get_active_tool()
+	if camera == null or network == null or tool == null or _gui_owns_pointer() or not _road_plan_active \
+			or _road_plan_inspecting or GameState.play_state != GameState.PlayState.PLAYING:
+		return none
+	var id := _lane_selected_id()
+	if not ToolService.road_lane_active():
+		if tool.has_method(&"offers_lanes") and not tool.call(&"offers_lanes"):
+			return none
+		if id.is_empty() or network.get_segment(id) == null:
+			var ground := _ground_hit(screen)
+			if not bool(ground.get("hit", false)):
+				return none
+			var at: Vector3 = ground["position"]
+			var reach := RoadLaneInput.HANDLE_HIT_PX * RoadPlanInput.metres_per_pixel(camera, at)
+			var near := network.nearest_street(Vector2(at.x, at.z), reach + LANE_REACH_M)
+			if near.is_empty():
+				return none
+			id = near["segment_id"]
+	return ToolService.road_lane_handles(_lane_project(), id)
+
+
+## Whether a press here belongs to a lane handle or a bend of a road, not to the tool.
+func _road_press_taken(tool: ToolBase, screen: Vector2, hit: Dictionary) -> bool:
+	if not tool.has_method(&"get_view_key"):
+		return false
+	if not _lane_handle_at(screen).is_empty():
+		return true
+	return not (tool.call(&"pick_anchor", hit, _road_anchor_radius(hit)) as Dictionary).is_empty()
+
+
 func _handle_lane_button(button: InputEventMouseButton) -> bool:
 	if not _road_plan_active or _road_plan_inspecting or GameState.play_state != GameState.PlayState.PLAYING:
 		return false
@@ -1755,10 +1860,8 @@ func _handle_lane_button(button: InputEventMouseButton) -> bool:
 		var network := RoadService.get_network()
 		if network == null:
 			return false
-		_lane_handles = ToolService.road_lane_handles(project, _lane_selected_id())
-		var hit := RoadLaneInput.hit_test(_lane_handles, button.position, 0)
-		if bool(hit["hit"]):
-			var handle: Dictionary = hit["handle"]
+		var handle := _lane_handle_at(button.position)
+		if not handle.is_empty():
 			var segment := network.get_segment(StringName(str(handle["segment_id"])))
 			if segment == null:
 				return false

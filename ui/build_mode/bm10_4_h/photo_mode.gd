@@ -17,6 +17,7 @@ const NOTICE_TOP := 96.0 ## under the top bars
 const REPLAYED := &"bm10_4_replayed"
 const LOOK_IDS: Array[StringName] = [&"morning", &"midday", &"golden", &"evening", &"night"]
 const UNAVAILABLE := "The view controls aren't available here."
+const HELD := "Finish or cancel the drag first."
 const BRING_BACK := "Click or press H to bring the controls back"
 
 ## Tests give their own stand-in for the service.
@@ -109,9 +110,8 @@ func open() -> bool:
 		return false
 	if GameState.play_state == GameState.PlayState.MODAL:
 		return false
-	var host: Object = stage.get_host() if stage.has_method(&"get_host") else null
-	if host != null and host.has_method(&"has_held_gesture") and host.has_held_gesture():
-		_announce("Finish or cancel the drag first.")
+	if _holding(stage):
+		_announce(HELD)
 		return false
 	var others := _interface_layers()
 	if not _begin(stage, others):
@@ -125,7 +125,7 @@ func open() -> bool:
 	_open = true
 	visible = true
 	_notice.visible = false
-	_status.text = ""
+	_say("") # An emptied line left visible would keep its row.
 	if get_parent() != null:
 		get_parent().move_child(self, -1) # Keys reach the last child first.
 	_show_state()
@@ -156,6 +156,10 @@ func show_look(id: StringName) -> void:
 func set_interface_hidden(hidden: bool) -> void:
 	var stage: Variant = _service()
 	if not _open or stage == null or _taking:
+		return
+	# Hiding the interface would let go of a held drag, and it would be lost.
+	if hidden and _holding(stage):
+		_say(HELD)
 		return
 	stage.set_chrome_visible(not hidden)
 	if hidden:
@@ -201,6 +205,13 @@ func take_picture() -> Dictionary:
 		var why := UNAVAILABLE if stage == null else "The last picture is still being taken."
 		_announce(why)
 		return {"ok": false, "path": "", "reason": why}
+	# A picture hides the interface, which would let go of a held drag.
+	if _holding(stage):
+		if _open and not is_interface_hidden():
+			_say(HELD)
+		else:
+			_announce(HELD)
+		return {"ok": false, "path": "", "reason": HELD}
 	var borrowed: bool = not stage.is_viewing()
 	if borrowed and not _begin(stage, _interface_layers()):
 		_announce(UNAVAILABLE)
@@ -218,6 +229,11 @@ func take_picture() -> Dictionary:
 	else:
 		_announce(said)
 	return result
+
+
+func _holding(stage: Variant) -> bool:
+	var host: Object = stage.get_host() if stage.has_method(&"get_host") else null
+	return host != null and host.has_method(&"has_held_gesture") and host.has_held_gesture()
 
 
 # --- keys and pointer -----------------------------------------------------------

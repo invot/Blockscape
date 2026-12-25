@@ -1,0 +1,408 @@
+BM11.2 results. w10 = export of build-mode-wave-10-end; now = the same export plus the files of BM11.2 (before the last change to BuildingRoot, which takes one lot quote out of each step); w0 = Wave 0.
+One line per round, in turn with the other tree. T = drags.gd, H = shadows.gd, P = step.gd, S = wave-0 scenes.gd
+== H_now_1
+300 houses, bake 3707 ms
+memory static 564 MB, video 660 MB
+near draws 757, objects 1138
+street draws 1466, objects 2276
+district draws 8042, objects 13233
+frame | close | p50 4.43 p95 8.48 max 13.45 ms | gpu p50 3.99 p95 5.92 | draws 1311 prims 1629887
+frame | district | p50 13.33 p95 36.16 max 42.39 ms | gpu p50 7.77 p95 7.92 | draws 7632 prims 8378307
+frame | close | p50 4.44 p95 8.68 max 14.51 ms | gpu p50 4.01 p95 5.78 | draws 1310 prims 1631040
+frame | district | p50 14.23 p95 37.75 max 46.33 ms | gpu p50 7.81 p95 8.14 | draws 7632 prims 8378307
+== H_now_2
+300 houses, bake 3247 ms
+memory static 564 MB, video 660 MB
+near draws 812, objects 1193
+street draws 1468, objects 2278
+district draws 8044, objects 13233
+frame | close | p50 3.79 p95 7.24 max 11.20 ms | gpu p50 3.52 p95 5.22 | draws 1311 prims 1631042
+frame | district | p50 11.56 p95 32.75 max 38.53 ms | gpu p50 6.85 p95 6.99 | draws 7632 prims 8378307
+frame | close | p50 3.87 p95 7.22 max 12.59 ms | gpu p50 3.51 p95 5.08 | draws 1311 prims 1629835
+frame | district | p50 11.37 p95 33.25 max 38.04 ms | gpu p50 6.89 p95 7.05 | draws 7632 prims 8378307
+== H_now_3
+300 houses, bake 4692 ms
+memory static 568 MB, video 660 MB
+near draws 753, objects 1134
+street draws 1259, objects 2069
+district draws 8046, objects 13233
+frame | close | p50 7.12 p95 12.55 max 25.11 ms | gpu p50 4.27 p95 9.41 | draws 1304 prims 1627451
+frame | district | p50 20.92 p95 52.30 max 62.97 ms | gpu p50 7.90 p95 12.00 | draws 7631 prims 8378305
+frame | close | p50 5.57 p95 11.56 max 22.59 ms | gpu p50 3.97 p95 8.24 | draws 1304 prims 1627451
+frame | district | p50 14.55 p95 38.72 max 45.34 ms | gpu p50 7.73 p95 8.03 | draws 7632 prims 8378307
+== H_w10_1
+300 houses, bake 4053 ms
+memory static 568 MB, video 596 MB
+near draws 864, objects 1222
+street draws 2042, objects 2879
+district draws 12894, objects 18012
+frame | close | p50 5.05 p95 12.59 max 19.65 ms | gpu p50 3.96 p95 5.95 | draws 1161 prims 1624385
+frame | district | p50 19.67 p95 42.78 max 53.75 ms | gpu p50 7.79 p95 8.08 | draws 12162 prims 8368569
+frame | close | p50 5.08 p95 11.85 max 19.53 ms | gpu p50 3.97 p95 5.79 | draws 1161 prims 1624385
+frame | district | p50 20.16 p95 44.03 max 50.70 ms | gpu p50 7.83 p95 8.22 | draws 12162 prims 8368569
+== H_w10_2
+300 houses, bake 3532 ms
+memory static 576 MB, video 598 MB
+near draws 928, objects 1286
+street draws 2047, objects 2879
+district draws 12894, objects 18006
+frame | close | p50 4.26 p95 8.91 max 14.03 ms | gpu p50 3.92 p95 5.92 | draws 1171 prims 1626591
+frame | district | p50 16.58 p95 37.67 max 46.14 ms | gpu p50 7.75 p95 7.98 | draws 12162 prims 8368569
+frame | close | p50 4.54 p95 10.25 max 16.49 ms | gpu p50 3.92 p95 5.78 | draws 1171 prims 1626719
+frame | district | p50 17.83 p95 40.01 max 46.65 ms | gpu p50 7.75 p95 8.11 | draws 12161 prims 8368567
+== H_w10_3
+300 houses, bake 5213 ms
+memory static 566 MB, video 598 MB
+near draws 864, objects 1222
+street draws 1840, objects 2672
+district draws 12490, objects 17602
+frame | close | p50 8.19 p95 18.80 max 26.79 ms | gpu p50 4.34 p95 9.16 | draws 1171 prims 1626643
+frame | district | p50 27.59 p95 60.59 max 70.09 ms | gpu p50 7.97 p95 12.02 | draws 12162 prims 8368569
+frame | close | p50 7.42 p95 14.40 max 24.38 ms | gpu p50 4.23 p95 8.92 | draws 1171 prims 1626969
+frame | district | p50 23.08 p95 53.56 max 64.78 ms | gpu p50 7.90 p95 12.14 | draws 12162 prims 8368569
+== P_now_1
+step | trial and commit, nobody listening                           p50    1.8 max    2.1
+step | plan_changed > BuildingRoot.gd.<anonymous lambda>            p50    1.3 max    6.8
+step | plan_changed > BlockBuilder.gd._queue_rebuild                p50    0.0 max    0.0
+step | changed > BlockBuilder.gd._refresh_ghosts                    p50    0.3 max    0.4
+step | changed > block_builder_hud.gd._refresh                      p50   30.3 max   35.3
+step | rebuild                                                      p50    8.5 max   12.5
+step | rest of the frame                                            p50   12.0 max   20.3
+step | frame 1 after                                                p50    4.8 max    9.3
+step | frame 2 after                                                p50    4.9 max    7.1
+step | frame 3 after                                                p50    4.5 max   10.1
+== P_now_2
+step | trial and commit, nobody listening                           p50    2.1 max    2.4
+step | plan_changed > BuildingRoot.gd.<anonymous lambda>            p50    1.9 max   10.8
+step | plan_changed > BlockBuilder.gd._queue_rebuild                p50    0.0 max    0.0
+step | changed > BlockBuilder.gd._refresh_ghosts                    p50    0.4 max    0.6
+step | changed > block_builder_hud.gd._refresh                      p50   34.9 max   43.9
+step | rebuild                                                      p50   10.5 max   13.4
+step | rest of the frame                                            p50   15.7 max   24.6
+step | frame 1 after                                                p50    4.7 max    9.5
+step | frame 2 after                                                p50    6.4 max    9.1
+step | frame 3 after                                                p50    9.0 max    9.3
+== P_now_3
+step | trial and commit, nobody listening                           p50    1.7 max    2.2
+step | plan_changed > BuildingRoot.gd.<anonymous lambda>            p50    1.3 max    6.8
+step | plan_changed > BlockBuilder.gd._queue_rebuild                p50    0.0 max    0.0
+step | changed > BlockBuilder.gd._refresh_ghosts                    p50    0.3 max    0.4
+step | changed > block_builder_hud.gd._refresh                      p50   30.6 max   31.7
+step | rebuild                                                      p50    8.1 max   12.4
+step | rest of the frame                                            p50   12.2 max   19.8
+step | frame 1 after                                                p50    4.7 max    4.8
+step | frame 2 after                                                p50    4.9 max   38.7
+step | frame 3 after                                                p50    4.5 max    4.6
+== P_w10_1
+step | trial and commit, nobody listening                           p50    1.7 max    2.1
+step | plan_changed > BuildingRoot.gd.<anonymous lambda>            p50    0.0 max    0.0
+step | plan_changed > BlockBuilder.gd._queue_rebuild                p50    0.0 max    0.0
+step | changed > BlockBuilder.gd._refresh_ghosts                    p50    0.4 max    0.4
+step | changed > block_builder_hud.gd._refresh                      p50   31.5 max   33.1
+step | rebuild                                                      p50   11.2 max   13.2
+step | rest of the frame                                            p50   46.3 max   54.8
+step | frame 1 after                                                p50    7.4 max   10.2
+step | frame 2 after                                                p50    5.6 max    6.4
+step | frame 3 after                                                p50    9.1 max   10.0
+== P_w10_2
+step | trial and commit, nobody listening                           p50    1.8 max    2.2
+step | plan_changed > BuildingRoot.gd.<anonymous lambda>            p50    0.0 max    0.0
+step | plan_changed > BlockBuilder.gd._queue_rebuild                p50    0.0 max    0.0
+step | changed > BlockBuilder.gd._refresh_ghosts                    p50    0.3 max    0.4
+step | changed > block_builder_hud.gd._refresh                      p50   29.1 max   32.3
+step | rebuild                                                      p50   10.4 max   12.1
+step | rest of the frame                                            p50   48.5 max   56.8
+step | frame 1 after                                                p50    4.7 max    6.5
+step | frame 2 after                                                p50    5.2 max   39.6
+step | frame 3 after                                                p50    4.5 max    4.8
+== P_w10_3
+step | trial and commit, nobody listening                           p50    2.2 max    2.5
+step | plan_changed > BuildingRoot.gd.<anonymous lambda>            p50    0.0 max    0.0
+step | plan_changed > BlockBuilder.gd._queue_rebuild                p50    0.0 max    0.0
+step | changed > BlockBuilder.gd._refresh_ghosts                    p50    0.4 max    0.5
+step | changed > block_builder_hud.gd._refresh                      p50   38.2 max   45.3
+step | rebuild                                                      p50   14.4 max   18.4
+step | rest of the frame                                            p50   64.3 max   78.3
+step | frame 1 after                                                p50    4.8 max    9.0
+step | frame 2 after                                                p50    6.4 max    9.7
+step | frame 3 after                                                p50    7.0 max    8.7
+== S_apartment_now_1
+frame | apartment close (pitch 25, elevation 12) | p50 3.84 p95 8.54 max 12.96 ms | gpu p50 3.54 p95 8.02 | draws 1207 prims 1282197
+frame | apartment district (pitch 50, elevation 220) | p50 2.55 p95 5.35 max 5.64 ms | gpu p50 2.51 p95 5.05 | draws 961 prims 1223562
+open | apartment | Build opens on the standing building in 212 ms
+preview | apartment | input-to-visible p50 27.04 p95 34.40 max 42.04 ms | handler p50 20.73 p95 24.36 | drag frame p50 9.10 p95 29.48 | samples 120 refused 0 | undo steps added 0
+frame | apartment builder orbit (pitch 0.12 rad, 16 m) | p50 3.11 p95 7.26 max 11.47 ms | gpu p50 2.94 p95 6.80 | draws 884 prims 1717252
+memory | apartment | peak working set 1290 MB | engine static peak 367 MB | video 566 MB
+== S_apartment_now_2
+frame | apartment close (pitch 25, elevation 12) | p50 4.14 p95 11.41 max 23.23 ms | gpu p50 3.38 p95 9.19 | draws 1209 prims 1286805
+frame | apartment district (pitch 50, elevation 220) | p50 2.60 p95 6.58 max 9.10 ms | gpu p50 2.51 p95 6.36 | draws 960 prims 1223562
+open | apartment | Build opens on the standing building in 210 ms
+preview | apartment | input-to-visible p50 25.28 p95 35.94 max 98.02 ms | handler p50 20.71 p95 26.51 | drag frame p50 13.17 p95 30.16 | samples 120 refused 0 | undo steps added 0
+frame | apartment builder orbit (pitch 0.12 rad, 16 m) | p50 3.16 p95 11.14 max 17.41 ms | gpu p50 2.91 p95 8.74 | draws 884 prims 1717252
+memory | apartment | peak working set 1298 MB | engine static peak 368 MB | video 566 MB
+== S_apartment_w0_1
+frame | apartment close (pitch 25, elevation 12) | p50 3.03 p95 7.22 max 10.58 ms | gpu p50 2.97 p95 5.89 | draws 1031 prims 3384419
+frame | apartment district (pitch 50, elevation 220) | p50 2.87 p95 5.76 max 9.32 ms | gpu p50 2.84 p95 5.29 | draws 818 prims 3024247
+open | apartment | Build opens on the standing building in 96 ms
+preview | apartment | input-to-visible p50 49.41 p95 54.42 max 56.26 ms | handler p50 45.49 p95 49.29 | drag frame p50 7.31 p95 52.07 | samples 120 refused 0 | undo steps added 0
+frame | apartment builder orbit (pitch 0.12 rad, 16 m) | p50 2.85 p95 6.59 max 7.73 ms | gpu p50 2.81 p95 6.37 | draws 633 prims 4017720
+memory | apartment | peak working set 1059 MB | engine static peak 230 MB | video 511 MB
+== S_apartment_w0_2
+frame | apartment close (pitch 25, elevation 12) | p50 4.17 p95 14.52 max 18.00 ms | gpu p50 3.96 p95 4.22 | draws 1026 prims 3384419
+frame | apartment district (pitch 50, elevation 220) | p50 4.27 p95 14.31 max 16.27 ms | gpu p50 4.23 p95 4.39 | draws 812 prims 3023665
+open | apartment | Build opens on the standing building in 158 ms
+preview | apartment | input-to-visible p50 79.40 p95 90.69 max 96.02 ms | handler p50 72.52 p95 83.58 | drag frame p50 10.39 p95 86.81 | samples 120 refused 0 | undo steps added 0
+frame | apartment builder orbit (pitch 0.12 rad, 16 m) | p50 3.20 p95 7.09 max 9.04 ms | gpu p50 2.94 p95 6.56 | draws 631 prims 4013112
+memory | apartment | peak working set 1048 MB | engine static peak 231 MB | video 511 MB
+== S_continuous_now_1
+frame | continuous close (pitch 25, elevation 12) | p50 3.90 p95 9.86 max 13.45 ms | gpu p50 3.40 p95 9.42 | draws 1207 prims 1228433
+frame | continuous district (pitch 50, elevation 220) | p50 2.52 p95 6.16 max 6.24 ms | gpu p50 2.48 p95 6.13 | draws 959 prims 1171070
+open | continuous | Build opens on the standing building in 210 ms
+preview | continuous | input-to-visible p50 18.45 p95 22.88 max 34.59 ms | handler p50 13.17 p95 15.32 | drag frame p50 9.94 p95 20.81 | samples 240 refused 0 | undo steps added 1
+history | undo | key-to-visible p50 75.12 p95 88.34 max 97.63 ms | samples 60
+history | redo | key-to-visible p50 74.69 p95 91.31 max 104.17 ms | samples 60
+frame | continuous builder orbit (pitch 0.12 rad, 16 m) | p50 3.10 p95 8.39 max 23.79 ms | gpu p50 2.95 p95 8.00 | draws 907 prims 1728772
+memory | continuous | peak working set 1416 MB | engine static peak 457 MB | video 558 MB
+== S_continuous_now_2
+frame | continuous close (pitch 25, elevation 12) | p50 4.01 p95 8.22 max 18.98 ms | gpu p50 3.63 p95 7.54 | draws 1200 prims 1221238
+frame | continuous district (pitch 50, elevation 220) | p50 2.53 p95 4.83 max 5.32 ms | gpu p50 2.49 p95 4.68 | draws 959 prims 1171070
+open | continuous | Build opens on the standing building in 193 ms
+preview | continuous | input-to-visible p50 18.52 p95 24.33 max 26.46 ms | handler p50 13.13 p95 17.25 | drag frame p50 9.32 p95 20.81 | samples 240 refused 0 | undo steps added 1
+history | undo | key-to-visible p50 73.79 p95 98.11 max 103.41 ms | samples 60
+history | redo | key-to-visible p50 72.15 p95 91.24 max 98.22 ms | samples 60
+frame | continuous builder orbit (pitch 0.12 rad, 16 m) | p50 2.67 p95 3.60 max 6.86 ms | gpu p50 2.61 p95 3.10 | draws 909 prims 1731076
+memory | continuous | peak working set 1420 MB | engine static peak 457 MB | video 558 MB
+== S_continuous_w0_1
+frame | continuous close (pitch 25, elevation 12) | p50 2.94 p95 7.97 max 10.67 ms | gpu p50 2.85 p95 5.56 | draws 1049 prims 3322165
+frame | continuous district (pitch 50, elevation 220) | p50 2.81 p95 5.67 max 9.93 ms | gpu p50 2.78 p95 5.32 | draws 824 prims 2971779
+open | continuous | Build opens on the standing building in 78 ms
+preview | continuous | input-to-visible p50 28.84 p95 33.80 max 40.19 ms | handler p50 24.67 p95 28.87 | drag frame p50 7.03 p95 32.39 | samples 240 refused 0 | undo steps added 0
+history | undo | key-to-visible p50 59.08 p95 65.69 max 69.69 ms | samples 60
+history | redo | key-to-visible p50 58.81 p95 68.76 max 71.86 ms | samples 60
+frame | continuous builder orbit (pitch 0.12 rad, 16 m) | p50 2.70 p95 7.12 max 9.16 ms | gpu p50 2.61 p95 7.15 | draws 666 prims 3989440
+memory | continuous | peak working set 1071 MB | engine static peak 237 MB | video 510 MB
+== S_continuous_w0_2
+frame | continuous close (pitch 25, elevation 12) | p50 3.26 p95 10.49 max 17.90 ms | gpu p50 3.06 p95 7.44 | draws 1033 prims 3317559
+frame | continuous district (pitch 50, elevation 220) | p50 2.85 p95 9.94 max 13.79 ms | gpu p50 2.78 p95 6.33 | draws 824 prims 2971779
+open | continuous | Build opens on the standing building in 89 ms
+preview | continuous | input-to-visible p50 34.09 p95 39.67 max 51.04 ms | handler p50 29.16 p95 32.71 | drag frame p50 9.09 p95 37.95 | samples 240 refused 0 | undo steps added 0
+history | undo | key-to-visible p50 69.91 p95 86.26 max 89.56 ms | samples 60
+history | redo | key-to-visible p50 69.46 p95 84.16 max 93.78 ms | samples 60
+frame | continuous builder orbit (pitch 0.12 rad, 16 m) | p50 2.86 p95 7.49 max 9.09 ms | gpu p50 2.73 p95 7.43 | draws 665 prims 3987136
+memory | continuous | peak working set 1092 MB | engine static peak 236 MB | video 510 MB
+== S_cottage_now_1
+frame | cottage close (pitch 25, elevation 12) | p50 3.69 p95 6.90 max 12.31 ms | gpu p50 3.54 p95 4.88 | draws 1195 prims 1105262
+frame | cottage district (pitch 50, elevation 220) | p50 2.64 p95 2.91 max 7.09 ms | gpu p50 2.61 p95 2.83 | draws 1023 prims 1325949
+open | cottage | Build opens on the standing building in 207 ms
+preview | cottage | input-to-visible p50 12.66 p95 15.34 max 16.07 ms | handler p50 7.24 p95 8.56 | drag frame p50 8.00 p95 14.41 | samples 120 refused 0 | undo steps added 1
+frame | cottage builder orbit (pitch 0.12 rad, 16 m) | p50 3.27 p95 6.08 max 14.65 ms | gpu p50 3.21 p95 3.64 | draws 1013 prims 2462543
+memory | cottage | peak working set 1395 MB | engine static peak 379 MB | video 560 MB
+== S_cottage_now_2
+frame | cottage close (pitch 25, elevation 12) | p50 3.81 p95 6.28 max 10.37 ms | gpu p50 3.59 p95 4.86 | draws 1195 prims 1105262
+frame | cottage district (pitch 50, elevation 220) | p50 2.65 p95 3.82 max 10.35 ms | gpu p50 2.60 p95 2.72 | draws 1023 prims 1325949
+open | cottage | Build opens on the standing building in 165 ms
+preview | cottage | input-to-visible p50 10.50 p95 14.46 max 16.52 ms | handler p50 6.28 p95 8.23 | drag frame p50 7.04 p95 12.88 | samples 120 refused 0 | undo steps added 1
+frame | cottage builder orbit (pitch 0.12 rad, 16 m) | p50 3.20 p95 5.51 max 12.79 ms | gpu p50 3.12 p95 3.61 | draws 1016 prims 2469455
+memory | cottage | peak working set 1306 MB | engine static peak 382 MB | video 560 MB
+== S_cottage_w0_1
+frame | cottage close (pitch 25, elevation 12) | p50 2.98 p95 3.71 max 13.89 ms | gpu p50 2.94 p95 3.36 | draws 1038 prims 2553065
+frame | cottage district (pitch 50, elevation 220) | p50 3.03 p95 3.35 max 13.54 ms | gpu p50 3.01 p95 3.12 | draws 881 prims 3743862
+open | cottage | Build opens on the standing building in 103 ms
+preview | cottage | input-to-visible p50 14.20 p95 20.42 max 21.15 ms | handler p50 11.44 p95 12.16 | drag frame p50 4.37 p95 19.58 | samples 120 refused 0 | undo steps added 1
+frame | cottage builder orbit (pitch 0.12 rad, 16 m) | p50 2.90 p95 3.86 max 8.62 ms | gpu p50 2.86 p95 3.73 | draws 785 prims 7381297
+memory | cottage | peak working set 1189 MB | engine static peak 241 MB | video 515 MB
+== S_cottage_w0_2
+frame | cottage close (pitch 25, elevation 12) | p50 2.81 p95 3.31 max 11.29 ms | gpu p50 2.79 p95 3.13 | draws 1038 prims 2553065
+frame | cottage district (pitch 50, elevation 220) | p50 2.99 p95 3.56 max 11.42 ms | gpu p50 2.97 p95 3.01 | draws 881 prims 3743862
+open | cottage | Build opens on the standing building in 51 ms
+preview | cottage | input-to-visible p50 12.20 p95 18.08 max 19.75 ms | handler p50 10.29 p95 10.87 | drag frame p50 4.28 p95 14.72 | samples 120 refused 0 | undo steps added 1
+frame | cottage builder orbit (pitch 0.12 rad, 16 m) | p50 2.89 p95 3.78 max 8.58 ms | gpu p50 2.86 p95 3.70 | draws 786 prims 7383601
+memory | cottage | peak working set 1055 MB | engine static peak 241 MB | video 517 MB
+== S_suburban_now_1
+frame | suburban close (pitch 25, elevation 12) | p50 3.54 p95 8.02 max 12.25 ms | gpu p50 3.19 p95 7.64 | draws 1203 prims 1169956
+frame | suburban district (pitch 50, elevation 220) | p50 2.68 p95 5.53 max 6.33 ms | gpu p50 2.63 p95 5.43 | draws 1026 prims 1342131
+open | suburban | Build opens on the standing building in 181 ms
+preview | suburban | input-to-visible p50 13.21 p95 17.56 max 19.71 ms | handler p50 7.65 p95 8.95 | drag frame p50 9.30 p95 16.23 | samples 120 refused 0 | undo steps added 1
+frame | suburban builder orbit (pitch 0.12 rad, 16 m) | p50 3.30 p95 7.33 max 15.07 ms | gpu p50 3.15 p95 6.93 | draws 1028 prims 2485402
+memory | suburban | peak working set 1331 MB | engine static peak 388 MB | video 561 MB
+== S_suburban_now_2
+frame | suburban close (pitch 25, elevation 12) | p50 3.74 p95 6.41 max 8.94 ms | gpu p50 3.50 p95 4.83 | draws 1203 prims 1169956
+frame | suburban district (pitch 50, elevation 220) | p50 2.59 p95 2.69 max 5.84 ms | gpu p50 2.57 p95 2.65 | draws 1026 prims 1342131
+open | suburban | Build opens on the standing building in 166 ms
+preview | suburban | input-to-visible p50 11.09 p95 14.26 max 16.26 ms | handler p50 6.76 p95 8.15 | drag frame p50 7.39 p95 13.29 | samples 120 refused 0 | undo steps added 1
+frame | suburban builder orbit (pitch 0.12 rad, 16 m) | p50 3.13 p95 5.17 max 14.64 ms | gpu p50 3.05 p95 3.62 | draws 1029 prims 2481889
+memory | suburban | peak working set 1314 MB | engine static peak 388 MB | video 561 MB
+== S_suburban_w0_1
+frame | suburban close (pitch 25, elevation 12) | p50 3.03 p95 4.32 max 13.83 ms | gpu p50 2.97 p95 3.34 | draws 1032 prims 2567291
+frame | suburban district (pitch 50, elevation 220) | p50 3.08 p95 3.60 max 12.77 ms | gpu p50 3.04 p95 3.24 | draws 881 prims 3759866
+open | suburban | Build opens on the standing building in 61 ms
+preview | suburban | input-to-visible p50 18.81 p95 25.34 max 27.87 ms | handler p50 16.00 p95 16.84 | drag frame p50 5.54 p95 24.47 | samples 120 refused 0 | undo steps added 1
+frame | suburban builder orbit (pitch 0.12 rad, 16 m) | p50 3.35 p95 4.61 max 12.87 ms | gpu p50 3.22 p95 3.85 | draws 792 prims 7350191
+memory | suburban | peak working set 1084 MB | engine static peak 240 MB | video 518 MB
+== S_suburban_w0_2
+frame | suburban close (pitch 25, elevation 12) | p50 2.82 p95 3.47 max 11.86 ms | gpu p50 2.80 p95 3.19 | draws 1032 prims 2567291
+frame | suburban district (pitch 50, elevation 220) | p50 2.99 p95 3.18 max 13.81 ms | gpu p50 2.98 p95 3.01 | draws 881 prims 3759866
+open | suburban | Build opens on the standing building in 57 ms
+preview | suburban | input-to-visible p50 16.47 p95 22.24 max 22.94 ms | handler p50 14.11 p95 14.72 | drag frame p50 4.30 p95 21.30 | samples 120 refused 0 | undo steps added 1
+frame | suburban builder orbit (pitch 0.12 rad, 16 m) | p50 2.88 p95 3.94 max 8.45 ms | gpu p50 2.85 p95 3.78 | draws 794 prims 7354799
+memory | suburban | peak working set 1076 MB | engine static peak 248 MB | video 518 MB
+== T_now_1
+drag | house 2 floors, side | visible p50 11.0 p95 14.4 max 20.4 | handler p50 7.1 p95 9.5 | n 49
+drag | house 2 floors, storey | visible p50 12.2 p95 22.0 max 22.0 | handler p50 7.8 p95 15.8 | n 12
+step | house, storey | visible p50 65.0 p95 69.4 max 69.4 | call p50 39.0 | n 12
+step | house, repaint | visible p50 62.8 p95 69.7 max 69.7 | call p50 40.1 | n 12
+drag | house with details, storey | visible p50 25.3 p95 33.2 max 33.2 | handler p50 20.4 p95 27.3 | n 12
+step | house with details, storey | visible p50 79.1 p95 82.4 max 82.4 | call p50 52.1 | n 12
+drag | porch_covered, depth | visible p50 17.7 p95 20.7 max 24.5 | handler p50 12.9 p95 15.2 | n 64
+drag | porch_covered, side of the house | visible p50 17.6 p95 21.7 max 30.7 | handler p50 12.7 p95 17.0 | n 49
+drag | porch_wrap, depth | visible p50 25.5 p95 34.2 max 47.4 | handler p50 19.5 p95 27.7 | n 64
+drag | porch_wrap, side of the house | visible p50 25.0 p95 32.2 max 36.5 | handler p50 19.0 p95 24.7 | n 49
+drag | house 6 floors, side | visible p50 19.7 p95 27.5 max 35.3 | handler p50 14.1 p95 22.2 | n 49
+drag | cottage, side | visible p50 10.3 p95 14.2 max 22.3 | handler p50 7.0 p95 9.4 | n 54
+drag | cottage, storey | visible p50 11.2 p95 16.2 max 16.2 | handler p50 7.2 p95 10.5 | n 12
+drag | apartment, side | visible p50 27.2 p95 34.0 max 36.5 | handler p50 20.7 p95 27.4 | n 32
+drag | apartment, storey | visible p50 -1.0 p95 -1.0 max -1.0 | handler p50 -1.0 p95 -1.0 | n 0
+drag | mixed roofs, side | visible p50 19.5 p95 23.4 max 28.9 | handler p50 13.5 p95 15.8 | n 48
+drag | mixed roofs, storey | visible p50 18.1 p95 21.1 max 21.1 | handler p50 13.0 p95 14.7 | n 7
+history | undo | visible p50 57.0 p95 73.3 max 76.8 | n 30
+history | redo | visible p50 58.4 p95 66.1 max 68.6 | n 30
+memory | drags | peak working set 1517 MB | engine static peak 489 MB | video 555 MB
+== T_now_2
+drag | house 2 floors, side | visible p50 10.9 p95 13.8 max 16.4 | handler p50 6.5 p95 8.8 | n 49
+drag | house 2 floors, storey | visible p50 11.5 p95 19.4 max 19.4 | handler p50 7.6 p95 13.5 | n 12
+step | house, storey | visible p50 60.3 p95 64.2 max 64.2 | call p50 36.3 | n 12
+step | house, repaint | visible p50 59.5 p95 61.7 max 61.7 | call p50 37.9 | n 12
+drag | house with details, storey | visible p50 23.9 p95 31.1 max 31.1 | handler p50 19.2 p95 27.4 | n 12
+step | house with details, storey | visible p50 72.9 p95 98.7 max 98.7 | call p50 48.4 | n 12
+drag | porch_covered, depth | visible p50 16.5 p95 20.3 max 25.1 | handler p50 12.0 p95 13.6 | n 64
+drag | porch_covered, side of the house | visible p50 16.5 p95 19.8 max 25.2 | handler p50 12.0 p95 15.1 | n 49
+drag | porch_wrap, depth | visible p50 24.3 p95 35.3 max 44.1 | handler p50 18.1 p95 27.4 | n 64
+drag | porch_wrap, side of the house | visible p50 23.3 p95 31.4 max 33.7 | handler p50 17.6 p95 23.7 | n 49
+drag | house 6 floors, side | visible p50 18.5 p95 29.5 max 30.8 | handler p50 13.1 p95 22.0 | n 49
+drag | cottage, side | visible p50 9.6 p95 14.0 max 21.6 | handler p50 6.5 p95 8.3 | n 54
+drag | cottage, storey | visible p50 10.4 p95 14.0 max 14.0 | handler p50 7.0 p95 8.8 | n 12
+drag | apartment, side | visible p50 25.2 p95 31.1 max 33.2 | handler p50 18.8 p95 25.4 | n 32
+drag | apartment, storey | visible p50 -1.0 p95 -1.0 max -1.0 | handler p50 -1.0 p95 -1.0 | n 0
+drag | mixed roofs, side | visible p50 15.8 p95 20.2 max 20.8 | handler p50 12.2 p95 15.1 | n 48
+drag | mixed roofs, storey | visible p50 16.5 p95 20.0 max 20.0 | handler p50 11.9 p95 14.3 | n 7
+history | undo | visible p50 53.7 p95 74.2 max 85.6 | n 30
+history | redo | visible p50 54.6 p95 59.5 max 69.0 | n 30
+memory | drags | peak working set 1568 MB | engine static peak 492 MB | video 552 MB
+== T_now_3
+drag | house 2 floors, side | visible p50 14.5 p95 18.4 max 23.6 | handler p50 8.7 p95 11.8 | n 49
+drag | house 2 floors, storey | visible p50 15.0 p95 24.4 max 24.4 | handler p50 9.1 p95 17.5 | n 12
+step | house, storey | visible p50 66.2 p95 72.0 max 72.0 | call p50 39.6 | n 12
+step | house, repaint | visible p50 63.3 p95 75.0 max 75.0 | call p50 40.2 | n 12
+drag | house with details, storey | visible p50 24.3 p95 34.9 max 34.9 | handler p50 19.5 p95 28.8 | n 12
+step | house with details, storey | visible p50 79.3 p95 92.5 max 92.5 | call p50 53.6 | n 12
+drag | porch_covered, depth | visible p50 18.4 p95 24.5 max 25.5 | handler p50 13.0 p95 17.8 | n 64
+drag | porch_covered, side of the house | visible p50 18.0 p95 22.5 max 24.6 | handler p50 12.6 p95 16.7 | n 49
+drag | porch_wrap, depth | visible p50 26.1 p95 36.9 max 49.1 | handler p50 19.8 p95 29.4 | n 64
+drag | porch_wrap, side of the house | visible p50 25.1 p95 32.5 max 36.2 | handler p50 19.4 p95 26.3 | n 49
+drag | house 6 floors, side | visible p50 20.0 p95 27.4 max 35.3 | handler p50 14.3 p95 20.7 | n 49
+drag | cottage, side | visible p50 10.5 p95 16.6 max 21.7 | handler p50 6.6 p95 8.5 | n 54
+drag | cottage, storey | visible p50 10.5 p95 15.6 max 15.6 | handler p50 6.9 p95 9.4 | n 12
+drag | apartment, side | visible p50 26.7 p95 39.7 max 39.7 | handler p50 20.0 p95 27.8 | n 19
+drag | mixed roofs, side | visible p50 19.9 p95 25.0 max 26.8 | handler p50 14.3 p95 17.1 | n 48
+drag | mixed roofs, storey | visible p50 19.2 p95 21.8 max 21.8 | handler p50 13.3 p95 15.2 | n 7
+history | undo | visible p50 63.3 p95 74.5 max 75.3 | n 30
+history | redo | visible p50 61.9 p95 83.7 max 109.0 | n 30
+memory | drags | peak working set 1578 MB | engine static peak 492 MB | video 552 MB
+== T_w10_1
+drag | house 2 floors, side | visible p50 15.0 p95 17.7 max 24.1 | handler p50 10.1 p95 11.9 | n 49
+drag | house 2 floors, storey | visible p50 16.5 p95 20.0 max 20.0 | handler p50 11.9 p95 15.5 | n 12
+step | house, storey | visible p50 100.4 p95 107.3 max 107.3 | call p50 36.3 | n 12
+step | house, repaint | visible p50 62.1 p95 64.7 max 64.7 | call p50 35.5 | n 12
+drag | house with details, storey | visible p50 29.2 p95 36.0 max 36.0 | handler p50 24.0 p95 30.0 | n 12
+step | house with details, storey | visible p50 112.2 p95 118.6 max 118.6 | call p50 47.5 | n 12
+drag | porch_covered, depth | visible p50 22.4 p95 27.7 max 34.0 | handler p50 17.7 p95 20.8 | n 64
+drag | porch_covered, side of the house | visible p50 22.8 p95 28.7 max 29.1 | handler p50 17.3 p95 23.9 | n 49
+drag | porch_wrap, depth | visible p50 34.9 p95 48.4 max 51.1 | handler p50 29.2 p95 41.0 | n 64
+drag | porch_wrap, side of the house | visible p50 33.8 p95 39.7 max 41.7 | handler p50 27.5 p95 32.7 | n 49
+drag | house 6 floors, side | visible p50 27.5 p95 32.8 max 38.1 | handler p50 20.5 p95 27.8 | n 49
+drag | cottage, side | visible p50 17.4 p95 22.9 max 30.8 | handler p50 12.3 p95 20.3 | n 54
+drag | cottage, storey | visible p50 18.0 p95 29.5 max 29.5 | handler p50 12.8 p95 23.2 | n 12
+drag | apartment, side | visible p50 41.1 p95 49.0 max 50.1 | handler p50 36.8 p95 39.7 | n 32
+drag | apartment, storey | visible p50 -1.0 p95 -1.0 max -1.0 | handler p50 -1.0 p95 -1.0 | n 0
+drag | mixed roofs, side | visible p50 29.7 p95 35.1 max 43.0 | handler p50 23.3 p95 26.5 | n 48
+drag | mixed roofs, storey | visible p50 29.2 p95 34.7 max 34.7 | handler p50 24.1 p95 25.8 | n 7
+history | undo | visible p50 67.8 p95 77.2 max 89.6 | n 30
+history | redo | visible p50 67.8 p95 73.3 max 88.6 | n 30
+memory | drags | peak working set 1465 MB | engine static peak 463 MB | video 550 MB
+== T_w10_2
+drag | house 2 floors, side | visible p50 12.2 p95 15.9 max 17.3 | handler p50 8.5 p95 10.2 | n 49
+drag | house 2 floors, storey | visible p50 14.4 p95 18.8 max 18.8 | handler p50 10.2 p95 13.6 | n 12
+step | house, storey | visible p50 87.0 p95 94.7 max 94.7 | call p50 30.8 | n 12
+step | house, repaint | visible p50 53.7 p95 58.1 max 58.1 | call p50 30.8 | n 12
+drag | house with details, storey | visible p50 25.4 p95 30.4 max 30.4 | handler p50 20.6 p95 25.0 | n 12
+step | house with details, storey | visible p50 96.0 p95 98.3 max 98.3 | call p50 40.4 | n 12
+drag | porch_covered, depth | visible p50 19.8 p95 23.7 max 27.2 | handler p50 15.0 p95 17.5 | n 64
+drag | porch_covered, side of the house | visible p50 19.7 p95 23.0 max 30.5 | handler p50 14.6 p95 19.8 | n 49
+drag | porch_wrap, depth | visible p50 29.6 p95 38.2 max 45.6 | handler p50 24.5 p95 32.3 | n 64
+drag | porch_wrap, side of the house | visible p50 29.0 p95 31.8 max 32.5 | handler p50 22.6 p95 26.2 | n 49
+drag | house 6 floors, side | visible p50 23.3 p95 28.9 max 33.5 | handler p50 17.7 p95 21.2 | n 49
+drag | cottage, side | visible p50 14.1 p95 21.5 max 25.1 | handler p50 10.4 p95 17.8 | n 54
+drag | cottage, storey | visible p50 15.5 p95 18.8 max 18.8 | handler p50 11.0 p95 12.7 | n 12
+drag | apartment, side | visible p50 36.7 p95 42.0 max 43.7 | handler p50 31.5 p95 34.2 | n 32
+drag | apartment, storey | visible p50 -1.0 p95 -1.0 max -1.0 | handler p50 -1.0 p95 -1.0 | n 0
+drag | mixed roofs, side | visible p50 27.3 p95 30.0 max 35.0 | handler p50 20.7 p95 22.4 | n 48
+drag | mixed roofs, storey | visible p50 26.4 p95 29.7 max 29.7 | handler p50 21.0 p95 22.8 | n 7
+history | undo | visible p50 63.2 p95 80.1 max 86.1 | n 30
+history | redo | visible p50 62.8 p95 73.3 max 86.5 | n 30
+memory | drags | peak working set 1519 MB | engine static peak 460 MB | video 547 MB
+== T_w10_3
+drag | house 2 floors, side | visible p50 11.9 p95 16.4 max 17.4 | handler p50 8.5 p95 9.6 | n 49
+drag | house 2 floors, storey | visible p50 14.6 p95 19.5 max 19.5 | handler p50 10.6 p95 14.1 | n 12
+step | house, storey | visible p50 87.6 p95 90.7 max 90.7 | call p50 31.0 | n 12
+step | house, repaint | visible p50 52.8 p95 60.1 max 60.1 | call p50 30.3 | n 12
+drag | house with details, storey | visible p50 24.4 p95 32.8 max 32.8 | handler p50 20.3 p95 26.9 | n 12
+step | house with details, storey | visible p50 95.5 p95 105.7 max 105.7 | call p50 40.7 | n 12
+drag | porch_covered, depth | visible p50 18.7 p95 23.3 max 25.0 | handler p50 14.8 p95 17.2 | n 64
+drag | porch_covered, side of the house | visible p50 18.3 p95 20.9 max 25.0 | handler p50 14.0 p95 17.8 | n 49
+drag | porch_wrap, depth | visible p50 28.2 p95 35.4 max 45.7 | handler p50 23.8 p95 31.2 | n 64
+drag | porch_wrap, side of the house | visible p50 27.4 p95 32.2 max 35.3 | handler p50 22.3 p95 25.4 | n 49
+drag | house 6 floors, side | visible p50 22.9 p95 27.2 max 31.2 | handler p50 17.2 p95 21.1 | n 49
+drag | cottage, side | visible p50 15.0 p95 20.1 max 22.2 | handler p50 10.5 p95 17.1 | n 54
+drag | cottage, storey | visible p50 15.2 p95 17.8 max 17.8 | handler p50 11.3 p95 13.1 | n 12
+drag | apartment, side | visible p50 34.0 p95 39.1 max 41.5 | handler p50 30.6 p95 31.8 | n 32
+drag | apartment, storey | visible p50 -1.0 p95 -1.0 max -1.0 | handler p50 -1.0 p95 -1.0 | n 0
+drag | mixed roofs, side | visible p50 25.9 p95 65.8 max 65.8 | handler p50 21.0 p95 26.6 | n 18
+history | undo | visible p50 67.3 p95 87.8 max 91.1 | n 30
+history | redo | visible p50 69.6 p95 81.9 max 97.5 | n 30
+memory | drags | peak working set 1517 MB | engine static peak 460 MB | video 547 MB
+== hud.gd
+RESULT hud | get_snapshot                     p50   3.68 max   4.81
+RESULT hud | _show_cost                       p50   0.05 max   0.20
+RESULT hud | _show_info                       p50   0.03 max   0.04
+RESULT hud | _show_draft                      p50   0.14 max   0.16
+RESULT hud | _show_decor                      p50   0.02 max   0.02
+RESULT hud | _show_garden                     p50   0.02 max   0.02
+RESULT hud | _show_part                       p50  43.67 max  46.09
+RESULT hud | _show_attachment                 p50   0.65 max   0.78
+RESULT hud | _show_openings                   p50   0.08 max   0.10
+RESULT hud | _note_selection                  p50   0.02 max   0.02
+RESULT hud | _settle_lines                    p50   0.03 max   0.03
+RESULT hud |   of _show_part: _show_style     p50  33.72 max  35.56
+RESULT hud |   of _show_part: _show_manipulation p50   0.19 max   0.23
+RESULT hud |   of _show_part: _picker.refresh p50   1.88 max   2.12
+RESULT hud |   of _show_part: 38 swatches     p50   7.16 max   7.75
+RESULT hud | _placing.refresh                 p50   0.17 max   0.22
+RESULT hud | a second _refresh, nothing new   p50  47.12 max  51.93
+== hud.gd with the patch proposed to lane H
+RESULT hud | get_snapshot                     p50   3.32 max   4.23
+RESULT hud | _show_cost                       p50   0.05 max   0.19
+RESULT hud | _show_info                       p50   0.03 max   0.04
+RESULT hud | _show_draft                      p50   0.13 max   0.16
+RESULT hud | _show_decor                      p50   0.02 max   0.02
+RESULT hud | _show_garden                     p50   0.02 max   0.03
+RESULT hud | _show_part                       p50   2.37 max   2.74
+RESULT hud | _show_attachment                 p50   0.49 max   0.61
+RESULT hud | _show_openings                   p50   0.06 max   0.08
+RESULT hud | _note_selection                  p50   0.01 max   0.02
+RESULT hud | _settle_lines                    p50   0.02 max   0.02
+RESULT hud |   of _show_part: _show_style     p50   0.42 max   0.47
+RESULT hud |   of _show_part: _show_manipulation p50   0.11 max   0.13
+RESULT hud |   of _show_part: _picker.refresh p50   1.45 max   1.56
+RESULT hud |   of _show_part: 38 swatches     p50   0.28 max   0.31
+RESULT hud | _placing.refresh                 p50   0.13 max   0.20
+RESULT hud | a second _refresh, nothing new   p50   6.41 max   7.67

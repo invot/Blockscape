@@ -392,6 +392,8 @@ func _swatches(field: String, options: Array) -> HFlowContainer:
 
 ## The chosen swatch is told apart by a thick ring and a tick, not by colour.
 static func paint_swatch(button: Button, chosen: bool) -> void:
+	if button.has_meta("chosen") and button.get_meta("chosen") == chosen:
+		return # Its colour never changes: a refresh repaints only the two that swapped.
 	var color: Color = button.get_meta("color")
 	var box := StyleBoxFlat.new()
 	box.bg_color = color

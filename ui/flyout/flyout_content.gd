@@ -1055,7 +1055,7 @@ static func climber_tiles() -> Array:
 const BRUSH_PREFIX := "brush:"
 static func terrain_tree(context: Dictionary) -> Array:
 	var roads: Array = [
-		_tile(&"move_end", "Move end", &"ti-arrows-horizontal", {}, "Drag the end of a road to reposition it", &"launch:road_move"),
+		_tile(&"move_end", "Move", &"ti-arrows-horizontal", {}, "Drag a road end or a junction to a new place", &"launch:road_move"),
 		_tile(&"replace", "Replace", &"ti-rotate", {}, "Choose a street type, then replace an existing segment", &"launch:road_replace"),
 	]
 	var variants := road_picker_rows(context)

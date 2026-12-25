@@ -20,9 +20,15 @@ static var _box_normals := PackedVector3Array([
 	Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, 1),
 ])
 static var _box_normals_open := _box_normals.slice(0, 24) + _box_normals.slice(30)
+## Way of a frame -> what every box and face in it shares; see _way().
+static var _ways: Dictionary = {}
+const WAYS_KEPT := 512
 
 var _vertices: Dictionary = {} ## material -> PackedVector3Array
 var _normals: Dictionary = {}
+
+## Drawn pieces of the last previews (BM11.2, PieceBook), or null: then everything is drawn.
+var book: RefCounted = null
 
 ## Where the pieces of a building begin (BM10.1), kept only when asked for: motion moves pieces,
 ## the mesh itself is the same either way. [{kind, owner, frame, wall, from: {material: corners}}]
@@ -72,8 +78,9 @@ func tri(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, material: StringNa
 
 func _add(vertices: PackedVector3Array, normals: PackedVector3Array, material: StringName) -> void:
 	if not _vertices.has(material):
-		_vertices[material] = vertices
-		_normals[material] = normals
+		# Copies: what _way() and a PieceBook keep must not grow with the building.
+		_vertices[material] = vertices.duplicate()
+		_normals[material] = normals.duplicate()
 		return
 	_vertices[material].append_array(vertices)
 	_normals[material].append_array(normals)
@@ -97,17 +104,47 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, mater
 	_add(corners, PackedVector3Array([unit, unit, unit, unit, unit, unit]), material)
 
 
+## What a frame turned like this gives every box and face: [the box fits a scaled unit box,
+## its corners, its normals, both without the face to the wall, the normals of a face, not mirrored].
+static func _way(turn: Basis) -> Array:
+	var known: Variant = _ways.get(turn)
+	if known != null:
+		return known
+	var swap := turn.determinant() > 0.0
+	var straight := true
+	for axis in 3:
+		var a := turn[axis].abs()
+		straight = straight and (a == Vector3.RIGHT or a == Vector3.UP or a == Vector3.BACK)
+	var corners := PackedVector3Array()
+	for axis in 3:
+		var unit := Vector3.ZERO
+		unit[axis] = 1.0
+		var a := Vector3.ZERO
+		a[(axis + 1) % 3] = 1.0
+		var b := Vector3.ZERO
+		b[(axis + 2) % 3] = 1.0
+		corners.append_array(PackedVector3Array([-unit - a - b, -unit + a - b, -unit + a + b, -unit - a - b, -unit + a + b, -unit - a + b]) if swap \
+			else PackedVector3Array([-unit - a - b, -unit + a + b, -unit + a - b, -unit - a - b, -unit - a + b, -unit + a + b]))
+		corners.append_array(PackedVector3Array([unit - a - b, unit + a + b, unit + a - b, unit - a - b, unit - a + b, unit + a + b]) if swap \
+			else PackedVector3Array([unit - a - b, unit + a - b, unit + a + b, unit - a - b, unit + a + b, unit - a + b]))
+	var ways := Transform3D(Basis(turn.x.normalized(), turn.y.normalized(), turn.z.normalized()), Vector3.ZERO)
+	var out := turn.z.normalized()
+	var made := [straight, corners, ways * _box_normals, corners.slice(0, 24) + corners.slice(30), ways * _box_normals_open,
+		PackedVector3Array([out, out, out, out, out, out]), swap]
+	if _ways.size() >= WAYS_KEPT:
+		_ways = {}
+	_ways[turn] = made
+	return made
+
+
 ## A flat rectangle in a wall frame (+X along the wall, +Y up, +Z out), facing out.
 func face(frame: Transform3D, u0: float, u1: float, y0: float, y1: float, w: float, material: StringName) -> void:
-	var area := (u1 - u0) * (y1 - y0)
-	if u1 > u0 and y1 > y0 and area > 0.0001:
-		var a := frame * Vector3(u0, y0, w)
-		var b := frame * Vector3(u1, y0, w)
-		var c := frame * Vector3(u1, y1, w)
-		var d := frame * Vector3(u0, y1, w)
-		var unit := frame.basis.z.normalized()
-		_add(PackedVector3Array([a, c, b, a, d, c]) if frame.basis.determinant() > 0.0 else PackedVector3Array([a, b, c, a, c, d]),
-			PackedVector3Array([unit, unit, unit, unit, unit, unit]), material)
+	if u1 > u0 and y1 > y0 and (u1 - u0) * (y1 - y0) > 0.0001:
+		var way := _way(frame.basis)
+		var a := Vector3(u0, y0, w)
+		var c := Vector3(u1, y1, w)
+		_add(frame * (PackedVector3Array([a, c, Vector3(u1, y0, w), a, Vector3(u0, y1, w), c]) if way[6] else PackedVector3Array([a, Vector3(u1, y0, w), c, a, c, Vector3(u0, y1, w)])),
+			way[5], material)
 		return
 	quad(frame * Vector3(u0, y0, w), frame * Vector3(u1, y0, w), frame * Vector3(u1, y1, w),
 		frame * Vector3(u0, y1, w), frame.basis.z, material)
@@ -117,12 +154,18 @@ func face(frame: Transform3D, u0: float, u1: float, y0: float, y1: float, w: flo
 ## the wall.
 func box(frame: Transform3D, center: Vector3, size: Vector3, material: StringName, back: bool = false) -> void:
 	if minf(size.x, minf(size.y, size.z)) > 0.001:
-		# The corners are worked out in a fixed order of additions: stored buildings are
-		# checked bit for bit against what they drew before.
 		var turn := frame.basis
-		var swap := turn.determinant() > 0.0
+		var way := _way(turn)
 		var middle := frame * center
 		var reach := size * 0.5
+		if way[0]:
+			# Along the axes every corner is one addition, so this gives the same bits as below.
+			var place := Transform3D(Basis(turn.x * reach.x, turn.y * reach.y, turn.z * reach.z), middle)
+			_add(place * (way[1] if back else way[3] as PackedVector3Array), way[2] if back else way[4], material)
+			return
+		# The corners are worked out in a fixed order of additions: stored buildings are
+		# checked bit for bit against what they drew before.
+		var swap: bool = way[6]
 		var corners := PackedVector3Array()
 		for axis in 3:
 			var a := turn[(axis + 1) % 3] * reach[(axis + 1) % 3]
@@ -142,8 +185,7 @@ func box(frame: Transform3D, center: Vector3, size: Vector3, material: StringNam
 				corners.append_array(PackedVector3Array([r, t, m + a - b, r, m - a + b, t]))
 			else:
 				corners.append_array(PackedVector3Array([r, m + a - b, t, r, t, m - a + b]))
-		var ways := Transform3D(Basis(turn.x.normalized(), turn.y.normalized(), turn.z.normalized()), Vector3.ZERO)
-		_add(corners, ways * (_box_normals if back else _box_normals_open), material)
+		_add(corners, way[2] if back else way[4], material)
 		return
 	var half := size * 0.5
 	var origin := frame * center

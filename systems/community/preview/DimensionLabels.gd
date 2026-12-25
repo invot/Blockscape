@@ -176,14 +176,11 @@ static func overlaps_any(rect: Rect2, others: Array[Rect2]) -> bool:
 	return false
 
 
-## The label's text extent in its local units. The Label3D mesh is built a frame late
-## (and not at all headless), so the font metrics are the floor: digits run about 0.55
-## of the font height wide.
+## The label's text extent in its local units, from the font. Not from get_aabb(): that of a
+## billboard is a cube as high as the text is wide, which made every pill a giant blob.
 static func text_extent(label: Label3D) -> Vector2:
-	var height := float(label.font_size) * label.pixel_size
-	var estimate := Vector2(float(label.text.length()) * height * 0.55, height)
-	var aabb := label.get_aabb()
-	return Vector2(maxf(aabb.size.x, estimate.x), maxf(aabb.size.y, estimate.y))
+	var font := label.font if label.font != null else ThemeDB.fallback_font
+	return font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size) * label.pixel_size
 
 
 ## The label's on-screen rect, from its projected centre and its world extent.

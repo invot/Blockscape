@@ -6,6 +6,11 @@ extends RefCounted
 ## ToolService.road_lane_snapshot().
 
 const HANDLE_HIT_PX := 32.0
+
+const OUTSIDE_M := 0.7
+
+## The handles on screen. InteractionController sets them, the lane overlay draws them.
+static var shown: Array[Dictionary] = []
 const MODE_OUT_PX := 24.0
 const MODE_IN_PX := 12.0
 const MODE_FOLLOW := &"follow"
@@ -51,7 +56,9 @@ static func collect_handles(network: RoadNetwork, project: Callable, selected_id
 			var right: Vector2 = frame["right"]
 			for side in [-1, 1]:
 				var offset := RoadLaneEdit.offset_for(segment, side, width)
-				var world := Vector3(xz.x + right.x * offset, (frame["pos"] as Vector3).y, xz.y + right.y * offset)
+				# Just outside the pavement, clear of parked cars and of the road's own middle.
+				var out_m := float(side) * maxf(absf(offset), segment.get_total_width() * 0.5 + OUTSIDE_M)
+				var world := Vector3(xz.x + right.x * out_m, (frame["pos"] as Vector3).y, xz.y + right.y * out_m)
 				var screen := _project(project, world)
 				var kind := str(entry["kind"])
 				var side_word := "right" if side > 0 else "left"

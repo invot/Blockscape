@@ -625,9 +625,15 @@ func leads_outside(cell: Vector3i, dir: int) -> bool:
 
 ## A repeatable number for one automatic decision about a wall bay.
 func roll_at(cell: Vector3i, dir: int, salt: StringName) -> int:
+	var from := roll_inputs(cell, dir)
+	return BuildDetail.roll(from[0], from[1], dir, from[2], from[3], salt)
+
+
+## What decides the numbers of a wall bay: [seed, part, storey, slot].
+func roll_inputs(cell: Vector3i, dir: int) -> Array[int]:
 	var mass := mass_of(cell)
 	if mass.is_empty():
-		return BuildDetail.roll(seed_value, 0, dir, cell.y, cell.x * 64 + cell.z, salt)
+		return [seed_value, 0, cell.y, cell.x * 64 + cell.z]
 	var seed_here := seed_value
 	var look := look_of(mass)
 	if not look.is_empty():
@@ -641,7 +647,7 @@ func roll_at(cell: Vector3i, dir: int, salt: StringName) -> int:
 		slot = BuildDetail.slot_at((bay.x + bay.y) * 0.5)
 	else:
 		slot = cell.x * 64 + cell.z
-	return BuildDetail.roll(seed_here, int(mass["id"]), dir, cell.y - int(mass["base"]), slot, salt)
+	return [seed_here, int(mass["id"]), cell.y - int(mass["base"]), slot]
 
 
 ## The mass that dresses `cell`, or {} for a plan edited cell by cell.
@@ -1443,6 +1449,27 @@ static func opening_for(detail: StringName, width: float, height: float) -> Dict
 func compile(id: StringName = &"") -> BuildingBlueprint:
 	if cells.is_empty():
 		return null
+	var blueprint := _shell(id)
+	blueprint.blocks = to_dict()
+	_note_cents(blueprint)
+	blueprint.rebuild_slabs()
+	return blueprint
+
+
+## compile() without the stored copy of the plan: enough for its price and its outline, for a
+## preview. Not for anything that keeps or places the building.
+func compile_preview() -> BuildingBlueprint:
+	if cells.is_empty():
+		return null
+	var blueprint := _shell(&"draft")
+	# A price only counts beside its rows.
+	blueprint.blocks = {AttachmentRules.KEY: attachments, ClimberRules.KEY: climbers, DetailRules.KEY: detail_rows}
+	_note_cents(blueprint)
+	blueprint.rebuild_slabs()
+	return blueprint
+
+
+func _shell(id: StringName) -> BuildingBlueprint:
 	var blueprint := BuildingBlueprint.new()
 	blueprint.id = id
 	blueprint.name = name
@@ -1472,17 +1499,17 @@ func compile(id: StringName = &"") -> BuildingBlueprint:
 					occupied[Vector2i(cell.x, cell.z)] = true
 		for run in wall_runs(occupied, xs, zs):
 			_add_run(floor_data, level, run, door, recessed)
-		floor_data.rebuild_slab()
 		blueprint.floors.append(floor_data)
-	blueprint.blocks = to_dict()
+	return blueprint
+
+
+func _note_cents(blueprint: BuildingBlueprint) -> void:
 	if not attachments.is_empty():
 		blueprint.blocks[AttachmentRules.KEY_CENTS] = attachment_cents()
 	if not climbers.is_empty():
 		blueprint.blocks[ClimberRules.KEY_CENTS] = Plants.cents(self)
 	if not detail_rows.is_empty():
 		blueprint.blocks[DetailRules.KEY_CENTS] = DetailEdits.cents(self)
-	blueprint.rebuild_slabs()
-	return blueprint
 
 
 static func roof_enum(value: StringName) -> int:

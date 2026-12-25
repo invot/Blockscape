@@ -56,6 +56,9 @@ const LIST_GAP := 3
 const COLUMN_GAP := 6
 const PANEL_PAD := 8
 
+## The search and hint column beside the tiles.
+const UTILITY_WIDTH := 168.0
+
 var _tabs: Array = []
 var _active_index := 0
 var _query := ""
@@ -600,7 +603,7 @@ func _build() -> void:
 	# Keep navigation beside the palette. The movement buttons stay in fixed
 	# positions, away from the tiles they move, even on the first and last page.
 	_utility = VBoxContainer.new()
-	_utility.custom_minimum_size.x = 168
+	_utility.custom_minimum_size.x = UTILITY_WIDTH
 	_utility.add_theme_constant_override("separation", Tokens.CONTENT_GAP)
 	_items_column.add_child(_utility)
 	var head_row := HBoxContainer.new()
@@ -772,16 +775,26 @@ func _fit_tiles() -> void:
 		if item is RoadThumbTile:
 			roads = true
 		elif not item is ToolTile:
+			_utility.custom_minimum_size.x = UTILITY_WIDTH
 			_tiles.offset_right = 0
 			return
 		count += 1
 	if count == 0:
+		_utility.custom_minimum_size.x = UTILITY_WIDTH
 		_pager.visible = false
 		return
 	if room <= 0:
 		return
 	if roads:
 		min_side = 86
+	# A narrow band (150 %) with no room for three paged targets: the search column
+	# gives up its spare width. Measured from the whole band, so it cannot flip back.
+	var head_w := (_utility.get_child(0) as Control).get_combined_minimum_size().x
+	var full := _items_column.size.x - maxf(UTILITY_WIDTH, head_w) - gap
+	var three := 3 * (min_side + gap) - gap
+	var tight := count > 2 and full - Tokens.HIT_SIZE - gap < three
+	_utility.custom_minimum_size.x = 0.0 if tight else UTILITY_WIDTH
+	room = _items_column.size.x - maxf(_utility.custom_minimum_size.x, head_w) - gap
 	var paging := count * (min_side + gap) - gap > room
 	# Only the full width tells us whether the last tile still needs a page.
 	# Waiting for a scrollbar change can leave the arrows reserving their own space.

@@ -1,4 +1,6 @@
-# 01 — Architecture & Cross-Lane Contracts (v20, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v21, FROZEN)
+
+> v21 is an additive bump for build-mode Wave 11 (CR-208 to CR-211): see "16. Build mode, Wave 11" below. No frozen name, parameter or return type is renamed or removed; old saves load unchanged.
 
 > v20 is an additive bump for road-building Wave 9 (CR-207), following road-building Waves 3-8 (CR-201 to CR-206, v14-v19): see "15. Road plans" below. No frozen name, parameter or return type is renamed or removed; old saves load unchanged.
 
@@ -924,3 +926,10 @@ Wave 8 (CR-206, additive v19): four road workshop/challenge content files join t
 Wave 8 completion (CR-206, v19): ScenarioDef carries content_version/challenge; ScenarioService exposes versioned records/drafts, publish guard, retry and continue-in-free-build, and save provider version 2 with v1 pass-through. ScenarioHud exposes Road Workshop entry, challenge picker labels, optional hints, Retry, Edit again and Keep in free build. Reports: agent-runs/road-building/wave-8/.
 
 Wave 9 (CR-207, v20): release verification adds no production API. Release tests and the RB9 windowed board cover catalog compatibility, six passing challenge traces, geometry at 400 segments, traffic conservation and replay, input action paths and first-use HUD wording. Release report: agent-runs/road-building/RELEASE.md.
+
+## 16. Build mode, Wave 11 (v21, additive)
+
+- **Ways (CR-208):** `MobilityService.get_walk_route(from_xz, to_xz) -> {reachable, blocked, points, metres}` knows doors, steps, rails, garden paths, fences and gates. For a click or a report, not for every frame. `get_sidewalk_path()` is unchanged.
+- **Removal (CR-209):** `DemolishTool.get_removal_targets()` is what is marked and what goes; `RemovalRules.problem()` says why something stays. `RoadClearance.removal_problem()` has an optional last parameter `without`. Tools may offer `get_chip_options()` and `get_pointer_note()`. `CommunityPlannerSession.is_drag_live()`.
+- **Moving nodes (CR-210):** a plan with the key `rows` is a node move; `RoadDraft.stage()` and `RoadDraftCommand.validate()` take it. `RoadAngles.chosen` is the Angle option of the Roads tool and of the planner's Streets step. Lane handles are off (`RoadTool.lanes_are_drawn`).
+- **Previews and looks (CR-211):** `BlockPlan.compile_preview()` is for prices only. Whoever adds something that shapes a wall bay, platform or decor adds it to that piece's key (`PieceBook`). All road paint is computed in `road_surface.gdshader`; bays come only from `RoadMeshBuilder.parking_slots()`; `apron_reach()` is the only source for trims.

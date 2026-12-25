@@ -16,7 +16,7 @@ const HIT_MARKER_PX := 32.0
 var host_id: StringName = &""
 var selected_id: StringName = &""
 var ui_scale: float = 1.0
-var _camera: Camera3D = null
+var _projection := Callable()
 var _view_origin := Vector2.ZERO
 var _view_pixels_per_m := 4.0
 var _snapshot: Dictionary = {}
@@ -38,7 +38,6 @@ var _accept_button: Button = null
 var _cancel_button: Button = null
 var _parking_button: Button = null
 var _focus_ring_id: StringName = &""
-var _use_camera := false
 var _serial := -1
 
 
@@ -59,32 +58,28 @@ func _exit_tree() -> void:
 func _process(_delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	var viewport := get_viewport()
-	if viewport != null:
-		var live_camera := viewport.get_camera_3d()
-		if live_camera != null and live_camera != _camera:
-			_camera = live_camera
-			_use_camera = true
-	if _camera != null and is_instance_valid(_camera):
-		var selected := SelectionService.get_selected()
-		if selected != null and selected.has_method(&"get_segment_id") and not ToolService.road_lane_active():
-			var seg_id := StringName(str(selected.call(&"get_segment_id")))
-			if seg_id != selected_id:
-				set_selected(seg_id)
-		var camera := _camera
-		var project := func(world: Vector3) -> Vector2: return camera.unproject_position(world)
-		var active_host := StringName(str(ToolService.road_lane_snapshot().get("host_id", "")))
-		var wanted := active_host if not active_host.is_empty() else selected_id
-		_handles = ToolService.road_lane_handles(project, wanted)
+	if _projection.is_valid():
+		var id := _planned_road()
+		if id != selected_id and not ToolService.road_lane_active():
+			set_selected(id)
+		_handles = RoadLaneInput.shown
 		queue_redraw()
 	if ToolService.road_lane_changed_serial() != _serial:
 		_serial = ToolService.road_lane_changed_serial()
 		refresh()
 
 
-func bind_camera(camera: Camera3D) -> void:
-	_camera = camera
-	_use_camera = camera != null
+## The road selected before planning began; it keeps its handles.
+func _planned_road() -> StringName:
+	var selected := SelectionService.get_selected()
+	if not RoadTool.lanes_are_drawn or not bool(ToolService.road_plan_snapshot().get("active", false)) or selected == null or not selected.has_method(&"get_segment_id"):
+		return &""
+	return StringName(str(selected.call(&"get_segment_id")))
+
+
+## `project` takes a point of the world to this overlay.
+func set_projection(project: Callable) -> void:
+	_projection = project
 	queue_redraw()
 
 
@@ -92,7 +87,7 @@ func bind_camera(camera: Camera3D) -> void:
 func set_view_transform(origin: Vector2, pixels_per_m: float = 4.0) -> void:
 	_view_origin = origin
 	_view_pixels_per_m = maxf(pixels_per_m, 0.1)
-	_use_camera = false
+	_projection = Callable()
 	queue_redraw()
 
 
@@ -115,8 +110,8 @@ func set_focus_handle(handle_id: StringName) -> void:
 
 
 func project_xz(xz: Vector2) -> Vector2:
-	if _use_camera and is_instance_valid(_camera):
-		return _camera.unproject_position(Vector3(xz.x, 0.0, xz.y))
+	if _projection.is_valid():
+		return _projection.call(Vector3(xz.x, TerrainService.get_height_at(xz.x, xz.y), xz.y))
 	return _view_origin + xz * _view_pixels_per_m * Vector2(1.0, -1.0)
 
 
@@ -143,7 +138,6 @@ func _build() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "LanePanel"
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.position = Vector2(16, 96)
 	_panel.custom_minimum_size = Vector2(300, 0)
 	add_child(_panel)
 	var col := VBoxContainer.new()
@@ -187,7 +181,7 @@ func _make_label(text: String, strong: bool) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_size_override("font_size", int((17 if strong else 14) * ui_scale))
-	label.add_theme_color_override("font_color", COLOUR_FIXED)
+	label.add_theme_color_override("font_color", Tokens.INK_900)
 	return label
 
 
@@ -234,7 +228,16 @@ func _on_changed() -> void:
 	refresh()
 
 
+## Over the sandbox card while a lane is edited: under it the title was covered.
+func _place() -> void:
+	if _panel == null or not is_inside_tree():
+		return
+	_panel.size = Vector2.ZERO
+	_panel.position = Vector2(16.0, 60.0)
+
+
 func refresh() -> void:
+	_place.call_deferred()
 	_snapshot = ToolService.road_lane_snapshot()
 	if not _snapshot.is_empty():
 		host_id = StringName(str(_snapshot.get("host_id", host_id)))
@@ -276,7 +279,7 @@ func refresh() -> void:
 	if arrival == "merge":
 		detail += " · into %s (%s)" % [target, target_successor]
 	elif not target.is_empty():
-		detail += " · joins %s" % target
+		detail += " · joins the next road"
 	_detail_label.text = detail
 	var price := int(_snapshot.get("price_cents", 0))
 	_cost_label.text = "Cost: %s" % EconomyManager.format_cents(price)
@@ -284,7 +287,7 @@ func refresh() -> void:
 	_bays_label.text = "Displaced bays: %d%s" % [bays, " (hatched)" if bays > 0 else ""]
 	var reason := str(_snapshot.get("reason", ""))
 	_warning_label.text = "" if reason.is_empty() else "! %s" % reason
-	_warning_label.add_theme_color_override("font_color", COLOUR_BLOCKED if not reason.is_empty() else COLOUR_FIXED)
+	_warning_label.add_theme_color_override("font_color", COLOUR_BLOCKED if not reason.is_empty() else Tokens.INK_900)
 	_title.text = "Branch · %s" % ("Merge into lane" if arrival == "merge" else "Continue beside") if split_m >= 0.0 else ("Merge into lane" if arrival == "merge" else "Add lane")
 	_accept_button.disabled = not bool(_snapshot.get("can_apply", false))
 	_continue_button.button_pressed = arrival == "continue"
@@ -308,11 +311,11 @@ func _draw_handles() -> void:
 		var available := bool(handle.get("available", true))
 		var colour := COLOUR_ADD if available else COLOUR_BLOCKED
 		draw_arc(center, HIT_MARKER_PX * 0.5, 0.0, TAU, 20, Color(colour, 0.35), 1.5)
-		draw_circle(center, 5.0, colour if available else Color(colour, 0.35))
+		draw_circle(center, 9.0, colour if available else Color(colour, 0.35))
 		var side := int(handle.get("side", 1))
-		draw_line(center + Vector2(-6, 0), center + Vector2(6, 0), colour, 2.0)
+		draw_line(center + Vector2(-5, 0), center + Vector2(5, 0), Tokens.INK_900, 2.0)
 		if available:
-			draw_line(center + Vector2(0, -6), center + Vector2(0, 6), colour, 2.0)
+			draw_line(center + Vector2(0, -5), center + Vector2(0, 5), Tokens.INK_900, 2.0)
 		else:
 			draw_line(center + Vector2(-5, -5), center + Vector2(5, 5), colour, 2.0)
 		if StringName(str(handle.get("id", ""))) == _focus_ring_id:

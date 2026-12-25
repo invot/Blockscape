@@ -1,0 +1,25 @@
+Headless, 300 houses, 1,200 people, ten garden paths laid; old = the crowd of Wave 10 (probe/old), new = now. In turn, under TIMING.lock.
+== round 1 12:32:05, godots 8
+RESULT old calm | p50 4.87 p95 6.25 max 10.00 ms
+RESULT old 30 ticks after an edit | p50 9.70 p95 30.90 max 34.80 ms
+RESULT old 12 ticks after an edit | p50 17.90 p95 32.80 max 34.80 ms
+RESULT new calm | p50 4.86 p95 5.02 max 18.25 ms
+RESULT new 30 ticks after an edit | p50 5.10 p95 7.60 max 19.60 ms
+RESULT new 12 ticks after an edit | p50 5.70 p95 17.70 max 19.60 ms
+== end 12:35:14, godots 2
+== round 2 12:40:16, godots 4
+RESULT old calm | p50 4.74 p95 6.16 max 17.49 ms
+RESULT old 30 ticks after an edit | p50 9.10 p95 27.90 max 33.20 ms
+RESULT old 12 ticks after an edit | p50 17.20 p95 32.30 max 33.20 ms
+RESULT new calm | p50 4.65 p95 4.90 max 17.66 ms
+RESULT new 30 ticks after an edit | p50 5.00 p95 13.40 max 19.30 ms
+RESULT new 12 ticks after an edit | p50 5.50 p95 17.70 max 19.30 ms
+== end 12:43:11, godots 2
+== round 3 13:06:53, godots 2
+RESULT old calm | p50 4.14 p95 5.82 max 16.44 ms
+RESULT old 30 ticks after an edit | p50 8.60 p95 21.60 max 32.00 ms
+RESULT old 12 ticks after an edit | p50 16.40 p95 29.90 max 32.00 ms
+RESULT new calm | p50 2.93 p95 3.82 max 8.75 ms
+RESULT new 30 ticks after an edit | p50 4.60 p95 10.50 max 17.30 ms
+RESULT new 12 ticks after an edit | p50 5.00 p95 12.40 max 17.30 ms
+== end 13:09:21, godots 0
