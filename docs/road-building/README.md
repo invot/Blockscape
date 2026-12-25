@@ -2,7 +2,7 @@
 
 **10 waves · 47 copy-ready prompts · 4–5 agents per wave, including the integrator**
 
-Start with [RB0.1, the baseline integrator](prompts/RB0.1.prompt.txt). This is an implementation plan. No road wave has run yet.
+Start with [RB0.1, the baseline integrator](prompts/RB0.1.prompt.txt). Waves 0–9 are delivered and merged on `main`. Release closure checks, results and evidence are in [RELEASE.md](../../agent-runs/road-building/RELEASE.md); real user testing stays open for Jared.
 
 **A player should be able to spend an evening just building roads.** From the title screen, open a ready-made district in Road workshop. Draw along a river, pull a new lane off the outside of a bend and run the evening peak. Select a queue to see which turn is holding it up. Try changing the signal or making a branch. Keep the version that works, then play on. In an existing district the same tools respect its budget, occupied lots and saves.
 

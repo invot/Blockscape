@@ -94,3 +94,16 @@ Workshop has no failure screen. Challenges have a clear opening camera position,
 | Challenge | Each baseline fails, two distinct strategies pass per challenge. Disconnect the worst origin, hide cars, remove a signal, set zero demand, edit after a winning run and vary playback speed. Reject false wins. Replay the winning plans on a clean load. |
 | Presentation | Inspect at 1280 × 720 and 1920 × 1080, at larger UI scale, without relying on color, across map and oblique views. Keep cursor, amount, warning and selected intersection unobscured. Capture short evidence of the lane staying attached, splitting and merging. |
 | Scale | Measure a single 60 m segment, one junction and a 400-segment district. Use skills/03 advisory targets of 4 ms, 2 ms and 250 ms respectively. Report median and p95 preview times, worst edit, memory, draw calls and traffic ticks at normal and fast play. Aim for the next rendered frame for a local preview at 60 Hz. Profile regressions and retest on the same hardware. |
+
+### Release closure status on main
+
+Release checks at code commit `5ce406a`; full results and evidence paths are in [RELEASE.md](../../agent-runs/road-building/RELEASE.md).
+
+| Exercise | Status at release closure |
+|---|---|
+| First use | Automated pointer and keyboard replay done at 1280x720 and 1920x1080; title and Road Workshop entry by pointer done. Discovery study with first-time players NOT RUN (only Jared can do it). |
+| Geometry | Curve, lane, junction and transaction tests pass in the full suite. Full surface overlay review remains a visual gap; the RB9 board uses a flat backdrop so modal contrast on the real HUD theme is open. |
+| Transaction | Suite tests pass; live windowed full-world save/load while 66 people walk passed, including a street built by pointer before the save. |
+| Challenge | Suite and RB9 board tests pass; fresh windowed RB9 board run in a clean tree exited 0 with no failures. |
+| Presentation | 1280x720 and 1920x1080, 150 % UI scale and reduced motion checked with captures; the 150 % Road Workshop brief at 1280x720 shows a goal-complete toast over a corner of Start (Start stays clickable). Real user testing NOT RUN. |
+| Scale | 400 segments: 3202 draw calls, 1.63M primitives, 339.2 MB static, 2.81 ms p50 frame, LaneGraph rebuild median 4.76 ms, TrafficSim step median 1.727 ms. 24-house town: 1578 draw calls, 2.30M primitives, 329.3 MB static, 3.69 ms p50 at 1x. Full numbers in RELEASE.md. |

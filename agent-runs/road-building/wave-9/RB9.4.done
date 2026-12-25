@@ -1,1 +1,1 @@
-PASS (gaps: real pointer/keyboard event playback across displays NOT RUN)
+PASS (release closure: real pointer/keyboard replay run at 1280x720 and 1920x1080; a second physical display is NOT RUN)

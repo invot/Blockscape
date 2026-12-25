@@ -1,1 +1,1 @@
-PASS (gaps: memory/draw calls and full surface overlay review NOT RUN)
+PASS (release closure: memory/draw-call profiling run — 400 segments 3202 draws, 1.63M primitives, 339.2 MB static, 2.81 ms p50; full surface overlay review still open)

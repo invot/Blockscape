@@ -1,1 +1,1 @@
-PASS (gaps: live save/load in full world, clean export, real title-screen click-through NOT RUN)
+PASS (release closure done on main: live save/load, clean export, title pointer, two window sizes, 150 % text, reduced motion and profiles in agent-runs/road-building/release/; real user testing NOT RUN, only Jared can do it)
