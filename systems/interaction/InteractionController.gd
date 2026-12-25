@@ -109,6 +109,10 @@ var _road_grip_dragging := false
 var _road_grip_tool: ToolBase = null
 var _road_anchor_dragging := false
 var _road_anchor_tool: ToolBase = null
+## Wave 5 RB4.4/RB5.1 live lane plus gesture. Reads handles through ToolService
+## and sends lane intents; it never edits the graph or money.
+var _lane_drag: Dictionary = {}
+var _lane_handles: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -441,6 +445,9 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 	if _inside_viewport(button.position):
 		_last_map_screen = button.position
 	_left_held = button.pressed
+	if _handle_lane_button(button):
+		_consume()
+		return
 	if _road_plan_inspecting:
 		if button.pressed:
 			_press_screen = button.position
@@ -546,6 +553,10 @@ func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 		_last_map_screen = motion.position
 	if _road_anchor_dragging:
 		_road_anchor_motion(motion)
+		_consume()
+		return
+	if not _lane_drag.is_empty() and bool(_lane_drag.get("active", false)):
+		_handle_lane_motion(motion)
 		_consume()
 		return
 	if _right_pressed:
@@ -889,6 +900,12 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 ## away, then let go of the selection.
 ## With nothing left to cancel, Esc asks the HUD for the game menu (PLAN §3.4).
 func _escape() -> void:
+	if ToolService.road_lane_active():
+		ToolService.road_lane_intent(&"cancel")
+		_lane_drag = {}
+		_set_state(DragState.CANCELLED)
+		_consume()
+		return
 	if has_held_gesture():
 		cancel_gesture(&"escape")
 		_consume()
@@ -1612,6 +1629,120 @@ func _ghost_node(node: GhostPreview, title: String) -> GhostPreview:
 
 
 # --- world access -----------------------------------------------------------
+
+func _lane_selected_id() -> StringName:
+	if ToolService.road_lane_active():
+		return StringName(str(ToolService.road_lane_snapshot().get("host_id", "")))
+	var selected := SelectionService.get_selected()
+	if selected != null and selected.has_method(&"get_segment_id"):
+		return StringName(str(selected.call(&"get_segment_id")))
+	return &""
+
+
+func _lane_project() -> Callable:
+	var camera := _camera()
+	if camera == null:
+		return Callable()
+	return func(world: Vector3) -> Vector2: return camera.unproject_position(world)
+
+
+func get_lane_handles() -> Array[Dictionary]:
+	return _lane_handles
+
+
+func get_lane_gesture() -> Dictionary:
+	return _lane_drag.duplicate(true)
+
+
+func _lane_nearest_station(segment: RoadSegment, xz: Vector2) -> float:
+	var length := segment.get_length()
+	var best_s := 0.0
+	var best_d := INF
+	var s := 0.0
+	while s <= length + 0.001:
+		var point := segment.sample_point(s)
+		var d := Vector2(point.x, point.z).distance_squared_to(xz)
+		if d < best_d:
+			best_d = d
+			best_s = s
+		s += 1.0
+	return best_s
+
+
+func _handle_lane_button(button: InputEventMouseButton) -> bool:
+	if not _road_plan_active or _road_plan_inspecting or GameState.play_state != GameState.PlayState.PLAYING:
+		return false
+	if button.pressed:
+		var project := _lane_project()
+		if not project.is_valid():
+			return false
+		var network := RoadService.get_network()
+		if network == null:
+			return false
+		_lane_handles = ToolService.road_lane_handles(project, _lane_selected_id())
+		var hit := RoadLaneInput.hit_test(_lane_handles, button.position, 0)
+		if bool(hit["hit"]):
+			var handle: Dictionary = hit["handle"]
+			var segment := network.get_segment(StringName(str(handle["segment_id"])))
+			if segment == null:
+				return false
+			var length := segment.get_length()
+			var start_m := minf(20.0, length * 0.2)
+			var end_m := maxf(24.0, length - 24.0)
+			var params := {"side": int(handle["side"]), "arrival": "continue", "start_m": start_m, "end_m": minf(length - 2.0, end_m)}
+			if str(handle["kind"]) == "mid":
+				params["branch_m"] = clampf(float(handle["station_m"]), start_m + 18.0, maxf(start_m + 18.5, float(params["end_m"]) - 1.0))
+			ToolService.road_lane_begin(StringName(str(handle["segment_id"])), params)
+			var world: Vector3 = handle["world"]
+			_lane_drag = RoadLaneInput.begin_gesture(network, project, StringName(str(handle["segment_id"])), button.position, Vector2(world.x, world.z))
+			_lane_drag["active"] = true
+			_lane_drag["capture"] = true
+			return true
+		if ToolService.road_lane_active():
+			return true
+		return false
+	if not _lane_drag.is_empty():
+		_lane_drag = RoadLaneInput.end_gesture(_lane_drag)
+		_lane_drag = {}
+		return true
+	return false
+
+
+func _handle_lane_motion(motion: InputEventMouse) -> void:
+	if _lane_drag.is_empty():
+		return
+	var project := _lane_project()
+	if not project.is_valid():
+		return
+	var hit := _ground_hit(motion.position)
+	var world_xz := Vector2(INF, INF)
+	if bool(hit.get("hit", false)) and hit.get("position") is Vector3:
+		var pos: Vector3 = hit["position"]
+		world_xz = Vector2(pos.x, pos.z)
+	if world_xz == Vector2(INF, INF):
+		return
+	var network := RoadService.get_network()
+	_lane_drag = RoadLaneInput.update_gesture(network, project, _lane_drag, motion.position, world_xz)
+	if not ToolService.road_lane_active():
+		return
+	var snapshot := ToolService.road_lane_snapshot()
+	var segment := network.get_segment(StringName(str(snapshot.get("host_id", "")))) if network != null else null
+	if segment == null:
+		return
+	if StringName(str(_lane_drag.get("mode", &"follow"))) == RoadLaneInput.MODE_BRANCH or float(snapshot.get("split_m", -1.0)) >= 0.0:
+		var station := _lane_nearest_station(segment, world_xz)
+		var start_m := float(snapshot.get("start_m", 20.0))
+		var end_m := float(snapshot.get("end_m", segment.get_length() - 24.0))
+		ToolService.road_lane_update({"branch_m": clampf(station, start_m + 18.0, maxf(start_m + 18.5, end_m - 1.0))})
+
+
+func cancel_lane_gesture() -> void:
+	if not _lane_drag.is_empty():
+		_lane_drag = RoadLaneInput.gesture_intent(_lane_drag, &"focus_lost")
+		_lane_drag = {}
+	if ToolService.road_lane_active():
+		ToolService.road_lane_intent(&"cancel")
+
 
 func get_active_tool() -> ToolBase:
 	return ToolService.get_active_tool()

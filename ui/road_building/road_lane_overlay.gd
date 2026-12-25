@@ -36,13 +36,15 @@ var _flip_button: Button = null
 var _remove_button: Button = null
 var _accept_button: Button = null
 var _cancel_button: Button = null
+var _parking_button: Button = null
 var _focus_ring_id: StringName = &""
 var _use_camera := false
+var _serial := -1
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_process(false)
+	set_process(true)
 	_build()
 	if not ToolService.road_plan_changed.is_connected(_on_changed):
 		ToolService.road_plan_changed.connect(_on_changed)
@@ -52,6 +54,32 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if ToolService.road_plan_changed.is_connected(_on_changed):
 		ToolService.road_plan_changed.disconnect(_on_changed)
+
+
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	var viewport := get_viewport()
+	if viewport != null:
+		var live_camera := viewport.get_camera_3d()
+		if live_camera != null and live_camera != _camera:
+			_camera = live_camera
+			_use_camera = true
+	if _camera != null and is_instance_valid(_camera):
+		var selected := SelectionService.get_selected()
+		if selected != null and selected.has_method(&"get_segment_id") and not ToolService.road_lane_active():
+			var seg_id := StringName(str(selected.call(&"get_segment_id")))
+			if seg_id != selected_id:
+				set_selected(seg_id)
+		var camera := _camera
+		var project := func(world: Vector3) -> Vector2: return camera.unproject_position(world)
+		var active_host := StringName(str(ToolService.road_lane_snapshot().get("host_id", "")))
+		var wanted := active_host if not active_host.is_empty() else selected_id
+		_handles = ToolService.road_lane_handles(project, wanted)
+		queue_redraw()
+	if ToolService.road_lane_changed_serial() != _serial:
+		_serial = ToolService.road_lane_changed_serial()
+		refresh()
 
 
 func bind_camera(camera: Camera3D) -> void:
@@ -144,6 +172,8 @@ func _build() -> void:
 	col.add_child(_merge_button)
 	_flip_button = _make_button("Flip side", "Move the lane to the other side of the selected road.", &"flip")
 	col.add_child(_flip_button)
+	_parking_button = _make_button("Use parking spaces", "Approve the legal parking-to-travel conversion.", &"approve_parking")
+	col.add_child(_parking_button)
 	_remove_button = _make_button("Remove lane", "Remove this staged lane from the plan.", &"remove")
 	col.add_child(_remove_button)
 	_accept_button = _make_button("Accept lane", "Commit this lane edit as one reversible district transaction.", &"accept")
@@ -180,7 +210,7 @@ func _apply_scale() -> void:
 			var label := node as Label
 			var base := 17 if label == _title else 14
 			label.add_theme_font_size_override("font_size", int(base * ui_scale))
-	for button in [_add_button, _continue_button, _merge_button, _flip_button, _remove_button, _accept_button, _cancel_button]:
+	for button in [_add_button, _continue_button, _merge_button, _flip_button, _parking_button, _remove_button, _accept_button, _cancel_button]:
 		if button is Button:
 			(button as Button).custom_minimum_size = Vector2(0, int(34.0 * ui_scale))
 
@@ -206,14 +236,21 @@ func _on_changed() -> void:
 
 func refresh() -> void:
 	_snapshot = ToolService.road_lane_snapshot()
+	if not _snapshot.is_empty():
+		host_id = StringName(str(_snapshot.get("host_id", host_id)))
 	var active := not _snapshot.is_empty()
 	if _panel != null:
 		_panel.visible = active or not host_id.is_empty()
 	if _add_button != null:
 		_add_button.visible = not host_id.is_empty() and not active
-	for button in [_continue_button, _merge_button, _flip_button, _remove_button, _accept_button, _cancel_button]:
+	for button in [_continue_button, _merge_button, _flip_button, _parking_button, _remove_button, _accept_button, _cancel_button]:
 		if button != null:
 			(button as Button).visible = active
+	if _parking_button != null:
+		var needs_parking := active and bool(_snapshot.get("parking_approval_required", false))
+		_parking_button.visible = needs_parking
+		if needs_parking:
+			_parking_button.text = "Use %d parking spaces" % int(_snapshot.get("parking_loss", 0))
 	if not active:
 		if _title != null:
 			_title.text = "Add lane"

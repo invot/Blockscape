@@ -509,10 +509,89 @@ static func plan(network: RoadNetwork, host_id: StringName, params: Dictionary =
 		price_cents = 0
 	var blocked := false
 	var blocked_reason := ""
-	if bool(params.get("protected", false)):
+	var parking_approval := false
+	var parking_lost := 0
+	var sites: Array[Dictionary] = []
+	for raw_extra in params.get("affected_sites", []):
+		if raw_extra is Dictionary:
+			sites.append((raw_extra as Dictionary).duplicate(true))
+	# Wave 5: real service screening for parking bays, parcels, buildings and protected lots.
+	var profile_host := host.profile
+	if profile_host != null and not profile_host.is_path():
+		var has_parking := false
+		if side > 0 and profile_host.parking_r != RoadProfile.Parking.NONE:
+			has_parking = true
+		elif side < 0 and profile_host.parking_l != RoadProfile.Parking.NONE:
+			has_parking = true
+		if has_parking:
+			parking_lost = maxi(0, int(floor((end_m - start_m) / 6.0)))
+			for bay_index in parking_lost:
+				sites.append({"kind": "parking", "id": "bay_%d" % bay_index, "side": side})
+			if parking_lost > 0 and not bool(params.get("accept_parking_loss", false)):
+				parking_approval = true
+				blocked = true
+				blocked_reason = "Use %d parking spaces" % parking_lost
+	# Footprint polygon of the added strip (inner and outer edges, every second sample).
+	var footprint := PackedVector2Array()
+	var inner_points: Array[Vector2] = []
+	var outer_points: Array[Vector2] = []
+	for i in range(0, samples.size(), 2):
+		var sample: Dictionary = samples[i]
+		if float(sample.get("width", 0.0)) <= 0.001:
+			continue
+		inner_points.append(sample["inner_edge"] as Vector2)
+		outer_points.append(sample["outer_edge"] as Vector2)
+	if not outer_points.is_empty():
+		for pt in outer_points:
+			footprint.append(pt)
+		for i in range(inner_points.size() - 1, -1, -1):
+			footprint.append(inner_points[i])
+	if footprint.size() >= 3:
+		var parcels := ServiceLocator.get_service(&"parcels") as ParcelManager
+		if parcels != null:
+			for parcel in parcels.parcels_intersecting_polygon(footprint):
+				if parcel == null:
+					continue
+				if parcel.is_locked() or parcel.is_community_lot():
+					blocked = true
+					blocked_reason = "This lane would affect protected parcel %s." % String(parcel.id)
+					sites.append({"kind": "protected_parcel", "id": parcel.id})
+				elif not parcel.get_building_ids().is_empty() or not parcel.get_protected_building_ids().is_empty():
+					blocked = true
+					blocked_reason = "This lane would displace a building on parcel %s." % String(parcel.id)
+					sites.append({"kind": "occupied_parcel", "id": parcel.id})
+		var buildings := ServiceLocator.get_service(&"buildings") as BuildingRegistry
+		if buildings != null:
+			for instance in buildings.overlaps_polygon(footprint):
+				if instance == null:
+					continue
+				blocked = true
+				blocked_reason = "This lane would displace building %s." % String(instance.id)
+				sites.append({"kind": "building", "id": instance.id})
+	if not blocked:
+		for raw_entrance in params.get("entrances", []):
+			if not raw_entrance is Dictionary:
+				continue
+			var entrance: Dictionary = raw_entrance
+			var station := float(entrance.get("station_m", -1.0))
+			if station >= start_m and station <= end_m and (not entrance.has("side") or int(entrance["side"]) == side):
+				blocked = true
+				blocked_reason = "This lane would block the entrance at %.0f m." % station
+				sites.append({"kind": "entrance", "id": entrance.get("id", "entrance"), "station_m": station})
+				break
+	if not blocked and bool(params.get("community_owned", false)):
+		blocked = true
+		blocked_reason = "This street belongs to a community. Revise the community to edit it."
+	if bool(params.get("protected", false)) and not blocked:
 		blocked = true
 		blocked_reason = "This edge is protected. Choose another side or station."
+	if bool(params.get("occupied", false)) and not blocked:
+		blocked = true
+		blocked_reason = "An occupied site blocks this lane."
 	return {
+		"parking_loss": parking_lost, "parking_lost": parking_lost,
+		"parking_approval_required": parking_approval,
+		"parking_conversion": parking_lost > 0 and bool(params.get("accept_parking_loss", false)),
 		"ok": true, "revision": revision,
 		"host_id": host_id, "target_id": target_id, "side": side, "arrival": arrival,
 		"lane_width": width, "offset_m": offset_host, "target_offset_m": target_offset,
@@ -528,7 +607,7 @@ static func plan(network: RoadNetwork, host_id: StringName, params: Dictionary =
 		"samples": samples, "lanes": lanes,
 		"price_cents": price_cents, "cost_cents": price_cents, "delta_cents": price_cents,
 		"blocked": blocked, "blocked_reason": blocked_reason,
-		"affected_sites": (params.get("affected_sites", []) as Array).duplicate(true), "reason": blocked_reason,
+		"affected_sites": sites, "reason": blocked_reason,
 	}
 
 

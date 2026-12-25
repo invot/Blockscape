@@ -36,6 +36,12 @@ var _target: Dictionary = {} ## StringName edge key -> vph
 ## The manual half of the target. Kept apart so a rebuild can re-derive the sum
 ## instead of adding the trips to last rebuild's target.
 var _manual: Dictionary = {} ## StringName edge key -> vph
+## Wave 5 RB4.3/RB7: lane strips and merge pockets consumed from LaneGraph.
+var _lane_links: Dictionary = {}
+var _lane_capacity: Dictionary = {}
+var _lane_flow: Dictionary = {}
+var _lane_saturation: Dictionary = {}
+var _lane_trips: Array[Dictionary] = []
 var _speed: Dictionary = {} ## StringName edge key -> m/s
 var _saturation: Dictionary = {} ## StringName edge key -> v/c
 var _intersection_delay: Dictionary = {} ## StringName road node -> seconds
@@ -63,6 +69,7 @@ func setup(lanes: LaneGraph) -> void:
 				kept_volume[key] = float(_volume[key])
 	_manual = kept_manual
 	_volume = kept_volume
+	sync_lane_strips(lanes)
 	_reroute_trips()
 	_rebuild_target()
 	_recompute()
@@ -145,6 +152,9 @@ func clear_load() -> void:
 	_target.clear()
 	_manual.clear()
 	_trips.clear()
+	_lane_trips.clear()
+	_lane_flow.clear()
+	_lane_saturation.clear()
 	_recompute()
 
 
@@ -288,7 +298,79 @@ func _reroute_trips() -> void:
 	_trips = kept
 
 
+func sync_lane_strips(lanes: LaneGraph = null) -> void:
+	if lanes != null:
+		_lanes = lanes
+	_lane_links.clear()
+	_lane_capacity.clear()
+	_lane_flow.clear()
+	_lane_saturation.clear()
+	if _lanes == null:
+		return
+	for lane_id in _lanes.get_lane_ids():
+		_lane_links[lane_id] = _lanes.get_lane_links(lane_id)
+		_lane_capacity[lane_id] = _lanes.get_lane_capacity(lane_id)
+		_lane_flow[lane_id] = 0.0
+		_lane_saturation[lane_id] = 0.0
+	_recompute_lane_flows()
+
+
+func add_lane_trip(from_lane: StringName, to_lane: StringName, vehicles_per_hour: float) -> bool:
+	if _lanes == null or vehicles_per_hour <= 0.0:
+		return false
+	var route := _lanes.find_lane_route(from_lane, to_lane)
+	if route.size() < 2:
+		return false
+	_lane_trips.append({"from": from_lane, "to": to_lane, "vph": vehicles_per_hour, "route": route})
+	_recompute_lane_flows()
+	return true
+
+
+func get_lane_flow(lane_id: StringName) -> float:
+	return float(_lane_flow.get(lane_id, 0.0))
+
+
+func get_lane_saturation(lane_id: StringName) -> float:
+	return float(_lane_saturation.get(lane_id, 0.0))
+
+
+func get_lane_links(lane_id: StringName) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for raw in _lane_links.get(lane_id, []):
+		out.append(StringName(str(raw)))
+	return out
+
+
+func get_lane_delay_s(lane_id: StringName) -> float:
+	var saturation := get_lane_saturation(lane_id)
+	if saturation <= 0.0:
+		return 0.0
+	return JUNCTION_DELAY_BASE_S * (saturation + 0.5 * saturation * saturation)
+
+
+func get_lane_trip_count() -> int:
+	return _lane_trips.size()
+
+
+func _recompute_lane_flows() -> void:
+	for lane_id in _lane_capacity.keys():
+		_lane_flow[lane_id] = 0.0
+		_lane_saturation[lane_id] = 0.0
+	for raw in _lane_trips:
+		var trip: Dictionary = raw
+		var route: Array = trip.get("route", [])
+		for i in range(route.size() - 1):
+			var lane_id := StringName(str(route[i]))
+			if not _lane_capacity.has(lane_id):
+				continue
+			_lane_flow[lane_id] = float(_lane_flow.get(lane_id, 0.0)) + float(trip.get("vph", 0.0))
+	for lane_id in _lane_capacity.keys():
+		var capacity := maxf(float(_lane_capacity[lane_id]), 0.001)
+		_lane_saturation[lane_id] = float(_lane_flow.get(lane_id, 0.0)) / capacity
+
+
 func _recompute() -> void:
+	_recompute_lane_flows()
 	_speed.clear()
 	_saturation.clear()
 	_intersection_delay.clear()

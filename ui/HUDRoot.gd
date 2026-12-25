@@ -115,6 +115,8 @@ var road_plan_hud_path := ROAD_PLAN_HUD_SCENE
 var _economy_card: Control = null
 var _scenario_hud: Control = null
 var _road_plan_hud: Control = null
+## Wave 5 RB4.5/RB5.1: the live 3D lane edit overlay, below the modal shade.
+var _road_lane_overlay: RoadLaneOverlay = null
 var _overlay_picker: OverlayPicker = null
 var _music: MusicPlayer = null
 ## Display + audio preferences (P5.3); applies on load and owns [display]/[audio]
@@ -453,6 +455,10 @@ func get_scenario_hud() -> Control:
 ## RB2.5: the road plan panel (hidden while no road plan is active).
 func get_road_plan_hud() -> Control:
 	return _road_plan_hud
+
+
+func get_road_lane_overlay() -> RoadLaneOverlay:
+	return _road_lane_overlay
 
 
 ## The Building Creator host (BC1.4), or null when it could not mount.
@@ -1307,6 +1313,10 @@ func _build_road_plan_hud() -> void:
 	add_child(_road_plan_hud)
 	# Below the modal shade, so a sheet always draws on top of the prompt.
 	move_child(_road_plan_hud, _modal.get_index())
+	_road_lane_overlay = RoadLaneOverlay.new()
+	_road_lane_overlay.name = "RoadLaneOverlay"
+	add_child(_road_lane_overlay)
+	move_child(_road_lane_overlay, _modal.get_index())
 
 
 ## CR-042. The economy lane opens and centres the card itself (the report action and

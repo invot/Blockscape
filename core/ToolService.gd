@@ -12,6 +12,7 @@ var _lane_host: StringName = &""
 var _lane_requested: Dictionary = {}
 var _lane_plan: Dictionary = {}
 var _lane_reason: String = ""
+var _lane_serial: int = 0
 var _inspecting := false
 var _grade := false
 var _exit_pending := false
@@ -212,6 +213,10 @@ func road_lane_active() -> bool:
 	return not _lane_host.is_empty() and not _lane_plan.is_empty()
 
 
+func road_lane_changed_serial() -> int:
+	return _lane_serial
+
+
 func road_lane_snapshot() -> Dictionary:
 	if _lane_host.is_empty():
 		return {}
@@ -235,6 +240,9 @@ func road_lane_snapshot() -> Dictionary:
 		"target_successor_id": _lane_plan.get("target_successor_id", &""),
 		"continue_lane_id": _lane_plan.get("continue_lane_id", &""),
 		"branch_lane_id": _lane_plan.get("branch_lane_id", &""),
+		"parking_loss": int(_lane_plan.get("parking_loss", 0)),
+		"parking_approval_required": bool(_lane_plan.get("parking_approval_required", false)),
+		"parking_conversion": bool(_lane_plan.get("parking_conversion", false)),
 	}, true)
 	return out
 
@@ -245,6 +253,7 @@ func road_lane_begin(host_id: StringName, params: Dictionary = {}) -> Dictionary
 	_lane_plan = {}
 	_lane_reason = ""
 	_replan_lane()
+	_lane_serial += 1
 	road_plan_changed.emit()
 	return road_lane_snapshot()
 
@@ -255,6 +264,7 @@ func road_lane_update(params: Dictionary) -> Dictionary:
 	for key in params.keys():
 		_lane_requested[key] = params[key]
 	_replan_lane()
+	_lane_serial += 1
 	road_plan_changed.emit()
 	return road_lane_snapshot()
 
@@ -292,11 +302,14 @@ func road_lane_intent(action: StringName) -> bool:
 			_lane_requested["side"] = -1
 		&"right", &"side_right":
 			_lane_requested["side"] = 1
+		&"approve_parking", &"use_parking":
+			_lane_requested["accept_parking_loss"] = true
 		&"remove", &"cancel", &"discard":
 			_lane_host = &""
 			_lane_requested = {}
 			_lane_plan = {}
 			_lane_reason = ""
+			_lane_serial += 1
 			road_plan_changed.emit()
 			return true
 		&"accept", &"apply":
@@ -304,6 +317,7 @@ func road_lane_intent(action: StringName) -> bool:
 		_:
 			return false
 	_replan_lane()
+	_lane_serial += 1
 	road_plan_changed.emit()
 	return true
 
@@ -318,10 +332,12 @@ func road_lane_commit() -> bool:
 	var problem := command.validate()
 	if not problem.is_empty():
 		_lane_reason = problem
+		_lane_serial += 1
 		road_plan_changed.emit()
 		return false
 	if not EconomyManager.can_afford(command.get_charge_cents()):
 		_lane_reason = "Not enough money for this lane edit."
+		_lane_serial += 1
 		road_plan_changed.emit()
 		return false
 	if not CommandStack.commit(command):
@@ -330,5 +346,20 @@ func road_lane_commit() -> bool:
 	_lane_requested = {}
 	_lane_plan = {}
 	_lane_reason = ""
+	_lane_serial += 1
 	road_plan_changed.emit()
 	return true
+
+
+## RB5.1/RB4.4: public handle query for the live overlay. The projection callback
+## maps a world point to viewport pixels; no system or camera type leaks to UI.
+func road_lane_handles(project: Callable, selected_id: StringName = &"") -> Array[Dictionary]:
+	var network := RoadService.get_network()
+	if network == null:
+		return []
+	return RoadLaneInput.collect_handles(network, project, selected_id)
+
+
+## RB5.2: choose a parking-to-travel conversion on the selected host side.
+func road_lane_approve_parking() -> bool:
+	return road_lane_intent(&"approve_parking")
