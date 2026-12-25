@@ -1,0 +1,30 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+RESULT stats | empty sandbox | draws 536 prims 429823 objects 953 | video 459.6 MB texture 373.8 MB buffer 34.0 MB | static 284.2 MB peak 307.8 MB
+CHECK pass  empty sandbox: draws and primitives are counted
+CHECK pass  empty sandbox: memory is reported
+WARNING: PERF mobility rebuild: 19260 us > 16000 us budget (401 segments)
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _rebuild (res://systems/mobility/MobilityRoot.gd:166)
+       [1] _rebuild_waiting (res://systems/mobility/MobilityRoot.gd:136)
+       [2] _rebuild_deferred (res://systems/mobility/MobilityRoot.gd:128)
+CHECK pass  the stress fixture added 400 segments: 400
+CHECK pass  the live network holds the 400 segments: 401
+RESULT stats | 400-segment road network, overview | draws 3202 prims 1627879 objects 4830 | video 485.4 MB texture 373.8 MB buffer 59.7 MB | static 339.2 MB peak 339.4 MB
+CHECK pass  400-segment road network, overview: draws and primitives are counted
+CHECK pass  400-segment road network, overview: memory is reported
+RESULT stats | 400-segment road network, quiet | draws 3202 prims 1627879 objects 4830 | video 485.4 MB texture 373.8 MB buffer 59.7 MB | static 339.2 MB peak 339.4 MB
+CHECK pass  400-segment road network, quiet: draws and primitives are counted
+CHECK pass  400-segment road network, quiet: memory is reported
+RESULT frame | 400 segments overview | p50 2.81 p95 4.33 max 5.78 ms | gpu p50 2.69 p95 2.88 | draws 3202 prims 1627879
+RESULT stats | 400-segment road network, after timing | draws 3202 prims 1627879 objects 4830 | video 485.4 MB texture 373.8 MB buffer 59.7 MB | static 339.2 MB peak 339.4 MB
+CHECK pass  400-segment road network, after timing: draws and primitives are counted
+CHECK pass  400-segment road network, after timing: memory is reported
+RESULT rebuild | 400 segments | median 4.76 ms p95 5.56 ms edges 802
+CHECK pass  the lane graph covers the 400 segments: 802 edges
+CHECK pass  one trip routes through the stress network
+RESULT traffic | 400 segments | TrafficSim step median 1.727 ms p95 1.937 ms over 60 steps
+CHECK pass  a traffic step stays under a generous 100 ms: 1.937 ms
+RESULT finished

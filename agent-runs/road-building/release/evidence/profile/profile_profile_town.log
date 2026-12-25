@@ -1,0 +1,26 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+INFO load_plan true
+INFO toast Community built: 44 lots
+INFO community lots=44 streets=11 refusal=''
+CHECK pass  24 houses stand: 24
+RESULT stats | 24-house district day | draws 1578 prims 2300301 objects 3382 | video 484.9 MB texture 379.0 MB buffer 52.4 MB | static 329.3 MB peak 331.0 MB
+CHECK pass  24-house district day: draws and primitives are counted
+CHECK pass  24-house district day: memory is reported
+RESULT traffic | 24-house district | { "local": 42, "through": 371, "parked": 58 }
+RESULT stats | 24-house district quiet | draws 1578 prims 2300301 objects 3382 | video 484.9 MB texture 379.0 MB buffer 52.4 MB | static 329.3 MB peak 331.0 MB
+CHECK pass  24-house district quiet: draws and primitives are counted
+CHECK pass  24-house district quiet: memory is reported
+RESULT frame | 24-house district, normal play (1x) | p50 3.69 p95 4.65 max 5.18 ms | gpu p50 3.34 p95 3.65 | draws 1589 prims 2300301
+RESULT frame | 24-house district, fast play (3x) | p50 3.82 p95 4.86 max 5.70 ms | gpu p50 3.25 p95 3.36 | draws 1585 prims 2299007
+RESULT stats | 24-house district after fast play | draws 1585 prims 2299007 objects 3378 | video 484.9 MB texture 379.0 MB buffer 52.4 MB | static 329.5 MB peak 331.0 MB
+CHECK pass  24-house district after fast play: draws and primitives are counted
+CHECK pass  24-house district after fast play: memory is reported
+RESULT finished
+WARNING: 26 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+ERROR: Pages in use exist at exit in PagedAllocator: N12VariantPools12BucketMediumE
+   at: ~PagedAllocator (./core/templates/paged_allocator.h:170)

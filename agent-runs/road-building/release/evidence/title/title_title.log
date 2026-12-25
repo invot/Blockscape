@@ -1,0 +1,40 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+CHECK pass  the title screen opens
+INFO shot title_menu
+INFO title size (1600.0, 900.0) window (1600, 900)
+CHECK pass  Sandbox button shows
+CHECK pass  Scenario button shows
+CHECK pass  fresh title hides Continue and Load
+CHECK pass  the backdrop test point is outside the menu
+CHECK pass  a backdrop click keeps the title screen
+CHECK pass  a backdrop click opens no panel
+CHECK pass  the menu frame swallows the click
+CHECK pass  Sandbox opens the setup card
+CHECK pass  the setup frame swallows the click
+CHECK pass  Back returns to the menu
+CHECK pass  one click opens the scenario list
+CHECK pass  opening the list stays on the title
+CHECK pass  the list shows all 10 scenarios
+CHECK pass  the scenario frame swallows the click
+INFO shot title_scenarios
+CHECK pass  a second click closes the list exactly once
+CHECK pass  the list names Road Workshop
+CHECK pass  the Road Workshop row scrolls into view (6 wheel steps)
+INFO shot title_scenarios_scrolled
+CHECK pass  one click on Road Workshop starts Main
+CHECK pass  the scenario HUD is mounted
+CHECK pass  the Road Workshop brief opens
+CHECK pass  the brief names Road Workshop
+CHECK pass  Road Workshop is the active scenario
+CHECK pass  GameState names Road Workshop
+CHECK pass  the workshop starts with its 60,000,000 cent budget
+INFO shot title_brief
+CHECK pass  the brief has a Start button
+CHECK pass  Start closes the brief
+CHECK pass  Start stays in Road Workshop once
+CHECK pass  the workshop has its starting roads: 3
+CHECK pass  the title click leaves no road plan or tool armed
+INFO shot title_workshop
+RESULT finished

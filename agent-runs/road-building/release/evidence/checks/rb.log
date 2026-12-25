@@ -1,0 +1,307 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+test_bc51_curb_delta.gd          69 assertions, 0 failures
+test_bc52_curb.gd               443 assertions, 0 failures
+RB0 district · 400 streets · graph 4284 us · 20 routes 6114 us · strip meshes 794306 us
+test_rb0_1_c.gd                  39 assertions, 0 failures
+test_rb0_2_a.gd                6209 assertions, 0 failures
+test_rb0_3_r.gd                  56 assertions, 0 failures
+RB0 left turn · 0 vph · 10.000000 → 10.000000 m/s · 0.000000 s · 0.000 v/c · 1.000000 index · #38bd5cb8
+RB0 left turn · 450 vph · 9.999634 → 9.994144 m/s · 0.265625 s · 0.250 v/c · 0.983368 index · #38bd5cb8
+RB0 left turn · 2700 vph · 9.546895 → 5.683837 m/s · 2.062500 s · 1.500 v/c · 0.652603 index · #e03d38b8
+test_rb0_4_v.gd                  63 assertions, 0 failures
+test_rb1_1_c.gd                 163 assertions, 0 failures
+test_rb1_2_a.gd                 556 assertions, 0 failures
+test_rb1_3_r.gd                 159 assertions, 0 failures
+test_rb1_4_t.gd                  71 assertions, 0 failures
+test_rb1_5_b.gd                 355 assertions, 0 failures
+test_rb2_1_c.gd                  50 assertions, 0 failures
+test_rb2_2_i.gd                 220 assertions, 0 failures
+test_rb2_3_t.gd                  44 assertions, 0 failures
+test_rb2_4_r.gd                  52 assertions, 0 failures
+test_rb2_5_h.gd                 210 assertions, 0 failures
+test_rb3_1_c.gd                 127 assertions, 0 failures
+test_rb3_2_r.gd                 204 assertions, 0 failures
+test_rb3_3_i.gd                  64 assertions, 0 failures
+test_rb3_4_h.gd                 129 assertions, 0 failures
+test_rb4_1_c.gd                  72 assertions, 0 failures
+test_rb4_2_r.gd                 238 assertions, 0 failures
+test_rb4_3_v.gd                  41 assertions, 0 failures
+test_rb4_4_i.gd                  73 assertions, 0 failures
+test_rb4_5_h.gd                  54 assertions, 0 failures
+test_rb5_1_c.gd                  41 assertions, 0 failures
+test_rb5_2_r.gd                  34 assertions, 0 failures
+test_rb5_3_z.gd                  13 assertions, 0 failures
+test_rb5_4_b.gd                  12 assertions, 0 failures
+test_rb5_5_p.gd                  12 assertions, 0 failures
+test_rb6_1_c.gd                  43 assertions, 0 failures
+test_rb6_2_r.gd                  31 assertions, 0 failures
+test_rb6_3_v.gd                  22 assertions, 0 failures
+test_rb6_4_i.gd                  29 assertions, 0 failures
+test_rb6_5_h.gd                  25 assertions, 0 failures
+test_rb7_1_c.gd                  31 assertions, 0 failures
+test_rb7_2_v.gd                  15 assertions, 0 failures
+test_rb7_3_r.gd                  64 assertions, 0 failures
+test_rb7_4_h.gd                  19 assertions, 0 failures
+test_rb7_5_cs.gd                 32 assertions, 0 failures
+test_rb8_1_c.gd                  10 assertions, 0 failures
+WARNING: ScenarioService: no parcel registry; 1 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_retry_and_free_build_preserve_the_source_record (res://tests/test_rb8_2_cs.gd:188)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 1 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_retry_and_free_build_preserve_the_source_record (res://tests/test_rb8_2_cs.gd:188)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 1 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] retry_active (res://systems/scenarios/ScenarioService.gd:1109)
+       [4] test_retry_and_free_build_preserve_the_source_record (res://tests/test_rb8_2_cs.gd:192)
+       [5] run_all (res://tests/TestCase.gd:43)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 1 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] retry_active (res://systems/scenarios/ScenarioService.gd:1109)
+       [4] test_retry_and_free_build_preserve_the_source_record (res://tests/test_rb8_2_cs.gd:192)
+       [5] run_all (res://tests/TestCase.gd:43)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 4 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_retry_and_free_build_preserve_the_source_record (res://tests/test_rb8_2_cs.gd:202)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_retry_and_free_build_preserve_the_source_record (res://tests/test_rb8_2_cs.gd:202)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ServiceLocator: replacing service 'scenarios'.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] register (res://core/ServiceLocator.gd:28)
+       [1] test_menu_entry_picker_hint_and_retry_flow_through_the_owner (res://tests/test_rb8_2_cs.gd:225)
+       [2] run_all (res://tests/TestCase.gd:43)
+       [3] _run_suite (res://tests/run_tests.gd:76)
+test_rb8_2_cs.gd                 64 assertions, 0 failures
+RB8.3 market_street_turn baseline delay=3.78 ring=2.08 wide=1.61 live=8.22/6.52/3.39
+RB8.3 mill_gate baseline delay=3.50 ring=1.92 wide=1.51 live=7.69/6.11/3.20
+RB8.3 two_schools_one_hill baseline delay=9.44 ring=5.19 wide=6.74 live=10.83/8.71/5.73
+test_rb8_3_v.gd                  46 assertions, 0 failures
+WARNING: ScenarioService: no parcel registry; 1 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:61)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 1 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:61)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:61)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:61)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:61)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:61)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:61)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:61)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 4 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:65)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_each_road_entry_starts_from_ordinary_sandbox_and_legacy_stays_unchanged (res://tests/test_rb9_1_c.gd:65)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_six_passing_traces_load_and_retry_or_free_build_preserves_them (res://tests/test_rb9_1_c.gd:81)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_six_passing_traces_load_and_retry_or_free_build_preserves_them (res://tests/test_rb9_1_c.gd:81)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_six_passing_traces_load_and_retry_or_free_build_preserves_them (res://tests/test_rb9_1_c.gd:81)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_six_passing_traces_load_and_retry_or_free_build_preserves_them (res://tests/test_rb9_1_c.gd:81)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_six_passing_traces_load_and_retry_or_free_build_preserves_them (res://tests/test_rb9_1_c.gd:81)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_six_passing_traces_load_and_retry_or_free_build_preserves_them (res://tests/test_rb9_1_c.gd:81)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] retry_active (res://systems/scenarios/ScenarioService.gd:1109)
+       [4] test_six_passing_traces_load_and_retry_or_free_build_preserves_them (res://tests/test_rb9_1_c.gd:95)
+       [5] run_all (res://tests/TestCase.gd:43)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] retry_active (res://systems/scenarios/ScenarioService.gd:1109)
+       [4] test_six_passing_traces_load_and_retry_or_free_build_preserves_them (res://tests/test_rb9_1_c.gd:95)
+       [5] run_all (res://tests/TestCase.gd:43)
+       [6] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_failed_and_wrong_version_saves_are_guarded (res://tests/test_rb9_1_c.gd:114)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] test_failed_and_wrong_version_saves_are_guarded (res://tests/test_rb9_1_c.gd:114)
+       [4] run_all (res://tests/TestCase.gd:43)
+       [5] _run_suite (res://tests/run_tests.gd:76)
+test_rb9_1_c.gd                  78 assertions, 0 failures
+RB9.2 rebuild 400 segments: median=4.38 ms p95=5.00 ms edges=800
+test_rb9_2_r.gd                  20 assertions, 0 failures
+test_rb9_3_v.gd                  27 assertions, 0 failures
+test_rb9_4_i.gd                  26 assertions, 0 failures
+test_rb9_5_h.gd                  32 assertions, 0 failures
+tests: 10487 assertions, 0 failures
+WARNING: 78 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+test.sh: OK

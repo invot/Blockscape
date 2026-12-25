@@ -1,0 +1,103 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+WARNING: ScenarioService: no road network; 3 starting roads skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_roads (res://systems/scenarios/ScenarioService.gd:512)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:465)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:131)
+       [4] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:131)
+       [4] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:131)
+       [4] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no road network; 3 starting roads skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_roads (res://systems/scenarios/ScenarioService.gd:512)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:465)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:131)
+       [4] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:131)
+       [4] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:131)
+       [4] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no road network; 3 starting roads skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_roads (res://systems/scenarios/ScenarioService.gd:512)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:465)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:131)
+       [4] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:131)
+       [4] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:131)
+       [4] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no road network; 3 starting roads skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_roads (res://systems/scenarios/ScenarioService.gd:512)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:465)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] retry_active (res://systems/scenarios/ScenarioService.gd:1109)
+       [4] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:136)
+       [5] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no parcel registry; 2 starting lots skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_parcels (res://systems/scenarios/ScenarioService.gd:591)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:466)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] retry_active (res://systems/scenarios/ScenarioService.gd:1109)
+       [4] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:136)
+       [5] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+WARNING: ScenarioService: no building registry; 2 starting buildings skipped.
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] _apply_buildings (res://systems/scenarios/ScenarioService.gd:655)
+       [1] _apply_starting_layouts (res://systems/scenarios/ScenarioService.gd:470)
+       [2] start_scenario (res://systems/scenarios/ScenarioService.gd:155)
+       [3] retry_active (res://systems/scenarios/ScenarioService.gd:1109)
+       [4] _release_save_and_traces (res://tests/acceptance/road_building/rb9/board.gd:136)
+       [5] _run (res://tests/acceptance/road_building/rb9/board.gd:149)
+RB9 window failures []
