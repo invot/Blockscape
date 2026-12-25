@@ -19,11 +19,18 @@ const PICK_ACTION_PREFIX := "road_pick:"
 const MARKINGS_SHADER_PATH := "res://systems/roads/road_markings.gdshader"
 ## Baked by scripts/bake_road_textures.gd from local-ComfyUI grain (assets/CREDITS.md).
 const TEXTURE_DIR := "res://assets/generated/roads"
-## The rendered SVG crossing sits inside this arc interval.
+## Metres per texture repeat; must match the tile sizes in scripts/bake_road_textures.gd.
+const ASPHALT_TILE_M := 4.0
+const SIDEWALK_TILE_M := 3.0
+const BRICK_TILE_M := 1.6
+## Zebra crossing at every arm of a junction with three or more roads: the band runs from the
+## apron edge this deep, in metres of arc. Solid lines are cut across all of it; the asphalt
+## shader leaves its own `zebra_gap_m` of bare road before the first stripe.
 const CROSSWALK_GAP_M := 0.0
 const CROSSWALK_DEPTH_M := 3.6
-## The apron and the segment share one transverse edge.
-const APRON_OVERLAP_M := 0.0
+## Segments stop this far short of the apron edge, overlapping the slab: an exact butt joint
+## left a hairline of terrain showing between them in the windowed probe.
+const APRON_OVERLAP_M := 0.1
 ## A trimmed segment shorter than this gets no crosswalk: the two would touch.
 const CROSSWALK_MIN_REMAINING_M := 2.0 * (CROSSWALK_GAP_M + CROSSWALK_DEPTH_M) + 2.0
 ## A terrain edit this close to a road rebuilds the road meshes (widest profile + apron).
@@ -52,6 +59,7 @@ var _bridge_material: StandardMaterial3D
 var _planks: ShaderMaterial
 var _walkway_material: StandardMaterial3D = null
 var _bike_material: StandardMaterial3D = null
+var _textures: Dictionary = {}
 var _rebuilding := false
 var _rebuild_queued := false
 ## Curb overlays reuse RoadService's accepted builder. The dirty set coalesces
@@ -581,30 +589,27 @@ func _asphalt_material(profile: RoadProfile) -> Material:
 			_shader = load(SHADER_PATH) as Shader
 		if _shader == null:
 			return _ensure_junction()
-	var key := profile.signature()
+	var key := profile.signature() + "|" + str(profile.lane_back)
 	if _asphalt_cache.has(key):
 		return _asphalt_cache[key]
 	var material := _new_asphalt_shader()
-	var span := profile.get_asphalt_span()
-	if profile.kind == RoadProfile.Kind.ALLEY or span.size() < 2:
-		_asphalt_cache[key] = material
-		return material
-	var travel := Vector2(span[0] + RoadProfile.parking_span(profile.parking_l),
-		span[1] - RoadProfile.parking_span(profile.parking_r))
-	var middle := travel.x + profile.lane_back * profile.lane_width
-	var pair := profile.median_type == RoadProfile.Median.NONE
-	var straight := pair and profile.lane_back == 1 and profile.lane_fwd == 1
-	var page := Recipes.resolve("straight" if straight else "blank")
-	material.set_meta(&"recipe_key", page.key)
-	material.set_shader_parameter("lanes", page.texture)
-	material.set_shader_parameter("repeat_m", page.repeat_m)
-	material.set_shader_parameter("parking_period", RoadMeshBuilder.BAY_M * 2.0)
-	material.set_shader_parameter("travel", travel)
-	material.set_shader_parameter("median", Vector2(middle, middle + profile.get_median_width()))
-	material.set_shader_parameter("curbs", Vector2(span[0], span[1]))
-	material.set_shader_parameter("center_pair", pair and not straight)
-	material.set_shader_parameter("painted_median", profile.median_type == RoadProfile.Median.PAINTED)
 	material.set_shader_parameter("road_width", profile.get_total_width())
+	var asphalt := profile.get_asphalt_span()
+	if profile.kind == RoadProfile.Kind.STREET and asphalt.size() == 2:
+		var left := asphalt[0] + RoadProfile.parking_span(profile.parking_l)
+		var right := asphalt[1] - RoadProfile.parking_span(profile.parking_r)
+		material.set_shader_parameter("travel_edges", Vector2(left, right))
+		material.set_shader_parameter("asphalt_edges", Vector2(asphalt[0], asphalt[1]))
+		material.set_shader_parameter("lane_width_m", profile.lane_width)
+		material.set_shader_parameter("back_lanes", profile.lane_back)
+	material.set_shader_parameter("bay_length_m", RoadMeshBuilder.BAY_LENGTH_M)
+	material.set_shader_parameter("bay_mark_m", RoadMeshBuilder.BAY_MARK_M)
+	var solid := PackedVector2Array()
+	for band in profile.get_marking_bands().slice(0, 6):
+		solid.append(Vector2(band["a"], band["b"]))
+	material.set_shader_parameter("solid_count", solid.size())
+	solid.resize(6)
+	material.set_shader_parameter("solid_m", solid)
 	var dividers := profile.get_divider_offsets()
 	var packed := PackedFloat32Array()
 	packed.resize(8)
@@ -620,42 +625,79 @@ func _asphalt_material(profile: RoadProfile) -> Material:
 func _new_asphalt_shader() -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = _shader
-	material.set_meta(&"recipe_key", "asphalt")
-	for binding: Array in [["asphalt", "asphalt"], ["parking", "curbside"], ["dash", "dash_white"],
-			["yellow", "paint_yellow"], ["crossing", "crossing"]]:
-		material.set_shader_parameter(binding[0], Recipes.resolve(binding[1]).texture)
+	material.set_shader_parameter("asphalt_tile_m", ASPHALT_TILE_M)
+	var albedo := _texture("asphalt_albedo.png")
+	var normal := _texture("asphalt_normal.png")
+	if albedo != null:
+		material.set_shader_parameter("asphalt_albedo", albedo)
+	else:
+		# No baked texture: the shader samples white, so tint back to the flat greybox tone.
+		material.set_shader_parameter("asphalt_color", Color(0.105, 0.110, 0.118))
+	if normal != null:
+		material.set_shader_parameter("asphalt_normal", normal)
+	else:
+		material.set_shader_parameter("normal_depth", 0.0)
 	return material
 
 
-static func paving(key: String, triplanar := false) -> StandardMaterial3D:
-	var page := Recipes.resolve(key)
+func _texture(file_name: String) -> Texture2D:
+	if _textures.has(file_name):
+		return _textures[file_name]
+	var path := TEXTURE_DIR.path_join(file_name)
+	var texture: Texture2D = null
+	if ResourceLoader.exists(path):
+		texture = load(path) as Texture2D
+	_textures[file_name] = texture
+	return texture
+
+
+## World-triplanar so slabs, bricks and curbs line up across segments and junction rings.
+func _paved(albedo_file: String, normal_file: String, tile_m: float, fallback: Color, tint: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
-	material.set_meta(&"recipe_key", page.key)
-	material.albedo_texture = page.texture
-	material.roughness = 0.92
+	material.roughness = 0.95
+	var albedo := _texture(albedo_file)
+	if albedo == null:
+		material.albedo_color = fallback
+		return material
+	material.albedo_texture = albedo
+	material.albedo_color = tint
+	material.uv1_triplanar = true
+	material.uv1_world_triplanar = true
+	material.uv1_scale = Vector3.ONE / tile_m
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if triplanar:
-		material.uv1_triplanar = true
-		material.uv1_world_triplanar = true
-		material.uv1_scale = Vector3(1.0 / page.repeat_m, 0.5, 0.5)
+	var normal := _texture(normal_file)
+	if normal != null:
+		material.normal_enabled = true
+		material.normal_texture = normal
+		material.normal_scale = 0.8
 	return material
 
 
 func _ensure_sidewalk() -> StandardMaterial3D:
 	if _sidewalk_material == null:
-		_sidewalk_material = paving("sidewalk", true)
+		_sidewalk_material = _paved(
+			"sidewalk_albedo.png", "sidewalk_normal.png", SIDEWALK_TILE_M,
+			Color(0.62, 0.60, 0.57), Color(0.92, 0.91, 0.89)
+		)
 	return _sidewalk_material
 
 
 func _ensure_walkway() -> StandardMaterial3D:
 	if _walkway_material == null:
-		_walkway_material = paving("shared_path")
+		_walkway_material = _paved(
+			"path_brick_albedo.png", "path_brick_normal.png", BRICK_TILE_M,
+			Color(0.55, 0.36, 0.30), Color(0.80, 0.76, 0.75)
+		)
 	return _walkway_material
 
 
+## Bike paths are red asphalt: the asphalt grain under a brick-red tint.
 func _ensure_bike() -> StandardMaterial3D:
 	if _bike_material == null:
-		_bike_material = paving("bike")
+		_bike_material = _paved(
+			"asphalt_albedo.png", "asphalt_normal.png", ASPHALT_TILE_M,
+			Color(0.50, 0.22, 0.19), Color(1.0, 0.50, 0.44)
+		)
 	return _bike_material
 
 

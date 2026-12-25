@@ -11,7 +11,10 @@ func test_car_fleet_and_paints() -> void:
 		check_eq(mesh.resource_name, id, "model " + id)
 		check_true(mesh == VehicleModels.mesh(i + VehicleModels.MODELS.size()), id + " shares geometry")
 		check_almost(mesh.get_aabb().position.y, 0, 0.01, id + " wheels grounded")
-		check_lt(mesh.get_aabb().size.x, 2.01, id + " fits the lanes")
+		var size := mesh.get_aabb().size
+		check_almost(maxf(size.x / 1.97, size.z / 5.0), 1.10, 0.001, id + " uniform visual scale")
+		check_lt(size.x, RoadProfile.PARALLEL_PARKING_WIDTH, id + " fits the parking strip")
+		check_lt(size.z, RoadMeshBuilder.BAY_LENGTH_M, id + " fits between the parking marks")
 		var lamps := AABB()
 		var finish := false
 		for j in mesh.get_surface_count():

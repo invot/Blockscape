@@ -28,7 +28,15 @@ const STRAIGHT_ANGLE_DEG := 170.0
 ## Two arms at least this far apart are one road passing through a junction, gently bent or not.
 const THROUGH_ANGLE_DEG := 150.0
 const SKIRT_DROP_M := RoadMeshBuilder.SKIRT_DROP_M
+## How much steeper than the street the ring of a bent slab runs on beneath it.
+const RING_FALL := 0.2
 const TILE_M := 8.0
+## The slab also clears the ground this far beyond its sidewalk: a street that climbs away from it
+## clears the ground of its next samples, and would begin with a step.
+const GROUND_AHEAD_M := 0.5
+## A curved arm is followed in steps of BEND_STEP_M once it leaves its first tangent by this much.
+const BEND_M := 0.05
+const BEND_STEP_M := 1.0
 
 const SURFACE_ASPHALT := "asphalt"
 const SURFACE_SIDEWALK := "sidewalk"
@@ -110,8 +118,12 @@ static func plan(node: RoadNode, incident: Array) -> Dictionary:
 		if segment == null or segment.profile == null:
 			continue
 		# Never past the far end: a short arm's apron would poke out beyond the road it meets.
-		parts.append(end_rect(segment, node.id, center, curb_half(segment.profile),
-			minf(reach, segment.get_length()), 0.5))
+		var bend := _bend(segment, node)
+		if bend.is_empty():
+			parts.append(end_rect(segment, node.id, center, curb_half(segment.profile),
+				minf(reach, segment.get_length()), 0.5))
+		else:
+			parts.append(_corridor(bend, curb_half(segment.profile), minf(reach, segment.get_length())))
 	var disc_radius := maxf(middle_radius(node, incident), turnaround_curb(node, incident))
 	if node.junction != null and bool(node.junction.get("roundabout", false)):
 		disc_radius = maxf(disc_radius, float(node.junction.get("ring_radius_m", 9.0)) + max_width * 0.5)
@@ -181,16 +193,15 @@ static func build(node: RoadNode, incident: Array, ground: Callable = Callable()
 
 
 ## {"y", "drop"}: the slab height that clears every ground sample inside the pavement grown by
-## the sidewalk width (1 m grid plus the outline's own vertices), and how far the lowest of
+## the sidewalk width and GROUND_AHEAD_M (1 m grid plus the outline's own vertices), and how far the lowest of
 ## those samples lies below it, for the skirt.
 static func surface_height(
 	pavement: PackedVector2Array, sidewalk_width: float, node_y: float, ground: Callable
 ) -> Dictionary:
 	var region := pavement
-	if sidewalk_width > 0.0:
-		var grown := Geometry2D.offset_polygon(pavement, sidewalk_width, Geometry2D.JOIN_MITER)
-		if not grown.is_empty():
-			region = _largest(grown)
+	var grown := Geometry2D.offset_polygon(pavement, sidewalk_width + GROUND_AHEAD_M, Geometry2D.JOIN_MITER)
+	if not grown.is_empty():
+		region = _largest(grown)
 	var high := -INF
 	var low := INF
 	for point in region:
@@ -232,6 +243,89 @@ static func _segment_ray(segment: RoadSegment, node: RoadNode) -> Vector2:
 	return ray.normalized()
 
 
+## The centre line of an arm that bends within reach of the junction, from the node on, as
+## {"points", "rights"} every BEND_STEP_M; {} for a straight one. An apron along the first
+## tangent would leave such a road, and its kerb would lie across the lanes (BM11.8).
+static func _bend(segment: RoadSegment, node: RoadNode) -> Dictionary:
+	if segment.control_points.size() <= 2:
+		return {}
+	var ray := _segment_ray(segment, node)
+	var origin := node.get_position_2d()
+	var length := segment.get_length()
+	var at_start := segment.start_node_id == node.id
+	var points := PackedVector2Array()
+	var rights := PackedVector2Array()
+	var most := 0.0
+	for i in ceili((MAX_APRON_REACH_M + 6.0) / BEND_STEP_M) + 1:
+		var along := i * BEND_STEP_M
+		var at := minf(along, length)
+		var station := at if at_start else length - at
+		var place := segment.sample_point(station)
+		var tangent := segment.sample_tangent(station)
+		var way := Vector2(tangent.x, tangent.z).normalized() * (1.0 if at_start else -1.0)
+		var point := Vector2(place.x, place.z) + way * (along - at)
+		points.append(point)
+		rights.append(Vector2(-way.y, way.x))
+		most = maxf(most, absf(ray.cross(point - origin)))
+	return {"points": points, "rights": rights} if most > BEND_M else {}
+
+
+## The kerb line of a bent arm on one side (1 right, -1 left), up to `reach` metres.
+static func _kerb(bend: Dictionary, half: float, side: float, reach: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var points: PackedVector2Array = bend["points"]
+	var rights: PackedVector2Array = bend["rights"]
+	var last := reach / BEND_STEP_M
+	for i in points.size():
+		if i < last:
+			out.append(points[i] + rights[i] * half * side)
+			continue
+		var part := last - (i - 1)
+		out.append(points[i - 1].lerp(points[i], part) + rights[i - 1].lerp(rights[i], part).normalized() * half * side)
+		break
+	return out
+
+
+static func _corridor(bend: Dictionary, half: float, reach: float) -> PackedVector2Array:
+	var out := _kerb(bend, half, 1.0, reach)
+	var left := _kerb(bend, half, -1.0, reach)
+	left.reverse()
+	out.append_array(left)
+	# Half a metre behind the node, as end_rect().
+	var right: Vector2 = bend["rights"][0]
+	var back := Vector2(right.y, -right.x) * -0.5
+	out.append(bend["points"][0] - right * half + back)
+	out.append(bend["points"][0] + right * half + back)
+	var simple := Geometry2D.merge_polygons(Geom2D.to_ccw(out), PackedVector2Array())
+	return _largest(simple) if not simple.is_empty() else out
+
+
+## How far two neighbouring arms, one of them bent, run into each other; and where: the last
+## place at which the right kerb of `here` meets the left kerb of `next`.
+## {"run", "corner", "first", "second"}, {} where they never meet.
+static func _bent_corner(here: Dictionary, next: Dictionary) -> Dictionary:
+	var a := _kerb(_line_of(here), float(here["half_width"]), 1.0, MAX_APRON_REACH_M)
+	var b := _kerb(_line_of(next), float(next["half_width"]), -1.0, MAX_APRON_REACH_M)
+	for i in range(a.size() - 1, 0, -1):
+		for k in range(b.size() - 1, 0, -1):
+			var hit: Variant = Geometry2D.segment_intersects_segment(a[i - 1], a[i], b[k - 1], b[k])
+			if hit != null:
+				return {"run": maxf(i, k) * BEND_STEP_M, "corner": hit,
+					"first": (a[i] - a[i - 1]).normalized(), "second": (b[k] - b[k - 1]).normalized()}
+	return {}
+
+
+static func _line_of(arm: Dictionary) -> Dictionary:
+	if not (arm["bend"] as Dictionary).is_empty():
+		return arm["bend"]
+	var points := PackedVector2Array()
+	var rights := PackedVector2Array()
+	for i in ceili((MAX_APRON_REACH_M + 6.0) / BEND_STEP_M) + 1:
+		points.append((arm["origin"] as Vector2) + (arm["along"] as Vector2) * i * BEND_STEP_M)
+		rights.append(arm["lateral"])
+	return {"points": points, "rights": rights}
+
+
 ## How far the apron of a junction runs past its node along every arm: the corner between two
 ## arms is at curb/sin(gap/2), so an apron must reach at least that far to pave the joint.
 static func apron_reach(node: RoadNode, incident: Array) -> float:
@@ -244,6 +338,9 @@ static func apron_reach(node: RoadNode, incident: Array) -> float:
 		var first: Vector2 = here["along"]
 		var second: Vector2 = next["along"]
 		var gap := wrapf(atan2(second.y, second.x) - atan2(first.y, first.x), 0.0, TAU)
+		if not (here["bend"] as Dictionary).is_empty() or not (next["bend"] as Dictionary).is_empty():
+			reach = maxf(reach, float(_bent_corner(here, next).get("run", 0.0)) + 1.0)
+			continue
 		if gap <= 0.05 or gap >= PI:
 			continue
 		var corner := maxf(float(here["half_width"]), float(next["half_width"])) / sin(gap * 0.5)
@@ -274,6 +371,13 @@ static func corner_returns(node: RoadNode, incident: Array, reach: float) -> Arr
 		var next: Dictionary = arms[(i + 1) % arms.size()]
 		var first: Vector2 = here["along"]
 		var second: Vector2 = next["along"]
+		var bent := {}
+		if not (here["bend"] as Dictionary).is_empty() or not (next["bend"] as Dictionary).is_empty():
+			bent = _bent_corner(here, next)
+			if bent.is_empty():
+				continue
+			first = bent["first"]
+			second = bent["second"]
 		var gap := wrapf(second.angle() - first.angle(), 0.0, TAU)
 		if gap <= 0.05 or gap >= PI - 0.05:
 			continue
@@ -282,6 +386,9 @@ static func corner_returns(node: RoadNode, incident: Array, reach: float) -> Arr
 		# Distance along each arm to the point where the two curb lines cross.
 		var first_run := (second_half + first_half * cos(gap)) / sin(gap)
 		var second_run := (first_half + second_half * cos(gap)) / sin(gap)
+		if not bent.is_empty():
+			first_run = float(bent["run"])
+			second_run = first_run
 		if first_run < 0.0 or second_run < 0.0:
 			continue
 		var room := minf(reach, minf(float(here["length"]), float(next["length"]))) \
@@ -292,7 +399,9 @@ static func corner_returns(node: RoadNode, incident: Array, reach: float) -> Arr
 		var origin: Vector2 = here["origin"]
 		var lateral: Vector2 = here["lateral"]
 		var tangent := radius / tan(gap * 0.5)
-		var corner := origin + first * first_run + lateral * first_half
+		if not bent.is_empty():
+			lateral = Vector2(-first.y, first.x)
+		var corner: Vector2 = origin + first * first_run + lateral * first_half if bent.is_empty() else bent["corner"]
 		var centre := corner + first * tangent + lateral * radius
 		var from := (corner + first * tangent - centre).angle()
 		var sweep := angle_difference(from, (corner + second * tangent - centre).angle())
@@ -396,7 +505,10 @@ static func head_rise(head: Dictionary, point: Vector2) -> float:
 	for i in range(1, at.size()):
 		if d < at[i]:
 			return lerpf(rise[i - 1], rise[i], clampf((d - at[i - 1]) / (at[i] - at[i - 1]), 0.0, 1.0))
-	return rise[-1]
+	# Past the seam the street has its own sidewalk; the corners of the ring go under it (BM11.4).
+	var last := at.size() - 1
+	var fall := (rise[last] - rise[last - 1]) / (at[last] - at[last - 1]) - RING_FALL
+	return rise[last] + fall * (d - at[last])
 
 
 static func _bent_mesh(mesh: ArrayMesh, head: Dictionary) -> ArrayMesh:
@@ -596,6 +708,7 @@ static func _carriageways(node: RoadNode, incident: Array) -> Array:
 			"lateral": Vector2(-along.y, along.x),
 			"half_width": curb_half(segment.profile),
 			"length": segment.get_length(),
+			"bend": _bend(segment, node),
 		})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return (a["along"] as Vector2).angle() < (b["along"] as Vector2).angle())
@@ -611,14 +724,15 @@ static func _carriageways(node: RoadNode, incident: Array) -> Array:
 ## ends flush where a road's curb runs and can never lay sidewalk across a mouth.
 static func _curb_ring(
 	pavement: PackedVector2Array, node: RoadNode, incident: Array, width: float, node_y: float,
-	_extra_drop: float = 0.0
+	extra_drop: float = 0.0
 ) -> MeshSurface:
 	var surface := MeshSurface.new()
 	if pavement.size() < 3 or width <= 0.001:
 		return surface
 	var arms := _carriageways(node, incident)
+	var mouths := _mouths(arms, apron_reach(node, incident), width)
 	var top_y := node_y + RoadProfile.CURB_RISE - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M
-	var low_y := node_y - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M - SKIRT_DROP_M
+	var low_y := node_y - SLAB_SINK_M + RoadMeshBuilder.SURFACE_LIFT_M - SKIRT_DROP_M - extra_drop
 	var curb_y := top_y - RoadProfile.CURB_RISE
 	# The union can repeat a point (two clipped pieces meeting on the same corner). A repeated
 	# vertex has no edge on either side, so `_outline_ring` drops it and the strips beside it stop
@@ -647,10 +761,32 @@ static func _curb_ring(
 		# A turn the other way overlaps instead, so it needs no fill.
 		if not bool(here["fill"]):
 			continue
+		# Not at a mouth: there it would lie in the sidewalk of the street, which begins here, and
+		# its edge showed as a dark line across it as soon as the street fell (BM11.8).
+		var at_mouth := false
+		for mouth in mouths:
+			at_mouth = at_mouth or inner_a.distance_squared_to(mouth) < 0.04
+		if at_mouth:
+			continue
 		var middle := (outer_a[0] + outer_a[1]) * 0.5 - inner_a
 		_emit(surface, _flat([inner_a, outer_a[0], outer_a[1]], top_y), Vector3.UP, arms, pavement)
 		_emit(surface, _wall([outer_a[0], outer_a[1]], low_y, top_y), _v3(middle.normalized()), arms)
 	return surface
+
+
+## Both ends of the kerb at the mouth of every arm that goes on beyond the apron.
+static func _mouths(arms: Array, reach: float, width: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for arm: Dictionary in arms:
+		if float(arm["length"]) < reach + width:
+			continue
+		for side: float in [-1.0, 1.0]:
+			if (arm["bend"] as Dictionary).is_empty():
+				out.append(arm["origin"] + arm["along"] * reach + arm["lateral"] * float(arm["half_width"]) * side)
+			else:
+				var kerb := _kerb(arm["bend"], float(arm["half_width"]), side, reach)
+				out.append(kerb[kerb.size() - 1])
+	return out
 
 
 ## Drop repeated and closing points: a corner the union emitted twice cannot be stroked.
@@ -738,6 +874,8 @@ static func _centroid_on_pavement(a: Vector3, b: Vector3, c: Vector3, pavement: 
 ## The part of `polygon` outside one arm's carriageway: behind the node, or beside the road.
 ## The three pieces are disjoint, so nothing is emitted twice.
 static func _outside_carriageway(polygon: PackedVector3Array, arm: Dictionary) -> Array:
+	if not (arm["bend"] as Dictionary).is_empty():
+		return _outside_bend(polygon, arm)
 	var origin: Vector2 = arm["origin"]
 	var along: Vector2 = arm["along"]
 	var lateral: Vector2 = arm["lateral"]
@@ -756,6 +894,41 @@ static func _outside_carriageway(polygon: PackedVector3Array, arm: Dictionary) -
 	if left.size() >= 3:
 		out.append(left)
 	return out
+
+
+## The same along a curve: the road is a row of four-sided pieces that share their cross-sections.
+static func _outside_bend(polygon: PackedVector3Array, arm: Dictionary) -> Array:
+	var half: float = float(arm["half_width"]) - CLIP_SLACK_M
+	var points: PackedVector2Array = arm["bend"]["points"]
+	var rights: PackedVector2Array = arm["bend"]["rights"]
+	var pieces: Array = [polygon]
+	for i in points.size() - 1:
+		var quad := PackedVector2Array([points[i] - rights[i] * half, points[i] + rights[i] * half,
+			points[i + 1] + rights[i + 1] * half, points[i + 1] - rights[i + 1] * half])
+		var box := Rect2(quad[0], Vector2.ZERO).expand(quad[1]).expand(quad[2]).expand(quad[3])
+		var next: Array = []
+		for piece: PackedVector3Array in pieces:
+			var area := Rect2(piece[0].x, piece[0].z, 0.0, 0.0)
+			for corner in piece:
+				area = area.expand(Vector2(corner.x, corner.z))
+			if not box.intersects(area, true):
+				next.append(piece)
+				continue
+			# Outside one side after the other; what is inside all four is on the road.
+			var rest := piece
+			for k in 4:
+				var edge := quad[(k + 1) % 4] - quad[k]
+				if edge.length_squared() < 0.000001:
+					continue
+				var out_way := Vector2(-edge.y, edge.x).normalized()
+				var beyond := _clip(rest, out_way, out_way.dot(quad[k]))
+				if beyond.size() >= 3:
+					next.append(beyond)
+				rest = _clip(rest, -out_way, -out_way.dot(quad[k]))
+				if rest.size() < 3:
+					break
+		pieces = next
+	return pieces
 
 
 ## Sutherland-Hodgman against one half-plane on XZ: keeps `normal . point >= minimum` and

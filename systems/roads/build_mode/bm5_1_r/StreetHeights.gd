@@ -5,6 +5,9 @@ extends RefCounted
 ## first asks about a place on it, and again only after something under it changed.
 
 const CELL_M := 16.0
+## A joint nearer than this to a junction follows its slab, at most this steeply.
+const NEAR_SLAB_M := 14.0
+const RAMP := 0.12
 
 var _network: RoadNetwork
 var _segments := {} ## id -> {rect, line, tops, bands, half}
@@ -17,6 +20,10 @@ var _cuts := {}
 
 func _init(network: RoadNetwork) -> void:
 	_network = network
+
+
+func get_network() -> RoadNetwork:
+	return _network
 
 
 ## The ground or, when `rewired`, the network changed in these places. True when something
@@ -196,10 +203,11 @@ func _node(id: StringName) -> Dictionary:
 				"y": y, "raise": maxf(y - node.position.y, 0.0), "reach": RoadIntersectionBuilder.apron_reach(node, incident),
 				"print": hash([y, head])}
 	elif is_joint(node, incident):
-		var raise := joint_raise(node, incident, func(far: StringName) -> float: return _trim(_slab(far)))
+		var raise := joint_raise(node, incident, func(far: StringName) -> float: return _trim(_slab(far)), _network)
 		var rect := Rect2(node.get_position_2d(), Vector2.ZERO)
 		for arm in incident:
 			rect = rect.merge(StreetZones.bounds(PathShape.flat(arm.control_points)).grow(arm.get_total_width() * 0.5))
+			rect = rect.merge(_slab(arm.get_other_node_id(node.id)).get("rect", rect))
 		out = {"rect": rect.grow(1.0), "pavement": PackedVector2Array(), "ring": PackedVector2Array(),
 			"y": node.position.y + raise, "head": {}, "raise": raise, "reach": 0.0, "print": hash(raise)}
 	_nodes[id] = out
@@ -227,7 +235,7 @@ static func is_joint(node: RoadNode, arms: Array[RoadSegment]) -> bool:
 ## How far both pieces have to be lifted at a joint to end at one height. Each is draped over
 ## the ground of its own samples alone, so on a slope they would end centimetres apart.
 ## `trim_of`: Callable(node id) -> how far a street is cut back there.
-static func joint_raise(node: RoadNode, arms: Array[RoadSegment], trim_of: Callable) -> float:
+static func joint_raise(node: RoadNode, arms: Array[RoadSegment], trim_of: Callable, network: RoadNetwork = null) -> float:
 	var ground := RoadRoot.ground_sampler()
 	var top := node.position.y
 	if not ground.is_valid():
@@ -237,7 +245,12 @@ static func joint_raise(node: RoadNode, arms: Array[RoadSegment], trim_of: Calla
 		var full := arm.get_length()
 		var length := full
 		if not arm.profile.is_path():
-			length -= float(trim_of.call(arm.end_node_id if first else arm.start_node_id))
+			length -= float(trim_of.call(arm.get_other_node_id(node.id)))
+			# Close to a junction the slab may stand far above this place, or even cover it: the
+			# joint then lies at most a gentle ramp below, never a step (BM11.8).
+			if length < NEAR_SLAB_M:
+				top = maxf(top, _slab_top(network if network != null else RoadService.get_network(), arm.get_other_node_id(node.id), ground) \
+					- maxf(length, 0.0) * RAMP)
 		if length <= RoadMeshBuilder.MIN_TRIMMED_LENGTH_M:
 			continue
 		var step := length / maxi(1, ceili(length / RoadMeshBuilder.SAMPLE_STEP_M))
@@ -250,6 +263,20 @@ static func joint_raise(node: RoadNode, arms: Array[RoadSegment], trim_of: Calla
 		RoadMeshBuilder.drape(positions, rights, arm.get_total_width(), ground)
 		top = maxf(top, positions[0].y)
 	return top - node.position.y
+
+
+## The height of the slab at a node, -INF where there is none.
+static func _slab_top(network: RoadNetwork, id: StringName, ground: Callable) -> float:
+	var node := network.get_road_node(id) if network != null else null
+	if node == null:
+		return -INF
+	var arms := StreetZones.arms(network, node)
+	if arms.size() < 2 or not RoadIntersectionBuilder.needs_slab(node, arms):
+		return -INF
+	var shape := StreetZones.junction(node, arms)
+	if (shape["pavement"] as PackedVector2Array).size() < 3:
+		return -INF
+	return float(RoadIntersectionBuilder.surface_height(shape["pavement"], shape["sidewalk"], node.position.y, ground)["y"])
 
 
 ## How far the ends of the streets at a node are lifted to clear the ground there.
@@ -304,8 +331,10 @@ static func _tops(network: RoadNetwork, segment: RoadSegment, trim_start: float,
 			rises.append(RoadMeshBuilder.walk_rise(crosses, segment.uv_origin_m + trim_start + step * i))
 	var total := segment.get_total_width()
 	var ground := RoadRoot.ground_sampler()
+	var floors := PackedFloat32Array()
 	if ground.is_valid():
-		RoadMeshBuilder.drape(positions, rights, total, ground)
+		RoadMeshBuilder.drape(positions, rights, total, ground, floors)
+	RoadMeshBuilder.SlabJoin.ease_ends(network, segment, positions, step, [trim_start, trim_end], [raise_start, raise_end], floors)
 	var line := PathShape.flat(positions)
 	var tops := PackedFloat32Array()
 	for position in positions:

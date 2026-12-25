@@ -89,9 +89,26 @@ var _coarse_stamp := -1
 var _guards: Dictionary = {} ## Vector2i quad -> Array of protection sources, worked out on demand
 const BED_GAP := 0.016
 var _bed := {} # lattice vertex -> offset, sampled on the main thread only
+var _lifts := {} # lattice vertex -> offset before its neighbours are looked at
+var _tops := {} # place in half quads, a vertex or the middle of an edge -> top of the road, NAN beside it
+## The ground between two lattice vertices is a straight line; it stays this far below the road.
+const CHORD_GAP := 0.012
+## Earth is raised to a road that stands up to KEEP_M above the grade. From BARE_M on the ground
+## keeps its grade and the kerb wall of the road shows instead: a steep bank turns brown (BM11.8).
+const KEEP_M := 0.4
+const BARE_M := 0.8
+## Only a driveway has its earth at any height, this far out from the street and to both sides.
+const RAMP_OUT_M := 4.0
+const RAMP_FADE_M := 4.0
+## The six edges of the triangles that meet at a lattice vertex.
+const EDGES: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE, Vector2i.LEFT, Vector2i.UP, Vector2i(-1, -1)]
 const BUCKET := 8
 var _near := {} # groups of 8 x 8 lattice vertices -> nearby protection rows
 var _roads := -1
+var _streets := {} # street or junction in the protection map -> print of its heights
+var _curbs := -1
+var _ramps := {} # id of a driveway's kerb cut -> {"at", "to", "half", "rect"}
+var _moved := false # the ground changed, so streets may stand higher or lower
 var _step := 0.0
 var _half := 0.0
 
@@ -112,15 +129,24 @@ func follow() -> void:
 	if _roads != roads:
 		_roads = roads
 		_canvas.protection.update()
+		_moved = true
+	if _curbs != RoadService.get_curb_revision():
+		_curbs = RoadService.get_curb_revision()
+		_follow_driveways()
 	var found := ServiceLocator.get_service(SERVICE_KEY)
 	if found == _source and (found == null or is_instance_valid(_source)):
 		if _step != _canvas.get_quad_spacing() or _half != _canvas.config.district_size * 0.5:
 			refresh()
+		if _moved:
+			_moved = false
+			_follow_streets()
 		return
 	if is_instance_valid(_source) and _source.is_connected(&"surfaces_changed", refresh):
 		_source.disconnect(&"surfaces_changed", refresh)
 	_source = found
 	_bed.clear()
+	_lifts.clear()
+	_tops.clear()
 	_near.clear()
 	_coarse.clear()
 	_canvas.protection.update()
@@ -130,6 +156,70 @@ func follow() -> void:
 	for row: Dictionary in _canvas.protection.get_sources().values():
 		if row.kind in [&"road", &"junction"]:
 			_canvas.mark_rect_dirty(row.rect.grow(4.0 * _step))
+
+
+## A street moves with the junctions at its ends: one more arm or a stroke at the far end can lift
+## all of it while its own row stays the same (BM11.8).
+func _follow_streets() -> void:
+	var heights: StreetHeights = _source.get(&"heights") if is_instance_valid(_source) else null
+	if heights == null:
+		_streets.clear()
+		return
+	var now := {}
+	for id: StringName in _canvas.protection.get_sources():
+		var row: Dictionary = _canvas.protection.get_sources()[id]
+		if not row.kind in [&"road", &"junction"]:
+			continue
+		now[id] = heights.print_of(StringName(String(id).trim_prefix("road:").trim_prefix("node:")), row.kind == &"junction")
+		if _streets.get(id, now[id]) != now[id]:
+			_invalidate(row.rect)
+	_streets = now
+
+
+func _follow_driveways() -> void:
+	var now := {}
+	for plan in RoadService.get_curb_plans():
+		var at := Vector2(plan.point[0], plan.point[1])
+		var out := Vector2(plan.approach[0], plan.approach[1]).normalized() * RAMP_OUT_M
+		var half := float(plan.width_m) * 0.5
+		now[plan.id] = {"at": at - out, "to": at + out, "half": half,
+			"rect": Rect2(at - out, Vector2.ZERO).expand(at + out).grow(half + RAMP_FADE_M)}
+	var changed_ramps: Array[Rect2] = []
+	for id: String in _ramps:
+		if now.get(id) != _ramps[id]:
+			changed_ramps.append(_ramps[id].rect)
+	for id: String in now:
+		if _ramps.get(id) != now[id]:
+			changed_ramps.append(now[id].rect)
+	_ramps = now
+	for area in changed_ramps:
+		if _stands_high(area):
+			_invalidate(area)
+
+
+## Whether the ground around a driveway depends on it at all: on level ground nothing is redone.
+func _stands_high(area: Rect2) -> bool:
+	if not is_instance_valid(_source) or not _source.has_method(&"surface_height_at"):
+		return false
+	var top := -INF
+	var low := INF
+	for x in 5:
+		for z in 5:
+			var p := area.position + area.size * Vector2(x, z) * 0.25
+			var street := float(_source.call(&"surface_height_at", p))
+			top = maxf(top, street if is_finite(street) else -INF)
+			low = minf(low, _canvas.get_height_at(p.x, p.y))
+	return top - low > KEEP_M
+
+
+## 1 at a driveway, 0 away from it.
+func _ramp_at(p: Vector2) -> float:
+	var share := 0.0
+	for ramp: Dictionary in _ramps.values():
+		if (ramp.rect as Rect2).has_point(p):
+			var away := p.distance_to(Geometry2D.get_closest_point_to_segment(p, ramp.at, ramp.to)) - float(ramp.half)
+			share = maxf(share, 1.0 - smoothstep(_step * 0.5, RAMP_FADE_M, away))
+	return share
 
 
 ## Read the ribbons in `area` again (default: all) and keep what did not change.
@@ -144,6 +234,8 @@ func refresh(area: Variant = null) -> void:
 		_loose.clear()
 		_built.clear()
 		_bed.clear()
+		_lifts.clear()
+		_tops.clear()
 		_near.clear()
 		_step = step
 		_half = half
@@ -343,6 +435,7 @@ func _construction_changed(areas: Array[Rect2]) -> void:
 func ground_changed(area: Rect2) -> void:
 	if _step <= 0.0:
 		return
+	_moved = true
 	_invalidate(area, false)
 	for row: Dictionary in _canvas.protection.paving_near(area.grow(_step)):
 		if not row.bridge and row.kind != &"path":
@@ -355,10 +448,10 @@ func _invalidate(area: Rect2, mesh := true) -> void:
 	var region := area.grow(4.0 * _step)
 	if mesh and is_instance_valid(_source):
 		_canvas.mark_rect_dirty(region)
-	for cache: Dictionary in [_bed, _guards, _coarse]:
+	for cache: Dictionary in [_bed, _lifts, _tops, _guards, _coarse]:
 		if cache.is_empty():
 			continue
-		var spacing := COARSE_CELL if is_same(cache, _coarse) else _step
+		var spacing := COARSE_CELL if is_same(cache, _coarse) else _step * 0.5 if is_same(cache, _tops) else _step
 		var origin := 0.0 if is_same(cache, _coarse) else _half
 		var first := Vector2i(((region.position + Vector2.ONE * origin) / spacing).floor())
 		var last := Vector2i(((region.end + Vector2.ONE * origin) / spacing).ceil())
@@ -373,16 +466,64 @@ static func _bucket(key: Vector2i) -> Vector2i:
 
 ## Raise just the visible lattice. Project to the centre so neither a curb nor
 ## a driveway ramp can raise the support into the running lanes.
+##
+## The triangles between the vertices are flat. Where a road dips or a junction ends they would
+## stand above it, so both ends of such an edge come down by what is too much (BM11.8).
 func bed_vertex(key: Vector2i) -> float:
 	if _step <= 0.0 or not is_instance_valid(_source) or not _source.has_method(&"surface_height_at"):
 		return 0.0
 	if _bed.has(key):
 		return _bed[key]
+	var lift := _lift_of(key)
+	if lift > 0.0 and not _is_even(key):
+		var height := _grade_of(key) + lift
+		var over := 0.0
+		var aside := is_nan(_top_at(key * 2))
+		for edge in EDGES:
+			if aside and is_nan(_top_at((key + edge) * 2)):
+				continue # the whole edge lies beside the road
+			var top := _top_at(key * 2 + edge)
+			if is_finite(top):
+				over = maxf(over, (height + _grade_of(key + edge) + _lift_of(key + edge)) * 0.5 - top + CHORD_GAP)
+		lift = maxf(0.0, lift - over)
+	_bed[key] = lift
+	return lift
+
+
+func _grade_of(key: Vector2i) -> float:
+	return _canvas.get_height_at(key.x * _step - _half, key.y * _step - _half)
+
+
+## Inside a carriageway without kerb, dip or crest nothing can stand out; most vertices are such.
+func _is_even(key: Vector2i) -> bool:
+	var top := _top_at(key * 2)
+	if is_nan(top):
+		return false
+	for edge: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+		# Never true with a neighbour beside the road, whose top is NAN.
+		if not absf(_top_at((key + edge) * 2) + _top_at((key - edge) * 2) - top * 2.0) < 0.008:
+			return false
+	return true
+
+
+func _top_at(half_key: Vector2i) -> float:
+	if not _tops.has(half_key):
+		_tops[half_key] = float(_source.call(&"surface_height_at", Vector2(half_key) * _step * 0.5 - Vector2.ONE * _half))
+	return _tops[half_key]
+
+
+func _lift_of(key: Vector2i) -> float:
+	if _lifts.has(key):
+		return _lifts[key]
 	var p := Vector2(key) * _step - Vector2.ONE * _half
 	var grade := _canvas.get_height_at(p.x, p.y)
 	var lift := 0.0
 	if grade >= _canvas.config.water_level:
 		var shoulder := 1.75 * _step
+		var crossing := 0.0 # what junctions ask for
+		var street := INF # the lowest carriageway of the streets this vertex lies under
+		var beside := INF # the same with their verges
+		var stands := 0.0 # how high the highest road near by stands above the grade
 		var bucket := _bucket(key)
 		if not _near.has(bucket):
 			var corner := Vector2(bucket * BUCKET) * _step - Vector2.ONE * _half
@@ -409,8 +550,26 @@ func bed_vertex(key: Vector2i) -> float:
 				continue
 			var top := float(_source.call(&"surface_height_at", center))
 			if is_finite(top):
+				stands = maxf(stands, top - BED_GAP - grade)
 				var blend := 1.0 - smoothstep(0.75 * _step, shoulder, outside)
+				if row.kind == &"junction":
+					crossing = maxf(crossing, (top - BED_GAP - grade) * blend)
+					continue
 				lift = maxf(lift, (top - BED_GAP - grade) * blend)
+				if outside <= 0.75 * _step:
+					beside = minf(beside, top)
+				if outside <= 0.0:
+					street = minf(street, top)
+		# Under a sidewalk the carriageway beside it counts, not the walk, and beside a street
+		# its own height, not that of a junction uphill: the ground would fill the kerb and
+		# stand in the road next to it (BM11.8).
+		if is_finite(beside):
+			crossing = minf(crossing, maxf(0.0, beside - BED_GAP - grade))
+		lift = maxf(lift, crossing)
+		if is_finite(street):
+			lift = minf(lift, maxf(0.0, street - BED_GAP - grade))
+		if lift > 0.0 and stands > KEEP_M:
+			lift *= lerpf(1.0 - smoothstep(KEEP_M, BARE_M, stands), 1.0, _ramp_at(p))
 		# Old raised walks have absolute tops, published separately from
 		# street bands. Preserve their curb and exclude boardwalks and spans.
 		for piece in _built_at(key):
@@ -425,10 +584,10 @@ func bed_vertex(key: Vector2i) -> float:
 			lift = maxf(lift, (top - RoadProfile.CURB_RISE - BED_GAP - grade) * blend)
 	# A higher junction's shoulder must never mask a lower approach.
 	if lift > 0.0:
-		var local := float(_source.call(&"surface_height_at", p))
+		var local := _top_at(key * 2)
 		if is_finite(local):
 			lift = minf(lift, maxf(0.0, local - BED_GAP - grade))
-	_bed[key] = lift
+	_lifts[key] = lift
 	return lift
 
 

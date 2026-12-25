@@ -15,9 +15,13 @@ const ACCENTS := {"jeep": "ff8000", "kamaro": "dba901", "lamb": "b40404", "rally
 const COLORS := ["f2efe5", "bc3543", "2c78bb", "e3a83e", "218675", "81749e"]
 const PATROL := ["243e6b", "385d59", "485770", "743247", "206398", "22242c"]
 const LAMPS := preload("res://systems/roads/vehicle_lamps.gdshader")
-const MAX_WIDTH := 1.97
+const BASE_WIDTH_M := 1.97
+const BASE_LENGTH_M := 5.0
+## Apply after fitting the source models so even the longest cars grow uniformly.
+const VISUAL_SCALE := 1.10
 static var _library := {}
 static var _lens: ShaderMaterial
+static var _contact: ShaderMaterial
 
 
 static func mesh(index: int) -> ArrayMesh:
@@ -68,7 +72,7 @@ static func _assemble(id: String) -> ArrayMesh:
 		var box: AABB = parts[part] * part.get_aabb()
 		bounds = box if first else bounds.merge(box)
 		first = false
-	var scale := minf(MAX_WIDTH / bounds.size.x, 5.0 / bounds.size.z)
+	var scale := minf(BASE_WIDTH_M / bounds.size.x, BASE_LENGTH_M / bounds.size.z) * VISUAL_SCALE
 	var basis := Basis(Vector3.UP, PI).scaled(Vector3.ONE * scale)
 	var anchor := bounds.get_center()
 	anchor.y = bounds.position.y
@@ -109,15 +113,24 @@ static func _assemble(id: String) -> ArrayMesh:
 	# The red sports car supplies only the front lenses in its emissive surface.
 	if id == "lamb":
 		var strip := BoxMesh.new()
-		strip.size = Vector3(0.41, 0.105, 0.09)
+		strip.size = Vector3(0.41, 0.105, 0.09) * VISUAL_SCALE
 		var rear := SurfaceTool.new()
 		rear.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for side: float in [-1.0, 1.0]:
-			var point := Vector3(side * scale * 0.65, 0.72 * scale, bounds.size.z * scale * 0.5 - 0.02)
+			var point := Vector3(side * scale * 0.65, 0.72 * scale, bounds.size.z * scale * 0.5 - 0.02 * VISUAL_SCALE)
 			rear.append_from(strip, 0, Transform3D(Basis.IDENTITY, point))
 		rear.set_material(_lens)
 		rear.commit(result)
 		result.surface_set_name(result.get_surface_count() - 1, "tail")
+	# A soft contact shadow stays attached to the car at every zoom level.
+	if _contact == null:
+		_contact = ShaderMaterial.new()
+		_contact.shader = preload("res://systems/roads/vehicle_contact.gdshader")
+	var footprint := PlaneMesh.new()
+	footprint.size = Vector2(bounds.size.x, bounds.size.z) * scale
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, footprint.get_mesh_arrays())
+	result.surface_set_name(result.get_surface_count() - 1, "contact")
+	result.surface_set_material(result.get_surface_count() - 1, _contact)
 	return result
 
 
@@ -142,7 +155,7 @@ static func headlights() -> Node3D:
 		lamp.spot_angle = 20.0
 		lamp.spot_attenuation = 1.2
 		lamp.shadow_enabled = false
-		lamp.position.x = side * 0.62
+		lamp.position.x = side * 0.62 * VISUAL_SCALE
 		lamp.rotation_degrees = Vector3(-7.0, -side * 3.0, 0)
 		pair.add_child(lamp)
 	return pair

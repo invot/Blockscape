@@ -70,24 +70,23 @@ func test_loaded_producers_use_the_catalogue() -> void:
 		var instance := layer.get_node_or_null(NodePath(key)) as MeshInstance3D
 		check_true(instance != null, "real district instance " + key)
 		if instance != null:
-			var selected := _materials(instance)
-			var expected := "straight"
-			if key == "walk":
-				expected = "shared_path"
-			elif key == "junction_junction":
-				expected = "asphalt"
-			check_true(selected.has(expected), "expected %s on %s, saw %s" % [expected, key, selected])
+			# BM11.8: the player chose the earlier look; streets share the root's own materials.
+			var selected := _surfaces(instance)
+			check_true(selected.has("sidewalk" if key == "walk" else "asphalt"), "surface of %s, saw %s" % [key, selected.keys()])
+			for material: Material in selected.values():
+				check_true(material != null, "finish on " + key)
 			if key not in ["walk", "deck"]:
-				check_true(selected.has("sidewalk"), "paving on " + key)
+				check_eq(selected.get("sidewalk"), root._ensure_sidewalk(), "paving on " + key)
 
 	var state := network.capture_state()
 	var draft := PackedVector3Array([Vector3(80, 0, -24), Vector3(115, 0, -24)])
 	root.preview.show_draft(draft, root.library.get_profile(&"street"), true)
-	var preview_keys: Array[String] = []
+	var ghost := {}
 	for child in root.preview.get_children():
 		if child is MeshInstance3D and child.visible and child.mesh is ArrayMesh:
-			preview_keys.append_array(_materials(child))
-	check_true(preview_keys.has("straight") and preview_keys.has("sidewalk"), "street ghost shares live pages")
+			ghost.merge(_surfaces(child))
+	check_eq(ghost.get("asphalt"), root._material_for("asphalt", root.library.get_profile(&"street")), "street ghost shares the live asphalt")
+	check_eq(ghost.get("sidewalk"), root._ensure_sidewalk(), "street ghost shares the live paving")
 	root.preview.clear()
 	check_eq(state, network.capture_state(), "ghost is read-only")
 	root.free()
@@ -95,6 +94,13 @@ func test_loaded_producers_use_the_catalogue() -> void:
 	if is_instance_valid(previous):
 		RoadService.restore_curb_state(curbs)
 	Ids.restore(counters)
+
+
+func _surfaces(instance: MeshInstance3D) -> Dictionary:
+	var out := {}
+	for surface in instance.mesh.get_surface_count():
+		out[instance.mesh.surface_get_name(surface)] = instance.get_active_material(surface)
+	return out
 
 
 func _materials(instance: MeshInstance3D, site := false) -> Array[String]:

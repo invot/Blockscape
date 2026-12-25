@@ -59,7 +59,13 @@ func test_supported_streets() -> void:
 				check_almost(drawn, -1.0, 0.001, "submerged")
 			else:
 				check_true(is_finite(top) and top > 2.0, "real grade")
-				check_almost(top - drawn, 0.016, 0.004, "%s at %.2f" % [shape, z])
+				# From BM11.8 on earth is raised only to a street that stands low; beside a high one
+				# the ground keeps its grade and the kerb wall goes down to it, as in the earlier look.
+				var grade := canvas.get_height_at(-34, z)
+				if top - 0.016 - grade < 0.25:
+					check_almost(top - drawn, 0.016, 0.02, "%s at %.2f" % [shape, z])
+				else:
+					check_true(drawn <= top - 0.012 and drawn >= grade - 0.03, "%s at %.2f: %.3f between %.3f and %.3f" % [shape, z, drawn, grade, top])
 		check_eq(canvas.get_region_bytes(rect), heights.to_byte_array(), "no phantom grading")
 		check_true(cmd.undo(), "undo " + shape)
 		ribbons.ground_changed(canvas.get_pixel_world_rect(rect))

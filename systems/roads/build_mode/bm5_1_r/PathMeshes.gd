@@ -167,26 +167,7 @@ func _settle(slot: Dictionary) -> void:
 	slot["node"] = slot["box"][0] if not (slot["box"] as Array).is_empty() else null
 	slot["box"] = []
 	if slot["node"] != null:
-		_apply_finish(slot["node"])
 		add_child(slot["node"])
-
-
-## Retain authored relief, plank geometry, stones and normal maps. Concrete
-## uses the supplied paving page in the original finish shader.
-static func _apply_finish(node: Node3D) -> void:
-	var top := node.get_node_or_null(^"Surface") as MeshInstance3D
-	if top == null:
-		return
-	for i in top.mesh.get_surface_count():
-		var original := top.mesh.surface_get_material(i) as ShaderMaterial
-		if original == null or original != Finishes.material("concrete"):
-			continue
-		var page := RoadRoot.Recipes.resolve("site_path")
-		var material := original.duplicate() as ShaderMaterial
-		material.set_meta(&"recipe_key", page.key)
-		material.set_shader_parameter("albedo_map", page.texture)
-		material.set_shader_parameter("joint_period_m", 0.0)
-		top.set_surface_override_material(i, material)
 
 
 func _drop(name: String) -> void:

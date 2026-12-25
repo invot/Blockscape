@@ -173,9 +173,13 @@ func get_marking_bands() -> Array[Dictionary]:
 		return out
 	var lo := span[0]
 	var hi := span[1]
+	# At a parking lane the white edge separates travelling and parked cars.
+	# Keep the paint inside the parking band so the full lane stays clear.
 	if hi - lo >= 1.0:
-		out.append({"a": lo + 0.10, "b": lo + 0.22, "lift": PAINT_LIFT})
-		out.append({"a": hi - 0.22, "b": hi - 0.10, "lift": PAINT_LIFT})
+		var left := lo + (parking_span(parking_l) - 0.12 if parking_l != Parking.NONE else 0.10)
+		var right := hi - (parking_span(parking_r) - 0.12 if parking_r != Parking.NONE else 0.10)
+		out.append({"a": left, "b": left + 0.12, "lift": PAINT_LIFT})
+		out.append({"a": right - 0.12, "b": right, "lift": PAINT_LIFT})
 	if median_type == Median.NONE and lane_fwd > 0 and lane_back > 0 and maxi(lane_fwd, lane_back) > 1 and hi - lo >= 1.2:
 		var center := lo + parking_span(parking_l) + lane_back * lane_width
 		out.append({"a": center - 0.23, "b": center - 0.13, "lift": PAINT_LIFT})

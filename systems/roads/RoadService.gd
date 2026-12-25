@@ -276,7 +276,7 @@ func build_segment_mesh(
 	for plan in get_curb_plans():
 		if StringName(str(plan.get("segment_id", ""))) != segment_id:
 			continue
-		var apron := DrivewayCurbPlan.build_apron_mesh(segment, plan, ground)
+		var apron := RoadMeshBuilder.SlabJoin.on_street(DrivewayCurbPlan.build_apron_mesh(segment, plan), mesh, plan)
 		_append_mesh(mesh, apron)
 	return mesh
 

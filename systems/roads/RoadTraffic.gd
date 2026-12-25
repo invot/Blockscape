@@ -361,32 +361,23 @@ func _through_transform(i: int, extra: bool) -> Transform3D:
 func _park(segment: RoadSegment, aprons: Dictionary, budget: int) -> int:
 	var count := 0
 	var cuts := RoadService.get_curb_cuts_for_segment(segment.id)
+	var start := RoadRoot.trim_at(segment, segment.start_node_id, aprons)
+	var end := RoadRoot.trim_at(segment, segment.end_node_id, aprons)
+	var network := _heights.get_network() if _heights != null else null
 	for band in segment.profile.get_bands():
 		if band.kind != &"parking_l" and band.kind != &"parking_r":
 			continue
 		var offset := (float(band.a) + float(band.b)) * 0.5
 		var side := -1 if band.kind == &"parking_l" else 1
-		var runs := RoadMeshBuilder.parking_runs(segment, cuts, side,
-			RoadRoot.trim_at(segment, segment.start_node_id, aprons),
-			RoadRoot.trim_at(segment, segment.end_node_id, aprons))
-		for run in runs:
-			var distance := run.x + RoadMeshBuilder.BAY_M * 0.5
-			while distance < run.y and count < budget:
-				var point := segment.sample_point(distance)
-				var front := segment.sample_point(distance + 2.0)
-				var rear := segment.sample_point(distance - 2.0)
-				var facing := (front - rear).normalized()
-				var right := facing.cross(Vector3.UP).normalized()
-				point += right * offset
-				point.y = _road_height(segment, point, right)
-				var model := int(distance) + segment.id.hash()
-				if not fits_bay(segment, band, distance, point, facing, Vehicles.mesh(model).get_aabb()):
-					distance += RoadMeshBuilder.BAY_M
-					continue
-				var car := _spawn(model, true)
-				car.transform = Transform3D(Basis.looking_at(facing * side), point)
+		var slots := RoadMeshBuilder.parking_slots(segment, cuts, side, start, end, network)
+		# The two sides are out of step after a junction; a row that goes on starts with its first bay.
+		var i := 0 if side > 0 or slots.size() < 2 or network != null and RoadMeshBuilder.goes_on(network, segment, true) else 1
+		while i < slots.size() and count < budget:
+			if _park_at(segment, band, slots[i], offset, side):
 				count += 1
-				distance += RoadMeshBuilder.BAY_M * (2 if count % 3 == 1 else 4)
+				i += 2 if count % 3 == 1 else 3
+			else:
+				i += 1
 	return count
 
 
@@ -394,9 +385,11 @@ func _park(segment: RoadSegment, aprons: Dictionary, budget: int) -> int:
 ## the whole bounding box against its own side of the measured road.
 static func fits_bay(segment: RoadSegment, band: Dictionary, distance: float, point: Vector3,
 		facing: Vector3, box: AABB) -> bool:
+	if not segment.is_curve and segment.control_points.size() <= 2:
+		return true # every model fits a straight bay, see tests/test_vehicle_models.gd
 	var line := PackedVector2Array()
-	for i in 13:
-		var pos := segment.sample_point(distance + (i - 6) * 0.5)
+	for i in 33:
+		var pos := segment.sample_point(distance + (i - 16) * 0.25)
 		line.append(Vector2(pos.x, pos.z))
 	var side := 1.0 if band.kind == &"parking_r" else -1.0
 	var basis := Basis.looking_at(facing * side)
@@ -408,6 +401,25 @@ static func fits_bay(segment: RoadSegment, band: Dictionary, distance: float, po
 			var lateral := side * float(nearest.distance)
 			if lateral < band.a or lateral > band.b or not StreetZones.alongside(line, q):
 				return false
+	return true
+
+
+func _park_at(segment: RoadSegment, band: Dictionary, distance: float, offset: float, side: int) -> bool:
+	var point := segment.sample_point(distance)
+	var facing := segment.sample_point(distance + 2.0) - segment.sample_point(distance - 2.0)
+	facing = Vector3(facing.x, 0.0, facing.z).normalized()
+	var right := facing.cross(Vector3.UP).normalized()
+	point += right * offset
+	var model := int(distance) + segment.id.hash()
+	if not fits_bay(segment, band, distance, point, facing, Vehicles.mesh(model).get_aabb()):
+		return false
+	# Wheels stand on the street as it is drawn, also where it eases into a junction.
+	var axle := facing * 1.4
+	var front := _road_height(segment, point + axle, right)
+	var rear := _road_height(segment, point - axle, right)
+	point.y = (front + rear) * 0.5
+	var car := _spawn(model, true)
+	car.transform = Transform3D(Basis.looking_at((axle * 2.0 + Vector3.UP * (front - rear)) * side), point)
 	return true
 
 
@@ -471,7 +483,8 @@ func _refresh_lights(night: bool) -> void:
 			pair = spare.pop_back()
 			pair.reparent(car, false)
 		var box := car.mesh.get_aabb()
-		pair.position = Vector3(0, clampf(box.size.y * 0.47, 0.52, 0.88), box.position.z - 0.04)
+		var height := clampf(box.size.y * 0.47, 0.52 * Vehicles.VISUAL_SCALE, 0.88 * Vehicles.VISUAL_SCALE)
+		pair.position = Vector3(0, height, box.position.z - 0.04 * Vehicles.VISUAL_SCALE)
 		_beams[car] = pair
 	for pair in spare:
 		pair.free()

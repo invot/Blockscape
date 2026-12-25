@@ -33,9 +33,8 @@ func test_pavement_is_one_coplanar_layer() -> void:
 		check_true(upward, "all non-vertical faces wind up")
 		check_almost(area, profile.get_total_width() * 30.0, 0.01, "no duplicate asphalt under paint")
 		var paint := root._asphalt_material(profile) as ShaderMaterial
-		var key := "asphalt" if profile.kind == RoadProfile.Kind.ALLEY else ("straight" if profile.lane_fwd == 1 and profile.lane_back == 1 else "blank")
-		check_eq(paint.get_meta(&"recipe_key"), key, "profile page")
-		check_true(paint.get_shader_parameter("asphalt") is Texture2D, "real imported asphalt")
+		# BM11.8: the player chose the earlier look, so streets no longer show the pack's pages.
+		check_true(paint.shader.resource_path.ends_with("road_surface.gdshader"), "the road shader")
 		if profile.kind == RoadProfile.Kind.STREET:
 			check_eq(paint.get_shader_parameter("divider_count"), profile.get_divider_offsets().size(), "dividers")
 			check_eq(root._material_for("markings", profile), paint, "same shader on both disjoint bands")
@@ -45,26 +44,35 @@ func test_pavement_is_one_coplanar_layer() -> void:
 
 func test_bay_phase_and_cut() -> void:
 	var segment := RoadSegment.new()
+	segment.id = &"bays"
 	segment.profile = RoadProfile.new()
 	segment.control_points = PackedVector3Array([Vector3.ZERO, Vector3(49, 0, 0)])
 	segment.uv_origin_m = 5.0
 	var cuts := [{"side": 1, "start_m": 14.0, "end_m": 19.7}]
 	var runs := RoadMeshBuilder.parking_runs(segment, cuts, 1, 0.0, 0.0)
-	check_eq(runs, [Vector2(1, 13), Vector2(25, 49)], "driveway removes both partial bays")
-	check_eq(RoadMeshBuilder.parking_runs(segment, cuts, -1, 0, 0), [Vector2(1, 49)], "opposite side remains available")
+	# BM11.8: bays of 6.2 m between T marks, set back from the ends, instead of 6 m boxes.
+	_check_runs(runs, [Vector2(5.9, 12.1), Vector2(24.5, 43.1)], "driveway removes both partial bays")
+	_check_runs(RoadMeshBuilder.parking_runs(segment, cuts, -1, 0, 0), [Vector2(5.9, 43.1)], "opposite side remains available")
 	var mesh := RoadMeshBuilder.build_with_curb_cuts(segment, cuts)
-	var arrays := mesh.surface_get_arrays(mesh.surface_find_by_name("asphalt"))
+	var arrays := mesh.surface_get_arrays(mesh.surface_find_by_name("markings"))
 	var parking := 0
 	var blocked := 0
 	for i in (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
 		if arrays[Mesh.ARRAY_TEX_UV][i].x < -0.5 and arrays[Mesh.ARRAY_VERTEX][i].z > 0.0:
 			parking += 1
-			if arrays[Mesh.ARRAY_VERTEX][i].x > 13.0 and arrays[Mesh.ARRAY_VERTEX][i].x < 25.0:
+			if arrays[Mesh.ARRAY_VERTEX][i].x > 12.3 and arrays[Mesh.ARRAY_VERTEX][i].x < 24.3:
 				blocked += 1
 	check_true(parking > 0, "complete stalls select the overlay")
 	check_eq(blocked, 0, "no bay texture across cut")
 	segment.is_bridge = true
 	check_true(RoadMeshBuilder.parking_runs(segment, cuts, 1, 0, 0).is_empty(), "no bridge parking")
+
+
+func _check_runs(runs: Array[Vector2], expected: Array, what: String) -> void:
+	check_eq(runs.size(), expected.size(), what)
+	for i in mini(runs.size(), expected.size()):
+		check_almost(runs[i].x, expected[i].x, 0.01, what)
+		check_almost(runs[i].y, expected[i].y, 0.01, what)
 
 
 func test_ring_join_crossing_and_reload() -> void:
