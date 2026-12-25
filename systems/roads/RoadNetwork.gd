@@ -751,6 +751,8 @@ func capture_state() -> Dictionary:
 		}
 		if node.turnaround_m > 0.0:
 			row["turnaround"] = node.turnaround_m
+		if not node.junction.is_empty():
+			row["junction"] = node.junction.duplicate(true)
 		nodes.append(row)
 	var segments: Array[Dictionary] = []
 	for segment in get_segments():
@@ -793,6 +795,8 @@ func apply_state(state: Dictionary) -> void:
 		if pos.size() >= 3:
 			node.position = Vector3(float(pos[0]), float(pos[1]), float(pos[2]))
 		node.turnaround_m = maxf(float(data.get("turnaround", 0.0)), 0.0)
+		if data.get("junction", {}) is Dictionary:
+			node.junction = (data.get("junction", {}) as Dictionary).duplicate(true)
 		_nodes[id] = node
 
 	for raw in state.get("segments", []):

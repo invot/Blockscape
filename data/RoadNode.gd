@@ -12,6 +12,9 @@ var segment_ids: Array[StringName] = []
 ## Turning head at a dead end: the radius of its whole right of way, sidewalk included.
 ## 0 is a plain road end. Ignored while more than one road meets here.
 var turnaround_m: float = 0.0
+## Wave 6: authored junction record (preset, priority, manual turns, phases,
+## crossings, stop line, ring). Empty means the automatic crossing.
+var junction: Dictionary = {}
 
 var elevation: float:
 	get:

@@ -13,6 +13,11 @@ var _lane_requested: Dictionary = {}
 var _lane_plan: Dictionary = {}
 var _lane_reason: String = ""
 var _lane_serial: int = 0
+var _junction_node: StringName = &""
+var _junction_requested: Dictionary = {}
+var _junction_plan: Dictionary = {}
+var _junction_reason: String = ""
+var _junction_serial: int = 0
 var _inspecting := false
 var _grade := false
 var _exit_pending := false
@@ -363,3 +368,177 @@ func road_lane_handles(project: Callable, selected_id: StringName = &"") -> Arra
 ## RB5.2: choose a parking-to-travel conversion on the selected host side.
 func road_lane_approve_parking() -> bool:
 	return road_lane_intent(&"approve_parking")
+
+
+## --- Wave 6 junction upgrades (CR-204, additive) -----------------------------
+func road_junction_active() -> bool:
+	return not _junction_node.is_empty() and not _junction_plan.is_empty()
+
+
+func road_junction_changed_serial() -> int:
+	return _junction_serial
+
+
+func road_junction_snapshot() -> Dictionary:
+	if _junction_node.is_empty():
+		return {}
+	var out := _junction_plan.duplicate(true)
+	var reason := _junction_reason
+	if reason.is_empty():
+		reason = str(_junction_plan.get("reason", ""))
+	var price := int(_junction_plan.get("price_cents", 0))
+	if reason.is_empty() and not EconomyManager.can_afford(price):
+		reason = "Not enough money for this junction upgrade."
+	out.merge({
+		"active": true, "selected_id": _junction_node,
+		"requested": _junction_requested.duplicate(true),
+		"reason": reason, "blocked_reason": str(_junction_plan.get("blocked_reason", "")),
+		"can_apply": reason.is_empty() and bool(_junction_plan.get("ok", false)) and not bool(_junction_plan.get("blocked", false)),
+	}, true)
+	return out
+
+
+func road_junction_begin(node_id: StringName, params: Dictionary = {}) -> Dictionary:
+	_junction_node = node_id
+	_junction_requested = params.duplicate(true)
+	_junction_plan = {}
+	_junction_reason = ""
+	_replan_junction()
+	_junction_serial += 1
+	road_plan_changed.emit()
+	return road_junction_snapshot()
+
+
+func road_junction_update(params: Dictionary) -> Dictionary:
+	if _junction_node.is_empty():
+		return {}
+	for key in params.keys():
+		_junction_requested[key] = params[key]
+	_replan_junction()
+	_junction_serial += 1
+	road_plan_changed.emit()
+	return road_junction_snapshot()
+
+
+func _replan_junction() -> void:
+	if _junction_node.is_empty():
+		return
+	var network := RoadService.get_network()
+	var candidate := RoadJunctionEdit.plan(network, _junction_node, _junction_requested)
+	if bool(candidate.get("ok", false)):
+		_junction_plan = candidate
+		_junction_reason = ""
+		return
+	_junction_reason = str(candidate.get("reason", "Cannot plan this junction upgrade."))
+	if _junction_plan.is_empty():
+		_junction_plan = candidate
+
+
+func road_junction_intent(action: StringName, value: Variant = null) -> bool:
+	if _junction_node.is_empty():
+		return false
+	match action:
+		&"auto", &"priority", &"signal", &"roundabout":
+			var text := String(action)
+			_junction_requested["preset"] = text
+		&"set_priority", &"priority_arm":
+			_junction_requested["priority_arm"] = str(value) if value != null else str(_junction_requested.get("priority_arm", ""))
+		&"toggle_turn", &"turn":
+			if value != null:
+				var movement := str(value)
+				var manual: Dictionary = {}
+				var requested_manual: Variant = _junction_requested.get("manual_turns", {})
+				if requested_manual is Dictionary:
+					manual = (requested_manual as Dictionary).duplicate(true)
+				var allowed_map: Dictionary = _junction_plan.get("allowed_turns", {}) if _junction_plan.get("allowed_turns", {}) is Dictionary else {}
+				var current := bool(manual.get(movement, allowed_map.get(movement, true)))
+				manual[movement] = not current
+				_junction_requested["manual_turns"] = manual
+			else:
+				return false
+		&"reset_manual":
+			_junction_requested["reset_manual"] = true
+			_junction_requested["manual_turns"] = {}
+		&"reset_arm":
+			if value != null:
+				var arm_text := str(value)
+				var reset_arms: Array = []
+				var requested_resets: Variant = _junction_requested.get("reset_arms", [])
+				if requested_resets is Array:
+					reset_arms = (requested_resets as Array).duplicate()
+				if not reset_arms.has(arm_text):
+					reset_arms.append(arm_text)
+				_junction_requested["reset_arms"] = reset_arms
+				var manual_arm: Dictionary = {}
+				var requested_arm_manual: Variant = _junction_requested.get("manual_turns", {})
+				if requested_arm_manual is Dictionary:
+					manual_arm = (requested_arm_manual as Dictionary).duplicate(true)
+				for key in manual_arm.keys():
+					if str(key).begins_with(arm_text + ">"):
+						manual_arm.erase(key)
+				_junction_requested["manual_turns"] = manual_arm
+		&"toggle_crossing", &"crossing":
+			if value != null:
+				var crossing := str(value)
+				var current_cross: Array = _junction_plan.get("crossings", [])
+				var defaults: Dictionary = {}
+				var requested_cross: Variant = _junction_requested.get("crossings", {})
+				if requested_cross is Dictionary:
+					defaults = (requested_cross as Dictionary).duplicate(true)
+				var was_enabled := true
+				for raw in current_cross:
+					if str((raw as Dictionary).get("id", "")) == crossing:
+						was_enabled = bool((raw as Dictionary).get("enabled", true))
+				defaults[crossing] = not was_enabled
+				_junction_requested["crossings"] = defaults
+		&"reverse_priority", &"flip_priority":
+			var arms: Array = _junction_plan.get("arm_ids", [])
+			var current := str(_junction_plan.get("priority_arm", ""))
+			var index := arms.find(current)
+			if arms.size() > 1:
+				_junction_requested["priority_arm"] = str(arms[(index + 1) % arms.size()])
+		&"remove", &"cancel", &"discard":
+			_junction_node = &""
+			_junction_requested = {}
+			_junction_plan = {}
+			_junction_reason = ""
+			_junction_serial += 1
+			road_plan_changed.emit()
+			return true
+		&"accept", &"apply":
+			return road_junction_commit()
+		_:
+			return false
+	_replan_junction()
+	_junction_serial += 1
+	road_plan_changed.emit()
+	return true
+
+
+func road_junction_commit() -> bool:
+	if _junction_node.is_empty() or _junction_plan.is_empty():
+		return false
+	if not _junction_reason.is_empty() or bool(_junction_plan.get("blocked", false)):
+		return false
+	var network := RoadService.get_network()
+	var command := JunctionEditCommand.new(network, _junction_plan)
+	var problem := command.validate()
+	if not problem.is_empty():
+		_junction_reason = problem
+		_junction_serial += 1
+		road_plan_changed.emit()
+		return false
+	if not EconomyManager.can_afford(command.get_charge_cents()):
+		_junction_reason = "Not enough money for this junction upgrade."
+		_junction_serial += 1
+		road_plan_changed.emit()
+		return false
+	if not CommandStack.commit(command):
+		return false
+	_junction_node = &""
+	_junction_requested = {}
+	_junction_plan = {}
+	_junction_reason = ""
+	_junction_serial += 1
+	road_plan_changed.emit()
+	return true
