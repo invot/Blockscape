@@ -182,6 +182,11 @@ func _grade(frame: Dictionary) -> void:
 				node.position.y = points[index].y
 			points[index] = node.position
 		segment.control_points = points
+		if segment.is_authored_curve():
+			var knots := segment.curve_knots.duplicate()
+			for k in knots.size():
+				knots[k].y = ground.sample(knots[k].x, knots[k].z)
+			segment.curve_knots = knots
 		segment.invalidate()
 
 

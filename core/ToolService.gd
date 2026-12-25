@@ -101,6 +101,19 @@ func road_plan_snapshot() -> Dictionary:
 	return state
 
 
+## Forward a curve/gesture intent (curve, straighten, corner, finish, cancel) to the
+## active tool when it exposes curve_intent(). Additive CR-201 seam for lane H and I.
+func road_plan_tool_intent(action: StringName) -> bool:
+	if not _planning or _applying or not is_instance_valid(_active):
+		return false
+	if not _active.has_method("curve_intent"):
+		return false
+	var handled := bool(_active.call("curve_intent", action))
+	if handled:
+		road_plan_changed.emit()
+	return handled
+
+
 func road_plan_intent(action: StringName) -> bool:
 	if not _planning or _applying or CommandStack.is_executing or CommandStack.is_group_open():
 		return false

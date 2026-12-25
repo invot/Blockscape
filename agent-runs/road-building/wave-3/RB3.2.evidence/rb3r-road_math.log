@@ -1,0 +1,6 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+
+test_road_math.gd               423 assertions, 0 failures
+test_road_math_rings.gd         620 assertions, 0 failures
+tests: 1043 assertions, 0 failures
+test.sh: OK

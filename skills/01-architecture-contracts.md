@@ -1,4 +1,6 @@
-# 01 — Architecture & Cross-Lane Contracts (v13, FROZEN)
+# 01 — Architecture & Cross-Lane Contracts (v14, FROZEN)
+
+> v14 is an additive bump for road-building Wave 3 (CR-201): `ToolService.road_plan_tool_intent(action: StringName) -> bool` forwards `curve/straighten/corner/finish/cancel` to the active tool's `curve_intent()`, and `RoadSegment` gains optional authored-curve fields (`curve_version`, `curve_knots`, `curve_corners`, `curve_tangents`) saved only when authored. Legacy saves and old curves keep their keys and shape.
 
 > v12 is an additive bump for build-mode Wave 5 (CR-095, CR-096, CR-099): the drawn and the walked
 > height and the cover revision on `TerrainService`, the key `&"path_surfaces"` (`PathRibbons`), the
@@ -868,3 +870,5 @@ ToolService.road_plan_active() -> bool marks local history ownership. ToolServic
 ToolService.road_plan_intent(action: StringName) -> bool accepts undo, redo, apply, discard, keep, inspect, grade and exit. Inspect and grade toggle. Apply or Discard closes the plan and completes a pending switch. ToolService.road_plan_changed() signals lifecycle, exit and display changes. Read the snapshot for gesture changes. GameClock.hold_road_plan(enabled: bool) -> void belongs exclusively to ToolService.
 
 TerrainService.road_plan_sample(point: Vector2) -> Dictionary reads XZ and returns height_m, grade_percent, label, water_level_m, revision, cover_revision and relief_revision, or {} outside the map or without terrain.
+
+Wave 3 (CR-201, additive): ToolService.road_plan_tool_intent(action: StringName) -> bool forwards curve, straighten, corner, finish and cancel to the active tool's curve_intent() when present, emitting road_plan_changed on success. The road snapshot adds guides, free, snap_source, curve, can_straighten, can_finish, bend_grip and grips. RoadSegment adds optional curve_version, curve_knots, curve_corners and curve_tangents; save rows include them only for authored segments, and missing or unknown versions load as legacy sampled curves. RoadNetwork.plan_placement takes an additive trailing curve: Dictionary = {}; plan_curve_edit and RoadCurve expose authored anchors. Details: agent-runs/road-building/wave-3/RB3.2.interface.md.

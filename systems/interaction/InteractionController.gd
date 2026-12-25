@@ -24,6 +24,8 @@ signal marquee_changed(polygon: PackedVector2Array)
 signal gesture_cancelled(reason: StringName)
 ## Members of the picked group; 0 below two (BM3.2).
 signal group_changed(count: int)
+## The road plan snap target changed (world target, source, held, bypass).
+signal road_plan_snap_changed(record: Dictionary)
 
 const HOVER_HZ := 30.0
 const DRAG_THRESHOLD_PX := 4.0
@@ -38,6 +40,12 @@ const TOOL_ACTION_PREFIX := "tool:"
 const SNAP_TOOLS: Array[StringName] = [&"prop", &"parcel", &"road", &"place_building"]
 const PLACER_KEY := &"building_placement"
 const GUIDE_PX := 2.0
+## Road plan pointer picking (RB3.3): screen radii keep grips and anchors usable at every zoom.
+const ROAD_GRIP_PICK_PX := 22.0
+const ROAD_CONTINUE_PICK_PX := 18.0
+const ROAD_ANCHOR_PICK_PX := 18.0
+const ROAD_ANCHOR_RADIUS_MIN_M := 1.4
+const ROAD_ANCHOR_RADIUS_MAX_M := 12.0
 
 ## Test/lane seams. Every one is optional and every production path has a default.
 var camera_override: Camera3D = null
@@ -93,6 +101,14 @@ var _cue_ghost: GhostPreview = null
 ## Road plan view (CR-200): observed from ToolService.road_plan_changed.
 var _road_plan_active := false
 var _road_plan_inspecting := false
+## Road plan pointer routing (RB3.3).
+var _road_input := RoadPlanInput.new()
+var _road_snap_record: Dictionary = {}
+var _last_map_screen := Vector2.INF
+var _road_grip_dragging := false
+var _road_grip_tool: ToolBase = null
+var _road_anchor_dragging := false
+var _road_anchor_tool: ToolBase = null
 
 
 func _ready() -> void:
@@ -125,6 +141,8 @@ func _exit_tree() -> void:
 	for node: GhostPreview in [_group_ghost, _cue_ghost]:
 		if node != null and is_instance_valid(node):
 			node.queue_free()
+	_road_cancel_pointer_gesture()
+	_road_input.reset()
 	_road_wrappers.clear()
 
 
@@ -141,6 +159,26 @@ func is_road_plan_view() -> bool:
 
 func is_road_plan_inspecting() -> bool:
 	return _road_plan_active and _road_plan_inspecting
+
+
+## The last road plan pointer record: source, kind, target id, world position, held, bypass.
+func get_road_plan_snap() -> Dictionary:
+	return _road_snap_record.duplicate(true)
+
+
+## Recent road plan pointer records: pointer screen, world target, snap source.
+func get_road_input_trace() -> Array[Dictionary]:
+	if _road_input == null:
+		return []
+	return _road_input.get_trace()
+
+
+func is_road_anchor_dragging() -> bool:
+	return _road_anchor_dragging
+
+
+func is_road_grip_dragging() -> bool:
+	return _road_grip_dragging
 
 
 func _on_road_plan_changed() -> void:
@@ -162,6 +200,10 @@ func _sync_road_plan() -> void:
 	var camera := _camera()
 	if camera != null and camera.has_method(&"apply_road_plan"):
 		camera.call(&"apply_road_plan", active, inspecting)
+	if active != was_active or inspecting != was_inspecting:
+		_road_input.reset()
+		_road_snap_record = {}
+		_last_map_screen = Vector2.INF
 	if active and (not was_active or inspecting != was_inspecting):
 		if has_held_gesture():
 			cancel_gesture(&"plan_view")
@@ -176,7 +218,8 @@ func _sync_road_plan() -> void:
 
 ## True while a pointer button that went down on the map is still held.
 func has_held_gesture() -> bool:
-	return _left_held or _pan_armed or _right_pressed or _camera_is_capturing()
+	return _left_held or _pan_armed or _right_pressed or _road_anchor_dragging \
+		or _road_grip_dragging or _camera_is_capturing()
 
 
 ## Rolls a held gesture back to its press and commits nothing. Without a held button it
@@ -186,6 +229,7 @@ func cancel_gesture(reason: StringName) -> void:
 		return
 	var left := _left_held
 	var tool := _press_tool
+	_road_cancel_pointer_gesture()
 	_left_held = false
 	_pan_armed = false
 	_panning = false
@@ -205,6 +249,8 @@ func cancel_gesture(reason: StringName) -> void:
 		_cancel_stroke()
 		_snap.reset()
 		_clear_cue()
+	_road_input.reset_hold()
+	_last_map_screen = Vector2.INF
 	gesture_cancelled.emit(reason)
 
 
@@ -379,12 +425,21 @@ func _is_left_release(event: InputEvent) -> bool:
 ## that is the preview the player saw, and nothing gets placed underneath the panel.
 func _release_at_last_map_point(button: InputEventMouseButton) -> void:
 	var release := button.duplicate() as InputEventMouseButton
-	release.position = _pointer_screen
+	release.position = _last_map_screen if _last_map_screen != Vector2.INF else _pointer_screen
 	_handle_left_button(release)
 
 
 func _handle_left_button(button: InputEventMouseButton) -> void:
+	var had_left := _left_held
+	if not button.pressed and had_left and not _inside_viewport(button.position) \
+			and _last_map_screen != Vector2.INF:
+		var moved := button.duplicate() as InputEventMouseButton
+		moved.position = _last_map_screen
+		moved.global_position = _last_map_screen
+		button = moved
 	_pointer_screen = button.position
+	if _inside_viewport(button.position):
+		_last_map_screen = button.position
 	_left_held = button.pressed
 	if _road_plan_inspecting:
 		if button.pressed:
@@ -418,8 +473,11 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 		if _begin_select_gesture(tool, button, hit):
 			_consume()
 			return
+		if _road_plan_press(tool, button, hit):
+			_consume()
+			return
 		if tool != null:
-			if tool.handle_pointer(button, _tool_hit(tool, button, hit)):
+			if _dispatch_tool(tool, button, _tool_hit(tool, button, hit)):
 				_consume()
 			return
 		# No tool active: a click is an inspection, not an authoring gesture, and a
@@ -434,6 +492,16 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 		_consume()
 		return
 
+	if _road_anchor_dragging:
+		if is_instance_valid(_road_anchor_tool) and _road_anchor_tool.has_method(&"finish_anchor_drag"):
+			_road_anchor_tool.call(&"finish_anchor_drag")
+		_road_anchor_dragging = false
+		_road_anchor_tool = null
+		_road_input.reset_hold()
+		_marquee = PackedVector2Array()
+		_set_state(DragState.COMMITTED)
+		_consume()
+		return
 	if _select_gesture != &"":
 		_finish_select_gesture(button)
 		_consume()
@@ -452,10 +520,14 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 	if tool != null:
 		if _marquee.size() >= 3 and tool.has_method(&"set_marquee_polygon"):
 			tool.call(&"set_marquee_polygon", _marquee)
-		var consumed := tool.handle_pointer(button, _tool_hit(tool, button, hit))
+		var consumed := _dispatch_tool(tool, button, _tool_hit(tool, button, hit))
 		if not consumed and _state == DragState.ARMED:
 			# A tool may take the press and ignore the release; the gesture still ends.
 			consumed = true
+		if _road_grip_dragging:
+			_road_grip_dragging = false
+			_road_grip_tool = null
+			_road_input.reset_hold()
 		_marquee = PackedVector2Array()
 		if _state == DragState.ARMED or _state == DragState.DRAGGING:
 			_set_state(DragState.COMMITTED)
@@ -470,6 +542,12 @@ func _handle_left_button(button: InputEventMouseButton) -> void:
 func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 	_pointer_screen = motion.position
 	_pointer_seen = true
+	if _inside_viewport(motion.position):
+		_last_map_screen = motion.position
+	if _road_anchor_dragging:
+		_road_anchor_motion(motion)
+		_consume()
+		return
 	if _right_pressed:
 		if not _right_panning \
 				and motion.position.distance_to(_right_press_screen) > RIGHT_DRAG_THRESHOLD_PX:
@@ -505,8 +583,215 @@ func _handle_motion(motion: InputEventMouse, _event: InputEvent) -> void:
 	var tool := get_active_tool()
 	if tool == null:
 		return
-	if tool.handle_pointer(_event, _tool_hit(tool, motion, _ground_hit(motion.position))):
+	if _dispatch_tool(tool, _event, _tool_hit(tool, motion, _ground_hit(motion.position))):
 		_consume()
+
+
+# --- road plan pointer routing (RB3.3) ---------------------------------------
+
+func _inside_viewport(point: Vector2) -> bool:
+	var viewport := get_viewport()
+	if viewport == null:
+		return false
+	return viewport.get_visible_rect().has_point(point)
+
+
+func _road_anchor_radius(hit: Dictionary) -> float:
+	var camera := _camera()
+	var at: Vector3 = hit.get("position", Vector3.ZERO) if hit.get("position") is Vector3 else Vector3.ZERO
+	var m_per_px := RoadPlanInput.metres_per_pixel(camera, at)
+	return clampf(ROAD_ANCHOR_PICK_PX * m_per_px, ROAD_ANCHOR_RADIUS_MIN_M, ROAD_ANCHOR_RADIUS_MAX_M)
+
+
+func _continue_ring_position(snapshot: Dictionary) -> Dictionary:
+	var grips: Variant = snapshot.get("grips", [])
+	if not (grips is Array):
+		return {}
+	var best: Dictionary = {}
+	for raw_row in grips as Array:
+		if not (raw_row is Dictionary):
+			continue
+		var row: Dictionary = raw_row
+		var kind := StringName(row.get("kind", &""))
+		var position: Variant = row.get("position", null)
+		if not (position is Vector3):
+			continue
+		if kind == &"continue":
+			return {"position": position}
+		if StringName(row.get("role", &"")) == &"continue" and kind != &"start":
+			best = {"position": position}
+	if not best.is_empty():
+		return best
+	# The last grip is the continuation ring of the preview.
+	if not (grips as Array).is_empty():
+		var last: Variant = (grips as Array)[-1]
+		if last is Dictionary and (last as Dictionary).get("position") is Vector3:
+			return {"position": (last as Dictionary)["position"]}
+	return {}
+
+
+## Left press interception for grips, continuation rings and existing-road anchors.
+func _road_plan_press(tool: ToolBase, button: InputEventMouseButton, hit: Dictionary) -> bool:
+	if not _road_plan_active or _road_plan_inspecting or tool == null or not is_instance_valid(tool):
+		return false
+	if not tool.has_method(&"road_plan_snapshot"):
+		return false
+	var snapshot := ToolService.road_plan_snapshot()
+	if snapshot.is_empty() or not bool(snapshot.get("active", false)):
+		return false
+	var camera := _camera()
+	if camera == null:
+		return false
+	var pointer := button.position
+	var grip: Variant = snapshot.get("bend_grip", {})
+	if grip is Dictionary and not (grip as Dictionary).is_empty():
+		var row: Dictionary = grip
+		var at: Variant = row.get("position", null)
+		if at is Vector3 and not camera.is_position_behind(at as Vector3):
+			var screen := camera.unproject_position(at as Vector3)
+			if pointer.distance_to(screen) <= ROAD_GRIP_PICK_PX:
+				var grip_hit := hit.duplicate()
+				grip_hit["hit"] = true
+				grip_hit["position"] = at
+				grip_hit["snap_free"] = false
+				grip_hit["snap_source"] = &"grip"
+				if bool(tool.handle_pointer(button, grip_hit)):
+					_road_grip_dragging = true
+					_road_grip_tool = tool
+					_road_input.reset_hold()
+					_publish_road_snap(_road_input.record_pick(&"grip", at as Vector3, pointer))
+					return true
+				return false
+	if tool.is_armed():
+		var ring := _continue_ring_position(snapshot)
+		if not ring.is_empty():
+			var ring_pos: Vector3 = ring["position"]
+			if not camera.is_position_behind(ring_pos):
+				var ring_screen := camera.unproject_position(ring_pos)
+				if pointer.distance_to(ring_screen) <= ROAD_CONTINUE_PICK_PX:
+					var ring_hit := hit.duplicate()
+					ring_hit["hit"] = true
+					ring_hit["position"] = ring_pos
+					ring_hit["snap_free"] = false
+					var result := _road_input.resolve(tool, ring_hit, snapshot, button, camera, pointer)
+					var resolved: Variant = result.get("hit", ring_hit)
+					var resolved_hit: Dictionary = resolved if resolved is Dictionary else ring_hit
+					if bool(tool.handle_pointer(button, resolved_hit)):
+						_road_input.reset_hold()
+						_publish_road_snap(_road_input.record_kind(&"continue"))
+						return true
+					return false
+	if not tool.is_armed() and tool.has_method(&"pick_anchor") and tool.has_method(&"begin_anchor_drag"):
+		var radius_m := _road_anchor_radius(hit)
+		var anchor: Variant = tool.call(&"pick_anchor", hit, radius_m)
+		if anchor is Dictionary and not (anchor as Dictionary).is_empty():
+			var selected: Dictionary = anchor
+			if bool(tool.call(&"begin_anchor_drag", selected)):
+				_road_anchor_dragging = true
+				_road_anchor_tool = tool
+				_road_input.reset_hold()
+				var anchor_pos: Vector3 = selected.get("position", Vector3.ZERO)
+				var segment_id := StringName(selected.get("segment_id", &""))
+				_publish_road_snap(_road_input.record_pick(&"anchor", anchor_pos, pointer, segment_id))
+				return true
+	return false
+
+
+func _road_anchor_motion(motion: InputEventMouse) -> void:
+	if not is_instance_valid(_road_anchor_tool):
+		_road_anchor_dragging = false
+		_road_anchor_tool = null
+		return
+	if _state == DragState.ARMED and motion.position.distance_to(_press_screen) >= DRAG_THRESHOLD_PX:
+		_set_state(DragState.DRAGGING)
+	if not _inside_viewport(motion.position):
+		return
+	var hit := _ground_hit(motion.position)
+	if not bool(hit.get("hit", false)) or not (hit.get("position") is Vector3):
+		return
+	var point: Vector3 = hit["position"]
+	var snapshot := ToolService.road_plan_snapshot()
+	var free := bool(snapshot.get("free", false)) or motion.shift_pressed
+	if bool(snapshot.get("grid", false)) and not free:
+		var snapped := GridManager.snap_position(Vector2(point.x, point.z))
+		point = Vector3(snapped.x, TerrainService.get_height_at(snapped.x, snapped.y), snapped.y)
+	else:
+		point.y = TerrainService.get_height_at(point.x, point.z)
+	if bool(_road_anchor_tool.call(&"drag_anchor", point)):
+		var record := _road_input.update_pick(point, motion.position)
+		if not record.is_empty():
+			_publish_road_snap(record)
+
+
+func _road_cancel_pointer_gesture() -> void:
+	if _road_anchor_dragging:
+		if is_instance_valid(_road_anchor_tool) and _road_anchor_tool.has_method(&"cancel_anchor_drag"):
+			_road_anchor_tool.call(&"cancel_anchor_drag")
+		_road_anchor_dragging = false
+		_road_anchor_tool = null
+	if _road_grip_dragging:
+		if is_instance_valid(_road_grip_tool):
+			if _road_grip_tool.has_method(&"curve_intent"):
+				if not bool(_road_grip_tool.call(&"curve_intent", &"straighten")):
+					if _road_grip_tool.has_method(&"cancel"):
+						_road_grip_tool.call(&"cancel")
+			elif _road_grip_tool.has_method(&"cancel"):
+				_road_grip_tool.call(&"cancel")
+		_road_grip_dragging = false
+		_road_grip_tool = null
+
+
+func _dispatch_tool(tool: ToolBase, event: InputEvent, hit: Dictionary) -> bool:
+	var consumed := tool.handle_pointer(event, hit)
+	if _road_plan_active:
+		_adopt_road_plan_source()
+	return consumed
+
+
+func _resolve_road_plan_hit(tool: ToolBase, event: InputEvent, hit: Dictionary) -> Dictionary:
+	if not _road_plan_active or _road_plan_inspecting or tool == null or not is_instance_valid(tool):
+		return hit
+	if not tool.has_method(&"road_plan_snapshot"):
+		return hit
+	if not (event is InputEventMouseMotion or event is InputEventMouseButton):
+		return hit
+	var camera := _camera()
+	if camera == null:
+		return hit
+	var snapshot := ToolService.road_plan_snapshot()
+	if snapshot.is_empty() or not bool(snapshot.get("active", false)):
+		return hit
+	var mouse := event as InputEventMouse
+	var result := _road_input.resolve(tool, hit, snapshot, mouse, camera, mouse.position)
+	_publish_road_snap(result.get("record", {}))
+	var resolved: Variant = result.get("hit", hit)
+	return resolved if resolved is Dictionary else hit
+
+
+func _adopt_road_plan_source() -> void:
+	if not _road_plan_active:
+		return
+	var snapshot := ToolService.road_plan_snapshot()
+	if snapshot.is_empty():
+		return
+	var source := StringName(snapshot.get("snap_source", &""))
+	if source.is_empty():
+		return
+	var updated := _road_input.adopt_tool_source(source)
+	if not updated.is_empty():
+		_publish_road_snap(updated)
+
+
+func _publish_road_snap(record: Dictionary) -> void:
+	if record.is_empty():
+		return
+	var changed: bool = record.get("source") != _road_snap_record.get("source") \
+			or record.get("kind") != _road_snap_record.get("kind") \
+			or record.get("position") != _road_snap_record.get("position") \
+			or bool(record.get("held", false)) != bool(_road_snap_record.get("held", false))
+	_road_snap_record = record.duplicate(true)
+	if changed:
+		road_plan_snap_changed.emit(_road_snap_record.duplicate(true))
 
 
 # --- keyboard (skills/11 §8) ------------------------------------------------
@@ -591,7 +876,7 @@ func _handle_shortcut(key: InputEventKey) -> bool:
 	if _snap.is_free() and _snap_tool == tool:
 		hit = hit.duplicate()
 		hit["snap_free"] = true
-	if tool.handle_pointer(key, hit):
+	if _dispatch_tool(tool, key, hit):
 		_consume()
 		return true
 	if tool.has_method(&"handle_key") and bool(tool.call(&"handle_key", key)):
@@ -992,6 +1277,10 @@ func _clear_hover() -> void:
 ## The hit a tool gets: `snap_free` while Shift (or its afterglow) releases the snap, and
 ## for a prop the point already lined up with its neighbours.
 func _tool_hit(tool: ToolBase, event: InputEventMouse, hit: Dictionary) -> Dictionary:
+	return _resolve_road_plan_hit(tool, event, _base_tool_hit(tool, event, hit))
+
+
+func _base_tool_hit(tool: ToolBase, event: InputEventMouse, hit: Dictionary) -> Dictionary:
 	if _snap_tool != tool:
 		_snap_tool = tool
 		_snap.reset()
@@ -1043,7 +1332,7 @@ func _release_snap_now() -> void:
 	motion.position = _pointer_screen
 	motion.global_position = _pointer_screen
 	motion.shift_pressed = true
-	tool.handle_pointer(motion, _tool_hit(tool, motion, _ground_hit(_pointer_screen)))
+	_dispatch_tool(tool, motion, _tool_hit(tool, motion, _ground_hit(_pointer_screen)))
 
 
 func _metres_per_pixel(at: Vector3) -> Vector2:

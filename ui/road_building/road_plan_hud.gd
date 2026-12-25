@@ -20,6 +20,9 @@ const TOP_INSET := 48.0
 const POLL_SECONDS := 0.1
 const BAD_INK := Color("a02836")
 const TOGGLE_HEIGHT := 34.0
+## RB3.4 teaching: short span advice and repair wording.
+const SHORT_SPAN_M := 6.0
+const MIN_SPAN_M := 2.0
 
 var _panel: PanelContainer = null
 var _dirty_chip: Label = null
@@ -34,6 +37,20 @@ var _local_detail: Label = null
 var _reason: Label = null
 var _grid_button: Button = null
 var _magnets_button: Button = null
+var _free_button: Button = null
+var _guides_button: Button = null
+var _angle_button: Button = null
+var _curve_button: Button = null
+var _straighten_button: Button = null
+var _finish_button: Button = null
+var _snap_cue: Label = null
+var _snap_label: Label = null
+var _hint_label: Label = null
+var _metrics_label: Label = null
+var _advice_label: Label = null
+var _warning_label: Label = null
+var _guide: RoadMapGuide = null
+var _angle_value := 0
 var _inspect_button: Button = null
 var _grade_button: Button = null
 var _undo_button: Button = null
@@ -92,6 +109,44 @@ func _input(event: InputEvent) -> void:
 	if is_exit_prompt_open() and event.is_action_pressed("ui_cancel"):
 		cancel_prompt()
 		get_viewport().set_input_as_handled()
+		return
+	if _handle_road_shortcut(event):
+		get_viewport().set_input_as_handled()
+
+
+## Keyboard path for the map actions: C curve, S straighten, Enter finish.
+func _handle_road_shortcut(event: InputEvent) -> bool:
+	if not (event is InputEventKey):
+		return false
+	var key := event as InputEventKey
+	if not key.pressed or key.echo:
+		return false
+	if key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+		return false
+	if is_exit_prompt_open() or not ToolService.road_plan_active():
+		return false
+	var snapshot := ToolService.road_plan_snapshot()
+	if bool(snapshot.get("inspecting", false)):
+		return false
+	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if focus is LineEdit or focus is TextEdit:
+		return false
+	if focus is BaseButton and (key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER):
+		return false
+	var action := &""
+	match key.keycode:
+		KEY_C:
+			action = &"curve"
+		KEY_S:
+			action = &"straighten"
+		KEY_ENTER, KEY_KP_ENTER:
+			action = &"finish"
+		_:
+			return false
+	if not ToolService.road_plan_tool_intent(action):
+		return false
+	refresh()
+	return true
 
 
 ## The dirty exit prompt is a modal surface: Esc keeps the draft, like a closed
@@ -108,10 +163,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func refresh() -> void:
 	var snapshot := ToolService.road_plan_snapshot()
-	var view := build_view(snapshot)
+	var view := build_view(snapshot, ToolService.get_option_specs())
 	if not bool(view.get("visible", false)):
 		_panel.visible = false
 		_set_prompt(false)
+		if _guide != null:
+			_guide.visible = false
 		return
 	_panel.visible = true
 	_dirty_chip.text = str(view["spans"])
@@ -131,6 +188,36 @@ func refresh() -> void:
 	)
 	_grid_button.set_pressed_no_signal(bool(view["grid"]))
 	_magnets_button.set_pressed_no_signal(bool(view["magnets"]))
+	_free_button.set_pressed_no_signal(bool(view["free"]))
+	_guides_button.set_pressed_no_signal(bool(view["guides"]))
+	_guides_button.visible = bool(view["guides_relevant"])
+	_free_button.tooltip_text = (
+		"Free draw is on: ignore grid and road magnets until you switch it off."
+		if bool(view["free"])
+		else "Free draw: ignore grid and road magnets. Hold Shift to bypass for one click."
+	)
+	_guides_button.tooltip_text = "Guide lines show parallel and tangent hints while drawing a road."
+	_angle_value = int(view["angle_value"])
+	_angle_button.text = "Angle: %s" % str(view["angle_text"])
+	_angle_button.tooltip_text = "Turn angle step: %s. Click to cycle 45°, 90° and Free." % str(view["angle_text"])
+	_snap_cue.text = str(view["snap_cue"])
+	_snap_label.text = str(view["snap_text"])
+	_snap_label.tooltip_text = str(view["snap_tip"])
+	_hint_label.text = str(view["hint"])
+	_hint_label.tooltip_text = str(view["hint"])
+	_metrics_label.text = str(view["metrics"])
+	_metrics_label.tooltip_text = "Local bend radius and latest span length."
+	var advice := str(view["advice"])
+	_advice_label.visible = not advice.is_empty()
+	_advice_label.text = advice
+	var warning := str(view["warning"])
+	_warning_label.visible = not warning.is_empty()
+	_warning_label.text = warning
+	_curve_button.disabled = not bool(view["curve_enabled"])
+	_straighten_button.disabled = not bool(view["straighten_enabled"])
+	_finish_button.disabled = not bool(view["finish_enabled"])
+	if _guide != null:
+		_guide.refresh(snapshot)
 	_total.text = str(view["whole_total"])
 	_summary.text = str(view["whole_summary"])
 	_local_delta.text = str(view["local_delta"])
@@ -176,17 +263,9 @@ func dock(viewport: Vector2, bottom_inset: float = Tokens.BOTTOM_PANEL_H) -> voi
 	var area := _viewport_area()
 	if area.x <= 0.0 or area.y <= 0.0:
 		return
-	_panel.size = _panel.get_combined_minimum_size()
-	var panel_size := _panel.size
-	var room := maxf(area.y - TOP_INSET - _bottom_inset - EDGE, 0.0)
-	if room > 0.0 and panel_size.y > room:
-		panel_size.y = room
-		_panel.size = panel_size
-	var x := maxf(EDGE, area.x - panel_size.x - EDGE)
-	var floor_y := TOP_INSET
-	var ceiling_y := area.y - _bottom_inset - EDGE - panel_size.y
-	var y := maxf(floor_y, ceiling_y)
-	_panel.position = Vector2(x, y)
+	var rect := dock_rect(area, _panel.get_combined_minimum_size(), _bottom_inset, _grip_screen())
+	_panel.size = rect.size
+	_panel.position = rect.position
 
 
 func get_panel() -> PanelContainer:
@@ -219,6 +298,66 @@ func get_grid_button() -> Button:
 
 func get_magnets_button() -> Button:
 	return _magnets_button
+
+
+func get_free_button() -> Button:
+	return _free_button
+
+
+func get_guides_button() -> Button:
+	return _guides_button
+
+
+func get_angle_button() -> Button:
+	return _angle_button
+
+
+func get_curve_button() -> Button:
+	return _curve_button
+
+
+func get_straighten_button() -> Button:
+	return _straighten_button
+
+
+func get_finish_button() -> Button:
+	return _finish_button
+
+
+func get_snap_label() -> Label:
+	return _snap_label
+
+
+func get_snap_cue() -> Label:
+	return _snap_cue
+
+
+func get_hint_label() -> Label:
+	return _hint_label
+
+
+func get_metrics_label() -> Label:
+	return _metrics_label
+
+
+func get_advice_label() -> Label:
+	return _advice_label
+
+
+func get_warning_label() -> Label:
+	return _warning_label
+
+
+func get_guide() -> RoadMapGuide:
+	return _guide
+
+
+func get_curve_actions_text() -> Array[String]:
+	return [
+		_curve_button.text if _curve_button != null else "",
+		_straighten_button.text if _straighten_button != null else "",
+		_finish_button.text if _finish_button != null else "",
+	]
 
 
 func get_inspect_button() -> Button:
@@ -309,7 +448,7 @@ func get_texts() -> Array[String]:
 ## Map the approved snapshot onto the strings and enabled states the HUD shows.
 ## Pure so the labels, the disabled rules and the local/whole split are testable
 ## without a window.
-static func build_view(snapshot: Dictionary) -> Dictionary:
+static func build_view(snapshot: Dictionary, options: Array = []) -> Dictionary:
 	if snapshot.is_empty() or not bool(snapshot.get("active", true)):
 		return {"visible": false}
 	var dirty := bool(snapshot.get("dirty", false))
@@ -332,6 +471,12 @@ static func build_view(snapshot: Dictionary) -> Dictionary:
 		apply_tip = reason
 	elif dirty:
 		apply_tip = "Build every road in this plan as one change (Ctrl+Z undoes all of it)."
+	var pending: Array = snapshot.get("pending_nodes", []) if snapshot.get("pending_nodes", []) is Array else []
+	var inspecting := bool(snapshot.get("inspecting", false))
+	var angle_row := option_row(options, &"angle_step")
+	var angle_value := int(angle_row.get("value", 0))
+	var angle_text := angle_label(angle_row, angle_value)
+	var curve_enabled := not inspecting and (dirty or not pending.is_empty() or bool(snapshot.get("can_finish", false)))
 	return {
 		"visible": true,
 		"dirty": dirty,
@@ -340,6 +485,22 @@ static func build_view(snapshot: Dictionary) -> Dictionary:
 		"exit_pending": bool(snapshot.get("exit_pending", false)),
 		"grid": bool(snapshot.get("grid", false)),
 		"magnets": bool(snapshot.get("magnets", true)),
+		"free": bool(snapshot.get("free", false)),
+		"guides": bool(snapshot.get("guides", true)),
+		"guides_relevant": not inspecting and (dirty or not pending.is_empty()),
+		"snap_source": StringName(snapshot.get("snap_source", &"free")),
+		"snap_cue": snap_cue(snapshot.get("snap_source", &"free")),
+		"snap_text": snap_text(snapshot.get("snap_source", &"free")),
+		"snap_tip": snap_tip(snapshot.get("snap_source", &"free")),
+		"hint": hint_text(snapshot),
+		"metrics": metrics_text(snapshot),
+		"advice": repair_advice(snapshot),
+		"warning": short_span_warning(snapshot),
+		"angle_value": angle_value,
+		"angle_text": angle_text,
+		"curve_enabled": curve_enabled,
+		"straighten_enabled": not inspecting and bool(snapshot.get("can_straighten", false)),
+		"finish_enabled": not inspecting and bool(snapshot.get("can_finish", false)),
 		"spans": spans_text(spans),
 		"span_count": spans,
 		"whole_total": HudFormat.format_money_whole(cost),
@@ -355,6 +516,185 @@ static func build_view(snapshot: Dictionary) -> Dictionary:
 		"ground": {},
 		"ortho_size": ortho_size_of_camera(),
 	}
+
+
+## The readable snap label for the winning source. Text, not colour alone, names it.
+static func snap_text(source: Variant) -> String:
+	match StringName(source if source != null else &""):
+		&"node":
+			return "Snap: Road node"
+		&"anchor":
+			return "Snap: Bend anchor"
+		&"guide", &"tangent":
+			return "Snap: Tangent guide"
+		&"grid":
+			return "Snap: Grid"
+		&"road", &"segment", &"centreline":
+			return "Snap: Road centre"
+		&"grip":
+			return "Snap: Bend grip"
+		&"continue":
+			return "Snap: Continue ring"
+		&"free", &"bypass", &"tool", &"", &"none":
+			return "Snap: Free draw"
+		_:
+			return "Snap: Free draw"
+
+
+## A shape cue beside the snap label so the state is readable without colour.
+static func snap_cue(source: Variant) -> String:
+	match StringName(source if source != null else &""):
+		&"node":
+			return "●"
+		&"anchor":
+			return "◆"
+		&"guide", &"tangent":
+			return "↗"
+		&"grid":
+			return "⊞"
+		&"road", &"segment", &"centreline":
+			return "▬"
+		&"grip":
+			return "◉"
+		&"continue":
+			return "○"
+		_:
+			return "✎"
+
+
+static func snap_tip(source: Variant) -> String:
+	match StringName(source if source != null else &""):
+		&"node":
+			return "Snapped to an existing road node."
+		&"anchor":
+			return "Snapped to an editable bend anchor on an existing road."
+		&"guide", &"tangent":
+			return "Following the tangent guide of a nearby road."
+		&"grid":
+			return "Snapped to the map grid."
+		&"road", &"segment", &"centreline":
+			return "Snapped to the centre line of an existing road."
+		&"grip":
+			return "Holding the bend grip in the middle of this span."
+		&"continue":
+			return "Picking up the continuation ring of this road."
+		_:
+			return "Free draw: the road follows the pointer without snapping."
+
+
+## One short contextual line for the next action.
+static func hint_text(snapshot: Dictionary) -> String:
+	if bool(snapshot.get("inspecting", false)):
+		return "3D inspection: drag to look around. Esc returns to the map."
+	var reason := str(snapshot.get("reason", "")).strip_edges()
+	if not reason.is_empty():
+		return "Can't place this yet: %s" % reason
+	var pending: Array = snapshot.get("pending_nodes", []) if snapshot.get("pending_nodes", []) is Array else []
+	var items: Array = snapshot.get("items", []) if snapshot.get("items", []) is Array else []
+	if not pending.is_empty():
+		if bool(snapshot.get("can_straighten", false)):
+			return "Drag the middle dot to bend, or press Straighten (S). Enter finishes."
+		return "Click to add the next bend. Drag the middle dot to curve it. Enter finishes."
+	if bool(snapshot.get("can_straighten", false)):
+		return "Drag the middle dot, or press Straighten (S), to ease this bend."
+	if items.is_empty():
+		return "Click the ground to start. Click again to add a bend; drag the middle dot to curve."
+	return "Click the ground to start the next road, or Apply the plan."
+
+
+## Local bend radius and span length, worded for the teaching card.
+static func metrics_text(snapshot: Dictionary) -> String:
+	var grip: Dictionary = snapshot.get("bend_grip", {}) if snapshot.get("bend_grip", {}) is Dictionary else {}
+	var items: Array = snapshot.get("items", []) if snapshot.get("items", []) is Array else []
+	var length_m := 0.0
+	if not items.is_empty() and items[items.size() - 1] is Dictionary:
+		length_m = float((items[items.size() - 1] as Dictionary).get("length_m", 0.0))
+	elif not bool(snapshot.get("dirty", false)):
+		length_m = float(snapshot.get("length_m", 0.0))
+	var has_radius := not grip.is_empty() and float(grip.get("radius", 0.0)) > 0.0
+	if has_radius and length_m > 0.0:
+		return "Bend grip %.1f m · Span %s m" % [float(grip["radius"]), _metres(length_m)]
+	if has_radius:
+		return "Bend grip %.1f m · Span —" % float(grip["radius"])
+	if length_m > 0.0:
+		return "Bend radius — · Span %s m" % _metres(length_m)
+	return "Bend radius — · Span —"
+
+
+## Short local repair wording from the refusal reason or a tight curve preview.
+static func repair_advice(snapshot: Dictionary) -> String:
+	var reason := str(snapshot.get("reason", "")).strip_edges()
+	if not reason.is_empty():
+		var lower := reason.to_lower()
+		if lower.contains("tight") or lower.contains("folds") or lower.contains("crosses"):
+			return "Repair: drag the middle dot outward or press Straighten (S)."
+		if lower.contains("too short") or lower.contains("at least 2 m"):
+			return "Repair: drag the end farther away, at least 2 m past the start."
+		if lower.contains("angle") or lower.contains("45"):
+			return "Repair: move the end point so the roads meet at 45° or wider."
+		return "Repair: move the end point, or press Esc to cancel this preview."
+	if bool(snapshot.get("can_straighten", false)):
+		return "Repair: drag the middle dot outward or press Straighten (S)."
+	return ""
+
+
+## A short-span warning before the player applies a road that is too small.
+static func short_span_warning(snapshot: Dictionary) -> String:
+	var items: Array = snapshot.get("items", []) if snapshot.get("items", []) is Array else []
+	if items.is_empty() or not (items[items.size() - 1] is Dictionary):
+		return ""
+	var length_m := float((items[items.size() - 1] as Dictionary).get("length_m", 0.0))
+	if length_m <= 0.0:
+		return ""
+	if length_m < MIN_SPAN_M:
+		return "! Too short: roads need at least 2 m. Drag the end farther."
+	if length_m < SHORT_SPAN_M:
+		return "! Short span: %s m. Add another bend so cars can use it." % _metres(length_m)
+	return ""
+
+
+## The option row a tool exposes with `id`, or {} when the tool is not a road tool.
+static func option_row(options: Array, id: StringName) -> Dictionary:
+	for raw in options:
+		if raw is ToolOption and StringName((raw as ToolOption).id) == id:
+			var spec := raw as ToolOption
+			return {"value": spec.value, "options": spec.options, "unit": spec.unit}
+		if raw is Dictionary and StringName((raw as Dictionary).get("id", &"")) == id:
+			return raw
+	return {}
+
+
+static func angle_label(row: Dictionary, value: int) -> String:
+	var labels: Variant = row.get("options", PackedStringArray())
+	if labels is PackedStringArray or labels is Array:
+		var size: int = (labels as Variant).size()
+		if size > 0:
+			var text := str((labels as Variant)[clampi(value, 0, size - 1)])
+			if not text.is_empty():
+				return text if text == "Free" else "%s°" % text
+	return "Free" if value == 2 else ("%d°" % [45 if value == 0 else 90])
+
+
+## Panel rectangle for a viewport. Prefers the right edge, but slides to the
+## left edge when the bend grip would sit under the panel and price text.
+static func dock_rect(
+	area: Vector2, panel_size: Vector2, bottom_inset: float, grip_screen: Vector2 = Vector2.INF
+) -> Rect2:
+	var size := panel_size
+	var room := maxf(area.y - TOP_INSET - bottom_inset - EDGE, 0.0)
+	if room > 0.0 and size.y > room:
+		size.y = room
+	var y := maxf(TOP_INSET, area.y - bottom_inset - EDGE - size.y)
+	var right := Vector2(maxf(EDGE, area.x - size.x - EDGE), y)
+	var result := Rect2(right, size)
+	if grip_screen == Vector2.INF:
+		return result
+	if not result.grow(12.0).has_point(grip_screen):
+		return result
+	var left := Rect2(Vector2(EDGE, y), size)
+	if not left.grow(12.0).has_point(grip_screen):
+		return left
+	return result
 
 
 static func spans_text(count: int) -> String:
@@ -475,6 +815,12 @@ func _build_panel() -> void:
 	_dirty_chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(_dirty_chip)
 
+	# First-run teaching card (RB3.4).
+	_guide = RoadMapGuide.new()
+	_guide.name = "RoadMapGuide"
+	_guide.dismissed.connect(_on_guide_dismissed)
+	box.add_child(_guide)
+
 	# Orientation: north and scale.
 	var orientation := HBoxContainer.new()
 	orientation.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -494,6 +840,26 @@ func _build_panel() -> void:
 	_mode.theme_type_variation = &"TrackedLabel"
 	_mode.tooltip_text = "Map view draws from above. 3D inspection lets you look around without changing the plan."
 	orientation.add_child(_mode)
+
+	# Winning snap and the next short hint (RB3.4).
+	var snap_row := HBoxContainer.new()
+	snap_row.name = "SnapRow"
+	snap_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	snap_row.add_theme_constant_override("separation", 6)
+	box.add_child(snap_row)
+	_snap_cue = _label("✎", Tokens.FS_TINY, Tokens.TEXT_900)
+	_snap_cue.name = "SnapCue"
+	_snap_cue.tooltip_text = "Shape cue for the active snap."
+	snap_row.add_child(_snap_cue)
+	_snap_label = _label("Snap: Free draw", Tokens.FS_TINY, Tokens.TEXT_900)
+	_snap_label.name = "SnapReadout"
+	_snap_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	snap_row.add_child(_snap_label)
+	_hint_label = _label("", Tokens.FS_MICRO, Tokens.TEXT_500)
+	_hint_label.name = "ContextHint"
+	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint_label.custom_minimum_size.x = WIDTH - PANEL_PAD * 2.0
+	box.add_child(_hint_label)
 
 	# Height and grade legend.
 	var legend := HBoxContainer.new()
@@ -545,14 +911,28 @@ func _build_panel() -> void:
 	toggles.add_theme_constant_override("h_separation", 4)
 	toggles.add_theme_constant_override("v_separation", 4)
 	box.add_child(toggles)
+	_free_button = _toggle("Free", "Free draw: ignore grid and road magnets. Hold Shift to bypass for one click.")
+	_free_button.name = "PlanFreeToggle"
+	_free_button.toggled.connect(_on_free_toggled)
+	toggles.add_child(_free_button)
 	_grid_button = _toggle("Grid", "Snap new roads to the grid. Independent of road magnets.")
 	_grid_button.name = "PlanGridToggle"
 	_grid_button.toggled.connect(_on_grid_toggled)
 	toggles.add_child(_grid_button)
-	_magnets_button = _toggle("Magnets", "Snap to existing road nodes and centrelines. Independent of grid snap.")
+	_magnets_button = _toggle("Road", "Snap to existing road nodes, centre lines and bend anchors. Independent of grid snap.")
 	_magnets_button.name = "PlanMagnetsToggle"
 	_magnets_button.toggled.connect(_on_magnets_toggled)
 	toggles.add_child(_magnets_button)
+	_guides_button = _toggle("Guides", "Show parallel and tangent guide lines while drawing a road.")
+	_guides_button.name = "PlanGuidesToggle"
+	_guides_button.toggled.connect(_on_guides_toggled)
+	toggles.add_child(_guides_button)
+	_angle_button = _action_button("Angle: Free", "Turn angle step: Free. Click to cycle 45°, 90° and Free.", &"PillButton")
+	_angle_button.name = "PlanAngleButton"
+	_angle_button.toggle_mode = false
+	_angle_button.custom_minimum_size.y = TOGGLE_HEIGHT
+	_angle_button.pressed.connect(_on_angle_pressed)
+	toggles.add_child(_angle_button)
 	_inspect_button = _toggle("Inspect in 3D", "Look at this road plan in 3D. The draft stays as it is.")
 	_inspect_button.name = "PlanInspectToggle"
 	_inspect_button.pressed.connect(_on_inspect_pressed)
@@ -606,6 +986,42 @@ func _build_panel() -> void:
 	_local_detail.name = "LocalDetail"
 	_local_detail.tooltip_text = "Length, worst grade and existing roads touched by the latest span."
 	box.add_child(_local_detail)
+
+	# Local radius, length, short-span warning and repair advice (RB3.4).
+	_metrics_label = _label("Bend radius — · Span —", Tokens.FS_MICRO, Tokens.TEXT_500)
+	_metrics_label.name = "LocalMetrics"
+	box.add_child(_metrics_label)
+	_warning_label = _label("", Tokens.FS_TINY, BAD_INK)
+	_warning_label.name = "ShortSpanWarning"
+	_warning_label.visible = false
+	_warning_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_warning_label.custom_minimum_size.x = WIDTH - PANEL_PAD * 2.0
+	box.add_child(_warning_label)
+	_advice_label = _label("", Tokens.FS_TINY, Tokens.TEXT_500)
+	_advice_label.name = "RepairAdvice"
+	_advice_label.visible = false
+	_advice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_advice_label.custom_minimum_size.x = WIDTH - PANEL_PAD * 2.0
+	box.add_child(_advice_label)
+
+	# Shape actions: Curve, Straighten and Finish through the public tool intents.
+	var shape_row := HBoxContainer.new()
+	shape_row.name = "PlanCurveActions"
+	shape_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shape_row.add_theme_constant_override("separation", 6)
+	box.add_child(shape_row)
+	_curve_button = _action_button("Curve (C)", "Bend this span into a smooth curve (C).", &"PillButton")
+	_curve_button.name = "PlanCurve"
+	_curve_button.pressed.connect(_on_curve_pressed)
+	shape_row.add_child(_curve_button)
+	_straighten_button = _action_button("Straighten (S)", "Straighten this bend into a plain road (S).", &"PillButton")
+	_straighten_button.name = "PlanStraighten"
+	_straighten_button.pressed.connect(_on_straighten_pressed)
+	shape_row.add_child(_straighten_button)
+	_finish_button = _action_button("Finish (Enter)", "Finish this road at the last point (Enter).", &"PillButton")
+	_finish_button.name = "PlanFinish"
+	_finish_button.pressed.connect(_on_finish_pressed)
+	shape_row.add_child(_finish_button)
 
 	# Blocking reason, beside the totals it prevents.
 	_reason = _label("", Tokens.FS_TINY, BAD_INK)
@@ -766,6 +1182,45 @@ func _on_magnets_toggled(on: bool) -> void:
 	ToolService.set_option(&"magnets", on)
 
 
+func _on_free_toggled(on: bool) -> void:
+	ToolService.set_option(&"free", on)
+
+
+func _on_guides_toggled(on: bool) -> void:
+	ToolService.set_option(&"guides", on)
+
+
+func _on_angle_pressed() -> void:
+	var row := option_row(ToolService.get_option_specs(), &"angle_step")
+	var count := 3
+	var labels: Variant = row.get("options", PackedStringArray())
+	if labels is PackedStringArray or labels is Array:
+		count = maxi(1, (labels as Variant).size())
+	ToolService.set_option(&"angle_step", (_angle_value + 1) % count)
+
+
+func _on_curve_pressed() -> void:
+	ToolService.road_plan_tool_intent(&"curve")
+
+
+func _on_straighten_pressed() -> void:
+	ToolService.road_plan_tool_intent(&"straighten")
+
+
+func _on_finish_pressed() -> void:
+	ToolService.road_plan_tool_intent(&"finish")
+
+
+func _on_guide_dismissed() -> void:
+	refresh()
+
+
+## Bring the first-run guide back after it was dismissed.
+func reopen_guide() -> void:
+	RoadMapGuide.reset_memory()
+	refresh()
+
+
 func _on_inspect_pressed() -> void:
 	ToolService.road_plan_intent(&"inspect")
 
@@ -844,6 +1299,24 @@ func _viewport_area() -> Vector2:
 func _viewport_height() -> float:
 	var area := _viewport_area()
 	return area.y
+
+
+## Screen point of the bend grip, or Vector2.INF without a camera or grip.
+func _grip_screen() -> Vector2:
+	var snapshot := ToolService.road_plan_snapshot()
+	var grip: Variant = snapshot.get("bend_grip", {})
+	if not (grip is Dictionary) or (grip as Dictionary).is_empty():
+		return Vector2.INF
+	var at: Variant = (grip as Dictionary).get("position", null)
+	if not (at is Vector3) or not is_inside_tree():
+		return Vector2.INF
+	var refs := WorldRefs.current
+	if refs == null or not is_instance_valid(refs):
+		return Vector2.INF
+	var camera := refs.camera as Camera3D
+	if camera == null or not is_instance_valid(camera) or camera.is_position_behind(at as Vector3):
+		return Vector2.INF
+	return camera.unproject_position(at as Vector3)
 
 
 func _collect_texts(node: Node, out: Array[String]) -> void:

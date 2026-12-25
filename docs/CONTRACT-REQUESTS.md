@@ -1140,3 +1140,11 @@ Rules for the integrator:
 ### CR-200 — Road plan lifecycle and data (C, R, I, T, H)
 
 - **Status:** resolved (additive v13). ToolService coordinates road drafts for map input, controls, terrain and one district command. Existing tools without begin_road_plan continue unchanged. Outside Roads the snapshot is empty and intents return false. Missing providers block affected operations. No save fields change. See agent-runs/road-building/wave-2/WAVE-HANDOFF.md and tests/test_rb2_*.gd.
+
+### CR-201 — Road plan tool intents and authored curve data (C, R, I, H)
+
+- **Requested by:** lane R (RB3.2).
+- **Status:** resolved (additive v14, road-building Wave 3).
+- **Why:** H needs buttons and a keyboard path for Curve, Straighten, Finish and Cancel without importing systems; I needs curve intents and published authored-curve data for anchors and snap sources.
+- **Signatures:** additive `ToolService.road_plan_tool_intent(action: StringName) -> bool` forwarding to the active tool's `curve_intent()`; `RoadSegment` optional `curve_version`, `curve_knots`, `curve_corners`, `curve_tangents`; additive trailing `curve: Dictionary = {}` on `RoadNetwork.plan_placement`; snapshot keys `guides`, `free`, `snap_source`, `curve`, `can_straighten`, `can_finish`, `bend_grip`, `grips`. Existing signatures and legacy saves unchanged.
+- **Fallback:** none needed; implemented by C and R in this wave. Details: agent-runs/road-building/wave-3/RB3.2.interface.md and tests/test_rb3_*.gd.
