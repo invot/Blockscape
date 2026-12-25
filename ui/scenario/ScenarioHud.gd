@@ -21,7 +21,7 @@ const SERVICE_KEY := &"scenarios"
 const SANDBOX_ID := &"sandbox"
 const REFRESH_SECONDS := 0.2
 const PANEL_POS := Vector2(12.0, 62.0)
-const PANEL_MIN_WIDTH := 320.0
+const PANEL_MIN_WIDTH := 470.0
 const PICKER_WIDTH := 520.0
 const BRIEF_WIDTH := 520.0
 const INDUSTRIAL_ZONE := 3 ## Mirrors ZoneParcel.Zone.INDUSTRIAL; read duck-typed.
@@ -799,6 +799,7 @@ func _build_panel() -> void:
 
 	var names := VBoxContainer.new()
 	names.add_theme_constant_override("separation", -3)
+	names.custom_minimum_size = Vector2(160.0, 0.0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(names)
