@@ -1,0 +1,204 @@
+{
+  "id": "two_schools_one_hill",
+  "name": "Two Schools, One Hill",
+  "brief": "Two schools share one hill road. Balance the peak between the direct climb and a gentler bypass.",
+  "stub": false,
+  "seed": 904,
+  "content_version": 1,
+  "terrain": {
+    "preset": "flat"
+  },
+  "budget": {
+    "mode": "fixed",
+    "starting_cents": 40000000
+  },
+  "target_agents": {
+    "visible": 200,
+    "statistical": 800
+  },
+  "constraints": {
+    "no_auto_fill": [
+      "residential",
+      "industrial"
+    ],
+    "hint": "Give the hill junction a roundabout or priority, or widen one approach lane."
+  },
+  "starting_layouts": {
+    "roads": [
+      {
+        "id": "ts_west",
+        "profile": "street",
+        "points": [
+          [
+            -90,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "ts_east",
+        "profile": "street",
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            90,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "ts_north",
+        "profile": "lane",
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            70
+          ]
+        ]
+      }
+    ],
+    "parcels": [
+      {
+        "id": "ts_west_lot",
+        "zone": "civic",
+        "density": 1,
+        "polygon": [
+          [
+            10,
+            -40
+          ],
+          [
+            50,
+            -40
+          ],
+          [
+            50,
+            -12
+          ],
+          [
+            10,
+            -12
+          ]
+        ]
+      },
+      {
+        "id": "ts_east_lot",
+        "zone": "civic",
+        "density": 1,
+        "polygon": [
+          [
+            -60,
+            -40
+          ],
+          [
+            -20,
+            -40
+          ],
+          [
+            -20,
+            -12
+          ],
+          [
+            -60,
+            -12
+          ]
+        ]
+      }
+    ],
+    "buildings": [
+      {
+        "id": "ts_school_a",
+        "use_tag": "civic",
+        "name": "Hill Primary",
+        "center": [
+          30,
+          -26
+        ],
+        "size": [
+          16,
+          10
+        ],
+        "storeys": 2
+      },
+      {
+        "id": "ts_school_b",
+        "use_tag": "civic",
+        "name": "Hill Secondary",
+        "center": [
+          -40,
+          -26
+        ],
+        "size": [
+          16,
+          10
+        ],
+        "storeys": 2
+      }
+    ]
+  },
+  "challenge": {
+    "version": 1,
+    "ticks": 24,
+    "seed": 11,
+    "delay_cap_s": 9.0,
+    "min_completion": 0.95,
+    "pairs": [
+      {
+        "id": "west_climb",
+        "from": [
+          -90,
+          0
+        ],
+        "to": [
+          0,
+          70
+        ],
+        "vph": 1500.0,
+        "vehicle_class": "bus"
+      },
+      {
+        "id": "east_climb",
+        "from": [
+          90,
+          0
+        ],
+        "to": [
+          0,
+          70
+        ],
+        "vph": 1500.0,
+        "vehicle_class": "car"
+      }
+    ],
+    "budget_cents": 40000000
+  },
+  "objectives": [
+    {
+      "id": "two_schools_one_hill_flow",
+      "kind": "metric",
+      "metric": "traffic_delay",
+      "comparison": "min",
+      "threshold": 9.0,
+      "required_days": 0,
+      "label": "Keep measured junction delay at or below 9.0 s"
+    },
+    {
+      "id": "two_schools_one_hill_budget",
+      "kind": "budget",
+      "threshold": 41000000,
+      "required_days": 0,
+      "label": "Stay within the challenge budget"
+    }
+  ]
+}

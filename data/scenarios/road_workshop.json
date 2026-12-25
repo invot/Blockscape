@@ -1,0 +1,126 @@
+{
+  "id": "road_workshop",
+  "name": "Road Workshop",
+  "brief": "Free road workshop: try bends, widened lanes, junctions and timed traffic tests without zoning or growth gates.",
+  "stub": false,
+  "seed": 901,
+  "content_version": 1,
+  "terrain": {
+    "preset": "flat"
+  },
+  "budget": {
+    "mode": "fixed",
+    "starting_cents": 60000000
+  },
+  "target_agents": {
+    "visible": 200,
+    "statistical": 800
+  },
+  "constraints": {
+    "no_auto_fill": [
+      "residential",
+      "industrial"
+    ],
+    "hint": "Pick a road tool, draw one edit, then open Traffic test to compare the draft with the current street."
+  },
+  "starting_layouts": {
+    "roads": [
+      {
+        "id": "ws_1",
+        "profile": "street",
+        "points": [
+          [
+            -80,
+            0
+          ],
+          [
+            80,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "ws_2",
+        "profile": "lane",
+        "points": [
+          [
+            0,
+            -70
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      }
+    ],
+    "parcels": [
+      {
+        "id": "ws_lot",
+        "zone": "civic",
+        "density": 1,
+        "polygon": [
+          [
+            -30,
+            8
+          ],
+          [
+            -8,
+            8
+          ],
+          [
+            -8,
+            28
+          ],
+          [
+            -30,
+            28
+          ]
+        ]
+      }
+    ],
+    "buildings": [
+      {
+        "id": "ws_depot",
+        "use_tag": "civic",
+        "name": "Workshop Depot",
+        "center": [
+          -19,
+          18
+        ],
+        "size": [
+          14,
+          8
+        ],
+        "storeys": 2
+      }
+    ]
+  },
+  "challenge": {
+    "version": 1,
+    "ticks": 24,
+    "seed": 11,
+    "delay_cap_s": 100.0,
+    "min_completion": 0.95,
+    "pairs": [],
+    "budget_cents": 60000000
+  },
+  "objectives": [
+    {
+      "id": "road_workshop_flow",
+      "kind": "metric",
+      "metric": "traffic_delay",
+      "comparison": "min",
+      "threshold": 100.0,
+      "required_days": 0,
+      "label": "Keep measured junction delay at or below 100.0 s"
+    },
+    {
+      "id": "road_workshop_budget",
+      "kind": "budget",
+      "threshold": 61000000,
+      "required_days": 0,
+      "label": "Stay within the challenge budget"
+    }
+  ]
+}

@@ -114,7 +114,7 @@ func run_all() -> Dictionary:
 
 func test_catalog_loads_six_scenarios_three_tuned_and_three_stubs() -> void:
 	var library := ScenarioLibrary.new()
-	check_eq(library.load_all(), 6, "six scenario files load")
+	check_eq(library.load_all(), 10, "six original plus four road workshop/challenge files load")
 	check_true(library.get_errors().is_empty(), "no content file is refused: %s" % ", ".join(library.get_errors()))
 	var tuned := 0
 	var stubs := 0
@@ -126,8 +126,10 @@ func test_catalog_loads_six_scenarios_three_tuned_and_three_stubs() -> void:
 			stubs += 1
 		elif def.is_playable():
 			tuned += 1
-	check_eq(tuned, 3, "three tuned, playable scenarios")
-	check_eq(stubs, 3, "three stubs")
+	check_eq(tuned, 7, "three original plus four road workshop challenges are playable")
+	check_eq(stubs, 3, "the three original stubs stay stubs")
+	for old_id in [&"campus_housing_renewal", &"eco_park_nature_reserve", &"high_density_business_core", &"logistics_industrial_port", &"quiet_residential_haven", &"retail_boulevard_mall"]:
+		check_true(library.has_scenario(old_id), "original scenario %s remains" % old_id)
 	var haven := library.get_def(&"quiet_residential_haven")
 	check_true(haven != null, "Quiet Residential Haven is in the catalog")
 	if haven != null:
@@ -682,7 +684,7 @@ func test_no_objective_in_any_shipped_scenario_is_complete_at_start() -> void:
 				"%s: '%s' starts incomplete" % [def.id, str(row.get("label", ""))]
 			)
 		check_eq(_service.get_completed_count(), 0, "%s: none complete at start" % def.id)
-	check_eq(started, 3, "the three tuned scenarios were checked")
+	check_eq(started, 7, "the three original and four road workshop scenarios were checked")
 	_end()
 
 

@@ -552,7 +552,11 @@ static func plan(network: RoadNetwork, host_id: StringName, params: Dictionary =
 			for parcel in parcels.parcels_intersecting_polygon(footprint):
 				if parcel == null:
 					continue
-				if parcel.is_locked() or parcel.is_community_lot():
+				if parcel.is_community_lot():
+					blocked = true
+					blocked_reason = "This street belongs to a community (protected parcel %s). Revise the community to edit it." % String(parcel.id)
+					sites.append({"kind": "community_parcel", "id": parcel.id})
+				elif parcel.is_locked():
 					blocked = true
 					blocked_reason = "This lane would affect protected parcel %s." % String(parcel.id)
 					sites.append({"kind": "protected_parcel", "id": parcel.id})
@@ -568,6 +572,42 @@ static func plan(network: RoadNetwork, host_id: StringName, params: Dictionary =
 				blocked = true
 				blocked_reason = "This lane would displace building %s." % String(instance.id)
 				sites.append({"kind": "building", "id": instance.id})
+	# Wave 8: automatic driveway discovery from built parcels near the host.
+	var discovered: Array[Dictionary] = []
+	if bool(params.get("auto_entrances", true)) and footprint.size() >= 3 and samples.size() >= 2:
+		var parcels_auto := ServiceLocator.get_service(&"parcels") as ParcelManager
+		if parcels_auto != null:
+			for parcel in parcels_auto.get_parcels():
+				if parcel == null or (parcel.get_building_ids().is_empty() and parcel.get_protected_building_ids().is_empty()):
+					continue
+				var polygon := parcel.get_polygon()
+				if polygon.size() < 3:
+					continue
+				var centroid := parcel.get_centroid()
+				var best_index := -1
+				var best_distance := 12.0
+				for i in samples.size():
+					var probe: Dictionary = samples[i]
+					var point: Vector2 = probe.get("center", Vector2.ZERO)
+					var distance := point.distance_to(centroid)
+					if distance < best_distance:
+						best_distance = distance
+						best_index = i
+				if best_index < 0:
+					continue
+				var probe: Dictionary = samples[best_index]
+				var point: Vector2 = probe.get("center", Vector2.ZERO)
+				var right: Vector2 = probe.get("right", Vector2.RIGHT)
+				var lateral := (centroid - point).dot(right)
+				var parcel_side := 1 if lateral >= 0.0 else -1
+				var ratio := float(best_index) / float(maxi(samples.size() - 1, 1))
+				var approx_station := lerpf(start_m, end_m, ratio)
+				var entry := {"kind": "entrance", "id": String(parcel.id), "station_m": approx_station, "side": parcel_side, "auto": true}
+				discovered.append(entry)
+				sites.append(entry.duplicate(true))
+				if not blocked and parcel_side == side and approx_station >= start_m and approx_station <= end_m:
+					blocked = true
+					blocked_reason = "This lane would block the entrance at %.0f m." % approx_station
 	if not blocked:
 		for raw_entrance in params.get("entrances", []):
 			if not raw_entrance is Dictionary:
@@ -608,6 +648,7 @@ static func plan(network: RoadNetwork, host_id: StringName, params: Dictionary =
 		"price_cents": price_cents, "cost_cents": price_cents, "delta_cents": price_cents,
 		"blocked": blocked, "blocked_reason": blocked_reason,
 		"affected_sites": sites, "reason": blocked_reason,
+		"auto_entrances": discovered,
 	}
 
 

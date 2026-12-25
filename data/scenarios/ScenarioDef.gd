@@ -27,6 +27,9 @@ const MAX_BALANCE_CENTS := 9_000_000_000_000_000
 ## A stub is defined and loadable but not tuned: no objectives, no promise of play.
 @export var stub: bool = false
 @export var seed: int = 0
+## Wave 8: challenge content version and optional traffic-challenge fixture.
+@export var content_version: int = 1
+@export var challenge: Dictionary = {}
 @export var terrain_preset: StringName = &"flat"
 @export var budget_mode: BudgetMode = BudgetMode.FIXED
 @export var starting_balance_cents: int = 0
@@ -47,6 +50,10 @@ static func from_dict(data: Dictionary) -> ScenarioDef:
 	def.brief = str(data.get("brief", ""))
 	def.stub = bool(data.get("stub", false))
 	def.seed = int(data.get("seed", 0))
+	def.content_version = maxi(1, int(data.get("content_version", 1)))
+	var challenge_value: Variant = data.get("challenge", {})
+	if challenge_value is Dictionary:
+		def.challenge = (challenge_value as Dictionary).duplicate(true)
 
 	var terrain: Variant = data.get("terrain", {})
 	if terrain is Dictionary:
@@ -316,6 +323,8 @@ func to_dict() -> Dictionary:
 		"brief": brief,
 		"stub": stub,
 		"seed": seed,
+		"content_version": content_version,
+		"challenge": challenge.duplicate(true),
 		"terrain": {"preset": String(terrain_preset)},
 		"budget": {
 			"mode": "infinite" if budget_mode == BudgetMode.INFINITE else "fixed",

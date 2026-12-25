@@ -236,7 +236,12 @@ static func plan(network: RoadNetwork, node_id: StringName, params: Dictionary =
 			for parcel in parcels.parcels_intersecting_polygon(footprint):
 				if parcel == null:
 					continue
-				if parcel.is_locked() or parcel.is_community_lot():
+				if parcel.is_community_lot():
+					blocked = true
+					blocked_reason = "This street belongs to a community. Revise the community to edit it."
+					sites.append({"kind": "community_parcel", "id": parcel.id})
+					break
+				if parcel.is_locked():
 					blocked = true
 					blocked_reason = "This junction would affect protected parcel %s." % String(parcel.id)
 					sites.append({"kind": "protected_parcel", "id": parcel.id})

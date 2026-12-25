@@ -1,0 +1,204 @@
+{
+  "id": "mill_gate",
+  "name": "Mill Gate",
+  "brief": "A mill gate junction chokes the valley road. Fix the crossing without losing the mill heritage lot.",
+  "stub": false,
+  "seed": 903,
+  "content_version": 1,
+  "terrain": {
+    "preset": "flat"
+  },
+  "budget": {
+    "mode": "fixed",
+    "starting_cents": 40000000
+  },
+  "target_agents": {
+    "visible": 200,
+    "statistical": 800
+  },
+  "constraints": {
+    "no_auto_fill": [
+      "residential",
+      "industrial"
+    ],
+    "hint": "A ring or priority rule at Mill Gate cuts truck delay; keep the Old Mill lot untouched."
+  },
+  "starting_layouts": {
+    "roads": [
+      {
+        "id": "mg_west",
+        "profile": "street",
+        "points": [
+          [
+            -100,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "mg_east",
+        "profile": "street",
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ]
+        ]
+      },
+      {
+        "id": "mg_north",
+        "profile": "lane",
+        "points": [
+          [
+            0,
+            -80
+          ],
+          [
+            0,
+            0
+          ]
+        ]
+      }
+    ],
+    "parcels": [
+      {
+        "id": "mg_heritage",
+        "zone": "industrial",
+        "density": 1,
+        "polygon": [
+          [
+            10,
+            -40
+          ],
+          [
+            50,
+            -40
+          ],
+          [
+            50,
+            -10
+          ],
+          [
+            10,
+            -10
+          ]
+        ]
+      },
+      {
+        "id": "mg_town",
+        "zone": "residential",
+        "density": 1,
+        "polygon": [
+          [
+            -70,
+            12
+          ],
+          [
+            -20,
+            12
+          ],
+          [
+            -20,
+            42
+          ],
+          [
+            -70,
+            42
+          ]
+        ]
+      }
+    ],
+    "buildings": [
+      {
+        "id": "mg_mill",
+        "use_tag": "industrial",
+        "name": "Old Mill",
+        "center": [
+          30,
+          -25
+        ],
+        "size": [
+          16,
+          12
+        ],
+        "storeys": 3
+      },
+      {
+        "id": "mg_row",
+        "use_tag": "residential",
+        "name": "Mill Row",
+        "center": [
+          -45,
+          27
+        ],
+        "size": [
+          18,
+          10
+        ],
+        "storeys": 2
+      }
+    ]
+  },
+  "challenge": {
+    "version": 1,
+    "ticks": 24,
+    "seed": 11,
+    "delay_cap_s": 6.5,
+    "min_completion": 0.95,
+    "pairs": [
+      {
+        "id": "freight",
+        "from": [
+          -100,
+          0
+        ],
+        "to": [
+          100,
+          0
+        ],
+        "vph": 1600.0,
+        "vehicle_class": "truck"
+      },
+      {
+        "id": "local",
+        "from": [
+          0,
+          -80
+        ],
+        "to": [
+          100,
+          0
+        ],
+        "vph": 700.0,
+        "vehicle_class": "car"
+      }
+    ],
+    "budget_cents": 40000000
+  },
+  "objectives": [
+    {
+      "id": "mill_gate_flow",
+      "kind": "metric",
+      "metric": "traffic_delay",
+      "comparison": "min",
+      "threshold": 6.5,
+      "required_days": 0,
+      "label": "Keep measured junction delay at or below 6.5 s"
+    },
+    {
+      "id": "mill_gate_budget",
+      "kind": "budget",
+      "threshold": 41000000,
+      "required_days": 0,
+      "label": "Stay within the challenge budget"
+    }
+  ]
+}
