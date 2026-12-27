@@ -1,7 +1,6 @@
 # Controls
 
-The key map is frozen in `skills/11-tools-and-input.md` §8. This page is the player-facing copy.
-The in-game copy is **Settings > Controls**.
+The in-game copy of the key list is **Settings > Controls**.
 
 ## Camera
 
@@ -375,5 +374,4 @@ Accessibility > Show tips again** brings them back.
 - `Esc` during a drag leaves nothing half-built and charges nothing.
 - The tool options bar shows the active tool's options and cost preview. It docks above the
   catalog when the catalog is open, and above the bottom panel when it is closed.
-- A road, parcel or building can be inspected with a left click when no tool is active. A walking
-  citizen cannot be clicked yet.
+- A road, parcel or building can be inspected with a left click when no tool is active.

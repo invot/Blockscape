@@ -46,4 +46,3 @@ Choose **Build** on the title screen to work in the isolated studio without a di
 - Apply the same ownership checks to manual lots, planner batches, revisions, growth, templates, moves, restores and undo. Never silently invent a community to legalize a player action.
 - An occupied site cannot be removed out from under a building. Acknowledging an advisory cannot waive containment.
 - Validate a district before replacing the open one on load. Legacy saves with free-standing buildings or unowned land that cannot be matched to an enclosing community are refused. Their files remain unchanged.
-- Treat earlier design documents and wave reports that describe free placement or utility hookups as historical.
