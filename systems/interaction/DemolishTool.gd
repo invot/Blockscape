@@ -525,11 +525,18 @@ func pick(xz: Vector2) -> Object:
 
 
 ## One object as long as the pointer stays in the same community: reading it takes the plan
-## apart.
+## apart. A planned community wins where it and a zoned area both cover the point.
 func _community_at_point(xz: Vector2) -> RemovableCommunity:
-	if _community != null and Geom2D.point_in_polygon(xz, _community.polygon) and _community.is_live():
+	var inside := _community != null and _community.is_live() and Geom2D.point_in_polygon(xz, _community.polygon)
+	if inside and not _community.zoned:
 		return _community
-	_community = RemovableCommunity.at(xz)
+	var plan := RemovableCommunity.at(xz)
+	if plan != null:
+		_community = plan
+		return plan
+	if inside:
+		return _community
+	_community = RemovableCommunity.zone_at(xz)
 	return _community
 
 
@@ -589,7 +596,9 @@ func demolish(target: Object) -> bool:
 	_direct_pending = true
 	_direct_info = info
 	if target is RemovableCommunity:
-		EventBus.action_requested.emit(StringName(RemovableCommunity.DELETE_ACTION % (target as RemovableCommunity).id), null)
+		var community := target as RemovableCommunity
+		var pattern := RemovableCommunity.ZONE_DELETE_ACTION if community.zoned else RemovableCommunity.DELETE_ACTION
+		EventBus.action_requested.emit(StringName(pattern % community.id), null)
 	else:
 		EventBus.action_requested.emit(DEMOLISH_ACTION, target)
 	_direct_pending = false

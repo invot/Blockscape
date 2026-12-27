@@ -270,14 +270,16 @@ Moved dots stay part of the draft until **Apply plan**.
 
 Choose what it takes in the bar above the catalog: **Everything**, Plants, Props, Fences, Paths,
 Roads, Buildings, Zoned lots or Communities. What goes is marked in red before you click, with its
-refund. **Marquee** takes all of that kind in a rectangle. A whole community needs a second click.
-A street stays while a building would lose its only access; the bar says so.
+refund. **Marquee** takes all of that kind in a rectangle. A whole community, or a zoned area made
+with **Community > Zones > Paint zones**, needs a second click and sits under **Communities**. A zoned
+area that still holds lots stays. A street stays while a building would lose its only access; the bar says so.
 
 ## Communities
 
 Lots and buildings may only go inside a community. Start one in **Community > Plan > New**
 (Polygon, Rectangle or Circle) or from a **Preset**; committed ones are listed under
 **Community > Communities** with Edit and Delete. Lots are drawn and erased in **Community > Lots**.
+Zoned areas (the Zone community tool) are dragged in **Community > Zones > Paint zones**.
 Roads and paths can go anywhere. A community that still holds lots cannot be removed.
 
 | Input | Action |

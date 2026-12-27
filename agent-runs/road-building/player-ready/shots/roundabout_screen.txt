@@ -1,0 +1,68 @@
+CHECK pass  mode 4 by click
+CHECK pass  the road plan opens for the crossroads
+INFO shot run_rb_01_plan
+INFO plan items 3 reason 
+CHECK pass  layout Apply by click
+CHECK pass  the 4-arm sandbox junction exists: 4 arms
+INFO shot run_rb_02_junction_plain
+CHECK pass  the Upgrade junction tile scrolls into view
+CHECK pass  Upgrade junction opens the picker and picks the 4-arm junction
+CHECK pass  the 4-arm junction upgrade panel is open
+CHECK pass  the panel plans all 4 arms
+INFO shot run_rb_03_panel_auto
+CHECK pass  Roundabout preset by click
+CHECK pass  the panel switches to Roundabout
+CHECK pass  the compact ring radius is 9 m
+CHECK pass  the panel names the ring footprint (Compact roundabout: ring 9 m, stop line 4 m)
+INFO roundabout cost Cost: § 2,600
+CHECK pass  the roundabout price uses the currency sign
+CHECK pass  Apply upgrade is enabled for the 4-arm roundabout
+CHECK pass  the map diagram shows the roundabout draft
+INFO shot run_rb_04_panel_roundabout
+CHECK pass  Apply roundabout by click
+CHECK pass  the roundabout record is written on the 4-arm junction
+CHECK pass  the saved ring radius is 9 m
+CHECK pass  the roundabout is charged once (260000 cents)
+CHECK pass  the 4-arm junction mesh is in the scene
+CHECK pass  built: the junction draws a junction_upgrade surface
+CHECK pass  built: upgrade geometry has vertex colours (396 vertices)
+CHECK pass  built: the ring line draws at the 9 m ring radius (160 vertices)
+CHECK pass  built: the central island draws inside the ring (96 vertices, 7.9 m)
+CHECK pass  built: the paved kerb ring draws around the island (128 vertices)
+CHECK pass  built: a give-way line triangle draws on all 4 arms (4)
+CHECK pass  built: the roundabout paint lies flat on the slab
+INFO built upgrade vertices=396 paint=172 ring=160 give_way_arms=4 green=96 green_max=7.94000005722046 kerb=128 flat=0.0
+INFO shot run_rb_05_roundabout_far
+INFO shot run_rb_06_roundabout_close
+INFO shot run_rb_07_roundabout_top
+INFO shot run_rb_08_roundabout_island_close
+CHECK pass  the roundabout district saves and loads into a new network
+CHECK pass  reload keeps the roundabout record
+CHECK pass  the reloaded roundabout junction builds
+CHECK pass  reloaded: the junction draws a junction_upgrade surface
+CHECK pass  reloaded: upgrade geometry has vertex colours (396 vertices)
+CHECK pass  reloaded: the ring line draws at the 9 m ring radius (160 vertices)
+CHECK pass  reloaded: the central island draws inside the ring (96 vertices, 7.9 m)
+CHECK pass  reloaded: the paved kerb ring draws around the island (128 vertices)
+CHECK pass  reloaded: a give-way line triangle draws on all 4 arms (4)
+CHECK pass  reloaded: the roundabout paint lies flat on the slab
+INFO reloaded upgrade vertices=396 paint=172 ring=160 give_way_arms=4 green=96 green_max=7.94000005722046 kerb=128 flat=0.0
+CHECK pass  the district saves to a slot (0)
+CHECK pass  district Undo removes the roundabout before the reload
+CHECK pass  the live junction has no roundabout after Undo
+CHECK pass  the saved district loads from the slot (0)
+CHECK pass  the loaded district keeps the roundabout junction record
+CHECK pass  the loaded district rebuilds the junction mesh
+CHECK pass  district load: the junction draws a junction_upgrade surface
+CHECK pass  district load: upgrade geometry has vertex colours (396 vertices)
+CHECK pass  district load: the ring line draws at the 9 m ring radius (160 vertices)
+CHECK pass  district load: the central island draws inside the ring (96 vertices, 7.9 m)
+CHECK pass  district load: the paved kerb ring draws around the island (128 vertices)
+CHECK pass  district load: a give-way line triangle draws on all 4 arms (4)
+CHECK pass  district load: the roundabout paint lies flat on the slab
+INFO district load upgrade vertices=396 paint=172 ring=160 give_way_arms=4 green=96 green_max=7.94000005722046 kerb=128 flat=0.0
+INFO shot run_rb_09_roundabout_after_load
+INFO shot run_rb_10_roundabout_after_load_close
+RESULT roundabout complete
+RESULT finished
+exit=0

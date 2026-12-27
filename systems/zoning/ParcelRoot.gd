@@ -24,6 +24,9 @@ const TOOL_KEY := KEY_L
 ## plain string, so neither lane imports the other (the HUD may not preload a systems
 ## script, this file may not import ui/).
 const TOOL_ACTION := &"tool:parcel"
+## The Bulldoze tool's Communities kind names a zoned area: `delete_zone_community:<id>`.
+## Plain text, so lane I's removable-community row stays clear of this root's scripts.
+const ZONE_COMMUNITY_DELETE_PREFIX := "delete_zone_community:"
 ## ServiceLocator key for the shared lot evaluator (CR-052). This root is the one
 ## place the key is written; every reader is duck-typed and treats a missing key as
 ## "not built yet", never as an error.
@@ -315,8 +318,11 @@ func _toggle_auto_fill(zone_name: String) -> void:
 
 
 func _on_action_requested(action_id: StringName, target: Object) -> void:
-	if String(action_id).begins_with(AUTO_FILL_ACTION_PREFIX):
-		_toggle_auto_fill(String(action_id).trim_prefix(AUTO_FILL_ACTION_PREFIX))
+	var text := String(action_id)
+	if text.begins_with(AUTO_FILL_ACTION_PREFIX):
+		_toggle_auto_fill(text.trim_prefix(AUTO_FILL_ACTION_PREFIX))
+	elif text.begins_with(ZONE_COMMUNITY_DELETE_PREFIX):
+		_erase_zone_community(StringName(text.trim_prefix(ZONE_COMMUNITY_DELETE_PREFIX)))
 	elif action_id == TOOL_ACTION:
 		_arm_lot_tool()
 	elif action_id == &"demolish" and target is ZoneParcel:
@@ -326,6 +332,14 @@ func _on_action_requested(action_id: StringName, target: Object) -> void:
 		if parcels.get_parcel(parcel.id) == parcel:
 			var hit: Array[ZoneParcel] = [parcel]
 			CommandStack.commit(ZoneCommand.erase(parcels, hit))
+
+
+## Remove a zoned community area with the Zone community tool's own command: the same
+## refusal while it holds lots, the same undo, and the save row goes with it.
+func _erase_zone_community(community_id: StringName) -> bool:
+	if parcels == null or community_id == &"" or parcels.get_community(community_id).is_empty():
+		return false
+	return CommandStack.commit(CommunityCommand.erase(parcels, community_id))
 
 
 func _ground_hit(screen_position: Vector2) -> Dictionary:

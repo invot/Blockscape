@@ -1,0 +1,56 @@
+Godot Engine v4.8.beta3.official.c51ff06e8 - https://godotengine.org
+Vulkan 1.4.359 - Forward+ - Using Device #0: AMD - AMD Radeon RX 9060 XT
+
+INFO load_plan true
+INFO toast Community built: 24 lots
+INFO community lots=24 streets=7 refusal=''
+CHECK pass  a community exists: 1
+CHECK pass  mode 0 by click
+CHECK pass  mode 0 by click
+CHECK pass  the Paint zones tile by click
+CHECK pass  the Zone community tool is active
+CHECK pass  a zone area is drawn by mouse (1 to 2)
+INFO area community_2 Community 2 [(-75.0, 5.0), (-25.0, 5.0), (-25.0, 55.0), (-75.0, 55.0)]
+CHECK pass  a lot is put inside the area
+CHECK pass  mode 1 by click
+CHECK pass  demolish by click
+CHECK pass  one click chooses Communities
+CHECK pass  the zoned area is under the pointer
+CHECK pass  with a lot inside it is not marked
+CHECK pass  and the reason stands beside the pointer: 'The community Community 2 still has lots. Remove them first, then try again.'
+INFO z_refused: hovered ():<Resource#-9223371126120372999> marks [] problem 'The community Community 2 still has lots. Remove them first, then try again.' note 'The community Community 2 still has lots. Remove them first, then try again.'
+INFO shot after_z_refused
+INFO notice The community Community 2 still has lots. Remove them first, then try again.
+CHECK pass  a click removes nothing while the lot is there
+CHECK pass  without the lot the area is marked in red: ["community community_2"]
+CHECK pass  and nothing refuses
+CHECK pass  one click chooses Everything
+CHECK pass  Everything leaves the zoned area
+CHECK pass  one click chooses Zoned lots
+CHECK pass  Zoned lots leaves the zoned area
+CHECK pass  one click chooses Communities
+CHECK pass  Communities marks it again
+INFO z_marked: hovered ():<Resource#-9223371081140663101> marks ["community community_2"] problem '' note ''
+INFO shot after_z_marked
+CHECK pass  the first click asks
+CHECK pass  the note says what a second click does: 'Click again to remove Community 2: 2500 m².'
+INFO z_armed: hovered ():<Resource#-9223371081140663101> marks ["community community_2"] problem '' note 'Click again to remove Community 2: 2500 m².'
+INFO shot after_z_armed
+CHECK pass  moving off disarms it
+CHECK pass  and still nothing is gone
+INFO notice Removed Community 2.
+CHECK pass  the second click removes the zoned area
+INFO z_gone: hovered <null> marks [] problem '' note ''
+INFO shot after_z_gone
+CHECK pass  Ctrl+Z brings the area back with the same row
+CHECK pass  and the pointer marks it again
+INFO z_back: hovered ():<Resource#-9223370999720829117> marks ["community community_2"] problem '' note ''
+INFO shot after_z_back
+INFO notice Removed Community 2.
+CHECK pass  removed again
+CHECK pass  saved in a slot: save-1
+CHECK pass  undo brings it back before the load
+CHECK pass  the slot loads
+CHECK pass  the removed area stays gone after the load
+INFO shot after_z_loaded
+RESULT finished

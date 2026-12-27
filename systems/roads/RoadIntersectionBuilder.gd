@@ -47,6 +47,9 @@ const UPGRADE_POLE := Color(0.16, 0.17, 0.19, 1.0)
 const UPGRADE_RED := Color(0.88, 0.16, 0.13, 1.0)
 const UPGRADE_AMBER := Color(0.94, 0.66, 0.14, 1.0)
 const UPGRADE_GREEN := Color(0.16, 0.82, 0.34, 1.0)
+## Roundabout painted central island: a grey kerb ring around a grass centre.
+const UPGRADE_ISLAND := Color(0.35, 0.49, 0.27, 1.0)
+const UPGRADE_ISLAND_KERB := Color(0.70, 0.68, 0.64, 1.0)
 
 
 ## A surfaced path (BM5.1) ends at the sidewalk. The street beside it needs no junction and
@@ -601,6 +604,7 @@ static func _add_upgrade(mesh: ArrayMesh, node: RoadNode, incident: Array, surfa
 	var center := Vector3(node.position.x, paint_y, node.position.z)
 	if preset == "roundabout":
 		var radius := clampf(float(node.junction.get("ring_radius_m", 9.0)), 6.0, 18.0)
+		_add_roundabout_island(surface, center, radius)
 		var steps := 40
 		for k in steps:
 			var a0 := TAU * float(k) / float(steps)
@@ -657,6 +661,27 @@ static func _add_upgrade(mesh: ArrayMesh, node: RoadNode, incident: Array, surfa
 			_add_signal_pole(surface, base_center)
 	if not surface.is_empty():
 		_add_surface(mesh, surface, SURFACE_UPGRADE)
+
+
+## A painted central island inside the ring line (CR-212): a paved kerb ring around a
+## grass centre, flush with the inner edge of the ring band.
+static func _add_roundabout_island(surface: MeshSurface, center: Vector3, radius: float) -> void:
+	var outer := radius - 0.16
+	var kerb := clampf(radius * 0.10, 0.6, 1.2)
+	var inner := maxf(outer - kerb, 0.8)
+	if outer <= inner + 0.05:
+		return
+	var steps := 32
+	for k in steps:
+		var a0 := TAU * float(k) / float(steps)
+		var a1 := TAU * float(k + 1) / float(steps)
+		var dir0 := Vector3(cos(a0), 0.0, sin(a0))
+		var dir1 := Vector3(cos(a1), 0.0, sin(a1))
+		surface.add_triangle_colored(center, center + dir0 * inner, center + dir1 * inner, Vector3.UP, UPGRADE_ISLAND)
+		surface.add_quad_colored([
+			center + dir0 * inner, center + dir0 * outer,
+			center + dir1 * outer, center + dir1 * inner,
+		], Vector3.UP, UPGRADE_ISLAND_KERB)
 
 
 static func _add_signal_pole(surface: MeshSurface, base: Vector3) -> void:

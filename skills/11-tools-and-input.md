@@ -168,7 +168,9 @@ Roads tool and the planner's Streets step; `Shift` frees it. A moved node is a d
 `is_gesture_open()` true without a button down.
 
 Bulldozer (BM11.7): one kind at a time or everything (`DemolishTool` option `what`, last value `communities`). `get_removal_targets()` is
-both what is marked and what goes. A community goes on the second click. The planner's access point has its own card with Delete (`Del`).
+both what is marked and what goes. A community goes on the second click: a planned community, or a zoned area of the Zone community tool
+(CR-213: under `communities` only, after a planned community; the Zone community tool's own rule keeps it while lots lie inside). The
+planner's access point has its own card with Delete (`Del`).
 
 While the View panel is open it takes every key: `H` hides the interface, `F` / `Home` frame, `1`-`5` go to a
 saved view, `Ctrl+1`-`Ctrl+5` save one, `Esc` closes. Held camera keys keep working.

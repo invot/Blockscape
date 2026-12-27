@@ -238,6 +238,153 @@ func test_a_community_with_houses_stays() -> void:
 	_end()
 
 
+# --- zone areas (Zone community tool) ---------------------------------------
+
+
+func _without_everywhere() -> void:
+	var everywhere: StringName = _parcels.get_communities()[0]["id"]
+	_parcels.remove_community(everywhere)
+
+
+func test_a_zone_area_goes_under_communities_by_two_clicks() -> void:
+	_world()
+	_without_everywhere()
+	var area_id := _parcels.add_community(_rect(Rect2(10, 10, 40, 40)), "North Field")
+	var other_id := _parcels.add_community(_rect(Rect2(-90, -90, 40, 40)), "South Field")
+	check_true(area_id != &"" and other_id != &"", "two zone areas")
+	var before_row := _parcels.get_community(area_id)
+	_over(Vector2(30, 30))
+	check_eq(_tool.get_hovered(), null, "Everything never takes a zone area")
+	check_eq(_marks(), [], "and marks nothing")
+	_marquee(Rect2(0, 0, 60, 60))
+	check_eq(_tool.get_removal_targets().size(), 0, "nor does a marquee")
+	_tool.set_marquee_polygon(PackedVector2Array())
+	_tool.set_option(&"what", "lots")
+	_over(Vector2(30, 30))
+	check_eq(_tool.get_hovered(), null, "Zoned lots looks at lots only")
+	_tool.set_option(&"what", "communities")
+	_over(Vector2(30, 30))
+	check_eq(_marks(), ["community %s" % area_id], "the zoned area is marked as itself")
+	check_true(_tool.get_pointer_note().is_empty(), "nothing refused")
+	check_true(str(_tool.get_cost_preview()["items"][0]["label"]).begins_with("Bulldoze North Field"), "named in the bar")
+	check_eq(int(_tool.get_cost_preview()["total_cents"]), 0, "free, like the tool")
+	_press(Vector2(30, 30))
+	check_true(_tool.is_armed(), "the first click asks")
+	check_true(_tool.get_pointer_note().begins_with("Click again to remove North Field"), "with the area's name")
+	check_eq(CommandStack.get_undo_count(), 0, "and changes nothing")
+	_over(Vector2(-70, -70))
+	check_eq(_marks(), ["community %s" % other_id], "the area under the pointer is marked")
+	check_true(_tool.get_pointer_note().is_empty(), "but not armed")
+	_over(Vector2(30, 30))
+	_press(Vector2(30, 30))
+	check_true(_tool.get_pointer_note().begins_with("Click again to remove North Field"), "back on the first area it asks again")
+	_tool._community_at -= 1000
+	_press(Vector2(30, 30))
+	check_eq(_deleted, ["delete_zone_community:%s" % area_id], "the second click asks its owner")
+	check_true(_parcels.get_community(area_id).is_empty(), "the area is gone")
+	check_eq(_marks(), [], "and nothing is marked")
+	check_eq(CommandStack.get_undo_count(), 1, "one undo entry")
+	check_true(CommandStack.undo(), "undo")
+	check_eq(_parcels.get_community(area_id), before_row, "the area is back exactly")
+	check_eq(_parcels.get_community_index(area_id), 0, "in its place")
+	check_true(CommandStack.redo(), "redo")
+	check_true(_parcels.get_community(area_id).is_empty(), "takes it away again")
+	var saved := _parcels.save_state()
+	var names: Array = (saved.get("communities", []) as Array).map(func(row: Dictionary) -> String: return str(row.get("name", "")))
+	check_eq(names, ["South Field"], "the save keeps the other area only")
+	var fresh := ParcelManager.new()
+	fresh.enforce_communities = true
+	check_eq(fresh.load_state(saved), OK, "the save loads")
+	check_true(fresh.get_community(area_id).is_empty(), "the removed area stays gone")
+	check_eq(fresh.get_community(other_id).get("name", ""), "South Field", "and the other area is there")
+	fresh.free()
+	_end()
+
+
+func test_a_zone_area_with_lots_stays() -> void:
+	_world()
+	_without_everywhere()
+	var area_id := _parcels.add_community(_rect(Rect2(10, 10, 60, 60)), "Holding")
+	var lot := _lot(&"lot_inside", Rect2(20, 20, 20, 20))
+	check_eq(lot.community_id, area_id, "the lot belongs to the zone area")
+	_tool.set_option(&"what", "communities")
+	_over(Vector2(30, 30))
+	check_eq(_marks(), [], "a zoned area with lots is not marked")
+	check_eq(_tool.get_pointer_note(), "The community Holding still has lots. Remove them first, then try again.", "with the owner's reason")
+	check_false(bool(_tool.get_cost_preview().get("valid", true)), "and the bar refuses too")
+	_press(Vector2(30, 30))
+	_tool._community_at -= 1000
+	_press(Vector2(30, 30))
+	check_false(_tool.is_armed(), "clicks do not arm it")
+	check_eq(_deleted, [] as Array[String], "and ask nobody")
+	check_false(_parcels.get_community(area_id).is_empty(), "the area stays")
+	_tool.set_option(&"what", "lots")
+	var balance := EconomyManager.get_balance_cents()
+	check_true(_tool.demolish(lot), "the lot goes first")
+	check_true(_parcels.get_parcel(&"lot_inside") == null, "the lot is gone")
+	check_true(EconomyManager.get_balance_cents() > balance, "with its refund")
+	_tool.set_option(&"what", "communities")
+	_over(Vector2(30, 30))
+	check_eq(_marks(), ["community %s" % area_id], "without the lot the area is marked")
+	_press(Vector2(30, 30))
+	_tool._community_at -= 1000
+	_press(Vector2(30, 30))
+	check_eq(_deleted, ["delete_zone_community:%s" % area_id], "and goes on the second click")
+	check_true(_parcels.get_community(area_id).is_empty(), "the area is gone")
+	check_true(CommandStack.undo(), "undo the area")
+	check_eq(_parcels.get_community(area_id).get("name", ""), "Holding", "the area is back")
+	check_true(CommandStack.undo(), "undo the lot")
+	check_true(_parcels.get_parcel(&"lot_inside") != null, "and the lot too")
+	_end()
+
+
+func test_a_planned_community_wins_over_its_zone_row() -> void:
+	_world()
+	_community(&"community_a", "Oak Hills", Rect2(0, 0, 100, 100))
+	check_eq(_parcels.add_community(_rect(Rect2(0, 0, 100, 100)), "Oak Hills", &"community_a"), &"community_a",
+		"the planner's zoning row carries the plan id")
+	var lot := _lot(&"lot_home", Rect2(20, 20, 30, 30))
+	_home(&"bld_home", lot, Vector2(35, 35))
+	lot.community_id = &"community_a"
+	_community(&"community_b", "Elm Rise", Rect2(110, 0, 60, 60))
+	_parcels.add_community(_rect(Rect2(110, 0, 60, 60)), "Elm Rise", &"community_b")
+	_tool.set_option(&"what", "communities")
+	_over(Vector2(80, 80))
+	var over_a: Object = _tool.get_hovered()
+	check_true(over_a is RemovableCommunity and not (over_a as RemovableCommunity).zoned, "the plan is picked, not its zoning row")
+	check_eq(_tool.get_pointer_note(), "Oak Hills still has 1 building. Bulldoze it first.", "its own refusal, as before")
+	check_eq(_marks(), [], "nothing marked")
+	_over(Vector2(130, 30))
+	var over_b: Object = _tool.get_hovered()
+	check_true(over_b is RemovableCommunity and not (over_b as RemovableCommunity).zoned, "an empty plan is picked too")
+	check_eq(_marks(), ["community community_b"], "and marked")
+	_press(Vector2(130, 30))
+	_tool._community_at -= 1000
+	_press(Vector2(130, 30))
+	check_eq(_deleted, ["delete_community:community_b"] as Array[String], "it goes through its own owner")
+	check_false(_parcels.get_community(&"community_b").is_empty(), "not through the zoning command")
+	_end()
+
+
+func test_the_zone_tool_draws_a_zone_area_by_mouse() -> void:
+	_world()
+	_without_everywhere()
+	var draw := CommunityTool.new()
+	_add(draw)
+	draw.manager = _parcels
+	draw.handle_pointer(_button(true), _hit(Vector2(-20, -10)))
+	draw.handle_pointer(InputEventMouseMotion.new(), _hit(Vector2(20, 30)))
+	check_eq(draw.get_preview_polygon().size(), 4, "a drag shows the square before the release")
+	draw.handle_pointer(_button(false), _hit(Vector2(20, 30)))
+	check_eq(_parcels.get_communities().size(), 1, "the release makes the zone area")
+	check_false(_parcels.community_at(Vector2(0, 10)).is_empty(), "over the drawn square")
+	check_eq(CommandStack.get_undo_count(), 1, "in one step")
+	check_true(CommandStack.undo(), "which undoes")
+	check_eq(_parcels.get_communities().size(), 0, "and the area is gone")
+	draw.deactivate()
+	_end()
+
+
 # --- access points ----------------------------------------------------------
 
 func test_a_click_selects_and_changes_nothing() -> void:
@@ -361,6 +508,12 @@ func _world() -> void:
 func _answer(action: StringName, target: Object) -> void:
 	if String(action).begins_with("delete_community:"):
 		_deleted.append(String(action))
+	elif String(action).begins_with("delete_zone_community:"):
+		var area_id := StringName(String(action).trim_prefix("delete_zone_community:"))
+		if _parcels.get_community(area_id).is_empty():
+			return
+		_deleted.append(String(action))
+		CommandStack.commit(CommunityCommand.erase(_parcels, area_id))
 	elif action != &"demolish":
 		return
 	elif target is BuildingInstance and _registry.has((target as BuildingInstance).id) and not _keep_house:
@@ -383,6 +536,9 @@ func _end() -> void:
 		node.get_parent().remove_child(node)
 		node.free()
 	_nodes.clear()
+	if is_instance_valid(_book):
+		_book.free()
+	_book = null
 	for key in SERVICES:
 		ServiceLocator.unregister(key)
 		if is_instance_valid(_before[key]):

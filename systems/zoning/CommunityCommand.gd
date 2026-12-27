@@ -56,12 +56,9 @@ func execute() -> bool:
 					"severity": 0,
 				})
 				return false
-			if _holds_lots():
-				var community_name := str(_community.get("name", "")).strip_edges()
-				var text := "This community still has lots. Remove them first, then try again."
-				if not community_name.is_empty():
-					text = "The community %s still has lots. Remove them first, then try again." % community_name
-				var notice := {"text": text, "severity": 1}
+			var refusal := delete_problem(manager, _community["id"])
+			if not refusal.is_empty():
+				var notice := {"text": refusal, "severity": 1}
 				var focus := _focus()
 				if focus != Vector3.ZERO:
 					notice["focus"] = focus
@@ -110,19 +107,39 @@ func _focus() -> Vector3:
 	return Vector3(center.x, TerrainService.get_height_at(center.x, center.y), center.y)
 
 
+## Why `community_id` has to stay, or "". Shared by the command and the Bulldoze tool,
+## so the reason beside the pointer is the one the command would give.
+static func delete_problem(p_manager: ParcelManager, community_id: StringName) -> String:
+	if p_manager == null:
+		return ""
+	var community := p_manager.get_community(community_id)
+	if community.is_empty() or not holds_lots(p_manager, community):
+		return ""
+	var community_name := str(community.get("name", "")).strip_edges()
+	if community_name.is_empty():
+		return "This community still has lots. Remove them first, then try again."
+	return "The community %s still has lots. Remove them first, then try again." % community_name
+
+
 ## A lot inside the community that no other community also covers.
-func _holds_lots() -> bool:
-	var polygon: PackedVector2Array = _community.get("polygon", PackedVector2Array())
-	for parcel in manager.parcels_intersecting_polygon(polygon):
+static func holds_lots(p_manager: ParcelManager, community: Dictionary) -> bool:
+	if p_manager == null or community.is_empty():
+		return false
+	var polygon: PackedVector2Array = community.get("polygon", PackedVector2Array())
+	for parcel in p_manager.parcels_intersecting_polygon(polygon):
 		var others: Array[Dictionary] = []
-		for community in manager.get_communities():
-			if community["id"] != _community["id"]:
-				others.append(community)
+		for other in p_manager.get_communities():
+			if other["id"] != community["id"]:
+				others.append(other)
 		var covered := false
-		for community in others:
-			if Geometry2D.clip_polygons(parcel.get_polygon(), community["polygon"]).is_empty():
+		for other in others:
+			if Geometry2D.clip_polygons(parcel.get_polygon(), other["polygon"]).is_empty():
 				covered = true
 				break
 		if not covered:
 			return true
 	return false
+
+
+func _holds_lots() -> bool:
+	return holds_lots(manager, _community)

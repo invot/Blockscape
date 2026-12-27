@@ -247,6 +247,11 @@ func _junction_network(arms: int = 4) -> Dictionary:
 	return {"net": net, "center": center, "segments": segments}
 
 
+func _colour_is(got: Color, want: Color) -> bool:
+	# Mesh vertex colours are stored as 8-bit channels, so compare with a small tolerance.
+	return absf(got.r - want.r) < 0.02 and absf(got.g - want.g) < 0.02 and absf(got.b - want.b) < 0.02
+
+
 func _upgrade_vertices(mesh: ArrayMesh) -> Array:
 	var index := -1
 	if index < 0:
@@ -321,6 +326,19 @@ func test_junction_upgrades_draw_signals_priority_stop_lines_and_ring() -> void:
 				if absf(distance - radius) < 0.35:
 					on_ring += 1
 			check_true(on_ring > 8, "roundabout paints a ring line at its ring radius")
+			var island := 0
+			var kerb := 0
+			var island_far := 0.0
+			for i in vertices.size():
+				var point := vertices[i]
+				var distance := Vector2(point.x - node.position.x, point.z - node.position.z).length()
+				if _colour_is(colors[i], RoadIntersectionBuilder.UPGRADE_ISLAND):
+					island += 1
+					island_far = maxf(island_far, distance)
+				elif _colour_is(colors[i], RoadIntersectionBuilder.UPGRADE_ISLAND_KERB):
+					kerb += 1
+			check_true(island > 24 and island_far > 3.0 and island_far < radius - 0.5, "roundabout paints a grass centre inside the ring")
+			check_true(kerb > 8, "roundabout paints a paved kerb ring around the island")
 	RoadService.set_network(null)
 	net.free()
 

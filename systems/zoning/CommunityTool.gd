@@ -84,10 +84,10 @@ func handle_pointer(event: InputEvent, ground_hit: Dictionary) -> bool:
 		return true
 	if not _dragging:
 		return false
-	_dragging = false
 	if point != Vector2.INF:
 		_cursor = point
 	var polygon := get_preview_polygon()
+	_dragging = false
 	preview_changed.emit(PackedVector2Array(), false)
 	if polygon.size() < 3:
 		var focus_point := point if point != Vector2.INF else _cursor
