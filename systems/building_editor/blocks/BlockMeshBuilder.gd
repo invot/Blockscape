@@ -115,8 +115,50 @@ static func append(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
 		_wear(plan, {}, own)
 	else:
 		_roofs(plan, sink, origin)
+	if plan.lift() > 0.05:
+		_stilts(plan, sink, origin)
 	Platforms.append(plan, sink, origin)
 	_decor(plan, sink, origin)
+
+
+## A raised house stands on timber posts under its floor, with stone steps up to every door.
+static func _stilts(plan: BlockPlan, sink: RefCounted, origin: Vector2) -> void:
+	var up := plan.lift()
+	for mass in plan.masses:
+		if int(mass["base"]) != 0:
+			continue
+		var area := BlockMass.area(mass)
+		area.position -= origin
+		var floor_at := Transform3D(Basis.IDENTITY, Vector3(area.get_center().x, up - 0.1, area.get_center().y))
+		sink.box(floor_at, Vector3.ZERO, Vector3(area.size.x + 0.1, 0.2, area.size.y + 0.1), &"timber", true)
+		var across := maxi(1, ceili(area.size.x / 3.0))
+		var along := maxi(1, ceili(area.size.y / 3.0))
+		for i in across + 1:
+			for j in along + 1:
+				if i > 0 and i < across and j > 0 and j < along:
+					continue
+				var at := area.position + Vector2(0.15, 0.15) + (area.size - Vector2(0.3, 0.3)) * Vector2(float(i) / across, float(j) / along)
+				sink.box(Transform3D(Basis.IDENTITY, Vector3(at.x, up * 0.5, at.y)), Vector3.ZERO, Vector3(0.22, up, 0.22), &"timber", true)
+	var door := plan.auto_door()
+	var steps := maxi(1, ceili(up / 0.19))
+	for cell: Vector3i in plan.cells:
+		if cell.y != 0 or plan.in_tower(cell):
+			continue
+		for dir in 4:
+			if not plan.exposed(cell, dir):
+				continue
+			var doors: Array[Vector2] = [] # [middle along the bay, width]
+			for hole: Dictionary in plan.free_at(cell, dir):
+				var rect: Rect2 = hole["rect"]
+				if hole["mine"] and BlockPlan.Free.is_door(rect):
+					doors.append(Vector2(rect.get_center().x, rect.size.x))
+			if doors.is_empty() and plan.detail_at(cell, dir, door) in [&"door", &"garden_door"]:
+				doors.append(Vector2(face_width(plan, cell, dir) * 0.5, 1.2))
+			var frame := wall_frame(plan, origin, cell, dir)
+			for entry in doors:
+				for i in steps:
+					var top := up - up * float(i + 1) / (steps + 1)
+					sink.box(frame, Vector3(entry.x, top * 0.5 - up, 0.15 + 0.28 * i), Vector3(entry.y + 0.3, top, 0.3), &"stone")
 
 
 ## The part a piece belongs to, for sinks that note pieces.
@@ -201,18 +243,38 @@ static func _cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell
 			sink.mark(&"wall", owner_of(plan.mass_of(cell)), frame, plan.wall_material_of(cell, dir))
 		var detail := plan.detail_at(cell, dir, door)
 		var joined := plan.set_at(cell, dir)
+		var free := plan.free_at(cell, dir)
 		var key := []
-		if sink.book != null and joined.is_empty() and not detail in [&"door", &"garden_door"]:
+		if sink.book != null and free.is_empty() and joined.is_empty() and not detail in [&"door", &"garden_door"]:
 			# Everything the rest of this bay reads.
 			key = [&"old", frame.origin, dir, cell.y, width, height, detail, plan.wall_material_of(cell, dir), paint, trim, plan.style, plan.accent,
 				plan.face_hash(cell, dir), plan.has(cell + Vector3i.UP), plan.has(cell + Vector3i.DOWN) and plan.exposed(cell + Vector3i.DOWN, dir),
 				plan.exposed(cell, (dir + 1) % 4), plan.stood_on(cell, dir).is_empty(), plan.detail_rules.is_empty()]
 			if sink.book.take(sink, key):
 				continue
-		sink.face(frame, 0.0, width, 0.0, height, 0.0, plan.wall_material_of(cell, dir))
+		if free.is_empty():
+			sink.face(frame, 0.0, width, 0.0, height, 0.0, plan.wall_material_of(cell, dir))
 		var link := plan.link_at(cell, dir)
 		var gap := Vector2.ZERO # what the plinth leaves open, when it isn't the usual door
-		if not joined.is_empty():
+		if not free.is_empty():
+			var holes: Array[Rect2] = []
+			for hole: Dictionary in free:
+				var rect: Rect2 = hole["rect"]
+				holes.append(rect)
+				if BlockPlan.Free.is_door(rect):
+					gap = Vector2(clampf(rect.position.x, 0.0, width), clampf(rect.end.x, 0.0, width))
+				if not hole["mine"]:
+					continue
+				var u := rect.get_center().x
+				if BlockPlan.Free.is_door(rect):
+					_door(plan, sink, frame, u, rect.size.x, rect.size.y, cell.y, true)
+				else:
+					_pane(sink, frame, u, rect.position.y, rect.size.x, rect.size.y, &"glazing", trim,
+						maxi(1, roundi(rect.size.x / 0.55)), maxi(1, roundi(rect.size.y / 0.65)))
+					sink.box(frame, Vector3(u, rect.position.y - 0.07, 0.11), Vector3(rect.size.x + 0.2, 0.1, 0.22), &"limestone")
+			# The old looks draw their glass over the wall, so the face is only opened for doors.
+			Styled.wall_round(sink, frame, width, height, holes, plan.wall_material_of(cell, dir))
+		elif not joined.is_empty():
 			if detail == &"garden_door":
 				var cut := Openings.Sets.slice(joined, width)
 				gap = Vector2(cut.position.x, cut.end.x)
@@ -910,6 +972,9 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 		run = (top - y) / slope
 	var near := b0 + run
 	var far := b1 - run
+	var lean := float(plan.mass_of(Vector3i(rect.position.x, level, rect.position.y)).get("lean", 0.0)) * (b1 - b0) * 0.3
+	near = clampf(near + lean, b0, b1)
+	far = clampf(far + lean, b0, b1)
 	var ridge0 := from if gabled[0] else a0 + inset
 	var ridge1 := to if gabled[1] else a1 - inset
 	var e0: Vector3 = point.call(from, b0 - over[2], y - over[2] * slope)
@@ -1126,7 +1191,19 @@ static func _tower(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 			if has_door and level == 0 and facet == door.w * 2:
 				detail = &"door"
 			var cell := Vector3i(span[0] + facet, level, span[2])
-			if detail == &"door" and plan.gen > 0 and BlockPlan.opening_for(detail, width, height).is_empty():
+			var own := BlockPlan.Free.tower_row(plan, int(mass["id"]), step, facet)
+			if not own.is_empty():
+				var value: Dictionary = own["value"]
+				var w := minf(float(value["w"]), width - 0.16)
+				var h := minf(float(value["h"]), height - float(value["y"]) - 0.15)
+				if float(value["y"]) < 0.001:
+					detail = &"door"
+					_door(plan, sink, frame, width * 0.5, w, h, level, level > 0)
+				else:
+					detail = &"window"
+					_pane(sink, frame, width * 0.5, value["y"], w, h, &"glazing", trim, maxi(1, roundi(w / 0.55)), maxi(1, roundi(h / 0.65)))
+					sink.box(frame, Vector3(width * 0.5, float(value["y"]) - 0.07, 0.11), Vector3(w + 0.16, 0.1, 0.2), &"limestone")
+			elif detail == &"door" and plan.gen > 0 and BlockPlan.opening_for(detail, width, height).is_empty():
 				# The straight wall of a slim tower is just wide enough for a door.
 				_door(plan, sink, frame, width * 0.5, width - 0.12, minf(2.3, height - 0.2), 0)
 			else:

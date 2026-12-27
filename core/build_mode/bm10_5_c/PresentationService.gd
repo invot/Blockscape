@@ -128,6 +128,7 @@ func _step_look(share: float) -> void:
 	_fade = share
 	var eased := smoothstep(0.0, 1.0, share)
 	_night = lerpf(_night_from, 0.0 if is_live() else float(LightLooks.ROWS[_look]["night"]), eased)
+	load("res://systems/building_editor/BuildingMaterials.gd").set_night(_night)
 	for stage in _stages:
 		stage.step(eased, _look)
 

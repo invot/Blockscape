@@ -24,6 +24,7 @@ const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockS
 const Cuts := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeCuts.gd")
 const Links := preload("res://systems/building_editor/build_mode/bm6_1_b/BuildingLinks.gd")
 const Sets := preload("res://systems/building_editor/build_mode/bm6_1_b/WindowSets.gd")
+const Free := preload("res://systems/building_editor/blocks/FreeOpenings.gd")
 const Platforms := preload("res://systems/building_editor/build_mode/bm7_1_b/Platforms.gd")
 const PlatformLayout := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformLayout.gd")
 const PlatformGrade := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformGrade.gd")
@@ -115,6 +116,7 @@ var _linked: Dictionary = {} ## face Vector4i -> the door row shown there
 var _closed: Dictionary = {} ## face Vector4i -> the row that closes its window
 var _hidden: Array = []      ## [id, x, z] of decor that lies on paving
 var _joined: Variant = null  ## window sets, worked out when first asked for
+var _free: Variant = null    ## hand-placed openings by wall bay, see FreeOpenings.by_bay
 var _owners: Dictionary = {} ## cell -> index into masses
 var _looks: Dictionary = {}  ## part id -> resolved look, see BlockStyles.look()
 var _placed: Dictionary = {} ## face Vector4i -> {field: overrides row}
@@ -350,6 +352,7 @@ func place_links() -> void:
 	_closed.clear()
 	_hidden.clear()
 	_joined = null
+	_free = null
 	for row: Variant in links:
 		if not LinkRules.is_usable(row) or str(row["state"]) == LinkRules.OFF:
 			continue
@@ -979,8 +982,13 @@ func level_height(level: int) -> float:
 	return ground_height if level == 0 else story_height
 
 
+## How far the whole house stands above the ground, on posts.
+func lift() -> float:
+	return clampf(float(extra.get("lift_m", 0.0)), 0.0, 2.4)
+
+
 func level_base(level: int) -> float:
-	var total := 0.0
+	var total := lift()
 	for i in level:
 		total += level_height(i)
 	return total
@@ -1101,10 +1109,32 @@ func face_hash(cell: Vector3i, dir: int) -> int:
 	return absi(hash(Vector4i(cell.x * 7 + seed_value, cell.y * 13, cell.z * 31, dir)))
 
 
+## Loaded late: WallMarks names this class.
+static func WallMarks() -> GDScript:
+	return load("res://systems/building_editor/build_mode/bm8_1_b/WallMarks.gd")
+
+
+## The hand-placed openings on one wall bay, [{id, rect, mine}].
+func free_at(cell: Vector3i, dir: int) -> Array:
+	if not massed or overrides.is_empty():
+		return []
+	if _free == null:
+		_free = Free.by_bay(self)
+	return (_free as Dictionary).get(Vector4i(cell.x, cell.y, cell.z, dir), [])
+
+
+func _has_free_door() -> bool:
+	return Free.rows(self).any(func(row: Dictionary) -> bool:
+		return int(row["storey"]) == 0 and float((row["value"] as Dictionary).get("y", 1.0)) < 0.001)
+
+
 ## The front door of a building nobody has given one: the most forward ground face,
 ## nearest the middle. Vector4i(0, -1, 0, 0) when there is no ground face, or when a
 ## door somebody placed does the job.
 func auto_door() -> Vector4i:
+	# A house built by hand gets a door only from the player or a path.
+	if _has_free_door() or bool(extra.get("by_hand", false)):
+		return NO_FACE
 	var found := _way_in() if gen > 0 else _legacy_door()
 	if found.y != 0 or _linked.is_empty():
 		return found
@@ -1270,6 +1300,8 @@ func _leads_outside(cell: Vector3i, dir: int, shadow: Dictionary) -> bool:
 ## walking every face computes it once.
 func detail_at(cell: Vector3i, dir: int, door: Vector4i) -> StringName:
 	var key := Vector4i(cell.x, cell.y, cell.z, dir)
+	if not free_at(cell, dir).is_empty():
+		return &"blank" # The player's own opening is here instead.
 	if gen > 0 and key == door:
 		return &"door"
 	if _linked.has(key):
@@ -1636,6 +1668,15 @@ func _add_run(floor_data: FloorData, level: int, run: Dictionary, door: Vector4i
 		var cell := Vector3i(unit.x, level, unit.y)
 		var behind: Dictionary = recessed.get(Vector4i(cell.x, level, cell.z, dir), {})
 		if not behind.is_empty() or (cells.has(cell) and exposed(cell, dir)):
+			var free := free_at(cell, dir) if behind.is_empty() else []
+			if not free.is_empty():
+				for hole: Dictionary in free:
+					if hole["mine"]:
+						var cut: Rect2 = hole["rect"]
+						wall.openings.append({"kind": "door" if Free.is_door(cut) else "window", "width": cut.size.x,
+							"height": cut.size.y, "sill": cut.position.y, "t": clampf((walked + cut.get_center().x) / length, 0.0, 1.0)})
+				walked += width
+				continue
 			var opening := behind
 			var joined := set_at(cell, dir) if behind.is_empty() else {}
 			if not joined.is_empty():

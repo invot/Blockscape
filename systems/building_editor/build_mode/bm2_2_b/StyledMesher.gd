@@ -43,6 +43,12 @@ static func cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 			"left": run_continues(plan, cell, dir, -1), "right": run_continues(plan, cell, dir, 1),
 			"accent": _own(plan, cell, dir, &"accent", look["accent"])}
 		var joined := plan.set_at(cell, dir)
+		var free := plan.free_at(cell, dir)
+		if not free.is_empty():
+			free_bay(plan, sink, frame, free, look, bay)
+			_bands(plan, sink, frame, look, bay)
+			_corner(plan, sink, frame, look, bay)
+			continue
 		var key := []
 		if number != 0 and joined.is_empty() and not detail in [&"door", &"garden_door", &"shop"]:
 			# Everything the rest of this bay reads.
@@ -82,6 +88,63 @@ static func cell_walls(plan: BlockPlan, sink: RefCounted, origin: Vector2, cell:
 		_corner(plan, sink, frame, look, bay)
 		if not key.is_empty():
 			sink.book.done(sink, key)
+
+
+## A bay with the player's own openings: the wall round every hole, then the joinery of
+## those whose middle is here (it may reach over the neighbouring bays).
+static func free_bay(plan: BlockPlan, sink: RefCounted, frame: Transform3D, holes: Array, look: Dictionary, bay: Dictionary) -> void:
+	var width: float = bay["width"]
+	var cuts: Array[Rect2] = []
+	for hole: Dictionary in holes:
+		cuts.append(hole["rect"])
+	wall_round(sink, frame, width, bay["height"], cuts, bay["wall"])
+	for hole: Dictionary in holes:
+		var rect: Rect2 = hole["rect"]
+		if BlockPlan.Free.is_door(rect):
+			# Each bay leaves its own part of the plinth open.
+			bay["gap"] = Vector2(clampf(rect.position.x, 0.0, width), clampf(rect.end.x, 0.0, width))
+		if not hole["mine"]:
+			continue
+		var deep: float = REVEAL.get(look["family"], 0.1)
+		reveal(sink, frame, rect, deep, look["trim"])
+		if BlockPlan.Free.is_door(rect):
+			var leaves := 2 if rect.size.x > 1.4 else 1
+			for i in leaves:
+				var leaf := rect.size.x / leaves
+				var x := rect.position.x + leaf * (i + 0.5)
+				sink.box(frame, Vector3(x, rect.size.y * 0.5, -deep * 0.6), Vector3(leaf - 0.03, rect.size.y - 0.02, 0.06), bay["accent"])
+				sink.box(frame, Vector3(x + leaf * (0.3 if i == 0 else -0.3), 1.05, -deep * 0.6 + 0.05), Vector3(0.06, 0.06, 0.05), look["frame"])
+		else:
+			sash(sink, frame, rect, deep, look["frame"], _glass(look["family"], plan.roll_at(bay["cell"], bay["dir"], &"glass")), _bars(look, rect))
+			sink.box(frame, Vector3(rect.get_center().x, rect.position.y - 0.05, 0.06), Vector3(rect.size.x + 0.2, 0.1, 0.16), look["trim"])
+		add_casing(sink, frame, rect, look["trim"], look["family"], false)
+
+
+## The face of one bay with any number of holes, in columns between their edges.
+static func wall_round(sink: RefCounted, frame: Transform3D, width: float, height: float, holes: Array[Rect2], wall: StringName) -> void:
+	var edges: Array[float] = [0.0, width]
+	for hole in holes:
+		for x: float in [hole.position.x, hole.end.x]:
+			if x > 0.001 and x < width - 0.001:
+				edges.append(x)
+	edges.sort()
+	for i in edges.size() - 1:
+		var from := edges[i]
+		var to := edges[i + 1]
+		if to - from < 0.001:
+			continue
+		var over: Array[Rect2] = []
+		for hole in holes:
+			if hole.position.x < to - 0.001 and hole.end.x > from + 0.001:
+				over.append(hole)
+		over.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.position.y < b.position.y)
+		var y := 0.0
+		for hole in over:
+			if hole.position.y > y + 0.001:
+				sink.face(frame, from, to, y, hole.position.y, 0.0, wall)
+			y = maxf(y, hole.end.y)
+		if height > y + 0.001:
+			sink.face(frame, from, to, y, height, 0.0, wall)
 
 
 static func _own(plan: BlockPlan, cell: Vector3i, dir: int, field: StringName, fallback: StringName) -> StringName:

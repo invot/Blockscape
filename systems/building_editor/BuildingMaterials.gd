@@ -199,6 +199,15 @@ static func get_material(material_id: StringName) -> StandardMaterial3D:
 
 ## A known palette id, or the fallback. Feature rows can name an id from an older
 ## catalog; a committed surface must still resolve to a real material.
+## Windows light up as night comes on, 0 by day to 1.
+static func set_night(night: float) -> void:
+	for id: StringName in [&"glazing", &"sky_glazing", &"smoke_glazing"]:
+		var material := get_material(id) as StandardMaterial3D
+		material.emission_enabled = night > 0.01
+		material.emission = Color("ffc268")
+		material.emission_energy_multiplier = night * 1.1
+
+
 static func resolve(material_id: StringName, fallback: StringName = &"render") -> StringName:
 	if IDS.has(material_id):
 		return material_id

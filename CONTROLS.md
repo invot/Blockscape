@@ -182,7 +182,7 @@ Delete removes the selected building, road, lot or prop in one press and posts a
 
 **Build > Build your own > New building** (or **Templates**) opens the builder. So does **Edit
 Shell in Builder** on a selected lot or building, and the title screen's **Build**. You shape
-parts; windows, doors, roofs and trim follow. A building made in the detailed Studio is not
+parts and put the windows and doors on yourself; nothing builds itself. A building made in the detailed Studio is not
 changed here: **Fine-tune** opens it, and **Save** keeps a block copy.
 
 Opened from a lot or a standing building, you build right there in the district, with the street
@@ -191,7 +191,13 @@ above the tools says whether it fits the lot.
 
 | Input | Action |
 |---|---|
-| Left click on a part | Select it. Click the selected part's wall or roof again to change that window or roof. |
+| Window tool: left click / drag on a wall | Place a window / draw one to size. Down to the floor it is a door. |
+| Click a window or door | Select it: yellow dots resize, drag moves, the green dot repeats it into an array that never overlaps |
+| Window tool on a tower | Click a face; click again for the next width; `Shift` click fills the storey |
+| Eraser: left click | Remove what is under the pointer, smallest thing first |
+| Roof dot: drag up / sideways / click | Raise the roof / lean the ridge / next roof shape |
+| Lift dot | Raise the building on posts with steps |
+| Left click on a part | Select it. Older buildings with automatic windows: click its wall or roof again to change it. |
 | Left drag on a dot | Resize the part, or raise it by storeys. Hold `Shift` to snap to 0.25 m instead of 0.5 m. |
 | Left drag on a part | Move it |
 | Left click or drag with a shape tool | Drop a part on the ground or on a roof |
@@ -201,7 +207,8 @@ above the tools says whether it fits the lot.
 | Right drag, `W` `A` `S` `D` or arrows | Pan |
 | Mouse wheel / `Q` `E` | Zoom at the pointer / turn |
 | `F` / `Home` | Frame the selected part / the whole building |
-| `V` `B` `L` `U` `O` `G` | Select, Block, L-shape, U-shape, Tower, Garden |
+| `V` `B` `L` `U` `O` `G` `N` `E` | Select, House, L-shape, U-shape, Tower, Garden, Window, Eraser |
+| `Ctrl+E` | Export a 3D-printable STL to `user://exports` |
 | `1` to `9`, `0` | Paint the selected part |
 | `R` | Next roof shape; in Garden, turn the item |
 | `X` | Shuffle the automatic details |

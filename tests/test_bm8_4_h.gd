@@ -82,11 +82,17 @@ static func _press(node: Node, wanted: String) -> void:
 	(_find(node, wanted) as Button).pressed.emit()
 
 
+## The part panel is one step away, behind More.
+static func _press_more(hud: BlockBuilderHud) -> void:
+	hud._more_button.pressed.emit()
+
+
 func test_garden_card_comes_with_the_garden_tool_only() -> void:
 	var session := FakeSession.new()
 	session.state = _state()
 	session.state["selected"] = {"w": 8.0, "d": 6.0, "floors": 2, "shape": "box", "roof": "gable"}
 	var hud := _hud(session)
+	_press_more(hud)
 	var card: GardenPanel = _find(hud, "GardenPanel")
 	check_true(card.visible, "card with the Garden tool")
 	check_false(hud._inspector.visible, "in place of the part's panel")
@@ -152,6 +158,7 @@ func test_selected_plant_is_replaced_coloured_shaped_and_previewed() -> void:
 	session.state["climber"] = _rose()
 	session.state["selected"] = {"w": 8.0, "d": 6.0, "floors": 2, "shape": "box", "roof": "gable"}
 	var hud := _hud(session)
+	_press_more(hud)
 	var card: ClimberCard = _find(hud, "ClimberCard")
 	check_true(card.visible and not hud._inspector.visible, "the plant's card has the side")
 	check_eq(card.title.text, "Climbing plant", "the menu names it; the title does not repeat it")

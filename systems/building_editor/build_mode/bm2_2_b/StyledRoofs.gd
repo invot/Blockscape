@@ -175,6 +175,9 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 		run = (top - y - lift) / slope
 	var near := b0 + run
 	var far := b1 - run
+	var lean := float(plan.mass_of(Vector3i(rect.position.x, level, rect.position.y)).get("lean", 0.0)) * (b1 - b0) * 0.3
+	near = clampf(near + lean, b0, b1)
+	far = clampf(far + lean, b0, b1)
 	var ridge0 := from if gabled[0] else a0 + inset
 	var ridge1 := to if gabled[1] else a1 - inset
 	var y_near := y + lift - over[2] * slope
@@ -220,7 +223,7 @@ static func _pitched(plan: BlockPlan, sink: RefCounted, origin: Vector2, rect: R
 		var board := 0.24 if family in [&"craftsman", &"victorian"] else 0.19
 		BlockMeshBuilder.add_board(sink, point.call(edge, b0 - over[2], y_near + 0.02), point.call(edge, near, top + 0.02), board, trim)
 		BlockMeshBuilder.add_board(sink, point.call(edge, far, top + 0.02), point.call(edge, b1 + over[3], y_far + 0.02), board, trim)
-		var frame := Transform3D(Basis(Vector3.UP.cross(normal), Vector3.UP, normal), point.call(a, mid, y))
+		var frame := Transform3D(Basis(Vector3.UP.cross(normal), Vector3.UP, normal), point.call(a, mid + lean, y))
 		_gable_end(sink, frame, look, minf(half, run), top - lift - y, over[i], slope, full)
 
 	if family == &"craftsman" and full:
@@ -369,7 +372,7 @@ static func _dress(plan: BlockPlan, sink: RefCounted, point: Callable, box: Arra
 		var tall := top - float(surface.call(b)) + (1.35 if family != &"suburban" else 0.7)
 		_chimney(sink, point.call(a, b, float(surface.call(b)) - 0.4), tall + 0.4, look)
 	# Dormers look out over a long front.
-	if not along_x or not sides[2]["open"] or length < 6.5 or top - y < 1.7 or look["extras"] != &"full":
+	if not along_x or not sides[2]["open"] or length < 6.5 or top - y < 1.7 or look["extras"] != &"full" or plan.extra.get("by_hand", false):
 		return
 	var count := 0
 	match family:
@@ -576,11 +579,11 @@ static func _level(plan: BlockPlan, sink: RefCounted, origin: Vector2, mass: Dic
 	var area := BlockMass.area(mass)
 	var whole := members.size() == (plan.mass_cells(mass)[1] - plan.mass_cells(mass)[0] + 1) * (plan.mass_cells(mass)[3] - plan.mass_cells(mass)[2] + 1)
 	var middle := Vector3(area.get_center().x - origin.x, y + (0.34 if slab else 0.03), area.get_center().y - origin.y)
-	if whole:
+	if whole and not plan.extra.get("by_hand", false):
 		if kind == &"parapet" and tall > 0.4 and area.size.x >= 6.0 and family in [&"brick", &"commercial", &"civic", &"industrial"]:
 			_crest(sink, Transform3D(Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD), Vector3(middle.x, y + tall, area.position.y - origin.y)), look, minf(area.size.x * 0.34, 4.6))
 		add_plant(sink, middle, area.size, look, decked(plan, level, area.get_center()))
-	if look["drainage"]:
+	if look["drainage"] and not plan.extra.get("by_hand", false):
 		_hoppers(plan, sink, origin, area, look, level, y)
 
 

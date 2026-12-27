@@ -22,7 +22,7 @@ signal gesture_changed(gesture: Dictionary)   ## the live drag, cheap enough for
 ## The toolbar's tools; `build`, `paint` and `details` edit block by block.
 ## Metres of ground known round a building while something is dragged over it.
 const LAWN := 8.0
-const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details", &"cut", &"attach", &"climber", &"prune", &"detail"]
+const TOOLS: Array[StringName] = [&"select", &"box", &"l", &"u", &"tower", &"garden", &"build", &"paint", &"details", &"cut", &"attach", &"climber", &"prune", &"detail", &"window", &"erase"]
 ## Drag sizes a plain click drops, in metres.
 const DROP_SIZE := {&"box": Vector2(8, 6), &"l": Vector2(10, 9), &"u": Vector2(12, 9), &"tower": Vector2(5, 5)}
 const MAX_HISTORY := 120
@@ -33,8 +33,10 @@ const FINE_STEP := 0.25
 const DRAFT_PREFIX := "draft:"
 const PAYLOAD_FORMAT := 1
 const HINTS := {
-	&"select": "Click a part, then drag its dots to resize or raise it, or drag the part to move it. Click a selected wall or roof to change it. Middle-drag turns the view, right-drag moves it.",
-	&"box": "Drag on the ground to size a house block, or just click. Drop one on a roof to add a storey there. Esc cancels.",
+	&"window": "Click a wall for a window, or drag to size it. Down to the floor it is a door. Right-click removes.",
+	&"erase": "Click anything to take it away.",
+	&"select": "Drag dots to pull walls, roof or house. Drag a window to move it; its green dot repeats it. Middle-drag turns the view.",
+	&"box": "Drag the walls on the ground, then pull them up and pull a roof out of the top.",
 	&"l": "Drag or click to drop an L-shaped wing. Each arm stays adjustable. Esc cancels.",
 	&"u": "Drag or click to drop a U-shaped block. Each arm stays adjustable. Esc cancels.",
 	&"tower": "Drag or click to drop a round tower. Esc cancels.",
@@ -50,6 +52,9 @@ const HINTS := {
 }
 
 const Choices := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockChoices.gd")
+const Handles := preload("res://systems/building_editor/build_mode/bm3_1_b/PartHandles.gd")
+const ModelExport := preload("res://systems/building_editor/blocks/ModelExport.gd")
+const Free := preload("res://systems/building_editor/blocks/FreeOpenings.gd")
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
 const Splitter := preload("res://systems/building_editor/build_mode/bm2_2_b/PartSplitter.gd")
 const Cuts := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeCuts.gd")
@@ -82,6 +87,10 @@ var selected_attachment := 0
 var attachment_tool: StringName = &"porch_covered"
 ## A climbing plant that is selected instead of anything else, or 0.
 var selected_climber := 0
+## Set by the builder screen: houses start as bare walls and nothing is added for the player.
+var hand_built := false
+## A hand-placed window or door that is selected, or 0.
+var selected_opening := 0
 ## What the climber tool plants, and what the pruning tool does.
 var climber_tool: StringName = &"clematis"
 ## The selected small detail: the name of its slot while it is automatic, its number once it
@@ -1247,6 +1256,7 @@ func select_mass(id: int, add: bool = false) -> void:
 
 
 func _select_parts(ids: Array[int]) -> void:
+	selected_opening = 0
 	selected = ids[0] if not ids.is_empty() else 0
 	also_selected = ids.slice(1)
 	selected_cut = 0
@@ -1554,6 +1564,14 @@ func trial_add(kind: StringName, area: Rect2, base: int = 0, why: Array = [], st
 			mass["family"] = family
 		if not like.is_empty():
 			_copy_part_rows(trial, int(like["id"]), int(mass["id"]))
+		if hand_built:
+			# Bare walls, open at the top: the player pulls the rest out of them.
+			mass["windows"] = "blank"
+			mass["roof"] = "flat"
+			if trial.is_styled(mass):
+				var target := {"scope": &"part", "part": int(mass["id"]), "surface": {}}
+				Choices.choose(trial, &"windows", "blank", BuildDetail.CUSTOM, target)
+				Choices.choose(trial, &"roof", "flat", BuildDetail.CUSTOM, target)
 		if kind == &"tower":
 			mass["shape"] = "tower"
 			mass["floors"] = maxi(2, trial.level_count() + 1 - base) # _checked() keeps the limit.
@@ -1772,6 +1790,132 @@ func commit_trial(trial: BlockPlan, select: int = -1, reason: Array = [], also: 
 		_note_detail(detail)
 	_emit_plan()
 	return true
+
+
+# --- hand-placed windows and doors ---------------------------------------------
+
+
+## A window in one of a tower's fixed places; a zero size takes it away.
+func set_tower_opening(sid: int, storey: int, facet: int, size: Vector2, sill: float) -> bool:
+	if size.x <= 0.0 and Free.tower_row(plan, sid, storey, facet).is_empty():
+		return false
+	var trial := _trial()
+	Free.set_tower(trial, sid, storey, facet, size, sill)
+	trial.rebuild_cells()
+	return commit_trial(trial)
+
+
+func select_opening(id: int) -> void:
+	var row := Free.find(plan, id)
+	_select_parts([])
+	if row.is_empty():
+		changed.emit()
+		return
+	# Its part is the selected one, so the panel and Delete know what is meant.
+	var part := int(row["sid"])
+	if plan.mass_index(part) >= 0:
+		_select_parts([part] as Array[int])
+	selected_opening = id
+	changed.emit()
+
+
+## The plan as a held gesture would leave it; `want` is OpeningTool's.
+func opening_trial(op: StringName, id: int, want: Dictionary) -> BlockPlan:
+	var trial := _trial()
+	if op == &"repeat":
+		for copy: Array in want["copies"]:
+			Free.add(trial, copy[0], copy[1])
+	elif want["ok"]:
+		if op == &"new":
+			Free.add(trial, want["on"], want["rect"])
+		else:
+			Free.set_rect(trial, id, want["on"], want["rect"])
+	trial.rebuild_cells()
+	return trial
+
+
+## Add openings, [[wall, rect]], as one undo step. Ones that would overlap are left out.
+func add_openings(list: Array) -> bool:
+	var trial := _trial()
+	var last := 0
+	for entry: Array in list:
+		trial.rebuild_cells()
+		if Free.fits(entry[0], entry[1], Free.obstacles(trial, entry[0])):
+			last = Free.add(trial, entry[0], entry[1])
+	if last == 0:
+		say("No room for it there.", &"warning")
+		return false
+	trial.rebuild_cells()
+	if not commit_trial(trial):
+		return false
+	select_opening(last)
+	return true
+
+
+func set_opening(id: int, on: Dictionary, rect: Rect2) -> bool:
+	if Free.find(plan, id).is_empty() or not Free.fits(on, rect, Free.obstacles(plan, on, id)):
+		return false
+	var trial := _trial()
+	Free.set_rect(trial, id, on, rect)
+	trial.rebuild_cells()
+	var done := commit_trial(trial)
+	select_opening(id)
+	return done
+
+
+func remove_opening(id: int) -> bool:
+	if Free.find(plan, id).is_empty():
+		return false
+	var trial := _trial()
+	Free.remove(trial, id)
+	trial.rebuild_cells()
+	selected_opening = 0
+	return commit_trial(trial)
+
+
+## The builder is opening. An untouched starter house becomes a bare one.
+func build_by_hand() -> void:
+	hand_built = true
+	if mode == &"new" and not dirty and design_id == &"" and plan.masses.size() == 1 and not plan.extra.has("by_hand") \
+			and plan.overrides.all(func(row: Variant) -> bool: return str(row.get("field", "")) != Free.FIELD):
+		_make_bare(plan)
+		_clear_history()
+		_emit_plan()
+		mark_clean()
+
+
+static func _make_bare(of_plan: BlockPlan) -> void:
+	of_plan.extra["by_hand"] = true
+	of_plan.set_detail_rules({})
+	for mass in of_plan.masses:
+		var target := {"scope": &"part", "part": int(mass["id"]), "surface": {}}
+		mass["windows"] = "blank"
+		mass["roof"] = "flat"
+		if of_plan.is_styled(mass):
+			Choices.choose(of_plan, &"windows", "blank", BuildDetail.CUSTOM, target)
+			Choices.choose(of_plan, &"roof", "flat", BuildDetail.CUSTOM, target)
+	of_plan.rebuild_cells()
+
+
+## The whole house on posts, `lift_m` above the ground.
+func trial_lift(lift_m: float) -> BlockPlan:
+	var trial := _trial()
+	if lift_m > 0.05:
+		trial.extra["lift_m"] = lift_m
+	else:
+		trial.extra.erase("lift_m")
+	trial.rebuild_cells()
+	return trial
+
+
+## Gable, hip, flat, in turn.
+func next_roof_shape(id: int) -> bool:
+	var index := plan.mass_index(id)
+	if index < 0:
+		return false
+	var now := Handles.roof_kind(plan, plan.masses[index])
+	var order: Array[StringName] = [&"gable", &"hip", &"flat"]
+	return set_mass(id, {"roof": String(order[(order.find(now) + 1) % order.size()])})
 
 
 func add_mass(kind: StringName, area: Rect2, base: int = 0, step: float = BlockMass.STEP) -> bool:
@@ -2343,7 +2487,14 @@ func request_action(action: StringName, payload: Dictionary = {}) -> bool:
 				_:
 					raw = str(raw)
 			return set_mass(selected, {key: raw})
+		&"export_model":
+			var path := ModelExport.save(plan)
+			say("Saved for 3D printing: %s" % ProjectSettings.globalize_path(path) if path != "" else "The model could not be saved.",
+				&"info" if path != "" else &"error")
+			return path != ""
 		&"remove_mass":
+			if selected_opening != 0:
+				return remove_opening(selected_opening)
 			if not Details.is_none(selected_detail):
 				return _detail_action(&"remove_detail", {})
 			if selected_climber != 0:

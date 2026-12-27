@@ -71,10 +71,10 @@ func test_an_empty_selection_shows_no_panel_and_keeps_templates_and_save() -> vo
 	check_false(_hud._inspector.visible, "nothing selected, so no contextual panel")
 	check_eq(_hud._status_panel.offset_right, -12.0, "the status line takes the free room")
 	var buttons := _texts(_hud._root)
-	for wanted in ["Templates", "Save", "Build it", "Select", "Block", "Garden"]:
+	for wanted in ["Templates", "Save", "Build it", "House", "Window", "Eraser", "Garden", "More"]:
 		check_true(buttons.has(wanted), "%s is on the toolbar" % wanted)
 	var labels := _labels(_hud._tool_panel)
-	check_eq(labels.count("STRUCTURE"), 1, "four shapes sit under one heading")
+	check_false(labels.has("STRUCTURE"), "one row of tools needs no heading")
 	check_false(labels.has("GARDEN") or labels.has("SELECT"), "a single child has no heading")
 	check_true(_hud._info.text.contains("8.0 × 6.0 m") and _hud._info.text.contains("Snap 0.5 m"),
 		"dimensions and snapping are shown")
@@ -85,6 +85,8 @@ func test_an_empty_selection_shows_no_panel_and_keeps_templates_and_save() -> vo
 
 func test_a_selection_has_one_tab_page_open() -> void:
 	_bind({"selected": {"shape": "block", "w": 8.0, "d": 6.0, "floors": 2, "roof": "gable"}})
+	check_false(_hud._inspector.visible, "a selection alone keeps the screen clear")
+	_hud._more_button.pressed.emit()
 	check_true(_hud._inspector.visible, "a selected part opens its panel")
 	for id: StringName in [&"roof", &"exterior", &"finish"]:
 		_hud.show_tab(id)
@@ -97,6 +99,7 @@ func test_a_selection_has_one_tab_page_open() -> void:
 
 func test_an_invalid_drag_says_why_beside_the_pointer_and_uncovers_the_handle() -> void:
 	var session := _bind({"selected": {"shape": "block", "w": 8.0, "d": 6.0, "floors": 2, "roof": "flat"}})
+	_hud._more_button.pressed.emit()
 	_hud._inspector.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_hud._inspector.size = Vector2(292, 400)
 	var under := _hud._inspector.get_global_rect().get_center()

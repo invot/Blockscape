@@ -184,6 +184,16 @@ func _read_opening(bay: Dictionary) -> void:
 	var wall: Dictionary = bay["wall"]
 	var dir := int(wall["face"])
 	var width := float(bay["to"]) - float(bay["from"])
+	var free := plan.free_at(bay["cell"], dir)
+	if not free.is_empty():
+		for row: Dictionary in free:
+			var rect: Rect2 = row["rect"]
+			rect.position.x = float(bay["from"]) + rect.position.x if dir < 2 else float(bay["to"]) - rect.end.x
+			var floor_y := float(wall["base"])
+			var is_way: bool = BlockPlan.Free.is_door(rect)
+			_solid(box_on(wall, rect.position.x - 0.12, rect.end.x + 0.12, floor_y + rect.position.y - 0.12,
+				floor_y + rect.end.y + 0.15, 0.0, 1.2 if is_way else WINDOW), &"way" if is_way else &"hole", bay["key"])
+		return
 	var joined := plan.set_at(bay["cell"], dir)
 	var hole := Rect2()
 	if not joined.is_empty():

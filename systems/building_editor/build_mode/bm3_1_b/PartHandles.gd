@@ -31,9 +31,16 @@ static func of_part(session: BlockSession, mass: Dictionary, facing: int) -> Arr
 			handle["at"].y = _clear_height(plan, mass, area, handle["out"], mid)
 	var peak := high
 	var open := _is_open_above(plan, area, top)
-	if open and mass["shape"] != "tower" and _roof_of(plan, mass) in BlockPlan.PITCHED:
-		peak = high + rise_of(plan, mass)
+	if open and mass["shape"] != "tower":
+		# A flat top takes the same dot: pulling it up raises a roof out of it.
+		if _roof_of(plan, mass) in BlockPlan.PITCHED:
+			peak = high + rise_of(plan, mass)
 		out.append(_handle(&"pitch", BlockPlan.DIR_UP, Vector2.ZERO, _above(area, peak + 0.25)))
+	if int(mass["base"]) == 0:
+		# Pulling this one lifts the house onto posts.
+		var front := Vector2(BlockPlan.DIRS[facing])
+		var corner := area.get_center() + (front + Vector2(-front.y, front.x)) * (area.size * 0.5 + Vector2.ONE * 0.35)
+		out.append(_handle(&"lift", -1, Vector2.ZERO, Vector3(corner.x, plan.level_base(0) + 0.25, corner.y)))
 	var reach := session.overhang_of(mass)
 	if open and reach >= 0.0:
 		var side := Vector2(BlockPlan.DIRS[facing])
@@ -111,6 +118,10 @@ static func rise_of(plan: BlockPlan, mass: Dictionary) -> float:
 
 
 ## The pitch that puts the ridge `metres` higher than it was.
+static func roof_kind(plan: BlockPlan, mass: Dictionary) -> StringName:
+	return _roof_of(plan, mass)
+
+
 static func pitch_after(plan: BlockPlan, mass: Dictionary, metres: float, fine: bool) -> float:
 	var rise := rise_of(plan, mass)
 	var slope := tan(deg_to_rad(pitch_of(plan, mass))) * maxf(0.05, rise + metres) / rise

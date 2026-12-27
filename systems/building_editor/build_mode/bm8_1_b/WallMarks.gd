@@ -34,6 +34,13 @@ static func of_wall(plan: BlockPlan, frame: Dictionary, dir: int, along: Variant
 			_opening(out, plan, cell, dir, bay, base, tall, door)
 		if covered.x >= 0.0:
 			out.append({"kind": &"covered", "rect": Rect2(covered.x, base, covered.y - covered.x, tall)})
+	for row: Dictionary in BlockPlan.Free.rows(plan):
+		var on := BlockPlan.Free.wall(plan, int(row["sid"]), int(row["face"]), int(row["storey"]))
+		if on.is_empty() or int(on["sid"]) != int(frame["id"]) or int(on["dir"]) != dir:
+			continue
+		var rect := BlockPlan.Free.rect_of(row, on["length"])
+		rect.position.y += plan.level_base(on["level"])
+		out.append({"kind": &"window", "rect": rect.grow(0.15), "free": true})
 	for floor: Dictionary in along if along != null else floors(plan, frame, dir):
 		out.append({"kind": &"floor", "rect": Rect2(floor["from"], float(floor["y"]) - 0.35, float(floor["to"]) - float(floor["from"]), 0.38), "level": floor["level"]})
 		if floor.has("cover"):

@@ -17,12 +17,13 @@ const ORBIT_DEGREES_PER_PIXEL := 0.25
 const ZOOM_IN := 0.88
 const ZOOM_OUT := 1.14
 ## Gestures that change the building, as opposed to the view.
-const EDIT_MODES: Array[StringName] = [&"draw", &"move", &"resize", &"raise", &"pitch", &"overhang", &"cut", &"paint", &"build", &"attach", &"platform", &"climber", &"prune", &"detail"]
+const EDIT_MODES: Array[StringName] = [&"lift", &"draw", &"move", &"resize", &"raise", &"pitch", &"overhang", &"cut", &"paint", &"build", &"attach", &"platform", &"climber", &"prune", &"detail", &"opening"]
 ## Drags of a handle or of the part itself.
-const PART_MODES: Array[StringName] = [&"move", &"resize", &"raise", &"pitch", &"overhang"]
+const PART_MODES: Array[StringName] = [&"lift", &"move", &"resize", &"raise", &"pitch", &"overhang"]
 const Styles := preload("res://systems/building_editor/build_mode/bm2_2_b/BlockStyles.gd")
 const Handles := preload("res://systems/building_editor/build_mode/bm3_1_b/PartHandles.gd")
 const Edits := preload("res://systems/building_editor/build_mode/bm3_1_b/VolumeEdits.gd")
+const OpeningTool := preload("res://systems/building_editor/blocks/OpeningTool.gd")
 const PlatformHandles := preload("res://systems/building_editor/build_mode/bm7_1_b/PlatformHandles.gd")
 const Trellises := preload("res://systems/building_editor/build_mode/bm8_1_b/Trellises.gd")
 const DetailView := preload("res://systems/building_editor/build_mode/bm9_1_b/DetailView.gd")
@@ -187,6 +188,7 @@ func is_open() -> bool:
 
 ## `district` builds in the real city, under that node, where session.site says.
 func open(p_session: BlockSession, district: Node3D = null) -> void:
+	p_session.build_by_hand()
 	if _open:
 		close()
 	session = p_session
@@ -1284,6 +1286,11 @@ func _button_up(event: InputEventMouseButton) -> void:
 func _press(event: InputEventMouseButton) -> void:
 	var hit := _pick_at(event.position)
 	_drag = {}
+	if session.tool == &"erase":
+		_erase(event, hit)
+		return
+	if OpeningTool.press(self, event, hit):
+		return
 	if session.tool == &"select":
 		_press_select(event, hit)
 		return
@@ -1344,8 +1351,35 @@ func _press(event: InputEventMouseButton) -> void:
 	_refresh_ghosts()
 
 
+## The eraser: whatever is under the pointer goes, the smallest thing first.
+func _erase(event: InputEventMouseButton, hit: Dictionary) -> void:
+	if OpeningTool.erase_at(self, hit):
+		return
+	var detail := _detail_at(event.position, hit)
+	var plant := _plant_at(event.position, hit)
+	var platform := _platform_at(event.position, hit)
+	if not detail.is_empty():
+		session.select_detail(detail["id"])
+	elif plant != 0:
+		session.select_climber(plant)
+	elif platform != 0:
+		session.select_attachment(platform)
+	elif hit["kind"] == &"ground":
+		session.remove_decor(session.decor_near(Vector2(hit["point"].x, hit["point"].z)))
+		return
+	elif _mass_id(hit) != 0:
+		session.select_mass(_mass_id(hit))
+	else:
+		return
+	session.request_action(&"remove_mass")
+
+
 ## Right-click: take away.
 func _secondary(hit: Dictionary) -> void:
+	if session.tool == &"window":
+		if not OpeningTool.erase_at(self, hit):
+			session.request_action(&"set_tool", {"value": &"select"})
+		return
 	if session.tool in SHAPE_TOOLS or session.tool in [&"cut", &"attach", &"climber", &"prune", &"detail"]:
 		session.request_action(&"set_tool", {"value": &"select"})
 		return
@@ -1371,6 +1405,10 @@ func _release() -> void:
 	var drag := _drag
 	_drag = {}
 	match drag.get("mode", &""):
+		&"opening":
+			_drag = drag
+			OpeningTool.release(self, drag)
+			_drag = {}
 		&"draw":
 			_release_shape(drag)
 		&"cut":
@@ -1388,7 +1426,7 @@ func _release() -> void:
 			if drag["moved"]:
 				session.commit_attachment(drag.get("trial"), drag["id"], drag["why"])
 				_clear_preview()
-		&"move", &"resize", &"raise", &"pitch", &"overhang":
+		&"move", &"resize", &"raise", &"pitch", &"overhang", &"lift":
 			_release_edit(drag)
 		&"empty":
 			session.select_mass(0)
@@ -1435,7 +1473,7 @@ func _on_motion(event: InputEventMouseMotion) -> void:
 			if event.position.distance_to(_drag["press"]) > DRAG_PX:
 				_drag["mode"] = &"orbit"
 			return
-		&"draw", &"cut", &"attach", &"platform", &"move", &"resize", &"raise", &"pitch", &"overhang", &"climber", &"prune", &"detail":
+		&"draw", &"cut", &"attach", &"platform", &"move", &"resize", &"raise", &"pitch", &"overhang", &"lift", &"climber", &"prune", &"detail", &"opening":
 			_drag["copy"] = event.ctrl_pressed and _drag["mode"] == &"move" and not _drag.has("cut")
 			if not _drag["moved"] and event.position.distance_to(_drag["press"]) <= DRAG_PX:
 				return
@@ -1535,7 +1573,7 @@ func _refresh_ghosts() -> void:
 		return
 	var plan := session.plan
 	if session.tool == &"select":
-		if mode == &"" and _hover["kind"] == &"block" and _hover["dir"] < 4 \
+		if mode == &"" and _hover["kind"] == &"block" and _hover["dir"] < 4 and not plan.extra.get("by_hand", false) \
 				and _mass_id(_hover) == session.selected and _platform_at(_mouse, _hover) == 0 and _detail_at(_mouse, _hover).is_empty():
 			_ghost_face(_hover["cell"], _hover["dir"], PICK_COLOR)
 		return
@@ -1563,6 +1601,9 @@ func _refresh_ghosts() -> void:
 func _publish_gesture() -> void:
 	var mode: StringName = _drag.get("mode", &"")
 	session.snap_m = _step()
+	if mode == &"opening" or session.tool == &"window":
+		session.set_gesture({})
+		return
 	if mode in [&"right", &"empty"] or (mode == &"" and _aim_box.is_empty()):
 		session.set_gesture({})
 		return
@@ -1838,7 +1879,7 @@ func _press_select(event: InputEventMouseButton, hit: Dictionary, behind: bool =
 			"press": event.position, "moved": false, "id": session.selected_attachment, "why": []}
 		return
 	if not handle.is_empty():
-		var modes := {&"top": &"raise", &"floor": &"raise", &"pitch": &"pitch", &"eave": &"overhang", &"move": &"move"}
+		var modes := {&"top": &"raise", &"floor": &"raise", &"pitch": &"pitch", &"eave": &"overhang", &"move": &"move", &"lift": &"lift"}
 		_drag = {"mode": modes.get(handle["kind"], &"resize"), "handle": handle, "hit": hit,
 			"press": event.position, "moved": false, "id": session.selected, "was": false, "ids": session.selection(),
 			"start": session.selected_mass().duplicate(true), "trial": null, "why": []}
@@ -2292,6 +2333,10 @@ func _release_edit(drag: Dictionary) -> void:
 		_clear_preview()
 		return
 	if drag.has("handle"):
+		# A click on the roof's dot changes its shape.
+		if drag["mode"] == &"pitch":
+			session.next_roof_shape(drag["id"])
+			return
 		# Pressed on a dot and let go without dragging: in surface scope that was a click
 		# on the wall behind it, which on a small house the dots nearly cover.
 		var behind := _mass_id(drag["hit"])
@@ -2317,6 +2362,9 @@ func _release_edit(drag: Dictionary) -> void:
 			session.select_cut(under)
 		else:
 			session.select_mass(drag["id"])
+		return
+	# A house built by hand never changes by being clicked.
+	if session.plan.extra.get("by_hand", false):
 		return
 	# A second click on the selected part changes what was clicked.
 	var hit: Dictionary = drag["hit"]
@@ -2411,7 +2459,22 @@ func _dragged_values() -> Dictionary:
 				return {"base": base, "floors": high - base}
 			return {"floors": clampi(int(start["floors"]) + storeys, 1, BlockPlan.MAX_LEVELS - int(start["base"]))}
 		&"pitch":
-			return {"pitch": Handles.pitch_after(plan, start, _metres_along(at, Vector3.UP, _drag["press"]), _free)}
+			# Up and down makes the roof taller; sideways leans its ridge. Out of a flat top, a roof.
+			var aside := (_mouse.x - (_drag["press"] as Vector2).x) * 0.008
+			var lean := clampf(snappedf(float(start.get("lean", 0.0)) + aside, 0.1), -1.0, 1.0)
+			if absf(aside) < 0.25:
+				lean = float(start.get("lean", 0.0))
+			var up := _metres_along(at, Vector3.UP, _drag["press"])
+			if not Handles.roof_kind(plan, start) in BlockPlan.PITCHED:
+				var half := minf(rect.size.x, rect.size.y) * 0.5
+				if up < 0.2:
+					return {}
+				return {"roof": "gable", "pitch": clampf(snappedf(rad_to_deg(atan(up / half)), 1.0), BlockMass.PITCH_MIN, BlockMass.PITCH_MAX), "lean": lean}
+			if up < -(Handles.rise_of(plan, start) + 0.2):
+				return {"roof": "flat", "lean": 0.0} # Pushed all the way down.
+			return {"pitch": Handles.pitch_after(plan, start, up, _free), "lean": lean}
+		&"lift":
+			return {"lift_m": clampf(snappedf(plan.lift() + _metres_along(at, Vector3.UP, _drag["press"]), 0.2), 0.0, 2.4)}
 		&"overhang":
 			var way: Vector2 = _drag["handle"]["out"]
 			var reach := session.overhang_of(start) + _metres_along(at, Vector3(way.x, 0, way.y), _drag["press"])
@@ -2458,6 +2521,9 @@ func _update_preview() -> void:
 		return
 	if not mode in PART_MODES:
 		_guides = []
+	if mode == &"opening":
+		OpeningTool.preview(self)
+		return
 	if session.tool == &"cut" and mode in [&"", &"cut"]:
 		_preview_cut()
 		return
@@ -2598,6 +2664,8 @@ func _preview_edit() -> void:
 			trial = session.trial_move(ids, values["by"], copying, why, made)
 			if copying:
 				_moved = made
+		elif values.has("lift_m"):
+			trial = session.trial_lift(values["lift_m"])
 		elif not cut.is_empty():
 			trial = session.trial_cut(int(cut["id"]), values, why, true)
 		else:
@@ -2652,7 +2720,8 @@ func _draw_overlays() -> void:
 		_draw_growth()
 	elif editing:
 		_outline(_aim_box["rect"], _aim_box["base"], _aim_box["floors"], NEW_LINE if _aim_box["ok"] else BAD_LINE)
-	if session.tool != &"select":
+	OpeningTool.draw(self)
+	if session.tool != &"select" or _drag.get("mode", &"") == &"opening" or session.selected_opening != 0:
 		return
 	if session.scope == &"surface" and not session.surface.is_empty():
 		var bay := plan.face_of(session.surface)
@@ -2877,6 +2946,9 @@ func handle_key(event: InputEventKey) -> void:
 			KEY_D:
 				if not event.echo:
 					session.request_action(&"duplicate_mass")
+			KEY_E:
+				if not event.echo:
+					session.request_action(&"export_model")
 		return
 	if event.echo:
 		return
@@ -2904,6 +2976,10 @@ func handle_key(event: InputEventKey) -> void:
 			session.request_action(&"set_tool", {"value": &"cut"})
 		KEY_G:
 			session.request_action(&"set_tool", {"value": &"garden"})
+		KEY_E:
+			session.request_action(&"set_tool", {"value": &"erase"})
+		KEY_N:
+			session.request_action(&"set_tool", {"value": &"window"})
 		KEY_DELETE, KEY_BACKSPACE:
 			session.request_action(&"remove_mass")
 		KEY_R:

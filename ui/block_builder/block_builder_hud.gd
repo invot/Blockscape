@@ -10,11 +10,14 @@ const HUD_LAYER := 41
 ## Toolbar rows. A category with one child is drawn as that child, with no heading.
 const TOOLS := [
 	[&"select", "Select", "ti-pointer", "V", "Click a part; drag its handles"],
-	[&"box", "Block", "ti-square", "B", "Drag out a house block"],
+	[&"box", "House", "ti-square", "B", "Drag out the walls of a house"],
 	[&"l", "L-shape", "ti-corner-down-right", "L", "Drag out an L-shaped wing"],
 	[&"u", "U-shape", "ti-layout-bottombar", "U", "Drag out a U-shaped block"],
 	[&"tower", "Tower", "ti-circle-dot", "O", "Drag out a round tower"],
-	[&"cut", "Cut out", "ti-eraser", "", "Drag on a wall for a recess, on a roof for a courtyard or setback"],
+	[&"cut", "Cut out", "ti-layout-bottombar", "", "Drag on a wall for a recess, on a roof for a courtyard or setback"],
+	[&"window", "Window", "ti-layout-grid", "N", "Click a wall, or drag to size. Down to the floor makes a door"],
+	[&"paint", "Paint", "ti-sparkles", "", "Click or drag over walls and roofs"],
+	[&"erase", "Eraser", "ti-eraser", "E", "Click anything to take it away"],
 	[&"garden", "Garden", "ti-tree", "G", "Climbers, trellises, trees and benches"],
 ]
 const WINDOW_NAMES := {
@@ -27,6 +30,8 @@ const MATERIAL_NAMES := {
 const TRIMS: Array[StringName] = [
 	&"", &"paint_white", &"paint_cream", &"paint_charcoal", &"paint_brick", &"paint_blue", &"paint_sage",
 ]
+## The one row of tools, in this order; every other control waits behind More.
+const MAIN_TOOLS: Array[StringName] = [&"box", &"tower", &"window", &"paint", &"garden", &"erase"]
 ## BM6.4: entrances, gates and window sets of the draft.
 const OpeningPanel := preload("res://ui/build_mode/bm6_4_h/opening_panel.gd")
 const FACE_NAMES: Array[String] = ["Front", "Right", "Back", "Left"]
@@ -127,6 +132,9 @@ var _primary: Button = null
 var _undo: Button = null
 var _redo: Button = null
 var _tool_buttons: Dictionary = {}
+var _more_button: Button = null
+var _more_panel: PanelContainer = null
+var _wall_paints: HFlowContainer = null
 var _roof_color_buttons: Dictionary = {}
 var _paint_buttons: Dictionary = {}
 var _trim_buttons: Dictionary = {}
@@ -681,22 +689,8 @@ func _queue_item_pictures() -> void:
 
 ## Every tool stays reachable on a short screen: the rail gives up its air first.
 func _fit_rail() -> void:
-	var short := _root.size.y < SHORT_SCREEN
-	var column := _tool_panel.get_child(0) as VBoxContainer
-	column.add_theme_constant_override("separation", 1 if short else 4)
-	for child in column.get_children():
-		if child is Button:
-			(child as Button).custom_minimum_size.y = 0.0 if short else 34.0
-			for state: String in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
-				child.remove_theme_stylebox_override(state)
-				if short:
-					var box := (child as Button).get_theme_stylebox(state).duplicate() as StyleBox
-					box.content_margin_top = 2.0
-					box.content_margin_bottom = 2.0
-					child.add_theme_stylebox_override(state, box)
-		elif child is HSeparator:
-			child.visible = not short
 	_tool_panel.reset_size()
+
 
 func _panel(preset: Control.LayoutPreset, margin: int) -> PanelContainer:
 	var panel := PanelContainer.new()
@@ -806,42 +800,60 @@ func _on_name_input(event: InputEvent) -> void:
 
 
 func _build_tools() -> void:
-	_tool_panel = _panel(Control.PRESET_TOP_LEFT, 12)
-	_tool_panel.offset_top = 80
+	# One flat row along the bottom.
+	_tool_panel = _panel(Control.PRESET_CENTER_BOTTOM, 12)
+	_tool_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_tool_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	_tool_panel.add_child(row)
+	_more_panel = _panel(Control.PRESET_TOP_LEFT, 12)
+	_more_panel.offset_top = 80
+	_more_panel.visible = false
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
-	_tool_panel.add_child(column)
+	_more_panel.add_child(column)
+	var specs := {}
 	for spec: Array in TOOLS:
-		var id: StringName = spec[0]
-		if id == STRUCTURE_TOOLS[0]:
-			_heading(column, "Structure")
-		elif id == &"garden":
-			column.add_child(HSeparator.new())
+		specs[spec[0]] = spec
+	var order: Array = MAIN_TOOLS.duplicate()
+	order.append_array(specs.keys().filter(func(id: StringName) -> bool: return not id in MAIN_TOOLS))
+	for id: StringName in order:
+		var spec: Array = specs[id]
 		var button := _button(spec[1], spec[4] if str(spec[3]).is_empty() else "%s (%s)" % [spec[4], spec[3]],
 			func() -> void:
 				_decor_open = false
 				_send(&"set_tool", id), spec[2])
 		button.toggle_mode = true
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.custom_minimum_size = Vector2(116, 34)
-		column.add_child(button)
+		button.custom_minimum_size = Vector2(92, 40)
+		if id in MAIN_TOOLS:
+			row.add_child(button)
+		else:
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			column.add_child(button)
 		_tool_buttons[id] = button
+	_paths_button = _button("Path", "A path to a wall brings a door; through a fence, a gate",
+		func() -> void: _toggle_paths(), "ti-vector-bezier-2")
+	_paths_button.toggle_mode = true
+	_paths_button.custom_minimum_size = Vector2(92, 40)
+	row.add_child(_paths_button)
+	row.add_child(VSeparator.new())
+	_more_button = _button("More", "Shapes, style, roof colours and the camera", func() -> void:
+		_more_panel.visible = not _more_panel.visible
+		_refresh(), "ti-plus")
+	_more_button.toggle_mode = true
+	row.add_child(_more_button)
 	_decor_button = _button("Decor", "Pots, lamps, chairs and other small things", _toggle_decor, "ti-sparkles")
 	_decor_button.name = "DecorTool"
 	_decor_button.toggle_mode = true
 	_decor_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_decor_button.custom_minimum_size = Vector2(116, 34)
 	column.add_child(_decor_button)
-	_paths_button = _button("Paths", "Lay a path; the design is kept as a draft",
-		func() -> void: _toggle_paths(), "ti-vector-bezier-2")
-	_paths_button.toggle_mode = true
-	_paths_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	column.add_child(_paths_button)
 	column.add_child(HSeparator.new())
 	for spec: Array in [
 		["Shuffle", "New window mix and flower boxes (X)", &"shuffle", "ti-sparkles"],
 		["Center", "Look at the whole building (Home). F frames the selected part", &"frame", "ti-focus-centered"],
 		["New", "Start over with a small house (undoable)", &"new_building", "ti-plus"],
+		["3D print", "Save a closed model for a slicer (P)", &"export_model", "ti-device-floppy"],
 	]:
 		var action: StringName = spec[2]
 		var button := _button(spec[0], spec[1], func() -> void: _send(action), spec[3])
@@ -861,7 +873,7 @@ func _build_tools() -> void:
 
 func _build_bottom(snapshot: Dictionary) -> void:
 	_status_panel = _panel(Control.PRESET_BOTTOM_WIDE, 12)
-	_status_panel.offset_left = 160
+	_status_panel.offset_bottom = -76 # above the tool row
 	_status_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	# A line that arrives while the pointer rests grows the panel under the readout.
 	_status_panel.resized.connect(_keep_readout_clear, CONNECT_DEFERRED)
@@ -894,6 +906,12 @@ func _build_bottom(snapshot: Dictionary) -> void:
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.visible = false
 
+	_wall_paints = _flow(column)
+	for id: StringName in BlockPlan.PAINTS:
+		var chip := _swatch(BuildingMaterials.ALBEDO.get(id, Color.WHITE), String(id).trim_prefix("paint_").capitalize(),
+			func() -> void: _send(&"set_paint", id))
+		_wall_paints.add_child(chip)
+	_wall_paints.visible = false
 	_decor_row = _flow(column)
 	for id: StringName in snapshot.get("decor_items", []):
 		var button := _button(DECOR_NAMES.get(id, String(id)), "R turns it", func() -> void:
@@ -1590,6 +1608,12 @@ func _refresh() -> void:
 	_show_part(state)
 	_show_attachment(state)
 	_show_openings(state)
+	_wall_paints.visible = tool == &"paint"
+	_more_button.set_pressed_no_signal(_more_panel.visible)
+	# Details of the selected part are there when asked for.
+	if not _more_panel.visible:
+		_inspector.visible = false
+		_openings_card_hide()
 	# The status line takes the inspector's room when nothing is selected.
 	_status_panel.offset_right = -(PANEL_WIDTH + 36) if _inspector.visible or _attach.visible or _openings_card.visible \
 		or _garden.visible or _climber.visible or _decor_card.visible or _detail_card.visible else -12.0
@@ -1599,6 +1623,11 @@ func _refresh() -> void:
 	_shelf.visible = open
 	_note_selection(state)
 	_settle_lines()
+
+
+func _openings_card_hide() -> void:
+	if _openings_card != null:
+		_openings_card.visible = false
 
 
 ## The top bar's price. A held drag changes nothing yet, so it adds the drag's
