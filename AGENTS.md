@@ -179,8 +179,6 @@ This repo builds a Godot 4.8 game. Detail lives in `skills/`, never here, so thi
 | lane ownership and wave protocol | `skills/10-agent-lanes-and-handoffs.md` |
 | testing and what "done" means | `skills/08-testing-and-verification.md` |
 | community planner paths, invariants and seams | `skills/12-community-planner.md` |
-| the plan and the prompts | `docs/00-STRATEGY.md`, `docs/02-PROMPT-PACK.md` |
-
 Hard rules in this repo:
 
 1. `scripts/check.sh` and `scripts/test.sh` must exit 0 before anything is called done.

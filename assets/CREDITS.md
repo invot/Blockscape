@@ -90,7 +90,7 @@ must also appear in the shipped credits screen (P5.3). Keep it if the music stay
 
 ## Pending imports (not yet in the tree)
 
-The plan does not require any of these before Wave 5 (`docs/00-STRATEGY.md` §10 Q2).
+The plan does not require any of these before Wave 5.
 
 | Expected pack | Where it will live | Licence to verify |
 |---|---|---|

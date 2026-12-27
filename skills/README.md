@@ -1,7 +1,7 @@
 # Blockscape — Skill Index
 
 Skills are the project's long-form technical memory. `AGENTS.md` stays short and points here;
-each prompt in `docs/02-PROMPT-PACK.md` names the **two or three** skills its lane needs.
+each task prompt names the **two or three** skills its lane needs.
 
 **Rule: read your skills before writing code, not after.** A prompt that says `skills: 03` means
 read `skills/03-*.md` in full before the first edit, and re-read the "Verify" section before
@@ -37,9 +37,6 @@ reporting done.
 
 | Question | Authoritative file |
 |---|---|
-| What are we building, in what order, and why? | `docs/00-STRATEGY.md` |
 | What exactly is the API between lanes? | `skills/01-architecture-contracts.md` |
-| Which prompt do I run next, and what does it own? | `docs/02-PROMPT-PACK.md` |
-| How do five agents work at once without colliding? | `docs/03-AGENT-PLAYBOOK.md` |
 | Why is the engine pinned / why GDScript / why no Terrain3D? | `docs/04-DECISIONS-AND-RISKS.md` |
 | What did the design doc get wrong? | `docs/04-DECISIONS-AND-RISKS.md` §4 |
